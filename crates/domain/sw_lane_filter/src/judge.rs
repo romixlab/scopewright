@@ -1,12 +1,12 @@
 //! The items of a run judged, a piece at a time.
 
 use crate::fields::{Of, Rule};
-use crate::results::Piece;
+use crate::open::Seen;
+use crate::results::{Numbers, Piece};
 use std::ops::Range;
 use sw_api_types::TrackRef;
 use sw_can_items::RawNumber;
 use sw_capture::eventfull_store::Store;
-use sw_capture_api::TrackKind;
 use sw_dbc::Database;
 use sw_filter::{Filter, Found, Value};
 use sw_net::Streams;
@@ -16,7 +16,8 @@ use sw_track_reads::Opened;
 use ww_api::prelude::DeserializeShrinkWrap as _;
 use ww_can_bus::{FrameKind, RxFrame};
 
-/// What the items `ordinals` of `opened` are by `rule`, with their fields read as `of` says. Nothing is held between two
+/// What the items `ordinals` of `opened` are by `rule`, with their fields read as `of` says, and what they were where `numbers`
+/// are not final. Nothing is held between two
 /// pieces, so a piece is as long as a stop may wait.
 ///
 /// # Errors
@@ -25,8 +26,9 @@ use ww_can_bus::{FrameKind, RxFrame};
 pub(crate) fn piece(
     (store, track, opened): (&Store, TrackRef, &Opened<'_>),
     (of, rule): (&Of, &Rule),
-    ordinals: Range<u64>,
+    (ordinals, numbers): (Range<u64>, Numbers),
 ) -> Result<Piece, String> {
+    let ordinals = (ordinals, numbers != Numbers::Final);
     match rule {
         Rule::Packets(filter) => packets((store, track, opened), filter, ordinals),
         Rule::Items(filter) => items(opened, (of, filter), ordinals),
@@ -46,15 +48,14 @@ impl Piece {
     }
 }
 
-fn items(opened: &Opened<'_>, (of, filter): (&Of, &Filter), ordinals: Range<u64>) -> Result<Piece, String> {
-    let is_state = opened.info.kind == TrackKind::State;
-    let mut piece = Piece { starts: is_state.then(Vec::new), ..Piece::default() };
+fn items(opened: &Opened<'_>, (of, filter): (&Of, &Filter), (ordinals, is_open): (Range<u64>, bool)) -> Result<Piece, String> {
+    let mut piece = Piece::default();
     let mut found = filter.found();
     for item in opened.reader.numbered(ordinals) {
         let item = item.map_err(|error| error.to_string())?;
         found.clear();
-        if let Some(starts) = &mut piece.starts {
-            starts.push(item.start);
+        if is_open {
+            piece.seen.push((item.ordinal, Seen::of(&item)));
         }
         let is_read = match of {
             Of::Can(database) => tell_frame(&mut found, &item.payload, database.as_deref()),
@@ -70,7 +71,7 @@ fn items(opened: &Opened<'_>, (of, filter): (&Of, &Filter), ordinals: Range<u64>
 fn packets(
     (store, track, opened): (&Store, TrackRef, &Opened<'_>),
     filter: &sw_net::Filter,
-    ordinals: Range<u64>,
+    (ordinals, is_open): (Range<u64>, bool),
 ) -> Result<Piece, String> {
     let mut piece = Piece::default();
     let mut reads = opened.reader.numbered(ordinals).peekable();
@@ -89,6 +90,9 @@ fn packets(
     let mut walk = walk.transpose().map_err(|error| error.to_string())?;
     for item in reads {
         let item = item.map_err(|error| error.to_string())?;
+        if is_open {
+            piece.seen.push((item.ordinal, Seen::of(&item)));
+        }
         let judged = match Frame::from_ww_bytes(&item.payload) {
             Ok(frame) => sw_net::judge(filter, (item.start, &frame), walk.as_mut()).map_err(|error| error.to_string())?,
             Err(_) => None,

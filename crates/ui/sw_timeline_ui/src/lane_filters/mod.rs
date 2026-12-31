@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::TrackId;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::{Commands, Listening, Tick, Wake};
-use sw_lane_filter::{LaneState, TriedFilter};
+use sw_lane_filter::{Again, LaneState, TriedFilter};
 use sw_panels::{Api, Started};
 
 /// What a notice of a change not made is headed.
@@ -313,12 +313,13 @@ impl LaneFilters {
     }
 }
 
-/// Has every item of `lane` judged again, once what was asked before is done: they have other numbers since.
+/// Has the items of `lane` judged again whose numbers are not final, once what was asked before is done: some have other numbers
+/// since.
 fn again(commands: &Commands, lane: &Lane) {
     if !lane.state.result.as_ref().is_some_and(|result| result.counts.is_final()) {
         return;
     }
     for run in sw_jobs::runs_over(commands.captures().store(), lane.track) {
-        commands.filter_again((lane.track, run), 0..u64::MAX);
+        commands.filter_again((lane.track, run), Again::Open);
     }
 }

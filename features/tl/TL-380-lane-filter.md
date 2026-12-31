@@ -34,7 +34,8 @@ related: [TL-263, TL-265, NET-5, NET-6, CAN-6]
 - The menu goes to the next and the previous match, and so do Alt+] and Alt+[. An entry without a match to go to says why. "Keep only matches as a new track" makes a lane of packets (NET-7) or a
   filter track (TL-263) where one of them takes the filter, and is off with the reason elsewhere.
 - Each filter is judged on a thread of its own, what the window shows first, in pieces of 4,096 items. It follows a recording and
-  a DBC file that is put in anew. The text is kept with the project; the result is never saved.
+  a DBC file that is put in anew. Items that may still move, as one comes out of order, are judged at once; those that moved are
+  judged again. The text is kept with the project; the result is never saved.
 - While a person types, the lane shows each text that rested, and `session.lane_filters.list` tells it. The project keeps the last
   one once the line loses the keyboard or closes, so all the typing is one undo step.
 - `session.lane_filters` lists, sets and clears the filters, and tells what fields a track offers.

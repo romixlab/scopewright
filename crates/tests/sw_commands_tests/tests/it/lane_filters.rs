@@ -205,9 +205,14 @@ async fn the_signals_of_a_bus_filter_its_frames_while_they_are_recorded() {
     set(&bench, track, "id == 0x100 && Speed > 700").await.expect("the DBC file names the signal");
     receive(&device);
     recorded(&bench, tape, 2).await;
-    // the last frames may be put in another order until the recording is written
+    assert_eq!(
+        news.counted(&bench, 2).await,
+        2,
+        "800 turns a minute, and the one that came later, while it records"
+    );
+    // the numbers of the frames are final now
     bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
-    assert_eq!(news.counted(&bench, 2).await, 2, "800 turns a minute, and the one that came later");
+    assert_eq!(news.counted(&bench, 2).await, 2);
 
     // the file says ten times less now: the frames are judged again
     let slower = NewPartOwned {

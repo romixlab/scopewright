@@ -1,12 +1,13 @@
-//! What a lane is drawn by: the one module of this crate that names `eventfull_view::filter` and the judge of
+//! What a lane is drawn by: the one module of this crate that names `eventfull_matches` and the judge of
 //! `eventfull_filter`.
 
-use eventfull_filter::{Filter, Judge, Step};
-use eventfull_view::filter::{ItemMatches, ItemMatchesBuilder, LaneFilter};
+use crate::open::Seen;
+use eventfull_filter::{FilterOwned, Judge};
+use eventfull_matches::{ItemMatches, ItemMatchesBuilder, LaneFilter};
 use std::ops::Range;
 use sw_api_types::{RunId, TrackId};
-use sw_capture::Tick;
 use sw_capture::eventfull_store::Store;
+use sw_capture::{Tick, TickSpan};
 use sw_filter::NumberRange;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -66,13 +67,23 @@ impl Counts {
 /// What a piece of a run was judged as.
 #[derive(Debug, Default)]
 pub(crate) struct Piece {
-    /// When each item starts, on the clock of its track; kept for a track of states alone, whose items are numbered anew
-    /// when one is put before them.
-    pub(crate) starts: Option<Vec<Tick>>,
+    /// What each item is, by its number; empty where the numbers are [Numbers::Final].
+    pub(crate) seen: Vec<(u64, Seen)>,
     /// The items that match, by their numbers.
     pub(crate) matches: Vec<u64>,
     /// The items that do not read.
     pub(crate) unread: Vec<u64>,
+}
+
+/// Whether the items of a piece keep their numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Numbers {
+    /// For good.
+    Final,
+    /// Until one comes out of order before them.
+    Open,
+    /// Until a state is put before them.
+    States,
 }
 
 /// The result of one run as it is made.
@@ -90,8 +101,13 @@ impl RunResult {
 
     /// The items of `track` of `run` with a number in `range`; `None` where eventfull does not read the field.
     pub(crate) fn range(store: &Store, (run, track): (RunId, TrackId), range: &NumberRange<'_>) -> Option<Self> {
-        let filter = Filter { field: range.name, above: range.above, below: range.below };
-        Judge::new(store, run, track, filter).ok().map(|judge| Self::Range(Box::new(judge)))
+        let filter = FilterOwned {
+            field: range.name.to_owned(),
+            above: range.above,
+            below: range.below,
+        };
+        // a field that needs the API of another crate is judged here instead
+        Judge::new(store, (run, track), filter, &|_| None).ok().map(|judge| Self::Range(Box::new(judge)))
     }
 
     /// Notes that `ordinals` were judged as `piece` says, in place of what they were judged as before.
@@ -99,22 +115,21 @@ impl RunResult {
     /// # Errors
     ///
     /// Why the result does not take them, in words.
-    pub(crate) fn add(&mut self, ordinals: Range<u64>, piece: Piece) -> Result<(), String> {
-        match self {
-            Self::Own(built) => match piece.starts {
-                None => built.judge_unread(ordinals, piece.matches, piece.unread).map_err(|error| error.to_string()),
-                Some(starts) => {
-                    let first = ordinals.start;
-                    let start = |ordinal: u64| {
-                        let nth = ordinal.checked_sub(first).and_then(|nth| usize::try_from(nth).ok());
-                        nth.and_then(|nth| starts.get(nth)).copied().unwrap_or(Tick(i64::MAX))
-                    };
-                    let judged = built.judge_states(ordinals, (piece.matches, piece.unread), start);
-                    judged.map_err(|error| error.to_string())
-                }
-            },
-            Self::Range(_) => Ok(()),
-        }
+    pub(crate) fn add(&mut self, (ordinals, numbers): (Range<u64>, Numbers), piece: Piece) -> Result<(), String> {
+        let Self::Own(built) = self else { return Ok(()) };
+        let Piece { seen, matches, unread } = piece;
+        let first = ordinals.start;
+        // the lane draws an item as not judged where another start has its number
+        let start = |ordinal: u64| {
+            let nth = ordinal.checked_sub(first).and_then(|nth| usize::try_from(nth).ok());
+            nth.and_then(|nth| seen.get(nth)).map_or(Tick(i64::MAX), |(_, seen)| seen.start)
+        };
+        let judged = match numbers {
+            Numbers::Final => built.judge_unread(ordinals, matches, unread),
+            Numbers::Open => built.judge_open(ordinals, (matches, unread), start),
+            Numbers::States => built.judge_states(ordinals, (matches, unread), start),
+        };
+        judged.map_err(|error| error.to_string())
     }
 
     /// The snapshot a lane is drawn by.
@@ -126,17 +141,18 @@ impl RunResult {
     }
 }
 
-/// Whether `judge` judged another piece; `false` once it has to wait for more items.
+/// Has `judge` judge another piece, what lies in `first` of the clock of its track before the rest; `false` once nothing is left.
+/// It judges by itself again what moved.
 ///
 /// # Errors
 ///
 /// Why it does not read, in words.
-pub(crate) fn step(judge: &mut Judge, store: &Store, first: Option<Range<u64>>) -> Result<bool, String> {
+pub(crate) fn step(judge: &mut Judge, store: &Store, first: Option<TickSpan>) -> Result<bool, String> {
     if let Some(first) = first {
         judge.look_first(first);
     }
-    let Step { waits, .. } = judge.step(store).map_err(|error| error.to_string())?;
-    Ok(!waits)
+    let step = judge.step(store).map_err(|error| error.to_string())?;
+    Ok(!step.is_done())
 }
 
 /// The result of a lane of the runs `runs`; `is_final` says that nothing of them is left to judge.

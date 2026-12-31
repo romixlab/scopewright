@@ -396,9 +396,9 @@ impl Commands {
         self.process.lane_filters.look_first(self.shown().id, range);
     }
 
-    /// Has the filter of the lane of `track` judge the items `ordinals` of `run` again: they changed under their numbers.
-    pub fn filter_again(&self, (track, run): (TrackId, RunId), ordinals: Range<u64>) {
-        self.process.lane_filters.judge_again(self.shown().id, (track, run), ordinals);
+    /// Has the filter of the lane of `track` judge the items `again` of `run` again.
+    pub fn filter_again(&self, (track, run): (TrackId, RunId), again: sw_lane_filter::Again) {
+        self.process.lane_filters.judge_again(self.shown().id, (track, run), again);
     }
 
     /// What a filter of the lane of `track` may name, in the session shown. It reads the first items of the track, so a

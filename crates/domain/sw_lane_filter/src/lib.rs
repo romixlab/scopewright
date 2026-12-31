@@ -6,6 +6,7 @@
 
 mod fields;
 mod judge;
+mod open;
 mod results;
 mod todo;
 mod tried;
@@ -65,6 +66,15 @@ pub struct LaneFilters {
     /// The revision, and the version of the project, that the lanes of a session follow.
     followed: Mutex<HashMap<SessionId, (u64, u64)>>,
     changes: Arc<Changes>,
+}
+
+/// Which items of a run are judged again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Again {
+    /// Those of these numbers: they changed.
+    Items(Range<u64>),
+    /// Those whose numbers are not final: another item may have the number of one that was judged.
+    Open,
 }
 
 /// How the filter of a lane stands.
@@ -138,10 +148,10 @@ impl LaneFilters {
         }
     }
 
-    /// Judges the items `ordinals` of `run` on the lane of `track` again: they changed under their numbers.
-    pub fn judge_again(&self, session: SessionId, (track, run): (TrackId, RunId), ordinals: Range<u64>) {
+    /// Judges the items `again` of `run` on the lane of `track` again.
+    pub fn judge_again(&self, session: SessionId, (track, run): (TrackId, RunId), again: Again) {
         if let Some(worker) = locked(&self.lanes).get(&(session, track)) {
-            worker.judge_again(run, ordinals);
+            worker.judge_again(run, again);
         }
     }
 

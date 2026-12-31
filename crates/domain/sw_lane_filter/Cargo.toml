@@ -13,7 +13,7 @@ publish = false
 # a plain range of one number is judged by the filter of eventfull
 eventfull_filter = { workspace = true }
 # the results a lane draws by
-eventfull_view = { workspace = true }
+eventfull_matches = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_can = { workspace = true }
 sw_can_items = { workspace = true, features = ["std"] }

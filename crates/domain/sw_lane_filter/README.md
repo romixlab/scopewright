@@ -7,6 +7,7 @@ The filters of lanes at work (TL-380): what matches is drawn as it is, the rest 
 - `LaneFilters`: the filters of the open sessions. Each has a thread that judges the runs of its lane, the visible part
   first, a bounded piece at a time, and goes on with a recording.
 - `TriedFilter`: a text a lane shows while a person types it. The project does not keep it, so typing makes no undo steps.
-- `results`: the one module that uses `eventfull_view::filter` and `eventfull_filter::Judge`.
+- `open`: items whose numbers are not final are judged too. Where one comes out of order, those after it are judged again.
+- `results`: the one module that uses `eventfull_matches` and `eventfull_filter::Judge`.
 
 The text of a filter is kept with the project; a result never is. Layer `domain`.

@@ -2,15 +2,16 @@
 
 use crate::fields::{Of, Rule, has_same_paths};
 use crate::judge::piece;
-use crate::results::{RunResult, of_runs, step};
+use crate::open::Open;
+use crate::results::{Numbers, RunResult, of_runs, step};
 use crate::todo::Judged;
-use crate::{Fields, LaneState, Source};
+use crate::{Again, Fields, LaneState, Source};
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 use sw_api_types::{RunId, TrackId, TrackRef};
-use sw_capture::Tick;
 use sw_capture::eventfull_store::{Store, Subscription};
+use sw_capture::{Tick, TickSpan};
 use sw_capture_api::TrackKind;
 use sw_looks::Wakes;
 use sw_reader::Ordinals;
@@ -47,7 +48,7 @@ struct Asked {
     /// What the window shows; `None` before a window told.
     first: Option<Range<Tick>>,
     /// The items to judge again.
-    again: Vec<(RunId, Range<u64>)>,
+    again: Vec<(RunId, Again)>,
 }
 
 impl Drop for Worker {
@@ -106,11 +107,12 @@ impl Worker {
         self.shared.ask(|_| {});
     }
 
-    pub(crate) fn judge_again(&self, run: RunId, ordinals: Range<u64>) {
+    pub(crate) fn judge_again(&self, run: RunId, again: Again) {
         self.shared.ask(|asked| {
-            // one more of the same range, as a window that draws twice asks it, is one
-            if !asked.again.contains(&(run, ordinals.clone())) {
-                asked.again.push((run, ordinals));
+            // one more of the same, as a window that draws twice asks it, is one
+            let again = (run, again);
+            if !asked.again.contains(&again) {
+                asked.again.push(again);
             }
         });
     }
@@ -166,8 +168,8 @@ struct Run {
     result: RunResult,
     judged: Judged,
     is_state: bool,
-    /// The number and the start of the last item of a track of states judged.
-    last: Option<(u64, Tick)>,
+    /// The judged items whose numbers are not final.
+    open: Open,
     /// Whether nothing of it is left now.
     is_done: bool,
     /// Whether nothing of it is left ever: it is closed, and judged to its end.
@@ -188,6 +190,16 @@ enum Pass {
 enum Turn {
     Shown,
     All,
+}
+
+/// What a pass knows of a run.
+struct Look<'l> {
+    turn: Turn,
+    numbers: Ordinals,
+    /// The items the window shows, by their numbers.
+    shown: Option<&'l Range<u64>>,
+    /// The time the window shows, on the clock of the track.
+    span: Option<TickSpan>,
 }
 
 impl Work {
@@ -240,9 +252,9 @@ impl Work {
             let mut asked = locked(&self.shared.asked);
             (asked.first.clone(), std::mem::take(&mut asked.again))
         };
-        for (id, ordinals) in again {
+        for (id, again) in again {
             if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
-                run.forget(&ordinals);
+                run.forget(&again);
             }
         }
         self.drop_renamed()?;
@@ -296,14 +308,16 @@ impl Work {
         };
         let numbers = opened.reader.numbers().unwrap_or_default();
         let shown = first.map(|range| opened.reader.ordinals(range)).transpose().map_err(|error| error.to_string())?;
+        let own = |at: Tick| Tick(at.0.saturating_sub(placed.shift.0));
+        let span = first.and_then(|range| TickSpan::new(own(range.start), own(range.end)));
+        let look = Look { turn, numbers, shown: shown.as_ref(), span };
         if let Some(run) = self.runs.get_mut(at) {
             run.keep_numbers(&opened, numbers)?;
         }
         loop {
             let Some(run) = self.runs.get_mut(at) else { return Ok(Pass::Done) };
-            if !run.go_on((store, track, &opened), (turn, numbers, shown.as_ref()))? {
-                // the items that may still get other numbers are judged once they have them
-                run.is_done = turn == Turn::All && numbers.stable >= numbers.end;
+            if !run.go_on((store, track, &opened), &look)? {
+                run.is_done = turn == Turn::All;
                 run.is_over = run.is_done && !opened.info.open;
                 return Ok(Pass::Done);
             }
@@ -327,7 +341,7 @@ impl Work {
             .kept(&self.shared.text, self.source.language().as_deref())
             .map_err(|error| error.to_string())?;
         let is_state = opened.info.kind == TrackKind::State;
-        let result = range_result(store, track, (&fields, &rule)).filter(|_| !is_state).unwrap_or_else(RunResult::own);
+        let result = range_result(store, track, (&fields, &rule)).unwrap_or_else(RunResult::own);
         let judged = Judged::default();
         Ok(Run {
             id: track.run,
@@ -336,7 +350,7 @@ impl Work {
             result,
             judged,
             is_state,
-            last: None,
+            open: Open::default(),
             is_done: false,
             is_over: false,
         })
@@ -381,51 +395,69 @@ fn range_result(store: &Store, track: TrackRef, (fields, rule): (&Fields, &Rule)
 }
 
 impl Run {
-    fn forget(&mut self, ordinals: &Range<u64>) {
-        self.judged.forget(ordinals);
+    fn forget(&mut self, again: &Again) {
         self.is_over = false;
-        // eventfull's judge keeps what it judged: the rule judges these runs from the start instead
         if matches!(self.result, RunResult::Range(_)) {
-            self.result = RunResult::own();
-            self.judged = Judged::default();
+            // eventfull's judge finds by itself what moved, but keeps the rest: a changed item has the rule judge the run from the start
+            if matches!(again, Again::Items(_)) {
+                self.result = RunResult::own();
+                self.judged = Judged::default();
+            }
+            return;
+        }
+        match again {
+            Again::Items(ordinals) => self.judged.forget(ordinals),
+            Again::Open => self.forget_from(self.open.first().unwrap_or_default()),
         }
     }
 
-    /// Forgets what was judged of a track of states whose items got other numbers since: one was put before them.
+    fn forget_from(&mut self, ordinal: u64) {
+        self.judged.forget(&(ordinal..u64::MAX));
+        self.open.forget_from(ordinal);
+    }
+
+    /// Forgets the items judged whose numbers others have since: one came out of order, or a state was put before them.
     fn keep_numbers(&mut self, opened: &Opened<'_>, numbers: Ordinals) -> Result<(), String> {
-        let Some((ordinal, start)) = self.last else { return Ok(()) };
-        let now = opened.reader.numbered(ordinal..ordinal.saturating_add(1)).next();
-        let now = now.transpose().map_err(|error| error.to_string())?;
-        if numbers.end <= ordinal || now.is_none_or(|item| item.start != start) {
-            self.judged = Judged::default();
-            self.last = None;
+        let read = |ordinals| opened.reader.numbered(ordinals);
+        self.open.settle(numbers.first);
+        // states are never final while they are written, and may be many: the last one tells of all
+        let is_same = self.is_state && self.open.is_last_there(read).map_err(|error| error.to_string())?;
+        if !is_same && let Some(from) = self.open.moved(read).map_err(|error| error.to_string())? {
+            self.forget_from(from);
         }
+        self.open.settle(numbers.stable);
         Ok(())
     }
 
-    /// Judges the next piece of `turn`; `false` once there is none.
-    fn go_on(
-        &mut self,
-        (store, track, opened): (&Store, TrackRef, &Opened<'_>),
-        (turn, numbers, shown): (Turn, Ordinals, Option<&Range<u64>>),
-    ) -> Result<bool, String> {
+    /// Judges the next piece that `look` asks for; `false` once there is none.
+    fn go_on(&mut self, (store, track, opened): (&Store, TrackRef, &Opened<'_>), look: &Look<'_>) -> Result<bool, String> {
+        let Look { turn, numbers, shown, span } = *look;
         if let RunResult::Range(judge) = &mut self.result {
             // it takes the shown part first by itself
-            return Ok(turn == Turn::All && step(judge, store, shown.cloned())?);
+            return Ok(turn == Turn::All && step(judge, store, span)?);
         }
-        let all = numbers.first..numbers.stable.max(numbers.first);
+        let all = numbers.first..numbers.end.max(numbers.first);
         let next = match (turn, shown) {
             (Turn::Shown, None) => None,
             (Turn::Shown, Some(shown)) => self.judged.missing(&(shown.start.max(all.start)..shown.end.min(all.end)), PIECE_MAX),
             (Turn::All, _) => self.judged.next(&all, shown, PIECE_MAX),
         };
-        let Some(next) = next else { return Ok(false) };
-        let judged = piece((store, track, opened), (&self.fields.of, &self.rule), next.clone())?;
-        if self.is_state {
-            let last = judged.starts.as_ref().and_then(|starts| starts.last()).map(|start| (next.end - 1, *start));
-            self.last = self.last.max(last);
+        let Some(mut next) = next else { return Ok(false) };
+        let is_open = next.start >= numbers.stable;
+        if !is_open {
+            // a piece holds items of one kind
+            next.end = next.end.min(numbers.stable);
         }
-        self.result.add(next.clone(), judged)?;
+        let kind = match (self.is_state, is_open) {
+            (true, _) => Numbers::States,
+            (false, true) => Numbers::Open,
+            (false, false) => Numbers::Final,
+        };
+        let judged = piece((store, track, opened), (&self.fields.of, &self.rule), (next.clone(), kind))?;
+        if is_open {
+            self.open.add(judged.seen.iter().copied());
+        }
+        self.result.add((next.clone(), kind), judged)?;
         self.judged.add(next);
         Ok(true)
     }
