@@ -16,7 +16,9 @@ sw_actors = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # where a program looks for the socket
 sw_client = { workspace = true }
-sw_commands = { workspace = true }
+# the place to put the importer in
+# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
+sw_commands = { workspace = true, features = ["test-support"] }
 # an importer that starts no process
 # spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
 sw_data = { workspace = true, features = ["test-support"] }

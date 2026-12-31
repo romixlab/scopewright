@@ -7,8 +7,8 @@ use sw_api_types::WallTime;
 use sw_capture_api::TrackKind;
 use sw_own_tracks::{LINES, LogError, Mode, OwnTracks, Samples, Unit, Value};
 use ww_quantity::parse_quantity;
+use ww_si::Hertz;
 use ww_si::Nanos;
-use ww_si::units::Hertz;
 
 fn quantity(text: &str) -> Value {
     Value::Quantity(Box::new(parse_quantity(text, None).expect("a quantity")))
