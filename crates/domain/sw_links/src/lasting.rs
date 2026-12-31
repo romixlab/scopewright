@@ -8,10 +8,11 @@ use super::{Followed, LinkHost, LinkedSession as _, Look, show_place};
 use std::sync::Arc;
 use sw_address::{Clock, ClockId, Place, Span, Time, Track};
 use sw_api_types::{ItemRef, LookupError, SessionId, SessionTime, TargetOwned, TimeRange, TrackRef};
+use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Captures, ClockKey, Ticks};
-use sw_session::Mover;
+use sw_session::{Mover, Run, Tape};
 use sw_session_api::ChangeKind;
-
+use sw_track_reads::TrackHost as _;
 use sw_view_api::ViewError;
 use wire_weaver::call::CallError;
 use ww_si::{Index, Nanos};
@@ -115,12 +116,7 @@ fn track_of<H: LinkHost>(look: &Look<'_, H>, track: &Track, notes: &mut Vec<Stri
         notes.push("The track of the link is not in the project any more".to_owned());
         return None;
     }
-    let lanes = look.captures.lanes().ok();
-    let named = lanes
-        .iter()
-        .flat_map(|lanes| lanes.facts())
-        .filter(|lane| lane.project.is_none() && lane.display == name);
-    let named: Vec<TrackRef> = named.map(|lane| TrackRef { run: lane.run, track: lane.id }).take(2).collect();
+    let named = named(look, name);
     match (named.as_slice(), track.at) {
         ([one], None) => Some(*one),
         ([one], Some(_)) => {
@@ -136,6 +132,37 @@ fn track_of<H: LinkHost>(look: &Look<'_, H>, track: &Track, notes: &mut Vec<Stri
             None
         }
     }
+}
+
+/// The tracks called `name`, at most two: those whose lane shows it, else those of the tapes that no lane shows, such as the acts
+/// of a closed run. A track without a lane is called by its label, in a link too.
+fn named<H: LinkHost>(look: &Look<'_, H>, name: &str) -> Vec<TrackRef> {
+    let lanes = look.captures.lanes().ok();
+    let shown = lanes
+        .iter()
+        .flat_map(|lanes| lanes.facts())
+        .filter(|lane| lane.project.is_none() && lane.display == name);
+    let shown: Vec<TrackRef> = shown.map(|lane| TrackRef { run: lane.run, track: lane.id }).take(2).collect();
+    if !shown.is_empty() {
+        return shown;
+    }
+    let runs: Vec<_> = look.session.tapes().list().iter().flat_map(Tape::runs).map(Run::id).collect();
+    let mut found: Vec<TrackRef> = Vec::new();
+    for run in runs {
+        let Ok(described) = look.captures.store().described(run) else { continue };
+        for def in described.tracks.values().filter(|def| def.label == name) {
+            let at = TrackRef { run, track: track_def_id(def) };
+            // a lane that shows it has another name
+            if found.iter().any(|known| known.track == at.track) || look.captures.lane_name(at.track).is_some() {
+                continue;
+            }
+            found.push(at);
+            if found.len() > 1 {
+                return found;
+            }
+        }
+    }
+    found
 }
 
 /// The times of a link in the time of the session of `look`: the one it is about, and what the view shows.

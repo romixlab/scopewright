@@ -543,6 +543,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A link that names a track without a lane, such as the acts of a closed run, finds it by its name (PLAT-86).
+- An area over the Live traffic view tells what the view is, no longer an unknown terminal (NET-8).
+- A link that names a track without a lane, such as the acts of a closed run, finds it by its name (PLAT-86).
 - The button that takes a field off an axis of an XY view draws its cross (TL-383).
 - An error of a call tells its whole text, such as where to switch following on; 17 lost their end (AI-5).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).
