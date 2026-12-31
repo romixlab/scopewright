@@ -11,7 +11,7 @@ use sw_api_types::{ItemRef, LookupError, SessionId, SessionTime, TargetOwned, Ti
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_session::Mover;
 use sw_session_api::ChangeKind;
-use sw_track_reads::TrackHost as _;
+
 use sw_view_api::ViewError;
 use wire_weaver::call::CallError;
 use ww_si::{Index, Nanos};

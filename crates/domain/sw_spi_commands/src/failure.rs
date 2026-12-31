@@ -34,7 +34,7 @@ impl fmt::Display for Failure {
             Self::Ended => f.write_str("the device ended the monitor"),
             Self::Closed => f.write_str("the project closed"),
             Self::Frame(error) => write!(f, "the device sent a frame that does not decode: {error}"),
-            Self::Encode(_) => f.write_str("a transfer does not encode as an item"),
+            Self::Encode(error) => write!(f, "a transfer does not encode as an item: {error:?}"),
             Self::Store(error) => write!(f, "{error}"),
             Self::Tape(error) => write!(f, "{error}"),
         }

@@ -1,7 +1,7 @@
 //! What a link has that is not used is told, and the rest is used.
 
 use crate::{PROJECT, WHOLE, whole};
-use sw_address::{NOTES_MAX, Note, Place, Read, read};
+use sw_address::{NOTES_MAX, Note, Read, read};
 
 fn of(more: &str) -> Read {
     read(&format!("{PROJECT}{more}")).expect("the project is there")

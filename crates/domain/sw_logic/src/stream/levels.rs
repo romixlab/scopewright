@@ -8,7 +8,7 @@ use ww_si::units::{Channel, Item, Sample};
 use ww_si::{Count, Index};
 
 /// Most that waits for a channel that is behind: the edges and the chunks of the others, or the levels of raw chunks.
-pub const WAITING_MAX: Count<Item, usize> = Count::new(1 << 20);
+pub const WAITING_MAX: Count<Item, u32> = Count::new(1 << 20);
 /// Most samples given at once, so that a quiet stretch does not fill the memory.
 const WINDOW_MAX: u64 = 4096;
 /// How much of [WAITING_MAX] a chunk takes beside its edges: about the memory it takes itself.
@@ -215,7 +215,7 @@ impl StreamLevels {
         let all = SampleRange { first: chunk.first, count: chunk.samples };
         raw::levels(chunk, all, (*width, channels), &mut levels)?;
         let weight = self.weight.saturating_add(levels.len());
-        if weight > WAITING_MAX.get() {
+        if weight > WAITING_MAX.get() as usize {
             return Err(StreamFault::Behind(Index::new(0)));
         }
         reached.take(from, chunk.samples.get());
@@ -236,7 +236,7 @@ impl StreamLevels {
         let (samples, edges) = edges_of(chunk, from)?;
         let weight = edges.len() + PIECE_WEIGHT;
         let waits = self.weight.saturating_add(weight);
-        if waits > WAITING_MAX.get() {
+        if waits > WAITING_MAX.get() as usize {
             return Err(StreamFault::Behind(farthest_behind(all)));
         }
         if let Some(channel) = all.get_mut(at) {
@@ -466,7 +466,7 @@ mod tests {
     #[test]
     fn a_channel_that_never_comes_ends_the_stream_before_the_memory_is_full() {
         let mut stream = stream(Encoding::Transitions, 2);
-        let fault = (0..=WAITING_MAX.get() as u32).find_map(|at| stream.take(&edges(0, true, (at, at + 1), &[])).err());
+        let fault = (0..=WAITING_MAX.get()).find_map(|at| stream.take(&edges(0, true, (at, at + 1), &[])).err());
         assert_eq!(fault, Some(StreamFault::Behind(Index::new(1))));
     }
 
