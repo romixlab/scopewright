@@ -22,6 +22,7 @@ sw_capture = { workspace = true }
 # a pose set, its robot and the meshes are files of the project
 sw_data = { workspace = true }
 sw_data_api = { workspace = true, features = ["std"] }
+sw_mesh = { workspace = true }
 sw_poses_api = { workspace = true, features = ["std"] }
 sw_robot = { workspace = true }
 # the numbers of the tracks at a time
