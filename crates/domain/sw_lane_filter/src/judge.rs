@@ -6,10 +6,10 @@ use crate::results::{Numbers, Piece};
 use std::ops::Range;
 use sw_api_types::TrackRef;
 use sw_can_items::RawNumber;
-use sw_capture::eventfull_store::Store;
+use sw_capture::eventfull_store::{Store, StoreError};
 use sw_dbc::Database;
 use sw_filter::{Filter, Found, Value};
-use sw_net::Streams;
+use sw_net::{Streams, Walk};
 use sw_net_items::Frame;
 use sw_reader::{FieldCell, ItemColumns, NumberedItem};
 use sw_track_reads::Opened;
@@ -73,12 +73,11 @@ fn packets(
     filter: &sw_net::Filter,
     (ordinals, is_open): (Range<u64>, bool),
 ) -> Result<Piece, String> {
-    let mut piece = Piece::default();
     let mut reads = opened.reader.numbered(ordinals).peekable();
     let from = match reads.peek() {
         Some(Ok(first)) => first.start,
         Some(Err(error)) => return Err(error.to_string()),
-        None => return Ok(piece),
+        None => return Ok(Piece::default()),
     };
     let streams = filter
         .asks_streams()
@@ -87,7 +86,17 @@ fn packets(
         .map_err(|error| error.to_string())?;
     let headers = streams.as_ref().map(Streams::headers).transpose().map_err(|error| error.to_string())?;
     let walk = headers.as_ref().map(|headers| headers.walk(from));
-    let mut walk = walk.transpose().map_err(|error| error.to_string())?;
+    let walk = walk.transpose().map_err(|error| error.to_string())?;
+    walked(reads, filter, (walk, is_open))
+}
+
+/// The packets `reads` judged one after the other, `walk` going along; with what they were where they are open.
+fn walked(
+    reads: impl Iterator<Item = Result<NumberedItem, StoreError>>,
+    filter: &sw_net::Filter,
+    (mut walk, is_open): (Option<Walk<'_>>, bool),
+) -> Result<Piece, String> {
+    let mut piece = Piece::default();
     for item in reads {
         let item = item.map_err(|error| error.to_string())?;
         if is_open {

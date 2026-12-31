@@ -42,13 +42,7 @@ pub fn filter(text: &str, names: &dyn Names) -> Result<Filter, FilterError> {
         return Err(FilterError::wrong(Bytes::new(0), "a filter is one expression, without functions"));
     }
     let mut reader = Reader { text, names, built: Builder::default(), depth: 0 };
-    let test = match ast.statements() {
-        [Stmt::Expr(expr)] => reader.test(expr)?,
-        [Stmt::FnCall(call, at)] => reader.test(&Expr::FnCall(call.clone(), *at))?,
-        [_] => return Err(FilterError::wrong(Bytes::new(0), "a filter is one expression, as id == 5, with == for equal")),
-        [] => return Err(FilterError::wrong(Bytes::new(0), "a filter is one expression, and this is none")),
-        [_, second, ..] => return Err(FilterError::wrong(reader.at(second.position()), "a filter is one expression: join two with &&")),
-    };
+    let test = reader.only(ast.statements())?;
     Ok(reader.built.build(test))
 }
 
@@ -68,6 +62,18 @@ struct Path<'e> {
 }
 
 impl Reader<'_> {
+    /// The test that the one expression of `statements` is.
+    fn only(&mut self, statements: &[Stmt]) -> Result<Test, FilterError> {
+        let (at, why) = match statements {
+            [Stmt::Expr(expr)] => return self.test(expr),
+            [Stmt::FnCall(call, at)] => return self.test(&Expr::FnCall(call.clone(), *at)),
+            [_] => (Bytes::new(0), "a filter is one expression, as id == 5, with == for equal"),
+            [] => (Bytes::new(0), "a filter is one expression, and this is none"),
+            [_, second, ..] => (self.at(second.position()), "a filter is one expression: join two with &&"),
+        };
+        Err(FilterError::wrong(at, why))
+    }
+
     /// The test that `expr` is.
     fn test(&mut self, expr: &Expr) -> Result<Test, FilterError> {
         let at = expr.start_position();

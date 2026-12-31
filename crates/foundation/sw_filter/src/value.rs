@@ -167,8 +167,8 @@ impl Literal {
             Kind::Any => any(text),
             Kind::Flag => flag(text).map(Self::Whole),
             Kind::Mac => bytes(text).filter(|bytes| bytes.len() == MAC_LENGTH).map(Self::Bytes),
-            Kind::Ipv4 => address(text, |text| Some(text.parse::<Ipv4Addr>().ok()?.octets().to_vec())),
-            Kind::Ipv6 => address(text, |text| Some(text.parse::<Ipv6Addr>().ok()?.octets().to_vec())),
+            Kind::Ipv4 => address(text, ipv4),
+            Kind::Ipv6 => address(text, ipv6),
             Kind::Bytes => bytes(text).map(Self::Bytes),
             Kind::Text | Kind::Group => None,
         }
@@ -251,11 +251,19 @@ pub fn expected(kind: Kind) -> &'static str {
         Kind::Any => "a number, as 0.25 or 0x35, true, false, or a text in quotes is expected",
         Kind::Flag => "a yes or no is expected, as 1 or 0",
         Kind::Mac => "a MAC address is expected, as 02:00:5e:10:00:01",
-        Kind::Ipv4 => "an IPv4 address or network is expected, as 192.0.2.1 or 192.0.2.0/24",
-        Kind::Ipv6 => "an IPv6 address or network is expected, as 2001:db8::1 or 2001:db8::/32",
+        Kind::Ipv4 | Kind::Ipv6 => expected_address(kind == Kind::Ipv6),
         Kind::Bytes => "bytes are expected, two hex digits each, as 02:04",
         Kind::Text => "a text in quotes is expected, as \"eth0\"",
         Kind::Group => "a group of fields has no value",
+    }
+}
+
+/// What an address of IPv4 looks like, or of IPv6 where `is_ipv6`.
+const fn expected_address(is_ipv6: bool) -> &'static str {
+    if is_ipv6 {
+        "an IPv6 address or network is expected, as 2001:db8::1 or 2001:db8::/32"
+    } else {
+        "an IPv4 address or network is expected, as 192.0.2.1 or 192.0.2.0/24"
     }
 }
 
@@ -320,6 +328,16 @@ pub fn bytes(text: &str) -> Option<Vec<u8>> {
             }
         })
         .collect()
+}
+
+/// The bytes of the IPv4 address `text`.
+fn ipv4(text: &str) -> Option<Vec<u8>> {
+    text.parse::<Ipv4Addr>().ok().map(|address| address.octets().to_vec())
+}
+
+/// The bytes of the IPv6 address `text`.
+fn ipv6(text: &str) -> Option<Vec<u8>> {
+    text.parse::<Ipv6Addr>().ok().map(|address| address.octets().to_vec())
 }
 
 /// The address `text` is, or the network after whose address a slash says how many bits are alike. `read` reads the

@@ -11,7 +11,7 @@ use ve_theme::icons::ph;
 use ve_theme::{Tip, Tokens};
 
 /// The width of the count, in points: it holds the longest [short] text.
-const COUNT_PX: f32 = 92.0;
+const CHIP_WIDTH_PT: f32 = 92.0;
 /// The room between a text and the edge of its button, in points.
 const PAD: egui::Vec2 = egui::vec2(2.0, 0.0);
 
@@ -30,7 +30,7 @@ pub(super) fn show(lane: &Lane, ui: &mut Ui) -> Option<&'static str> {
     } else {
         text
     };
-    let count = ui.add(Button::new(text).min_size(vec2(COUNT_PX, 0.0)).truncate());
+    let count = ui.add(Button::new(text).min_size(vec2(CHIP_WIDTH_PT, 0.0)).truncate());
     let mode = if lane.state.is_slow { "Slower filter" } else { "Filter" };
     let label = format!("{mode}: {}", short(lane));
     count.widget_info(|| WidgetInfo::labeled(Role::Button, true, label.as_str()));
@@ -63,9 +63,9 @@ fn short(lane: &Lane) -> String {
     format!("{}{kind}{so_far}", compact(result.counts.matches()))
 }
 
-/// `count` in at most five letters: 99999, 100k, 12M.
-fn compact(count: Count<Item, u64>) -> String {
-    match count.get() {
+/// `matches` in at most five letters: 99999, 100k, 12M.
+fn compact(matches: Count<Item, u64>) -> String {
+    match matches.get() {
         n @ 0..100_000 => n.to_string(),
         n @ 100_000..10_000_000 => format!("{}k", n / 1_000),
         n @ 10_000_000..10_000_000_000 => format!("{}M", n / 1_000_000),

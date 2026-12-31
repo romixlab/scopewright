@@ -58,6 +58,34 @@ struct Start {
     is_over: bool,
 }
 
+impl Start {
+    /// Takes `expr` where it is the next part of the name; whether it is.
+    fn takes(&mut self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Variable(variable, _, at) if self.is_new() => {
+                self.name.push_str(&variable.1);
+                self.at = *at;
+            }
+            Expr::Property(property, _) if !self.is_over => {
+                self.name.push('.');
+                self.name.push_str(&property.2);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether nothing of the chain was read yet.
+    fn is_new(&self) -> bool {
+        self.name.is_empty() && !self.is_over
+    }
+}
+
+/// Whether `expr` is a part of a chain, not a value one may start with.
+fn is_link(expr: &Expr) -> bool {
+    matches!(expr, Expr::Property(..) | Expr::Dot(..) | Expr::Index(..))
+}
+
 impl Fields<'_, '_> {
     /// Takes the fields that `expr` names.
     fn within(&mut self, expr: &Expr) -> Result<(), FilterError> {
@@ -83,37 +111,33 @@ impl Fields<'_, '_> {
 
     /// Follows the chain `expr`, whose name so far is `start`.
     fn chain(&mut self, expr: &Expr, start: &mut Start) -> Result<(), FilterError> {
+        if start.takes(expr) {
+            return Ok(());
+        }
         match expr {
-            Expr::Variable(variable, _, at) if start.name.is_empty() && !start.is_over => {
-                start.name.push_str(&variable.1);
-                start.at = *at;
-                Ok(())
-            }
-            Expr::Property(property, _) if !start.is_over => {
-                start.name.push('.');
-                start.name.push_str(&property.2);
-                Ok(())
-            }
             Expr::Dot(both, flags, _) if !flags.contains(ASTFlags::NEGATED) => {
                 self.chain(&both.lhs, start)?;
                 self.chain(&both.rhs, start)
             }
-            Expr::Index(both, flags, _) if !flags.contains(ASTFlags::NEGATED) => {
-                self.chain(&both.lhs, start)?;
-                self.end(start)?;
-                self.index(&both.rhs, start)
-            }
+            Expr::Index(both, flags, _) if !flags.contains(ASTFlags::NEGATED) => self.indexed((&both.lhs, &both.rhs), start),
             Expr::MethodCall(call, _) => {
                 self.end(start)?;
                 call.args.iter().try_for_each(|part| self.within(part))
             }
             // a value at the start, as in `(a + b).abs()`
-            other if start.name.is_empty() && !start.is_over && !matches!(other, Expr::Property(..) | Expr::Dot(..) | Expr::Index(..)) => {
+            other if start.is_new() && !is_link(other) => {
                 start.is_over = true;
                 self.within(other)
             }
             other => Err(self.reader.not_yet(other.start_position())),
         }
+    }
+
+    /// The chain `of` with the index `at` after it, which ends the name.
+    fn indexed(&mut self, (of, at): (&Expr, &Expr), start: &mut Start) -> Result<(), FilterError> {
+        self.chain(of, start)?;
+        self.end(start)?;
+        self.index(at, start)
     }
 
     /// An index and what follows it. The parser puts both into one: `data[0].abs()` is `data` at `0.abs()`.

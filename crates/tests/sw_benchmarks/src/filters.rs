@@ -20,10 +20,11 @@ use sw_session_api::{
 };
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
-use ww_si::Bytes;
+use ww_si::units::Item;
+use ww_si::{Bytes, Count};
 
 /// Items of each track.
-const ITEMS: u32 = 1_000_000;
+const ITEMS: Count<Item, u32> = Count::new(1_000_000);
 /// How often each filter is set; the shortest time counts.
 const ROUNDS: usize = 5;
 /// How often it is asked whether all is judged.
@@ -51,7 +52,7 @@ const OF_PACKETS: [&str; 3] = [
 /// A log of candump, a frame each 100 µs, every other one of the engine.
 fn frames(file: &Path) -> io::Result<()> {
     let mut to = BufWriter::new(File::create(file)?);
-    for nth in 0..ITEMS {
+    for nth in 0..ITEMS.get() {
         let (seconds, micros) = (nth / 10_000, nth % 10_000 * 100);
         let id = if nth % 2 == 0 { 0x123 } else { 0x200 + nth % 64 };
         let [low, high] = (nth as u16).to_le_bytes();
@@ -66,7 +67,7 @@ fn packets(file: &Path) -> io::Result<()> {
     for value in [0xa1b2_c3d4_u32, 0x0004_0002, 0, 0, 65_535, 1] {
         to.write_all(&value.to_le_bytes())?;
     }
-    for nth in 0..ITEMS {
+    for nth in 0..ITEMS.get() {
         for value in [1_797_513_900 + nth / 10_000, nth % 10_000 * 100, 46, 46] {
             to.write_all(&value.to_le_bytes())?;
         }
@@ -126,7 +127,7 @@ fn judged(commands: &Commands, track: TrackId, text: &str) -> (Duration, u64) {
         let info = listed.first().expect("the lane has a filter");
         assert_eq!(info.fault, None, "{text}");
         if let Some(LaneFilterCount::Items { matches, judged, is_final: true, .. }) = info.count {
-            assert_eq!(judged.get(), u64::from(ITEMS), "{text}");
+            assert_eq!(judged.get(), u64::from(ITEMS.get()), "{text}");
             break matches.get();
         }
         std::thread::sleep(LOOK);
