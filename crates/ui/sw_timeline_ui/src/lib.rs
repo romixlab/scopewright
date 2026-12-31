@@ -119,6 +119,7 @@ mod start_page;
 mod start_script;
 mod table;
 mod table_context;
+mod table_heads;
 #[cfg(not(target_arch = "wasm32"))]
 mod to_table;
 #[cfg(not(target_arch = "wasm32"))]

@@ -1,5 +1,6 @@
 //! The lanes that draw fields a person or an agent put there (TL-383): the project says which, and each is a view lane of the
-//! timeline. The names of fields in a pinned card can be dragged. A field dragged over the timeline is dropped on one of them, on a graph, or where a new lane goes.
+//! timeline. A field dragged over the timeline is dropped on one of them, on a graph, or where a new lane goes. The names of
+//! fields in a pinned card can be dragged.
 
 mod card;
 mod drops;

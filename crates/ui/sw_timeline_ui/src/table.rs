@@ -9,6 +9,7 @@ use crate::kept::missing_ui;
 use crate::linked::{self, Bound, Follow, Reading};
 use crate::live::{self, Growth};
 use crate::packet_rows::RowMenu;
+use crate::table_heads::Heads;
 use eventfull_table::EventTableView;
 use eventfull_time::Tick;
 use eventfull_view::decode::Cells;
@@ -74,6 +75,8 @@ struct Shown {
     menu: RowMenu,
     /// The table being read; none while the one shown holds every event.
     building: Option<Building>,
+    /// The columns to drag, and the menu of them (TL-383).
+    heads: Heads,
     /// The end of the events the table shown read: an ordinal past its last.
     read_to: u64,
     /// Why the last read failed, until one goes through.
@@ -127,6 +130,7 @@ impl Shown {
             view,
             menu: RowMenu::default(),
             building: None,
+            heads: Heads::default(),
             read_to: 0,
             failed: None,
         })
@@ -171,7 +175,7 @@ impl Shown {
     }
 
     /// Reads a share and shows the table, its track in the store of `captures`; its rows' menu sends its commands over `api`.
-    fn ui(&mut self, ui: &mut egui::Ui, captures: &Captures, api: Option<&Api>) {
+    fn ui(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures), api: Option<&Api>) {
         let drawing = linked::draws(ui.ctx(), self.reading.clock.key());
         self.growth.follow(ui.ctx(), captures, &[self.reading.track.run]);
         match self.read() {
@@ -186,8 +190,11 @@ impl Shown {
                 live::retry(ui.ctx());
             }
         }
-        heading(ui, self);
+        self.heads.read((commands, captures), (self.reading.track.track, &self.reading.label), self.read_to);
+        heading(ui, self, (commands, api));
+        let dragging = self.heads.before(ui, self.view.table());
         let drawn = self.view.show(ui);
+        self.heads.after(ui, dragging, (self.view.table(), drawn.response.as_ref()));
         if let Some(table) = &drawn.response {
             self.menu.show(ui, (table, drawn.hovered), (captures, self.reading.track, api));
         }
@@ -197,7 +204,7 @@ impl Shown {
 }
 
 /// The line over the table: its track, how many events it holds, and why a read failed.
-fn heading(ui: &mut egui::Ui, shown: &Shown) {
+fn heading(ui: &mut egui::Ui, shown: &mut Shown, (commands, api): (&Commands, Option<&Api>)) {
     ui.horizontal(|ui| {
         let held = shown.view.table().map_or(0, EventTable::len);
         let events = shown.view.table().map_or(0, EventTable::events);
@@ -207,9 +214,10 @@ fn heading(ui: &mut egui::Ui, shown: &Shown) {
             format!("{}: {held} events", shown.reading.label)
         };
         let about = "The track's events, a row each in time order. A click selects the event on the timeline, a double-click \
-             zooms to it; a click on a column's head sorts by it. A track of more rows than the table holds counts \
-             the rest.";
+             zooms to it. A click on a column's head sorts by it, and a drag takes its field to a lane or an axis. A track \
+             of more rows than the table holds counts the rest.";
         Tip::new("Events").text(about).show(ui.label(what));
+        shown.heads.menu(ui, commands.focused(), api);
         if let Some(building) = &shown.building {
             Tip::new("Reading")
                 .text("The table is read a share of rows per frame; the one shown stays until it is whole")
@@ -271,7 +279,7 @@ impl Widget for EventTableWidget {
         }
         let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track()));
         match shown {
-            Ok(shown) => shown.ui(ui, &captures, self.api.as_ref()),
+            Ok(shown) => shown.ui(ui, (commands, &captures), self.api.as_ref()),
             Err(error) => {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The table could not be read: {error}"));
             }

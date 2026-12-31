@@ -99,6 +99,18 @@ impl Commands {
             Err(_) => TrackFields::None,
         }
     }
+
+    /// The track that the project shown records the item at `path` of the device under `role` on, and what its lane is
+    /// called; `None` where it does not. Of several, as after an update of the device, the one still written.
+    pub fn recorded_from(&self, role: &str, path: &str) -> Option<(TrackId, String)> {
+        let tracks = self.shown().tapes().captures().lanes().ok()?;
+        let is_of = |name: &str, value: &str| name == sw_capture::DEVICE_DIMENSION && value == role;
+        let own = tracks
+            .facts()
+            .filter(|facts| facts.project.is_none() && facts.label == path)
+            .filter(|facts| facts.dimensions.iter().any(|(name, value)| is_of(name, value)));
+        own.max_by_key(|facts| facts.live).map(|facts| (facts.id, facts.display.clone()))
+    }
 }
 
 /// The number of channels of the series `track` on the clock of `session`; `None` for a track of another shape.

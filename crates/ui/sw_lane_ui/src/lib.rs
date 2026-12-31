@@ -21,7 +21,7 @@ use sw_capture::delay::Frame;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_capture::{Captures, Tick, TickSpan, TrackId};
 use sw_live::{Live, LiveError, LiveItem};
-use sw_panels::{Failed, LaneHost, notice, tile};
+use sw_panels::{Failed, LaneHost, field, notice, tile};
 use ww_si::{Millis, Nanos};
 
 use panel::{Kept, Lane};
@@ -223,8 +223,11 @@ impl<'a> PanelLane<'a> {
         if state == LaneState::Quiet && !answer.response.contains_pointer() {
             dim(ui, &answer.response);
         }
+        // the value is dragged onto the views of the project by its lane (TL-383)
+        let response = answer.response.interact(Sense::click_and_drag());
+        field::pick_up_item(&response, commands, (self.item.role.as_str(), self.item.name.as_str()), self.field);
         let shown = Shown {
-            response: answer.response,
+            response,
             newest: answer.newest,
             extremes: answer.extremes,
             state,

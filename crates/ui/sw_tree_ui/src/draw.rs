@@ -5,6 +5,7 @@ use crate::request::Ask;
 use crate::state::{Places, Settings};
 use crate::watching::Lives;
 use egui::{Id, Ui};
+use sw_panels::field::DeviceFields;
 use sw_tree::Path;
 use ww_self::{ApiBundleOwned, ApiItemOwned};
 
@@ -21,6 +22,9 @@ pub(crate) struct Draw<'a> {
     pub(crate) base: Id,
     /// The slot of the device whose API this is, by its name there: "hub", "ext.cast". `None` for the device's own.
     pub(crate) slot: Option<&'a str>,
+    /// The fields of what is recorded of the device, and the entry of the session's devices it is; `None` for a view that
+    /// reads no project.
+    pub(crate) fields: Option<(&'a DeviceFields, &'a str)>,
     /// The slots of the device; `None` while they are drawn themselves.
     pub(crate) slots: Option<&'a mut dyn SlotParts>,
 }

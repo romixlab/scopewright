@@ -5,6 +5,7 @@ use crate::panel::TreePanel;
 use crate::state::Settings;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
+use sw_panels::field::DeviceFields;
 use sw_panels::{DEVICE_API, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
@@ -51,6 +52,9 @@ impl Widget for DeviceApiWidget {
             Some(Err(why)) => sw_panels::api(cx, &self.home).map(|api| TreePanel::new(api, role).cannot_ask(why.to_string())),
             None => None,
         };
+        if let (Some(commands), Some(api)) = (sw_panels::commands(cx), sw_panels::api(cx, &self.home)) {
+            self.panel = self.panel.take().map(|panel| panel.dragging(DeviceFields::new(commands, api)));
+        }
     }
 
     fn moved(&mut self, ctx: &egui::Context) {

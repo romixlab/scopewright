@@ -5,6 +5,8 @@
 //! frame with the room it takes it in: that is the one place where a new target joins. A drop and an entry both come to a
 //! [Put], which [Puts] sends as a command of `session.fields`.
 
+mod recorded;
+
 use crate::{Api, Failed, Started, notice};
 use egui::{Context, CursorIcon, DragAndDrop, Id, Popup, PopupAnchor, Rect, RectAlign, Response, StrokeKind, Tooltip, Ui};
 use std::sync::Arc;
@@ -14,6 +16,8 @@ use sw_api::sw_api_types::{DataRefOwned, EntryRef, FieldRefOwned, SessionId, Tra
 use sw_api::sw_session_api::{FieldPlaceOwned, FieldShows, Fields as _, TrackFieldInfoOwned, XyAxis};
 use ve_theme::{Tip, Tokens};
 use ww_api::prelude::MaxLen;
+
+pub use recorded::{DeviceFields, of_recorded, pick_up_item};
 
 /// What a notice of a refusal is headed.
 const REFUSED: &str = "The fields stay as they were";
@@ -102,6 +106,14 @@ impl DraggedField {
         match &self.field {
             FieldRefOwned::Column { data, column } => Some((data, column.as_str())),
             FieldRefOwned::Track { .. } | FieldRefOwned::Unknown(_) => None,
+        }
+    }
+
+    /// Its path in the items of its track; `None` for a column.
+    pub fn path(&self) -> Option<&str> {
+        match &self.field {
+            FieldRefOwned::Track { path, .. } => Some(path.as_str()),
+            FieldRefOwned::Column { .. } | FieldRefOwned::Unknown(_) => None,
         }
     }
 

@@ -4,7 +4,7 @@
 use egui::{Align2, Response, RichText, Role, Sense, TextStyle, TextWrapMode, Ui, WidgetInfo, WidgetText, pos2, vec2};
 use std::collections::{HashMap, HashSet};
 use sw_api::sw_api_types::{SessionId, TrackId};
-use sw_commands::{Commands, TrackFields};
+use sw_commands::Commands;
 use sw_panels::Api;
 use sw_panels::field::{self, DraggedField, FieldKind, Puts};
 use ve_theme::{Tip, Tokens};
@@ -19,18 +19,6 @@ pub(crate) struct RowFields {
     puts: Puts,
 }
 
-/// The fields of `track`, called `name`, that a view can show.
-fn read(commands: &Commands, track: TrackId, name: &str) -> Vec<DraggedField> {
-    match commands.track_fields(track) {
-        TrackFields::Items(fields) => fields.iter().map(|info| DraggedField::of_track(track, info, name)).collect(),
-        TrackFields::Samples(1) => vec![DraggedField::of_samples(track, name, None)],
-        TrackFields::Samples(channels) => (0..channels)
-            .map(|channel| DraggedField::of_samples(track, name, Some(channel)))
-            .collect(),
-        TrackFields::None => Vec::new(),
-    }
-}
-
 impl RowFields {
     /// Reads the fields of `rows`, a track and its name each, that were not read yet.
     pub(crate) fn read<'r>(&mut self, commands: &Commands, rows: impl Iterator<Item = (TrackId, &'r str)>) {
@@ -40,7 +28,7 @@ impl RowFields {
             self.known.clear();
         }
         for (track, name) in rows {
-            self.known.entry(track).or_insert_with(|| read(commands, track, name));
+            self.known.entry(track).or_insert_with(|| field::of_recorded(commands, track, name));
         }
     }
 
