@@ -2,18 +2,16 @@
 
 use crate::build::Builder;
 use crate::error::{RobotError, Why};
-use crate::file_path::{FilePath, told};
-use crate::folder::{Folder, FolderError};
+use crate::file_path::told;
+use crate::folder::Folder;
 use crate::notes::{Notes, What};
+use crate::package::mesh_in;
 use crate::place::{Axis, Place, Position, Turn};
 use crate::tree::{Follow, Form, Joint, JointIndex, Kind, Part, PartIndex, Robot, Role, Shape, SlideMost, Span, TurnMost};
-use crate::units::{Metres, metres, radians};
+use crate::units::{Metres, metres, quantity, radians};
 use crate::xml::El;
-use exact_units::Fixed;
 use std::collections::HashMap;
 
-/// The names a mesh in a package starts with.
-const PACKAGES: [&str; 2] = ["package://", "model://"];
 /// Elements that hold settings of other programs, which may look like expressions.
 const FOREIGN: [&str; 3] = ["gazebo", "transmission", "ros2_control"];
 
@@ -73,8 +71,7 @@ fn refuse_xacro(root: El<'_>) -> Result<(), RobotError> {
     for top in root.children() {
         let is_foreign = FOREIGN.contains(&top.tag());
         for element in top.all() {
-            let is_xacro = element.namespace().is_some_and(|namespace| namespace.contains("xacro"));
-            if is_xacro || !is_foreign && element.attributes().any(is_expression) {
+            if element.is_xacro() || !is_foreign && element.attributes().any(is_expression) {
                 return Err(element.refuse(Why::Xacro));
             }
         }
@@ -153,38 +150,7 @@ fn mesh(shape: El<'_>, folder: &dyn Folder, notes: &mut Notes) -> Result<Option<
     if scale.contains(&0.0) {
         return Err(shape.bad("scale", shape.needed("scale")?));
     }
-    for path in places(shape, name, folder)? {
-        match folder.check(&path) {
-            Ok(()) => return Ok(Some(Form::Mesh { path, scale })),
-            Err(FolderError::Missing) => {}
-            Err(why) => return Err(shape.refuse(Why::Named { path, why })),
-        }
-    }
-    notes.tell(What::NoMesh { path: told(name) }, shape);
-    Ok(None)
-}
-
-/// Where the mesh `name` may be, the likeliest first.
-///
-/// A package is a folder with its name. The folder that was picked holds it, or is it, maybe under another name.
-fn places(shape: El<'_>, name: &str, folder: &dyn Folder) -> Result<Vec<FilePath>, RobotError> {
-    if let Some(inside) = PACKAGES.iter().find_map(|start| name.strip_prefix(start)) {
-        let whole = shape.path(inside)?;
-        let Some((package, rest)) = whole.as_str().split_once('/') else {
-            return Err(shape.bad("filename", name));
-        };
-        let rest = shape.path(rest)?;
-        return Ok(if folder.name() == Some(package) {
-            vec![rest, whole]
-        } else {
-            vec![whole, rest]
-        });
-    }
-    // file:// is followed by an absolute path, and any other scheme names another PC
-    if let Some((_, path)) = name.split_once("://") {
-        return Err(shape.path(&format!("/{path}")).err().unwrap_or_else(|| shape.bad("filename", name)));
-    }
-    Ok(vec![shape.beside(shape.file(), name)?])
+    mesh_in(folder, shape, ("filename", name), notes).map(|path| path.map(|path| Form::Mesh { path, scale }))
 }
 
 /// The part that an element such as `<parent>` in the joint names.
@@ -281,11 +247,6 @@ fn turn_most(joint: El<'_>) -> Result<TurnMost, RobotError> {
 fn slide_most(joint: El<'_>) -> Result<SlideMost, RobotError> {
     let [speed, force] = most(joint)?;
     Ok(SlideMost { speed: speed.and_then(quantity), force: force.and_then(quantity) })
-}
-
-/// The number in the unit asked for.
-fn quantity<U>(number: f64) -> Option<Fixed<U, exact_units::prefix::One, f64>> {
-    Fixed::try_new(number).ok()
 }
 
 fn follows(joint: El<'_>, kind: Kind, names: &Names<'_>) -> Result<Option<Follow>, RobotError> {

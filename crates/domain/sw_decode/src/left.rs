@@ -86,7 +86,7 @@ fn puts_of(run: RunId) -> core::ops::RangeInclusive<FactRef> {
 }
 
 /// Whether `run` came with a project that is compared with this one.
-fn is_compared(state: &ProjectState, run: RunId) -> bool {
+pub(crate) fn is_compared(state: &ProjectState, run: RunId) -> bool {
     state.puts.range(puts_of(run)).any(|(_, put)| put.from.is_some())
 }
 

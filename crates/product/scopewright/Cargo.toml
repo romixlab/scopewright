@@ -49,6 +49,8 @@ sw_agent = { workspace = true }
 sw_agent_ui = { workspace = true }
 sw_adc = { workspace = true }
 sw_camera_ui = { workspace = true }
+sw_traffic_ui = { workspace = true }
+sw_os_traffic = { workspace = true }
 sw_can_ui = { workspace = true }
 sw_logic_ui = { workspace = true }
 sw_spi_ui = { workspace = true }
@@ -178,6 +180,7 @@ sw_charts = { workspace = true }
 sw_guide = { workspace = true }
 # `scopewright export`: a project's file read without the app (FILE-21)
 sw_capture = { workspace = true }
+sw_project_file = { workspace = true }
 sw_describers = { workspace = true }
 sw_export = { workspace = true }
 sw_project_reader = { workspace = true }
@@ -226,6 +229,8 @@ signal-hook = { workspace = true }
 [dev-dependencies]
 # made modules with entries for the menus (DATA-25)
 sw_module_menus = { workspace = true, features = ["test-support"] }
+# the examples shown in the texts of skills/, and their sizes (AI-46)
+vc_skill = { workspace = true }
 # the charts the demo's lanes offer (TL-375)
 sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)

@@ -54,18 +54,10 @@ fn on_runtime(pipeline: &Pipeline, job: &ProgramJob, stopped: &dyn Fn() -> bool)
     };
     let (request, runs) = prepared(pipeline, job, (store, run))?;
     let over = Arc::new(AtomicBool::new(false));
-    let of_program = Arc::new(Mutex::new(None::<Stopping>));
-    let starts = Starts {
-        module: Arc::clone(&pipeline.module),
-        by: if job.by_person { StartedBy::Person } else { StartedBy::Other },
-        over: Arc::clone(&over),
-        stopped: Arc::clone(&of_program),
-        held: None,
-    };
+    let by = if job.by_person { StartedBy::Person } else { StartedBy::Other };
+    let (starts, is_ended) = Starts::of((Arc::clone(&pipeline.module), by), Arc::clone(&over));
     // what a crash, a hang and a broken contract come to is the policy's: a few new starts, then a reason
     let (work, handle) = Job::new(Place::Program(starts), request, runs, Policy::default());
-    // the program that runs says so too: one that Scopewright withdraws meanwhile ends as by a stop
-    let is_ended = || of_program.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|stopped| stopped());
     let stopped = || stopped() || is_ended();
     let watched = watch(&handle, job, (&stopped, &over));
     let ended = runtime.block_on(futures_lite::future::or(work.run(), watched));
@@ -165,7 +157,7 @@ fn outcome(ended: Result<Ended, HostError>, is_stopped: bool) -> Outcome {
 }
 
 /// `error` with its causes, in one line.
-fn said(error: &(dyn Error + 'static)) -> String {
+pub(crate) fn said(error: &(dyn Error + 'static)) -> String {
     let mut text = error.to_string();
     for cause in core::iter::successors(error.source(), |cause| (*cause).source()) {
         let cause = cause.to_string();
@@ -178,8 +170,11 @@ fn said(error: &(dyn Error + 'static)) -> String {
     text
 }
 
+/// Whether the program that runs is to end.
+pub(crate) type IsEnded = Box<dyn Fn() -> bool + Send>;
+
 /// Starts the program of a job anew, one at a time.
-struct Starts {
+pub(crate) struct Starts {
     module: Arc<PipelineModule>,
     by: StartedBy,
     /// Set once the job is to end: a start that waits gives up.
@@ -188,6 +183,18 @@ struct Starts {
     stopped: Arc<Mutex<Option<Stopping>>>,
     /// What the program that runs holds, such as its place among those that run at once.
     held: Option<Box<dyn Any + Send>>,
+}
+
+impl Starts {
+    /// Starts of `module` for `by`, which give up once `over` is set. What is second says whether the program that runs is to
+    /// end.
+    pub(crate) fn of((module, by): (Arc<PipelineModule>, StartedBy), over: Arc<AtomicBool>) -> (Self, IsEnded) {
+        let stopped = Arc::new(Mutex::new(None::<Stopping>));
+        let starts = Self { module, by, over, stopped: Arc::clone(&stopped), held: None };
+        // the program that runs says so too: one that Scopewright withdraws meanwhile ends as by a stop
+        let is_ended = move || stopped.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|stopped| stopped());
+        (starts, Box::new(is_ended))
+    }
 }
 
 impl Programs for Starts {

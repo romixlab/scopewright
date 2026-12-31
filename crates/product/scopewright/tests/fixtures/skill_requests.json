@@ -1,0 +1,26 @@
+{
+  "opens": [
+    "Record the UART of my Portwright and tell me when the firmware prints its first error.",
+    "What is in ~/bench/motor.wwt? List the runs and tracks.",
+    "Export the CAN track of bench.wwt as a candump log.",
+    "Write a Scopewright script that ramps VBUS and fails when the current goes over 500 mA.",
+    "Can Scopewright decode SMBus on the I2C lines?",
+    "I have Scopewright open. Which tracks were recorded last, and is there a gap in them?",
+    "Load the samples of my .wwt recording into numpy and find the ripple on the 3.3 V rail.",
+    "Connect yourself to the running Scopewright app.",
+    "My check_ripple.rhai does not pass script check, please fix it.",
+    "Scopewright cannot open the CSV of our climate chamber. Write a reader module for it."
+  ],
+  "stays_closed": [
+    "Decode this CAN log with python-can.",
+    "Plot the columns of results.csv with matplotlib.",
+    "Write a Rust driver for the BME280 over embedded-hal I2C.",
+    "Which packets in capture.pcapng are TCP retransmissions? Use tshark.",
+    "Why does my STM32 UART receive framing errors at 115200 baud?",
+    "Record the logic analyzer channels with sigrok-cli.",
+    "Explain how USB PD negotiates a 20 V contract.",
+    "Write a Rhai script that sorts the inventory of my game.",
+    "Measure the output voltage with the Keysight multimeter over SCPI.",
+    "Export the bill of materials of my KiCad board as CSV."
+  ]
+}

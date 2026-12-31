@@ -1,0 +1,1 @@
+(arp || udp) && !(ip6 or proto 1)

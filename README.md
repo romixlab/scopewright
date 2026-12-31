@@ -87,6 +87,9 @@ just install     # Linux: a new kept release in ~/.local/lib/scopewright, on PAT
 [docs/video.md](docs/video.md) describes how to make a video of a tile, of the window or of recorded data, and where it plays.
 [docs/scripts-on-the-timeline.md](docs/scripts-on-the-timeline.md) describes how the timeline starts scripts, and what they are for.
 
+[skills/scopewright](skills/scopewright/SKILL.md) is a skill for AI agents: it says which command, script or package does which
+work, and how to ask the installed app what it can do.
+
 ## Architecture
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how data flows from a device to the screen, which layer may

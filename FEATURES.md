@@ -122,6 +122,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-41 Agents and modules](features/ai/AI-41-agents-and-modules.md): An agent lists readers and steps and runs those in use. It can never allow a module.
 - ✅ [AI-42 Always on this PC](features/ai/AI-42-always-on-this-pc.md): A person's yes to an agent's question can be kept on this PC, in every project, until taken back.
 - 🚧 [AI-43 Charts by command](features/ai/AI-43-charts-by-command.md): An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
+- ✅ [AI-44 Job runs for agents](features/ai/AI-44-job-runs.md): A program gives an agent 20 jobs on a bench of made-up devices, checks each, and writes the counts into a table.
+- 🐛 [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART ends with one byte too many, its length.
+- 🚧 [AI-46 Skill for agents](features/ai/AI-46-skill-for-agents.md): An agent that has no connection to the app learns from a short skill which command, script or package does a job.
 
 ## Devices (`DEV`)
 
@@ -331,6 +334,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEC-9 UART and I2C from logic lines](features/dec/DEC-9-uart-and-i2c-from-lines.md): Decoders on digital lanes that read UART bytes and I2C transactions.
 - 🧪 [DEC-10 Lines and parameters in the decoder panel](features/dec/DEC-10-lines-and-parameters-in-the-panel.md): A decoder of logic lines gets its channels and its parameters in the panel, before it is attached.
 - 🚧 [DEC-11 Decoder chains](features/dec/DEC-11-decoder-chains.md): A decoder reads the output of another one, so levels become bytes, bytes calls, and calls the registers of a chip.
+- 🚧 [DEC-12 Decoders kept in the project](features/dec/DEC-12-kept-decoders.md): A project keeps its attached decoders with settings and inputs, and attaches them again when it is opened.
 
 ## Device log (`LOG`)
 
@@ -378,6 +382,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
 - 🚧 [FILE-29 Meshes from files](features/file/FILE-29-meshes-from-files.md): Read STL, glTF, OBJ, 3MF and COLLADA files of solids, with their parts, colours, unit and size.
 - 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
+- 🚧 [FILE-31 Joints bound to tracks](features/file/FILE-31-pose-sets.md): A pose set says which track moves which joint of a robot, and commands tell how the robot stands at any time.
 
 ## Data of a project (`DATA`)
 
@@ -416,7 +421,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [NET-5 Packet filter](features/net/NET-5-packet-filter.md): A filter such as tcp.port == 443 picks packets, by the field names people know.
 - 🚧 [NET-6 Packets panel](features/net/NET-6-packets-panel.md): The packets of a capture as a table by a filter, with one packet as a tree and as bytes.
 - ✅ [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
-- 🚧 [NET-8 Live capture from the system](features/net/NET-8-live-capture.md): Network cards and USB buses of a Linux PC are captured by a small helper; the app offers no live source yet.
+- 🚧 [NET-8 Live capture from the system](features/net/NET-8-live-capture.md): Network cards and USB buses of a Linux PC are recorded from the Live traffic view, by a module and a small helper with rights.
 - ✅ [NET-9 USB packets](features/net/NET-9-usb-packets.md): USB captured on Linux or Windows opens as packets with device, transfer, request and how it ended.
 - ✅ [NET-10 Capture without loss at full rate](features/net/NET-10-capture-ring.md): A memory ring shared with the kernel lets the helper keep up with a gigabit of the smallest packets.
 

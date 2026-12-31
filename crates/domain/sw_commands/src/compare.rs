@@ -26,7 +26,7 @@ use std::task::Poll;
 use sw_api_types::{EntryRef, ProjectId, SessionId, SessionTime, TargetOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_capture::eventfull_store::store::Look;
-use sw_capture::{Captures, Tick, project_file};
+use sw_capture::{Captures, Tick};
 use sw_compare::Member;
 use sw_paths::Folders;
 use sw_session::{CompareFault, Doer, Editor};
@@ -88,7 +88,7 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
 /// Removes the comparison's file `file` and its folder of files after a comparison that was refused.
 #[cfg(not(target_arch = "wasm32"))]
 fn remove_scratch(file: &Path) {
-    if let Err(error) = project_file::remove(file) {
+    if let Err(error) = sw_project_file::remove(file) {
         crate::marks::scratch_kept(&error);
     }
 }
@@ -143,7 +143,7 @@ fn free_file(folders: &Folders, members: &[Arc<Session>]) -> Reply<PathBuf> {
     for n in 1..=NAMES_MAX {
         let name = if n == 1 { base.clone() } else { format!("{base}-{n}") };
         let file = folder.join(format!("{name}.{COMPARE_EXTENSION}"));
-        if project_file::is_free(&file).map_err(|e| project::io("read", &e))? {
+        if sw_project_file::is_free(&file).map_err(|e| project::io("read", &e))? {
             return Ok(file);
         }
     }

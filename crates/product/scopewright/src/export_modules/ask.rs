@@ -5,6 +5,7 @@ use eventfull_module_api::{PermissionKindOwned, PermissionOwned};
 use eventfull_module_host::{Confinement, Grants, ModuleFile, OpenPart, Standing, closes_files, stays_open};
 use std::path::PathBuf;
 use sw_export_programs::{Place, ProgramRow, Signature, Work, WorkRow};
+use sw_os_traffic::OPENER;
 use ve_theme::props::Switch;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Bytes;
@@ -207,7 +208,7 @@ impl Asking {
             ui.horizontal_wrapped(|ui| {
                 let never = match kind {
                     PermissionKindOwned::Device(_) => Some("Scopewright gives no device to a module program"),
-                    PermissionKindOwned::Opener(_) => Some("This version of Scopewright opens nothing for a module program"),
+                    PermissionKindOwned::Opener(opener) if opener != OPENER => Some("This version of Scopewright can't open it"),
                     PermissionKindOwned::Newer(_) => Some("This version of Scopewright does not know it"),
                     _ => None,
                 };
@@ -287,7 +288,13 @@ fn set(grants: &mut Grants, kind: &PermissionKindOwned, is_on: bool) {
         PermissionKindOwned::TemporaryFiles(most) => grants.temporary_files = is_on.then_some(*most),
         PermissionKindOwned::Gpu => grants.gpu = is_on,
         PermissionKindOwned::Network => grants.network = is_on,
-        PermissionKindOwned::Opener(_) | PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => {}
+        PermissionKindOwned::Opener(opener) if is_on => {
+            grants.openers.insert(opener.clone());
+        }
+        PermissionKindOwned::Opener(opener) => {
+            grants.openers.remove(opener);
+        }
+        PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => {}
     }
 }
 
@@ -299,13 +306,14 @@ pub(super) fn asked(kind: &PermissionKindOwned) -> String {
         PermissionKindOwned::Gpu => "Compute on the graphics processor".to_owned(),
         PermissionKindOwned::Network => "Use the network".to_owned(),
         PermissionKindOwned::Device(device) => format!("Use a device: {}", device.label),
+        PermissionKindOwned::Opener(opener) if opener == OPENER => "Get the live traffic of this PC".to_owned(),
         PermissionKindOwned::Opener(opener) => format!("Have Scopewright open for it: {opener}"),
         PermissionKindOwned::Newer(_) => "Something this version does not know".to_owned(),
     }
 }
 
 /// What allowing `kind` means.
-pub(super) const fn tip(kind: &PermissionKindOwned) -> &'static str {
+pub(super) fn tip(kind: &PermissionKindOwned) -> &'static str {
     match kind {
         PermissionKindOwned::Memory(_) => "More memory than a module program gets by itself",
         PermissionKindOwned::TemporaryFiles(_) => "Files in a folder of its own, removed when it ends. Its exports need no permission",
@@ -321,6 +329,10 @@ pub(super) const fn tip(kind: &PermissionKindOwned) -> &'static str {
              already tells it the names of the columns; it learns the title and the origin only when an export starts"
         }
         PermissionKindOwned::Device(_) => "A device of this PC",
+        PermissionKindOwned::Opener(opener) if opener == OPENER => {
+            "The packets of network cards and USB buses, also what other people and programs send, passwords among it. Scopewright \
+             opens what you choose, each time you start a recording, and the program never does so by itself"
+        }
         PermissionKindOwned::Opener(_) => {
             "Something the app opens in its place, such as a network card. It gets the bytes and not the source"
         }
@@ -397,9 +409,22 @@ fn tenths<T: FixedScale>(bytes: Bytes<u64>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{asked, size};
+    use super::{asked, set, size};
     use eventfull_module_api::PermissionKindOwned;
+    use eventfull_module_host::Grants;
+    use sw_os_traffic::OPENER;
     use ww_si::Bytes;
+
+    #[test]
+    fn what_the_app_opens_is_given_and_taken_back_by_its_switch() {
+        let (traffic, other) = (PermissionKindOwned::Opener(OPENER.into()), PermissionKindOwned::Opener("org.other".into()));
+        let mut grants = Grants::default();
+        set(&mut grants, &traffic, true);
+        assert!(grants.covers(&traffic), "{grants:?}");
+        assert!(!grants.covers(&other), "{grants:?}");
+        set(&mut grants, &traffic, false);
+        assert_eq!(grants, Grants::default());
+    }
 
     #[test]
     fn a_size_is_never_shown_smaller_than_it_is() {

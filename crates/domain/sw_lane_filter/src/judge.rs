@@ -203,7 +203,7 @@ mod tests {
     use super::*;
     use crate::Fields;
     use std::sync::Arc;
-    use sw_script_rhai::Rhai;
+    use sw_filter::{Asks, Builder, Compare, Evaluate, Held, Literal, Span, Test};
     use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
     use ww_can_bus::{CanId, FrameOwned, RxFrameOwned};
 
@@ -226,87 +226,95 @@ VAL_ 291 Gear 0 "Park" 1 "Drive" ;
         RxFrameOwned { frame, filter: None }.to_ww_bytes_owned().expect("the frame encodes")
     }
 
-    /// Whether the frame passes `text`, by the language of the scripts.
-    fn passes(text: &str, payload: &[u8]) -> bool {
+    /// The leaf `EngineSpeed * 2 > 6000`, which no check answers.
+    struct TwiceOver6000;
+
+    impl Evaluate for TwiceOver6000 {
+        fn passes(&self, values: &[&Held]) -> Option<bool> {
+            match values {
+                [Held::Real(speed)] => Some(speed * 2.0 > 6000.0),
+                _ => None,
+            }
+        }
+    }
+
+    /// The test of the field `name`, one that the frames of [ENGINE] offer.
+    fn field(built: &mut Builder, name: &str, asks: Asks) -> Test {
         let fields = Fields::can(Some(Arc::new(sw_dbc::parse(ENGINE.as_bytes()))));
-        let rule = fields.kept(text, Some(&Rhai)).expect("the text is a filter");
-        let (Rule::Items(filter), Of::Can(database)) = (&rule, &fields.of) else {
-            panic!("frames are judged as items")
-        };
+        let offered = fields.offered().iter().find(|offered| offered.name == name);
+        built.check(name, offered.expect("the frames offer it").named, asks)
+    }
+
+    /// Whether the frame passes the filter of the test that `test` makes.
+    fn passes(payload: &[u8], test: impl FnOnce(&mut Builder) -> Test) -> bool {
+        let database = sw_dbc::parse(ENGINE.as_bytes());
+        let mut built = Builder::default();
+        let test = test(&mut built);
+        let filter = built.build(test);
         let mut found = filter.found();
-        assert!(tell_frame(&mut found, payload, database.as_deref()), "the frame reads");
+        assert!(tell_frame(&mut found, payload, Some(&database)), "the frame reads");
         filter.holds(&found)
+    }
+
+    fn is(compare: Compare, number: i128) -> Asks {
+        Asks::Is(compare, Literal::Whole(number))
+    }
+
+    fn is_text(compare: Compare, text: &str) -> Asks {
+        Asks::Is(compare, Literal::Bytes(text.as_bytes().to_vec()))
     }
 
     #[test]
     fn a_frame_is_judged_by_its_identifier_and_its_signals() {
         // 0x3000 / 4 is 3072 rpm, in Drive
         let engine = frame(0x123, &[0x00, 0x30, 0x01, 0x00]);
-        for text in [
-            "id == 0x123 && EngineSpeed > 3000",
-            "Engine.EngineSpeed == 3072",
-            "name == \"Engine\"",
-            "Gear == \"Drive\"",
-            "Gear == 1",
-            "Gear != \"Park\"",
-            "id in 0x100..=0x1FF && length == 4",
-            "!extended",
-            "id == 0x123 && EngineSpeed * 2 > 6000",
+        let range = Span::Range(Literal::Whole(0x100), Literal::Whole(0x1FF));
+        for (name, asks) in [
+            ("id", is(Compare::Equal, 0x123)),
+            ("id", Asks::In(vec![range])),
+            ("length", is(Compare::Equal, 4)),
+            ("EngineSpeed", is(Compare::Greater, 3000)),
+            ("Engine.EngineSpeed", is(Compare::Equal, 3072)),
+            ("name", is_text(Compare::Equal, "Engine")),
+            ("Gear", is_text(Compare::Equal, "Drive")),
+            ("Gear", is(Compare::Equal, 1)),
+            ("Gear", is_text(Compare::Unequal, "Park")),
         ] {
-            assert!(passes(text, &engine), "{text}");
+            assert!(passes(&engine, |built| field(built, name, asks.clone())), "{name} {asks:?}");
         }
-        for text in [
-            "EngineSpeed > 3072",
-            "Motor.EngineSpeed > 0",
-            "Gear != 1",
-            "Gear != \"Drive\"",
-            "id == 0x200",
-            "kind == \"remote\"",
+        for (name, asks) in [
+            ("EngineSpeed", is(Compare::Greater, 3072)),
+            ("Motor.EngineSpeed", is(Compare::Greater, 0)),
+            ("Gear", is(Compare::Unequal, 1)),
+            ("Gear", is_text(Compare::Unequal, "Drive")),
+            ("id", is(Compare::Equal, 0x200)),
+            ("kind", is_text(Compare::Equal, "remote")),
+            ("extended", Asks::There),
         ] {
-            assert!(!passes(text, &engine), "{text}");
+            assert!(!passes(&engine, |built| field(built, name, asks.clone())), "{name} {asks:?}");
         }
+    }
+
+    #[test]
+    fn a_part_the_language_works_out_is_asked_with_the_signal() {
+        let twice = |built: &mut Builder| built.leaf(vec!["EngineSpeed".to_owned()], false, Arc::new(TwiceOver6000));
+        let of_engine = |built: &mut Builder| {
+            let id = field(built, "id", is(Compare::Equal, 0x123));
+            Test::All(vec![id, twice(built)])
+        };
+        assert!(passes(&frame(0x123, &[0x00, 0x30, 0x01, 0x00]), of_engine), "3072 rpm");
+        assert!(!passes(&frame(0x123, &[0x00, 0x20, 0x01, 0x00]), of_engine), "2048 rpm");
     }
 
     #[test]
     fn a_signal_the_frame_lacks_matches_no_comparison() {
         let motor = frame(0x200, &[0x10, 0x00]);
-        assert!(passes("EngineSpeed == 16", &motor), "either message has the signal");
-        assert!(!passes("Gear == 1", &motor), "it has no gear");
-        assert!(!passes("Gear != 1", &motor), "and none that differs");
-        assert!(passes("!(Gear == 1)", &motor), "what is not so matches");
-    }
-
-    #[test]
-    fn a_name_no_field_has_is_refused_at_its_place() {
-        let fields = Fields::can(None);
-        let error = fields.check("id == 1 && EngineSpeed > 3000", Some(&Rhai)).expect_err("no file names the signal");
-        assert_eq!(error.at().get(), 11);
-        assert!(fields.check("id == 1", Some(&Rhai)).is_ok(), "the frame's own fields are there without a file");
-        assert!(fields.check("id == 1", None).is_err(), "an app without scripts reads no expression");
-    }
-
-    #[test]
-    fn packets_take_both_languages_and_the_better_error() {
-        let fields = Fields::packets();
-        for text in ["tcp.port == 443", "dns or icmp", "ip.addr == 192.0.2.0/24", "tcp.port in [80, 443]"] {
-            assert!(fields.check(text, Some(&Rhai)).is_ok(), "{text}");
-        }
-        let error = fields.check("tcp.port == 443 && tcp.prot == 1", Some(&Rhai)).expect_err("no such field");
-        assert_eq!(error.at().get(), 19);
-    }
-
-    #[test]
-    fn every_example_is_a_filter_and_every_name_is_offered_once() {
-        let database = Arc::new(sw_dbc::parse(ENGINE.as_bytes()));
-        for fields in [Fields::packets(), Fields::can(None), Fields::can(Some(database))] {
-            for text in fields.examples() {
-                fields.check(&text, Some(&Rhai)).unwrap_or_else(|error| panic!("{text}: {error}"));
-            }
-            let mut names: Vec<&str> = fields.offered().iter().map(|offered| offered.name.as_str()).collect();
-            let all = names.len();
-            names.sort_unstable();
-            names.dedup();
-            assert_eq!(names.len(), all);
-        }
+        let gear = |compare| move |built: &mut Builder| field(built, "Gear", is(compare, 1));
+        let speed = |built: &mut Builder| field(built, "EngineSpeed", is(Compare::Equal, 16));
+        assert!(passes(&motor, speed), "either message has the signal");
+        assert!(!passes(&motor, gear(Compare::Equal)), "it has no gear");
+        assert!(!passes(&motor, gear(Compare::Unequal)), "and none that differs");
+        let not_first = |built: &mut Builder| Test::Not(Box::new(gear(Compare::Equal)(built)));
+        assert!(passes(&motor, not_first), "what is not so matches");
     }
 }

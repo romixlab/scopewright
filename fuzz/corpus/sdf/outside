@@ -1,0 +1,1 @@
+<sdf version="1.6"><model name="m"><include><uri>model://../m1</uri></include></model></sdf>

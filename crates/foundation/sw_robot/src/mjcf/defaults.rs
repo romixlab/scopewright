@@ -3,20 +3,26 @@
 use super::Sources;
 use crate::error::{RobotError, Why};
 use crate::xml::El;
+use exact_units::Bytes;
+use std::cell::Cell;
 use std::collections::HashMap;
 
-/// How deep classes may lie in each other, and the most elements of one. Every shape and joint goes through all that
-/// apply to it, so together they bound the time.
+/// How deep classes may lie in each other, and the most elements of one.
 const DEPTH_MAX: u16 = 32;
 const ELEMENTS_MAX: u16 = 32;
+
+/// How much of the classes may be read for all shapes and joints together. Each goes through all that applies to it, and
+/// one long text in a class would be read again for every one of them.
+const READ_MAX: Bytes<u64> = Bytes::new(64 << 20);
 
 /// The class of everything that names none.
 const MAIN: &str = "main";
 
 /// The classes of a file by name.
-#[derive(Default)]
 pub(super) struct Classes<'a> {
     list: Vec<Class<'a>>,
+    /// How much of them may still be read.
+    left: Cell<Bytes<u64>>,
     names: HashMap<&'a str, usize>,
 }
 
@@ -26,11 +32,17 @@ struct Class<'a> {
     /// How many classes it is in.
     depth: u16,
     elements: Vec<El<'a>>,
+    /// How long its elements and its name are together.
+    len: Bytes<u64>,
 }
 
 impl<'a> Classes<'a> {
     pub(super) fn read(tops: impl Iterator<Item = El<'a>>, sources: &Sources<'a>) -> Result<Self, RobotError> {
-        let mut classes = Self::default();
+        let mut classes = Self {
+            list: Vec::new(),
+            left: Cell::new(READ_MAX),
+            names: HashMap::new(),
+        };
         let mut left: Vec<(El<'a>, Option<usize>)> = tops.map(|top| (top, None)).collect();
         left.reverse();
         while let Some((element, parent)) = left.pop() {
@@ -43,6 +55,7 @@ impl<'a> Classes<'a> {
                         return Err(child.refuse(Why::TooMany { what: "elements in a class", most: ELEMENTS_MAX.into() }));
                     }
                     class.elements.push(child);
+                    class.len += child.len();
                 }
             }
         }
@@ -69,13 +82,25 @@ impl<'a> Classes<'a> {
             return Err(element.refuse(Why::TooMany { what: "classes in classes", most: DEPTH_MAX.into() }));
         }
         let index = self.list.len();
-        self.list.push(Class { parent, depth, elements: Vec::new() });
+        let len = Bytes::new(name.len() as u64);
+        self.list.push(Class { parent, depth, elements: Vec::new(), len });
         self.names.insert(name, index);
         Ok(index)
     }
 
+    /// Takes what is read for `element` off what may still be read.
+    fn count(&self, element: El<'a>, read: Bytes<u64>) -> Result<(), RobotError> {
+        let left = self.left.get().get().checked_sub(read.get());
+        let most = u32::try_from(READ_MAX.get()).unwrap_or(u32::MAX);
+        let left = left.ok_or_else(|| element.refuse(Why::TooMany { what: "bytes in the classes of its elements", most }))?;
+        self.left.set(Bytes::new(left));
+        Ok(())
+    }
+
     /// The element with what its class says; without one of its own it has the class `around`, or the outermost.
     pub(super) fn style(&self, element: El<'a>, around: Option<&'a str>) -> Result<Styled<'a>, RobotError> {
+        // the name of the class around it is looked up again for each element in there
+        self.count(element, Bytes::new(around.unwrap_or_default().len() as u64))?;
         let named = element.attribute("class").or(around);
         let mut at = match named {
             Some(name) => Some(*self.names.get(name).ok_or_else(|| element.bad("class", name))?),
@@ -84,6 +109,7 @@ impl<'a> Classes<'a> {
         };
         let mut levels = Vec::new();
         while let Some(class) = at.and_then(|at| self.list.get(at)) {
+            self.count(element, class.len)?;
             levels.extend(class.elements.iter().rev().filter(|other| other.tag() == element.tag()));
             at = class.parent;
         }

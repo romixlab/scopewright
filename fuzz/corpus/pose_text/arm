@@ -1,0 +1,10 @@
+// a made-up arm
+pose-set model="files/models/crane/crane.urdf" {
+    base track="crane/imu.attitude" order=wxyz direction=body-to-world world=z-down {
+        fields "q.w" "q.x" "q.y" "q.z"
+        mount roll=(deg)180.0 pitch=(rad)0.0 yaw=(rad)0.0
+    }
+    joint "shoulder" track="crane/motor1.position" unit=rev ratio=9.0 sign=-1 zero=(deg)12.4
+    joint "lift" track="crane/encoder" channel=2 unit=mm
+    joint "elbow" track="crane/motor2.state" field="msg.angle" unit=count counts-per-turn=4096
+}

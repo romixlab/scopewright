@@ -235,6 +235,7 @@ const APP_AREAS: &[&str] = &[
     "library",
     "net",
     "picture",
+    "poses",
     "reports",
     "scripts",
     "session",

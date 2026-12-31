@@ -7,6 +7,8 @@
 //!
 //! [add] puts it into a module of file readers: the app takes a capture in as a track of frames.
 //!
+//! [Live] reads a capture that still runs, and gives the same items as a file of it.
+//!
 //! A file is untrusted: each length is checked before its use and every count has a limit named `_MAX`. A damaged or cut
 //! file gives the packets before the damage, then the error.
 //!
@@ -14,6 +16,7 @@
 
 mod classic;
 mod error;
+mod live;
 mod module;
 mod ng;
 mod packet;
@@ -23,7 +26,8 @@ mod source;
 mod text;
 
 pub use error::PcapError;
-pub use module::{PACKETS, add, share_read};
+pub use live::{HOLD, Live, LivePacket};
+pub use module::{PACKETS, add, items_of, share_read};
 pub use packet::{Interface, Packet};
 pub use reader::{Reader, Step};
 pub use sw_net_items::{COMMENT_MAX, LinkType};

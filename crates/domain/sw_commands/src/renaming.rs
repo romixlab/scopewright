@@ -11,8 +11,6 @@ use crate::state::Session;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::working::Fixed;
 use std::sync::Arc;
-#[cfg(not(target_arch = "wasm32"))]
-use sw_capture::project_file;
 use sw_session_api::{SESSION_NAME_MAX, SessionError};
 use sw_session_host::calls::{invalid, wrong_state};
 use sw_session_host::lock::locked;
@@ -49,7 +47,7 @@ async fn on_disk((process, of): (&Arc<Process>, &Fixed), cx: &CallContext, (name
     if new == old {
         return Ok(());
     }
-    if !project_file::is_free(&new).map_err(|e| project::io("read", &e))? {
+    if !sw_project_file::is_free(&new).map_err(|e| project::io("read", &e))? {
         return Err(CallError::Api(SessionError::Exists));
     }
     if process

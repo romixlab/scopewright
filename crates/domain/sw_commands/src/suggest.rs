@@ -21,7 +21,6 @@ use ww_si::{Days, Secs};
 use {
     crate::project::{self, NO_FILES},
     std::path::{Path, PathBuf},
-    sw_capture::project_file,
     sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, SessionError},
     wire_weaver::CallContext,
     wire_weaver::call::{CallError, Error},
@@ -96,7 +95,7 @@ fn free(folder: &Path, stem: &str) -> Option<PathBuf> {
     let named = |name: String| folder.join(name).with_extension(EXTENSION);
     std::iter::once(named(stem.to_owned()))
         .chain((2..=TRIES_MAX).map(|n| named(format!("{stem}-{n}"))))
-        .find(|path| project_file::is_free(path).is_ok_and(|free| free))
+        .find(|path| sw_project_file::is_free(path).is_ok_and(|free| free))
 }
 
 /// Today's date in UTC: `2026-12-17`.

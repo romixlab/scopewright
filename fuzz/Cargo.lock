@@ -585,7 +585,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1075,6 +1075,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_table_host"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "eventfull_time",
+ "exact_units",
+ "futures-lite",
+ "wire_weaver",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_time"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
@@ -1134,9 +1151,9 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flate2"
-version = "1.2.0"
+version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
  "crc32fast",
  "miniz_oxide",
@@ -1164,7 +1181,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f8fa43de52e33bb8fc545448eb07d6e6248971c5d6b4947937e9395f6ff339d"
 dependencies = [
  "rustix",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1344,7 +1361,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
 dependencies = [
  "libc",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1382,7 +1399,7 @@ dependencies = [
  "recvmsg",
  "tokio",
  "widestring",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1463,6 +1480,17 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "kdl"
+version = "6.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "082ddf81b2acd76fe04412655d17befedfff1837db772f8e74c38050d25ed670"
+dependencies = [
+ "miette",
+ "num-traits",
+ "winnow 0.7.15",
 ]
 
 [[package]]
@@ -1619,6 +1647,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "miette"
+version = "7.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f98efec8807c63c752b5bd61f862c165c115b0a35685bdcfd9238c7aeb592b7"
+dependencies = [
+ "cfg-if",
+ "unicode-width",
+]
+
+[[package]]
 name = "minisign-verify"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1643,7 +1681,7 @@ dependencies = [
  "libc",
  "log",
  "wasi",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1717,7 +1755,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1991,7 +2029,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2073,6 +2111,8 @@ dependencies = [
  "sw_packet_socket",
  "sw_pcap",
  "sw_pcb",
+ "sw_poses",
+ "sw_poses_api",
  "sw_programs",
  "sw_regmap",
  "sw_robot",
@@ -2300,7 +2340,7 @@ checksum = "ebed71a43801aa9e62b6d9a28c5b22802537920532af04b57138973e82961d26"
 dependencies = [
  "libc",
  "socket2",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2310,7 +2350,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2362,7 +2402,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "357bfac1d7af31600c3d45744ac453a4a25fc0f8b2ebe22db07d147745711cff"
 dependencies = [
  "libc",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2416,9 +2456,11 @@ dependencies = [
  "sw_library_api",
  "sw_net_api",
  "sw_picture_api",
+ "sw_poses_api",
  "sw_report_api",
  "sw_script_api",
  "sw_session_api",
+ "sw_traffic_api",
  "sw_updates_api",
  "sw_view_api",
  "wire_weaver",
@@ -2550,6 +2592,42 @@ dependencies = [
  "sw_capture",
  "sw_session_clock",
  "ww_si",
+]
+
+[[package]]
+name = "sw_data"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_dataset_blocks",
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "eventfull_reader_api",
+ "eventfull_reader_module",
+ "eventfull_store",
+ "eventfull_table_api",
+ "eventfull_table_client",
+ "eventfull_table_host",
+ "eventfull_time",
+ "sha2",
+ "sw_api_types",
+ "sw_data_api",
+ "sw_import_csv",
+ "sw_items",
+ "sw_link",
+ "sw_modules",
+ "sw_process",
+ "tempfile",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
+ "ww_api",
+ "ww_self",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -3044,6 +3122,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_poses"
+version = "0.37.0-beta.2"
+dependencies = [
+ "kdl",
+ "sw_actors",
+ "sw_api_types",
+ "sw_capture",
+ "sw_data",
+ "sw_data_api",
+ "sw_poses_api",
+ "sw_robot",
+ "sw_track_reads",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_poses_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_process"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -3368,12 +3473,14 @@ dependencies = [
 name = "sw_track_reads"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_time",
  "futures-lite",
  "logweaver_marks",
  "sw_actors",
  "sw_api_types",
  "sw_capture",
  "sw_capture_api",
+ "sw_delay",
  "sw_describe",
  "sw_devices",
  "sw_items",
@@ -3386,6 +3493,16 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_traffic_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -3569,7 +3686,7 @@ dependencies = [
  "fastrand",
  "once_cell",
  "rustix",
- "windows-sys",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3605,7 +3722,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3658,7 +3775,7 @@ dependencies = [
  "toml_datetime",
  "toml_parser",
  "toml_writer",
- "winnow",
+ "winnow 1.0.5",
 ]
 
 [[package]]
@@ -3680,7 +3797,7 @@ dependencies = [
  "toml_datetime",
  "toml_parser",
  "toml_writer",
- "winnow",
+ "winnow 1.0.5",
 ]
 
 [[package]]
@@ -3689,7 +3806,7 @@ version = "1.1.7+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
- "winnow",
+ "winnow 1.0.5",
 ]
 
 [[package]]
@@ -3767,9 +3884,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
+name = "unicode-width"
+version = "0.1.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
+
+[[package]]
 name = "vc_settings"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#cc52e4381a9e1c3bc5349136b933f965e9cf1d31"
+version = "0.3.6"
+source = "git+https://github.com/vhrdtech/vhrd_cli#62cd460a23b98f87fed710dec607d1981e169604"
 dependencies = [
  "schemars",
  "serde",
@@ -3897,7 +4020,7 @@ version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfa7047ab48b00da23546f909c4572feb8224775afba7ed14570b0c5503f1b9d"
 dependencies = [
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3907,12 +4030,109 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-sys"
+version = "0.52.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
 name = "windows-sys"
 version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
- "windows-link",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
+]
+
+[[package]]
+name = "windows-targets"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
+dependencies = [
+ "windows_aarch64_gnullvm",
+ "windows_aarch64_msvc",
+ "windows_i686_gnu",
+ "windows_i686_gnullvm",
+ "windows_i686_msvc",
+ "windows_x86_64_gnu",
+ "windows_x86_64_gnullvm",
+ "windows_x86_64_msvc",
+]
+
+[[package]]
+name = "windows_aarch64_gnullvm"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
+
+[[package]]
+name = "windows_aarch64_msvc"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
+
+[[package]]
+name = "windows_i686_gnu"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b"
+
+[[package]]
+name = "windows_i686_gnullvm"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
+
+[[package]]
+name = "windows_i686_msvc"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
+
+[[package]]
+name = "windows_x86_64_gnu"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
+
+[[package]]
+name = "windows_x86_64_gnullvm"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
+
+[[package]]
+name = "windows_x86_64_msvc"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+
+[[package]]
+name = "winnow"
+version = "0.7.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -3972,7 +4192,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
- "windows-sys",
+ "windows-sys 0.61.2",
  "wire_weaver",
  "wire_weaver_evolution",
  "ww_arming",
@@ -4370,7 +4590,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "widestring",
- "windows-sys",
+ "windows-sys 0.61.2",
  "wire_weaver",
 ]
 
@@ -4546,7 +4766,7 @@ dependencies = [
  "libc",
  "rustix",
  "shrink_wrap",
- "windows-sys",
+ "windows-sys 0.61.2",
  "ww_tape",
  "ww_tape_codecs",
  "ww_tape_mux",
@@ -4723,9 +4943,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.10.1"
+version = "9.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
+checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
@@ -4736,7 +4956,7 @@ dependencies = [
  "memchr",
  "nix",
  "typed-path",
- "windows-sys",
+ "windows-sys 0.101.0",
  "zeroize",
 ]
 

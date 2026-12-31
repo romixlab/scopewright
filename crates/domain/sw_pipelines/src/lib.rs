@@ -1,9 +1,12 @@
 //! A decoder or an analysis of a program, run on one track of a session (DEC-7).
 //!
 //! - [sources] gives those of the modules in use to [sw_jobs], which lists and starts them.
+//! - [live_sources] gives the sources among them: they take no track, and record what the app opens for them (NET-8).
 //! - A program is given one track, or a copy of a part of one, and nothing else of the project.
 //! - What it sends goes into a run of its own. The app names its tracks, so none stands in the place of another.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod live;
 #[cfg(not(target_arch = "wasm32"))]
 mod part;
 mod ports;
@@ -12,6 +15,9 @@ mod results;
 #[cfg(not(target_arch = "wasm32"))]
 mod run;
 mod settings;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use live::{LiveEnd, LiveNews, LiveSource, LiveWork, live_sources};
 
 use eventfull_pipeline_api::PipelineInfoOwned;
 use std::sync::Arc;
@@ -26,7 +32,8 @@ pub fn sources(modules: InUse) -> Vec<ProgramSource> {
     let mut sources = Vec::new();
     for module in modules.pipelines {
         let module = Arc::new(module);
-        for info in &module.offers {
+        // a source takes no track: live_sources gives it
+        for info in module.offers.iter().filter(|info| info.source.is_none()) {
             sources.push(ProgramSource {
                 program: module.id.clone(),
                 pipeline: info.id.clone(),

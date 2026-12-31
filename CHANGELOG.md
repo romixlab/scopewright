@@ -8,14 +8,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
 - Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).
 - `data.module_entries` lists the entries of modules in the app's menus, with the reason where one is off (DATA-25).
 - The agents' tool `guide` finds what the app can do by the words of a job or by `area` (AI-31).
+- A project keeps its attached decoders with settings and inputs, and opens with them attached, decoding nothing anew (DEC-12).
+- Undo takes back attaching and detaching a decoder (DEC-12).
+- A decoder script in another person's project stands as off until its first Run (DEC-12).
 - A decoder can read the output of another: I2C calls read off lines feed the decoder of a chip (DEC-11).
 - Lost samples and unreadable items are a gap on a decoder's tracks; the next decoder joins nothing over it (DEC-11).
 - Outputs of decoders saved with a project are sources for decoders once it is opened again (DEC-11).
 - The agents' tool `guide` finds what the app can do by a job's words, `find`, or by `area` (AI-31).
 - `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
+- `skills/scopewright` is a skill for agents: which command, script or package to use for a job (AI-46).
+- `examples/` has a script that tests a supply, and Python programs that read a project and log values (AI-46).
 - The agents' guide has topics on CAN, the other buses, power, projects and modules (AI-31).
 - Drag a field onto a lane of its unit, or past the last lane for a new one (TL-383).
 - Drag a field, also a value of a device, onto the X or Y axis of an XY view (TL-383).
@@ -35,6 +41,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - While the app is away, `sw.live` drops and counts values, `sw.record` waits up to a limit (SCR-3).
 - Python logs structs, arrays, lines and its logging as tracks, and reconnects when the app is back (SCR-3).
 - `session.now` tells the session's time (SCR-3).
+- `poses` binds the joints of a URDF or MJCF robot in the project to tracks; each change is undone (FILE-31).
+- `poses.pose` tells every joint at a time, with age, clock error and what is beyond a limit (FILE-31).
+- `poses.text` and `poses.write` give and take a pose set as KDL text (FILE-31).
 - Tracks with a time export as MCAP, which Foxglove, Rerun and ROS 2 tools open (FILE-27).
 - MCAP files open on the timeline: numbers, states, log lines and CAN frames, a group for each topic (FILE-28).
 - The Record panel shows how far each input is behind its device, "12 ms behind", the parts on hover (REC-26).
@@ -97,7 +106,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An SPI decoder reads transfers from logic lines: every mode, words of 1 to 32 bits, missing lines, noise (SPI-1).
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
 - Packets a pcapng capture lost are told in the comment of the next packet and in the import's notice (NET-2).
-- The program `scopewright-capture` captures network cards and USB buses on Linux; the app does not offer it yet (NET-8).
+- The Live traffic view records the packets of network cards and USB buses of a Linux PC, until Stop (NET-8).
+- View and bottom bar say what a capture sees and where it goes, the view before the start (NET-8).
+- `traffic.sources` and `traffic.record` do the same for agents; the person is asked for each capture (NET-8).
+- A module may ask for the live traffic of this PC, its own permission on the Modules page (NET-8).
+- The module `sw_capture_module` takes a capture filter as text, such as `tcp port 443` (NET-8).
+- The program `scopewright-capture` captures network cards and USB buses on Linux; administrators install it (NET-8).
 - `scopewright-capture` records a full gigabit of the smallest packets without loss, through a ring shared with the kernel (NET-10).
 - USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
@@ -526,6 +540,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).
 - `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).
 - Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).

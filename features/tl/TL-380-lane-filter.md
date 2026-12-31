@@ -15,6 +15,7 @@ code:
 tests:
   - crates/foundation/sw_filter/tests/it/main.rs
   - crates/domain/sw_script_rhai/tests/it/filters.rs
+  - crates/domain/sw_script_rhai/tests/it/lane_filters.rs
   - crates/tests/sw_commands_tests/tests/it/lane_filters.rs
   - crates/ui/sw_timeline_ui/tests/it/lane_filters.rs
 related: [TL-263, TL-265, NET-5, NET-6, CAN-6]

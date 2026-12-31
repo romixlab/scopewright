@@ -1,0 +1,1 @@
+pose-set model="files/a.urdf" { base track="arm/imu" channel=0 order=moving-zyx unit=deg direction=world-to-body world=z-up; joint "\u{202e}\n" track="arm/m1" }

@@ -142,6 +142,8 @@ pub struct Process {
     pub(crate) chart_board: sw_chart_board::Board,
     /// What the Packets panels that are about to open show (NET-7).
     pub(crate) packet_panels: sw_net::Panels,
+    /// The captures of this PC's live traffic (NET-8).
+    pub(crate) traffic: sw_traffic::Traffic,
     /// Where the pictures of a camera's frames come from (CAM-2).
     pub(crate) camera_pictures: sw_camera::PictureSource,
     /// The open charts of tables (DATA-21).
@@ -239,6 +241,7 @@ impl Process {
             table_board: Arc::new(chart_board.beside()),
             chart_board,
             packet_panels: sw_net::Panels::default(),
+            traffic: sw_traffic::Traffic::default(),
             camera_pictures: sw_camera::PictureSource::default(),
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),

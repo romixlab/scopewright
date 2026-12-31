@@ -24,6 +24,9 @@ impl Following {
     ///
     /// [Busy] when every job of the session runs.
     pub(crate) fn next_turn(&self, session: &dyn SessionHost) -> Result<Option<Turn>, Busy> {
+        if self.off.is_some() {
+            return Ok(None);
+        }
         let Inputs { captures, runs, sources, .. } = self.inputs(session);
         let known = |run: &RunId| self.decoded.iter().any(|decoded| decoded.input == *run);
         for run in runs.into_iter().filter(|run| !known(run)) {
@@ -43,7 +46,8 @@ impl Following {
         let Inputs { captures, runs, gone, .. } = self.inputs(session);
         let stores = session.store();
         let moved = core::mem::replace(&mut self.stores, stores) != stores;
-        let is_old = |old: &mut Decoded| moved || !runs.contains(&old.input) || has_more(&captures, old);
+        let is_off = self.off.is_some();
+        let is_old = |old: &mut Decoded| is_old((&captures, old), runs.contains(&old.input), (is_off, moved));
         let old: Vec<Decoded> = self.decoded.extract_if(.., is_old).collect();
         if !old.is_empty() {
             // a decoder that reads them stops first
@@ -71,7 +75,7 @@ impl Following {
             }
             (None, true) => {
                 self.is_orphan = false;
-                self.untold = None;
+                self.untold.clone_from(&self.off);
                 self.forget_jobs(session);
             }
             (Some(_), true) | (None, false) => {}
@@ -103,6 +107,16 @@ impl Following {
     /// Whether the decoder that wrote what it read took any of it back: what was made of that is not current any more.
     pub(super) fn is_outdated(&self, session: &dyn SessionHost) -> bool {
         self.decoded.iter().any(|decoded| self.is_withdrawn(session, decoded.input))
+    }
+}
+
+/// Whether what was made of `old` goes, whose run `is_there` or not: it is decoded again where the run got more or the store
+/// `moved`. Of a decoder that `is_off` nothing makes that again, so it goes with its run alone.
+fn is_old((captures, old): (&Captures, &Decoded), is_there: bool, (is_off, moved): (bool, bool)) -> bool {
+    if is_off {
+        !is_there && !moved
+    } else {
+        !is_there || moved || has_more(captures, old)
     }
 }
 

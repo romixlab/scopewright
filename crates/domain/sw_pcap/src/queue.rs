@@ -180,7 +180,7 @@ impl Queue {
 }
 
 /// `packet`, the file's `number`, as an item of the frames track.
-fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
+pub(crate) fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
     let data = packet.data.get(..FRAME_BYTES_MAX).unwrap_or(packet.data);
     let comment = comment(packet);
     let (name, comment) = (packet.interface_name, comment.as_deref());

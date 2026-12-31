@@ -43,6 +43,8 @@ sw_packet_socket = { path = "../crates/foundation/sw_packet_socket" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
 sw_robot = { path = "../crates/foundation/sw_robot" }
+sw_poses = { path = "../crates/domain/sw_poses" }
+sw_poses_api = { path = "../crates/contracts/sw_poses_api", features = ["std"] }
 sw_programs = { path = "../crates/domain/sw_programs" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
@@ -125,6 +127,13 @@ bench = false
 [[bin]]
 name = "mcap"
 path = "fuzz_targets/mcap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "capture_filter"
+path = "fuzz_targets/capture_filter.rs"
 test = false
 doc = false
 bench = false
@@ -235,6 +244,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "pose_text"
+path = "fuzz_targets/pose_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "urdf"
 path = "fuzz_targets/urdf.rs"
 test = false
@@ -244,6 +260,13 @@ bench = false
 [[bin]]
 name = "mjcf"
 path = "fuzz_targets/mjcf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sdf"
+path = "fuzz_targets/sdf.rs"
 test = false
 doc = false
 bench = false

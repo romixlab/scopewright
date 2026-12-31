@@ -14,8 +14,8 @@ use crate::project::{self, NO_FILES};
 use crate::state::Session;
 use std::io;
 use std::path::{Path, PathBuf};
+use sw_capture::Captures;
 use sw_capture::eventfull_store::UnsavedRuns;
-use sw_capture::{Captures, project_file};
 use sw_jobs::Host as _;
 use sw_paths::Trash;
 use sw_session::Tapes;
@@ -31,7 +31,7 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// Whether `captures` write a project kept as a folder of pieces: one a save joins into one file.
 pub(crate) fn is_folder(captures: &Captures) -> bool {
-    captures.store().path().is_some_and(project_file::is_folder)
+    captures.store().path().is_some_and(sw_project_file::is_folder)
 }
 
 /// Joins the folder project that `captures`, the session's tapes', write into one project file under its name, and
@@ -41,7 +41,7 @@ pub(crate) fn is_folder(captures: &Captures) -> bool {
 ///
 /// Why the folder could not be joined or the file not take its name; the session goes on in the folder then.
 pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
-    let Some(folder) = captures.store().path().filter(|path| project_file::is_folder(path)).map(Path::to_path_buf) else {
+    let Some(folder) = captures.store().path().filter(|path| sw_project_file::is_folder(path)).map(Path::to_path_buf) else {
         return Ok(());
     };
     let (app_session, trash) = {
@@ -51,7 +51,7 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
     };
     let (joining, aside) = (hidden(&folder, "joining"), hidden(&folder, "pieces"));
     // a join cut short before left it
-    project_file::gone(std::fs::remove_file(&joining)).map_err(|e| project::io("cleared", &e))?;
+    sw_project_file::gone(std::fs::remove_file(&joining)).map_err(|e| project::io("cleared", &e))?;
     // the join closes the store, and its unsaved runs with it
     let unsaved = captures.store().take_unsaved();
     if let Err(error) = captures.join_into(&joining) {

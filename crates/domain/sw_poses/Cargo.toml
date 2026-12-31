@@ -1,0 +1,38 @@
+[package]
+name = "sw_poses"
+description = "Pose sets: the joints of a robot of the project bound to tracks, their text, and the pose at a time"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# fixtures: a made-up arm as a robot file, for the tests of what uses pose sets
+test-support = []
+
+[dependencies]
+# the text of a pose set: the parser the panels of ww_stdlib use, so that all share one syntax
+kdl = { workspace = true }
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+# a pose set, its robot and the meshes are files of the project
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
+sw_poses_api = { workspace = true, features = ["std"] }
+sw_robot = { workspace = true }
+# the numbers of the tracks at a time
+sw_track_reads = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# its own `fixtures`, for the integration tests
+sw_poses = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

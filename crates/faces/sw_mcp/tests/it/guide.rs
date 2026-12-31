@@ -416,6 +416,8 @@ async fn every_command_the_guide_names_is_there() {
         "charts.",
         "net.",
         "camera.",
+        "poses.",
+        "traffic.",
         "data.",
         "reports.",
         "firmware.",

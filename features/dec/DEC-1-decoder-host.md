@@ -25,6 +25,5 @@ agents:
   area: analyse
   can: Attach a decoder to sources, which decodes recordings and follows live ones.
   reach: [library.decoders, session.sources.attach_decoder, session.sources.detach_decoder]
-  lacks: A project does not keep its attached decoders.
   words: [protocol, parse]
 ---

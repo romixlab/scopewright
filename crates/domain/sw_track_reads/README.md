@@ -8,4 +8,7 @@ takes long runs, and answers in the types of `sw_capture_api`. The tapes are loc
 itself holds no lock. `marks` leaves what could not be read in the app's log. Feature `test-support` gives tracks in
 memory for the tests of what reads them.
 
+`numbers_at` reads the numbers that many sources say at one time, each with its unit, when it began and how far its clock may be
+off. `sw_poses` takes the values of a robot's joints from it.
+
 `sw_commands` answers the reads of `capture` with this crate.

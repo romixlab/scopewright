@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{ActorId, LimitError, SessionTime};
-use sw_capture::{Captures, project_file};
+use sw_capture::Captures;
 use sw_jobs::recipes::Recipes;
 use sw_jobs::{Ended, Host as _};
 use sw_layouts::Layout;
@@ -223,7 +223,7 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), (file, layo
         project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?.app_session()
     };
     let saved = Saved::new(file)?;
-    if !project_file::is_free(saved.file()).map_err(|e| project::io("read", &e))? {
+    if !sw_project_file::is_free(saved.file()).map_err(|e| project::io("read", &e))? {
         return Err(CallError::Api(SessionError::Exists));
     }
     keep_layout(session, layout);

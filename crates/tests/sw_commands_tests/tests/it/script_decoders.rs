@@ -44,13 +44,13 @@ type GoOn = Arc<dyn Fn() -> Go + Send + Sync>;
 
 /// The test's language of decoders.
 #[derive(Default)]
-struct Tags {
+pub(crate) struct Tags {
     /// Told when a `loop` got its first item, or a `late` is in its `finish`.
     loops: Arc<Notify>,
     /// Told when a `loop` or a `late` ended.
     ends: Arc<Notify>,
     /// How many texts it compiled.
-    compiled: AtomicUsize,
+    pub(crate) compiled: AtomicUsize,
 }
 
 /// What a text says.
@@ -219,7 +219,7 @@ fn speaking() -> Bench {
 }
 
 /// Adds the decoder script `name` with `text`.
-async fn script(bench: &Bench, name: &str, text: &str) -> ScriptId {
+pub(crate) async fn script(bench: &Bench, name: &str, text: &str) -> ScriptId {
     let new = NewScriptOwned {
         name: MaxLen::new(name.to_owned()).expect("a short name"),
         used_as: ScriptUse::Decoder,
@@ -240,7 +240,7 @@ async fn revision(bench: &Bench, script: ScriptId) -> ScriptRevision {
 }
 
 /// Attaches `script` to the console of `pw0`.
-async fn attach(bench: &Bench, script: ScriptId) -> Result<Attached, CallError<SessionError>> {
+pub(crate) async fn attach(bench: &Bench, script: ScriptId) -> Result<Attached, CallError<SessionError>> {
     let id = MaxLen::new(format!("script:{}", script.0)).expect("a short id");
     let inputs = MaxLen::new(refs("pw0", &[CONSOLE]).into_inner()).expect("one input");
     let params = DecoderParamsOwned {

@@ -14,6 +14,7 @@ mod examples;
 mod files;
 mod filters;
 mod gate;
+mod lane_filters;
 mod limits;
 mod looks;
 mod programs;

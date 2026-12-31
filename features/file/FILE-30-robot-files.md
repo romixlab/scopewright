@@ -9,6 +9,7 @@ tests:
   - crates/foundation/sw_robot/tests/it
   - fuzz/fuzz_targets/urdf.rs
   - fuzz/fuzz_targets/mjcf.rs
+  - fuzz/fuzz_targets/sdf.rs
 related: [FILE-1, DATA-2]
 agents:
   inside: a library for robots that nothing in the app shows yet
@@ -23,7 +24,12 @@ A library so far: no window and no command shows a robot yet.
 - Done: URDF files are read. A file with xacro in it is refused with the advice to expand it first.
 - Done: MJCF files are read, with their classes and the files they include. Angles are in degrees unless the file says
   otherwise. A closed loop is shown open, and that is told.
+- Done: SDF files of the versions 1.4 to 1.12 are read, with their frames and the models they include by `model://`.
+  Of several models the first is read, or the one that is asked for by name; the others are named.
+- Done: a file is refused where it needs something that is not read and the robot would be another one without it: in SDF
+  a gearbox or a model from outside the folder, in MJCF a `<replicate>`, `<composite>`, `<flexcomp>` or `<attach>`.
 - Done: what a file holds and is not read is listed with its line: colours, masses, motors, sensors, tendons.
 - Done: a mesh or an included file has to lie in the folder of the robot. `..`, absolute paths and links that lead out
   are refused with the name of the file.
 - A mesh is named with its scale and place and is not opened. One made of numbers in an MJCF file is not shown.
+  Nor is a cone, a height map, a polyline or one part of a mesh in an SDF file. Each is told.

@@ -11,6 +11,7 @@ mod can;
 pub(crate) mod can_acts;
 mod can_open;
 mod dbc;
+pub(crate) mod decoders;
 mod delays;
 mod fields;
 mod history;
@@ -472,7 +473,7 @@ impl sw_session_api::Session for SessionArea<'_> {
             let folders = locked(&self.process.folders).clone().ok_or_else(|| Error::unavailable(crate::project::NO_FILES))?;
             let file = crate::project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), &path.0)?;
             let found = self.process.take_recoverable(&file).ok_or(CallError::Api(SessionError::NotFound))?;
-            sw_capture::project_file::remove(&found.path).map_err(|error| crate::project::io("removed", &error))
+            sw_project_file::remove(&found.path).map_err(|error| crate::project::io("removed", &error))
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());

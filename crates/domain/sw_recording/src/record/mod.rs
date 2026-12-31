@@ -69,7 +69,7 @@ impl Asked {
 }
 
 /// The run `session` records now.
-fn running<S: RecordedSession>(session: &S) -> Option<TapeRun> {
+pub(crate) fn running<S: RecordedSession>(session: &S) -> Option<TapeRun> {
     session.tapes().recording().map(|(at, _)| at)
 }
 
@@ -319,7 +319,7 @@ async fn clocks<S: RecordedSession>(session: &S, cx: &CallContext, picked: &[Pic
 }
 
 /// What [start] began, to take it back.
-enum Started {
+pub(crate) enum Started {
     /// A new recording.
     Recording,
     /// These streams joined the recording that ran.
@@ -328,7 +328,7 @@ enum Started {
 
 impl Started {
     /// Stops what it began at `now`.
-    fn undo(&self, tapes: &mut Tapes, now: sw_api_types::SessionTime) {
+    pub(crate) fn undo(&self, tapes: &mut Tapes, now: sw_api_types::SessionTime) {
         match self {
             Started::Recording => drop(tapes.stop_recording_for(now, Stopped::NotStarted)),
             Started::Joined(joined) => drop(tapes.stop_streams((now, Stopped::NotStarted), |source| joined.contains(&source_ref(source)))),
@@ -339,7 +339,7 @@ impl Started {
 /// Starts writing `streams` on a run of `session` on the tape `joins` names, or on the run that records: only
 /// [Joins::Gathering] joins it. Refused once the project closed: its session holds another one then. Refused too when
 /// `joined`, the run that recorded when they were asked for, records no more: a Stop meant them as well.
-fn start<S: RecordedSession>(
+pub(crate) fn start<S: RecordedSession>(
     (key, session): &(ProjectKey, Arc<S>),
     (joins, joined): (Joins, Option<TapeRun>),
     streams: Vec<OpenStream>,

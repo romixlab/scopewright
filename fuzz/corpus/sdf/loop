@@ -1,0 +1,1 @@
+<sdf version="1.5"><model name="m"><link name="a"/><link name="b"/><joint name="a" type="revolute"><parent>a</parent><child>b</child><thread_pitch>1</thread_pitch><axis><xyz>1 0 0</xyz><use_parent_model_frame>1</use_parent_model_frame></axis></joint><joint name="k" type="fixed"><parent>b</parent><child>a</child></joint></model></sdf>

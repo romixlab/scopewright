@@ -1376,6 +1376,75 @@
       "description": "One entry of a run's facts track: its place among the run's [Entry] records in track order, from 0.",
       "title": "FactRef"
     },
+    "FieldRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Track": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackId",
+                  "description": "The track."
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Its names from the item down, joined by dots: `drive.Speed.rpm`, `cells.0`. Empty for the value itself: an item that is one, or the first channel of a series. The other channels of a series are `1`, `2` and on. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "track",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Track"
+          ],
+          "additionalProperties": false,
+          "description": "A field of the items of a track, in every run that has the track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Column": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/$defs/DataRef",
+                  "description": "The table."
+                },
+                "column": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "The name of the column. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "data",
+                "column"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Column"
+          ],
+          "additionalProperties": false,
+          "description": "A column of a table."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A field of a source, wherever its name is on screen.",
+      "title": "FieldRef"
+    },
     "FilePath": {
       "type": "string",
       "maxLength": 1024,
@@ -2863,17 +2932,41 @@
           "description": "The analyzer takes a capture already: cancel its job, or wait until it ends."
         },
         {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        },
-        {
           "const": "NotSplit",
           "description": "The items of the track do not split into lanes: they are plain numbers or texts, or a look shows them."
         },
         {
           "const": "UnknownPart",
           "description": "The items have no part with a lane of that path: `session.splits.read` lists them."
+        },
+        {
+          "const": "ColumnHasNoTime",
+          "description": "A column of a table has no time: it goes on an axis of the plot of a table."
+        },
+        {
+          "const": "OtherUnit",
+          "description": "The two fields have different units: only one of the same unit is drawn over another."
+        },
+        {
+          "const": "FieldNotNumber",
+          "description": "The field is no number: a state or a text has a lane of its own."
+        },
+        {
+          "const": "UnknownField",
+          "description": "The items of the track have no such field: `session.fields.of_track` lists them."
+        },
+        {
+          "const": "SamplesHaveLane",
+          "description": "The track holds samples, whose lane draws them already: put them on an axis of an XY view."
+        },
+        {
+          "const": "FieldOtherClock",
+          "description": "The track counts a clock of its own: only fields on the clock of the session share a view."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
       "description": "Why a session command failed.",

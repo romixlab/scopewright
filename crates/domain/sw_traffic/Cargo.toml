@@ -1,0 +1,43 @@
+[package]
+name = "sw_traffic"
+description = "Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# another PC in the place of this one
+test-support = []
+
+[dependencies]
+eventfull_module_api = { workspace = true, features = ["std"] }
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the sources of this PC, and what the helper is asked for
+sw_os_traffic = { workspace = true }
+sw_traffic_api = { workspace = true, features = ["local"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eventfull_pipeline_api = { workspace = true, features = ["std"] }
+eventfull_pipeline_host = { workspace = true, features = ["program"] }
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+serde_json = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
+sw_modules = { workspace = true }
+sw_pipelines = { workspace = true }
+sw_recording = { workspace = true }
+sw_session_host = { workspace = true }
+
+[target.'cfg(unix)'.dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

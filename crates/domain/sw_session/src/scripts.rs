@@ -90,12 +90,12 @@ impl Tapes {
             .any(|(item, _)| is_note(&item.payload) || is_script(item))
     }
 
-    /// Whether the project holds what a person would miss: a tape, a comment, a marker, or anything at a path.
+    /// Whether the project holds what a person would miss: a tape, a comment, a marker, an attached decoder, or anything at a path.
     pub fn holds_something(&self) -> bool {
         let store = self.captures().store();
         let one = Count::new(1);
         let has_path = || DataRoot::ALL.iter().any(|root| !store.paths_below(root.prefix(), None, one).paths.is_empty());
-        !self.list().is_empty() || self.has_items() || has_path()
+        !self.list().is_empty() || self.has_items() || self.keeps_decoders() || has_path()
     }
 
     /// How many entries the project took since it was opened: while it is the same, [Self::scripts] is too.

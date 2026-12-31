@@ -12,6 +12,7 @@ use crate::shown::{self, SETTING};
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_calls::caller;
+use sw_capture::Actor;
 use sw_capture::eventfull_store::Store;
 use sw_data::files::Room;
 use sw_data::seen::{Lying, Mark};
@@ -82,6 +83,27 @@ pub(crate) async fn follow<H: DataHost>(process: &H, session: &Arc<H::Session>, 
     crate::settings::follow(process, &**session);
     let by = store(&**session).project().actor_of(made);
     sw_scripts::project_changed(process, session, by.unwrap_or(ActorId(0))).await;
+}
+
+/// Runs `work`, which writes one entry into the project of the caller of `cx` under the caller's name, on a thread `task` that may
+/// wait for the disk. The entry then counts as an unsaved change, and who follows the project hears of it. For the areas that
+/// keep files of their own in a project, as pose sets are (FILE-31).
+///
+/// # Errors
+///
+/// When nobody calls on the connection of `cx`, or it has no project open; and what `work` answers.
+pub async fn write_entry<E: Send + 'static>(
+    process: &impl DataHost,
+    cx: &CallContext,
+    (task, work): (&'static str, impl FnOnce(&Arc<Store>, Actor) -> Result<EntryRef, E> + Send + 'static),
+) -> Result<(), CallError<E>> {
+    let session = process.session_of(cx)?;
+    let me = caller(process.actors(), cx)?;
+    let by = writes_as(&*session, me.id, me.kind);
+    let store = store(&*session);
+    let made = blocking(&**session.tasks(), task, move || work(&store, by)).await?.map_err(CallError::Api)?;
+    edited(process, &session, made).await;
+    Ok(())
 }
 
 /// Refuses to take a script away that runs, at one of `paths` or in a folder of that name.

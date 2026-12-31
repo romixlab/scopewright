@@ -1,0 +1,54 @@
+[package]
+name = "sw_agent_jobs"
+description = "Jobs a stranger's agent does on a bench of made-up devices over MCP, counted: done, calls, refusals, tokens, wrong claims"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+clap = { workspace = true }
+exact_units = { workspace = true, features = ["std"] }
+# the DBC decoder is linked by its registration, as in the app
+inventory = { workspace = true }
+jiff = { workspace = true, features = ["std", "tz-system"] }
+# the bench looks at itself as another client of the server under test
+rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+# the bench is a session without a window
+# spirit-level: allow(C0015) this program is test support, run by hand, and never ships
+sw_commands = { workspace = true, features = ["test-support"] }
+# spirit-level: allow(C0015) files are read in place: no worker lies beside the bench
+sw_data = { workspace = true, features = ["test-support"] }
+sw_decode = { workspace = true }
+sw_decode_dbc = { workspace = true }
+sw_decode_net = { workspace = true }
+sw_fake_can_bus = { workspace = true }
+sw_fake_device = { workspace = true }
+sw_guide = { workspace = true }
+sw_layouts = { workspace = true }
+sw_mcp = { workspace = true }
+sw_paths = { workspace = true }
+sw_script_rhai = { workspace = true }
+sw_serve = { workspace = true }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+sw_sound_testkit = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "process", "rt-multi-thread", "signal", "sync", "time"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+# the API snapshots a filter reads the fields of a CAN frame with
+ww_snapshots = { workspace = true }
+ww_uart = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

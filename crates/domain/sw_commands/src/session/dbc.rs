@@ -80,24 +80,27 @@ pub(super) fn bytes_of(store: &Store, path: &str, (max, too_long): LengthMax) ->
 /// # Errors
 ///
 /// As [file] and [decoder].
-pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, mut lanes: Vec<String>) -> Reply<Made> {
-    let bytes = file(session, path).await?;
-    let path = path.clone();
-    let make = move || {
-        // the same lanes in another order make the same decoder
-        lanes.sort_unstable();
-        lanes.dedup();
-        let mut hasher = DefaultHasher::new();
-        (path.0.as_str(), &bytes, &lanes).hash(&mut hasher);
-        let lanes: Vec<&str> = lanes.iter().map(String::as_str).collect();
-        let kind = Arc::new(decoder(&path, &bytes, &lanes)?);
-        Ok(Made {
-            file: path.0.as_str().to_owned(),
-            kind,
-            digest: hasher.finish().to_ne_bytes(),
-        })
-    };
-    blocking(&*Arc::clone(&session.tasks), TASK, make).await?
+pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, lanes: Vec<String>) -> Reply<Made> {
+    let (held, path) = (Arc::clone(session), path.clone());
+    blocking(&*Arc::clone(&session.tasks), TASK, move || made_now(&held, &path, lanes)).await?
+}
+
+/// As [made], on the caller's thread: not one that serves calls.
+pub(super) fn made_now(session: &Session, path: &DataPathOwned, mut lanes: Vec<String>) -> Reply<Made> {
+    let bytes = bytes_of(session.tapes().captures().store(), path.0.as_str(), DBC_MAX)?;
+    // the same lanes in another order make the same decoder
+    lanes.sort_unstable();
+    lanes.dedup();
+    let mut hasher = DefaultHasher::new();
+    (path.0.as_str(), &bytes, &lanes).hash(&mut hasher);
+    let named: Vec<&str> = lanes.iter().map(String::as_str).collect();
+    let kind = Arc::new(decoder(path, &bytes, &named)?);
+    Ok(Made {
+        file: path.0.as_str().to_owned(),
+        lanes,
+        kind,
+        digest: hasher.finish().to_ne_bytes(),
+    })
 }
 
 /// The decoder that the file `path` with `bytes` makes, each of `lanes` on a track of its own.

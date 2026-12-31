@@ -7,3 +7,6 @@ traits, `SessionHost` and `Texts`, and knows neither the process nor who may cal
 
 A decoder can read the output of another one (DEC-11). `chain` tells where the runs of an input come from: the tapes, a
 decoder that is attached, or what a project kept of one.
+
+A project keeps its attached decoders (DEC-12). `kept` writes one down, `again` attaches them when the project opens, and
+`absent` stands for one that does not run here.

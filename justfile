@@ -40,6 +40,13 @@ coverage:
 test-py *args:
     uv run --locked --project crates/faces/sw_py pytest crates/faces/sw_py/tests {{ args }}
 
+# Runs jobs with a real agent on made-up devices and writes the table in features/ai/AI-44-job-runs.md. It uses the login of
+# `claude`: about 0.8 million input tokens for six jobs, 8 million with `--full`. Never part of `just test`.
+# Jobs for an agent, counted: `just agent-jobs`, `just agent-jobs --full`
+agent-jobs *flags:
+    cargo build -p scopewright -p sw_worker -p sw_agent_jobs
+    target/debug/sw_agent_jobs {{ flags }}
+
 # Checks only, never edits (`cargo fmt --all` fixes formatting, `spl check --fix` the exact spirit_level fixes)
 lint:
     spl check
@@ -158,6 +165,16 @@ raman-module modules=(home_directory() / "Scopewright" / "modules"):
     rm -f "{{ modules }}/raman/sw_raman" "{{ modules }}/raman/sw_raman.minisig"
     cp target/deploy/sw_raman "{{ modules }}/raman/sw_raman"
     "{{ modules }}/raman/sw_raman" --shape
+
+# It captures nothing by itself: the README of sw_capture_helper says how the program with the rights is installed.
+# Build the module for live traffic and put it into the folder of modules
+[unix]
+traffic-module modules=(home_directory() / "Scopewright" / "modules"):
+    cargo build --profile deploy --locked -p sw_capture_module
+    mkdir -p "{{ modules }}/traffic"
+    rm -f "{{ modules }}/traffic/sw_capture_module" "{{ modules }}/traffic/sw_capture_module.minisig"
+    cp target/deploy/sw_capture_module "{{ modules }}/traffic/sw_capture_module"
+    "{{ modules }}/traffic/sw_capture_module" --shape
 
 # A module program signed so starts in the app without a question (DATA-23). The signature lies beside it, PROGRAM.minisig,
 # and is made over a text that names the module, its version, TARGET and the hashes of the program and its .shape file.
