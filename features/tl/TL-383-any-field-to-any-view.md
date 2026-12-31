@@ -11,8 +11,8 @@ code:
   - crates/domain/sw_session/src/field_views.rs
   - crates/domain/sw_commands/src/session/fields.rs
   - crates/domain/sw_lane_split/src/field.rs
-  - crates/ui/sw_panels/src/field.rs
-  - crates/ui/sw_panels/src/field/recorded.rs
+  - crates/ui/sw_fields_ui/src/lib.rs
+  - crates/ui/sw_fields_ui/src/recorded.rs
   - crates/ui/sw_field_views_ui/src/split/fields
   - crates/ui/sw_timeline_ui/src/table_heads.rs
   - crates/ui/sw_timeline_ui/src/xy_axes.rs
@@ -55,7 +55,7 @@ Dropped on:
 While a field is dragged, the places that take it light up. Over one that does not, a tooltip says why.
 
 Each drop is one command of `session.fields` and one step of undo. The project keeps the lanes and axes as items, so
-every timeline of the project shows them. A new target joins by one call, `sw_panels::field::offer`, with a `Put` of its
+every timeline of the project shows them. A new target joins by one call, `sw_fields_ui::offer`, with a `Put` of its
 own.
 
 Missing:

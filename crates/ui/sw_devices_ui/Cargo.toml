@@ -24,6 +24,7 @@ sw_device_panels = { workspace = true }
 sw_module_menus = { workspace = true }
 # the session's commands, taken from the widgets' context, and the runner of a panel's commands
 sw_panels = { workspace = true }
+sw_terminal_ask = { workspace = true }
 # the command API's local traits: the panel calls the hub area through the gate, as an agent would
 sw_api = { workspace = true, features = ["local"] }
 sw_devices = { workspace = true }

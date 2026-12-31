@@ -145,7 +145,7 @@ fn rows(offer: &Offer<'_>) -> Vec<Row> {
             title: "Shell on this PC".to_owned(),
             detail: "in the folder of the project".to_owned(),
             help: "Starts your shell in this tile".to_owned(),
-            off: sw_panels::has_shell().err().map(str::to_owned),
+            off: sw_terminal_ask::has_shell().err().map(str::to_owned),
         });
     }
     let is_listed =

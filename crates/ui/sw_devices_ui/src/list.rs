@@ -287,11 +287,11 @@ fn terminal(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Optio
         return;
     }
     let help = "Opens a terminal on its serial port, connecting it first: what you type goes to it, with the line settings used last";
-    let lacks = shown.lacks(device, sw_panels::TERMINAL).then_some(NO_PORT);
-    let is_clicked = button(ui, "Open terminal", help, sw_panels::why_no_terminal().or(why_not).or(lacks)).clicked();
+    let lacks = shown.lacks(device, sw_terminal_ask::TERMINAL).then_some(NO_PORT);
+    let is_clicked = button(ui, "Open terminal", help, sw_terminal_ask::why_no_terminal().or(why_not).or(lacks)).clicked();
     if let (true, Some(role)) = (is_clicked, &device.role) {
-        let ask = sw_panels::TerminalAsk { role: role.0.as_str().to_owned(), port: String::new() };
-        sw_panels::ask_for_terminal(ui.ctx(), ask);
+        let ask = sw_terminal_ask::TerminalAsk { role: role.0.as_str().to_owned(), port: String::new() };
+        sw_terminal_ask::ask_for_terminal(ui.ctx(), ask);
     }
 }
 

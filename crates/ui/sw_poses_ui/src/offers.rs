@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use sw_api_types::{FieldRefOwned, RoleOwned, SourceRefOwned, TrackId};
 use sw_capture::eventfull_store::{LaneTrack, TrackFacts};
 use sw_commands::{Commands, TrackFields};
-use sw_panels::field::{COLUMN_HAS_NO_TIME, DraggedField, FieldKind};
+use sw_fields_ui::{COLUMN_HAS_NO_TIME, DraggedField, FieldKind};
 use sw_poses_api::NumberPickOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;

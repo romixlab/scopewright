@@ -31,6 +31,7 @@ sw_jobs = { workspace = true }
 sw_lane_split = { workspace = true }
 # the field that is dragged, and what a drop sends (TL-383)
 sw_panels = { workspace = true }
+sw_fields_ui = { workspace = true }
 sw_settings = { workspace = true }
 ve_theme = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }

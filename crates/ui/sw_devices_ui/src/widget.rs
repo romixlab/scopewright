@@ -52,7 +52,7 @@ impl Widget for DevicesWidget {
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DevicesPanel::ui);
         tell_record(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
-        sw_panels::tell_terminal(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
+        sw_terminal_ask::tell_terminal(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
     }
 
     fn frame_spec(&self) -> FrameSpec {

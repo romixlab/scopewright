@@ -6,7 +6,7 @@ use egui_tabular::{ColumnInfo, ColumnUid, TableViewConfig};
 use eventfull_dataset::{ColumnIndex, Columns};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api::sw_api_types::DataRefOwned;
-use sw_panels::field::{self, DraggedField};
+use sw_fields_ui::{self as field, DraggedField};
 
 /// The column of the rows' numbers. No table has so many columns that one of them gets this.
 pub(super) const ROW: ColumnUid = ColumnUid(u32::MAX);

@@ -1,0 +1,27 @@
+[package]
+name = "sw_fields_ui"
+description = "A field dragged by its name: picked up from any widget, its menu, the views it can be dropped on, and the command a drop sends"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the XY views of every window, which a menu offers
+sw_across = { workspace = true }
+# the commands of `session.fields`
+sw_api = { workspace = true, features = ["local"] }
+# the fields of a device's track
+sw_commands = { workspace = true }
+# the panel's client, its commands under way and the notice of a refusal
+sw_panels = { workspace = true }
+ve_theme = { workspace = true }
+# the bounded path of a field
+ww_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

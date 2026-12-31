@@ -7,7 +7,8 @@ use sw_agent_ui::{StartAsk, tile_of};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_commands::{Anchor, Placement, Reveal};
-use sw_panels::{Finder, TerminalAsk};
+use sw_panels::Finder;
+use sw_terminal_ask::TerminalAsk;
 use ve_app::prelude::Widget;
 
 use super::App;

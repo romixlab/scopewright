@@ -5,7 +5,7 @@ use crate::request::Ask;
 use crate::state::{Places, Settings};
 use crate::watching::Lives;
 use egui::{Id, Ui};
-use sw_panels::field::DeviceFields;
+use sw_fields_ui::DeviceFields;
 use sw_tree::Path;
 use ww_self::{ApiBundleOwned, ApiItemOwned};
 

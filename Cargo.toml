@@ -608,6 +608,8 @@ sw_analyses_api = { path = "crates/contracts/sw_analyses_api", default-features 
 sw_exports_api = { path = "crates/contracts/sw_exports_api", default-features = false }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
 sw_across = { path = "crates/ui/sw_across" }
+sw_fields_ui = { path = "crates/ui/sw_fields_ui" }
+sw_terminal_ask = { path = "crates/ui/sw_terminal_ask" }
 sw_panels = { path = "crates/ui/sw_panels" }
 sw_device_panels = { path = "crates/ui/sw_device_panels" }
 sw_lane_ui = { path = "crates/ui/sw_lane_ui" }

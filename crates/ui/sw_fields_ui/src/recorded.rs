@@ -1,12 +1,12 @@
 //! The fields of what is recorded, for the widgets that name a track, or an item of a device: a value is dragged as the
 //! track it is recorded on.
 
-use super::{DraggedField, Puts, click_menu};
-use crate::{Api, notice};
+use crate::{DraggedField, Puts, click_menu};
 use egui::{Context, CursorIcon, DragAndDrop, Id, Popup, Response};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use sw_api::sw_api_types::TrackId;
 use sw_commands::{Commands, TrackFields};
+use sw_panels::{Api, notice};
 
 /// What a notice of a drag that takes nothing along is headed.
 const NOT_DRAGGED: &str = "Nothing to drag";

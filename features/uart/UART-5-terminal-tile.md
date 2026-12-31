@@ -11,7 +11,7 @@ code:
   - crates/ui/sw_uart_ui/src/live.rs
   - crates/ui/sw_uart_ui/src/connecting.rs
   - crates/ui/sw_uart_ui/src/recording.rs
-  - crates/ui/sw_panels/src/terminals.rs
+  - crates/ui/sw_terminal_ask/src/lib.rs
   - crates/product/scopewright/src/terminals.rs
 tests:
   - crates/ui/sw_uart_ui/tests/it/tile.rs

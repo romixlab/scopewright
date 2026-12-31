@@ -11,8 +11,8 @@ use std::sync::Arc;
 use sw_api_types::{SessionId, TrackId};
 use sw_capture::Captures;
 use sw_commands::Commands;
+use sw_fields_ui::{self as field, DraggedField, Puts};
 use sw_panels::Api;
-use sw_panels::field::{self, DraggedField, Puts};
 use ve_theme::Tip;
 
 /// The columns of an event table that can be dragged.

@@ -20,6 +20,7 @@ serde = { workspace = true }
 typetag = { workspace = true }
 ve_widget = { workspace = true }
 sw_panels = { workspace = true }
+sw_fields_ui = { workspace = true }
 # the pose sets through the command API, as an agent changes them
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
