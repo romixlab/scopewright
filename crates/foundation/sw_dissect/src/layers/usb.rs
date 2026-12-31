@@ -138,34 +138,29 @@ enum Order {
 
 impl Order {
     /// The number whose bytes are `bytes`, at most 8 of them.
-    fn number<const N: usize>(self, mut bytes: [u8; N]) -> u64 {
-        const { assert!(N <= 8, "a number of the header has at most 8 bytes") };
-        if self == Self::Little {
-            bytes.reverse();
+    fn number(self, bytes: &[u8]) -> u64 {
+        let add = |number: u64, byte: &u8| number << 8 | u64::from(*byte);
+        match self {
+            Self::Little => bytes.iter().rev().fold(0, add),
+            Self::Big => bytes.iter().fold(0, add),
         }
-        bytes.iter().fold(0, |number, byte| number << 8 | u64::from(*byte))
     }
 
-    /// The next `N` bytes as the number `field`.
-    fn read<const N: usize>(self, layer: &mut Layer<'_, '_>, field: &'static Field) -> Result<u64, Stop> {
-        let number = self.number::<N>(layer.take()?);
-        layer.tell(field, N, Value::Number(number));
-        Ok(number)
-    }
-
-    /// The next 2 bytes as the number `field`.
-    fn u16(self, layer: &mut Layer<'_, '_>, field: &'static Field) -> Result<u16, Stop> {
-        Ok((self.read::<2>(layer, field)? & 0xffff) as u16)
-    }
-
-    /// The next 4 bytes as the number `field`.
-    fn u32(self, layer: &mut Layer<'_, '_>, field: &'static Field) -> Result<u32, Stop> {
-        Ok((self.read::<4>(layer, field)? & 0xffff_ffff) as u32)
+    /// The next bytes as the number `field`, as many as a `T` has.
+    fn read<T: TryFrom<u64>>(self, layer: &mut Layer<'_, '_>, field: &'static Field) -> Result<T, Stop> {
+        let at = layer.at();
+        let number = self.number(layer.bytes(size_of::<T>())?);
+        layer.tell(field, size_of::<T>(), Value::Number(number));
+        // it has no more bytes than `T`, so it fits
+        T::try_from(number).map_err(|_| layer.stop(TroubleKind::Value, at))
     }
 
     /// The next 4 bytes as the number `field`, which may be below 0.
     fn i32(self, layer: &mut Layer<'_, '_>, field: &'static Field) -> Result<i32, Stop> {
-        let number = ((self.number::<4>(layer.take()?) & 0xffff_ffff) as u32).cast_signed();
+        let number = match self {
+            Self::Little => i32::from_le_bytes(layer.take()?),
+            Self::Big => i32::from_be_bytes(layer.take()?),
+        };
         layer.tell(field, 4, Value::Signed(number.into()));
         Ok(number)
     }
@@ -204,9 +199,9 @@ fn setup(layer: &mut Layer<'_, '_>) -> Result<UsbSetup, Stop> {
     let setup = UsbSetup {
         request_type,
         request,
-        value: wire.u16(layer, &VALUE)?,
-        index: wire.u16(layer, &INDEX)?,
-        length: Bytes::new(wire.u16(layer, &LENGTH)?),
+        value: wire.read::<u16>(layer, &VALUE)?,
+        index: wire.read::<u16>(layer, &INDEX)?,
+        length: Bytes::new(wire.read::<u16>(layer, &LENGTH)?),
     };
     layer.tell(&REQUEST_NAME, 8, Value::Text(&format!("{setup}")));
     Ok(setup)
@@ -254,19 +249,10 @@ mod usbmon {
     /// Reads the header, the `long` one of 64 bytes or the one of 48, and the descriptors after it.
     pub(super) fn header(layer: &mut Layer<'_, '_>, long: bool) -> Result<Usb, Stop> {
         let order = order(layer);
-        let transfer = order.read::<8>(layer, &TRANSFER)?;
-        let phase = phase(layer)?;
-        let kind = kind(layer)?.ok_or_else(|| unknown(layer))?;
-        let (number, is_in) = endpoint(layer)?;
-        let device = layer.u8(&DEVICE)?;
-        let bus = order.u16(layer, &BUS)?;
+        let transfer = order.read::<u64>(layer, &TRANSFER)?;
+        let (phase, kind, endpoint) = event(layer, order)?;
         let has_setup = layer.u8(&SETUP_FLAG)? == 0;
-        layer.u8(&DATA_FLAG)?;
-        order.read::<8>(layer, &SECONDS)?;
-        order.u32(layer, &MICROSECONDS)?;
-        let status = order.i32(layer, &STATUS)?;
-        let length = order.u32(layer, &URB_LENGTH)?;
-        order.u32(layer, &DATA_LENGTH)?;
+        let (status, length) = outcome(layer, order)?;
         let (setup, packets) = request(layer, order, (kind, has_setup))?;
         let kept = if long { extension(layer, order)? } else { packets.min(DESCRIPTORS_MAX) };
         if kind == UsbTransfer::Isochronous {
@@ -277,11 +263,32 @@ mod usbmon {
             transfer,
             phase,
             kind,
-            endpoint: UsbEndpoint { bus, device: device.into(), number, is_in },
-            length: Bytes::new(length),
+            endpoint,
+            length,
             status: (phase != UsbPhase::Submit).then_some(UsbStatus::Linux(status)),
             setup,
         })
+    }
+
+    /// What happened: the phase, and which kind of transfer with whom.
+    fn event(layer: &mut Layer<'_, '_>, order: Order) -> Result<(UsbPhase, UsbTransfer, UsbEndpoint), Stop> {
+        let phase = phase(layer)?;
+        let kind = kind(layer)?.ok_or_else(|| unknown(layer))?;
+        let (number, is_in) = endpoint(layer)?;
+        let device = layer.u8(&DEVICE)?.into();
+        let bus = order.read(layer, &BUS)?;
+        Ok((phase, kind, UsbEndpoint { bus, device, number, is_in }))
+    }
+
+    /// When it happened, how it went, and how much data the transfer has.
+    fn outcome(layer: &mut Layer<'_, '_>, order: Order) -> Result<(i32, Bytes<u32>), Stop> {
+        layer.u8(&DATA_FLAG)?;
+        order.read::<u64>(layer, &SECONDS)?;
+        order.read::<u32>(layer, &MICROSECONDS)?;
+        let status = order.i32(layer, &STATUS)?;
+        let length = order.read(layer, &URB_LENGTH)?;
+        order.read::<u32>(layer, &DATA_LENGTH)?;
+        Ok((status, Bytes::new(length)))
     }
 
     /// The order of the numbers, told by the bus.
@@ -308,8 +315,8 @@ mod usbmon {
     /// The next 8 bytes: the request of a control transfer that has one, else how many isochronous packets the transfer is.
     fn request(layer: &mut Layer<'_, '_>, order: Order, (kind, has_setup): (UsbTransfer, bool)) -> Result<(Option<UsbSetup>, Count<Item, u32>), Stop> {
         if kind == UsbTransfer::Isochronous {
-            order.u32(layer, &ERRORS)?;
-            return Ok((None, Count::new(order.u32(layer, &PACKETS)?)));
+            order.read::<u32>(layer, &ERRORS)?;
+            return Ok((None, Count::new(order.read::<u32>(layer, &PACKETS)?)));
         }
         if kind == UsbTransfer::Control && has_setup {
             return Ok((Some(setup(layer)?), Count::new(0)));
@@ -320,10 +327,10 @@ mod usbmon {
 
     /// The 16 bytes more of the long header; gives how many descriptors follow it.
     fn extension(layer: &mut Layer<'_, '_>, order: Order) -> Result<Count<Item, u32>, Stop> {
-        order.u32(layer, &INTERVAL)?;
-        order.u32(layer, &START_FRAME)?;
-        order.u32(layer, &FLAGS)?;
-        order.u32(layer, &DESCRIPTORS).map(Count::new)
+        order.read::<u32>(layer, &INTERVAL)?;
+        order.read::<u32>(layer, &START_FRAME)?;
+        order.read::<u32>(layer, &FLAGS)?;
+        order.read::<u32>(layer, &DESCRIPTORS).map(Count::new)
     }
 
     /// The `count` descriptors of isochronous packets, before their data.
@@ -344,8 +351,8 @@ mod usbmon {
     fn descriptor(layer: &mut Layer<'_, '_>, order: Order) -> Result<(), Stop> {
         const { assert!(DESCRIPTOR == 4 * 4, "three numbers and the padding") };
         order.i32(layer, &PACKET_STATUS)?;
-        order.u32(layer, &PACKET_OFFSET)?;
-        order.u32(layer, &PACKET_LENGTH)?;
+        order.read::<u32>(layer, &PACKET_OFFSET)?;
+        order.read::<u32>(layer, &PACKET_LENGTH)?;
         layer.bytes(4)?;
         Ok(())
     }
@@ -383,16 +390,12 @@ mod usbpcap {
     pub(super) fn header(layer: &mut Layer<'_, '_>) -> Result<Usb, Stop> {
         let order = Order::Little;
         let from = layer.at();
-        let end = from + usize::from(order.u16(layer, &HEADER_LENGTH)?);
-        let transfer = order.read::<8>(layer, &TRANSFER)?;
-        let status = order.u32(layer, &STATUS)?;
-        order.u16(layer, &FUNCTION)?;
-        let phase = phase(layer)?;
-        let bus = order.u16(layer, &BUS)?;
-        let device = order.u16(layer, &DEVICE)?;
-        let (number, is_in) = endpoint(layer)?;
-        let kind = kind(layer)?.ok_or_else(|| unknown(layer))?;
-        let length = order.u32(layer, &DATA_LENGTH)?;
+        let end = from + usize::from(order.read::<u16>(layer, &HEADER_LENGTH)?);
+        let transfer = order.read::<u64>(layer, &TRANSFER)?;
+        let status = order.read::<u32>(layer, &STATUS)?;
+        order.read::<u16>(layer, &FUNCTION)?;
+        let (phase, kind, endpoint) = event(layer, order)?;
+        let length = order.read::<u32>(layer, &DATA_LENGTH)?;
         let setup = more(layer, kind, end)?;
         // the request is no data of the transfer
         let length = length.saturating_sub(if setup.is_some() { 8 } else { 0 });
@@ -401,11 +404,21 @@ mod usbpcap {
             transfer,
             phase,
             kind,
-            endpoint: UsbEndpoint { bus, device, number, is_in },
+            endpoint,
             length: Bytes::new(length),
             status: (phase != UsbPhase::Submit).then_some(UsbStatus::Windows(status)),
             setup,
         })
+    }
+
+    /// What happened: the phase, and which kind of transfer with whom.
+    fn event(layer: &mut Layer<'_, '_>, order: Order) -> Result<(UsbPhase, UsbTransfer, UsbEndpoint), Stop> {
+        let phase = phase(layer)?;
+        let bus = order.read(layer, &BUS)?;
+        let device = order.read(layer, &DEVICE)?;
+        let (number, is_in) = endpoint(layer)?;
+        let kind = kind(layer)?.ok_or_else(|| unknown(layer))?;
+        Ok((phase, kind, UsbEndpoint { bus, device, number, is_in }))
     }
 
     /// The next byte as the phase: a packet goes to the bus or comes back.
@@ -436,9 +449,9 @@ mod usbpcap {
     /// The packets of an isochronous transfer.
     fn packets(layer: &mut Layer<'_, '_>) -> Result<(), Stop> {
         let order = Order::Little;
-        order.u32(layer, &START_FRAME)?;
-        let count = Count::new(order.u32(layer, &PACKETS)?);
-        order.u32(layer, &ERRORS)?;
+        order.read::<u32>(layer, &START_FRAME)?;
+        let count = Count::new(order.read::<u32>(layer, &PACKETS)?);
+        order.read::<u32>(layer, &ERRORS)?;
         if count > PACKETS_MAX {
             return Err(layer.stop(TroubleKind::Value, layer.at()));
         }
@@ -454,9 +467,9 @@ mod usbpcap {
     /// One packet of an isochronous transfer.
     fn packet(layer: &mut Layer<'_, '_>) -> Result<(), Stop> {
         let order = Order::Little;
-        order.u32(layer, &PACKET_OFFSET)?;
-        order.u32(layer, &PACKET_LENGTH)?;
-        order.u32(layer, &PACKET_STATUS)?;
+        order.read::<u32>(layer, &PACKET_OFFSET)?;
+        order.read::<u32>(layer, &PACKET_LENGTH)?;
+        order.read::<u32>(layer, &PACKET_STATUS)?;
         Ok(())
     }
 }

@@ -62,35 +62,48 @@ fn is_pipe() -> Result<(), Failure> {
 fn capture(mut open: Vec<Open>) -> io::Result<()> {
     let mut out = Vec::new();
     pcapng::begin(&mut out, open.iter().map(|open| open.tap.about()));
-    let mut is_empty = false;
+    let mut turn = Turn::More;
     let mut last = Ok(());
-    while !open.is_empty() && write(&mut out)? && !is_stopped(&open, is_empty)? {
-        is_empty = true;
-        open.retain_mut(|open| match open.turn(&mut out) {
-            Ok(turn) => {
-                is_empty &= turn == Turn::Empty;
-                true
-            }
-            Err(error) => {
-                open.end(&mut out, Some(&format!("The capture of this source ended: {error}.")));
-                last = Err(error);
-                false
-            }
-        });
+    while !open.is_empty() && write(&mut out)? && !is_stopped(&open, turn)? {
+        turn = round(&mut open, &mut out, &mut last);
     }
     if open.is_empty() {
         write(&mut out)?;
         return last;
     }
+    finish(open, &mut out)
+}
+
+/// Adds one turn of each source to `out`. A source that fails goes from `open`, and `last` says why.
+fn round(open: &mut Vec<Open>, out: &mut Vec<u8>, last: &mut io::Result<()>) -> Turn {
+    let mut round = Turn::Empty;
+    open.retain_mut(|open| match open.turn(out) {
+        Ok(turn) => {
+            if turn == Turn::More {
+                round = Turn::More;
+            }
+            true
+        }
+        Err(error) => {
+            open.end(out, Some(&format!("The capture of this source ended: {error}.")));
+            *last = Err(error);
+            false
+        }
+    });
+    round
+}
+
+/// Writes what is left of the sources `open`, and the last word on each.
+fn finish(open: Vec<Open>, out: &mut Vec<u8>) -> io::Result<()> {
     for mut open in open {
         for _ in 0..LAST_TURNS_MAX {
-            if !matches!(open.turn(&mut out), Ok(Turn::More)) || !write(&mut out)? {
+            if !matches!(open.turn(out), Ok(Turn::More)) || !write(out)? {
                 break;
             }
         }
-        open.end(&mut out, None);
+        open.end(out, None);
     }
-    write(&mut out).map(|_| ())
+    write(out).map(|_| ())
 }
 
 impl Open {
@@ -108,9 +121,9 @@ impl Open {
     }
 }
 
-/// Waits for packets where the last turn `was_empty`, and says whether the capture is stopped: its input ended or
+/// Waits for packets where the `last` turn was empty, and says whether the capture is stopped: its input ended or
 /// something came on it, or nobody reads its output any more.
-fn is_stopped(open: &[Open], was_empty: bool) -> io::Result<bool> {
+fn is_stopped(open: &[Open], last: Turn) -> io::Result<bool> {
     let ends = [
         PollFd::from_borrowed_fd(stdin(), PollFlags::IN),
         PollFd::from_borrowed_fd(stdout(), PollFlags::empty()),
@@ -118,7 +131,7 @@ fn is_stopped(open: &[Open], was_empty: bool) -> io::Result<bool> {
     let sources = open.iter().map(|open| PollFd::from_borrowed_fd(open.tap.fd(), PollFlags::IN));
     let mut waits: Vec<_> = ends.into_iter().chain(sources).collect();
     let at_once = Timespec { tv_sec: 0, tv_nsec: 0 };
-    match poll(&mut waits, (!was_empty).then_some(&at_once)) {
+    match poll(&mut waits, (last == Turn::More).then_some(&at_once)) {
         Ok(_) => Ok(waits.iter().take(2).any(|end| !end.revents().is_empty())),
         Err(Errno::INTR) => Ok(false),
         Err(error) => Err(error.into()),

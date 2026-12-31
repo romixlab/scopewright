@@ -84,6 +84,7 @@ pub enum Value<'b> {
 }
 
 impl Value<'_> {
+    // spirit-level: allow(function-complexity) one text per kind of value, a split would scatter them
     /// The value as a person reads it in a field of kind `kind`; empty for a group.
     pub fn text(&self, kind: ValueKind) -> String {
         use alloc::format;

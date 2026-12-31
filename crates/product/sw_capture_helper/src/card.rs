@@ -12,6 +12,7 @@ use nix::sys::socket::{
 use nix::sys::time::TimeSpec;
 use std::io::{self, IoSliceMut};
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
+use std::time::Duration;
 use sw_os_traffic::{CardName, FilterStep, Link, Reach, Refused, Request, Times, link_of};
 use sw_packet_socket::{TOLD_LEN, VlanTag, is_vlan};
 use ww_si::units::Item;
@@ -65,33 +66,15 @@ pub(crate) struct Card {
 impl Card {
     /// Opens the card `name` as `request` says.
     pub(crate) fn open(name: &CardName, request: &Request) -> Result<Self, Failure> {
-        let failed = |what: &str| {
-            let what = format!("{}: {what}", name.as_str());
-            move |error: Errno| Failure::of_system(what, error)
-        };
         let address = address(name)?;
         let unknown = || Failure::new(Refused::NoSource, format!("{}: a card of a kind that is not known", name.as_str()));
         let link = link_of(address.hatype()).ok_or_else(unknown)?;
-        let flags = SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK;
-        let socket = socket(AddressFamily::Packet, SockType::Raw, flags, SockProtocol::EthAll).map_err(failed("no socket"))?;
-        // until it is bound it hears every card, so first it takes nothing, and what came before that goes
-        filter(&socket, &[NOTHING]).map_err(|error| Failure::of_system("no filter", error))?;
-        while recv(socket.as_raw_fd(), &mut [0], MsgFlags::empty()).is_ok() {}
-        bind(socket.as_raw_fd(), &address).map_err(failed("not bound"))?;
-        let room = room(&socket, request.buffer).map_err(failed("no buffer"))?;
-        setsockopt(&socket, RxqOvfl, &1).map_err(failed("no count of losses"))?;
-        let ask =
-            |what: &str, asked: io::Result<()>| asked.map_err(|error| Failure::of_system(format!("{}: {what}", name.as_str()), error));
-        ask("no VLAN tags", sw_packet_socket::tell_vlan(socket.as_fd()))?;
-        if request.reach == Reach::All {
-            let index = i32::try_from(address.ifindex()).map_err(io::Error::other);
-            ask("no packets for others", index.and_then(|index| sw_packet_socket::take_all(socket.as_fd(), index)))?;
-        }
-        setsockopt(&socket, Timestamping, &stamps(request.times)).map_err(failed("no times"))?;
+        let socket = listen(name, &address)?;
+        let room = ask(&socket, name, &address, request)?;
         let is_twice = address.hatype() == LOOPBACK || link == Link::CAN_SOCKETCAN;
         let steps = if is_twice { NOT_SENT.as_slice() } else { &[] };
         let steps = [steps, request.filter.as_deref().unwrap_or(&[EVERYTHING])].concat();
-        filter(&socket, &steps).map_err(|error| Failure::of_system(format!("{}: the filter is not taken", name.as_str()), error))?;
+        filter(&socket, &steps).map_err(failed(name, "the filter is not taken"))?;
         Ok(Self {
             id: CardId(address.ifindex()),
             link,
@@ -234,9 +217,40 @@ fn can([id0, id1, id2, id3, len, flags, rest @ ..]: [u8; 8], protocol: Option<u1
 
 /// A time of the kernel's; `None` for 0, which it writes where it has none.
 fn nanos(time: TimeSpec) -> Option<Nanos<u64>> {
-    let seconds = u64::try_from(time.tv_sec()).ok()?;
-    let at = seconds.checked_mul(1_000_000_000)?.checked_add(u64::try_from(time.tv_nsec()).ok()?)?;
-    (at > 0).then(|| Nanos::new(at))
+    let whole = Duration::from_secs(u64::try_from(time.tv_sec()).ok()?);
+    let at = whole.checked_add(Duration::from_nanos(u64::try_from(time.tv_nsec()).ok()?))?;
+    u64::try_from(at.as_nanos()).ok().filter(|at| *at > 0).map(Nanos::new)
+}
+
+/// The system refused `what` of the card `name`.
+fn failed<E: Into<io::Error>>(name: &CardName, what: &str) -> impl FnOnce(E) -> Failure {
+    let what = format!("{}: {what}", name.as_str());
+    move |error| Failure::of_system(what, error)
+}
+
+/// A socket that hears the card `name` at `address` alone, and takes nothing before it has another filter.
+fn listen(name: &CardName, address: &LinkAddr) -> Result<OwnedFd, Failure> {
+    let flags = SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK;
+    let socket = socket(AddressFamily::Packet, SockType::Raw, flags, SockProtocol::EthAll).map_err(failed(name, "no socket"))?;
+    // until it is bound it hears every card, so first it takes nothing, and what came before that goes
+    filter(&socket, &[NOTHING]).map_err(|error| Failure::of_system("no filter", error))?;
+    while recv(socket.as_raw_fd(), &mut [0], MsgFlags::empty()).is_ok() {}
+    bind(socket.as_raw_fd(), address).map_err(failed(name, "not bound"))?;
+    Ok(socket)
+}
+
+/// Asks the kernel for what `request` wants of the card `name` beside its packets, and says how large the buffer is.
+fn ask(socket: &OwnedFd, name: &CardName, address: &LinkAddr, request: &Request) -> Result<Bytes<u32>, Failure> {
+    let room = room(socket, request.buffer).map_err(failed(name, "no buffer"))?;
+    setsockopt(socket, RxqOvfl, &1).map_err(failed(name, "no count of losses"))?;
+    sw_packet_socket::tell_vlan(socket.as_fd()).map_err(failed(name, "no VLAN tags"))?;
+    if request.reach == Reach::All {
+        let index = i32::try_from(address.ifindex()).map_err(io::Error::other);
+        let taken = index.and_then(|index| sw_packet_socket::take_all(socket.as_fd(), index));
+        taken.map_err(failed(name, "no packets for others"))?;
+    }
+    setsockopt(socket, Timestamping, &stamps(request.times)).map_err(failed(name, "no times"))?;
+    Ok(room)
 }
 
 /// The address of the card `name`.
