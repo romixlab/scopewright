@@ -23,9 +23,9 @@ use wire_weaver::CallContext;
 /// The size of the window of the timeline, in points.
 const LANES: egui::Vec2 = vec2(900.0, 500.0);
 /// How far apart the points are at which the robot is tried for a part, in points.
-const STEP: f32 = 12.0;
+pub(crate) const STEP: f32 = 12.0;
 /// The room of the robot in its window: left of the list, under the head and over the foot.
-const ROBOT: Rect = Rect { min: pos2(10.0, 60.0), max: pos2(510.0, 440.0) };
+pub(crate) const ROBOT: Rect = Rect { min: pos2(10.0, 60.0), max: pos2(510.0, 440.0) };
 /// Most frames of a wait.
 const FRAMES_MAX: usize = 1_000;
 

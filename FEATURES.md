@@ -389,6 +389,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-34 Pick between a robot and its lanes](features/file/FILE-34-pick-parts-and-lanes.md): A part of a robot and the lanes that move its joint light up together, and a click on one selects the other, in all windows.
 - ✅ [FILE-35 Setpoint and second recording as a ghost](features/file/FILE-35-ghosts-and-worst-moment.md): A robot shows see-through beside its setpoints or another recording, and a button goes to the largest error.
 - 🚧 [FILE-36 Robot in pictures, films and a row on the timeline](features/file/FILE-36-robot-in-pictures.md): Pictures and films show a robot in the pose of each frame's time; a lane shows it as a row of small pictures.
+- ✅ [FILE-37 Forces, colours and a path on a robot](features/file/FILE-37-forces-colours-path.md): A robot shows forces and torques as arrows, one quantity as the colour of its parts, and the path of a point.
 
 ## Data of a project (`DATA`)
 
