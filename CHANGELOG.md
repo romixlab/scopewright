@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- "Signals of a DBC file…" in the menu of a lane of CAN frames opens the CAN panel there, without a device (CAN-6).
+- The CAN panel shows the frames of an imported log; sending and timers say why they are off (CAN-5).
+- A DBC file dropped or picked together with a CAN log is offered for its buses (CAN-8).
+- A DBC file dropped on a lane of CAN frames names its signals; elsewhere it goes into the project (CAN-6).
+- The signals of a DBC file list messages with frames first, with their counts, and are found by identifier (CAN-6).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).

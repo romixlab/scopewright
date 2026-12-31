@@ -146,7 +146,7 @@ fn record_current(h: &mut App, session: &TestSession) {
 }
 
 /// Opens the menu of the lane that offers `entry`, from the gear in its head.
-fn open_lane_menu(h: &mut App, entry: &str) {
+pub(crate) fn open_lane_menu(h: &mut App, entry: &str) {
     let gears = h.query_all_by_label("Lane settings").count();
     for at in 0..gears {
         let Some(gear) = h.query_all_by_label("Lane settings").nth(at) else {

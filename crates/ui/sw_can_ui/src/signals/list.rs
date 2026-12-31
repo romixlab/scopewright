@@ -237,4 +237,24 @@ mod tests {
         assert_eq!(lanes(&list), ["Body.Door"]);
         assert_eq!(list.ticked(&["Body.Door".to_owned(), "Other.Signal".to_owned()]), ["Body.Door"]);
     }
+    #[test]
+    fn a_file_of_2000_signals_is_put_in_order_once() {
+        let messages = (0..2_000).map(|id| format!("BO_ {id} M{id}: 8 Ecu\n SG_ S : 0|8@1+ (1,0) [0|0] \"\" Dash\n"));
+        let database = Arc::new(sw_dbc::parse(messages.collect::<String>().as_bytes()));
+        let mut table = FrameTable::default();
+        let mut push = |id| {
+            let id = CanId::standard(id).expect("11 bits");
+            table.push(Came { at: None, frame: sw_can::data_frame(id, &[1]).expect("a frame") });
+            table.clone()
+        };
+        let mut list = List::default();
+        list.follow(&database, &push(0x700));
+        assert_eq!((list.shown.len(), list.shown.first()), (2_000, Some(&0x700)));
+        let (lines, shown) = (list.lines.as_ptr(), list.shown.as_ptr());
+        list.follow(&database, &push(0x700));
+        assert_eq!((list.lines.as_ptr(), list.shown.as_ptr()), (lines, shown), "another frame of it changes no order");
+        list.follow(&database, &push(5));
+        assert_eq!(list.lines.as_ptr(), lines, "the file is taken apart once");
+        assert_eq!(list.shown.get(..2), Some(&[5, 0x700][..]));
+    }
 }

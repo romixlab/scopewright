@@ -13,11 +13,18 @@ code:
   - crates/domain/sw_attach/src/decoding/shared.rs
   - crates/domain/sw_decode/src/left.rs
   - crates/ui/sw_can_ui/src/signals.rs
+  - crates/ui/sw_can_ui/src/signals
+  - crates/ui/sw_can_ui/src/recorded.rs
+  - crates/domain/sw_jobs/src/can.rs
+  - crates/ui/sw_timeline_ui/src/dbc_onto.rs
+  - crates/product/scopewright/src/dbc.rs
 tests:
   - crates/foundation/sw_dbc/tests/it
   - crates/decoders/sw_decode_dbc/tests/it
   - crates/tests/sw_commands_tests/tests/it/can.rs
   - crates/tests/sw_commands_tests/tests/it/can_project.rs
+  - crates/ui/sw_can_ui/tests/it/recorded.rs
+  - crates/product/scopewright/tests/it/dbc.rs
 related: [CAN-2, DEC-1]
 ---
 
@@ -37,6 +44,11 @@ related: [CAN-2, DEC-1]
   is no number. On a silent bus the old value stands until the next frame or the end.
 - In the panel a DBC file is chosen from the project or brought in; its mistakes show with their lines, and ticked signals
   get lanes.
+- "Signals of a DBC file…" in the menu of a lane of CAN frames opens the panel on that track, also of a log without a device.
+  What is chosen there is kept in the project for the bus of a log of that name.
+- A DBC file dropped on such a lane is brought into the project and opens there. One dropped or picked together with a log is
+  offered for its buses on the bottom bar. Any other goes into the project, and a notice says where it is used.
+- The list of signals begins with the messages that have frames, counts them, and finds by name, message or identifier.
 - A bus whose file in the project names a DBC file gets its lanes by itself when its frames begin to be recorded. Lanes
   taken away stay away until the next recording. A missing or broken file is told once, and the frames record without it.
 - A file attached again to the same bus changes the decoder there: other lanes, or what the file says now. Signals saved

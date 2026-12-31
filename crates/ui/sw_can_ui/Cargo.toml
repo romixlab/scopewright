@@ -49,6 +49,7 @@ rfd = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }

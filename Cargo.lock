@@ -8138,6 +8138,7 @@ dependencies = [
  "inventory",
  "rfd",
  "serde",
+ "serde_json",
  "sw_across",
  "sw_actors",
  "sw_api",

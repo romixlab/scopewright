@@ -203,3 +203,24 @@ impl Widget for CanWidget {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api::sw_api_types::{RunId, TrackId, TrackRef};
+
+    #[test]
+    fn a_layout_keeps_the_track_and_one_saved_before_still_names_its_bus() {
+        let track = TrackRef { run: RunId { record: [0xa7; 16], nonce: 3 }, track: TrackId(5) };
+        let source = WidgetSourceOwned::Track(track);
+        let widget = CanWidget::of_track(Bound::of(Some(&source)).expect("a track"));
+        let text = serde_json::to_string(&widget).expect("it writes");
+        let kept: CanWidget = serde_json::from_str(&text).expect("it reads");
+        assert_eq!(kept.track.map(|track| track.track()), Some(track));
+        assert!(kept.sections.signals && !kept.is_blank());
+
+        let old: CanWidget = serde_json::from_str(r#"{"role":"pw0","bus":"can[0]"}"#).expect("it reads");
+        assert_eq!((old.role.as_str(), old.bus.as_str(), old.track.is_none()), ("pw0", "can[0]", true));
+        assert!(!serde_json::to_string(&old).expect("it writes").contains("track"), "a bus is saved as before");
+    }
+}
