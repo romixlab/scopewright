@@ -1,6 +1,8 @@
 //! Draws the panel: the decoders attached with what each does, and every decoder with its inputs to choose.
 
-use crate::model::{Ask, Attachment, Shown, Unready, doing, role, source_text};
+use crate::lines::{self, Wired};
+use crate::model::{Ask, Attachment, Place, Reads, Refusal, Shown, Unready, doing, role, source_text};
+use crate::params::{self, Forms};
 use crate::rate;
 use egui::{ComboBox, Role, Ui, WidgetInfo};
 use exact_units::Rounding;
@@ -31,8 +33,35 @@ const NO_SOURCES: &str = "No sources: connect a device or open a recording.";
 /// The sources chosen, by the decoder's id and its input's name.
 pub(crate) type Chosen = BTreeMap<(String, String), SourceRefOwned>;
 
+/// What the person chose for the decoders not attached yet.
+#[derive(Default)]
+pub(crate) struct Choices {
+    sources: Chosen,
+    wired: Wired,
+    forms: Forms,
+    /// Why the last decoder was not attached, where it stands at a line or at the parameters; until one of them changes.
+    pub(crate) refused: Option<Refusal>,
+}
+
+impl Choices {
+    /// Why the session refused the parameters of `id`.
+    fn refused_params(&self, id: &str) -> Option<String> {
+        let refused = self.refused.as_ref()?;
+        matches!(&refused.place, Place::Params { decoder } if decoder == id).then(|| refused.why.clone())
+    }
+
+    /// The line of `id` that the session refused, and why.
+    fn refused_line(&self, id: &str) -> Option<(String, String)> {
+        let refused = self.refused.as_ref()?;
+        match &refused.place {
+            Place::Line { decoder, line } if decoder == id => Some((line.clone(), refused.why.clone())),
+            _ => None,
+        }
+    }
+}
+
 /// Draws the panel of `status`; the command the person asked for.
-pub(crate) fn draw(ui: &mut Ui, status: &Status, chosen: &mut Chosen) -> Option<Ask> {
+pub(crate) fn draw(ui: &mut Ui, status: &Status, choices: &mut Choices) -> Option<Ask> {
     let mut ask = None;
     let mut card = PanelCard::new("Decoders", "The decoders the app has and the tracks they read.");
     if status.shown.is_none() {
@@ -45,7 +74,7 @@ pub(crate) fn draw(ui: &mut Ui, status: &Status, chosen: &mut Chosen) -> Option<
         if let Some(shown) = &status.shown {
             attached(ui, (shown, status), &mut ask);
             for decoder in &shown.decoders {
-                ui.push_id(decoder.info.id.as_str(), |ui| available(ui, (decoder, shown, status), chosen, &mut ask));
+                ui.push_id(decoder.info.id.as_str(), |ui| available(ui, (decoder, shown, status), choices, &mut ask));
             }
             for decoder in &shown.unready {
                 ui.push_id(decoder.info.id.as_str(), |ui| unready(ui, decoder));
@@ -128,41 +157,68 @@ fn job(ui: &mut Ui, job: Option<&JobInfoOwned>) {
     }
 }
 
-/// One decoder of the app: what it does, a source for each input, and the button that attaches it.
-fn available(ui: &mut Ui, (decoder, shown, status): (&DecoderDetailOwned, &Shown, &Status), chosen: &mut Chosen, ask: &mut Option<Ask>) {
+/// One decoder of the app: what it does, what it is to read, its parameters, and the button that attaches it.
+fn available(ui: &mut Ui, (decoder, shown, status): (&DecoderDetailOwned, &Shown, &Status), choices: &mut Choices, ask: &mut Option<Ask>) {
     let (id, name) = (decoder.info.id.as_str(), decoder.info.name.as_str());
     Section::new(sign::CHIP, name).show(ui, |ui| {
         ui.muted_label(decoder.info.description.as_str());
-        let mut inputs = Vec::new();
-        let mut missing = None;
-        for input in decoder.inputs.iter() {
-            let port = input.name.as_str();
-            let key = (id.to_owned(), port.to_owned());
-            row(ui, port, |ui| {
-                source(ui, (name, port, input.item_type.as_str()), &shown.sources, (&key, &mut *chosen))
-            });
-            match chosen.get(&key).filter(|source| is_known(source, &shown.sources)) {
-                Some(source) => inputs.push(source.clone()),
-                None => missing = missing.or(Some(port)),
-            }
-        }
-        let attach = Ask::Attach {
-            decoder: id.to_owned(),
-            name: name.to_owned(),
-            hash: decoder.params_hash,
-            inputs,
+        let (line, params) = (choices.refused_line(id), choices.refused_params(id));
+        let mut changed = false;
+        let reads = if decoder.lines.is_empty() {
+            inputs(ui, (decoder, shown), &mut choices.sources).map(Reads::Inputs)
+        } else {
+            let line = line.as_ref().map(|(line, why)| (line.as_str(), why.as_str()));
+            lines::show(ui, (decoder, &shown.lanes), &mut choices.wired, (line, &mut changed)).map(Reads::Lines)
         };
-        let state = match missing {
-            Some(_) if shown.sources.is_empty() => State::not_now(NO_SOURCES),
-            Some(port) => State::not_now(format!("Choose a source for {port} first.")),
-            None => command_state(status, &attach, "attaching"),
+        let params = params::show(ui, decoder, &mut choices.forms, (params.as_deref(), &mut changed));
+        if changed && (choices.refused_line(id).is_some() || choices.refused_params(id).is_some()) {
+            choices.refused = None;
+        }
+        let attach = reads.and_then(|reads| {
+            Ok(Ask::Attach {
+                decoder: id.to_owned(),
+                name: name.to_owned(),
+                reads,
+                params: params?,
+            })
+        });
+        let state = match &attach {
+            Ok(attach) => command_state(status, attach, "attaching"),
+            Err(why) => State::not_now(why.as_str()),
         };
         let label = format!("Attach {name}");
         let button = PanelButton::new(&label, "Decodes what is recorded of these sources, then follows new recordings.").state(state);
         if ui.add(button).clicked() {
-            *ask = Some(attach);
+            *ask = attach.ok();
         }
     });
+}
+
+/// A source for each input of `decoder`.
+///
+/// # Errors
+///
+/// Which one is missing.
+fn inputs(ui: &mut Ui, (decoder, shown): (&DecoderDetailOwned, &Shown), chosen: &mut Chosen) -> Result<Vec<SourceRefOwned>, String> {
+    let (id, name) = (decoder.info.id.as_str(), decoder.info.name.as_str());
+    let mut inputs = Vec::new();
+    let mut missing = None;
+    for input in decoder.inputs.iter() {
+        let port = input.name.as_str();
+        let key = (id.to_owned(), port.to_owned());
+        row(ui, port, |ui| {
+            source(ui, (name, port, input.item_type.as_str()), &shown.sources, (&key, &mut *chosen))
+        });
+        match chosen.get(&key).filter(|source| is_known(source, &shown.sources)) {
+            Some(source) => inputs.push(source.clone()),
+            None => missing = missing.or(Some(port)),
+        }
+    }
+    match missing {
+        Some(_) if shown.sources.is_empty() => Err(NO_SOURCES.to_owned()),
+        Some(port) => Err(format!("Choose a source for {port} first.")),
+        None => Ok(inputs),
+    }
 }
 
 /// A decoder that cannot be attached now: why, and its button, held back.
