@@ -47,7 +47,7 @@ def test_the_three_lines(app, bench):
     tracks = app.tracks()
     assert (tracks["setpoint"]["kind"], tracks["setpoint"]["unit"], app.numbers("setpoint")) == ("State", "V", [3.3])
     assert "ramping" in app.lines("state")[0]
-    assert "supply test" in app.ask("actors")
+    assert any(name.startswith("supply test") for name in app.ask("actors"))
     assert bench.dropped == 0 and bench.trouble is None and bench.connected
 
 
@@ -114,9 +114,9 @@ def test_an_array_with_a_rate_is_samples_without_a_gap(app, bench):
     bench.log("wave", wave[:10], unit="mV", rate=1000)
     told(bench)
     track = app.tracks()["wave"]
-    assert (track["kind"], track["unit"], len(track["numbers"])) == ("Series", "mV", 40_010)
+    assert (track["kind"], track["unit"], len(track["numbers"])) == ("Series", "V", 40_010)
     times, numbers = np.array(track["numbers"]).T
-    np.testing.assert_array_equal(numbers, np.concatenate([wave, wave[:10]]))
+    np.testing.assert_allclose(numbers, np.concatenate([wave, wave[:10]]) / 1000)  # told without the prefix
     assert times[-1] - times[0] == pytest.approx(40_009 * 1e6)
 
 
