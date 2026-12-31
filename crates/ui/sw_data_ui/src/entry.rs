@@ -10,10 +10,11 @@ mod exporting;
 use crate::finder::Place;
 use crate::followed::{FindElsewhere, Followed, InFront, Look, Opened};
 use crate::map::MapView;
+use crate::module_menu::{self, ModuleMenu};
 use crate::moment::{Moments, RowTimes};
 use crate::open::{OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
-use crate::steps_menu::{StepsMenu, StepsWish};
+use crate::steps_menu::StepsMenu;
 use crate::table::TableTile;
 use crate::viewers::FileView;
 use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
@@ -26,6 +27,8 @@ use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
 use sw_chart_board::{Board, ChartTile, TableSpec};
 use sw_chart_tables::TableChart;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_export_ui::First;
 use sw_panels::{Api, WidgetKind};
 use ve_theme::props::hint;
 use ve_theme::{ActionButton, Tip, UiExt as _};
@@ -124,10 +127,7 @@ impl EntryPanel {
     pub fn take_wish(&mut self) -> Option<DataWish> {
         let Shown::Table(table) = &mut self.shown else { return None };
         let path = self.followed.at().path.clone();
-        Some(match table.take_step()? {
-            StepsWish::Step(step) => DataWish::StepOf(path, step),
-            StepsWish::Recipe => DataWish::Recipe(path),
-        })
+        table.take_step().map(|chosen| module_menu::wish(path, chosen))
     }
 
     /// The tile of the entry at the same path of `place`, another than the project, which `find` finds. It is only read, and
@@ -249,14 +249,17 @@ impl EntryPanel {
     fn export(&mut self, ctx: &egui::Context) {
         if !matches!(self.shown, Shown::Opening) {
             // asked for an entry that is no table any more, it opens nothing later either
-            let is_told = !self.followed.is_elsewhere() && {
+            let told = if self.followed.is_elsewhere() {
+                None
+            } else {
                 let project = || self.followed.store().project().id();
                 wish::take_export(ctx, project, &self.followed.at().path)
             };
-            if let Shown::Table(table) = &mut self.shown
-                && (table.take_export() || is_told)
-            {
-                self.exports.ask(ctx, table, self.followed.at());
+            if let Shown::Table(table) = &mut self.shown {
+                let clicked = table.take_export().then_some(First::Track);
+                if let Some(first) = told.or(clicked) {
+                    self.exports.ask(ctx, (table, first), self.followed.at());
+                }
             }
         }
         self.exports.show(ctx);
@@ -433,8 +436,9 @@ impl Widget for EntryWidget {
             #[cfg(not(target_arch = "wasm32"))]
             let panel = panel.at_home(self.home.clone());
             Some(if self.place == Place::Project {
-                let modules = commands.clone();
+                let (modules, entries) = (commands.clone(), commands.clone());
                 let steps = StepsMenu::new(move || modules.modules_in_use().steps);
+                let steps = steps.with_entries(ModuleMenu::new(move || entries.module_entries()));
                 EntryPanel { tile, ..panel.with_steps(steps) }
             } else {
                 panel.in_place(self.place.asked(), commands.elsewhere())

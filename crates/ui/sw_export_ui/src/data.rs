@@ -60,6 +60,8 @@ pub(crate) struct DataPart {
     loading: Option<Promise<Loaded, Failed>>,
     /// The id of the format chosen.
     format: String,
+    /// The format the window was opened for, until it turns to it.
+    wanted: Option<String>,
     /// The settings of this export.
     own: Groups,
     /// What is written into the settings, between frames.
@@ -85,13 +87,14 @@ pub(crate) struct DataPart {
 }
 
 impl DataPart {
-    /// The export of `source`.
-    pub(crate) fn new(source: &ExportSource) -> Self {
+    /// The export of `source`, in the format `wanted` at first where one is named.
+    pub(crate) fn new(source: &ExportSource, wanted: Option<String>) -> Self {
         Self {
             channels: source.channels.iter().enumerate().map(|(at, _)| at < EXPORT_CHANNELS_MAX).collect(),
             loaded: None,
             loading: None,
             format: String::new(),
+            wanted,
             own: Groups::new(),
             drafts: Drafts::new(),
             keeping: None,
@@ -331,7 +334,9 @@ impl DataPart {
         let Some(loaded) = &self.loaded else { return };
         let (sort, first) = kinds::sort(kind, source.is_sound);
         let last = Last::Format(sort).read(ctx).unwrap_or_else(|| kinds::built_in(first));
-        self.format = kinds::fitting(&loaded.offers, Some(kind), &last);
+        // one that is off stays chosen, with its reason: another in its place was not asked for
+        let wanted = self.wanted.take().filter(|id| kinds::is_listed(&loaded.offers, Some(kind), id));
+        self.format = wanted.unwrap_or_else(|| kinds::fitting(&loaded.offers, Some(kind), &last));
         (self.asked, self.previewing, self.preview) = (None, None, None);
         if self.path == self.suggested {
             self.path.clear();

@@ -165,6 +165,7 @@ fn menu(response: &Response, path: &DataPathOwned, draw: &Draw<'_>) -> Option<Ac
                 ui.close();
             }
         }
+        (draw.more)(ui, path);
     });
     chosen
 }

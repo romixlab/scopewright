@@ -14,7 +14,7 @@ mod menu;
 mod record;
 mod room;
 
-pub use menu::{COMPUTE, REMOVE, chosen, input_of};
+pub use menu::{COMPUTE, REMOVE, chosen, entry_id_of, input_of};
 pub(crate) use menu::{analyse_entries, is_entry, settings_entries};
 pub(crate) use record::without_version;
 

@@ -73,6 +73,17 @@ pub struct Installed {
     pub module: Result<(ModuleFile, Standing), String>,
 }
 
+/// A program of formats in use.
+#[derive(Debug, Clone, Copy)]
+pub struct InUseProgram<'m> {
+    /// All that it says of itself.
+    pub shape: &'m ShapeOwned,
+    /// Its formats, in its order.
+    pub formats: &'m [FormatInfoOwned],
+    /// Whether it can open connections: what it is sent may leave this PC.
+    pub has_network: bool,
+}
+
 /// Where the calls of a module go.
 enum Served {
     /// To the module in this process.
@@ -187,6 +198,19 @@ impl Modules {
         let is_asked = |known: &Known| id.is_none_or(|id| known.formats.iter().any(|info| name(known, info) == id));
         let mut asked = self.known.iter().filter(|known| is_asked(known));
         asked.any(|known| matches!(known.served, Served::Program { has_network: true, .. }))
+    }
+
+    /// The programs in use, those the person allowed: what each says of itself, the formats it gives, and whether it can open
+    /// connections.
+    pub fn programs(&self) -> impl Iterator<Item = InUseProgram<'_>> {
+        self.known.iter().filter_map(|known| match &known.served {
+            Served::Here(_) => None,
+            Served::Program { has_network, .. } => Some(InUseProgram {
+                shape: &known.shape,
+                formats: &known.formats,
+                has_network: *has_network,
+            }),
+        })
     }
 
     /// Why the program at `at` of those given to [Self::with_programs] cannot be used, whatever the person allows.

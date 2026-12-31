@@ -52,6 +52,7 @@ const COMMANDS: [(&str, [bool; 3]); 40] = [
     ("recipes.run_each", [true, false, false]),
     ("recipes.tried", [false, false, false]),
     ("importers", [false, false, false]),
+    ("module_entries", [false, false, false]),
     ("recipes.made", [false, false, false]),
     ("rename_on_pc", [false, false, false]),
     ("remove_on_pc", [false, false, false]),

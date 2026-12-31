@@ -1,6 +1,7 @@
 //! The page as a panel and as a widget of the app's tiles: the bar, the list, the middle and the details of the entry picked.
 
 mod details;
+mod module_entries;
 mod parts;
 mod widget;
 
@@ -11,6 +12,7 @@ use crate::edit::{Copy, Editor, Show};
 use crate::finder::{self, Look, Place};
 use crate::inspect::{AskedAgain, Inspector};
 use crate::list::{self, Group};
+use crate::module_menu::ModuleMenu;
 use crate::picks::Picks;
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::settings::Said;
@@ -20,6 +22,7 @@ use crate::{bar, detail, empty};
 use details::{Drawn, Tells, list_id};
 use egui::{Rect, ScrollArea, Ui, UiBuilder};
 use parts::{Parts, lines};
+use std::cell::RefCell;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, PlaceInfoOwned};
 use sw_api::sw_session_api::ChangeKind;
@@ -60,6 +63,8 @@ pub struct DataPanel {
     details: Drawn,
     pasting: Pasting,
     wish: Option<DataWish>,
+    /// The entries that modules have for a table.
+    module_menu: Option<ModuleMenu>,
 }
 
 impl DataPanel {
@@ -90,6 +95,7 @@ impl DataPanel {
             reveals: false,
             awaited: None,
             wish: None,
+            module_menu: None,
         }
     }
 
@@ -114,6 +120,12 @@ impl DataPanel {
     #[must_use]
     pub fn making_again(self, again: AskedAgain) -> Self {
         Self { inspector: self.inspector.making_again(again), ..self }
+    }
+
+    /// The same page with the entries that modules have for a table in the menu of one (DATA-25).
+    #[must_use]
+    pub fn with_entries(self, entries: ModuleMenu) -> Self {
+        Self { module_menu: Some(entries), ..self }
     }
 
     /// Picks the entry at `path` of the project, and scrolls to it as soon as it is listed. What hides it goes: the other
@@ -266,12 +278,21 @@ impl DataPanel {
             Some(shown) => shown.off(act, path, picks),
             None => act.off_for_all(&[], &Place::default()),
         };
+        let chosen = RefCell::new(None);
+        let known = (self.module_menu.as_ref(), self.shown.as_ref(), &self.inspector);
+        let more = |ui: &mut Ui, path: &DataPathOwned| {
+            if let Some(wish) = module_entries::ui(known, ui, path) {
+                chosen.replace(Some(wish));
+                ui.close();
+            }
+        };
         let draw = list::Draw {
             picks: &self.picks,
             reveals: std::mem::take(&mut self.reveals),
             old: self.shown.as_ref().map(|shown| shown.old).unwrap_or_default(),
             says: self.says(),
             off: &off,
+            more: &more,
         };
         let (groups, folds) = (&self.groups, &mut self.look.folds);
         let left_out = self.shown.as_ref().map_or(0, |shown| shown.left_out.get());
@@ -295,6 +316,9 @@ impl DataPanel {
             self.picks.click(way, path, &open_paths(&self.groups, &self.look));
             ui.memory_mut(|memory| memory.request_focus(list_id()));
             self.tell(Tells::Picked);
+        }
+        if let Some(wish) = chosen.into_inner() {
+            self.wish = Some(wish);
         }
         did.act.or(keyed).or(listed.act)
     }

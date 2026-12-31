@@ -9,9 +9,10 @@ use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
     Added, BoxQueryOwned, CellBoxOwned, CsvChoicesOwned, DataError, EntryChangeOwned, EntryDetailOwned, EntryPageOwned, EntryQueryOwned,
-    FilePartOwned, FoundPageOwned, ImportFromOwned, ImportPreviewOwned, ImporterPageOwned, NewCellsOwned, NewDatasetOwned, NewDerivedOwned,
-    NewImportOwned, NewPartOwned, NewPlaceOwned, OldItems, PATHS_MAX, PLACES_MAX, PartWanted, PlaceInfoOwned, PlotOwned, RowPageOwned,
-    RowQueryOwned, SEARCH_MAX, SETTING_KEY_MAX, SETTING_VALUE_MAX, SettingPageOwned, TakeOutOwned, VersionPageOwned,
+    FilePartOwned, FoundPageOwned, ImportFromOwned, ImportPreviewOwned, ImporterPageOwned, ModuleEntryPageOwned, NewCellsOwned,
+    NewDatasetOwned, NewDerivedOwned, NewImportOwned, NewPartOwned, NewPlaceOwned, OldItems, PATHS_MAX, PLACES_MAX, PartWanted,
+    PlaceInfoOwned, PlotOwned, RowPageOwned, RowQueryOwned, SEARCH_MAX, SETTING_KEY_MAX, SETTING_VALUE_MAX, SettingPageOwned, TakeOutOwned,
+    VersionPageOwned,
 };
 use sw_layouts_api::{OpenedWidgetOwned, WidgetPlace};
 use sw_session_api::JobId;
@@ -216,5 +217,10 @@ impl<H: DataHost> sw_data_api::Data for DataArea<'_, H> {
 
     async fn importers(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<ImporterPageOwned> {
         Ok(sw_step_tries::importers(&self.process.modules_in_use(), from))
+    }
+
+    async fn module_entries(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<ModuleEntryPageOwned> {
+        let exports = self.process.export_modules().modules();
+        Ok(sw_module_entries::page((&self.process.modules_in_use(), &exports), from))
     }
 }

@@ -1,11 +1,14 @@
 //! The menu of a line of the list: all that can be done with the entry, done to what is picked.
 
-use crate::bench::{PAGE, settled};
+use crate::bench::{PAGE, commands, settled};
 use crate::made;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use egui_kittest::{Harness, Node};
+use std::sync::Arc;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_data_ui::{DataPanel, DataWish};
+use sw_commands::SettledTasks;
+use sw_data_ui::{DataPanel, DataWish, ModuleMenu};
+use sw_module_menus::made as modules;
 use ww_api::prelude::MaxLen;
 
 /// The labels of the menu, from the top down.
@@ -64,6 +67,45 @@ fn the_menu_of_a_line_picks_it_and_offers_every_action() {
     choose(&mut h, "Export…");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Export(path("data/sweeps/efficiency"))));
     assert!(item(&h, "Export…").is_none(), "the menu is closed");
+}
+
+/// The columns of a table come with its details, so an entry for certain ones shows once they are read.
+#[test]
+fn a_table_of_the_list_has_the_entries_of_modules_and_a_file_has_none() {
+    let modules = modules::with(vec![
+        modules::entry("smooth", vec![modules::on_table(&[("efficiency", "%")])], modules::a_step()),
+        modules::entry("volts", vec![modules::on_table(&[("efficiency", "V")])], modules::a_step()),
+    ]);
+    let commands = commands(Arc::new(SettledTasks::new()));
+    commands.use_modules(modules);
+    let menu = ModuleMenu::new(move || commands.module_entries());
+    let mut h = settled(PAGE, |api| {
+        DataPanel::reading(api, made::answers(made::entries(), 0), made::details()).with_entries(menu)
+    });
+    open_menu(&mut h, "limits.pdf, ");
+    assert!(item(&h, modules::TITLE).is_none(), "a file is no table");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+
+    h.get_by_label_contains("sweeps/efficiency, 401 rows").click();
+    h.run_steps(30);
+    open_menu(&mut h, "sweeps/efficiency, 401 rows");
+    assert!(
+        h.query_by_label_contains("they show once this table alone is picked and read").is_some(),
+        "one column is not read"
+    );
+    h.get_by_label(modules::TITLE).click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Do volts").is_none(), "another unit");
+    h.get_by_label("Do smooth").click();
+    h.run_steps(6);
+    let Some(DataWish::StepOf(at, step)) = h.state_mut().take_wish() else {
+        panic!("a step was chosen")
+    };
+    assert_eq!(
+        (at, step.module.as_str(), step.step),
+        (path("data/sweeps/efficiency"), modules::MODULE, modules::step())
+    );
 }
 
 #[test]

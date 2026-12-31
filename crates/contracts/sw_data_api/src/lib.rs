@@ -16,6 +16,7 @@ mod file;
 mod grid;
 mod import;
 mod importers;
+mod module_entries;
 mod plot;
 pub mod recipes;
 mod series;
@@ -30,6 +31,7 @@ pub use file::*;
 pub use grid::*;
 pub use import::*;
 pub use importers::*;
+pub use module_entries::*;
 pub use plot::*;
 pub use recipes::*;
 pub use series::*;
@@ -209,6 +211,11 @@ pub trait DataApi {
     /// one of them by its id. `from` is the `next` of the page before.
     #[effect(read)]
     fn importers(from: Option<Index<Item, u32>>) -> Result<ImporterPage<'i>, DataError>;
+
+    /// The entries that the modules in use put into the app's menus: where each stands, what it runs, and why it is off. No
+    /// module is started for it. `from` is the `next` of the page before.
+    #[effect(read)]
+    fn module_entries(from: Option<Index<Item, u32>>) -> Result<ModuleEntryPage<'i>, DataError>;
 }
 
 /// `Data`, the area as an async trait that `sw_commands` implements.

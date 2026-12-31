@@ -8,6 +8,7 @@ use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
+use sw_module_menus::{Entry, Row, rows_ui};
 use ve_theme::props::{Checkbox, Group, TextField, notice};
 use ve_theme::{ActionButton, EmptyState, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
@@ -35,7 +36,7 @@ const LABEL_WIDTH_POINTS: f32 = 130.0;
 
 /// "Devices": where they are looked for, and a card per device found; the sound cards have a group of their own
 /// (`sound::section`).
-pub(crate) fn devices(ui: &mut Ui, (shown, guards): (&Shown, &mut Guards), busy: &BTreeSet<String>, asks: &mut Asks) {
+pub(crate) fn devices(ui: &mut Ui, (shown, guards, entries): (&Shown, &mut Guards, &[Entry]), busy: &BTreeSet<String>, asks: &mut Asks) {
     sources::line(ui, &shown.sources, busy.contains(crate::DISCOVER_KEY), asks);
     if shown.devices.is_empty() {
         let out = EmptyState::new("No device found")
@@ -52,25 +53,25 @@ pub(crate) fn devices(ui: &mut Ui, (shown, guards): (&Shown, &mut Guards), busy:
         format!("Found ({})", found.len()),
         "The devices found through the hub and directly, and the ones unplugged since they were found",
     );
-    cards(ui, &found, (shown, guards), busy, asks);
+    cards(ui, &found, (shown, guards, entries), busy, asks);
 }
 
 /// A card for each of `devices`.
 pub(crate) fn cards(
     ui: &mut Ui,
     devices: &[&DeviceInfoOwned],
-    (shown, guards): (&Shown, &mut Guards),
+    (shown, guards, entries): (&Shown, &mut Guards, &[Entry]),
     busy: &BTreeSet<String>,
     asks: &mut Asks,
 ) {
     for device in devices {
         let working = busy.contains(device.key.0.as_str());
-        ui.push_id(device.key.0.as_str(), |ui| card(ui, device, (shown, &mut *guards), working, asks));
+        ui.push_id(device.key.0.as_str(), |ui| card(ui, device, (shown, &mut *guards, entries), working, asks));
         ui.add_space(Tokens::of_ui(ui).space.s);
     }
 }
 
-fn card(ui: &mut Ui, device: &DeviceInfoOwned, (shown, guards): (&Shown, &mut Guards), working: bool, asks: &mut Asks) {
+fn card(ui: &mut Ui, device: &DeviceInfoOwned, (shown, guards, entries): (&Shown, &mut Guards, &[Entry]), working: bool, asks: &mut Asks) {
     let says = shown.says.get(device.key.0.as_str());
     Group::untitled().raised().show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -82,7 +83,10 @@ fn card(ui: &mut Ui, device: &DeviceInfoOwned, (shown, guards): (&Shown, &mut Gu
         });
         ui.horizontal_wrapped(|ui| identity(ui, device));
         mismatch(ui, device);
-        ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
+        ui.horizontal_wrapped(|ui| {
+            commands(ui, device, shown, working, asks);
+            modules(ui, device, entries);
+        });
         if let Some(says) = says {
             guards.ui(ui, device.key.0.as_str(), says);
         }
@@ -240,6 +244,18 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
     if working {
         Tip::new("Working").text(WORKING).show(ui.muted_label("working…"));
     }
+}
+
+/// Modules: the entries that modules have for a device of this API. There while a module has one for it.
+fn modules(ui: &mut Ui, device: &DeviceInfoOwned, entries: &[Entry]) {
+    let row = |entry| Row::on_device(entry, api_crate(device));
+    let rows: Vec<Row<'_>> = entries.iter().filter_map(row).collect();
+    if rows.is_empty() {
+        return;
+    }
+    let menu = ui.menu_button("Modules", |ui| rows_ui(ui, &rows));
+    debug_assert!(menu.inner.flatten().is_none(), "no work of a module takes a device");
+    Tip::new("Modules").text("What the modules in use offer for this device").show(menu.response);
 }
 
 /// Sends `command` for the role of `device`, said in words as `what`; nothing for a device without a role.

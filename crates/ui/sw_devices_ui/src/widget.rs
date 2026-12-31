@@ -47,6 +47,7 @@ impl Widget for DevicesWidget {
 
     fn ui(&mut self, ui: &mut Ui, cx: &Context, _id: Id) {
         if let Some(panel) = &mut self.panel {
+            panel.offer(sw_panels::commands(cx).map(|commands| commands.module_entries()).unwrap_or_default());
             panel.protect(&|| sw_device_panels::PanelApi::of(cx, &self.home));
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DevicesPanel::ui);

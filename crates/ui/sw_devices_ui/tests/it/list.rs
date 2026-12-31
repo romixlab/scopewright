@@ -7,7 +7,9 @@ use std::sync::Arc;
 use sw_api::sw_devices_api::{OlderSide, SpokenLayer, SpokenVersion};
 use sw_devices::{FakeHub, FirmwareMismatch, MoveRefusal};
 use sw_fake_device::FakePortwright;
+use sw_module_menus::made;
 use sw_panel_testkit::{shows, until};
+use ww_version::WireVersion;
 
 #[test]
 fn a_device_shows_what_it_is_and_where_it_stands() {
@@ -297,4 +299,25 @@ fn a_problem_told_from_outside_shows_whole_until_a_command_succeeds() {
     assert!(h.ctx.content_rect().contains_rect(shown), "wrapped, not cut: {shown:?}");
     click(&mut h, "Identify");
     assert!(h.query_by_label(&why).is_none());
+}
+
+/// No work of a module takes a device yet, so its entries stand there with the reason.
+#[test]
+fn a_device_shows_the_entries_of_modules_for_its_api() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let commands = session_on(hub);
+    let on = |api: &str| made::PlaceOwned::Device { api: api.to_owned(), wire: WireVersion::new(0, 1) };
+    let entries = vec![
+        made::entry("probe", vec![on("portwright_api")], made::a_step()),
+        made::entry("other", vec![on("other_api")], made::a_step()),
+    ];
+    commands.use_modules(made::with(entries));
+    let mut h = panel(&commands);
+    assert!(h.query_by_label("Modules").is_none(), "nothing without an entry");
+    h.state_mut().offer(commands.module_entries());
+    h.run_steps(2);
+    click(&mut h, "Modules");
+    click(&mut h, made::TITLE);
+    assert!(disabled(&h, "Do probe") && h.query_by_label("Do other").is_none());
 }
