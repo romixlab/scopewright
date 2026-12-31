@@ -16,6 +16,7 @@ mod file;
 mod grid;
 mod import;
 mod importers;
+mod module_calls;
 mod module_entries;
 mod plot;
 pub mod recipes;
@@ -31,6 +32,7 @@ pub use file::*;
 pub use grid::*;
 pub use import::*;
 pub use importers::*;
+pub use module_calls::*;
 pub use module_entries::*;
 pub use plot::*;
 pub use recipes::*;
@@ -216,6 +218,18 @@ pub trait DataApi {
     /// module is started for it. `from` is the `next` of the page before.
     #[effect(read)]
     fn module_entries(from: Option<Index<Item, u32>>) -> Result<ModuleEntryPage<'i>, DataError>;
+
+    /// Calls the module of a menu entry that `data.module_entries` lists with the work `Call`, for what was clicked. The module is
+    /// started for it, called once and ended. A short one is answered at once, any other runs as a job.
+    ///
+    /// It counts as what the entry's `effect` says, at the least; for anyone but a person also as outbound where the module has the
+    /// network. An outbound or destructive one asks the person each time: no grant, rule or earlier yes covers it.
+    #[effect(read)]
+    fn call_module(new: NewModuleCall<'i>) -> Result<ModuleCallAnswer<'i>, ModuleCallError<'i>>;
+
+    /// What came of a call that ran as `job`. Only its caller and the person read it.
+    #[effect(read)]
+    fn module_called(job: JobId) -> Result<ModuleCallAnswer<'i>, ModuleCallError<'i>>;
 }
 
 /// `Data`, the area as an async trait that `sw_commands` implements.
