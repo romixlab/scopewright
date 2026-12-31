@@ -47,3 +47,7 @@ version, the system, and the hashes of the program and its shape file. The READM
 - Done: the page says why and since when. The person may allow the program by hand after that; an older answer is asked again.
 - Done: `just module-withdraw REASON PROGRAMS` writes and signs the list, `just withdrawn-send CHANNEL` publishes it.
 - Left: the first signed list. Until then a build carries none.
+- Left: the branch `nightly-signing` needs the new `release.yml`. Only its step "Write the channel's manifest" differs: it gives
+  `ve-release manifest` the list and its signature. Until then the manifest of a nightly carries no list, and the nightly run warns.
+  Nothing else changes: no secret, permission or action. `deploy/release-keys/README.md`, "Changing the two workflow files", has
+  the steps. A commit with a list also needs a `Cargo.lock` whose vhrd_egui knows `--attach`.
