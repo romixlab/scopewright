@@ -196,6 +196,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_script_rhai`](crates/domain/sw_script_rhai) | domain | Scripts in Rhai, compiled to bytecode: programs, analyses, decoders and looks; the only crate that knows the language |
 | [`sw_script_track`](crates/domain/sw_script_track) | domain | The scripts tied to places of a project's timeline: when play starts each, what the person agreed to, and how each went |
 | [`sw_scripts`](crates/domain/sw_scripts) | domain | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
+| [`sw_serial`](crates/domain/sw_serial) | domain | Serial ports of this PC as devices: listed by their USB names, opened when used, each served as ww_uart::Uart beside the hub's devices |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files of any format written onto a series track of a tape, and such a track read back as sound to play |
@@ -249,7 +250,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
-| [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |
+| [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | Terminals on serial ports: a list of every port and a shell, received text with escape codes, send, line settings |
 | [`sw_video_ui`](crates/ui/sw_video_ui) | ui | Films from the window: the video tool with its menu and microphone, the outline and the chip of a recording, the note of a clip that is ready |
 | [`sw_mcp`](crates/faces/sw_mcp) | faces | The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge |
 | [`sw_py`](crates/faces/sw_py) | faces | The Python package scopewright: a project read without the app, as numpy arrays and Arrow columns |

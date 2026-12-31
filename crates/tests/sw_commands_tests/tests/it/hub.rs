@@ -6,8 +6,8 @@ use sw_api::Scopewright as _;
 use sw_api_types::{DeviceKeyOwned, LookupError, RoleOwned};
 use sw_devices::MoveRefusal;
 use sw_devices_api::{
-    DeviceRoute, DeviceSourcesOwned, DeviceState, FirmwareMismatch, Hub as _, HubError, MoveErrorOwned, OlderSide, SoundCardsOwned,
-    SpokenLayer, SpokenVersion,
+    DeviceRoute, DeviceSourcesOwned, DeviceState, FirmwareMismatch, Hub as _, HubError, MoveErrorOwned, OlderSide, SerialPortsOwned,
+    SoundCardsOwned, SpokenLayer, SpokenVersion,
 };
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use wire_weaver::call::{CallError, Error};
@@ -188,6 +188,7 @@ async fn without_a_running_hub_the_devices_are_listed() {
             rtt: false,
             discover: false,
             sound: SoundCardsOwned::Unsearched,
+            serial: SerialPortsOwned::Unsearched,
         }
     );
 }

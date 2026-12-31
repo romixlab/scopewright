@@ -1,7 +1,7 @@
 //! A hub in memory: the devices a test plugs in, and what it asked of them.
 
 use crate::port::{
-    FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources, unknown_route,
+    FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Serial, Sound, Sources, unknown_route,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use wire_weaver::call::{BoxFuture, Error};
@@ -64,6 +64,7 @@ impl FakeHub {
             rtt: false,
             discover: false,
             sound: Sound::Unsearched,
+            serial: Serial::Unsearched,
         };
         let state = State {
             sources,

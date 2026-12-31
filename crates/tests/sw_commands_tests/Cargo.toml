@@ -167,5 +167,11 @@ ww_tape_fs = { workspace = true }
 ww_tape_mux = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
 
+# A serial port of the PC, stood in for by a pseudo-terminal (UART-4)
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true }
+serial2 = { workspace = true, features = ["unix"] }
+sw_serial = { workspace = true }
+
 [lints]
 workspace = true

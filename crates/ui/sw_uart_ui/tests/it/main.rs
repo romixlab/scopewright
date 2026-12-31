@@ -29,31 +29,42 @@ const ROLE: &str = "portwright0";
 /// The port the terminal drives.
 const PORT: &str = "uart[0]";
 
+mod tile;
+
 /// A session of the person with one fake Portwright under [ROLE] when `connected`, its library in a scratch folder.
 struct Bench {
     commands: Commands,
     api: sw_api::Caller,
+    hub: Arc<FakeHub>,
     device: Arc<FakePortwright>,
-    _root: tempfile::TempDir,
+    root: Arc<tempfile::TempDir>,
 }
 
 impl Bench {
     fn new(connected: bool) -> Self {
+        Self::on(Arc::new(tempfile::tempdir().expect("a scratch folder")), connected)
+    }
+
+    /// The bench of the next start of the app, on the same library: the dongle has the settings of its reset.
+    fn restarted(&self) -> Self {
+        Self::on(Arc::clone(&self.root), true)
+    }
+
+    fn on(root: Arc<tempfile::TempDir>, connected: bool) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
-        let root = tempfile::tempdir().expect("a scratch folder");
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
-        let hub = FakeHub::new();
+        let hub = Arc::new(FakeHub::new());
         let device = Arc::new(FakePortwright::new());
         hub.plug("portwright", "0A1B", device.clone());
-        commands.use_hub(Arc::new(hub));
+        commands.use_hub(hub.clone());
         let api = commands.caller();
         if connected {
             let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
             block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
         }
-        Self { commands, api, device, _root: root }
+        Self { commands, api, hub, device, root }
     }
 
     /// The terminal of [PORT], settled; its calls run on a manual runtime, settled at the start of each frame.

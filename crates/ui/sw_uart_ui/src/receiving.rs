@@ -5,6 +5,7 @@ use crate::request::{Refusal, Rx};
 use egui::Context;
 use sw_panels::window_time;
 use sw_uart::port;
+use sw_uart::screen::Screen;
 use ve_basics::calls::im_promise::{Follow, FollowEnd};
 use ve_terminal::{Report, SharedTerminal};
 use wire_weaver::call::Error;
@@ -118,9 +119,9 @@ impl Receiving {
         self.trouble = None;
     }
 
-    /// Feeds `terminal` with the chunks that came since the last frame; more than a frame takes ask for another. Gives
-    /// back what the terminal answers to the device's queries.
-    pub(crate) fn poll(&mut self, ctx: &Context, terminal: &SharedTerminal) -> Vec<u8> {
+    /// Feeds `terminal` with the chunks that came since the last frame, written by `screen` with the time `now`; more than
+    /// a frame takes ask for another. Gives back what the terminal answers to the device's queries.
+    pub(crate) fn poll(&mut self, ctx: &Context, terminal: &SharedTerminal, (screen, now): (&mut Screen, &str)) -> Vec<u8> {
         let mut answers = Vec::new();
         let Some(follow) = self.follow.as_mut() else { return answers };
         let items = follow.take(ITEMS_PER_FRAME_MAX);
@@ -136,7 +137,7 @@ impl Receiving {
                     self.opened = window_time(ctx);
                     Ok(())
                 }
-                Rx::Item(item) => self.take(item, terminal).map(|answer| answers.extend(answer)),
+                Rx::Item(item) => self.take(item, terminal, (&mut *screen, now)).map(|answer| answers.extend(answer)),
                 Rx::Refused(Refusal { why, is_changed }) => {
                     self.is_changed |= is_changed;
                     Err(why)
@@ -185,12 +186,17 @@ impl Receiving {
     }
 
     /// Takes one item of the stream; what the terminal answers to it.
-    fn take(&mut self, item: Result<Positioned<Vec<u8>>, Error>, terminal: &SharedTerminal) -> Result<Vec<u8>, String> {
+    fn take(
+        &mut self,
+        item: Result<Positioned<Vec<u8>>, Error>,
+        terminal: &SharedTerminal,
+        (screen, now): (&mut Screen, &str),
+    ) -> Result<Vec<u8>, String> {
         let mut answers = Vec::new();
         let item = item.map_err(|e| e.to_string())?;
         match item.try_map(|bytes| port::answer::<RxChunkOwned>(&bytes)).map_err(|e| e.to_string())? {
             Positioned::Item { value, .. } => {
-                for report in terminal.feed(&value.bytes) {
+                for report in terminal.feed(&screen.text(&value.bytes, now)) {
                     // A device gets no title, bell or clipboard: [ve_terminal::Access::DEVICE].
                     if let Report::Answer(answer) = report {
                         answers.extend(answer);

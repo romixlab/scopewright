@@ -23783,6 +23783,10 @@
         "sound": {
           "$ref": "#/$defs/SoundCards",
           "description": "Whether the sound cards of the session's PC are listed, and why not."
+        },
+        "serial": {
+          "$ref": "#/$defs/SerialPorts",
+          "description": "Whether the serial ports of the session's PC are listed, and why not."
         }
       },
       "required": [
@@ -23792,7 +23796,8 @@
         "in_process",
         "rtt",
         "discover",
-        "sound"
+        "sound",
+        "serial"
       ],
       "additionalProperties": false,
       "description": "Where the devices are looked for; a source that is off is still listed through a running hub.",
@@ -39490,6 +39495,49 @@
       ],
       "description": "Why a report has no receipt. It stays in the window in each case.",
       "title": "SendError"
+    },
+    "SerialPorts": {
+      "oneOf": [
+        {
+          "const": "Unsearched",
+          "description": "The session looks for no serial port: a browser page reaches none."
+        },
+        {
+          "const": "Listed",
+          "description": "The serial ports are listed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Off": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 192,
+                  "description": "Why, as the system says it. At most 192 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Off"
+          ],
+          "additionalProperties": false,
+          "description": "The serial ports are not listed: the system refused."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether the serial ports of the session's PC are listed beside the devices.",
+      "title": "SerialPorts"
     },
     "SeriesChannel": {
       "type": "object",

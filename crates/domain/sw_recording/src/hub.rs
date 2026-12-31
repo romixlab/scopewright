@@ -20,12 +20,12 @@ use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_capture::DeviceOrigin;
 use sw_devices::{
-    Binding, FirmwareMismatch, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, SlotModule, Sound, Sources,
-    Wanted, slots_of,
+    Binding, FirmwareMismatch, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Serial, SlotModule, Sound,
+    Sources, Wanted, slots_of,
 };
 use sw_devices_api::{
     API_NAME_MAX, BACKEND_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX,
-    HubError, LABEL_MAX, LOCATION_MAX, MoveErrorOwned, REASON_MAX, ROLES_MAX, SERIAL_MAX, SoundCardsOwned,
+    HubError, LABEL_MAX, LOCATION_MAX, MoveErrorOwned, REASON_MAX, ROLES_MAX, SERIAL_MAX, SerialPortsOwned, SoundCardsOwned,
 };
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
@@ -351,14 +351,23 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
 
     async fn sources(&self, _cx: &CallContext) -> Reply<DeviceSourcesOwned> {
         let port = self.port()?;
-        let Sources { hub, usb, lan, in_process, rtt, discover, sound } = self.found(port.as_ref()).await?.sources;
+        let Sources { hub, usb, lan, in_process, rtt, discover, sound, serial } = self.found(port.as_ref()).await?.sources;
         let sound = match sound {
             Sound::Unsearched => SoundCardsOwned::Unsearched,
             Sound::Listed { backend, remote } => SoundCardsOwned::Listed { backend: fit::<BACKEND_MAX>(&backend)?, remote },
             Sound::Off(why) => SoundCardsOwned::Off { why: fit::<REASON_MAX>(&why)? },
             Sound::Denied => SoundCardsOwned::Denied,
         };
-        Ok(DeviceSourcesOwned { hub, usb, lan, in_process, rtt, discover, sound })
+        Ok(DeviceSourcesOwned {
+            hub,
+            usb,
+            lan,
+            in_process,
+            rtt,
+            discover,
+            sound,
+            serial: serial_ports(serial)?,
+        })
     }
 
     async fn discover(&self, _cx: &CallContext) -> Reply<()> {
@@ -483,6 +492,15 @@ fn state_of(presence: Presence) -> DeviceState {
         Presence::Busy => DeviceState::Busy,
         Presence::Gone => DeviceState::Gone,
     }
+}
+
+/// Whether the serial ports are listed, as the API tells it.
+fn serial_ports(serial: Serial) -> Reply<SerialPortsOwned> {
+    Ok(match serial {
+        Serial::Unsearched => SerialPortsOwned::Unsearched,
+        Serial::Listed => SerialPortsOwned::Listed,
+        Serial::Off(why) => SerialPortsOwned::Off { why: fit::<REASON_MAX>(&why)? },
+    })
 }
 
 /// `text` from the hub in a field of `N` bytes; longer is the hub breaking the contract.

@@ -22,6 +22,8 @@ const WORKING: &str = "The last command to this device is still on its way";
 const CONNECT: &str = "Opens it, so its commands and tracks work under its role. A view of the whole device opens with it; views of its parts have a button each";
 /// Why a dedicated view does not open on a device that lacks its part.
 const LEFT_OUT: &str = "This device does not have it: its firmware leaves it out";
+/// Why no terminal opens on a device without a serial port.
+const NO_PORT: &str = "This device has no serial port";
 /// Why a device that is not open does not move.
 const NOT_OPEN: &str = "Only a connected device moves: connect it first";
 /// Why a device on its way between the routes does not move.
@@ -232,6 +234,7 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
             send(device, asks, |role| Command::Open(Open::View(role, view.kind)), &what);
         }
     }
+    terminal(ui, device, shown, why_not);
     moving(ui, device, why_not, asks);
     keep_role(ui, device, shown, why_not, asks);
     if working {
@@ -258,6 +261,21 @@ fn connection(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks
     let help = "Closes it: its commands and tracks stop, and other programs may take it";
     if is_open && button(ui, "Disconnect", help, why_not).clicked() {
         send(device, asks, Command::Disconnect, "Disconnecting");
+    }
+}
+
+/// Open terminal: asks the app for a terminal on the device's serial port (UART-5). The terminal finds the port, and offers
+/// the choice where there are several; it connects the device first. A sound card has none.
+fn terminal(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Option<&str>) {
+    if sound::is_card(device) {
+        return;
+    }
+    let help = "Opens a terminal on its serial port, connecting it first: what you type goes to it, with the line settings used last";
+    let lacks = shown.lacks(device, sw_panels::TERMINAL).then_some(NO_PORT);
+    let is_clicked = button(ui, "Open terminal", help, sw_panels::why_no_terminal().or(why_not).or(lacks)).clicked();
+    if let (true, Some(role)) = (is_clicked, &device.role) {
+        let ask = sw_panels::TerminalAsk { role: role.0.as_str().to_owned(), port: String::new() };
+        sw_panels::ask_for_terminal(ui.ctx(), ask);
     }
 }
 

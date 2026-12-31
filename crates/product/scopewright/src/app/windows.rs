@@ -84,6 +84,7 @@ impl App {
                 }
                 Asked::Close(id) => self.close_project(id),
                 Asked::GoOn(id, asked) => self.hunt(Hunt::new(id, Of::GoOn(asked), self.places_from(id))),
+                Asked::Terminal(id, ask) => self.hunt(Hunt::new(id, Of::Terminal(ask), self.places_from(id))),
                 // [Self::follow_windows] does it, which has the window
                 Asked::Back => {}
             }

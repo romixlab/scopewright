@@ -237,16 +237,25 @@ impl Commands {
         self.process.counts.shown.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts, the saved I2C lists, what is remembered of each device, how each agent's tile was started
-    /// and what the person always allows agents in `folders`, and confines an agent's layout files to its layouts folder.
+    /// Keeps the saved layouts, the saved I2C lists, what is remembered of each device and serial port, how each agent's
+    /// tile was started and what the person always allows agents in `folders`, and confines an agent's layout files to its layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
         self.remember_in(folders.sources());
         self.process.agents.keep_in(folders.agents());
+        *locked(&self.process.terminals) = Some(folders.terminals());
         let wall_zero = sw_api_types::WallTime::new(ww_si::Nanos::new(self.process.clock.wall_zero().0));
         self.process.actors.keep_in(&folders.allowed_agents(), wall_zero);
         self.process.agents.keep_projects_in(folders.projects());
         *locked(&self.process.files) = Some(Arc::new(sw_layout_commands::layouts::Files::new(folders)));
+    }
+
+    /// The file that keeps the settings of each serial port a terminal opened (UART-6); `None` for a session in memory.
+    pub fn terminals_file(&self) -> Option<std::path::PathBuf> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return locked(&self.process.terminals).clone();
+        #[cfg(target_arch = "wasm32")]
+        None
     }
 
     /// The folders the films of the person and those of agents are written to (PLAT-82); `None` for a session in memory.

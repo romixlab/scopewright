@@ -139,6 +139,7 @@ fn trait_item(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path
         .show_header(ui, |ui| {
             label::label(draw, ui, item, path, selector);
             dedicated::menu(draw, ui, item, inner, path);
+            dedicated::terminal(draw, ui, item, inner, path);
             if folding::has_traits(inner) {
                 fold_buttons(draw, ui, (&label::named(draw, path), path), None);
             }
