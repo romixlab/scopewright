@@ -65,7 +65,7 @@ async fn demo(script_tour: bool) -> Bench {
     let bench = closed(script_tour, Arc::new(Tour(Stays::default())));
     // the script that makes the data has a thread of its own: the test's clock would run ahead of it to its time limit
     tokio::time::resume();
-    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    bench.served.session().demo(&Bench::person(), None).await.expect("the demo opens");
     tokio::time::pause();
     bench
 }
@@ -321,7 +321,7 @@ async fn making_the_data_is_a_job_that_a_person_can_cancel() {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     };
-    let (opened, job) = tokio::join!(session.demo(&cx), cancels);
+    let (opened, job) = tokio::join!(session.demo(&cx, None), cancels);
     tokio::time::pause();
     opened.expect_err("it was cancelled");
     assert_eq!(session.jobs().one(&cx, job).await.expect("kept").state, JobStateOwned::Cancelled);

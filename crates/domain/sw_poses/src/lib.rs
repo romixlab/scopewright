@@ -31,6 +31,9 @@ use sw_actors::clipped;
 use sw_poses_api::{POSE_WHY_MAX, PoseErrorOwned};
 use ww_api::prelude::MaxLen;
 
+/// The kind of the Robot view in a layout, opened on a pose set.
+pub const ROBOT_VIEW: &str = "robot";
+
 /// What a call of this crate answers.
 pub type Answer<T> = Result<T, PoseErrorOwned>;
 

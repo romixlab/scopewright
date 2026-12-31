@@ -106,7 +106,7 @@ pub(crate) fn not_mounted(error: &MountError) {
 }
 
 /// `what` of the demo went wrong (PLAT-60, PLAT-10), because of `error`: "a scene was not written".
-pub(crate) fn demo_failed(what: &str, error: &dyn core::error::Error) {
+pub(crate) fn demo_failed(what: &str, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "demo.failed",
         "the demo: {what}: {error}",

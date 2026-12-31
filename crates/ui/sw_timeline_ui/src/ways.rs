@@ -140,7 +140,8 @@ mod tests {
     #[test]
     fn a_connected_device_is_named_and_no_connecting_is_offered() {
         let ways = Ways::with(&[device("pw0")], false);
-        assert_eq!(labels(&ways), ["Record an input", "Open pw0", "Open a project", "Import a file", "Try the demo"]);
+        let rest = ["Open a project", "Import a file", "Try the demo", "Try the robot demo"];
+        assert_eq!(labels(&ways), [["Record an input", "Open pw0"].as_slice(), &rest].concat());
         assert!(ways.text.starts_with("pw0 (portwright) is connected."), "{}", ways.text);
     }
 

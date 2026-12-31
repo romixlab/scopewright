@@ -5,6 +5,7 @@ use crate::pages::Page;
 use crate::{edit, project_settings, record, storage_page, tiler};
 use eframe::egui;
 use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_session_api::DemoKind;
 use sw_data_ui::{DataWish, TimelineWish};
 use sw_module_menus::Runs;
 use sw_session_ui::PickKind;
@@ -210,7 +211,8 @@ impl Window {
             }
             sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
             sw_timeline_ui::Start::ImportFile => self.files.ask_any(),
-            sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
+            sw_timeline_ui::Start::Demo => self.tabs.open_demo(DemoKind::Scenes),
+            sw_timeline_ui::Start::DemoArm => self.tabs.open_demo(DemoKind::RobotArm),
             sw_timeline_ui::Start::Record => self.record_at(ctx, None),
             sw_timeline_ui::Start::Connect => return Some(Page::Devices),
         }

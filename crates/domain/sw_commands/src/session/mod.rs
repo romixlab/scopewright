@@ -45,9 +45,9 @@ use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, ComparisonOwned, FileTimeSource, NOTICE_MAX, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned,
-    RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned,
-    UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, DemoKind, FileTimeSource, NOTICE_MAX, ProjectPathOwned, RECENT_MAX, RUNS_MAX,
+    RecentProjectOwned, RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX,
+    TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
 };
 use sw_session_host::calls::{connection, invalid, too_many};
 #[cfg(not(target_arch = "wasm32"))]
@@ -390,8 +390,8 @@ impl sw_session_api::Session for SessionArea<'_> {
         opening::new(self.process, cx, name)
     }
 
-    async fn demo(&self, cx: &CallContext) -> Reply<SessionId> {
-        crate::demo::open(self.process, cx).await
+    async fn demo(&self, cx: &CallContext, which: Option<DemoKind>) -> Reply<SessionId> {
+        crate::demo::open(self.process, cx, which.unwrap_or(DemoKind::Scenes)).await
     }
 
     async fn reset_demo(&self, cx: &CallContext) -> Reply<()> {

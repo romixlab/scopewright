@@ -34,6 +34,8 @@ const OPEN_PROJECT: &str = "timeline.open_project";
 const IMPORT_FILE: &str = "timeline.import_file";
 /// Id of the empty timeline's action that starts the demo.
 const DEMO: &str = "timeline.demo";
+/// Id of the empty timeline's action that opens the robot demo.
+const DEMO_ARM: &str = "timeline.demo_arm";
 
 /// What a click on the empty timeline asks of the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +52,8 @@ pub enum Start {
     ImportFile,
     /// Open the demo as an untitled project, each scene a tape (PLAT-60).
     Demo,
+    /// Open the robot demo as an untitled project: a made arm whose elbow loses an encoder step (PLAT-87).
+    DemoArm,
 }
 
 /// Where a click on the empty timeline waits for its timeline, in egui's memory of the frame: [tell_start] takes it in
@@ -265,8 +269,12 @@ const DEMO_HELP: &str = if cfg!(target_arch = "wasm32") {
      try the device panels, with no hardware"
 };
 
+/// What Try the robot demo does.
+const DEMO_ARM_HELP: &str = "Opens a small made robot arm as a new untitled project: its joints on the timeline, measured against \
+     setpoint, and its model beside them. It opens where the encoder of the elbow loses a step; drag over the timeline to move the arm";
+
 /// The ways to start: each action's id, its label and what a click does.
-pub(crate) const ACTIONS: [(&str, &str, &str); 5] = [
+pub(crate) const ACTIONS: [(&str, &str, &str); 6] = [
     (
         RECORD_INPUT,
         "Record an input",
@@ -281,6 +289,7 @@ pub(crate) const ACTIONS: [(&str, &str, &str); 5] = [
          reader takes) goes into the project's data",
     ),
     (DEMO, "Try the demo", DEMO_HELP),
+    (DEMO_ARM, "Try the robot demo", DEMO_ARM_HELP),
 ];
 
 /// How much of the start card the lanes have room for.
@@ -411,6 +420,7 @@ fn start_of(id: &str) -> Option<Start> {
         OPEN_PROJECT => Some(Start::OpenProject),
         IMPORT_FILE => Some(Start::ImportFile),
         DEMO => Some(Start::Demo),
+        DEMO_ARM => Some(Start::DemoArm),
         _ => None,
     }
 }

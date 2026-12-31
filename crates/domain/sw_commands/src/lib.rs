@@ -30,6 +30,7 @@ mod compare;
 mod counting_updater;
 mod data_host;
 mod demo;
+mod demo_arm;
 mod demo_data;
 mod demo_dongle;
 mod demo_fill;

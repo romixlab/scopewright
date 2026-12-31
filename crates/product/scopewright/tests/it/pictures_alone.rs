@@ -33,7 +33,7 @@ fn demo() -> (App, TestSession) {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_drawn(session.clone());
     let local = CallContext::local();
-    block_on(session.served().session().demo(&local)).expect("the demo opens");
+    block_on(session.served().session().demo(&local, None)).expect("the demo opens");
     until(&mut h, "the demo in front", |h| focused(h, sw_timeline_ui::DEMO_NAME));
     until(&mut h, "its results computed", |_| {
         let jobs = block_on(session.served().session().jobs().list(&local)).expect("the jobs");

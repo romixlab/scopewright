@@ -382,7 +382,7 @@ async fn an_agent_in_a_tile_stays_there_when_it_opens_a_project() {
     let session = bench.served.session();
     let made = session.new(&Bench::agent(), name("bench B")).await.expect("room for one more");
     assert_eq!(agents_session(&bench).await, SESSION, "after new");
-    let demo = session.demo(&Bench::agent()).await.expect("the demo opens");
+    let demo = session.demo(&Bench::agent(), None).await.expect("the demo opens");
     assert_eq!(agents_session(&bench).await, SESSION, "after demo");
     let open: Vec<SessionId> = session.list(&Bench::agent()).await.expect("readable").iter().map(|one| one.id).collect();
     assert_eq!(open, [SESSION, made, demo], "each is there for the person, and its own empty one stays");

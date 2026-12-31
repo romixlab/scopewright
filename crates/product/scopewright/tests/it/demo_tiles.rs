@@ -67,7 +67,7 @@ fn has_xy(h: &Harness<'static, Settled>) -> bool {
 
 /// Opens the demo project, as Try the demo does, and waits for its XY view.
 fn demo_opened(h: &mut Harness<'static, Settled>, session: &TestSession) {
-    block_on(session.served().session().demo(&CallContext::local())).expect("the demo opens");
+    block_on(session.served().session().demo(&CallContext::local(), None)).expect("the demo opens");
     until(h, "the demo in front", |h| focused(h, DEMO_NAME));
     until(h, "its XY view", has_xy);
     h.run_steps(2);
@@ -161,7 +161,7 @@ fn a_demo_whose_desk_was_there_before_it_showed_gives_the_person_s_tiles_back() 
     };
     commands.actors().join(Connection(1), &joining, commands.now()).expect("the agent joins");
     let agent = CallContext::local().with_connection(ConnectionId(1));
-    block_on(session.served().session().demo(&agent)).expect("the demo opens");
+    block_on(session.served().session().demo(&agent, None)).expect("the demo opens");
     until(&mut h, "the demo's desk behind the person's", |h| h.state().app().shell().owners().count() == 2);
     assert_eq!(front(&h), before, "the person stays on their project");
 

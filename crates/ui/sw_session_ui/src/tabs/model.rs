@@ -6,7 +6,7 @@ use std::future::Future;
 use sw_api::Caller;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned,
+    AlignmentOwned, COMPARED_MAX, ChangeKind, DemoKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned,
 };
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
@@ -55,8 +55,8 @@ pub(crate) enum Command {
     Attach(SessionId),
     /// Open a new, empty session and focus it.
     New,
-    /// Open the demo in a new, untitled session and focus it (PLAT-60).
-    Demo,
+    /// Open this demo in a new, untitled session and focus it (PLAT-60).
+    Demo(DemoKind),
     /// Focus the demo and bring its shipped scripts back (SCR-13).
     ResetDemo(SessionId),
     /// Open the project at the path in a project window: in a new, empty session of the caller's, which the project
@@ -122,7 +122,7 @@ pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result
                 let name = MaxLen::<String, SESSION_NAME_MAX>::new(NEW_NAME.to_owned()).expect("the name is short");
                 area.new(&cx, name).await.map(|_| Vec::new()).map_err(|e| e.to_string())
             }
-            Command::Demo => area.demo(&cx).await.map(|_| Vec::new()).map_err(|e| e.to_string()),
+            Command::Demo(which) => area.demo(&cx, Some(*which)).await.map(|_| Vec::new()).map_err(|e| e.to_string()),
             Command::ResetDemo(id) => reset_demo(&api, *id).await.map(|()| Vec::new()),
             Command::OpenOwn(path) => open_own(&api, path).await.map(|id| vec![id]),
             Command::Similar { .. } => area.similar(&cx).await.map(MaxLen::into_inner).map_err(|e| e.to_string()),
@@ -193,7 +193,8 @@ impl What for Command {
             Self::Tab(id) => format!("Keeping a tab on {id}"),
             Self::Attach(id) => format!("Focusing {id}"),
             Self::New => "A new project".to_owned(),
-            Self::Demo => "The demo project".to_owned(),
+            Self::Demo(DemoKind::RobotArm) => "The robot demo".to_owned(),
+            Self::Demo(_) => "The demo project".to_owned(),
             Self::ResetDemo(id) => format!("Resetting the demo in {id}"),
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing {opened} with the open ones"),

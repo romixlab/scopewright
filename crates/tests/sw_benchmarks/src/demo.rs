@@ -38,7 +38,7 @@ pub(crate) fn process(language: Option<Arc<dyn Language>>) -> Commands {
 fn opened(language: Option<Arc<dyn Language>>) -> Duration {
     let served = process(language).served();
     let from = Instant::now();
-    block_on(served.session().demo(&CallContext::local())).expect("the demo opens");
+    block_on(served.session().demo(&CallContext::local(), None)).expect("the demo opens");
     from.elapsed()
 }
 

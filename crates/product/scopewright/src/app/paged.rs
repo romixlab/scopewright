@@ -3,6 +3,7 @@
 use eframe::egui;
 use std::path::PathBuf;
 use std::sync::Arc;
+use sw_api::sw_session_api::DemoKind;
 use sw_session_ui::Picker;
 use wire_weaver::call::BoxFuture;
 
@@ -28,9 +29,9 @@ impl App {
         sw_timeline_ui::keep_to_page_device(ctx);
     }
 
-    /// Opens the demo, as its button on the start page does.
-    pub fn open_demo(&mut self) {
-        self.main.tabs.open_demo();
+    /// Opens the demo `which`, as its button on the start page does.
+    pub fn open_demo(&mut self, which: DemoKind) {
+        self.main.tabs.open_demo(which);
     }
 
     /// Opens the project file that `file` gives once it is read, such as one of the page's own server (PLAT-86). A link given

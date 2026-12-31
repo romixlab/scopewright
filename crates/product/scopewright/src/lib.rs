@@ -70,6 +70,7 @@ pub use report::ReportFacts;
 pub use session::Session;
 pub use settings::{Layered, Sources};
 pub use shells::ICON_PNG;
+pub use sw_api::sw_session_api::DemoKind;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;
