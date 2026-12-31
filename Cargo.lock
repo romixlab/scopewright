@@ -7084,6 +7084,7 @@ dependencies = [
  "sw_decode_bq769x2",
  "sw_decode_dbc",
  "sw_decode_net",
+ "sw_decode_spi",
  "sw_decode_ui",
  "sw_decode_usb_pd",
  "sw_demo_dongle",
@@ -8813,6 +8814,7 @@ dependencies = [
  "sw_decode_api",
  "sw_describe",
  "sw_items",
+ "sw_lines",
  "sw_link",
  "ww_api",
  "ww_si",
@@ -8858,6 +8860,17 @@ dependencies = [
  "sw_decode_api",
  "sw_dissect",
  "sw_net_items",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_decode_spi"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
  "ww_api",
  "ww_si",
 ]
@@ -9777,6 +9790,16 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_i2c",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "ww_api",
  "ww_si",
 ]
 
@@ -11815,6 +11838,7 @@ dependencies = [
  "sw_decode_bq769x2",
  "sw_decode_dbc",
  "sw_decode_net",
+ "sw_decode_spi",
  "sw_decode_usb_pd",
  "sw_items",
  "sw_link",

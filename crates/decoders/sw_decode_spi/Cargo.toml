@@ -1,0 +1,29 @@
+[package]
+name = "sw_decode_spi"
+description = "SPI transfers decoded from logic lines: chip select, clock and data in every mode and word size"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the decoder's parameters, which a project keeps
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+sw_lines = { workspace = true }
+# the bytes of the items and the parameters
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["counting", "information", "time"] }
+
+[dev-dependencies]
+# the owned form of the items and their text
+sw_items = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

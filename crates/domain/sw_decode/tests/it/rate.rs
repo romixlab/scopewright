@@ -52,6 +52,7 @@ fn counted(written: &Written, at: i64) -> (Arc<AtomicI64>, Arc<Counts>, Pass) {
         description: Cow::Borrowed("Takes its time."),
         inputs: port("a"),
         outputs: port("out"),
+        lines: &[],
     };
     let recipe = Recipe {
         kind: Arc::new(DecoderKind::made(about, Arc::new(Slow { clock: Arc::clone(&clock) }))),

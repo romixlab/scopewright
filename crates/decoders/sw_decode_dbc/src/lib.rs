@@ -68,6 +68,7 @@ fn kind(file: &DecodeFile<'_>) -> Result<DecoderKind, BadFile> {
         description: Cow::Borrowed("Signals of a CAN bus, by a DBC file."),
         inputs: Cow::Owned(vec![FRAMES]),
         outputs: Cow::Owned(outputs),
+        lines: &[],
     };
     let database = Arc::new(database);
     Ok(DecoderKind::made(about, Arc::new(Maker { database, lanes })))

@@ -268,6 +268,7 @@ ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fa
 # A CAN bus: its frames as a track's items and the bit timing they take on the wire (CAN-2)
 ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # An SPI bus: the frames its monitor saw (AI-20)
+ww_logic_analyzer = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_spi = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # Portwright's update code: the release, its checks and the bootloader, read at 78e487ed (DEV-4)
 portwright-core = { git = "https://github.com/vhrdtech/portwright", default-features = false }
@@ -422,6 +423,7 @@ sw_demo = { path = "crates/domain/sw_demo" }
 sw_demo_dongle = { path = "crates/domain/sw_demo_dongle" }
 sw_decode_ui = { path = "crates/ui/sw_decode_ui" }
 sw_decode_net = { path = "crates/decoders/sw_decode_net" }
+sw_decode_spi = { path = "crates/decoders/sw_decode_spi" }
 sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
 sw_audio_in = { path = "crates/domain/sw_audio_in" }
 sw_devices = { path = "crates/domain/sw_devices" }
@@ -488,6 +490,7 @@ sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_dissect = { path = "crates/foundation/sw_dissect", default-features = false }
+sw_lines = { path = "crates/foundation/sw_lines", default-features = false }
 sw_describe = { path = "crates/foundation/sw_describe" }
 sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }
