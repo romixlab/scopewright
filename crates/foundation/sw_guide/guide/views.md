@@ -62,7 +62,8 @@ A word in capitals stands for a value of an earlier answer.
    `logic-analyzer`, `gpio-bank`, `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
    `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid of the
-   project, `data-step` a step on one, `data-recipe` several, `data-series` one on many tables.
+   project, `data-step` a step on one, `data-recipe` several, `data-series` one on many tables. `robot` is a robot at the
+   playhead, on the `Data` source of its pose set, `files/poses/NAME.kdl`.
 
 6. `layouts.reveal` brings a view to front; the open ones:
 

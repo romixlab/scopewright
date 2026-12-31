@@ -28,6 +28,7 @@ mod links;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 mod look;
+mod models;
 mod names;
 mod own_layout;
 mod own_tabs;

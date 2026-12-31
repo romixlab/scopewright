@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Robot view draws a robot in the pose of the playhead, with ages, clock error and missing joints (FILE-32).
+- The Robot view binds joints: pick a track or drag a field, then unit, ratio, direction, zero (FILE-32).
+- File, Import, Robot or mesh… and drops take in URDF, SDF, MJCF and mesh files after a look (FILE-32).
 - `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
 - Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).
 - `data.module_entries` lists the entries of modules in the app's menus, with the reason where one is off (DATA-25).

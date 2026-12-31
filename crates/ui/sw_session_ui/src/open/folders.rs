@@ -36,7 +36,7 @@ impl Folders {
             PickKind::Project => last.project.clone(),
             PickKind::Audio => last.audio.clone(),
             PickKind::Data | PickKind::File => last.data.clone(),
-            PickKind::Any | PickKind::Packets | PickKind::Importer => {
+            PickKind::Any | PickKind::Packets | PickKind::Importer | PickKind::Model => {
                 last.any.as_ref().or(last.audio.as_ref()).or(last.data.as_ref()).cloned()
             }
         }
@@ -52,7 +52,7 @@ impl Folders {
             PickKind::Project => &mut last.project,
             PickKind::Audio => &mut last.audio,
             PickKind::Data | PickKind::File => &mut last.data,
-            PickKind::Any | PickKind::Packets | PickKind::Importer => &mut last.any,
+            PickKind::Any | PickKind::Packets | PickKind::Importer | PickKind::Model => &mut last.any,
         };
         *slot = Some(folder.to_path_buf());
     }

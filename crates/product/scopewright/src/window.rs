@@ -19,6 +19,7 @@ use sw_actors_ui::AgentsPanel;
 use sw_agent_ui::{StartAsk, is_agent};
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
+use sw_poses_ui::ModelImports;
 use sw_session_ui::{Dialogs, Files, Keeper, LastRun, Notice, PickKind, ProjectTabs, Projects, Recoverer};
 use ve_app::{Shell, ShellOutput, Side, Slots};
 use ve_dash::{Item, Message};
@@ -110,6 +111,8 @@ pub(crate) struct Window {
     module_menu_of: Option<(sw_export_programs::Revision, Option<&'static str>)>,
     /// The files taken into the project's data in windows of their own (DATA-6).
     data_imports: DataImports,
+    /// The robots and meshes on their way into a project (FILE-32).
+    pub(crate) models: ModelImports,
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
     /// frame in two passes, and both see the click.
     record_pressed: Option<u64>,
@@ -185,6 +188,7 @@ impl Window {
             importers_of: None,
             module_menu_of: None,
             data_imports: DataImports::new(choices),
+            models: ModelImports::new(caller.clone(), commands.clone()),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
             terminals: Terminals::new(caller.clone()),
@@ -371,6 +375,7 @@ impl Window {
         let closes = self.follow_fired(ui.ctx(), &out.fired);
         self.follow_importer(&out);
         self.take_dbc_drops(ui.ctx());
+        self.take_model_drops(ui.ctx());
         self.take_drops(ui.ctx());
         self.follow_dbc(ui.ctx());
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
@@ -380,6 +385,7 @@ impl Window {
             crate::report::open_file(ui.ctx(), file);
         }
         self.follow_data(ui.ctx());
+        self.follow_models(ui.ctx());
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         self.projects.dialog_ui(ui.ctx());
@@ -423,6 +429,7 @@ impl Window {
             (sw_session_ui::IMPORT_ANY, self.files.blocked(PickKind::Any)),
             (sw_session_ui::IMPORT_AUDIO, self.files.blocked(PickKind::Audio)),
             (sw_session_ui::IMPORT_DATA, self.files.blocked(PickKind::Data)),
+            (sw_session_ui::IMPORT_MODEL, self.files.blocked(PickKind::Model)),
             (sw_session_ui::IMPORT_PCAP, self.files.blocked(PickKind::Packets)),
         ] {
             let may = why.map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);

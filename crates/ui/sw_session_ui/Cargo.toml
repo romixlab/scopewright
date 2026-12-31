@@ -17,6 +17,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_can = { workspace = true }
 # the session's change feed that triggers the reads
 sw_panels = { workspace = true }
+# the endings of robot and mesh files
+sw_poses = { workspace = true }
 # the ids of the app's own importers
 sw_readers = { workspace = true }
 sw_session = { workspace = true }

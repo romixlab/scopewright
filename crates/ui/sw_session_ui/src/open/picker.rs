@@ -18,6 +18,8 @@ pub enum PickKind {
     Packets,
     /// A file with tables, of any format.
     Data,
+    /// A robot file or a mesh (FILE-32).
+    Model,
     /// Any file, for the project to keep as it is.
     File,
     /// Files of any kind an import takes, several kinds at once.

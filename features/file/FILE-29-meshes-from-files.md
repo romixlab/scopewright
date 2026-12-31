@@ -7,9 +7,9 @@ code:
   - crates/foundation/sw_mesh
 tests:
   - crates/foundation/sw_mesh/tests/it
-related: [FILE-1, FILE-26]
+related: [FILE-1, FILE-26, FILE-32]
 agents:
-  inside: a library for meshes that nothing in the app shows yet
+  inside: a library, whose meshes the Robot view (FILE-32) draws
 ---
 
 `sw_mesh` reads the surface of a solid from STL (binary and text), glTF and GLB, OBJ with its materials, 3MF, and
@@ -27,4 +27,4 @@ COLLADA (DAE).
 - A coarse copy of at most 5,000 triangles serves small pictures.
 - The fuzz targets are `mesh_stl`, `mesh_gltf`, `mesh_obj`, `mesh_3mf` and `mesh_dae`.
 
-Left: an import window that asks for the unit and the up axis; a tile that draws the mesh.
+The Robot view (FILE-32) draws a mesh as a robot of one part. Its import window asks for the unit and the up axis.
