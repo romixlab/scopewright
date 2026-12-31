@@ -161,7 +161,7 @@ async fn why_a_change_was_not_made_is_told_until_the_person_does_something_else(
 #[tokio::test]
 async fn an_answer_about_an_older_list_changes_nothing() {
     let grants = Grants { unprotected: true, network: true, ..Grants::default() };
-    let less = Grants { network: false, ..grants };
+    let less = Grants { network: false, ..grants.clone() };
     let taken: fn(&mut AllowList) = |list| list.take_back(MODULE, &Grant::Network);
     let forgotten: fn(&mut AllowList) = |list| list.forget(MODULE);
     for (change, after) in [(taken, Standing::Allowed(less)), (forgotten, Standing::New)] {
