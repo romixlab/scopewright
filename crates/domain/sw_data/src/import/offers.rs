@@ -6,7 +6,7 @@ use super::module_error::{ended, name_of, run_error};
 use super::opened::{Offered, ReaderId, ReaderOffer};
 use super::together::{Came, together};
 use super::wait::{Go, Whole, wait_for};
-use crate::files::media_type;
+use crate::media::media_type;
 use core::cmp::Reverse;
 use core::ops::ControlFlow;
 use eventfull_reader_api::{FileHeadOwned, GuessOwned, ReaderInfoOwned, SignatureOwned, Sure};
