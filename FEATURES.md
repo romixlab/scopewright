@@ -323,6 +323,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEC-5 USB PD messages](features/dec/DEC-5-usb-pd-messages.md): The USB PD log of a device decoded into messages with their offers, requests and receipts, as a track.
 - 🚧 [DEC-6 Decoders as scripts](features/dec/DEC-6-decoders-as-scripts.md): A decoder written in Rhai, for trying out a protocol, attaches to tracks like a Rust one and shows its decode rate.
 - 🚧 [DEC-7 Decoders and analyses as programs](features/dec/DEC-7-decoder-programs.md): A program in the folder of modules takes tracks and settings and gives tracks, as a built-in decoder or analysis does.
+- 🚧 [DEC-8 Decoders of logic lines](features/dec/DEC-8-decoders-of-lines.md): A decoder can read lines, channels of digital lanes, cleaned of short pulses first.
+- 📋 [DEC-9 UART and I2C from logic lines](features/dec/DEC-9-uart-and-i2c-from-lines.md): Decoders on digital lanes that read UART bytes and I2C transactions.
+- 📋 [DEC-10 Lines and parameters in the decoder panel](features/dec/DEC-10-lines-and-parameters-in-the-panel.md): A decoder of logic lines gets its channels and its parameters in the panel, before it is attached.
 
 ## Device log (`LOG`)
 
@@ -416,6 +419,20 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [SCR-11 Python reads projects without the app](features/scr/SCR-11-python-reads-projects.md): The Python package `scopewright` opens a project and gives its samples, events, summaries, tables and files.
 - 🚧 [SCR-12 Looks as scripts](features/scr/SCR-12-looks-as-scripts.md): A script of the project says how the items of a track are shown, in its lane and in the card over an item.
 - 🚧 [SCR-13 Scripts on the timeline](features/scr/SCR-13-scripts-on-the-timeline.md): Play starts a script as it crosses its place on the timeline, once the person agreed to what the scripts do.
+
+## Logic analyzer (`LA`)
+
+- 🚧 [LA-1 Capture of logic lines](features/la/LA-1-capture.md): A device with a logic analyzer captures chosen channels at a rate, depth and trigger; they become named digital lanes.
+- 📋 [LA-2 Streaming logic lines](features/la/LA-2-stream.md): The channels of an analyzer recorded without an end, until stopped.
+- 📋 [LA-3 Logic analyzer panel](features/la/LA-3-panel.md): Channels, rate, depth, trigger and Capture in one panel, with the state of the capture.
+- 📋 [LA-4 Named rows of digital lanes](features/la/LA-4-named-rows.md): Each row of a captured lane bears the name of its channel, and marks show on the lane.
+
+## SPI (`SPI`)
+
+- 🚧 [SPI-1 SPI transfers from logic lines](features/spi/SPI-1-transfers-from-lines.md): A decoder on digital lanes reads SPI transfers, each word at its place.
+- 📋 [SPI-2 Watching an SPI bus](features/spi/SPI-2-watch-a-bus.md): The transfers a device sees on its SPI bus, on the timeline.
+- 📋 [SPI-3 Sending SPI transfers](features/spi/SPI-3-send-transfers.md): Transfers sent on an SPI bus of a device, by a person, a script or an agent.
+- 📋 [SPI-4 SPI panel](features/spi/SPI-4-panel.md): The panel of an SPI bus, with its transfers and one to send.
 
 ## Dropped and superseded
 

@@ -1,5 +1,6 @@
 //! A decoder over the tracks of a run in memory: what it is fed, and what comes of its outputs and its failures.
 
+mod lines;
 mod made;
 mod rate;
 mod stopped;
@@ -64,6 +65,7 @@ fn recipe() -> Recipe {
         params: Vec::new(),
         host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: "decoder-1".to_owned(),
+        wires: Vec::new(),
     }
 }
 

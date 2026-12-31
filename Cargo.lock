@@ -7083,7 +7083,10 @@ dependencies = [
  "sw_decode",
  "sw_decode_bq769x2",
  "sw_decode_dbc",
+ "sw_decode_i2c_lines",
  "sw_decode_net",
+ "sw_decode_spi",
+ "sw_decode_uart_lines",
  "sw_decode_ui",
  "sw_decode_usb_pd",
  "sw_demo_dongle",
@@ -7103,6 +7106,7 @@ dependencies = [
  "sw_launch",
  "sw_layouts",
  "sw_log_ui",
+ "sw_logic_ui",
  "sw_mcp",
  "sw_modules",
  "sw_net_items",
@@ -7132,6 +7136,7 @@ dependencies = [
  "sw_settings",
  "sw_sound",
  "sw_sound_testkit",
+ "sw_spi_ui",
  "sw_step_ui",
  "sw_timeline_ui",
  "sw_tree_ui",
@@ -7927,7 +7932,9 @@ dependencies = [
  "ww_can_bus",
  "ww_json",
  "ww_keyed",
+ "ww_logic_analyzer",
  "ww_self",
+ "ww_spi",
 ]
 
 [[package]]
@@ -8362,7 +8369,9 @@ dependencies = [
  "ww_can_bus",
  "ww_keyed",
  "ww_local_socket",
+ "ww_logic_analyzer",
  "ww_si",
+ "ww_spi",
 ]
 
 [[package]]
@@ -8447,6 +8456,8 @@ dependencies = [
  "sw_library",
  "sw_links",
  "sw_live",
+ "sw_logic",
+ "sw_logic_commands",
  "sw_looks",
  "sw_modules",
  "sw_net",
@@ -8470,6 +8481,8 @@ dependencies = [
  "sw_settings",
  "sw_sound",
  "sw_sound_commands",
+ "sw_spi",
+ "sw_spi_commands",
  "sw_tiling",
  "sw_track_reads",
  "sw_tree",
@@ -8484,9 +8497,11 @@ dependencies = [
  "ww_can_bus",
  "ww_json",
  "ww_keyed",
+ "ww_logic_analyzer",
  "ww_self",
  "ww_si",
  "ww_snapshots",
+ "ww_spi",
  "ww_tape",
 ]
 
@@ -8543,8 +8558,11 @@ dependencies = [
  "sw_decode_api",
  "sw_decode_dbc",
  "sw_decode_net",
+ "sw_decode_spi",
  "sw_demo",
  "sw_demo_dongle",
+ "sw_describe",
+ "sw_describers",
  "sw_devices",
  "sw_devices_api",
  "sw_dfu",
@@ -8553,6 +8571,7 @@ dependencies = [
  "sw_fake_box",
  "sw_fake_can_bus",
  "sw_fake_device",
+ "sw_fake_logic",
  "sw_firmware_api",
  "sw_hub_testkit",
  "sw_i2c",
@@ -8597,10 +8616,12 @@ dependencies = [
  "ww_i2c",
  "ww_json",
  "ww_lifecycle",
+ "ww_logic_analyzer",
  "ww_quantity",
  "ww_self",
  "ww_si",
  "ww_snapshots",
+ "ww_spi",
  "ww_tape",
  "ww_tape_fs",
  "ww_tape_mux",
@@ -8813,7 +8834,9 @@ dependencies = [
  "sw_decode_api",
  "sw_describe",
  "sw_items",
+ "sw_lines",
  "sw_link",
+ "sw_reader",
  "ww_api",
  "ww_si",
  "ww_tape",
@@ -8852,6 +8875,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_decode_i2c_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_decode_net"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8860,6 +8894,29 @@ dependencies = [
  "sw_net_items",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_decode_spi"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_decode_uart_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -8980,6 +9037,7 @@ dependencies = [
  "sw_gpio",
  "sw_i2c",
  "sw_jobs",
+ "sw_logic",
  "sw_net",
  "sw_portwright",
  "sw_script",
@@ -9341,6 +9399,22 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_uart",
+]
+
+[[package]]
+name = "sw_fake_logic"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "sw_fake_device",
+ "tokio",
+ "wire_weaver",
+ "ww_api",
+ "ww_logic_analyzer",
+ "ww_self",
+ "ww_si",
+ "ww_spi",
+ "ww_timebase",
 ]
 
 [[package]]
@@ -9781,6 +9855,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_link"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -9883,6 +9967,59 @@ dependencies = [
  "wire_weaver",
  "ww_log",
  "ww_si",
+]
+
+[[package]]
+name = "sw_logic"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_feed_store",
+ "eventfull_reader_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_describe",
+ "sw_items",
+ "sw_session",
+ "ww_api",
+ "ww_logic_analyzer",
+ "ww_self",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
+name = "sw_logic_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_actors",
+ "sw_api_types",
+ "sw_calls",
+ "sw_capture",
+ "sw_devices",
+ "sw_items",
+ "sw_jobs",
+ "sw_logic",
+ "sw_recording",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_tree",
+ "wire_weaver",
+ "ww_api",
+ "ww_logic_analyzer",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_logic_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api",
+ "sw_logic",
+ "sw_panels",
 ]
 
 [[package]]
@@ -11072,7 +11209,9 @@ dependencies = [
  "ww_device",
  "ww_keyed",
  "ww_local_socket",
+ "ww_logic_analyzer",
  "ww_si",
+ "ww_spi",
  "ww_stream",
 ]
 
@@ -11115,7 +11254,9 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_can_bus",
+ "ww_logic_analyzer",
  "ww_si",
+ "ww_spi",
 ]
 
 [[package]]
@@ -11338,8 +11479,31 @@ name = "sw_spi"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_describe",
+ "sw_items",
  "ww_api",
+ "ww_si",
  "ww_spi",
+]
+
+[[package]]
+name = "sw_spi_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_recording",
+ "sw_session_api",
+ "sw_spi",
+ "wire_weaver",
+ "ww_spi",
+]
+
+[[package]]
+name = "sw_spi_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api",
+ "sw_panels",
+ "sw_spi",
 ]
 
 [[package]]
@@ -11814,7 +11978,10 @@ dependencies = [
  "sw_decode_api",
  "sw_decode_bq769x2",
  "sw_decode_dbc",
+ "sw_decode_i2c_lines",
  "sw_decode_net",
+ "sw_decode_spi",
+ "sw_decode_uart_lines",
  "sw_decode_usb_pd",
  "sw_items",
  "sw_link",
@@ -14673,6 +14840,18 @@ source = "git+https://github.com/vhrdtech/ww_stdlib#36b9a60d028a54865da97e111abf
 dependencies = [
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "ww_logic_analyzer"
+version = "0.3.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#36b9a60d028a54865da97e111abfa831f443f6c4"
+dependencies = [
+ "ww_api",
+ "ww_gpio",
+ "ww_i2c",
+ "ww_si",
+ "ww_spi",
 ]
 
 [[package]]

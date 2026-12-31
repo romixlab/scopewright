@@ -2,7 +2,7 @@
 
 use eventfull_core::EntryRef;
 use ww_api::prelude::*;
-use ww_si::units::{Byte, Channel, Entry, Sample};
+use ww_si::units::{Byte, Channel, Entry, Item, Sample};
 use ww_si::{Bytes, Count, Index};
 
 use crate::errors::{LimitError, LookupError};
@@ -132,6 +132,16 @@ pub enum SessionError {
         /// What the file states of its format, and what this build reads.
         format: NewerFormat,
     },
+    /// The capture has {levels} levels, one for each sample of each line, and a capture holds at most {levels_max}: take fewer
+    /// samples or fewer lines.
+    TooManyLevels {
+        /// The levels of the capture asked for.
+        levels: Count<Item, u64>,
+        /// The most a capture holds.
+        levels_max: Count<Item, u64>,
+    },
+    /// The analyzer takes a capture already: cancel its job, or wait until it ends.
+    AnalyzerBusy,
 }
 ww_api::api_error!(SessionError);
 

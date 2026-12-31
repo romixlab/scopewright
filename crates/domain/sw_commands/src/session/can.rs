@@ -81,6 +81,6 @@ impl sw_session_api::can::Can for CanLevel<'_> {
     ) -> Reply<Attached> {
         let lanes = lanes.into_inner().into_iter().map(MaxLen::into_inner).collect();
         let made = dbc::made(&self.process.session(cx)?, &file, lanes).await?;
-        attach_in(self.process, cx, (Decoded::Made(made), None), vec![frames]).await
+        attach_in(self.process, cx, (Decoded::Made(made), None), (vec![frames], Vec::new())).await
     }
 }

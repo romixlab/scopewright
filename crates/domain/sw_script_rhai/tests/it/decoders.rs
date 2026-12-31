@@ -71,6 +71,7 @@ fn decode_with(kind: DecoderKind, path: &str, payloads: &[Vec<u8>]) -> (Vec<Scri
         params: Vec::new(),
         host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: "script-1".to_owned(),
+        wires: Vec::new(),
     };
     let mut pass = Pass::begin(&captures, &recipe, (run, &[track]), 2).expect("it begins");
     let output = pass.run();

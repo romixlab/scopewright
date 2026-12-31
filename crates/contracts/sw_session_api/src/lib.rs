@@ -10,9 +10,11 @@ mod compare;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod logic;
 pub mod looks;
 pub mod project;
 pub mod sources;
+pub mod spi;
 pub mod tapes;
 pub mod threads;
 
@@ -22,9 +24,11 @@ pub use compare::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use logic::*;
 pub use looks::*;
 pub use project::*;
 pub use sources::*;
+pub use spi::*;
 pub use tapes::*;
 pub use threads::*;
 
@@ -41,7 +45,7 @@ use sw_api_types::{
 #[cfg(feature = "std")]
 use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
-use ww_si::units::{Byte, Entry, Event, Item};
+use ww_si::units::{Byte, Channel, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
@@ -122,6 +126,10 @@ pub const JOBS_MAX: usize = 32;
 pub const ENTRIES_MAX: usize = 64;
 /// Most sources one decoder takes as input.
 pub const DECODER_INPUTS_MAX: usize = 8;
+/// Most lines one decoder reads.
+pub const DECODER_LINES_MAX: usize = 64;
+/// Longest name of a line of a decoder, in bytes.
+pub const LINE_NAME_MAX: usize = 64;
 /// Most tags of a comment.
 pub const TAGS_MAX: usize = 8;
 /// Longest source name, in bytes.
@@ -540,6 +548,17 @@ pub struct DecoderParams<'i> {
     pub bytes: MaxLen<RefVec<'i, u8>, DECODER_PARAMS_MAX>,
 }
 
+/// Where a line of a decoder comes from: a channel of a digital lane.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct LineWire<'i> {
+    /// The line's name, as `library.decoder` lists it: `sck`.
+    pub line: MaxLen<&'i str, LINE_NAME_MAX>,
+    /// The source with the lane.
+    pub source: SourceRef<'i>,
+    /// The channel of the lane, from 0.
+    pub channel: Index<Channel, u16>,
+}
+
 /// A decoder attached to sources, numbered by the session.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
 pub struct AttachmentId(pub u32);
@@ -847,6 +866,12 @@ pub trait SessionApi {
 
     /// The CAN buses: frames sent on them, and the files that name their signals.
     ww_impl!(can: CanApi);
+
+    /// The logic analyzers: what each can do, and captures of its channels as digital lanes.
+    ww_impl!(logic: LogicApi);
+
+    /// The SPI buses: watched, without taking part.
+    ww_impl!(spi: SpiApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

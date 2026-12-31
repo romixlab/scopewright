@@ -1,0 +1,18 @@
+[package]
+name = "sw_logic_ui"
+description = "The logic analyzer panel: channels, rate, depth, trigger, and the state of the capture"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api = { workspace = true, features = ["local"] }
+sw_logic = { workspace = true }
+sw_panels = { workspace = true }
+
+[lints]
+workspace = true

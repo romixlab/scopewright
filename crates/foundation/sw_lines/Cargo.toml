@@ -1,0 +1,27 @@
+[package]
+name = "sw_lines"
+description = "Logic lines as a decoder reads them: levels as changes in time, the filter of short pulses before every decoder of lines, and what says how good the input was"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the batches of changes a host gives a decoder. They are never stored, so the line may break
+[package.metadata.wire_weaver]
+wire = "w0.1"
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["counting", "time"] }
+
+[dev-dependencies]
+# the owned form of the notes
+sw_items = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

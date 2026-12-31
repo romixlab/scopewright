@@ -60,6 +60,7 @@ mod level_choice;
 mod library_host;
 mod link_host;
 mod live;
+mod logic_host;
 mod made;
 mod marks;
 mod memory;

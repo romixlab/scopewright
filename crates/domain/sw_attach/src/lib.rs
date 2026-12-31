@@ -9,7 +9,9 @@ mod host;
 mod logged;
 mod scripted;
 mod unready;
+mod wired;
 
 pub use attached::{Asked, At, Decoded, Decoders, Made, attach, attach_to_file, detach, rate, sources};
 pub use host::{SessionHost, Texts};
 pub use unready::{Unready, of_text};
+pub use wired::sources_named;

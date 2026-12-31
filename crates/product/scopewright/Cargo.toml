@@ -49,6 +49,8 @@ sw_agent = { workspace = true }
 sw_agent_ui = { workspace = true }
 sw_adc = { workspace = true }
 sw_can_ui = { workspace = true }
+sw_logic_ui = { workspace = true }
+sw_spi_ui = { workspace = true }
 # the tile for charts of recorded tracks (TL-375)
 sw_chart_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes
@@ -76,6 +78,9 @@ sw_decode_bq769x2 = { workspace = true }
 sw_decode_dbc = { workspace = true }
 sw_decode_ui = { workspace = true }
 sw_decode_net = { workspace = true }
+sw_decode_spi = { workspace = true }
+sw_decode_uart_lines = { workspace = true }
+sw_decode_i2c_lines = { workspace = true }
 sw_decode_usb_pd = { workspace = true }
 sw_data_ui = { workspace = true }
 sw_step_ui = { workspace = true }

@@ -1,0 +1,34 @@
+[package]
+name = "sw_logic_commands"
+description = "The logic analyzer over the command API: a capture as a job, from arming the device to its lanes on the timeline"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_calls = { workspace = true }
+sw_capture = { workspace = true }
+sw_devices = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_jobs = { workspace = true }
+sw_logic = { workspace = true }
+sw_recording = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+sw_tree = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# what a capture is set to and what the analyzer answers
+ww_logic_analyzer = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

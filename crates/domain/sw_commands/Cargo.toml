@@ -49,6 +49,13 @@ sw_describe = { workspace = true }
 sw_describers = { workspace = true }
 # the frames of the demo's CAN bus (CAN-2)
 sw_can = { workspace = true }
+# captures of logic analyzers, and where an SPI bus is (LA-1, SPI-2)
+sw_logic = { workspace = true }
+sw_logic_commands = { workspace = true }
+sw_spi = { workspace = true }
+sw_spi_commands = { workspace = true }
+ww_logic_analyzer = { workspace = true, features = ["std"] }
+ww_spi = { workspace = true, features = ["std"] }
 # what a DBC file of the project says (CAN-6)
 sw_dbc = { workspace = true }
 # the formats of files decoders are made from (CAN-6)

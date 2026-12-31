@@ -90,6 +90,9 @@ pub struct About {
     pub inputs: Cow<'static, [Port]>,
     /// The tracks it writes.
     pub outputs: Cow<'static, [Port]>,
+    /// The logic lines it reads, for a decoder of lines: its one input then takes them all, in this order. Empty for any
+    /// other.
+    pub lines: &'static [Line],
 }
 
 impl About {
@@ -105,8 +108,36 @@ impl About {
             description: Cow::Borrowed(description),
             inputs: Cow::Borrowed(inputs),
             outputs: Cow::Borrowed(outputs),
+            lines: &[],
         }
     }
+
+    /// Those of a decoder that reads `lines`, at most 64: whoever attaches it names a channel of a track for each.
+    ///
+    /// # Panics
+    ///
+    /// At compile time for a linked decoder: when there are more lines, or its inputs are not one.
+    #[must_use]
+    pub const fn reading_lines(mut self, lines: &'static [Line]) -> Self {
+        assert!(lines.len() <= LINES_MAX, "a decoder reads at most 64 lines");
+        assert!(matches!(self.inputs, Cow::Borrowed([_])), "a decoder of lines has one input");
+        self.lines = lines;
+        self
+    }
+}
+
+/// Most lines a decoder reads.
+pub const LINES_MAX: usize = 64;
+
+/// A logic line a decoder reads (DEC-8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Line {
+    /// Its name: `sck`.
+    pub name: &'static str,
+    /// What it is, in a few words.
+    pub description: &'static str,
+    /// Whether the decoder reads nothing without it.
+    pub needed: bool,
 }
 
 /// The parameters a decoder takes: a type of the decoder's own crate.

@@ -1,0 +1,22 @@
+[package]
+name = "sw_spi_commands"
+description = "SPI buses over the command API: a bus watched as a job, and transfers sent"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
+sw_recording = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_spi = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+# how a bus is watched
+ww_spi = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

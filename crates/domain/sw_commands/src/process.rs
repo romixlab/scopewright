@@ -121,6 +121,8 @@ pub struct Process {
     pub(crate) known_types: Mutex<Option<&'static ww_snapshots::Set>>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
+    /// The logic analyzers that take a capture (LA-1).
+    pub(crate) analyzers: sw_logic_commands::InUse,
     /// The decoders attached to the sources of the sessions (DEC-1).
     pub(crate) decoders: Arc<sw_attach::Decoders>,
     /// The window's tabs, one per session (PLAT-8).
@@ -216,6 +218,7 @@ impl Process {
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
             tape_settings: Mutex::default(),
+            analyzers: sw_logic_commands::InUse::default(),
             decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),

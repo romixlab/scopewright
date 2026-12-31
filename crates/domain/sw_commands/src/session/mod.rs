@@ -13,9 +13,11 @@ mod can_open;
 mod dbc;
 mod history;
 mod jobs;
+mod logic;
 mod looks;
 mod project;
 mod sources;
+mod spi;
 mod tapes;
 mod threads;
 
@@ -209,6 +211,24 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn can(&self) -> can::CanLevel<'_> {
         can::CanLevel::new(self.process)
+    }
+
+    type Logic<'a>
+        = logic::LogicLevel<'a>
+    where
+        Self: 'a;
+
+    fn logic(&self) -> logic::LogicLevel<'_> {
+        logic::LogicLevel::new(self.process)
+    }
+
+    type Spi<'a>
+        = spi::SpiLevel<'a>
+    where
+        Self: 'a;
+
+    fn spi(&self) -> spi::SpiLevel<'_> {
+        spi::SpiLevel::new(self.process)
     }
 
     type Threads<'a>

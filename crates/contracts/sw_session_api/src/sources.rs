@@ -1,8 +1,8 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
 use crate::{
-    Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DecodeRate, DecoderParams, MISSING_MAX, MissingSources, SOURCES_MAX,
-    SessionError, SourceInfo, TakeLayout,
+    Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DECODER_LINES_MAX, DecodeRate, DecoderParams, LineWire, MISSING_MAX,
+    MissingSources, SOURCES_MAX, SessionError, SourceInfo, TakeLayout,
 };
 use sw_api_types::SourceRef;
 use ww_api::prelude::*;
@@ -33,6 +33,21 @@ pub trait SourcesApi {
     fn attach_decoder(
         decoder: MaxLen<&'i str, DECODER_ID_MAX>,
         inputs: MaxLen<RefVec<'i, SourceRef<'i>>, DECODER_INPUTS_MAX>,
+        params: DecoderParams<'i>,
+    ) -> Result<Attached, SessionError>;
+
+    /// Attaches a decoder of lines, such as `spi`, to channels of digital lanes: of one source or of several, each line at
+    /// most once; decoding stored data runs as a job. It is detached as any other decoder. `library.decoder` lists the
+    /// lines, and which of them may be missing.
+    ///
+    /// # Errors
+    ///
+    /// [SessionError::WrongParams] for parameters of another decoder; an invalid argument, with the reason, for a line the
+    /// decoder lacks, one named twice or missing, and a channel the lane does not have.
+    #[effect(edit, job)]
+    fn attach_lines(
+        decoder: MaxLen<&'i str, DECODER_ID_MAX>,
+        lines: MaxLen<RefVec<'i, LineWire<'i>>, DECODER_LINES_MAX>,
         params: DecoderParams<'i>,
     ) -> Result<Attached, SessionError>;
 

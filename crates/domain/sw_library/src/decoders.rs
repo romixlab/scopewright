@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{LimitError, SessionId};
 use sw_attach::{Unready, of_text};
-use sw_decode::{About, Halt, Params, Port, script_id, script_of};
+use sw_decode::{About, Halt, Line, Params, Port, script_id, script_of};
 use sw_library_api::{
-    DECODERS_MAX, DESCRIPTION_MAX, DecoderDetailOwned, DecoderInfoOwned, ID_MAX, LibraryError, NAME_MAX, PARAMS_MODEL_MAX, PORTS_MAX,
-    PortInfoOwned,
+    DECODERS_MAX, DESCRIPTION_MAX, DecoderDetailOwned, DecoderInfoOwned, ID_MAX, LINES_MAX, LibraryError, LineInfoOwned, NAME_MAX,
+    PARAMS_INITIAL_MAX, PARAMS_MODEL_MAX, PORTS_MAX, PortInfoOwned,
 };
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse};
 use sw_session_host::calls::cut;
@@ -94,6 +94,8 @@ fn detail_of(about: &About, params: Params) -> Result<DecoderDetailOwned, CallEr
         outputs: ports(&about.outputs)?,
         params_hash: params.hash,
         params_model: MaxLen::new(params.model).or(Err(too_many(PARAMS_MODEL_MAX)))?,
+        params_initial: MaxLen::new(params.initial).or(Err(too_many(PARAMS_INITIAL_MAX)))?,
+        lines: lines(about.lines)?,
     })
 }
 
@@ -128,6 +130,17 @@ fn ports(of: &[Port]) -> Result<MaxLen<Vec<PortInfoOwned>, PORTS_MAX>, CallError
         })
     });
     MaxLen::new(ports.collect::<Result<Vec<_>, CallError<LibraryError>>>()?).or(Err(too_many(PORTS_MAX)))
+}
+
+fn lines(of: &[Line]) -> Result<MaxLen<Vec<LineInfoOwned>, LINES_MAX>, CallError<LibraryError>> {
+    let lines = of.iter().map(|line| {
+        Ok(LineInfoOwned {
+            name: text(line.name)?,
+            description: text::<DESCRIPTION_MAX>(line.description)?,
+            needed: line.needed,
+        })
+    });
+    MaxLen::new(lines.collect::<Result<Vec<_>, CallError<LibraryError>>>()?).or(Err(too_many(LINES_MAX)))
 }
 
 /// `text`, cut to `N` bytes.

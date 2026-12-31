@@ -17,6 +17,9 @@ sw_decode_api = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
 sw_decode_dbc = { workspace = true }
 sw_decode_net = { workspace = true }
+sw_decode_spi = { workspace = true }
+sw_decode_uart_lines = { workspace = true }
+sw_decode_i2c_lines = { workspace = true }
 sw_decode_usb_pd = { workspace = true }
 sw_items = { workspace = true }
 sw_link = { workspace = true }

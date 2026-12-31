@@ -58,6 +58,7 @@ fn made(name: &str, mark: &str) -> DecoderKind {
         description: Cow::Borrowed("Marks each item."),
         inputs: Cow::Owned(vec![port("in")]),
         outputs: Cow::Owned(vec![port("marked")]),
+        lines: &[],
     };
     DecoderKind::made(about, Arc::new(Maker(mark.to_owned())))
 }
