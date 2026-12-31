@@ -92,7 +92,7 @@ impl Value<'_> {
             Self::Ipv4(address) => address.to_string(),
             Self::Ipv6(address) => address.to_string(),
             Self::Bytes(bytes) => Hex(bytes).to_string(),
-            Self::Text(text) => (*text).to_string(),
+            Self::Text(text) => String::from(*text),
             Self::Group => String::new(),
         }
     }

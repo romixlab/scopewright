@@ -262,28 +262,29 @@ fn interface(mut values: Values<'_>) -> Option<Interface> {
     let link = LinkType(values.u16()?);
     values.u16()?;
     let mut interface = Interface::new(link, Bytes::new(values.u32()?), FileClock::MICROS);
-    while let Some((kind, value)) = option(&mut values)? {
+    while let Some((kind, value)) = option(&mut values).ok()? {
         interface.option(kind, value)?;
     }
     Some(interface)
 }
 
-/// The next option of a block, its type and its value: none after the last, which one of type 0 or the block ends; `None`
-/// for one longer than the block.
-fn option<'b>(values: &mut Values<'b>) -> Option<Option<(u16, Values<'b>)>> {
+/// The next option of a block, its type and its value: none after the last, which one of type 0 or the block ends. One
+/// longer than the block is an error.
+fn option<'b>(values: &mut Values<'b>) -> Result<Option<(u16, Values<'b>)>, &'static str> {
     let Some((kind, len)) = values.u16().zip(values.u16()).filter(|(kind, _)| *kind != 0) else {
-        return Some(None);
+        return Ok(None);
     };
+    let too_long = "an option longer than its block";
     let len = usize::from(len);
-    let value = Values { left: values.bytes(len)?, order: values.order };
-    values.bytes(len.next_multiple_of(4) - len)?;
-    Some(Some((kind, value)))
+    let value = Values { left: values.bytes(len).ok_or(too_long)?, order: values.order };
+    values.bytes(len.next_multiple_of(4) - len).ok_or(too_long)?;
+    Ok(Some((kind, value)))
 }
 
 /// The comments among the `options` of a packet. One that does not read ends them: the packet before it is whole.
 fn comment(mut options: Values<'_>) -> Option<Text> {
     let mut comment = None;
-    while let Some(Some((kind, value))) = option(&mut options) {
+    while let Ok(Some((kind, value))) = option(&mut options) {
         if kind == OPTION_COMMENT {
             Text::add::<COMMENT_MAX>(&mut comment, value.left);
         }

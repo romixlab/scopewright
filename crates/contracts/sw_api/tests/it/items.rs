@@ -19,8 +19,8 @@ fn types(krate: &ItemCrate) -> Vec<String> {
             return None;
         };
         let name = match ty {
-            TypeOwned::Struct(held) => held.ident.to_string(),
-            TypeOwned::Enum(held) => held.ident.to_string(),
+            TypeOwned::Struct(held) => held.ident.clone(),
+            TypeOwned::Enum(held) => held.ident.clone(),
             _ => return None,
         };
         (*bundle.crate_version(crate_idx.0).ok()? == own).then_some(name)

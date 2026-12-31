@@ -106,8 +106,9 @@ impl RecordingSink for ItemsImport {
     }
 }
 
-/// Writes the tracks of a file on the run's own clock instead of the reader's, and keeps how far they reach. The run gets
-/// the definitions the reader brings, whatever crate they are of; one it carries already stays as it is.
+/// Writes the tracks of a file on the run's own clock instead of the reader's, and keeps how far they reach.
+///
+/// The run gets the definitions the reader brings, whatever crate they are of; one it carries already stays as it is.
 pub struct ItemsWriter {
     out: StoreOutput,
     /// The clock of the run.
