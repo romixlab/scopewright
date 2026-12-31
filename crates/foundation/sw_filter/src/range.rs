@@ -4,6 +4,7 @@ use crate::Test;
 use crate::build::Nth;
 use crate::check::{Asks, Check};
 use crate::value::{Compare, Literal, Span, near};
+use core::ops::Bound;
 use ww_si::Index;
 use ww_si::units::Item;
 
@@ -55,22 +56,35 @@ fn both<'f>(one: NumberRange<'f>, other: NumberRange<'f>) -> Option<NumberRange<
 
 /// The range that `check` is.
 fn of_check(check: &Check) -> Option<NumberRange<'_>> {
-    let under = |literal: &Literal| Some(before(number(literal)?, check.is_whole));
-    let over = |literal: &Literal| Some(after(number(literal)?, check.is_whole));
-    let (above, below) = match &check.asks {
-        Asks::Is(Compare::Less, literal) => (None, Some(number(literal)?)),
-        Asks::Is(Compare::Greater, literal) => (Some(number(literal)?), None),
-        Asks::Is(Compare::AtMost, literal) => (None, Some(over(literal)?)),
-        Asks::Is(Compare::AtLeast, literal) => (Some(under(literal)?), None),
-        Asks::Is(Compare::Equal, literal) => (Some(under(literal)?), Some(over(literal)?)),
-        Asks::In(spans) => match spans.as_slice() {
-            [Span::One(literal)] => (Some(under(literal)?), Some(over(literal)?)),
-            [Span::Range(low, high)] => (Some(under(low)?), Some(over(high)?)),
-            _ => return None,
-        },
-        Asks::Is(Compare::Unequal, _) | Asks::There | Asks::Contains(_) => return None,
+    let (low, high) = bounds(&check.asks)?;
+    let above = match low {
+        Bound::Included(literal) => Some(before(number(literal)?, check.is_whole)),
+        Bound::Excluded(literal) => Some(number(literal)?),
+        Bound::Unbounded => None,
+    };
+    let below = match high {
+        Bound::Included(literal) => Some(after(number(literal)?, check.is_whole)),
+        Bound::Excluded(literal) => Some(number(literal)?),
+        Bound::Unbounded => None,
     };
     Some(NumberRange { name: &check.name, above, below })
+}
+
+/// The values between which a field has to be; `None` where `asks` is no range.
+fn bounds(asks: &Asks) -> Option<(Bound<&Literal>, Bound<&Literal>)> {
+    match asks {
+        Asks::Is(Compare::Less, literal) => Some((Bound::Unbounded, Bound::Excluded(literal))),
+        Asks::Is(Compare::Greater, literal) => Some((Bound::Excluded(literal), Bound::Unbounded)),
+        Asks::Is(Compare::AtMost, literal) => Some((Bound::Unbounded, Bound::Included(literal))),
+        Asks::Is(Compare::AtLeast, literal) => Some((Bound::Included(literal), Bound::Unbounded)),
+        Asks::Is(Compare::Equal, literal) => Some((Bound::Included(literal), Bound::Included(literal))),
+        Asks::In(spans) => match spans.as_slice() {
+            [Span::One(literal)] => Some((Bound::Included(literal), Bound::Included(literal))),
+            [Span::Range(low, high)] => Some((Bound::Included(low), Bound::Included(high))),
+            _ => None,
+        },
+        Asks::Is(Compare::Unequal, _) | Asks::There | Asks::Contains(_) => None,
+    }
 }
 
 /// The number `literal` is, where an `f64` holds it exactly.

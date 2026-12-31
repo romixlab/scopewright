@@ -206,9 +206,7 @@ fn value_of(held: &Held, (run, found): (&PlacedRun, &Found), at: Tick) -> Reply<
     let shift = held.shift(found)?;
     let opened = Opened::open(found, (source, shift), run.written.as_ref())?;
     let Some(item) = opened.reader.last_at(at).map_err(|e| unread(&e))? else {
-        let first = opened.reader.items(&ALL_TIME).map_err(|e| unread(&e))?.next();
-        let first = first.transpose().map_err(|e| unread(&e))?;
-        return Ok(first.map_or(ValueAtOwned::Empty, |first| ValueAtOwned::BeforeFirst { first: time(first.start) }));
+        return opened.before_first();
     };
     // nobody says how long the last event of a run on no tape holds
     let has_end = run.written.is_some() || opened.reader.period().is_some();
@@ -233,6 +231,13 @@ fn lost(held: &Held, (found, shift): (&Found, Ticks), (start, at): (Tick, Tick))
 }
 
 impl Opened<'_> {
+    /// What the track says before its first item, or without one.
+    fn before_first(&self) -> Reply<ValueAtOwned> {
+        let first = self.reader.items(&ALL_TIME).map_err(|e| unread(&e))?.next();
+        let first = first.transpose().map_err(|e| unread(&e))?;
+        Ok(first.map_or(ValueAtOwned::Empty, |first| ValueAtOwned::BeforeFirst { first: time(first.start) }))
+    }
+
     /// `item` as the value in effect; on a track that `is_paced`, with when the next one is due.
     fn held_value(&self, item: &PlacedItem, is_paced: bool) -> Reply<HeldValueOwned> {
         let value = self.decoder.decode(item);

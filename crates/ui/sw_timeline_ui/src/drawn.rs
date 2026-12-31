@@ -295,15 +295,7 @@ impl Drawn {
         (commands, heads): (&Commands, &Heads),
     ) -> Result<(Chosen, egui::Rect), String> {
         let drawing = linked::draws(ui.ctx(), self.view.clock().key());
-        self.timeline.set_project_colours(Some(project_colours(ui, commands)));
-        self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
-        self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
-        self.lane_folds.follow(ui.ctx(), &mut self.layout);
-        self.marks.follow(&self.captures, &mut self.timeline);
-        self.follow_looks(ui, commands);
-        self.splits.take(commands, &mut self.layout);
-        #[cfg(not(target_arch = "wasm32"))]
-        self.filters.follow(ui.ctx(), commands, (&mut self.timeline, &self.view));
+        self.catch_up(ui, commands);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
@@ -374,6 +366,19 @@ impl Drawn {
         let on_lane = self.rows.chosen(ui.ctx(), on_lane);
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))
+    }
+
+    /// Has the lanes follow what changed since the last frame: their colours and levels, folds, marks, looks, splits and filters.
+    fn catch_up(&mut self, ui: &egui::Ui, commands: &Commands) {
+        self.timeline.set_project_colours(Some(project_colours(ui, commands)));
+        self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
+        self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
+        self.lane_folds.follow(ui.ctx(), &mut self.layout);
+        self.marks.follow(&self.captures, &mut self.timeline);
+        self.follow_looks(ui, commands);
+        self.splits.take(commands, &mut self.layout);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.filters.follow(ui.ctx(), commands, (&mut self.timeline, &self.view));
     }
 
     /// Tells the store that a frame begun at `begun` drew it, for the measure of how far its sources are behind (REC-26).
