@@ -96,6 +96,7 @@ impl ByPath for SlotModule {
         self.slot.api()
     }
 
+    // spirit-level: allow(near-duplicate-fns) the entry point of a trait: one call into its own `ask`
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
         self.ask(cx, None, path, op)
     }
@@ -114,6 +115,7 @@ impl MountBackend for SlotModule {
         self.slot.api_tag()
     }
 
+    // spirit-level: allow(near-duplicate-fns) the entry point of a trait: one call into its own `ask`
     fn request_for<'a>(
         &'a self,
         cx: &'a CallContext,
