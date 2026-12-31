@@ -283,6 +283,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_spi_ui`](crates/ui/sw_spi_ui) | ui | The panel of an SPI bus: its transfers, and one to send |
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
+| [`sw_traffic_ui`](crates/ui/sw_traffic_ui) | ui | The Live traffic panel: the network cards and USB buses of this PC, what a capture of them sees and where it goes, and its start |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | Terminals on serial ports: a list of every port and a shell, received text with escape codes, send, line settings |
 | [`sw_video_ui`](crates/ui/sw_video_ui) | ui | Films from the window: the video tool with its menu and microphone, the outline and the chip of a recording, the note of a clip that is ready |

@@ -87,4 +87,5 @@ use sw_portwright_ui as _;
 use sw_regmap_ui as _;
 use sw_spi_ui as _;
 use sw_timeline_ui as _;
+use sw_traffic_ui as _;
 use sw_tree_ui as _;

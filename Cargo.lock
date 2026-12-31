@@ -7206,6 +7206,7 @@ dependencies = [
  "sw_spi_ui",
  "sw_step_ui",
  "sw_timeline_ui",
+ "sw_traffic_ui",
  "sw_tree_ui",
  "sw_uart_ui",
  "sw_ui_testkit",
@@ -12392,6 +12393,30 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_traffic_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "inventory",
+ "serde",
+ "serde_json",
+ "sw_api",
+ "sw_commands",
+ "sw_module_form",
+ "sw_os_traffic",
+ "sw_panel_testkit",
+ "sw_panels",
+ "sw_traffic",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
