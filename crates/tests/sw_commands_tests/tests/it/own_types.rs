@@ -9,10 +9,10 @@ use sw_session_api::{Session as _, SessionError, SplitChoiceOwned, SplitKind, Sp
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
-/// A closed run of one item: a [Status], or a text of the app's own when `text`.
+/// A closed run of one item, one of each kind in a project: a [Status], or a text of the app's own when `text`.
 pub(crate) fn recorded(bench: &Bench, label: &str, text: bool) -> TrackId {
     let captures = bench.commands.captures();
-    let mut capture = captures.begin(1).expect("a run");
+    let mut capture = captures.begin(if text { 2 } else { 1 }).expect("a run");
     let own = item_crate();
     let shape = if text {
         EventsTrack {
