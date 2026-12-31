@@ -10,7 +10,7 @@ use crate::limits;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use egui::layers::ShapeIdx;
-use egui::{Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, vec2};
+use egui::{Label, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, vec2};
 use eventfull_dataset::{RowCount, RowIndex, RowSet};
 use eventfull_dataset_view::{Area, Place, PlotSpec, Side, Size};
 use eventfull_timeline::input::input_map;
@@ -136,7 +136,8 @@ impl PlotView {
         let boxing = self.view.is_boxing();
         let boxing = boxing.then(|| "Drag a box over points. Their rows are picked when you let go.".to_owned());
         let said = dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked);
-        ui.label(said.unwrap_or_else(|| self.hint(ui)));
+        // always one line: the room under the plot would change with what is pointed at, and the tile would scroll
+        ui.add(Label::new(said.unwrap_or_else(|| self.hint(ui))).truncate());
         self.notes_of(&scene)
     }
 

@@ -1042,3 +1042,14 @@ fn a_plot_with_many_curves_stays_inside_a_narrow_tile() {
     let tops = tops(&h);
     assert!(tops.first() < tops.last(), "the names take several lines");
 }
+
+/// What is pointed at takes one line in a narrow tile too, so nothing in the tile moves with the pointer.
+#[test]
+fn the_line_under_a_plot_keeps_its_height_in_a_narrow_tile() {
+    let mut h = window(table("sweep", ten()), Some(single()));
+    let height = |h: &Harness<'_, PlotView>| h.get_by_label_contains("Point at a curve").rect().height();
+    let wide = height(&h);
+    h.set_size(vec2(300.0, 600.0));
+    h.run_steps(4);
+    assert_eq!(height(&h), wide);
+}
