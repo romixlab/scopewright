@@ -3,6 +3,7 @@
 
 use crate::drawn::{BUSY, Drawn, STOPS};
 use crate::model::{Ask, Key};
+use crate::parts::{Input, PicturePlace};
 use crate::{delay, inputs, lanes, meter, preview, setup, trouble, verdict};
 use egui::{Label, RichText, Role, Sides, Ui, WidgetInfo};
 use sw_api::sw_api_types::SessionSpan;
@@ -100,6 +101,11 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     let key = Key::of(&source.source);
     let is_setting = !inputs::is_input(drawn.shown, source);
     let mut ask = first_line(ui, drawn, source);
+    if inputs::is_camera(&source.source) {
+        ask = ask.or(camera(ui, drawn, source));
+        ui.add_space(Tokens::of_ui(ui).space.s);
+        return ask;
+    }
     if !is_setting {
         second_line(ui, drawn, source);
         ask = ask.or(meter::meter(ui, drawn, source, meter::Size::Row));
@@ -117,6 +123,32 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     ask
 }
 
+/// The row of the camera `source` under its first line: what its part draws, and Set up.
+fn camera(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
+    let is_beside = drawn.view.wide.beside();
+    let place = if is_beside { PicturePlace::RowBeside } else { PicturePlace::Row };
+    let ask = picture(ui, drawn, (source, place));
+    if is_beside {
+        return ask;
+    }
+    set_up_button(ui, drawn, source);
+    let is_open = drawn.view.set_up.contains(&Key::of(&source.source));
+    ask.or_else(|| if is_open { camera_set_up(ui, drawn, source) } else { None })
+}
+
+/// What the part of the camera `source` draws in `place`.
+pub(crate) fn picture(ui: &mut Ui, drawn: &mut Drawn<'_>, (source, place): (&SourceInfoOwned, PicturePlace)) -> Option<Ask> {
+    let input = Input { source, info: drawn.shown.input(&source.source), off: drawn.off(source) };
+    drawn.parts.of(source)?.picture(ui, input, place)
+}
+
+/// Set up of the camera `source`: its part's rows alone, as it has no rate of samples, no tracks and no name of the hub.
+pub(crate) fn camera_set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
+    let input = Input { source, info: drawn.shown.input(&source.source), off: drawn.off(source) };
+    let part = drawn.parts.of(source)?;
+    ui.push_id(("record.camera", source.source.role.0.as_str()), |ui| part.set_up(ui, input)).inner
+}
+
 /// Whether the level of `source` can be judged: a setting has none, nor has an input whose level cannot be heard now.
 pub(crate) fn has_level(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> bool {
     inputs::is_input(drawn.shown, source) && standing(drawn, source).has_level()
@@ -125,6 +157,10 @@ pub(crate) fn has_level(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> bool {
 /// Whether the row of `source`, which stands as `stands`, has the state in a word: a setting is not measured, so it has
 /// one only while it records or is away.
 fn has_word(drawn: &Drawn<'_>, source: &SourceInfoOwned, stands: Standing) -> bool {
+    if inputs::is_camera(&source.source) {
+        // its part says it, in words of a camera
+        return false;
+    }
     inputs::is_input(drawn.shown, source) || matches!(stands, Standing::Recording | Standing::Absent | Standing::Lacking)
 }
 
@@ -143,6 +179,9 @@ pub(crate) fn summary(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
 
 /// Why `source` cannot start to record now; `None` when it can, and while it records.
 pub(crate) fn why_not(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<String> {
+    if inputs::is_camera(&source.source) {
+        return drawn.parts.why_not(source);
+    }
     match source.blocked {
         Some(RecordBlock::Arguments) => return Some(ARGUMENTS.to_owned()),
         Some(RecordBlock::WireLine) => return Some(WIRE_LINE.to_owned()),

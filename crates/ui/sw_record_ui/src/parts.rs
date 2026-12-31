@@ -76,6 +76,33 @@ pub trait InputParts: Send {
 
     /// What sets the level of `source`.
     fn level_control(&self, source: &SourceInfoOwned) -> LevelControl;
+
+    /// Draws a camera, which has no level, under the name of its row: how it stands, its preview and what is wrong with it. Its
+    /// first line and Set up stay the panel's.
+    fn picture(&mut self, _ui: &mut Ui, _input: Input<'_>, _place: PicturePlace) -> Option<Ask> {
+        None
+    }
+
+    /// What the panel says under its list of this kind of input as a whole, such as why the system offers none.
+    fn note(&self) -> Option<String> {
+        None
+    }
+
+    /// Why the camera of `source` cannot start to record now; `None` when it can.
+    fn why_not(&self, _source: &SourceInfoOwned) -> Option<String> {
+        None
+    }
+}
+
+/// Where a camera is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PicturePlace {
+    /// In its row, the picture with it.
+    Row,
+    /// In its row while the picture stands beside the list.
+    RowBeside,
+    /// Beside the list.
+    Large,
 }
 
 /// The parts handed to the panel.
@@ -90,6 +117,16 @@ impl Parts {
     /// The part that claims `source`; `None` for an input with the common rows alone.
     pub(crate) fn of(&mut self, source: &SourceInfoOwned) -> Option<&mut (dyn InputParts + 'static)> {
         self.0.iter_mut().find(|part| part.claims(source)).map(Box::as_mut)
+    }
+
+    /// What the parts say of their kinds of input, under the list.
+    pub(crate) fn notes(&self) -> Vec<String> {
+        self.0.iter().filter_map(|part| part.note()).collect()
+    }
+
+    /// Why the camera of `source` cannot start to record now.
+    pub(crate) fn why_not(&self, source: &SourceInfoOwned) -> Option<String> {
+        self.0.iter().find(|part| part.claims(source))?.why_not(source)
     }
 
     /// Lets each part read what it shows of `sources`.

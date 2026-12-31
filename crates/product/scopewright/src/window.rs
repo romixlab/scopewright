@@ -18,6 +18,7 @@ use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
 use sw_agent_ui::{StartAsk, is_agent};
 use sw_api::sw_api_types::SessionId;
+use sw_camera_in_ui::{OPEN_CAMERAS, OpenCameras};
 use sw_commands::Commands;
 use sw_poses_ui::ModelImports;
 use sw_session_ui::{Dialogs, Files, Keeper, LastRun, Notice, PickKind, ProjectTabs, Projects, Recoverer};
@@ -101,6 +102,8 @@ pub(crate) struct Window {
     pub(crate) tabs: ProjectTabs,
     /// The Record panel the record button opens (REC-21).
     record: RecordTool,
+    /// The cameras that are open, in the bottom bar (CAM-4).
+    open_cameras: OpenCameras,
     /// The files dropped on the Data page, and what is pasted there (DATA-1).
     pub(crate) outside: DataOutside,
     /// The example data on its way into a project (DATA-1).
@@ -183,6 +186,7 @@ impl Window {
             dbc: DbcFiles::new(caller.clone()),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
+            open_cameras: OpenCameras::new(caller.clone(), commands.clone()),
             outside: DataOutside::default(),
             example_data: PutExampleData::new(caller.clone()),
             importers_of: None,
@@ -490,6 +494,7 @@ impl Window {
             Some(films) => films.chips(slots, ui.ctx()),
             None => slots,
         };
+        let slots = with_open_cameras(slots, &mut self.open_cameras, ui.ctx());
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage
             .into_iter()
@@ -526,6 +531,12 @@ fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, 
         Some(item) => slots.bottom_left(item).bottom_content(id, content),
         None => slots,
     }
+}
+
+/// `slots` with the cameras that are open and the button that closes each (CAM-4), on every page.
+fn with_open_cameras<'a>(slots: Slots<'a>, cameras: &'a mut OpenCameras, ctx: &egui::Context) -> Slots<'a> {
+    let item = cameras.poll(ctx).map(|width| Item::slot(OPEN_CAMERAS, "Open cameras", width).pinned(width));
+    with_bottom_item(slots, item, OPEN_CAMERAS, move |ui| cameras.ui(ui))
 }
 
 /// `slots` with what earlier runs left to read and to open: how the last one ended, and the untitled projects.

@@ -116,6 +116,8 @@ sw_video_ui = { workspace = true }
 # the Record panel, with what a sound card adds to it and the toasts of its takes
 sw_record_ui = { workspace = true }
 sw_audio_in_ui = { workspace = true }
+# what a camera adds to it, and the bottom bar's entry of an open one (CAM-4)
+sw_camera_in_ui = { workspace = true }
 exact_units = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
