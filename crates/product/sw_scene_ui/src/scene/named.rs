@@ -110,6 +110,11 @@ impl Names {
         self.opening.iter().find(|opening| opening.widget == *widget).map(|opening| opening.held)
     }
 
+    /// The widget of the layout that was built, is held at `held` and is not drawn yet.
+    pub(super) fn opening_at(&self, held: usize) -> Option<&WidgetRefOwned> {
+        self.opening.iter().find(|opening| opening.held == held).map(|opening| &opening.widget)
+    }
+
     /// The widgets of the layout that no tile among `open` shows and none opens for at `now`, to look for in the tiles.
     pub(super) fn missing(&mut self, open: &BTreeSet<TileKey>, now: f64) -> Vec<WidgetRefOwned> {
         let since = now - std::time::Duration::from(OPENING_MAX).as_secs_f64();
