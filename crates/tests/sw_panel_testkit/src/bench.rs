@@ -126,7 +126,8 @@ impl Bench {
                 opened.widget.init(&opened.cx);
             }
             calls.frame(ui.ctx());
-            // as the frame of a tile does it
+            // as the frame of a tile does it, the work of a hidden tab first
+            opened.widget.logic(&opened.cx);
             let scroll = opened.widget.frame_spec().scroll;
             ScrollArea::new(scroll).show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::unique("panel")));
         };

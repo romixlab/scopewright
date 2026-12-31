@@ -392,7 +392,7 @@ fn the_update_channel_is_switched_by_a_click() {
     let mut h = page(home.layered(&[], &[]), "updates");
     h.get_by_label("updates.channel: Nightly").hover();
     h.run_steps(30);
-    h.get_by_label_contains("which may break");
+    h.get_by_label_contains("Only a build with the nightly key");
     for (button, channel) in [("Nightly", "nightly"), ("Beta", "beta"), ("Stable", "stable")] {
         h.get_by_label(&format!("updates.channel: {button}")).click();
         h.run_steps(4);
@@ -412,6 +412,9 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     // tall enough for the whole lane menu
     h.set_size(egui::vec2(1100.0, 1500.0));
     h.state_mut().app_mut().open_settings("timeline");
+    h.run_steps(4);
+    // six choices have no room side by side: a menu named by its pick
+    h.get_by_label("timeline.spectrogram_levels: 120 dB").click();
     h.run_steps(4);
     h.get_by_label("timeline.spectrogram_levels: 60 dB").click();
     h.run_steps(4);
