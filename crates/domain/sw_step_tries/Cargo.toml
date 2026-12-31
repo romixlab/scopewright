@@ -20,6 +20,8 @@ serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_data_api = { workspace = true, features = ["std"] }
 sw_modules = { workspace = true }
+# the names and the help of the importers of the app
+sw_readers = { workspace = true }
 sw_step_run = { workspace = true }
 sw_tree = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }

@@ -1,11 +1,13 @@
 //! The files of one reader among many, and its settings, which hold for all of them (DATA-15).
 
+use super::super::kept;
 use super::super::readers::{Readers, Refusal};
 use super::super::words::{clause, counted, sentence};
 use super::ManySource;
 use egui::{Button, Ui};
 use eventfull_reader_api::Sure;
 use sw_data::import::{Offered, ReadAs, ReaderId};
+use sw_modules::Kept;
 use ve_theme::Tip;
 use ve_theme::props::hint;
 
@@ -51,7 +53,10 @@ impl Group {
         let offered = file.offered.as_ref().map_err(|why| clause(why))?;
         let Some(key) = key(offered) else {
             let why = offered.readers.first().map(|reader| sentence(&reader.reason)).unwrap_or_default();
-            return Err(clause(format!("No reader takes this file. {why}").trim()));
+            return Err(match offered.kept {
+                Kept::Unknown => clause(format!("No reader takes this file. {why}").trim()),
+                kept => format!("{}. Import it on its own to keep it", kept::no_tables(kept)),
+            });
         };
         if let Some(at) = groups.iter().position(|group| group.key == key) {
             return Ok(at);
@@ -91,7 +96,7 @@ impl Group {
     /// Why none of its files can be read as it stands, without a full stop.
     pub fn problem(&self) -> Option<String> {
         if let Some(why) = self.readers.problem() {
-            return Some(why.to_owned());
+            return Some(why);
         }
         if self.refusal.is_some() {
             return Some("The reader refuses a setting. Change it".to_owned());

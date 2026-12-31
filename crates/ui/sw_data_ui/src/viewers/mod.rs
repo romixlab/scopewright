@@ -19,30 +19,17 @@ use bytes::BytesView;
 use egui::Ui;
 use note::{NoteView, Said};
 use picture::PictureView;
+use sw_modules::{Kept, ShownAs, kept_as};
 use text::TextView;
 use ve_theme::props::{hint, notice};
 use ve_theme::{ActionButton, Tone};
 use words::{sized, words};
 
-/// What shows a kind of file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Picture,
-    Note,
-    Text,
-    /// Nothing does: its bytes are shown.
-    Unknown,
-}
-
-/// What shows files of `media_type`, such as `text/plain; charset=utf-8`. The name of a file says nothing here.
-fn kind_of(media_type: &str) -> Kind {
-    let essence = media_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
-    match essence.as_str() {
-        "image/png" | "image/jpeg" => Kind::Picture,
-        "text/markdown" => Kind::Note,
-        "application/json" | "application/xml" | "application/toml" | "application/yaml" | "application/javascript" => Kind::Text,
-        other if other.starts_with("text/") || other.ends_with("+xml") || other.ends_with("+json") => Kind::Text,
-        _ => Kind::Unknown,
+/// What shows files of `media_type`; `None` where nothing does and its bytes are shown. The viewers declare it themselves.
+fn shown_as(media_type: &str) -> Option<ShownAs> {
+    match kept_as(media_type) {
+        Kept::Shown(viewer) => Some(viewer.shows),
+        Kept::NotDrawn(_) | Kept::Unknown => None,
     }
 }
 
@@ -71,12 +58,12 @@ pub struct FileView {
 impl FileView {
     /// `file`, read through `reader` as far as it is shown.
     pub fn new(reader: Reader, file: OpenFile) -> Self {
-        let shown = match kind_of(&file.media_type) {
+        let shown = match shown_as(&file.media_type) {
             _ if file.size.get() == 0 => Shown::Unknown,
-            Kind::Picture => Shown::Picture(PictureView::new(reader.clone(), file.clone())),
-            Kind::Note => Shown::Note(NoteView::new(reader.clone(), file.clone())),
-            Kind::Text => Shown::Text(TextView::new(reader.clone(), file.clone())),
-            Kind::Unknown => Shown::Unknown,
+            Some(ShownAs::Picture) => Shown::Picture(PictureView::new(reader.clone(), file.clone())),
+            Some(ShownAs::Note) => Shown::Note(NoteView::new(reader.clone(), file.clone())),
+            Some(ShownAs::Text) => Shown::Text(TextView::new(reader.clone(), file.clone())),
+            None => Shown::Unknown,
         };
         Self {
             reader,
@@ -173,11 +160,15 @@ mod tests {
 
     #[test]
     fn the_media_type_alone_picks_the_viewer() {
-        assert_eq!(kind_of("image/PNG"), Kind::Picture);
-        assert_eq!(kind_of("text/markdown; charset=utf-8"), Kind::Note);
-        assert_eq!(kind_of("text/csv"), Kind::Text);
-        assert_eq!(kind_of("image/svg+xml"), Kind::Text, "never drawn, since it can hold scripts and addresses");
-        assert_eq!(kind_of("application/pdf"), Kind::Unknown);
-        assert_eq!(kind_of(""), Kind::Unknown);
+        assert_eq!(shown_as("image/PNG"), Some(ShownAs::Picture));
+        assert_eq!(shown_as("text/markdown; charset=utf-8"), Some(ShownAs::Note));
+        assert_eq!(shown_as("text/csv"), Some(ShownAs::Text));
+        assert_eq!(
+            shown_as("image/svg+xml"),
+            Some(ShownAs::Text),
+            "never drawn, since it can hold scripts and addresses"
+        );
+        assert_eq!(shown_as("application/pdf"), None);
+        assert_eq!(shown_as(""), None);
     }
 }

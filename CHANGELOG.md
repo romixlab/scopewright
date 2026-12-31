@@ -13,6 +13,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
 - A 3D mouse pans and zooms charts too: plots, maps, histograms, spectra and chart tiles, the one used last (TL-247).
 - A line along the top shows which chart or timeline a 3D mouse moves, where several are open (TL-247).
+- File, Import has Any file… and every importer there is, those of modules in use too (FILE-26).
+- A file that only an importer reads opens its import window when dropped on the timeline (FILE-26).
+- `data.importers` lists the importers, `data.import` takes a file in with one by its id (FILE-26).
+- File, Import has Picture…, Note… and Text…, which keep a file in the project as it is (FILE-26).
 - "Signals of a DBC file…" in the menu of a lane of CAN frames opens the CAN panel there, without a device (CAN-6).
 - The CAN panel shows the frames of an imported log; sending and timers say why they are off (CAN-5).
 - A DBC file dropped or picked together with a CAN log is offered for its buses (CAN-8).
@@ -429,6 +433,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
+- Importing a picture or a text says what it becomes, no longer "No reader takes this file" (FILE-26, DATA-3).
 - DBC files whose identifiers above 0x7FF lack the 29-bit mark are read, and the panel says so once (CAN-6).
 - A DBC signal named twice or past its message's end is kept, and values may lack their semicolon (CAN-6).
 - The `deg` of a temperature in a DBC file is no angle any more (CAN-6).
@@ -554,6 +559,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A saved state file that was cut short no longer resets everything (PLAT-81).
 - A device connected without a hub, as in the browser, has its clock steered, so `clock.time_map` has points (PLAT-6).
 - The device list no longer shows an older state when two changes come at the same moment (PLAT-10, DEV-19).
+
+### Removed
+
+- File, Import no longer has CSV… and Device log…, which never worked; Data file… reads CSV as tables (FILE-26).
 
 ## [0.37.0-beta.2] - 2026-12-25
 

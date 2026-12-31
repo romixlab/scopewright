@@ -76,6 +76,11 @@ impl ItemsFile {
         Ok(if sw_imports::is_can_log(&head) { Self::CanLog } else { self })
     }
 
+    /// The kind of file that `reader` reads; `None` for one that reads no items.
+    fn read_by(reader: &ReaderId) -> Option<Self> {
+        [Self::Packets, Self::CanLog].into_iter().find(|kind| kind.reader() == *reader)
+    }
+
     /// The app's own reader of it.
     fn reader(self) -> ReaderId {
         match self {
@@ -151,6 +156,41 @@ pub(crate) fn open<H: SoundHost>(
     let who = session.who(cx)?;
     let decoding = decoding_of(process, (&session, &who), (&plan.found, kind));
     begin(&session, who, (plan, bytes), decoding).map(FileOpened::Items)
+}
+
+/// Reads the file of items that a reader `looked` at in `source` as `read_as` says into `session` for `who`, as [open] does: with
+/// the importer that a call named by its id (FILE-26). `None` where that reader reads no items. A large one has the session go
+/// to disk first.
+///
+/// # Errors
+///
+/// Why nothing is read, in a sentence.
+pub fn take_in<H: SoundHost>(
+    process: &H,
+    (session, who): (&Arc<H::Session>, Who),
+    (source, read_as, looked): (SourceFile, ReadAs, Looked),
+) -> Option<Result<OpenedFile, String>> {
+    let kind = ItemsFile::read_by(&read_as.reader)?;
+    let bytes = source.size();
+    let is_large = bytes >= locked(process.tape_settings()).import_spill_bytes;
+    let begun = || {
+        let found = recording(&looked)?;
+        let spill_first = spills_first(&**session, bytes, if is_large { Spill::First } else { Spill::Later })?;
+        let start = started(&**session, (&found, kind));
+        let decoding = decoding_of(process, (session, &who), (&found, kind));
+        let plan = Plan {
+            file: name_of(Path::new(source.name())),
+            source,
+            read_as,
+            looked,
+            found,
+            start,
+            readers: process.readers(),
+            spill_first,
+        };
+        begin(session, who, (plan, bytes), decoding)
+    };
+    Some(begun().map_err(|error: CallError<SessionError>| error.to_string()))
 }
 
 /// The file at `path` that the caller of `cx` names, and its kind, which its extension says is `kind`.

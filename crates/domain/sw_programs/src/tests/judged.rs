@@ -2,6 +2,7 @@
 
 use super::made::{allowed, found, group, shape};
 use crate::agreed::{Agreed, agree};
+use crate::held::waiting_readers;
 use crate::judge::{One, Own, ProgramRow, rows};
 use crate::{APP, Work};
 use eventfull_module_api::{DeviceKind, DeviceOwned, PermissionKindOwned, PermissionOwned};
@@ -281,4 +282,28 @@ fn a_program_of_pipelines_says_what_it_reads_and_waits_apart_from_steps() {
     allow(&mut list, &one[0], &[Work::Pipeline]);
     let [row] = judged(&one, &list).try_into().expect("one row");
     assert!(row.is_in_use(Work::Pipeline) && !row.waits_with_pipelines());
+}
+
+#[test]
+fn the_readers_of_a_program_wait_until_it_is_allowed_to_read() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let one = [found(root.path(), "one", &shape(MODULE, &[Work::Export, Work::Read]))];
+    let mut list = AllowList::default();
+    let [row] = judged(&one, &list).try_into().expect("one row");
+    let waiting = waiting_readers(&one[0], &row).expect("a new one waits");
+    assert_eq!((waiting.id.as_str(), waiting.label.as_str(), waiting.version.as_str()), (MODULE, "Made", "1.0.0"));
+    let readers: Vec<_> = waiting.offers.iter().map(|reader| reader.id.as_str()).collect();
+    assert_eq!(readers, ["counts"], "its files say so, it never ran");
+
+    allow(&mut list, &one[0], &[Work::Export]);
+    let [row] = judged(&one, &list).try_into().expect("one row");
+    assert!(waiting_readers(&one[0], &row).is_some(), "the person was not asked about reading");
+
+    allow(&mut list, &one[0], &[Work::Export, Work::Read]);
+    let [row] = judged(&one, &list).try_into().expect("one row");
+    assert!(waiting_readers(&one[0], &row).is_none(), "now it is in use");
+
+    let steps = found(root.path(), "steps", &shape("org.example.steps", &[Work::Step]));
+    let [row] = judged(core::slice::from_ref(&steps), &AllowList::default()).try_into().expect("one row");
+    assert!(row.waits() && waiting_readers(&steps, &row).is_none(), "it reads no file");
 }

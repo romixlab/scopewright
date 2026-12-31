@@ -14,7 +14,7 @@ const ALL: DataRules = DataRules { remove: true, take_out: true, read_file: true
 
 /// Every command of the area, and which of the rules `remove`, `take_out` and `read_file` make it ask when it takes the
 /// place of something a person put in.
-const COMMANDS: [(&str, [bool; 3]); 39] = [
+const COMMANDS: [(&str, [bool; 3]); 40] = [
     ("list", [false, false, false]),
     ("describe", [false, false, false]),
     ("rows", [false, false, false]),
@@ -51,6 +51,7 @@ const COMMANDS: [(&str, [bool; 3]); 39] = [
     ("recipes.run", [true, false, false]),
     ("recipes.run_each", [true, false, false]),
     ("recipes.tried", [false, false, false]),
+    ("importers", [false, false, false]),
     ("recipes.made", [false, false, false]),
     ("rename_on_pc", [false, false, false]),
     ("remove_on_pc", [false, false, false]),

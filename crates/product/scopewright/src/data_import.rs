@@ -15,9 +15,10 @@ use eframe::egui::{self, Context};
 use many::{Goes, OfMany};
 use std::time::Duration;
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
-use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
+use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned, StepRefOwned};
 use sw_api::sw_session_api::OpenedFile;
 use sw_commands::Commands;
+use sw_data::import::ReaderId;
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, FileTakeSound, ImportSource, ImportWindow, ImportWish};
 use sw_imports::{FileBytes as _, From, Given, ImportError, Imports, Looked, Many, Part, Picked, Running, TakeIn, refused_setting};
 use sw_session_ui::{Notice, PickedData, ReaderChoices};
@@ -49,8 +50,29 @@ pub(crate) struct Opens {
     /// What it is called in what is told of it.
     pub(crate) name: String,
     pub(crate) from: From,
+    pub(crate) first: First,
+}
+
+/// What the window of a file starts with.
+#[derive(Default)]
+pub(crate) enum First {
+    /// What fits the file best.
+    #[default]
+    Best,
     /// The person wants it kept as it is.
-    pub(crate) is_kept: bool,
+    Kept,
+    /// The importer that the person chose in the menu.
+    With(ReaderId),
+}
+
+impl First {
+    fn new(is_kept: bool, importer: Option<StepRefOwned>) -> Self {
+        match importer {
+            _ if is_kept => Self::Kept,
+            Some(StepRefOwned { module, id }) => Self::With(ReaderId { module: module.into_inner(), reader: id.into_inner() }),
+            None => Self::Best,
+        }
+    }
 }
 
 /// A file a person takes in.
@@ -58,8 +80,7 @@ struct Import {
     /// The session it is for.
     session: SessionId,
     name: String,
-    /// The person wants it kept as it is.
-    is_kept: bool,
+    first: First,
     stage: Stage,
 }
 
@@ -161,7 +182,8 @@ impl DataImports {
     ///
     /// Why no window opens, in a sentence.
     pub(crate) fn open(&mut self, commands: &Commands, picked: PickedData) -> Result<(), String> {
-        let PickedData { files, is_kept } = picked;
+        let PickedData { files, is_kept, importer } = picked;
+        let first = First::new(is_kept, importer);
         let mut opens = Vec::with_capacity(files.len());
         for file in files {
             let name = file.file_name().map(|name| sw_panels::shown_name(&name.to_string_lossy())).unwrap_or_default();
@@ -169,16 +191,16 @@ impl DataImports {
             let from = commands
                 .picked_file(file)
                 .ok_or_else(|| format!("The browser no longer has {name}: pick it again"))?;
-            opens.push(Opens { name, from, is_kept });
+            opens.push((name, from));
         }
         if opens.len() == 1
-            && let Some(one) = opens.pop()
+            && let Some((name, from)) = opens.pop()
         {
-            return self.open_from(commands, one);
+            return self.open_from(commands, Opens { name, from, first });
         }
         let name = format!("{} files", opens.len());
-        let files = opens.into_iter().map(|opens| opens.from).collect();
-        self.begin(commands, (name, false), |imports| Stage::OpeningMany(imports.pick_many(files)))
+        let files = opens.into_iter().map(|(_, from)| from).collect();
+        self.begin(commands, (name, First::Best), |imports| Stage::OpeningMany(imports.pick_many(files)))
     }
 
     /// Opens the window for what `opens` names, in the project that the window of `commands` shows.
@@ -187,19 +209,19 @@ impl DataImports {
     ///
     /// As [Self::open].
     pub(crate) fn open_from(&mut self, commands: &Commands, opens: Opens) -> Result<(), String> {
-        let Opens { name, from, is_kept } = opens;
-        self.begin(commands, (name, is_kept), |imports| Stage::Opening(imports.pick_any(from)))
+        let Opens { name, from, first } = opens;
+        self.begin(commands, (name, first), |imports| Stage::Opening(imports.pick_any(from)))
     }
 
     /// Opens a window for what is called `name`, at the stage that `stage` begins.
-    fn begin(&mut self, commands: &Commands, (name, is_kept): (String, bool), stage: impl FnOnce(&Imports) -> Stage) -> Result<(), String> {
+    fn begin(&mut self, commands: &Commands, (name, first): (String, First), stage: impl FnOnce(&Imports) -> Stage) -> Result<(), String> {
         let session = commands.focused();
         if let Some(open) = self.open.iter().find(|open| open.session == session) {
             return Err(format!("One file is taken in at a time: finish the import of {} first", open.name));
         }
         let imports = commands.imports().map_err(|error| error.to_string())?;
         let stage = stage(&imports);
-        self.open.push(Import { session, name, is_kept, stage });
+        self.open.push(Import { session, name, first, stage });
         Ok(())
     }
 
@@ -314,7 +336,7 @@ impl Import {
         };
         let Some(opened) = opened else { return Ok(false) };
         self.stage = match opened.map_err(|error| error.to_string())? {
-            Given::File(picked) => Stage::of(*picked, self.is_kept, choices),
+            Given::File(picked) => Stage::of(*picked, &self.first, choices),
             Given::Folder(many) => Stage::Many(Box::new(OfMany::new(many, choices))),
         };
         Ok(true)
@@ -343,17 +365,21 @@ impl Import {
 }
 
 impl Stage {
-    /// The window for what `picked` is, which offers first to keep it as it is where it `is_kept`. Its readers start with
-    /// `choices`.
-    fn of(picked: Picked, is_kept: bool, choices: &ReaderChoices) -> Self {
+    /// The window for what `picked` is, which starts with what `first` says. Its readers start with `choices`.
+    fn of(picked: Picked, first: &First, choices: &ReaderChoices) -> Self {
+        let is_kept = matches!(first, First::Kept);
+        let offered = match first {
+            First::With(reader) => picked.offered().clone().preferring(reader),
+            First::Best | First::Kept => picked.offered().clone(),
+        };
         let source = ImportSource {
             // it is read where it was opened, never by a path again
             from: ImportFromOwned::Text(MaxLen::default()),
             name: picked.file().name().to_owned(),
             size: picked.file().size(),
         };
-        if FileImportWindow::is_for(picked.offered(), &sw_imports::csv_reader()) {
-            let window = FileImportWindow::new(source, picked.offered().clone()).with_settings(&labspec::settings(choices));
+        if FileImportWindow::is_for(&offered, &sw_imports::csv_reader()) {
+            let window = FileImportWindow::new(source, offered).with_settings(&labspec::settings(choices));
             let window = if is_kept { window.kept() } else { window };
             Self::File(Box::new(OfReaders {
                 picked,
@@ -554,7 +580,8 @@ impl OfText {
         let begun = match &new.becomes {
             ImportAsOwned::Table(choices) => self.picked.take_in_text(choices.clone(), new),
             ImportAsOwned::File => self.picked.keep(new),
-            ImportAsOwned::Unknown(_) => return Err("This version cannot make that of a file".to_owned()),
+            // the window has readers of its own choosing, and asks for none by its id
+            ImportAsOwned::By { .. } | ImportAsOwned::Unknown(_) => return Err("This version cannot make that of a file".to_owned()),
         };
         keep(&mut self.import, begun)
     }

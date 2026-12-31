@@ -100,7 +100,7 @@ pub trait DataHost: ScriptHost<Session: DataSession> {
     /// Notes that `what` changed, in every session.
     fn tell_all(&self, what: ChangeKind);
 
-    /// Takes `sound` into `session` for `actor`, as an open of the file does.
+    /// Takes `sound`, a sound, a capture of packets or a CAN log, into `session` for `actor`, as an open of the file does.
     ///
     /// # Errors
     ///

@@ -145,6 +145,30 @@ fn a_dbc_file_picked_with_a_log_of_two_buses_is_offered_for_each() {
 }
 
 #[test]
+fn a_dbc_file_picked_with_a_log_for_the_importer_of_logs_is_offered_for_it() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let files = vec![write(dir.path(), "drive.log", LOG), write(dir.path(), "engine.dbc", DBC)];
+    h.state_mut().app_mut().use_picker(Arc::new(Answers::several(files)));
+    h.run_steps(2);
+    click(&mut h, "File");
+    click(&mut h, "Import");
+    click(&mut h, "CAN log\u{2026}");
+    until(&mut h, "the question", |h| says(h, "Use engine.dbc on can0 of drive.log?"));
+}
+
+/// A table opens no log, so the DBC file has nothing to wait for.
+#[test]
+fn a_dbc_file_dropped_with_a_table_is_brought_in_at_once() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let files = [write(dir.path(), "engine.dbc", DBC), write(dir.path(), "sweep.csv", "a,b\n1,2\n")];
+    let pos = over_lanes(&h);
+    drop_all(&mut h, pos, &files);
+    until(&mut h, "it is in the project", |h| says(h, "engine.dbc is in the project as files/can/engine.dbc"));
+}
+
+#[test]
 fn a_dbc_file_dropped_on_a_lane_of_frames_opens_there() {
     let dir = tempfile::tempdir().expect("a folder");
     let session = TestSession::new("roman", [1; 16]);

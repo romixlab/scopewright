@@ -303,9 +303,15 @@ impl Window {
         }
         let dropped = ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
         let (signals, others): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|file| sw_can_ui::is_dbc(file.path()));
-        // the Data page keeps the files that hold tables: those open nothing a file could wait for
+        // a file for the import window opens nothing that a DBC file could wait for
         let is_data = self.page() == Page::Data;
-        let opens = others.iter().filter(|file| !is_data || sw_session_ui::opens(file.path()));
+        let opens = others.iter().filter(|file| {
+            if is_data {
+                self.files.opens(file.path())
+            } else {
+                !self.files.is_for_window(file.path())
+            }
+        });
         let picked = PickedDbc {
             files: signals.iter().map(|file| file.path().to_path_buf()).collect(),
             beside: opens.map(|file| file.path().to_path_buf()).collect(),

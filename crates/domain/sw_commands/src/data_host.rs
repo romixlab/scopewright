@@ -122,6 +122,11 @@ impl DataHost for Process {
     fn take_sound(&self, session: &Arc<Session>, actor: ActorId, sound: FoundFile) -> Result<OpenedFile, String> {
         let FoundFile { file, read_as, looked } = sound;
         let who = session.who_is(actor);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(taken) = sw_sound_commands::take_items_in(self, (session, who.clone()), (file.clone(), read_as.clone(), looked.clone()))
+        {
+            return taken;
+        }
         sound::take_in(self, (session, who), (file, read_as, looked))
     }
 

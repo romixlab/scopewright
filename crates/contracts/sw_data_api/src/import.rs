@@ -1,6 +1,9 @@
 //! Files taken in: as they are, or a text read as a table with the choices of the import window.
 
 use crate::entry::{NOTE_MAX, WallTime};
+#[cfg(feature = "std")]
+use crate::steps::StepRefOwned;
+use crate::steps::{StepRef, TRY_SETTINGS_MAX};
 use crate::table::{COLUMNS_MAX, CONDITIONS_MAX, ColumnRole, Condition, DATA_NAME_MAX, UNIT_MAX};
 #[cfg(feature = "std")]
 use crate::table::{ColumnRoleOwned, ConditionOwned};
@@ -156,6 +159,15 @@ pub enum ImportAs<'i> {
     File,
     /// A table under `data/`, read as these choices say; as `data.preview_import` guesses without any.
     Table(Option<CsvChoices<'i>>),
+    /// What an importer of `data.importers` makes of it: tracks on the timeline, or every table the file holds. One table lies
+    /// at the path, several lie in a folder there under their names, where nothing is replaced. A track has no path, no
+    /// condition and no note.
+    By {
+        /// The importer.
+        importer: StepRef<'i>,
+        /// Its settings, a JSON object by group and field as `data.steps.settings` lists them; empty for the defaults.
+        settings: MaxLen<&'i str, TRY_SETTINGS_MAX>,
+    },
 }
 
 /// Something to take in.

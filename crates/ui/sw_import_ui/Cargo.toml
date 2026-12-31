@@ -25,6 +25,8 @@ sw_data_api = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }
 # the settings of a reader
 sw_module_form = { workspace = true }
+# what shows a file that is kept as it is
+sw_modules = { workspace = true }
 sw_panels = { workspace = true }
 sw_pcap = { workspace = true }
 # what a reader found in a sound file
@@ -42,7 +44,6 @@ eventfull_module_trial_api = { workspace = true }
 shrink_wrap = { workspace = true, features = ["std"] }
 sw_data = { workspace = true, features = ["test-support"] }
 # a sound as the app's own reader finds it
-sw_modules = { workspace = true }
 sw_readers = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }

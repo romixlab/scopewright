@@ -7,7 +7,7 @@
 
 use super::any::{Sorted, ends_in};
 use super::placing::{Moved, Placing};
-use super::{Folders, PICKED_MAX, PickKind, PickedData, Picker};
+use super::{Ask, Folders, PICKED_MAX, PickKind, PickedData, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::Caller;
@@ -20,8 +20,8 @@ use ww_si::Bytes;
 
 /// Where the path of an open comes from.
 pub(crate) enum Pick {
-    /// The person picks a file of this kind in a dialog that opens where the last pick of that kind came from.
-    Ask(Arc<dyn Picker>, PickKind, Folders),
+    /// The person picks a file in a dialog that opens where the last pick of its kind came from.
+    Ask(Arc<dyn Picker>, Ask, Folders),
     /// It is known: a file dropped.
     Path(PathBuf),
 }
@@ -130,7 +130,7 @@ pub(crate) enum Done {
 pub(crate) async fn open(api: Caller, pick: Pick, (how, spill): (How, Spill), origin: Origin) -> Done {
     let file = match pick {
         Pick::Path(file) => Some(file),
-        Pick::Ask(picker, kind, folders) => match ask(picker, kind, &folders).await {
+        Pick::Ask(picker, asked, folders) => match ask(picker, asked, &folders).await {
             Ok(files) => files.into_iter().next(),
             Err(why) => return Done::Cancelled(why),
         },
@@ -143,10 +143,11 @@ pub(crate) async fn open(api: Caller, pick: Pick, (how, spill): (How, Spill), or
     Done::Opened { file, how, origin, result }
 }
 
-/// The files of `kind` that `picker` gives, at least one, their folder kept for the next dialog; else why
+/// The files that `picker` gives for `asked`, at least one, their folder kept for the next dialog; else why
 /// none did, `None` when the person closed the dialog.
-pub(crate) async fn ask(picker: Arc<dyn Picker>, kind: PickKind, folders: &Folders) -> Result<Vec<PathBuf>, Option<String>> {
-    let files = picker.pick(kind, folders.of(kind)).await.map_err(Some)?;
+pub(crate) async fn ask(picker: Arc<dyn Picker>, asked: Ask, folders: &Folders) -> Result<Vec<PathBuf>, Option<String>> {
+    let kind = asked.kind;
+    let files = picker.pick(asked, folders.of(kind)).await.map_err(Some)?;
     let first = files.first().ok_or(None)?;
     folders.picked(kind, first);
     Ok(files)
@@ -157,24 +158,7 @@ pub(crate) fn is_report(file: &std::path::Path) -> bool {
     ends_in(file, &["zip"])
 }
 
-/// The ending of a project.
-const PROJECT: &str = "wwt";
-
-/// The endings of the captures of network packets a session opens (NET-2).
-pub(crate) const PACKETS: [&str; 3] = ["pcap", "pcapng", "cap"];
-
-/// The endings of the sound files a session opens (FILE-2, FILE-22).
-pub(crate) const SOUNDS: [&str; 14] = [
-    "wav", "flac", "ogg", "oga", "opus", "mp3", "m4a", "mp4", "aif", "aiff", "aifc", "caf", "w64", "rf64",
-];
-
-/// Whether a drop of `file` opens it, by its name: a project, a sound file, a capture of packets, a log of candump or a bug
-/// report.
-pub fn opens(file: &std::path::Path) -> bool {
-    is_report(file) || is_sound(file) || ends_in(file, &PACKETS) || ends_in(file, &["log", PROJECT])
-}
-
-/// Whether the `.asc` file `file` is a log of a CAN bus and no table, by its first lines. It reads them from the disk.
+/// Whether `file` is a log of a CAN bus and no table, by its first lines. It reads them from the disk.
 pub(crate) fn is_can_log(file: &std::path::Path) -> bool {
     use std::io::Read as _;
     let head = || {
@@ -183,20 +167,15 @@ pub(crate) fn is_can_log(file: &std::path::Path) -> bool {
         std::io::Result::Ok(head)
     };
     // a file that does not open is told where it is imported
-    ends_in(file, &["asc"]) && head().is_ok_and(|head| sw_can::log::format_of(&head).is_some())
+    head().is_ok_and(|head| sw_can::log::format_of(&head).is_some())
 }
 
 /// Bytes of a file that tell a log of a CAN bus.
 const CAN_HEAD: Bytes<u64> = Bytes::new(4 << 10);
 
-/// Whether `file` is a sound file by its name.
-pub(crate) fn is_sound(file: &std::path::Path) -> bool {
-    ends_in(file, &SOUNDS)
-}
-
 /// Asks for sound files to import, then reads the tracks each can go onto.
-pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
-    match ask(picker, PickKind::Audio, &folders).await {
+pub(crate) async fn pick_import(api: Caller, asked: Ask, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
+    match ask(picker, asked, &folders).await {
         Ok(files) => read_picked(&api, files).await,
         Err(why) => Done::Cancelled(why),
     }
@@ -221,10 +200,11 @@ pub(crate) async fn read_picked(api: &Caller, mut files: Vec<PathBuf>) -> Done {
     Done::Picked { picked, left, placing }
 }
 
-/// Asks for files of `kind` for the project's data.
-pub(crate) async fn pick_data(picker: Arc<dyn Picker>, kind: PickKind, folders: Folders) -> Done {
-    match ask(picker, kind, &folders).await {
-        Ok(files) => Done::Data(PickedData { files, is_kept: kind == PickKind::File }),
+/// Asks for files for the project's data.
+pub(crate) async fn pick_data(picker: Arc<dyn Picker>, asked: Ask, folders: Folders) -> Done {
+    let is_kept = asked.kind == PickKind::File;
+    match ask(picker, asked, &folders).await {
+        Ok(files) => Done::Data(PickedData { files, is_kept, importer: None }),
         Err(why) => Done::Cancelled(why),
     }
 }

@@ -3,6 +3,7 @@
 
 use super::made::{GRANTS, allowed, file, group, shape};
 use crate::agreed::{Agreed, Signed};
+use crate::held::waiting_readers;
 use crate::judge::{One, Own, ProgramRow, rows};
 use crate::signed::{BySignature, ModuleKeys, Signature, SignedFiles, Trust, module_text};
 use crate::switched::{Switched, Turn};
@@ -401,4 +402,22 @@ fn a_signature_gives_no_device_and_takes_no_name_of_the_app() {
     says.groups.push(group(&like));
     let row = signed(&says);
     assert!(!row.is_like_own && row.is_in_use(Work::Read));
+}
+
+#[test]
+fn a_signed_reader_the_person_turned_off_does_not_wait_for_them() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let keys = Keys::new();
+    let trust = keys.trust();
+    let file = file(root.path(), "made", &shape(MODULE, &[Work::Read]));
+    let waits = |switched: Switched| {
+        let row = row_on(true, &trust, &file, (&AllowList::default(), Some(switched)));
+        waiting_readers(&found(&file.program), &row).is_some()
+    };
+    assert!(waits(Switched::default()), "without a signature it waits");
+    put(&file, &signature(&keys.release, &text(&file)));
+    assert!(!waits(Switched::default()), "its signature allows it");
+    let mut switched = Switched::default();
+    switched.turn(MODULE, Turn::Off);
+    assert!(!waits(switched), "its importers are gone from the menu");
 }

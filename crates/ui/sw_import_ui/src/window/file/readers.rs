@@ -1,10 +1,12 @@
 //! Which reader takes the file: what each says of it, the one chosen, and its settings.
 
+use super::kept;
 use super::words::{counted, length, sentence};
 use egui::{RadioButton, Ui};
 use eventfull_reader_api::Sure;
 use sw_data::import::{Offered, ReadAs, ReaderOffer};
 use sw_module_form::{Groups, ModuleForm, Refused};
+use sw_modules::Kept;
 use ve_basics::fold_rest;
 use ve_theme::props::{hint, notice};
 use ve_theme::{Tip, Tone, UiExt as _};
@@ -69,6 +71,8 @@ impl Reader {
 pub(super) struct Readers {
     all: Vec<Reader>,
     chosen: Option<usize>,
+    /// What the file is where it is only kept.
+    pub kept: Kept,
     /// What the person set for such files before, by group and field.
     own: Groups,
 }
@@ -78,7 +82,12 @@ impl Readers {
     /// person, whatever the offer says: a look gives it the file, and it can send that away.
     pub fn new(offered: Offered) -> Self {
         let all = offered.readers.into_iter().map(|offer| Reader { offer, form: None });
-        let mut readers = Self { all: all.collect(), chosen: None, own: Groups::new() };
+        let mut readers = Self {
+            all: all.collect(),
+            chosen: None,
+            kept: offered.kept,
+            own: Groups::new(),
+        };
         if let Some(best) = offered.best.and_then(|at| usize::try_from(at.get()).ok()) {
             let has_network = readers.all.get(best).is_some_and(|reader| reader.offer.has_network);
             if !has_network {
@@ -128,11 +137,11 @@ impl Readers {
     }
 
     /// Why nothing can be read yet.
-    pub fn problem(&self) -> Option<&'static str> {
+    pub fn problem(&self) -> Option<String> {
         if !self.any_takes() {
-            Some("No reader takes this file")
+            Some(kept::no_tables(self.kept))
         } else if self.chosen().is_none() {
-            Some("No reader is chosen. Choose one above")
+            Some("No reader is chosen. Choose one above".to_owned())
         } else {
             None
         }
@@ -152,7 +161,11 @@ impl Readers {
             .text("What reads the file. A change has the file looked at again")
             .show(ui.strong("Reader"));
         if takers.is_empty() {
-            notice(ui, Tone::Warn, "No reader takes this file.");
+            if self.kept == Kept::Unknown {
+                notice(ui, Tone::Warn, "No reader takes this file. It is kept as it is, and its bytes can be looked at.");
+            } else {
+                hint(ui, format!("{}.", kept::no_tables(self.kept)));
+            }
         } else if self.chosen.is_none() {
             let may = counted(length(&takers), "reader");
             let mut offers = self.all.iter().filter(|reader| reader.takes()).map(|reader| &reader.offer);

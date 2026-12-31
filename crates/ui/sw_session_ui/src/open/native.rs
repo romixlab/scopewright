@@ -1,7 +1,6 @@
 //! The system's file dialog.
 
-use super::model::{PACKETS, SOUNDS};
-use super::{PickKind, Picker};
+use super::{Ask, PickKind, Picker};
 use std::path::{Path, PathBuf};
 use sw_panels::dialog;
 use wire_weaver::call::BoxFuture;
@@ -10,18 +9,18 @@ use wire_weaver::call::BoxFuture;
 pub struct Dialog;
 
 impl Picker for Dialog {
-    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+    fn pick(&self, ask: Ask, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         Box::pin(async move {
-            let (title, filters) = spec(kind);
+            let Ask { kind, title, filters } = ask;
             let dialog = rfd::AsyncFileDialog::new().set_title(title);
-            let dialog = filters.iter().fold(dialog, |dialog, (label, endings)| dialog.add_filter(*label, endings));
+            let dialog = filters.iter().fold(dialog, |dialog, filter| dialog.add_filter(&filter.label, &filter.endings));
             let picked = dialog::ask(from, |folder| async move {
                 let dialog = match folder {
                     Some(folder) => dialog.set_directory(folder),
                     None => dialog,
                 };
                 let picked = match kind {
-                    PickKind::Project | PickKind::File => vec![dialog.pick_file().await?],
+                    PickKind::Project | PickKind::File | PickKind::Importer => vec![dialog.pick_file().await?],
                     PickKind::Audio | PickKind::Data | PickKind::Packets | PickKind::Any => dialog.pick_files().await?,
                 };
                 Some(picked.iter().map(|handle| handle.path().to_path_buf()).collect())
@@ -63,72 +62,4 @@ async fn picked(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Result<Op
         dialog.save_file().await.map(|handle| handle.path().to_path_buf())
     });
     picked.await
-}
-
-/// The endings of the CAN logs a session opens (CAN-8). An `.asc` may be a table too: its first lines tell them apart.
-const CAN_LOGS: [&str; 2] = ["log", "asc"];
-/// The endings of files with tables that the app's own readers know.
-const TABLES: [&str; 7] = ["csv", "tsv", "tab", "txt", "dat", "asc", "ngs"];
-/// The ending of the files that name the signals of CAN frames (CAN-6).
-const DBC: [&str; 1] = ["dbc"];
-/// The filter that hides nothing: an instrument may end its files in anything.
-const ALL: (&str, &[&str]) = ("All files", &["*"]);
-
-/// A filter's label and the endings it shows.
-type Filter = (&'static str, Vec<&'static str>);
-
-/// The dialog's title for `kind`, and its filters, the one it opens with first.
-fn spec(kind: PickKind) -> (&'static str, Vec<Filter>) {
-    let sounds = || ("Sound files", SOUNDS.to_vec());
-    let tables = || ("Tables", TABLES.to_vec());
-    let packets = || ("Network captures", PACKETS.to_vec());
-    let can = || ("CAN logs", CAN_LOGS.to_vec());
-    let signals = || ("DBC files", DBC.to_vec());
-    let all = || (ALL.0, ALL.1.to_vec());
-    let logs_and_signals = || ("CAN logs and DBC files", [&PACKETS[..], &CAN_LOGS[..], &DBC[..]].concat());
-    match kind {
-        PickKind::Project => ("Open a project or a bug report", vec![("Projects and reports", vec!["wwt", "zip"])]),
-        PickKind::Audio => ("Import an audio file", vec![sounds()]),
-        PickKind::Packets => ("Import a capture", vec![packets(), can(), logs_and_signals(), signals(), all()]),
-        PickKind::Data => ("Import data files", vec![tables(), all()]),
-        PickKind::File => ("Keep a file in the project", vec![all()]),
-        PickKind::Any => {
-            let every = (
-                "Sound files, tables and captures",
-                [&SOUNDS[..], &TABLES[..], &PACKETS[..], &["log"], &DBC[..]].concat(),
-            );
-            ("Import files", vec![every, sounds(), tables(), packets(), can(), signals(), all()])
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{PickKind, SOUNDS, spec};
-
-    #[test]
-    fn open_asks_for_a_project_or_a_report_import_audio_asks_for_sound_files() {
-        assert_eq!(spec(PickKind::Project).1, [("Projects and reports", vec!["wwt", "zip"])]);
-        assert_eq!(spec(PickKind::Audio).1, [("Sound files", SOUNDS.to_vec())]);
-        assert!(SOUNDS.contains(&"wav") && SOUNDS.contains(&"mp3"));
-    }
-
-    #[test]
-    fn import_a_file_shows_every_kind_first_and_can_show_all() {
-        let filters = spec(PickKind::Any).1;
-        let labels: Vec<_> = filters.iter().map(|(label, _)| *label).collect();
-        assert_eq!(
-            labels,
-            [
-                "Sound files, tables and captures",
-                "Sound files",
-                "Tables",
-                "Network captures",
-                "CAN logs",
-                "DBC files",
-                "All files"
-            ]
-        );
-        assert!(["wav", "csv", "ngs", "pcapng", "dbc"].iter().all(|ending| filters[0].1.contains(ending)));
-    }
 }

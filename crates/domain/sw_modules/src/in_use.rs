@@ -11,6 +11,19 @@ pub type StepModule = Listed<dyn StepModuleDyn, StepInfoOwned>;
 /// A module of readers in use.
 pub type ReaderModule = Listed<dyn ReaderModuleDyn, ReaderInfoOwned>;
 
+/// The readers of a program that waits for the person to allow it. They are what its files say of it: nothing of it ran.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaitingReaders {
+    /// The id of the module.
+    pub id: String,
+    /// Its name in a window.
+    pub label: String,
+    /// Its version.
+    pub version: String,
+    /// Its readers, in its order.
+    pub offers: Vec<ReaderInfoOwned>,
+}
+
 /// The modules of steps, readers and pipelines in use.
 #[derive(Clone)]
 pub struct InUse {
@@ -24,6 +37,8 @@ pub struct InUse {
     pub waiting: Count<Item, u32>,
     /// The programs of pipelines that do.
     pub waiting_pipelines: Count<Item, u32>,
+    /// The readers of those of [waiting](Self::waiting) that have some, for the list of importers.
+    pub waiting_readers: Vec<WaitingReaders>,
 }
 
 /// The app's own module of readers, made in this process: where there is no worker, a feed is attached to it directly.
@@ -53,6 +68,7 @@ impl InUse {
             pipelines: Vec::new(),
             waiting: Count::new(0),
             waiting_pipelines: Count::new(0),
+            waiting_readers: Vec::new(),
         }
     }
 }

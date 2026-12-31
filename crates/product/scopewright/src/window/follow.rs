@@ -6,6 +6,7 @@ use crate::{edit, project_settings, record, storage_page, tiler};
 use eframe::egui;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_data_ui::{DataWish, TimelineWish};
+use ve_app::ShellOutput;
 use ve_basics::actions::Fired;
 use ve_dash::BarOutput;
 
@@ -29,12 +30,30 @@ impl Window {
         self.tell(notices);
     }
 
+    /// Has the Import menu show the importers there are, listed anew once a module came, went or was allowed (FILE-26).
+    pub(super) fn follow_importers(&mut self) {
+        let now = self.commands.modules_revision();
+        if self.importers_of != Some(now) {
+            self.files.use_importers(self.commands.importers());
+            self.importers_of = Some(now);
+        }
+        self.files.show_importers(self.shell.actions_mut());
+    }
+
+    /// Follows a pick of an importer in the command palette.
+    pub(super) fn follow_importer(&mut self, out: &ShellOutput) {
+        let picked = out.palette_picked.as_ref().filter(|picked| picked.group == sw_session_ui::IMPORTERS_GROUP);
+        if let Some(picked) = picked {
+            self.files.ask_importer(&picked.id);
+        }
+    }
+
     /// Takes the files dropped on the window: on the Data page into the project's data, but for those
     /// that open as anywhere else: a project, a sound, a bug report.
     pub(super) fn take_drops(&mut self, ctx: &egui::Context) {
         if self.page() == Page::Data {
             let dropped = ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
-            let (opened, kept): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|file| sw_session_ui::opens(file.path()));
+            let (opened, kept): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|file| self.files.opens(file.path()));
             let kept = kept.into_iter().map(|file| file.path().to_path_buf()).collect();
             for why in self.outside.dropped(&self.commands, &mut self.data_imports, kept) {
                 self.warn(why);
@@ -128,6 +147,9 @@ impl Window {
             return true;
         }
         if let Some(key) = &fired.key {
+            if self.files.fire_importer(fired.id, key) {
+                return true;
+            }
             self.projects.pick(fired.id, key);
             return true;
         }
