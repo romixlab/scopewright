@@ -13,7 +13,7 @@ pub struct Packet<'r> {
     /// When it was captured, UTC since the Unix epoch; none where the file does not say, or says a time past the years
     /// an `i64` of nanoseconds reaches.
     pub time: Option<Nanos<i64>>,
-    /// How long it was on the wire.
+    /// How long it was on the wire; never less than `data` holds, whatever the file says.
     pub length: Bytes<u32>,
     /// Its bytes: fewer than `length` where the capture cut it.
     pub data: &'r [u8],
@@ -34,10 +34,16 @@ pub struct Interface {
 /// How the times of an interface count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FileClock {
-    /// Its steps in a second.
-    pub(crate) steps_per_second: u64,
+    /// Its steps in a second; `u128::MAX` for a resolution finer than it counts.
+    pub(crate) steps_per_second: u128,
     /// What to add to each time, in seconds.
     pub(crate) offset: ww_si::Secs<i64>,
+}
+
+/// How long a packet was on the wire that says it was `length` long, and of which the file keeps `kept` bytes: a writer
+/// that did not know the length may have left it less, such as 0.
+pub(crate) fn on_the_wire(length: u32, kept: u32) -> Bytes<u32> {
+    Bytes::new(length.max(kept))
 }
 
 impl FileClock {
@@ -45,17 +51,18 @@ impl FileClock {
     pub(crate) const MICROS: Self = Self { steps_per_second: 1_000_000, offset: ww_si::Secs::new(0) };
 
     /// The clock of a resolution as an interface block writes it: a negative power of 10, or of 2 with the top bit
-    /// set. `None` for one finer than a `u64` counts.
-    pub(crate) fn of_resolution(resolution: u8) -> Option<Self> {
+    /// set. Of one finer than a `u128` counts, all the steps a file can hold are less than 1 ns, and so they are with the
+    /// finest it counts.
+    pub(crate) fn of_resolution(resolution: u8) -> Self {
         let power = u32::from(resolution & 0x7f);
-        let base: u64 = if resolution & 0x80 == 0 { 10 } else { 2 };
-        Some(Self { steps_per_second: base.checked_pow(power)?, ..Self::MICROS })
+        let base: u128 = if resolution & 0x80 == 0 { 10 } else { 2 };
+        Self { steps_per_second: base.saturating_pow(power), ..Self::MICROS }
     }
 
     /// The time `steps` stand for, since the Unix epoch; `None` past what an `i64` of nanoseconds reaches.
     pub(crate) fn time(self, steps: u64) -> Option<Nanos<i64>> {
         // spirit-level: allow(exact-units-in-bodies) wider than any unit type stores, until it is known to fit
-        let nanos = u128::from(steps).checked_mul(1_000_000_000)? / u128::from(self.steps_per_second);
+        let nanos = u128::from(steps).checked_mul(1_000_000_000)?.checked_div(self.steps_per_second)?;
         let offset = i128::from(self.offset.get()).checked_mul(1_000_000_000)?;
         let time = i128::try_from(nanos).ok()?.checked_add(offset)?;
         i64::try_from(time).ok().map(Nanos::new)

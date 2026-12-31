@@ -48,9 +48,19 @@ impl Order {
         block
     }
 
-    /// The block a section begins with.
+    /// The block a section of version 1.0 begins with.
     pub fn section(self) -> Vec<u8> {
-        self.block(0x0a0d_0d0a, &self.all(&[0x1a2b_3c4d, if self.0 { 0x0001_0000 } else { 1 }, u32::MAX, u32::MAX]))
+        self.section_of((1, 0))
+    }
+
+    /// The block a section of `version` begins with, major first.
+    pub fn section_of(self, version: (u16, u16)) -> Vec<u8> {
+        let mut body = self.u32(0x1a2b_3c4d).to_vec();
+        body.extend(self.u16(version.0));
+        body.extend(self.u16(version.1));
+        // the section does not say how long it is
+        body.extend(self.all(&[u32::MAX, u32::MAX]));
+        self.block(0x0a0d_0d0a, &body)
     }
 
     /// The block of an interface of link type `link` that keeps `snap` bytes, with `options`.
@@ -72,5 +82,20 @@ impl Order {
         let mut body = self.all(&[interface, (steps >> 32) as u32, steps as u32, data.len() as u32, length]);
         body.extend(data);
         self.block(6, &body)
+    }
+
+    /// The obsolete block of a packet, before which 7 were dropped.
+    pub fn old_packet(self, (interface, steps): (u16, u64), length: u32, data: &[u8]) -> Vec<u8> {
+        let mut body = [self.u16(interface), self.u16(7)].concat();
+        body.extend(self.all(&[(steps >> 32) as u32, steps as u32, data.len() as u32, length]));
+        body.extend(data);
+        self.block(2, &body)
+    }
+
+    /// The block of a packet that says neither its time nor its interface.
+    pub fn simple_packet(self, length: u32, data: &[u8]) -> Vec<u8> {
+        let mut body = self.u32(length).to_vec();
+        body.extend(data);
+        self.block(3, &body)
     }
 }

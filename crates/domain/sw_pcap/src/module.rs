@@ -75,8 +75,7 @@ impl FileReader for Packets {
                 queue.feed(&desk.bytes(part.start, part.end - part.start).await?);
             }
             let Some(start) = queue.next_at() else {
-                let why = queue.error().map_or_else(|| "The capture holds no packets.".to_owned(), |error| told(&error));
-                return Err(unfit(Place::All, why));
+                return Err(unfit(Place::All, no_packets(&queue)));
             };
             let wanted = desk.choose(found(&request.file.name, (start, queue.reader()))).await;
             match wanted.recordings.first() {
@@ -84,6 +83,17 @@ impl FileReader for Packets {
                 None => Ok(RestOwned::default()),
             }
         })
+    }
+}
+
+/// Why there are none in the file of `queue`.
+fn no_packets(queue: &Queue) -> String {
+    if let Some(error) = queue.error() {
+        told(&error)
+    } else if queue.reader().unknown_sections().get() > 0 {
+        "The capture is of a version of pcapng that is not known.".to_owned()
+    } else {
+        "The capture holds no packets.".to_owned()
     }
 }
 
@@ -137,9 +147,14 @@ fn rest(queue: &Queue) -> RestOwned {
         text: format!("{late} packets lie far behind later ones in the file, and stand later than they came."),
     });
     let cut = queue.error().map(|error| LeftOutOwned { text: told(&error), at: None });
+    let unknown = queue.reader().unknown_sections().get();
+    let unknown = (unknown > 0).then(|| LeftOutOwned {
+        text: format!("Not read: {unknown} sections of a version of pcapng that is not known."),
+        at: None,
+    });
     RestOwned {
         notes: late.into_iter().collect(),
-        left_out: cut.into_iter().collect(),
+        left_out: cut.into_iter().chain(unknown).collect(),
         ..RestOwned::default()
     }
 }
@@ -172,7 +187,7 @@ fn found(file_name: &str, (start, reader): (Nanos<i64>, &Reader)) -> FoundOwned 
 /// How exactly the file says its times: those of its first interface.
 fn resolution(reader: &Reader) -> Nanos<u64> {
     let steps = reader.interfaces().first().map_or(1, |interface| interface.clock.steps_per_second);
-    Nanos::new((1_000_000_000 / steps.max(1)).max(1))
+    Nanos::new(u64::try_from(1_000_000_000 / steps.max(1)).unwrap_or(1).max(1))
 }
 
 /// A clock that counts nanoseconds from the first packet.
@@ -206,5 +221,43 @@ fn track(file_name: String) -> TrackDefOwned {
         owner: [0; 32],
         relations: vec![],
         defined_twice: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{no_packets, rest};
+    use crate::queue::Queue;
+    use ww_si::Bytes;
+
+    /// The block a section of version 1.`minor` begins with.
+    fn section(minor: u32) -> Vec<u8> {
+        let words = [0x0a0d_0d0a, 28, 0x1a2b_3c4d, 0x0001_0000 | minor, u32::MAX, u32::MAX, 28];
+        words.iter().flat_map(|word| word.to_be_bytes()).collect()
+    }
+
+    /// The queue after all of `file`, which holds no packets.
+    fn read(file: &[u8]) -> Queue {
+        let mut queue = Queue::new(Bytes::new(file.len() as u64));
+        while let Some(part) = queue.lacks() {
+            queue.feed(file.get(part.start as usize..part.end as usize).expect("within the file"));
+        }
+        assert!(queue.take().is_none(), "no packets");
+        queue
+    }
+
+    #[test]
+    fn sections_of_an_unknown_version_are_told_as_left_out() {
+        let queue = read(&[section(1), section(0), section(3)].concat());
+        assert_eq!(no_packets(&queue), "The capture is of a version of pcapng that is not known.");
+        let texts: Vec<_> = rest(&queue).left_out.into_iter().map(|left| left.text).collect();
+        assert_eq!(texts, ["Not read: 2 sections of a version of pcapng that is not known."]);
+    }
+
+    #[test]
+    fn a_capture_without_packets_says_so() {
+        let queue = read(&section(0));
+        assert_eq!(no_packets(&queue), "The capture holds no packets.");
+        assert!(rest(&queue).left_out.is_empty(), "nothing is left out");
     }
 }
