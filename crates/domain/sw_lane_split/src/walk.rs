@@ -241,7 +241,11 @@ mod tests {
     /// The graphs that the timeline draws of the made type: the numbers every item has.
     fn graphs() -> GraphFields {
         let paths = ["limit", "cells.0", "cells.1", "cells.2", "outer.inner.level"];
-        GraphFields { paths: paths.map(str::to_owned).to_vec(), rest: true, ..GraphFields::default() }
+        GraphFields {
+            paths: paths.map(str::to_owned).to_vec(),
+            rest: true,
+            ..GraphFields::default()
+        }
     }
 
     fn found(split: &Split) -> Vec<(&str, Kind)> {

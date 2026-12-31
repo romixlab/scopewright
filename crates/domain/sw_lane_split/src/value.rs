@@ -105,7 +105,10 @@ mod tests {
 
     #[test]
     fn the_fields_of_another_variant_are_no_data() {
-        let speed = Status { drive: Drive::Speed { rpm: 900, note: "warm".to_owned() }, ..Status::default() };
+        let speed = Status {
+            drive: Drive::Speed { rpm: 900, note: "warm".to_owned() },
+            ..Status::default()
+        };
         assert_eq!((number(&speed, "drive.Speed.rpm"), number(&speed, "drive.Hold")), (Some(900.0), None));
         assert_eq!(word(&speed, "drive.Speed.note").as_deref(), Some("warm"));
         let hold = Status { drive: Drive::Hold(3), ..Status::default() };

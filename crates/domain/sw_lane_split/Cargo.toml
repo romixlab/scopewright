@@ -17,6 +17,8 @@ eventfull_store = { workspace = true }
 eventfull_time = { workspace = true }
 # which numbers draw as graphs already, the stretches of a track's runs, the saved layout
 eventfull_view = { workspace = true }
+# the bytes of a saved layout
+shrink_wrap = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }

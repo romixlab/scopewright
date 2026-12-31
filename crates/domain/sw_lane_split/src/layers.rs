@@ -56,13 +56,20 @@ pub fn with_lane<R>(
             None => None,
         };
         // a value holds no longer than its run was recorded, the last tick included
-        let past = end.map(|end| end.0.saturating_add(1)).map(|end| track.place(run).map_or(end, |place| place.bound(end)));
+        let past = end
+            .map(|end| end.0.saturating_add(1))
+            .map(|end| track.place(run).map_or(end, |place| place.bound(end)));
         stretch.to = match (stretch.to, past.map(Tick)) {
             (Some(to), Some(past)) => Some(to.min(past)),
             (to, past) => to.or(past),
         };
     }
-    let mut lane = Lane { layers: Vec::new(), runs: Vec::new(), gaps: gaps(&track), edge: None };
+    let mut lane = Lane {
+        layers: Vec::new(),
+        runs: Vec::new(),
+        gaps: gaps(&track),
+        edge: None,
+    };
     for stretch in stretches.iter().filter(|stretch| stretch.to.is_none_or(|to| to > stretch.from)) {
         let run = stretch.run;
         let reads = match (open(&run), closed.get(&run)) {
@@ -73,7 +80,8 @@ pub fn with_lane<R>(
             (None, Some(held)) => held.chain_of(facts.id).event_reads(facts.id)?,
             (None, None) => continue,
         };
-        lane.layers.push(EventLayer::placed(reads, track.place(run), stretch.from.0, stretch.to.map(|to| to.0))?);
+        lane.layers
+            .push(EventLayer::placed(reads, track.place(run), stretch.from.0, stretch.to.map(|to| to.0))?);
         lane.runs.push(run);
     }
     read(&lane)

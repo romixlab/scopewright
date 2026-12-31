@@ -100,8 +100,14 @@ impl Status {
         let drive = match &self.drive {
             Drive::Off => unit("Off"),
             Drive::Speed { rpm, note } => {
-                let fields = vec![("rpm".to_owned(), number(*rpm)), ("note".to_owned(), ValueOwned::String(note.clone()))];
-                ValueOwned::Enum { variant: "Speed".to_owned(), fields: FieldsValueOwned::Named(fields) }
+                let fields = vec![
+                    ("rpm".to_owned(), number(*rpm)),
+                    ("note".to_owned(), ValueOwned::String(note.clone())),
+                ];
+                ValueOwned::Enum {
+                    variant: "Speed".to_owned(),
+                    fields: FieldsValueOwned::Named(fields),
+                }
             }
             Drive::Hold(at) => ValueOwned::Enum {
                 variant: "Hold".to_owned(),
@@ -174,7 +180,12 @@ pub fn item_crate() -> &'static ItemCrate {
             let hash = api_hash(&bytes);
             (bytes, hash)
         });
-        ItemCrate { version: FullVersion::new(CRATE, Version::new(1, 0, 0)), wire: sw_items::WIRE, hash, bundle }
+        ItemCrate {
+            version: FullVersion::new(CRATE, Version::new(1, 0, 0)),
+            wire: sw_items::WIRE,
+            hash,
+            bundle,
+        }
     })
 }
 
@@ -187,7 +198,11 @@ fn definitions() -> Vec<TypeOwned> {
         choice("Mode", vec![variant("Idle", 0, none()), variant("Run", 1, none())]),
         choice(
             "Drive",
-            vec![variant("Off", 0, none()), variant("Speed", 1, speed), variant("Hold", 2, unnamed(u16_ty()))],
+            vec![
+                variant("Off", 0, none()),
+                variant("Speed", 1, speed),
+                variant("Hold", 2, unnamed(u16_ty())),
+            ],
         ),
         choice("Trouble", vec![variant("Hot", 0, none()), variant("Cold", 1, none())]),
         structure("Inner", vec![field("level", u16_ty()), field("closed", TypeOwned::Bool)]),
@@ -229,7 +244,15 @@ mod tests {
     #[test]
     fn an_item_reads_back_as_it_was_written() {
         let drive = Drive::Speed { rpm: 900, note: "warm".to_owned() };
-        let item = Status { on: true, mode: Mode::Run, drive, limit: Some(5), last: Err(()), cells: [1, 2, 3], deep: (7, true) };
+        let item = Status {
+            on: true,
+            mode: Mode::Run,
+            drive,
+            limit: Some(5),
+            last: Err(()),
+            cells: [1, 2, 3],
+            deep: (7, true),
+        };
         let read = ValueOwned::des_shrink_wrap_dyn(&item.bytes(), &status_type(), api()).expect("it decodes");
         assert_eq!(read, item.value());
     }

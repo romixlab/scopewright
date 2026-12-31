@@ -3,8 +3,8 @@
 use shrink_wrap::{ElementSize, UNib32};
 use ww_numeric::{NumericAnyTypeOwned, NumericBaseType};
 use ww_self::{
-    ApiBundleOwned, ApiLevelOwned, FieldOwned, FieldsOwned, ItemEnumOwned, ItemStructOwned, Length, Repr, TypeLocationOwned,
-    TypeOwned, VariantOwned,
+    ApiBundleOwned, ApiLevelOwned, FieldOwned, FieldsOwned, ItemEnumOwned, ItemStructOwned, Length, Repr, TypeLocationOwned, TypeOwned,
+    VariantOwned,
 };
 use ww_version::{FullVersionOwned, VersionOwned};
 
@@ -42,7 +42,13 @@ pub(crate) fn unnamed(ty: TypeOwned) -> FieldsOwned {
 }
 
 pub(crate) fn variant(name: &str, discriminant: u32, fields: FieldsOwned) -> VariantOwned {
-    VariantOwned { docs: vec![], ident: name.to_owned(), fields, discriminant: UNib32(discriminant), since: None }
+    VariantOwned {
+        docs: vec![],
+        ident: name.to_owned(),
+        fields,
+        discriminant: UNib32(discriminant),
+        since: None,
+    }
 }
 
 pub(crate) fn structure(name: &str, fields: Vec<FieldOwned>) -> TypeOwned {

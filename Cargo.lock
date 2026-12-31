@@ -9660,6 +9660,7 @@ dependencies = [
  "eventfull_store",
  "eventfull_time",
  "eventfull_view",
+ "shrink_wrap",
  "sw_own_types_testkit",
  "ww_quantity",
  "ww_self",

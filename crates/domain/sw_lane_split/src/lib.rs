@@ -9,15 +9,17 @@ mod choice;
 mod layers;
 mod number;
 mod part;
+mod saved;
 mod source;
 mod value;
 mod walk;
 mod words;
 
 pub use bands::{Band, Bands, CROWD_MAX, Hold, Items, Shown, Told, bands};
-pub use choice::{Choice, GraphLanes, VIEW_PREFIX, apply, chosen, view_id};
+pub use choice::{Choice, GraphLanes, VIEW_PREFIX, apply, chosen, shows, view_id};
 pub use layers::{Lane, RunEnds, with_lane};
 pub use part::{Kind, LeftOut, Part, Why};
+pub use saved::{Made, saved_layout, with_choice};
 pub use source::{Source, Typed};
 pub use value::WORD_BYTES_MAX;
 pub use walk::{ARRAY_PLACES_MAX, DEPTH_MAX, LEFT_OUT_MAX, PARTS_MAX, Split};

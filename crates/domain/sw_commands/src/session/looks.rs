@@ -37,9 +37,18 @@ fn chosen(process: &Process, session: &Session) -> Vec<Chosen> {
 }
 
 /// What shows each track of `session` that has a look.
-pub(crate) fn shown_by(process: &Process, session: &Session) -> Vec<(TrackId, ShownBy)> {
+fn shown_by(process: &Process, session: &Session) -> Vec<(TrackId, ShownBy)> {
     let language = process.scripts.language();
     process.looks.of(session.id, chosen(process, session), language.as_ref())
+}
+
+/// The decoders of the lanes of `session`: a track with a look is shown by it.
+pub(crate) fn lane_decoders(process: &Process, session: &Session) -> sw_reader::Decoders {
+    let mut decoders = process.item_decoders();
+    for (track, by) in shown_by(process, session) {
+        decoders.show_track(track, by);
+    }
+    decoders
 }
 
 fn refused<T>(error: SessionError) -> Reply<T> {

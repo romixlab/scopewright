@@ -363,11 +363,18 @@ impl Commands {
     /// [Self::item_decoders] for the lanes of the session shown: a track with a look is shown by it (SCR-12). To be asked
     /// again at another [Self::looks_revision].
     pub fn lane_decoders(&self) -> sw_reader::Decoders {
-        let mut decoders = self.item_decoders();
-        for (track, by) in crate::session::looks_of(&self.process, &self.shown()) {
-            decoders.show_track(track, by);
-        }
-        decoders
+        crate::session::lane_decoders(&self.process, &self.shown())
+    }
+
+    /// How many choices of the lanes of split tracks were made so far, in any session (TL-381).
+    pub fn splits_made(&self) -> u64 {
+        self.process.splits.count()
+    }
+
+    /// The lanes chosen for split tracks of the session shown after the first `seen` of [Self::splits_made], for a timeline to
+    /// take into its layout, and how many were made by now.
+    pub fn splits_since(&self, seen: u64) -> (u64, Vec<(TrackId, sw_lane_split::Choice)>) {
+        self.process.splits.since(self.focused(), seen)
     }
 
     /// Another number once a track may be shown by another look than [Self::lane_decoders] gave.

@@ -83,13 +83,17 @@ impl Source {
             return Ok(None);
         }
         let described = store.described(facts.run)?;
-        let Some(def) = described.track_by_id(facts.id) else { return Ok(None) };
+        let Some(def) = described.track_by_id(facts.id) else {
+            return Ok(None);
+        };
         let decoder = decoders.for_described_def(def, &described);
         if decoder.kind() != DecoderKind::Fields {
             return Ok(None);
         }
         let graphs = decoder.graphs();
-        let Some(newest) = Typed::of(def, &described) else { return Ok(None) };
+        let Some(newest) = Typed::of(def, &described) else {
+            return Ok(None);
+        };
         let split = Split::of(&newest.bundle, &newest.ty, &graphs);
         if graphs.is_number() || split.parts.is_empty() {
             return Ok(None);
@@ -122,7 +126,11 @@ impl Source {
     pub fn numbers(&self, run: RunId) -> TrackDecoder {
         let ty = ItemType::new(NUMBERS.0, NUMBERS.1);
         let mut decoders = Decoders::default();
-        let numbers = Numbers { split: Arc::clone(&self.split), of: self.typed(run).clone(), newest: Arc::clone(&self.newest.bundle) };
+        let numbers = Numbers {
+            split: Arc::clone(&self.split),
+            of: self.typed(run).clone(),
+            newest: Arc::clone(&self.newest.bundle),
+        };
         decoders.register(ty.clone(), Arc::new(numbers));
         decoders.for_type(Some(&ty))
     }

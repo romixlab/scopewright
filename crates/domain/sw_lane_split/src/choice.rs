@@ -19,7 +19,7 @@ pub enum Choice {
     /// Those of the parts at these paths.
     Only(BTreeSet<String>),
     /// None: the items alone.
-    None,
+    Items,
 }
 
 /// The lanes that the timeline draws the graphs of one track in, by the path of each number.
@@ -53,7 +53,7 @@ pub fn view_id(track: TrackId, path: &str) -> String {
 }
 
 /// Whether the lane of `part`, of the items of `lane`, shows as `layout` says.
-fn shows(layout: &LayoutOwned, lane: LaneTrack, graphs: &GraphLanes, part: &Part) -> bool {
+pub fn shows(layout: &LayoutOwned, lane: LaneTrack, graphs: &GraphLanes, part: &Part) -> bool {
     if part.kind.is_graph() {
         let drawn = matches!(layout.numbers(lane), LaneNumbers::Graphs | LaneNumbers::GraphsOnly);
         drawn && !graphs.get(&part.path).and_then(|own| layout.lane(own)).is_some_and(|own| own.hidden)
@@ -64,12 +64,16 @@ fn shows(layout: &LayoutOwned, lane: LaneTrack, graphs: &GraphLanes, part: &Part
 
 /// What `layout` says of the lanes of the items of `lane`, split as `split`.
 pub fn chosen(layout: &LayoutOwned, lane: LaneTrack, graphs: &GraphLanes, split: &Split) -> Choice {
-    let shown: BTreeSet<String> =
-        split.parts.iter().filter(|part| shows(layout, lane, graphs, part)).map(|part| part.path.clone()).collect();
+    let shown: BTreeSet<String> = split
+        .parts
+        .iter()
+        .filter(|part| shows(layout, lane, graphs, part))
+        .map(|part| part.path.clone())
+        .collect();
     if shown.len() == split.parts.len() {
         Choice::All
     } else if shown.is_empty() {
-        Choice::None
+        Choice::Items
     } else {
         Choice::Only(shown)
     }
@@ -81,7 +85,7 @@ pub fn apply(layout: &mut LayoutOwned, lane: LaneTrack, graphs: &GraphLanes, spl
     let shows = |part: &Part| match choice {
         Choice::All => true,
         Choice::Only(paths) => paths.contains(&part.path),
-        Choice::None => false,
+        Choice::Items => false,
     };
     let any_graph = split.parts.iter().any(|part| part.kind.is_graph() && shows(part));
     let alone = layout.numbers(lane) == LaneNumbers::GraphsOnly;
@@ -111,7 +115,11 @@ mod tests {
 
     /// The made type split, its lane, and a lane for each graph, as the timeline would give them.
     fn made() -> (Split, LaneTrack, GraphLanes) {
-        let graphs = GraphFields { paths: vec!["limit".to_owned(), "cells.0".to_owned()], rest: true, ..GraphFields::default() };
+        let graphs = GraphFields {
+            paths: vec!["limit".to_owned(), "cells.0".to_owned()],
+            rest: true,
+            ..GraphFields::default()
+        };
         let split = Split::of(api(), &status_type(), &graphs);
         let lanes = [("limit", 1), ("cells.0", 2)].map(|(path, id)| (path.to_owned(), LaneTrack::of(track(id))));
         (split, LaneTrack::of(track(0)), GraphLanes(lanes.into()))
@@ -129,7 +137,13 @@ mod tests {
     fn a_choice_is_read_back_from_the_layout_it_was_written_to() {
         let (split, lane, graphs) = made();
         let mut layout = LayoutOwned::new("session");
-        for choice in [Choice::All, Choice::None, only(&["mode", "limit"]), only(&["drive.Speed.rpm"]), Choice::All] {
+        for choice in [
+            Choice::All,
+            Choice::Items,
+            only(&["mode", "limit"]),
+            only(&["drive.Speed.rpm"]),
+            Choice::All,
+        ] {
             apply(&mut layout, lane, &graphs, &split, &choice);
             assert_eq!(chosen(&layout, lane, &graphs, &split), choice);
         }

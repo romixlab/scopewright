@@ -199,7 +199,11 @@ mod tests {
 
     impl Made {
         fn at(starts: impl IntoIterator<Item = i64>) -> Self {
-            Self { starts: starts.into_iter().collect(), known: None, read: Cell::new(0) }
+            Self {
+                starts: starts.into_iter().collect(),
+                known: None,
+                read: Cell::new(0),
+            }
         }
 
         fn place(index: usize) -> u64 {
