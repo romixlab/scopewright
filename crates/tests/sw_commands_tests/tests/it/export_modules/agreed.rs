@@ -174,13 +174,13 @@ async fn an_answer_about_an_older_list_changes_nothing() {
         std::fs::write(&file, list.to_text()).expect("written by the other app");
 
         let programs = bench.commands.module_programs();
-        programs.allow(PersonsAct::by_the_person(), asked, grants);
+        programs.allow(PersonsAct::by_the_person(), asked, grants.clone());
         assert!(notice(&bench).contains("Look again"), "{}", notice(&bench));
         assert_eq!(std::fs::read_to_string(&file).expect("the list"), list.to_text(), "nothing is written");
         assert_eq!(standing(&bench), after, "and the window shows the list as it is");
 
         programs.acted();
-        programs.allow(PersonsAct::by_the_person(), row(&bench), grants);
-        assert_eq!(standing(&bench), Standing::Allowed(grants), "asked anew, the answer holds");
+        programs.allow(PersonsAct::by_the_person(), row(&bench), grants.clone());
+        assert_eq!(standing(&bench), Standing::Allowed(grants.clone()), "asked anew, the answer holds");
     }
 }
