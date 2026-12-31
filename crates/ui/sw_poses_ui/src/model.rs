@@ -79,6 +79,8 @@ pub(crate) struct Model {
     reading: Option<Reading>,
     /// The tracks changed since the last read of a pose started.
     is_pose_stale: bool,
+    /// How often the files of the project and its tracks changed since the view opened.
+    changes: (u64, u64),
     /// Why the last read of a pose failed, and the time it was of.
     unread: Option<(SessionTime, String)>,
     /// The tracks of the bindings of the set, then those of its setpoints, in their order, each with all its takes; `None` until
@@ -135,6 +137,7 @@ impl Model {
             read: None,
             reading: None,
             is_pose_stale: true,
+            changes: (0, 0),
             unread: None,
             bound: None,
             rows: Vec::new(),
@@ -157,11 +160,13 @@ impl Model {
             // the read below is no part of the feed: a change that came meanwhile makes the next one due
             self.files.done(ctx);
             self.is_set_stale = true;
+            self.changes.0 += 1;
         }
         if self.tracks.start(ctx) {
             self.tracks.done(ctx);
             (self.is_pose_stale, self.are_offers_stale) = (true, true);
             self.bound = None;
+            self.changes.1 += 1;
         }
         for done in self.asked.poll() {
             self.refused = done.err().map(|why| why.to_string());
@@ -376,6 +381,12 @@ impl Model {
             ctx.request_repaint_after_secs((SAID_AFTER - lasted) as f32);
         }
         lasted >= SAID_AFTER
+    }
+
+    /// How often the files of the project changed, and its tracks.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) const fn changes(&self) -> (u64, u64) {
+        self.changes
     }
 
     pub(crate) fn posed(&self) -> Option<&Arc<Posed>> {

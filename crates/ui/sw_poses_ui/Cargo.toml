@@ -24,9 +24,9 @@ sw_panels = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_poses_api = { workspace = true, features = ["std"] }
-# the places of the parts and the shapes, which no command carries
 # where a view of the robot was looked at from last, for its pictures
 sw_across = { workspace = true }
+# the places of the parts and the shapes, which no command carries
 sw_capture = { workspace = true }
 sw_commands = { workspace = true }
 sw_imports = { workspace = true }
@@ -43,13 +43,16 @@ ww_si = { workspace = true, features = ["std"] }
 
 # the robot as a picture and as a film (FILE-36), drawn off screen
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-futures-lite = { workspace = true }
+eventfull_export_picture = { workspace = true }
 sw_export_ui = { workspace = true }
+sw_session_host = { workspace = true }
+# the row of small pictures: a lane of the timeline
+eventfull_time = { workspace = true }
+eventfull_timeline = { workspace = true }
+eventfull_view = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
-# lays the frames of a film of the robot out
-eventfull_export_picture = { workspace = true }
 eventfull_headless = { workspace = true }
 eventfull_time = { workspace = true }
 futures-lite = { workspace = true }

@@ -16,13 +16,13 @@ use ve_theme::Tokens;
 use ww_si::Nanos;
 
 /// Long enough for a busy machine to read a pose; a test that waits for longer hangs.
-const PATIENCE: Duration = Duration::from_secs(60);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
 /// How long a pass that has nothing yet rests.
-const REST: Duration = Duration::from_millis(1);
+pub(crate) const REST: Duration = Duration::from_millis(1);
 /// How far an angle may be off its number, in radians.
-const NEAR: f64 = 1e-9;
+pub(crate) const NEAR: f64 = 1e-9;
 
-fn at(milliseconds: i64) -> SessionTime {
+pub(crate) fn at(milliseconds: i64) -> SessionTime {
     SessionTime::new(Nanos::new(milliseconds * MILLISECOND))
 }
 
@@ -75,7 +75,7 @@ impl Stage {
 }
 
 /// The angle of the shoulder in `told`, in radians.
-fn shoulder(told: &PoseMomentOwned) -> Option<f64> {
+pub(crate) fn shoulder(told: &PoseMomentOwned) -> Option<f64> {
     let joint = told.joints.iter().find(|joint| joint.joint.as_str() == "shoulder").expect("it is bound");
     match joint.state {
         JointStateAt::Held { value: JointValue::Angle(angle), .. } => Some(angle.get()),

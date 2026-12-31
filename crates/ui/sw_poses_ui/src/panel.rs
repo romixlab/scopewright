@@ -35,6 +35,16 @@ const FOOT: f32 = 60.0;
 #[cfg(not(target_arch = "wasm32"))]
 const PICTURE: egui::Vec2 = vec2(640.0, 480.0);
 
+/// What a layout saves of the view.
+pub(crate) struct Saved<'a> {
+    /// The list of the joints is folded away.
+    pub(crate) is_list_shut: &'a mut bool,
+    /// The setpoints show.
+    pub(crate) is_setpoint_shown: &'a mut bool,
+    /// The timelines have a lane with the robot in small pictures.
+    pub(crate) is_row_shown: &'a mut bool,
+}
+
 /// The view on one pose set.
 pub(crate) struct RobotPanel {
     commands: Commands,
@@ -57,6 +67,9 @@ pub(crate) struct RobotPanel {
     /// The export windows, and the window they are in.
     #[cfg(not(target_arch = "wasm32"))]
     exports: (sw_export_ui::ExportWindows, Home),
+    /// The row of small pictures on the timelines, and the project it is of; why it is not there.
+    #[cfg(not(target_arch = "wasm32"))]
+    row: (sw_api_types::SessionId, Option<Result<crate::row::ShownRow, String>>),
 }
 
 impl RobotPanel {
@@ -64,6 +77,8 @@ impl RobotPanel {
     pub(crate) fn new((api, commands): (Api, Commands), name: String, home: &Home) -> Self {
         let mut view = home.render_state().as_ref().map_or_else(View3d::without_gpu, View3d::new);
         view.view(ViewPreset::Iso);
+        #[cfg(not(target_arch = "wasm32"))]
+        let row = (commands.focused(), None);
         Self {
             picking: Picking::new(api.clone(), commands.focused()),
             ghosts: Ghosts::new((api.clone(), commands.clone())),
@@ -79,6 +94,8 @@ impl RobotPanel {
             foot: FOOT,
             #[cfg(not(target_arch = "wasm32"))]
             exports: (sw_export_ui::ExportWindows::default(), home.clone()),
+            #[cfg(not(target_arch = "wasm32"))]
+            row,
         }
     }
 
@@ -88,6 +105,8 @@ impl RobotPanel {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.exports.1 = home.clone();
+            // it draws on the GPU of the window it is in
+            self.row.1 = None;
         }
     }
 
@@ -98,8 +117,9 @@ impl RobotPanel {
         vec![("joints with a value".to_owned(), format!("{held} of {}", rows.len()))]
     }
 
-    /// Draws a frame. What a layout saves: whether the list is folded away, and whether the setpoints show.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, (is_list_shut, is_setpoint_shown): (&mut bool, &mut bool)) {
+    /// Draws a frame.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, saved: Saved<'_>) {
+        let Saved { is_list_shut, is_setpoint_shown, is_row_shown } = saved;
         let tokens = Tokens::of_ui(ui);
         let colours = colours_of(&tokens);
         let head = self.model.follow(ui.ctx(), colours);
@@ -107,7 +127,9 @@ impl RobotPanel {
         let unread = self.picking.follow(ui.ctx(), self.model.project(), self.model.rows());
         self.selected = (self.picking.of(self.model.rows()), unread);
         self.ghosts.follow(ui.ctx(), (&self.model, head), *is_setpoint_shown);
-        self.head(ui, (is_list_shut, head));
+        self.head(ui, (is_list_shut, is_row_shown), head);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.follow_row(*is_row_shown);
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (windows, home) = &mut self.exports;
@@ -143,8 +165,8 @@ impl RobotPanel {
         }
     }
 
-    /// The standard views, and the button of the list.
-    fn head(&mut self, ui: &mut Ui, (is_list_shut, head): (&mut bool, Option<SessionTime>)) {
+    /// The standard views, and the buttons of the list, of the row on the timeline and of the export.
+    fn head(&mut self, ui: &mut Ui, (is_list_shut, is_row_shown): (&mut bool, &mut bool), head: Option<SessionTime>) {
         ui.horizontal_wrapped(|ui| {
             if ui.add(ActionButton::new("Fit", "Shows the whole robot, from where it is looked at now")).clicked() {
                 self.view.fit();
@@ -159,8 +181,32 @@ impl RobotPanel {
             if Tip::new("Joints").text(about).show(list).clicked() {
                 *is_list_shut = !*is_list_shut;
             }
+            self.row_button(ui, is_row_shown);
             self.export(ui, head);
         });
+    }
+
+    /// The button that has the timelines show the robot in small pictures.
+    fn row_button(&self, ui: &mut Ui, is_row_shown: &mut bool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let off = crate::row::why_not(&self.exports.1);
+        #[cfg(target_arch = "wasm32")]
+        let off = Some("The web app draws no small pictures: use the app on a computer");
+        let button = ui.add_enabled(off.is_none(), egui::Button::selectable(*is_row_shown && off.is_none(), "Row"));
+        let about = "Shows the robot on the timeline as a row of small pictures, one at as many moments as fit, or takes it away";
+        if Tip::new("Row on the timeline").text(off.unwrap_or(about)).show(button).clicked() {
+            *is_row_shown = !*is_row_shown;
+        }
+    }
+
+    /// Has the timelines of the project in front show the row, if it `is_shown`.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn follow_row(&mut self, is_shown: bool) {
+        let (project, row) = &mut self.row;
+        if core::mem::replace(project, self.model.project()) != self.model.project() {
+            *row = None;
+        }
+        crate::row::follow(row, (&self.exports.1, &self.commands), &self.model, is_shown);
     }
 
     /// The button that exports the robot as it stands at `head`.
@@ -319,7 +365,11 @@ impl RobotPanel {
 
     /// What is said under the robot.
     fn under(&self, ui: &mut Ui, head: Option<SessionTime>) {
-        for why in self.model.failures().chain(self.selected.1.clone()) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let row = crate::row::ShownRow::failed(self.row.1.as_ref());
+        #[cfg(target_arch = "wasm32")]
+        let row = None;
+        for why in self.model.failures().chain(self.selected.1.clone()).chain(row) {
             ve_theme::props::notice(ui, Tone::Crit, why);
         }
         let is_loading = self.model.is_loading(ui.ctx(), head) || self.model.built().is_none();

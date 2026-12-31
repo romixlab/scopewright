@@ -5,5 +5,6 @@ mod ghosts;
 mod joints;
 mod picking;
 mod portrait;
+mod row;
 mod tile;
 mod wizard;

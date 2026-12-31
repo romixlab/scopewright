@@ -6,9 +6,9 @@
 use crate::rows::{self, Row};
 use crate::scene::{self, Built, Colours, colours_of, marks, tints_of};
 use egui::{Rect, TextStyle, Ui, UiBuilder, pos2, vec2};
-use futures_lite::future::{block_on, poll_once};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 use sw_across::Across;
 use sw_api::sw_picture_api::LanePicture;
 use sw_api::sw_picture_api::video::SceneOwned;
@@ -38,11 +38,17 @@ const CAMERAS_MAX: usize = 64;
 /// A read on its way.
 type Call<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 
-/// The answer of `call` once it is there; the call is gone then. It never waits.
-pub(crate) fn polled<T>(call: &mut Option<Call<T>>) -> Option<Result<T, String>> {
-    let answer = block_on(poll_once(call.as_mut()?.as_mut()))?;
-    *call = None;
-    Some(answer)
+/// The answer of `call` once it is there; the call is gone then. It never waits, and nothing is woken: look again later.
+fn polled<T>(call: &mut Option<Call<T>>) -> Option<Result<T, String>> {
+    // spirit-level: allow(ui-blocking-call) the work of a call runs in the tasks of its session, here only its answer is taken
+    let mut cx = Context::from_waker(Waker::noop());
+    match call.as_mut()?.as_mut().poll(&mut cx) {
+        Poll::Ready(answer) => {
+            *call = None;
+            Some(answer)
+        }
+        Poll::Pending => None,
+    }
 }
 
 /// A robot and its shapes, in the colours they were built with.
@@ -231,6 +237,8 @@ pub struct RobotPortrait {
     beside: Option<Beside>,
     /// Whoever gets it may not see the frames of cameras.
     hides_cameras: bool,
+    /// It is one of a row of small pictures: all of the robot from the corner above, and nothing written on it.
+    is_small: bool,
     shown: Option<InContext>,
     /// The pose the robot was drawn with last, and where on the picture.
     drawn: Option<(Option<PoseMomentOwned>, Vec<Row>, Rect)>,
@@ -248,9 +256,30 @@ impl RobotPortrait {
             film: None,
             beside: None,
             hides_cameras: false,
+            is_small: false,
             shown: None,
             drawn: None,
         }
+    }
+
+    /// The robot of the pose set `set` for a row of small pictures, which moves through time with [Self::go_to].
+    pub(crate) fn small(ctx: &egui::Context, commands: &Commands, set: &str) -> Self {
+        Self {
+            camera: None,
+            is_small: true,
+            ..Self::new(ctx, commands, (set, None))
+        }
+    }
+
+    /// The pose read last.
+    pub(crate) fn pose(&self) -> Option<&Pose> {
+        self.stand.pose.as_ref()
+    }
+
+    /// Forgets the pose read last: a track changed.
+    pub(crate) fn forget(&mut self) {
+        self.stand.pose = None;
+        self.stand.reading = None;
     }
 
     /// The scene of a film: its playhead stands at the start of the span. `None` for one that shows no robot.
@@ -392,7 +421,7 @@ impl RobotPortrait {
         shown.view.parts = Some(parts);
         ui.scope_builder(UiBuilder::new().max_rect(room), |ui| shown.view.show_sized(ui, room.size()));
         self.shown = Some(shown);
-        if told.is_some() {
+        if told.is_some() && !self.is_small {
             without_value(ui, room, &rows);
         }
         self.drawn = Some((told, rows, room));

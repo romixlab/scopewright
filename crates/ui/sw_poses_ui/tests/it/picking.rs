@@ -2,6 +2,7 @@
 //! another.
 
 use crate::arm::Viewed;
+use egui::epaint::ClippedShape;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, Shape, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -29,8 +30,8 @@ const ROBOT: Rect = Rect { min: pos2(10.0, 60.0), max: pos2(510.0, 440.0) };
 const FRAMES_MAX: usize = 1_000;
 
 /// An OS window with the timeline of the project alone.
-struct Lanes {
-    ctx: egui::Context,
+pub(crate) struct Lanes {
+    pub(crate) ctx: egui::Context,
     cx: Context,
     panel: TimelinePanel,
     calls: Calls,
@@ -40,7 +41,7 @@ struct Lanes {
 
 impl Lanes {
     /// The timeline of `bench` in a window that shares with the one of `h`, drawn until its lanes stand.
-    fn beside<S>(h: &Harness<'_, S>, bench: &Bench) -> Self {
+    pub(crate) fn beside<S>(h: &Harness<'_, S>, bench: &Bench) -> Self {
         let ctx = egui::Context::default();
         ve_theme::setup(&ctx);
         let joined = Across::of(&h.ctx).join(&ctx);
@@ -68,8 +69,8 @@ impl Lanes {
         panic!("the timeline did not settle: {:?}", lanes.panel.error());
     }
 
-    /// Draws a frame in which `events` came.
-    fn draw(&mut self, events: Vec<Event>) {
+    /// Draws a frame in which `events` came; what it painted.
+    pub(crate) fn draw(&mut self, events: Vec<Event>) -> Vec<ClippedShape> {
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, LANES)),
             events,
@@ -83,6 +84,7 @@ impl Lanes {
             panel.ui(ui, cx, egui::Id::unique("lanes"));
         });
         out.textures_delta.clear();
+        out.shapes
     }
 
     /// Lets the timeline tell the shared view where it stands.
@@ -130,6 +132,11 @@ fn selected(view: &Viewed) -> Vec<TrackId> {
 
 /// How often the last frame of the robot's window wrote `text` alone: a joint stands in the list, and at its part while it is lit.
 pub(crate) fn written(view: &Viewed, text: &str) -> usize {
+    written_in(&view.h.output().shapes, text)
+}
+
+/// The same among `shapes`.
+pub(crate) fn written_in(shapes: &[ClippedShape], text: &str) -> usize {
     fn within(shape: &Shape, text: &str) -> usize {
         match shape {
             Shape::Vec(shapes) => shapes.iter().map(|shape| within(shape, text)).sum(),
@@ -137,7 +144,7 @@ pub(crate) fn written(view: &Viewed, text: &str) -> usize {
             _ => 0,
         }
     }
-    view.h.output().shapes.iter().map(|clipped| within(&clipped.shape, text)).sum()
+    shapes.iter().map(|clipped| within(&clipped.shape, text)).sum()
 }
 
 /// Draws both windows until `done` holds.

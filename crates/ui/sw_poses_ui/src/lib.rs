@@ -17,6 +17,8 @@ mod picking;
 #[cfg(not(target_arch = "wasm32"))]
 mod portrait;
 mod putting;
+#[cfg(not(target_arch = "wasm32"))]
+mod row;
 mod rows;
 mod scene;
 mod setpoint;
@@ -28,5 +30,7 @@ mod worst;
 pub use import::ModelImports;
 #[cfg(not(target_arch = "wasm32"))]
 pub use portrait::RobotPortrait;
+#[cfg(not(target_arch = "wasm32"))]
+pub use row::{PICTURES_MAX, RobotRow, RowViewer, Shot};
 pub use sw_poses::import::{ROBOT_ENDINGS, is_model};
 pub use widget::{ROBOT_VIEW, RobotWidget};
