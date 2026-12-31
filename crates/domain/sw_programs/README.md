@@ -25,10 +25,11 @@ starts none. It needs its shape file beside it, `scopewright-NAME.shape` (Window
 answer or a signature, as in the module folders.
 
 - A folder counts only where nobody but the person and the system can write, in it and in the folders above it. A relative and
-  an empty entry of PATH do not count.
+  an empty entry of PATH do not count. On Linux the person's own group, with nobody else in it, may write too.
 - The first of two programs with one name is listed, and hides the other. The module folders go before PATH, by the name of the
   program and by the id of its module.
-- A link is listed as not usable: put a full copy in its place.
+- A link is followed once. The program has the name of the link, and its shape file and signature lie beside the program itself,
+  in a folder that counts too. The answer holds for the bytes, so a link that leads elsewhere later asks again.
 - `OnPath` names the hidden programs and the entries that do not count, for the page.
 
 The app gives the value of PATH (`Programs::search_path`). A process that gives none reads no folder of it. The setting

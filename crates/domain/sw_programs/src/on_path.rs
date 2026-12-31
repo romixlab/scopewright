@@ -7,6 +7,8 @@
 //!   another folder in each place a program is started, so it counts for none.
 //! - The first of two programs with one name is listed, and the other one is named with what hides it. The module folders go
 //!   before PATH, by the name of a program and by the id of its module.
+//! - A link is followed once, as package managers put links there. The program has the name of the link, and is read and
+//!   started where it really lies. The folder there must count too. A link that leads elsewhere later is another program.
 //! - PATH is given by the app, so a test never reads that of its PC.
 
 use crate::Programs;
@@ -145,8 +147,45 @@ pub(crate) struct Listing {
     /// The folders that count, each once, as the system resolves them.
     folders: Vec<PathBuf>,
     /// The programs in them, in the order of PATH, then by name.
-    programs: Vec<PathBuf>,
+    programs: Vec<Program>,
     skipped: Vec<SkippedFolder>,
+}
+
+/// A program by its name in a folder of PATH.
+#[derive(Debug)]
+struct Program {
+    path: PathBuf,
+    /// Where the file itself lies, followed once if `path` is a link, or why the link does not count.
+    real: Result<PathBuf, String>,
+}
+
+impl Program {
+    /// The program at `path`; `None` where it is a link to one of Scopewright's own, such as one release under a name of its
+    /// own.
+    fn of(path: PathBuf) -> Option<Self> {
+        if !std::fs::symlink_metadata(&path).is_ok_and(|about| about.is_symlink()) {
+            return Some(Self { real: Ok(path.clone()), path });
+        }
+        let unread = |error: io::Error| format!("It is a link that does not read: {error}");
+        let real = match std::fs::canonicalize(&path) {
+            Ok(real) if OWN.contains(&name_of(&real).as_str()) => return None,
+            real => real.map_err(unread),
+        };
+        let real = real.and_then(|real| {
+            let folder = real.parent().unwrap_or(&real);
+            if sw_paths::is_kept_from_others(folder).map_err(unread)? {
+                Ok(real)
+            } else {
+                Err(format!("It is a link into {}, which does not count: {OPEN_TO_OTHERS}", path_text(folder)))
+            }
+        });
+        Some(Self { path, real })
+    }
+
+    /// Its real path as it can be shown, where that is another one.
+    fn elsewhere(&self) -> Option<String> {
+        self.real.as_ref().ok().filter(|real| **real != self.path).map(|real| path_text(real))
+    }
 }
 
 impl Listing {
@@ -195,11 +234,13 @@ impl Listing {
 
     /// The paths whose change makes another look necessary: the folders, and the files of each program.
     pub(crate) fn files(&self) -> impl Iterator<Item = PathBuf> {
-        let of_program = |program: &PathBuf| {
+        let of_program = |program: &Program| {
+            let real = program.real.as_ref().unwrap_or(&program.path);
             [
-                program.clone(),
-                beside(program, SHAPE_FILE_SUFFIX),
-                beside(program, SIGNATURE_FILE_SUFFIX),
+                program.path.clone(),
+                real.clone(),
+                beside(real, SHAPE_FILE_SUFFIX),
+                beside(real, SIGNATURE_FILE_SUFFIX),
             ]
         };
         self.folders.iter().cloned().chain(self.programs.iter().flat_map(of_program))
@@ -217,15 +258,24 @@ impl Listing {
         let ids: BTreeMap<String, String> = found.iter().filter_map(|one| Some((id(one)?, one.path.clone()))).collect();
         let mut names: BTreeMap<String, String> =
             found.iter().map(|one| (plain_name(OsStr::new(&one.program)), one.path.clone())).collect();
+        let mut reals: BTreeMap<PathBuf, String> = BTreeMap::new();
         let mut hidden = Vec::new();
         for program in self.programs {
-            let (name, path) = (name_of(&program), path_text(&program));
-            if let Some(by) = names.get(&name) {
+            let (name, path) = (name_of(&program.path), path_text(&program.path));
+            // two links to one program are one, too
+            let same = program.real.as_ref().ok().and_then(|real| reals.get(real));
+            if let Some(by) = names.get(&name).or(same) {
                 hidden.push(HiddenProgram { path, by: by.clone() });
                 continue;
             }
             names.insert(name, path.clone());
-            let one = One::new(&program, Place::Path, room.read(&program));
+            let real = program.elsewhere();
+            let file = program.real.and_then(|real| {
+                let file = room.read(&real);
+                reals.insert(real, path.clone());
+                file
+            });
+            let one = One { real, ..One::new(&program.path, Place::Path, file) };
             match id(&one).and_then(|id| ids.get(&id)) {
                 Some(by) => hidden.push(HiddenProgram { path, by: by.clone() }),
                 None => found.push(one),
@@ -257,7 +307,7 @@ fn counted(entry: &Path) -> Result<Option<PathBuf>, String> {
 
 /// The programs of `folder` that are named as modules, by name, or why they are not listed: also where it has more than
 /// `entries_max` files and folders.
-fn programs(folder: &Path, entries_max: usize) -> Result<Vec<PathBuf>, String> {
+fn programs(folder: &Path, entries_max: usize) -> Result<Vec<Program>, String> {
     let unread = |error: io::Error| format!("it does not read: {error}");
     let mut programs = Vec::new();
     for (at, entry) in std::fs::read_dir(folder).map_err(unread)?.enumerate() {
@@ -265,11 +315,11 @@ fn programs(folder: &Path, entries_max: usize) -> Result<Vec<PathBuf>, String> {
             return Err(format!("it has more than {entries_max} files and folders"));
         }
         let entry = entry.map_err(unread)?;
-        if is_named(&entry.file_name()) && is_program(&entry.path()) && !leads_to_own(&entry.path()) {
-            programs.push(entry.path());
+        if is_named(&entry.file_name()) && is_program(&entry.path()) {
+            programs.extend(Program::of(entry.path()));
         }
     }
-    programs.sort();
+    programs.sort_by(|one: &Program, other| one.path.cmp(&other.path));
     Ok(programs)
 }
 
@@ -297,11 +347,6 @@ fn is_named(name: &OsStr) -> bool {
     name.strip_prefix(PREFIX).is_some_and(|rest| !rest.is_empty()) && !is_beside && !OWN.contains(&name.as_str())
 }
 
-/// Whether `program` is a link to one of Scopewright's own programs, such as one release under a name of its own.
-fn leads_to_own(program: &Path) -> bool {
-    std::fs::canonicalize(program).is_ok_and(|real| OWN.contains(&name_of(&real).as_str()))
-}
-
 /// Whether the system would start `file` as a program, or the file it links to.
 #[cfg(unix)]
 fn is_program(file: &Path) -> bool {
@@ -323,12 +368,10 @@ fn is_program(file: &Path) -> bool {
 struct Room(Bytes<u64>);
 
 impl Room {
-    /// What the files of `program` say, or why they do not read. It is never started.
+    /// What the files of `program`, which is no link, say, or why they do not read. It is never started.
     fn read(&mut self, program: &Path) -> Result<ModuleFile, String> {
         let about = |file: &Path| std::fs::symlink_metadata(file).ok();
-        let is_link = about(program).is_some_and(|about| about.is_symlink());
-        // a link is refused by the reader, with the reason
-        if about(&beside(program, SHAPE_FILE_SUFFIX)).is_none() && !is_link {
+        if about(&beside(program, SHAPE_FILE_SUFFIX)).is_none() {
             return Err(NO_SHAPE.to_owned());
         }
         let len = about(program).map_or(0, |about| about.len());

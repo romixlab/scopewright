@@ -59,6 +59,8 @@ pub(crate) struct One {
     pub(crate) offers: Vec<(Work, Result<Offers, String>)>,
     /// What the signature file beside it says.
     pub(crate) seal: Seal,
+    /// Where the file itself lies, if its path is a link to it.
+    pub(crate) real: Option<String>,
 }
 
 impl One {
@@ -75,6 +77,7 @@ impl One {
             offers: offers.unwrap_or_default(),
             file,
             seal: Seal::None,
+            real: None,
         }
     }
 }
@@ -92,6 +95,8 @@ pub struct ProgramRow {
     pub program: String,
     /// Its whole path, as it can be shown.
     pub path: String,
+    /// Where the program itself lies, if [Self::path] is a link to it.
+    pub real: Option<String>,
     /// Where it was found.
     pub place: Place,
     /// What its files say and how it stands with the person, or why its files do not read.
@@ -322,6 +327,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
     ProgramRow {
         program: one.program.clone(),
         path: one.path.clone(),
+        real: one.real.clone(),
         place: one.place,
         module,
         listed,

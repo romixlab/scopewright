@@ -147,7 +147,8 @@ fn an_empty_and_a_relative_entry_do_not_count_and_a_missing_folder_is_no_matter(
 #[test]
 fn a_folder_that_others_can_write_to_does_not_count() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    for mode in [0o775, 0o757, 0o1777] {
+    // whether a group's right to write counts depends on who is in it; sw_paths has the tests of that
+    for mode in [0o757, 0o777, 0o1777] {
         let folder = bin(root.path(), &format!("bin-{mode:o}"));
         module(&folder, "scopewright-tones", MODULE);
         crate::tests::made::set_mode(&folder, mode);
@@ -189,22 +190,81 @@ fn a_program_of_the_module_folders_goes_before_one_on_path_by_name_and_by_id() {
     assert_eq!(left_out.hidden, [hidden(&by_name, &same_name), hidden(&by_id, &same_id)]);
 }
 
-/// A link could lead to other bytes at the start than at the look; one to an app of its own release is no module at all.
+/// Puts a link called `name` into `folder` that leads `to` a program, in the place of one there.
+#[cfg(unix)]
+fn link(folder: &Path, name: &str, to: &Path) {
+    let link = folder.join(name);
+    if link.is_symlink() {
+        std::fs::remove_file(&link).expect("the test's own link");
+    }
+    std::os::unix::fs::symlink(to, link).expect("a link");
+}
+
+/// As a package manager installs it. Its answer holds for the bytes, so another target asks again.
 #[cfg(unix)]
 #[test]
-fn a_link_is_listed_as_not_usable_and_one_to_the_app_not_at_all() {
+fn a_link_is_the_program_it_leads_to_under_its_own_name() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let (folder, kept) = (bin(root.path(), "bin"), bin(root.path(), "kept"));
-    let link = |name: &str, to: &Path| std::os::unix::fs::symlink(to, folder.join(name)).expect("a link");
-    link("scopewright-tones", &module(&kept, "tones", MODULE));
-    link("scopewright-nightly", &bare(&kept, "scopewright"));
+    let (one, two) = (module(&kept, "tones-1", MODULE), module(&kept, "tones-2", MODULE));
+    std::fs::write(&two, "another program").expect("written");
+    let mut list = AllowList::default();
+    let files = read_module(&one).expect("its files read");
+    allowed(&mut list, &files);
+    agree(&mut list, &files, &[Work::Step]).expect("the list takes it");
+    let row = || {
+        let (found, left_out) = look(&path(&[&folder]), Vec::new());
+        assert_eq!(left_out, OnPath::default());
+        judged(&found, &list).remove(0)
+    };
+
+    link(&folder, "scopewright-tones", &one);
+    let first = row();
+    assert_eq!((first.program.as_str(), first.real), ("scopewright-tones", Some(path_text(&one))));
+    let (file, standing) = first.module.expect("its files read");
+    assert_eq!(file.program, one, "it is started where it really lies");
+    assert!(matches!(standing, Standing::Allowed(_)), "{standing:?}");
+
+    link(&folder, "scopewright-tones", &two);
+    let next = row();
+    assert_eq!(next.real, Some(path_text(&two)));
+    let (_, standing) = next.module.expect("its files read");
+    assert!(matches!(standing, Standing::Changed { .. }), "{standing:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_into_a_folder_that_others_can_write_to_is_not_read() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (folder, open) = (bin(root.path(), "bin"), bin(root.path(), "open"));
+    link(&folder, "scopewright-tones", &module(&open, "tones", MODULE));
+    crate::tests::made::set_mode(&open, 0o777);
     let (found, _) = look(&path(&[&folder]), Vec::new());
     let [one] = found.as_slice() else {
         panic!("one program: {:?}", paths(&found))
     };
-    assert!(one.path.ends_with("scopewright-tones"), "{}", one.path);
-    let why = one.file.as_ref().expect_err("a link is not read");
-    assert!(why.contains("it is a link"), "{why}");
+    let why = one.file.as_ref().expect_err("others can change it");
+    assert!(why.contains("It is a link into") && why.contains("others than you can write to it"), "{why}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_the_app_is_no_module_and_two_to_one_program_are_one() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (folder, kept) = (bin(root.path(), "bin"), bin(root.path(), "kept"));
+    link(&folder, "scopewright-nightly", &bare(&kept, "scopewright"));
+    let program = module(&kept, "tones", MODULE);
+    link(&folder, "scopewright-a", &program);
+    link(&folder, "scopewright-b", &program);
+    let (found, left_out) = look(&path(&[&folder]), Vec::new());
+    let [one] = found.as_slice() else {
+        panic!("one program: {:?}", paths(&found))
+    };
+    assert_eq!(one.program, "scopewright-a");
+    let [hidden] = left_out.hidden.as_slice() else {
+        panic!("one program: {left_out:?}")
+    };
+    assert!(hidden.path.ends_with("scopewright-b") && hidden.by == one.path, "{hidden:?}");
 }
 
 #[test]

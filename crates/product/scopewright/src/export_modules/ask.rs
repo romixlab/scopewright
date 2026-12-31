@@ -269,7 +269,10 @@ pub(super) fn lies(row: &ProgramRow) -> String {
     match row.place {
         Place::App => "beside Scopewright".to_owned(),
         Place::Person => "in your Scopewright folder".to_owned(),
-        Place::Path => format!("on PATH, in {}", row.folder()),
+        Place::Path => match &row.real {
+            Some(real) => format!("on PATH, in {}, as a link to {real}", row.folder()),
+            None => format!("on PATH, in {}", row.folder()),
+        },
     }
 }
 

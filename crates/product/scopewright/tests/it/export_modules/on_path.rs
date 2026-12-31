@@ -94,6 +94,20 @@ fn the_page_says_where_a_program_lies_what_it_hides_and_which_folders_do_not_cou
     });
 }
 
+#[cfg(unix)]
+#[test]
+fn the_page_says_where_a_link_leads() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (folder, kept) = (bin(root.path(), "bin"), bin(root.path(), "kept"));
+    put(&kept, "tones", true);
+    std::os::unix::fs::symlink(kept.join("tones"), folder.join("scopewright-tones")).expect("a link");
+    let (h, session) = page(root.path(), &[&folder]);
+    let shown = session.commands().module_programs().programs();
+    let real = shown.programs.first().and_then(|row| row.real.clone()).expect("it is a link");
+    h.get_by_label("New, not started");
+    h.get_by_label_contains(&format!("as a link to {real}"));
+}
+
 #[test]
 fn a_program_without_a_shape_file_is_listed_and_can_not_be_allowed() {
     let root = tempfile::tempdir().expect("a scratch folder");
