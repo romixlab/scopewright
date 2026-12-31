@@ -189,6 +189,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_logic_commands`](crates/domain/sw_logic_commands) | domain | The logic analyzer over the command API: a capture as a job, from arming the device to its lanes on the timeline |
 | [`sw_looks`](crates/domain/sw_looks) | domain | The looks of the open projects at work: scripts that show the items of tracks, each on a thread of its own, their answers kept |
 | [`sw_mcap`](crates/domain/sw_mcap) | domain | MCAP files: the container, the export format and the reader that makes tracks of its messages |
+| [`sw_module_entries`](crates/domain/sw_module_entries) | domain | The entries that the modules in use put into the app's menus: what each fits, what it runs, and why it is off |
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told |
 | [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
@@ -227,7 +228,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_spi_commands`](crates/domain/sw_spi_commands) | domain | SPI buses over the command API: a bus watched as a job, and transfers sent |
 | [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
 | [`sw_step_tries`](crates/domain/sw_step_tries) | domain | A step tried on a table given with a call: the steps there are, the checks of what was given, the run and its answer |
-| [`sw_module_entries`](crates/domain/sw_module_entries) | domain | The entries that the modules in use put into the app's menus: what each fits, what it runs, and why it is off |
 | [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
