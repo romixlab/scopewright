@@ -81,7 +81,11 @@ pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
         },
     );
     let recorded = draw.fields.filter(|_| is_recorded(&item.kind));
-    let sense = if recorded.is_some() { Sense::click_and_drag() } else { Sense::hover() };
+    let sense = if recorded.is_some() {
+        Sense::click_and_drag()
+    } else {
+        Sense::hover()
+    };
     let shown = ui.add(Label::new(job).selectable(false).sense(sense)).on_hover_ui(|ui| {
         ui.label(about);
         if recorded.is_some() {

@@ -44,13 +44,17 @@ pub(crate) fn on_axes(captures: &Captures, bound: TrackPair, pair: TrackPair) ->
 fn found(captures: &Captures, (track, path): (TrackId, &str), run: RunId) -> Shows {
     let field = || Shows::Field(track, path.to_owned());
     let Ok(tracks) = captures.lanes() else { return field() };
-    let Some(facts) = tracks.get(LaneTrack::of(track)) else { return field() };
+    let Some(facts) = tracks.get(LaneTrack::of(track)) else {
+        return field();
+    };
     if !matches!(facts.kind, TrackShape::Series { .. }) {
         return field();
     }
     let has = captures.store().described(run).is_ok_and(|run| run.track_by_id(track).is_some());
     let channel = if path.is_empty() { Some(0) } else { path.parse().ok() };
-    channel.map_or_else(field, |channel| Shows::Channel(SeriesChannel { run: if has { run } else { facts.run }, track, channel }))
+    channel.map_or_else(field, |channel| {
+        Shows::Channel(SeriesChannel { run: if has { run } else { facts.run }, track, channel })
+    })
 }
 
 /// The pair of channels that `shows` is; `None` where an axis shows a field.
@@ -79,7 +83,11 @@ pub(crate) fn label(captures: &Captures, shows: &Shows) -> String {
             let tracks = captures.lanes().ok();
             let facts = tracks.as_ref().and_then(|tracks| tracks.get(LaneTrack::of(*track)));
             let name = facts.map_or("a track that is gone", |facts| facts.display.as_str());
-            if path.is_empty() { name.to_owned() } else { format!("{name}: {path}") }
+            if path.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{name}: {path}")
+            }
         }
     }
 }
@@ -202,7 +210,9 @@ impl Taken {
         let Numbers { changes: new, next, left, known_to } = read;
         (self.next, self.left) = (next, left);
         let taken = self.last;
-        changes.ahead.extend(new.into_iter().skip_while(|(tick, _)| taken.is_some_and(|taken| *tick <= taken)));
+        changes
+            .ahead
+            .extend(new.into_iter().skip_while(|(tick, _)| taken.is_some_and(|taken| *tick <= taken)));
         self.last = changes.ahead.back().map(|(tick, _)| *tick).max(self.last);
         self.known_to = known_to.or(self.known_to);
         changes.known = if left > 0 {

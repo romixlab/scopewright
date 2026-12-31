@@ -81,7 +81,8 @@ fn over(ui: &Ui, name: &Name, at: usize) -> Response {
     ui.ctx().move_to_top(shown.response.layer_id);
     let response = shown.inner;
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name.field.name.as_str()));
-    let about = "A field of the item. Drag it onto a lane, past the last lane, or onto an axis of an XY view. A click offers the same in a menu.";
+    let about =
+        "A field of the item. Drag it onto a lane, past the last lane, or onto an axis of an XY view. A click offers the same in a menu.";
     Tip::new(name.field.name.as_str()).text(about).show(response)
 }
 

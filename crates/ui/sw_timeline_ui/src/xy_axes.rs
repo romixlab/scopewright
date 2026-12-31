@@ -26,10 +26,7 @@ pub(crate) struct Axes {
 
 /// The part of `view` along `axis`, where a field for it is dropped; the two do not meet.
 fn strip(view: Rect, axis: XyAxis) -> Rect {
-    let corner = egui::pos2(
-        view.left() + view.width() * AXIS_PART,
-        view.bottom() - view.height() * AXIS_PART,
-    );
+    let corner = egui::pos2(view.left() + view.width() * AXIS_PART, view.bottom() - view.height() * AXIS_PART);
     match axis {
         XyAxis::Y => Rect::from_min_max(view.min, egui::pos2(corner.x, corner.y)),
         _ => Rect::from_min_max(egui::pos2(view.left(), corner.y), view.max),

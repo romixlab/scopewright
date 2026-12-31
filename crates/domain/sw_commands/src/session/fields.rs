@@ -153,7 +153,9 @@ fn lane_of(fields: Vec<TrackFieldOwned>) -> Reply<FieldLaneOwned> {
     if fields.len() > FIELDS_OVER_MAX {
         return Err(too_many(FIELDS_OVER_MAX));
     }
-    Ok(FieldLaneOwned { fields: MaxLen::new(fields).expect("no more than FIELDS_OVER_MAX") })
+    Ok(FieldLaneOwned {
+        fields: MaxLen::new(fields).expect("no more than FIELDS_OVER_MAX"),
+    })
 }
 
 impl<'a> FieldsLevel<'a> {
@@ -183,7 +185,11 @@ impl<'a> FieldsLevel<'a> {
         if let FieldRefOwned::Track { track, path } = &field
             && let Some(channels) = channels(session, *track)?
         {
-            let channel = if path.is_empty() { Some(0) } else { path.as_str().parse::<u16>().ok() };
+            let channel = if path.is_empty() {
+                Some(0)
+            } else {
+                path.as_str().parse::<u16>().ok()
+            };
             return if channel.is_some_and(|channel| channel < channels) {
                 Ok(TrackFieldOwned { track: *track, path: short(path.as_str()) })
             } else {

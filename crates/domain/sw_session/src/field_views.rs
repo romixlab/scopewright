@@ -176,11 +176,16 @@ mod tests {
     }
 
     fn field(path: &str) -> TrackFieldOwned {
-        TrackFieldOwned { track: TrackId(7), path: MaxLen::new(path.to_owned()).expect("short") }
+        TrackFieldOwned {
+            track: TrackId(7),
+            path: MaxLen::new(path.to_owned()).expect("short"),
+        }
     }
 
     fn lane(paths: &[&str]) -> FieldLaneOwned {
-        FieldLaneOwned { fields: MaxLen::new(paths.iter().map(|path| field(path)).collect()).expect("a few") }
+        FieldLaneOwned {
+            fields: MaxLen::new(paths.iter().map(|path| field(path)).collect()).expect("a few"),
+        }
     }
 
     fn on_axis(is_up: bool, path: &str) -> FieldOnAxisOwned {

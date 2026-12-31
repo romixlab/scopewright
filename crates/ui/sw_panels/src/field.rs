@@ -393,7 +393,12 @@ mod tests {
     fn dropped(carried: Option<DraggedField>, takes: Result<(), &str>) -> Option<DraggedField> {
         let ctx = Context::default();
         let at = egui::pos2(10.0, 10.0);
-        let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
         let mut out = None;
         for events in [vec![egui::Event::PointerMoved(at), button(true)], vec![button(false)]] {
             let mut drawn = ctx.run_ui(RawInput { events, ..RawInput::default() }, |ui| {

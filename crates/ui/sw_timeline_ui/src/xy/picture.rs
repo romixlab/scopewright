@@ -181,7 +181,8 @@ impl Path {
     pub(crate) fn alone(ctx: &egui::Context, commands: &Commands, (pair, at): (TrackPair, Option<Tick>)) -> Result<Self, String> {
         let captures = commands.captures();
         let samples_max = samples_max(ctx);
-        let (read, layer) = Reading::begin((commands, &captures), &on_axes(&captures, pair, pair), (false, samples_max)).map_err(|e| e.to_string())?;
+        let (read, layer) =
+            Reading::begin((commands, &captures), &on_axes(&captures, pair, pair), (false, samples_max)).map_err(|e| e.to_string())?;
         let first = || {
             if commands.is_demo(commands.focused()) {
                 Look::DEMO

@@ -96,7 +96,14 @@ impl FieldLane {
                 lane.body = Body::Words(Box::new(PartLane::at(&track, path, Place::First)?));
             } else if let Body::Lines(lines) = &mut lane.body {
                 let graph = Graph::new(path, &field.unit).in_colour(lines.len());
-                lines.push(Line { name, lane: facts.lane(), fields, field, graph, ends: RunEnds::default() });
+                lines.push(Line {
+                    name,
+                    lane: facts.lane(),
+                    fields,
+                    field,
+                    graph,
+                    ends: RunEnds::default(),
+                });
             }
         }
         lane.name = names.join(", ");

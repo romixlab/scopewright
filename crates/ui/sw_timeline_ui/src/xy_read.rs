@@ -30,7 +30,10 @@ impl core::fmt::Display for XyFailure {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read(e) => e.fmt(f),
-            Self::Gone(name) => write!(f, "{name} is no number of the project any more: put another field on the axis, or its channel again"),
+            Self::Gone(name) => write!(
+                f,
+                "{name} is no number of the project any more: put another field on the axis, or its channel again"
+            ),
         }
     }
 }

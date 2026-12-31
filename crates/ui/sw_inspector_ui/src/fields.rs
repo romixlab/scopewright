@@ -106,7 +106,8 @@ pub(crate) fn line(ui: &mut Ui, project: SessionId, field: &DraggedField, height
     ui.painter().galley(at_name, name, tokens.colors.text);
     ui.painter().galley(at_kind, kind, tokens.colors.text_muted);
     field::pick_up(&response, || Some(field.clone()));
-    let about = "A field of the track. Drag it onto a lane, past the last lane, or onto an axis of an XY view. A click offers the same in a menu.";
+    let about =
+        "A field of the track. Drag it onto a lane, past the last lane, or onto an axis of an XY view. A click offers the same in a menu.";
     let response = Tip::new(field.name.as_str()).text(about).show(response);
     field::click_menu(&response, project, std::slice::from_ref(field))
 }

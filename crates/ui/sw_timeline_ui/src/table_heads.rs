@@ -57,7 +57,11 @@ impl Heads {
         }
         self.of = Some(of);
         let is_front = Arc::ptr_eq(captures.store(), commands.captures().store());
-        self.fields = if is_front { field::of_recorded(commands, track, name) } else { Vec::new() };
+        self.fields = if is_front {
+            field::of_recorded(commands, track, name)
+        } else {
+            Vec::new()
+        };
     }
 
     /// Draws the button with the menu of the fields, and sends what was chosen there.

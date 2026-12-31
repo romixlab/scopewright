@@ -95,7 +95,11 @@ impl Fields {
                 .split
                 .parts
                 .iter()
-                .map(|part| Field { path: part.path.clone(), unit: part.unit.clone(), kind: part.kind })
+                .map(|part| Field {
+                    path: part.path.clone(),
+                    unit: part.unit.clone(),
+                    kind: part.kind,
+                })
                 .collect(),
             None => with_lane(store, facts, &mut RunEnds::default(), |lane| fields.told(lane))?,
         };

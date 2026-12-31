@@ -25,9 +25,9 @@ mod tapes;
 mod threads;
 
 pub use analyses::KEEP_TASK;
-pub use fields::TrackFields;
 pub(crate) use analyses::{drop_lane, known as known_analyses};
 pub(crate) use can_open::HeldBefore;
+pub use fields::TrackFields;
 pub(crate) use looks::lane_decoders;
 pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;

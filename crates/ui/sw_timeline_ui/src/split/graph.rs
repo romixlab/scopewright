@@ -8,8 +8,8 @@ use eventfull_timeline::theme::Theme;
 use eventfull_view::ViewState;
 use eventfull_view::decode::{LayerDecoders, TrackDecoder};
 use eventfull_view::series::{
-    Between, Channels, CursorReadout, CursorSample, Digits, DigitsFrom, Extents, ItemNumbers, LaneUnit, NumberBlocks, NumberWidth, RangeRule,
-    SeriesBudget, SeriesLane, SeriesLaneError, SeriesLaneInput, ValueAxisState, layout_items_into,
+    Between, Channels, CursorReadout, CursorSample, Digits, DigitsFrom, Extents, ItemNumbers, LaneUnit, NumberBlocks, NumberWidth,
+    RangeRule, SeriesBudget, SeriesLane, SeriesLaneError, SeriesLaneInput, ValueAxisState, layout_items_into,
 };
 use sw_api_types::RunId;
 use sw_lane_split::Lane;

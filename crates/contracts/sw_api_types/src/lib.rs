@@ -26,10 +26,10 @@ pub use actors::*;
 pub use area::*;
 pub use data::*;
 pub use errors::*;
-pub use field::*;
 /// The crate of the shared ids: a local trait's generated code names them by this path.
 pub use eventfull_core;
 pub use eventfull_core::{ActorId, ActorKind, EntryRef, ItemRef, MarkerKind, ProjectId, RunId, ThreadState, TrackId};
+pub use field::*;
 pub use ids::*;
 pub use kept::*;
 pub use newer::*;

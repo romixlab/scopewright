@@ -91,7 +91,11 @@ pub(crate) fn fold_button(ui: &Ui, rect: Rect, (name, are_open): (&str, bool)) -
     let response = ui.interact(button, ui.scope_id().with(("inspector.fold", name)), Sense::click());
     let label = format!("Fields of {name}");
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, are_open, label.as_str()));
-    let ink = if response.hovered() { tokens.colors.text } else { tokens.colors.text_muted };
+    let ink = if response.hovered() {
+        tokens.colors.text
+    } else {
+        tokens.colors.text_muted
+    };
     let sign = if are_open { "⏷" } else { "⏵" };
     let font = TextStyle::Body.resolve(ui.style());
     ui.painter().text(button.center(), Align2::CENTER_CENTER, sign, font, ink);

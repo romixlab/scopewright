@@ -22,9 +22,7 @@ pub fn of_recorded(commands: &Commands, track: TrackId, name: &str) -> Vec<Dragg
     match commands.track_fields(track) {
         TrackFields::Items(fields) => fields.iter().map(|info| DraggedField::of_track(track, info, name)).collect(),
         TrackFields::Samples(1) => vec![DraggedField::of_samples(track, name, None)],
-        TrackFields::Samples(channels) => (0..channels)
-            .map(|channel| DraggedField::of_samples(track, name, Some(channel)))
-            .collect(),
+        TrackFields::Samples(channels) => (0..channels).map(|channel| DraggedField::of_samples(track, name, Some(channel))).collect(),
         TrackFields::None => Vec::new(),
     }
 }
@@ -116,7 +114,11 @@ mod tests {
 
     #[test]
     fn an_item_with_several_fields_is_dragged_by_the_one_named() {
-        let fields = || (0..2).map(|channel| DraggedField::of_samples(TrackId(1), "Sound", Some(channel))).collect::<Vec<_>>();
+        let fields = || {
+            (0..2)
+                .map(|channel| DraggedField::of_samples(TrackId(1), "Sound", Some(channel)))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(one(fields(), Some("1")).expect("named").path(), Some("1"));
         assert_eq!(one(fields(), None), Err(SEVERAL));
         assert_eq!(one(fields()[..1].to_vec(), None).expect("the only one").path(), Some("0"));
