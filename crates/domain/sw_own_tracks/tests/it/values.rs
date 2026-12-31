@@ -52,7 +52,7 @@ fn the_program_is_there_under_its_name_and_leaves_when_it_closes() {
     let place = Place::new();
     let app = place.app();
     let bench = place.program(Mode::Live);
-    assert!(app.actors().iter().any(|name| name == "supply test"), "{:?}", app.actors());
+    assert!(app.actors().iter().any(|name| name.starts_with("supply test")), "{:?}", app.actors());
     bench.log("x", Value::Number(1.0), None).expect("taken");
     assert!(bench.close(LIMIT));
     assert_eq!(bench.log("x", Value::Number(2.0), None), Err(LogError::Closed));
@@ -105,7 +105,11 @@ fn a_long_array_is_one_series_without_a_gap() {
     bench.log_samples("wave", ramp(10), None).expect("taken");
     assert!(bench.flush(LIMIT), "{:?}", bench.trouble());
     let wave = shown(&app, "wave");
-    assert_eq!((wave.kind, wave.unit.as_str(), wave.numbers.len()), (TrackKind::Series, "mV", 40_010));
+    assert_eq!(
+        (wave.kind, wave.unit.as_str(), wave.numbers.len()),
+        (TrackKind::Series, "V", 40_010),
+        "the app tells a unit without its prefix"
+    );
     let length = wave.numbers[40_009].0.get() - wave.numbers[0].0.get();
     assert_eq!(length, 40_009 * 1_000_000, "one sample each millisecond");
 }

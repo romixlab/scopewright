@@ -42,7 +42,7 @@ pub struct Shown {
     pub kind: TrackKind,
     /// The unit of its numbers; empty for none.
     pub unit: String,
-    /// When each item lies and its line, the first [ITEMS_PAGE_MAX]; none for a series.
+    /// When each item lies and its line; none for a series.
     pub items: Vec<(Nanos<i64>, String)>,
     /// When each number of its first channel lies, and the number; none for a track of texts.
     pub numbers: Vec<(Nanos<i64>, f64)>,
@@ -121,12 +121,18 @@ impl App {
 
     /// `track` with what is on it.
     async fn shown(&self, track: &TrackInfoOwned) -> Result<Shown, Failed> {
-        let items = if track.kind == TrackKind::Series {
-            Vec::new()
+        let (mut items, mut unit, mut numbers) = (Vec::new(), String::new(), Vec::new());
+        if track.kind == TrackKind::Series {
+            (unit, numbers) = self.samples(track.track).await?;
         } else {
-            self.items(track.track).await?
-        };
-        let (unit, numbers) = self.numbers(track.track).await?;
+            items = self.items(track.track).await?;
+        }
+        for (at, line) in &items {
+            if let Some((number, of)) = number_of(line) {
+                numbers.push((*at, number));
+                of.clone_into(&mut unit);
+            }
+        }
         Ok(Shown {
             name: track.name.to_string(),
             kind: track.kind,
@@ -136,29 +142,31 @@ impl App {
         })
     }
 
-    /// The items of `track`.
+    /// The items of `track`, page by page.
     async fn items(&self, track: TrackRef) -> Result<Vec<(Nanos<i64>, String)>, Failed> {
-        let filter = ItemFilterOwned { types: MaxLen::default(), text: None, field: None };
-        let limit = u16::try_from(ITEMS_PAGE_MAX)?;
-        let query = ItemQueryOwned {
-            track,
-            range: always()?,
-            filter,
-            after: None,
-            limit,
-            detail: Detail::Line,
-        };
         let served = self.commands.clone().served();
-        let page = served
-            .capture()
-            .items(&CallContext::local(), query)
-            .await
-            .map_err(|error| format!("no items: {error}"))?;
-        Ok(page.items.iter().map(|item| (Nanos::new(item.at.raw()), item.line.to_string())).collect())
+        let (mut items, mut after) = (Vec::new(), None);
+        loop {
+            let query = ItemQueryOwned {
+                track,
+                range: always()?,
+                filter: ItemFilterOwned { types: MaxLen::default(), text: None, field: None },
+                after,
+                limit: u16::try_from(ITEMS_PAGE_MAX)?,
+                detail: Detail::Line,
+            };
+            let page = served.capture().items(&CallContext::local(), query).await;
+            let page = page.map_err(|error| format!("no items: {error}"))?;
+            items.extend(page.items.iter().map(|item| (Nanos::new(item.at.raw()), item.line.to_string())));
+            after = page.next;
+            if after.is_none() {
+                return Ok(items);
+            }
+        }
     }
 
-    /// The unit and the numbers of `track`; none for one of texts.
-    async fn numbers(&self, track: TrackRef) -> Result<(String, Vec<(Nanos<i64>, f64)>), Failed> {
+    /// The unit and the samples of the series `track`.
+    async fn samples(&self, track: TrackRef) -> Result<(String, Vec<(Nanos<i64>, f64)>), Failed> {
         let spec = SamplesSpec { track, channel: 0, range: always()?, after: None };
         let served = self.commands.clone().served();
         let (mut unit, mut numbers) = (String::new(), Vec::new());
@@ -180,6 +188,15 @@ impl App {
         }
         Ok((unit, numbers))
     }
+}
+
+/// The number the line of an item says, and its unit: 3.3 and V for "3.3 V"; `None` for a text.
+fn number_of(line: &str) -> Option<(f64, &str)> {
+    let (number, unit) = line.split_once(' ').unwrap_or((line, ""));
+    if unit.contains(' ') {
+        return None;
+    }
+    Some((number.parse().ok()?, unit))
 }
 
 /// All the time a session has.
