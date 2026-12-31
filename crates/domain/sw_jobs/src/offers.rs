@@ -131,6 +131,12 @@ pub fn span_chosen(id: &str) -> Option<(TrackId, &str)> {
     Some((TrackId(track.parse().ok()?), analysis))
 }
 
+/// The id that the entry `id` of the lane of `track` has over a span.
+#[must_use]
+pub fn span_id(track: TrackId, id: &str) -> String {
+    format!("{SPAN_PREFIX}{}/{id}", track.0)
+}
+
 /// The Analyse span entry over a span, `over` in words, of `track` that stands for its lane's Analyse `entry`; `None` for an entry that
 /// opens a view, such as a table, but the Spectrum view, which reads the selection.
 fn span_entry(entry: Offer, over: &str, track: TrackId) -> Option<Offer> {
@@ -140,11 +146,7 @@ fn span_entry(entry: Offer, over: &str, track: TrackId) -> Option<Offer> {
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrum::SPECTRUM => {
             let hover = crate::spectrum::span_hover(over);
-            return Some(Offer {
-                id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
-                hover,
-                ..entry
-            });
+            return Some(Offer { id: span_id(track, &entry.id), hover, ..entry });
         }
         bursts::BURSTS => "bursts",
         rate::RATE => "rate",
@@ -152,7 +154,7 @@ fn span_entry(entry: Offer, over: &str, track: TrackId) -> Option<Offer> {
         _ => return None,
     };
     Some(Offer {
-        id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
+        id: span_id(track, &entry.id),
         hover: format!(
             "Computes this track's {what} over the selected span alone, {over}, as a new lane whose head names the span. \
              Its settings are in that lane's menu; hovering its i dims the track outside the span."

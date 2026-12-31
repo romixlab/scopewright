@@ -20,7 +20,13 @@ const ABOUT_MAX: usize = 120;
 
 /// The id of the Analyse entry of `source`: its ids, or a hash of them where they are long.
 fn entry_id(source: &ProgramSource) -> String {
-    let id = format!("{PROGRAM_PREFIX}{}/{}", source.program, source.pipeline);
+    entry_id_of(&source.program, &source.pipeline)
+}
+
+/// The id of the Analyse entry of the decoder or analysis `pipeline` of `program`.
+#[must_use]
+pub fn entry_id_of(program: &str, pipeline: &str) -> String {
+    let id = format!("{PROGRAM_PREFIX}{program}/{pipeline}");
     if id.len() <= ID_MAX {
         return id;
     }

@@ -55,7 +55,7 @@ pub(crate) fn is_card(device: &DeviceInfoOwned) -> bool {
 }
 
 /// "Sound cards": its notices, then a card for each capture input listed.
-pub(crate) fn section(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
+pub(crate) fn section(ui: &mut Ui, (shown, entries): (&Shown, &[Entry]), busy: &BTreeSet<String>, asks: &mut Asks) {
     let cards: Vec<&DeviceInfoOwned> = shown.devices.iter().filter(|device| is_card(device)).collect();
     let title = if cards.is_empty() {
         "Sound cards".to_owned()
@@ -64,7 +64,7 @@ pub(crate) fn section(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks:
     };
     ui.section_header(title, "The sound cards of this PC: each capture input is listed as a device");
     notices(ui, shown, &cards);
-    list::cards(ui, &cards, (shown, &mut Guards::default()), busy, asks);
+    list::cards(ui, &cards, (shown, &mut Guards::default(), entries), busy, asks);
 }
 
 /// Why a remote session's cards are not this PC's own (AUD-12).

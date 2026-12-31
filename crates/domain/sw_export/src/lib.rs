@@ -36,7 +36,7 @@ pub use items::fields;
 pub use kinds::{check, open};
 pub use lane::reach;
 pub use module_error::ModuleError;
-pub use modules::{BUILT_IN, Chosen, Installed, Modules, Pace};
+pub use modules::{BUILT_IN, Chosen, InUseProgram, Installed, Modules, Pace};
 pub use offers::{offers, table_offers};
 pub use opened::{Opened, Ready, ready};
 pub use origin::Origin;

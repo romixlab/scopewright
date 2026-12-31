@@ -13,7 +13,8 @@ use sw_api_types::ww_si::Nanos;
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
-use sw_export_ui::{ExportRequest, ExportSource, FilmView, RunChoice, ViewSpans};
+use sw_export_ui::{ExportRequest, ExportSource, FilmView, First, RunChoice, ViewSpans};
+use sw_module_menus::{lane_export, span_export};
 use sw_sound::SpectrumSettings;
 use ww_api::prelude::MaxLen;
 
@@ -79,9 +80,14 @@ pub(crate) fn offered_on_lane(rest: LaneActions) -> LaneActions {
     })
 }
 
-/// Whether the entry `chosen` in a lane's menu is "Export…".
-pub(crate) fn is_chosen(chosen: &LaneActionChosen) -> bool {
-    chosen.id == ENTRY
+/// The entry of a lane's menu that exports it, of those chosen `on_lane` and over a span: "Export…" or the format of a module
+/// (DATA-25). One over a span is that of its lane, as the window offers the span selected first.
+pub(crate) fn chosen(on_lane: Option<&LaneActionChosen>, over_span: Option<&str>) -> Option<LaneActionChosen> {
+    let is_export = |entry: &&LaneActionChosen| entry.id == ENTRY || lane_export(&entry.id).is_some();
+    on_lane.filter(is_export).cloned().or_else(|| {
+        let (track, id) = span_export(over_span?)?;
+        Some(LaneActionChosen { track: track.into(), id })
+    })
 }
 
 /// What the lane of the entry `chosen` offers to export of the session of `commands`, shown in `view`.
@@ -102,7 +108,7 @@ pub(crate) fn of_lane(
     ExportRequest {
         sources: vec![source],
         picture,
-        first: sw_export_ui::First::Track,
+        first: lane_export(&chosen.id).map_or(First::Track, |format| First::Format(format.to_owned())),
         spans: spans_of(view),
         no_data: no_data.map(str::to_owned),
         film: no_data.map_or(Ok(FilmView::Lane(track)), Err),

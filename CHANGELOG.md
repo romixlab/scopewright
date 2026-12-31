@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).
+- `data.module_entries` lists the entries of modules in the app's menus, with the reason where one is off (DATA-25).
 - The agents' tool `guide` finds what the app can do by the words of a job or by `area` (AI-31).
 - `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
 - The agents' guide has topics on CAN, the other buses, power, projects and modules (AI-31).

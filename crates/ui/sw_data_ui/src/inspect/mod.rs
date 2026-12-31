@@ -11,7 +11,7 @@ use crate::reads::{Detail, DetailAsked, ReadDetail};
 use egui::{Context, Ui};
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, EntryRef, TimeRange};
-use sw_api::sw_data_api::{Data as _, EntryInfoOwned, EntryKindOwned, NewDerivedOwned};
+use sw_api::sw_data_api::{ColumnInfoOwned, Data as _, EntryInfoOwned, EntryKindOwned, NewDerivedOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
@@ -141,6 +141,13 @@ impl Inspector {
             self.is_needed |= self.failed.is_none();
             self.failed = Some(why);
         }
+    }
+
+    /// The columns of the table at `path` of the project as far as they are read; `None` for one that is not picked.
+    pub(crate) fn columns_of(&self, path: &DataPathOwned) -> Option<&[ColumnInfoOwned]> {
+        let asked = self.asked.as_ref()?;
+        let is_it = asked.place == DataPlaceOwned::Project && asked.path == *path;
+        self.shown.as_ref().filter(|_| is_it).map(|shown| shown.columns.as_slice())
     }
 
     /// The note of the entry picked, once it is read.

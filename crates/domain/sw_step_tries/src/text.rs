@@ -82,7 +82,8 @@ pub(crate) fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
 }
 
 /// How many items a list of the length `len` has.
-pub(crate) fn count(len: usize) -> Count<Item, u32> {
+#[must_use]
+pub fn count(len: usize) -> Count<Item, u32> {
     Count::new(u32::try_from(len).unwrap_or(u32::MAX))
 }
 
@@ -141,14 +142,18 @@ pub fn fits(item: &impl Debug) -> bool {
 }
 
 /// A part of a list.
-pub(crate) struct Page<T, const MAX: usize> {
-    pub(crate) items: MaxLen<Vec<T>, MAX>,
-    pub(crate) left_out: Count<Item, u32>,
-    pub(crate) next: Option<Index<Item, u32>>,
+pub struct Page<T, const MAX: usize> {
+    /// The items.
+    pub items: MaxLen<Vec<T>, MAX>,
+    /// How many come after them.
+    pub left_out: Count<Item, u32>,
+    /// Where the next page starts; `None` after the last.
+    pub next: Option<Index<Item, u32>>,
 }
 
 /// The items of `all` from `from` on that one answer holds. Each of them alone [fits].
-pub(crate) fn page<T: Debug, const MAX: usize>(all: Vec<T>, from: Option<Index<Item, u32>>) -> Page<T, MAX> {
+#[must_use]
+pub fn page<T: Debug, const MAX: usize>(all: Vec<T>, from: Option<Index<Item, u32>>) -> Page<T, MAX> {
     let len = all.len();
     let from = from.map_or(0, |from| usize::try_from(from.get()).unwrap_or(usize::MAX)).min(len);
     let (items, left_out) = AnswerRoom::new(ITEMS_BYTES_MAX).first(all.into_iter().skip(from));

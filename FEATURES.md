@@ -403,6 +403,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-22 Raman spectra as a module](features/data/DATA-22-raman-module.md): A module program names the bands of a Raman spectrum and gives ratios, tube diameters and offsets, each with its source.
 - 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off or Scopewright withdraws it.
 - 🚧 [DATA-24 Modules on PATH](features/data/DATA-24-modules-on-path.md): Programs named scopewright-NAME in the folders of PATH are listed as modules, and none is started by being found.
+- 🚧 [DATA-25 Menu entries of modules](features/data/DATA-25-module-menu-entries.md): Entries that a module in use names stand in the app's menus of lanes, selections, tables, devices and modules.
 
 ## Network (`NET`)
 

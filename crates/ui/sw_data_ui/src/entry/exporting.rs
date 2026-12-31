@@ -51,13 +51,14 @@ impl Exports {
         self.home = home;
     }
 
-    /// Opens the window that asks how `table`, which lies `at`, is exported. One that is about to open stays the only one.
-    pub(super) fn ask(&mut self, ctx: &Context, table: &TableTile, at: &DataRefOwned) {
+    /// Opens the window that asks how `table`, which lies `at`, is exported, with `first` chosen. One that is about to open stays
+    /// the only one.
+    pub(super) fn ask(&mut self, ctx: &Context, (table, first): (&TableTile, First), at: &DataRefOwned) {
         if self.opening.is_some() {
             return;
         }
         let (still, points) = table.still(ctx);
-        let request = request(at, (&still, points));
+        let request = ExportRequest { first, ..request(at, (&still, points)) };
         if at.place == DataPlaceOwned::Project {
             let facts = table_facts(&self.api, at.path.clone());
             self.opening = Some(Opening { facts, request, still });

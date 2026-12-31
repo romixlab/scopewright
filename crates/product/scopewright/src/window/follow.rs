@@ -6,6 +6,8 @@ use crate::{edit, project_settings, record, storage_page, tiler};
 use eframe::egui;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_data_ui::{DataWish, TimelineWish};
+use sw_module_menus::Runs;
+use sw_session_ui::PickKind;
 use ve_app::ShellOutput;
 use ve_basics::actions::Fired;
 use ve_dash::BarOutput;
@@ -38,6 +40,30 @@ impl Window {
             self.importers_of = Some(now);
         }
         self.files.show_importers(self.shell.actions_mut());
+    }
+
+    /// Has the menu of modules show the entries there are, listed anew once a module came, went or was allowed (DATA-25).
+    pub(super) fn follow_module_menu(&mut self) {
+        let now = (self.commands.modules_revision(), self.files.blocked(PickKind::Importer));
+        if self.module_menu_of != Some(now) {
+            sw_module_menus::in_menu_bar(self.shell.actions_mut(), &self.commands.module_entries(), now.1);
+            self.module_menu_of = Some(now);
+        }
+    }
+
+    /// Runs the entry `key` of a module's menu `id` as the app's own menu runs it; whether it is such a menu.
+    fn took_module_entry(&mut self, id: &str, key: &str) -> bool {
+        let Some(chosen) = sw_module_menus::chosen_in_menu_bar(&self.commands.module_entries(), (id, key)) else {
+            return false;
+        };
+        match chosen {
+            Ok(Runs::Reader(named)) => self.files.ask_importer(&format!("{}/{}", named.module.as_str(), named.id.as_str())),
+            Ok(Runs::Step(_) | Runs::Pipeline(_) | Runs::Export(_)) => {
+                self.warn("This entry needs something to run on: right-click a lane or a table and choose it there".to_owned());
+            }
+            Err(why) => self.warn(format!("The entry was not run: {why}")),
+        }
+        true
     }
 
     /// Follows a pick of an importer in the command palette.
@@ -153,7 +179,7 @@ impl Window {
             return true;
         }
         if let Some(key) = &fired.key {
-            if self.files.fire_importer(fired.id, key) {
+            if self.files.fire_importer(fired.id, key) || self.took_module_entry(fired.id, key) {
                 return true;
             }
             self.projects.pick(fired.id, key);
@@ -225,17 +251,17 @@ impl Window {
         }
     }
 
-    /// Opens the tile of the table at `path`, which then opens its export window.
+    /// Opens the tile of the table at `path`, which then opens its export window, with `format` chosen where one is named.
     #[cfg(not(target_arch = "wasm32"))]
-    fn export_table(&mut self, ctx: &egui::Context, path: &DataPathOwned) {
+    fn export_table(&mut self, ctx: &egui::Context, path: &DataPathOwned, format: Option<String>) {
         let project = self.commands.captures().store().project().id();
-        sw_data_ui::export_entry(ctx, project, path.clone());
+        sw_data_ui::export_entry(ctx, project, (path.clone(), format));
         crate::data_page::open_entry(&mut self.shell, path);
     }
 
     /// Opens the tile of the table at `path`; its button says why a web page exports nothing.
     #[cfg(target_arch = "wasm32")]
-    fn export_table(&mut self, _ctx: &egui::Context, path: &DataPathOwned) {
+    fn export_table(&mut self, _ctx: &egui::Context, path: &DataPathOwned, _format: Option<String>) {
         crate::data_page::open_entry(&mut self.shell, path);
     }
 
@@ -255,7 +281,8 @@ impl Window {
             DataWish::OnTimeline(wish) => self.follow_to_timeline(ctx, wish),
             DataWish::Example => self.put_example_data(),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
-            DataWish::Export(path) => self.export_table(ctx, &path),
+            DataWish::Export(path) => self.export_table(ctx, &path, None),
+            DataWish::ExportAs(path, format) => self.export_table(ctx, &path, Some(format)),
             tile => self.open_tile_of(tile),
         }
         ctx.request_repaint();
@@ -278,6 +305,7 @@ impl Window {
             | DataWish::OnTimeline(_)
             | DataWish::Example
             | DataWish::Export(_)
+            | DataWish::ExportAs(..)
             | DataWish::Settings => {}
         }
     }

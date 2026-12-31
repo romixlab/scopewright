@@ -83,6 +83,7 @@ mod made;
 mod marks;
 mod mcap_files;
 mod memory;
+mod module_entries;
 mod moved;
 mod moves;
 mod newer;

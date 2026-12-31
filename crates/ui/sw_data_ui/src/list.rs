@@ -278,6 +278,8 @@ pub(crate) struct Draw<'a> {
     pub(crate) says: Option<&'static str>,
     /// Why an action is off for the entry at a path, together with those picked where it is one of them.
     pub(crate) off: &'a dyn Fn(Act, &DataPathOwned) -> Option<&'static str>,
+    /// Draws what modules have for the entry at a path at the end of its menu, and follows what is chosen there.
+    pub(crate) more: &'a dyn Fn(&mut Ui, &DataPathOwned),
 }
 
 /// Says what of an older version the project keeps unused, with the button that brings it in; nothing where there is none.

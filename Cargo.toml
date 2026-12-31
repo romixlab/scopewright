@@ -555,6 +555,7 @@ sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
 sw_export_programs = { path = "crates/domain/sw_export_programs" }
+sw_module_entries = { path = "crates/domain/sw_module_entries" }
 sw_modules = { path = "crates/domain/sw_modules" }
 sw_programs = { path = "crates/domain/sw_programs" }
 sw_readers = { path = "crates/domain/sw_readers" }
@@ -572,6 +573,7 @@ sw_clip = { path = "crates/domain/sw_clip" }
 sw_step_run = { path = "crates/domain/sw_step_run" }
 sw_steps = { path = "crates/domain/sw_steps" }
 sw_module_form = { path = "crates/ui/sw_module_form" }
+sw_module_menus = { path = "crates/ui/sw_module_menus" }
 sw_recipe_ui = { path = "crates/ui/sw_recipe_ui" }
 sw_step_ui = { path = "crates/ui/sw_step_ui" }
 sw_ogg = { path = "crates/domain/sw_ogg" }

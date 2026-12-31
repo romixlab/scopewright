@@ -32,7 +32,9 @@ impl TimelinePanel {
     pub(crate) fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = analyse::Analyses::span_actions(commands.clone());
+        let spans = sw_module_menus::offered_on_selection(commands.clone(), spans, crate::names::lane_name);
         let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let lanes = sw_module_menus::offered_on_lane(commands.clone(), lanes);
         let lanes = lane_looks::offered_on_lane(commands.clone(), lanes);
         let lanes = lane_entries::offered_again(commands.clone(), lanes);
         let lanes = sounds::offered_on_lane(commands.clone(), lanes);

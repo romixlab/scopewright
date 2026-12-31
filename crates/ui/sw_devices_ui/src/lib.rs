@@ -25,6 +25,7 @@ use sw_across::Across;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_api::sw_session_api::ChangeKind;
 use sw_device_panels::PanelApi;
+use sw_module_menus::Entry;
 use sw_panels::{Changes, Failed};
 use ve_basics::calls::im_promise::{Failure, Promise, Spec};
 use ve_basics::calls::{Feed, Full};
@@ -136,6 +137,8 @@ pub struct DevicesPanel {
     busy: BTreeSet<String>,
     /// What each open device did to protect itself, and its ping times (DEV-38).
     guards: Guards,
+    /// The entries that the modules in use have.
+    entries: Vec<Entry>,
 }
 
 /// Whether a change of the session changes what the panel shows: the devices or the roles.
@@ -154,6 +157,7 @@ impl DevicesPanel {
             failed: None,
             busy: BTreeSet::new(),
             guards: Guards::default(),
+            entries: Vec::new(),
         }
     }
 
@@ -168,6 +172,12 @@ impl DevicesPanel {
         if let Some(shown) = &self.shown {
             self.guards.follow(shown, make);
         }
+    }
+
+    /// Shows `entries` of modules in the menu of each device they fit (DATA-25). Before [Self::ui] in each frame, so that those
+    /// of a module turned off are gone.
+    pub fn offer(&mut self, entries: Vec<Entry>) {
+        self.entries = entries;
     }
 
     /// A frame of the panel: reads when something changed, takes the answers of finished commands, and draws; never
@@ -200,7 +210,7 @@ impl DevicesPanel {
     /// Draws the list and its notices, then sends what was asked in it.
     fn draw(&mut self, ui: &mut Ui) {
         let mut asks = Asks::default();
-        let Self { feed, shown, unread, failed, busy, guards, .. } = self;
+        let Self { feed, shown, unread, failed, busy, guards, entries, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -218,9 +228,9 @@ impl DevicesPanel {
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match shown {
             Some(shown) => {
-                list::devices(ui, (shown, guards), busy, &mut asks);
+                list::devices(ui, (shown, guards, entries), busy, &mut asks);
                 roles::waiting(ui, shown, busy, &mut asks);
-                sound::section(ui, shown, busy, &mut asks);
+                sound::section(ui, (shown, entries), busy, &mut asks);
             }
             None if unread.is_none() => {
                 ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices on USB, the LAN and the hub"));

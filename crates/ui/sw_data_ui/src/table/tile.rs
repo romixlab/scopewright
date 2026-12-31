@@ -269,7 +269,7 @@ impl TableTile {
             }
             Tool::Steps => {
                 if let Some(steps) = &mut self.steps {
-                    steps.ui(ui);
+                    steps.ui(ui, self.table.source.columns());
                 }
             }
             tool => self.plot.tool_menu(ui, tool),

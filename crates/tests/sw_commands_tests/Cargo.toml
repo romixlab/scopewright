@@ -48,6 +48,8 @@ eventfull_table_program = { workspace = true }
 sw_program_testkit = { workspace = true }
 
 [dev-dependencies]
+# made modules with entries for the menus (DATA-25)
+sw_module_entries = { workspace = true, features = ["test-support"] }
 # an import that did not end, and the readers served over pipes as the worker serves them
 eventfull_feed_store = { workspace = true }
 eventfull_table_program = { workspace = true }
