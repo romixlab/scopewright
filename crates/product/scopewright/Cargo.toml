@@ -171,6 +171,8 @@ logweaver_log = { workspace = true }
 logweaver_tracing = { workspace = true }
 # `scopewright chart` (AI-43)
 sw_charts = { workspace = true }
+# `scopewright guide` (AI-31)
+sw_guide = { workspace = true }
 # `scopewright export`: a project's file read without the app (FILE-21)
 sw_capture = { workspace = true }
 sw_describers = { workspace = true }
@@ -218,8 +220,6 @@ rustix = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
-# the guide for agents, held to name every kind of view (AI-31)
-sw_guide = { workspace = true }
 # the charts the demo's lanes offer (TL-375)
 sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)

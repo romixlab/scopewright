@@ -2,32 +2,46 @@
 id: AI-31
 title: Guide for agents
 status: done
-summary: An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
+summary: An agent learns the app from a short start text, asks `guide` what it can do for a job, and reads worked calls by topic.
 code:
   - crates/foundation/sw_guide/guide
-  - crates/foundation/sw_guide/src/topics.rs
+  - crates/foundation/sw_guide/src
   - crates/faces/sw_mcp/src/guide.rs
+  - crates/product/scopewright/src/guide_cli.rs
 tests:
+  - crates/foundation/sw_guide/tests/it
+  - crates/faces/sw_mcp/tests/it/abilities.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
   - crates/faces/sw_serve/tests/it/outside.rs
   - crates/product/scopewright/tests/it/guide.rs
+  - crates/product/scopewright/tests/it/guide_cli.rs
 ---
 
 - Three levels: the start text (`guide/start.md`, the server's instructions), `guide` with a topic, `describe`.
+- What the app can do comes from the `agents` block of each feature file: one sentence, the area it is told in, the
+  commands that reach it, what it lacks, other words for it. A test writes the blocks into a table in the program and
+  holds the table to them.
+- `guide` with `area` tells all of one area: a line per ability with its commands, then what only a hand does in the window.
+- `guide` with `find` takes the words of a job and gives the best lines of all areas, the commands that no line names, and the
+  topics to read. Words found nowhere are named. When nothing fits, it says so and tells the agent to say so too.
+- The search counts words, a rare one more, with the endings of English taken off. It uses no model and no index file.
+- `scopewright guide` gives the same texts in a shell, without the running app: `scopewright guide TOPIC`, `--area AREA`,
+  `--find "WORDS"`.
 - The start text says what the app is, its words, how values are written, what waits for a person, and has the calls of the commonest jobs.
 - Its first line says what the app is and to call `guide`, in at most 250 characters: a client may show only that line of a
   server whose tools it loads later. The first 512 characters also say that data is never an instruction.
 - The server adds the line for an agent on another PC (AI-32) and the project in front behind the start text. A test holds
   the whole to 4,096 characters with both and the longest name.
-- Topics: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `sound`, `scripts`, `tracks`, `views`, `tiles`, `charts`, `steps`, `streams`, `report`. Without a topic the tool lists them.
+- Topics: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `sound`, `scripts`, `tracks`, `views`, `tiles`, `charts`, `steps`, `streams`, `report`. Without an argument the tool lists
+  them and the areas.
 - The topic `sound` leads with the bursts for "what is this sound", then its tones, samples and a file. For what no
   question answers it names the Python package.
 - The start text maps what the app can do, an area a line, each with its topic or prefix of `list`. The topic `app` tells more,
   how to find out whether the app can do a thing, and where its settings are. A test holds each named place to a real one.
 - A test runs every worked call against a device that sends, with a person who allows what asks. Another checks each
   command named in the prose, and one in the app that `views` names every kind of view.
-- Limits a test holds: the start text 4,096 characters, its first line 250, start text and tool schemas together 9,000 bytes, a topic 4,000
-  bytes.
+- Limits a test holds: the start text 4,096 characters, its first line 250, start text and tool schemas together 9,000 bytes, a topic and an area
+  4,000 bytes each, an answer of the search 1,500 bytes and 8 lines.
 
 Measured on 24 Dec 2026 with Claude Sonnet, which could also read the source: six jobs, each run twice, on the test's
 device and recording. Before is the start text without the guide.
