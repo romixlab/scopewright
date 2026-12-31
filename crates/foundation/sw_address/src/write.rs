@@ -1,7 +1,7 @@
 //! A place as the text of its link.
 
 use crate::words::{cut, encode};
-use crate::{ADDRESS_MAX, Clock, NAME_MAX, PLACE, Place, SCHEME, Time, VERSION, time};
+use crate::{ADDRESS_MAX, Clock, NAME_MAX, PLACE, Place, SCHEME, Time, Track, VERSION, time};
 use alloc::string::{String, ToString as _};
 use core::fmt;
 use sw_api_types::{LAYOUT_NAME_MAX, TrackRef};
@@ -21,10 +21,7 @@ impl fmt::Display for Place {
         write!(f, "{SCHEME}:{PLACE}?v={VERSION}&project={:032x}", u128::from_be_bytes(self.project.0))?;
         named(f, "name", &cut(&self.name, NAME_MAX))?;
         if let Some(track) = &self.track {
-            named(f, "track", &cut(&track.name, NAME_MAX))?;
-            if let Some(TrackRef { run, track }) = track.at {
-                write!(f, "&track-id={:032x}.{:016x}.{:016x}", u128::from_be_bytes(run.record), run.nonce, track.0)?;
-            }
+            tracked(f, track)?;
         }
         if let Some(time) = self.time {
             timed(f, time)?;
@@ -35,6 +32,13 @@ impl fmt::Display for Place {
         whole(f, "layout", self.layout.as_deref(), LAYOUT_NAME_MAX)?;
         whole(f, "path", self.path.as_deref(), sw_api_types::PROJECT_PATH_MAX)
     }
+}
+
+/// Writes the name of `track` and what tells it from others.
+fn tracked(f: &mut fmt::Formatter<'_>, track: &Track) -> fmt::Result {
+    named(f, "track", &cut(&track.name, NAME_MAX))?;
+    let Some(TrackRef { run, track }) = track.at else { return Ok(()) };
+    write!(f, "&track-id={:032x}.{:016x}.{:016x}", u128::from_be_bytes(run.record), run.nonce, track.0)
 }
 
 /// Writes the text `value` of `key`, unless it is empty.
