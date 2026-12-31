@@ -366,6 +366,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-24 Give back the space of files taken off the timeline](features/file/FILE-24-free-space.md): The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 - 🧪 [FILE-25 Raw IQ and SigMF export](features/file/FILE-25-raw-iq-sigmf-export.md): Recorded samples, real or complex, are written as they are stored to a raw file or to SigMF, for radio tools.
 - 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
+- 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 
 ## Data of a project (`DATA`)
 
