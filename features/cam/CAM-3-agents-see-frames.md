@@ -29,4 +29,5 @@ agents:
 - Done: `camera.sees_frames` tells an agent whether it may. When frames came and which are missing, it reads without asking.
 - Done: the leave covers the frames on every way through the API. Without it `capture.item` gives no payload, exports and
   derived tables of the track are refused, and no script or program gets it. One place decides, by the kind of the track.
+- The leave is for recorded cameras. The preview of an open one is of no project and stays blank (CAM-4).
 - The project file on disk is outside of the leave: whoever may read the file has the frames in it.

@@ -47,6 +47,8 @@ impl Preview {
         }
         let width = ui.available_width();
         let (rect, _) = ui.allocate_exact_size(vec2(width, (width * HIGH).floor()), Sense::hover());
+        // all of its room: a picture that comes later in this pass or the next is in it
+        sw_panels::preview::tell(ui, rect);
         let tokens = ui.tokens();
         ui.painter().rect_filled(rect, tokens.radius.s, tokens.colors.surface);
         if let Some(texture) = &self.shown {
@@ -57,7 +59,7 @@ impl Preview {
             let shown = ui.put(at, image.alt_text(format!("Preview of {name}")));
             Tip::new(format!("Preview of {name}"))
                 .value(format!("{} × {} px", pixels.x, pixels.y))
-                .text("What the camera sees now. Nothing is saved, and no agent gets this picture.")
+                .text("What the camera sees now. Nothing is saved, and it is blank on every picture and film an agent gets.")
                 .show(shown);
         } else {
             let says = self.failed.as_deref().unwrap_or("Waiting for the first picture");

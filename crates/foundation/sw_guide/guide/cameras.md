@@ -40,7 +40,7 @@ everything takes no camera. ROLE is from `camera.inputs`.
 - The person is asked each time you open a camera, with `camera.ask_offers`, `camera.preview` or `capture.record`. No
   earlier yes counts, so ask once for the whole job.
 - `camera.ask_offers` tells the sizes and rates; `camera.set_up` chooses them, a fixed exposure too, for the next opening.
-- `camera.preview` shows the picture to the person and gives you none. `camera.close` ends preview and recording.
+- `camera.preview` shows the picture to the person. It is blank in all you take, also after `camera.see_frames`. `camera.close` ends preview and recording.
 - `is_dark` means that the camera takes fewer frames as the light is dim. `lost` counts the frames that did not come.
 - An hour takes `second` × 3600 bytes, measured while the camera was open. At the space the disk is to keep free the
   camera stops, and the signals go on.

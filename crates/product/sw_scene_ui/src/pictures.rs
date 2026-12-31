@@ -14,7 +14,7 @@ pub(crate) mod cameras;
 pub(crate) mod develop;
 pub(crate) mod floats;
 
-use egui::{Id, Rect, ViewportId};
+use egui::{Id, LayerId, Rect, ViewportId};
 use futures_channel::oneshot;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -135,7 +135,7 @@ pub(crate) struct Aim {
     pub(crate) scale: Percent<u8>,
     /// The tiles on it that some agent of its project does not see.
     pub(crate) closed: Closed,
-    /// The Camera views and the timelines on it.
+    /// The Camera views, the previews and the timelines on it.
     pub(crate) cameras: Cameras,
 }
 
@@ -334,7 +334,7 @@ impl Here<'_> {
     /// Hands over `taking` once its pixels came; `None` when that is done.
     fn go_on(&self, taking: Taking) -> Option<Taking> {
         let Some(shot) = ve_picture::answer(self.ctx, taking.ticket) else {
-            return Some(taking);
+            return Some(self.scene.watched(taking));
         };
         let Taking { sent, aim, look, .. } = taking;
         let seen = looked(self.ctx, look);
@@ -375,6 +375,16 @@ pub(crate) struct Scene<'a> {
 }
 
 impl Scene<'_> {
+    /// `taking` with the previews of cameras that its window drew last, as its pixels may be of that pass.
+    fn watched(&self, mut taking: Taking) -> Taking {
+        let aim = &mut taking.aim;
+        let layer = aim.layer();
+        if let Some(shown) = self.windows.iter().find(|shown| shown.id == aim.window) {
+            aim.cameras.see_previews(shown, layer);
+        }
+        taking
+    }
+
     /// Where `order` is now, when the one who asks may see it.
     pub(crate) fn aim(&self, order: &Order) -> Result<Aim, PictureError> {
         match order {
@@ -462,6 +472,14 @@ fn aim_at(shown: &Shown, tile: &Tile, wanted: &Wanted) -> Result<Aim, PictureErr
 }
 
 impl Aim {
+    /// The layer it is on; `None` for what is on any.
+    fn layer(&self) -> Option<LayerId> {
+        match &self.cut {
+            Cut::Place(place) => Some(place.layer),
+            Cut::Window | Cut::Lasso(_) => None,
+        }
+    }
+
     /// What the timelines tell of it.
     pub(crate) fn look(&self) -> Look {
         let (area, layer) = match &self.cut {

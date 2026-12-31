@@ -84,6 +84,8 @@ pub struct Shown {
     pub tiles: Vec<Tile>,
     /// The tiles that were drawn in its last pass and closed at the end of it: they are on its picture.
     pub(crate) gone: Vec<Tile>,
+    /// Where its last pass showed what a camera sees now, in a tile or beside them (CAM-4).
+    pub(crate) previews: Vec<Place>,
 }
 
 impl Shown {
@@ -327,6 +329,7 @@ pub fn tell(ctx: &Context, mut teller: Teller<'_>, (shell, page, pages): (&Shell
         inside: (teller.id != WindowId::at(ctx, teller.viewport)).then(|| ctx.cumulative_pass_nr()),
         page: Id::unique((teller.session, page)),
         desks: DeskHere::all(shell),
+        previews: sw_panels::preview::drawn(ctx),
         tiles: open.iter().map(|open| of_open(ctx, open, &named)).collect(),
     };
     for (tile, widget) in shown.tiles.iter().zip(&widgets) {
@@ -392,6 +395,7 @@ pub fn tell_tiles(ctx: &Context, commands: &Commands) {
         desks: Vec::new(),
         // they told of themselves as they were drawn
         gone: Vec::new(),
+        previews: sw_panels::preview::drawn(ctx),
     };
     tell_shown(ctx, commands, (shown, &[]));
 }

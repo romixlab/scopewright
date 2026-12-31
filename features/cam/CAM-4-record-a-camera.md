@@ -12,12 +12,15 @@ code:
   - crates/domain/sw_commands/src/camera_inputs.rs
   - crates/domain/sw_commands/src/camera_record.rs
   - crates/ui/sw_camera_in_ui/src
+  - crates/ui/sw_panels/src/preview.rs
+  - crates/product/sw_scene_ui/src/pictures/cameras.rs
 tests:
   - crates/domain/sw_camera_in/tests/it
   - crates/domain/sw_camera_take/tests/it
   - crates/tests/sw_commands_tests/tests/it/camera_asks.rs
   - crates/tests/sw_commands_tests/tests/it/camera_records.rs
   - crates/ui/sw_camera_in_ui/tests/it
+  - crates/product/scopewright/tests/it/camera_preview.rs
 related: [CAM-1, CAM-2, CAM-3, REC-19, REC-21, AI-3]
 agents:
   area: record
@@ -33,6 +36,8 @@ a camera is open, the bottom bar shows its name and a button that closes it.
 - An agent, a script and an agent on another PC ask the person each time, for its sizes, a preview and a recording alike. No
   rule, grant or earlier yes covers it. A reading of a level asks too and opens nothing, as a camera has none.
 - A recording of everything does not take a camera: it records when it is named.
+- The preview is blank on every picture, film and area an agent gets, with the reason `Camera`. It is of no project, so the leave
+  of CAM-3 does not show it. It is blank in the pictures of a bug report too, also in one a person makes.
 - The frames are kept as the camera sent them, JPEG or H.264. Beside them lie the driver's time, the arrival, the number and
   the flags of each. A jump in the numbers is a gap, with the count of the frames lost.
 - A frame's time is when the driver got it. The light was seen up to about 100 ms earlier. No camera's delay is measured yet, and

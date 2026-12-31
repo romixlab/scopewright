@@ -236,7 +236,7 @@ fn switches() -> Vec<PictureSwitch> {
         PictureSwitch::new(
             RECORDED,
             "Recorded data in the picture",
-            "On: lanes, tables and values as you saw them. Off: they are blank",
+            "On: lanes, tables and values as you saw them. Off: they are blank. The preview of a camera is always blank",
             Kind::Recorded,
         ),
         PictureSwitch::new(

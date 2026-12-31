@@ -12,6 +12,9 @@ holds what the windows show alike.
 `puck` says which timeline or chart a 3D mouse moves: the one used last in the window with the focus. A panel shows a
 chart through `puck::chart`.
 
+`preview` says where a window shows what a camera sees now. A panel calls `preview::tell` as it draws one, and the app
+blanks the place on each picture and film an agent gets.
+
 `field` is a field dragged by its name. A widget with the name calls `pick_up` and `menu`; a view that takes fields calls
 `offer` with the room for them and what a drop does. That is the one place where a new target joins.
 

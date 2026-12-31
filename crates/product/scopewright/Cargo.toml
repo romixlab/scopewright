@@ -277,6 +277,9 @@ tokio = { workspace = true, features = ["macros", "sync"] }
 sw_panel_testkit = { workspace = true }
 # a camera made up in memory, whose pictures an agent may not see (CAM-3)
 sw_camera = { workspace = true, features = ["test-support"] }
+# a made-up camera of the PC, whose preview no agent gets a picture of (CAM-4)
+eventfull_camera_in = { workspace = true, features = ["fakes"] }
+sw_camera_in = { workspace = true, features = ["test-support"] }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }
