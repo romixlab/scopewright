@@ -99,7 +99,9 @@ async fn lines(bench: &Bench, path: &str) -> Vec<String> {
     let filter = TrackFilterOwned { source: Some(bus(path)), ..everything() };
     let mut lines = Vec::new();
     for track in listed(bench, filter).await {
-        assert_eq!((track.name.as_str(), track.kind), ("SPI", TrackKind::Spans));
+        // beside the track of another bus, the name tells which bus it is
+        let is_named = ["SPI".to_owned(), format!("SPI (bus={path})")].contains(&track.name.to_string());
+        assert!(is_named && track.kind == TrackKind::Spans, "{track:?}");
         let page = page(bench, query(track.track, span(0, 3_600_000))).await;
         lines.extend(page.items.iter().map(|item| item.line.to_string()));
     }
@@ -150,26 +152,45 @@ async fn a_transfer_the_bus_refuses_keeps_its_error() {
     assert_eq!(probed.lines("spi[0]").await, [format!("out 01: failed: {}", SpiError::BufferTooBig)]);
 }
 
+/// The agent's `transfer` of one byte on `spi[0]`, running on its own task.
+fn agent_sends(probed: &Probed<FakeProbe>) -> tokio::task::JoinHandle<Result<Vec<u8>, Error>> {
+    let (served, index) = (Arc::clone(&probed.bench.served), probed.index);
+    let at = path(&*probed.device, 0, "transfer");
+    tokio::spawn(async move {
+        let cx = Bench::agent();
+        served.devices(&cx, index).await?.call(&cx, &at, data(&[7])).await
+    })
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_agents_transfer_waits_for_the_person() {
     let probed = Probed::new();
-    let refused = AnswerOwned::Refuse { why: MaxLen::default() };
-    for (answer, sent) in [(refused, 0), (AnswerOwned::Once, 1)] {
-        let (served, index) = (Arc::clone(&probed.bench.served), probed.index);
-        let at = path(&*probed.device, 0, "transfer");
-        let call = tokio::spawn(async move {
-            let cx = Bench::agent();
-            served.devices(&cx, index).await?.call(&cx, &at, data(&[7])).await
-        });
-        let approval = probed.bench.pending().await.remove(0);
-        assert_eq!(approval.path.as_str(), "devices.la0.spi[0].transfer");
-        assert!(probed.device.buses()[0].sent().is_empty(), "nothing goes out before the answer");
-        let actors = probed.bench.served.actors();
-        actors.answer(&Bench::person(), approval.id, answer).await.expect("the person answers");
-        assert_eq!(call.await.expect("the task ends").is_ok(), sent == 1);
-        assert_eq!(probed.device.buses()[0].sent().len(), sent);
-        assert_eq!(probed.lines("spi[0]").await.len(), sent, "a refused call made no transfer");
-    }
+    let call = agent_sends(&probed);
+    let approval = probed.bench.pending().await.remove(0);
+    assert_eq!(approval.path.as_str(), "devices.la0.spi[0].transfer");
+    assert!(probed.device.buses()[0].sent().is_empty(), "nothing goes out before the answer");
+    probed.bench.approve_next().await;
+    call.await.expect("the task ends").expect("the person said yes");
+    assert_eq!(probed.device.buses()[0].sent(), [[7]]);
+    assert_eq!(probed.lines("spi[0]").await, ["out 07, in FF"]);
+    let acts = probed.bench.acts().await;
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!((act.actor, act.approver), (Bench::agent_id(), Some(Bench::person_id())));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_transfer_the_person_refuses_never_goes_out() {
+    let probed = Probed::new();
+    let call = agent_sends(&probed);
+    let approval = probed.bench.pending().await.remove(0);
+    let no = AnswerOwned::Refuse { why: MaxLen::default() };
+    let actors = probed.bench.served.actors();
+    actors.answer(&Bench::person(), approval.id, no).await.expect("the person answers");
+    call.await.expect("the task ends").expect_err("the person said no");
+    // the same question is not put again for a time: the call is refused without one
+    agent_sends(&probed).await.expect("the task ends").expect_err("the refusal holds");
+    assert!(probed.device.buses()[0].sent().is_empty(), "nothing went out");
+    assert!(probed.lines("spi[0]").await.is_empty(), "a refused call made no transfer");
 }
 
 /// The settings of a bus with words of `word` bits.
