@@ -184,7 +184,9 @@ pub(crate) mod tests {
     }
 
     fn told(groups: &[Group]) -> Vec<(&str, Vec<(&str, usize)>)> {
-        let rows = |group: &Group| -> Vec<(&str, usize)> { group.rows.iter().map(|row| (row.name.as_str(), row.runs.len())).collect() };
+        fn rows(group: &Group) -> Vec<(&str, usize)> {
+            group.rows.iter().map(|row| (row.name.as_str(), row.runs.len())).collect()
+        }
         groups.iter().map(|group| (&*group.name, rows(group))).collect()
     }
 

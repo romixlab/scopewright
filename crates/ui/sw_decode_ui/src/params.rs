@@ -58,7 +58,7 @@ pub(crate) fn show(
     let id = decoder.info.id.as_str();
     if !forms.get(id).is_some_and(|form| form.is_of(decoder)) {
         // two panels in one window have a form of the same decoder each
-        forms.insert(id.to_owned(), ParamsForm::new(decoder, format!("{id}.{:?}", ui.id())));
+        forms.insert(id.to_owned(), ParamsForm::new(decoder, format!("{id}.{:?}", ui.scope_id())));
     }
     let Some(form) = forms.get_mut(id) else { return Ok(first) };
     *changed |= form.ui(ui, id, refused);

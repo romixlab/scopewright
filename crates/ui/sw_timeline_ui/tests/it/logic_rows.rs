@@ -8,7 +8,7 @@ use crate::{State, harness, settle};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{History as _, Session as _};

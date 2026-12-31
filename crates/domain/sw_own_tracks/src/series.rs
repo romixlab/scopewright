@@ -165,8 +165,8 @@ mod tests {
     use crate::{LogError, Samples, Unit};
     use core::num::NonZeroU16;
     use sw_capture_api::MADE_NUMBERS_MAX;
-    use ww_si::units::Hertz;
-    use ww_si::{Count, Nanos};
+
+    use ww_si::{Count, Hertz, Nanos};
 
     /// A pace of 1 kHz with `channels`.
     fn pace(channels: u16) -> Pace {

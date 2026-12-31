@@ -13,7 +13,7 @@ use sw_api::sw_session_api::{ChangeKind, JobId, JobInfoOwned, JobStateOwned};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
-use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone};
 use ww_logic_analyzer::LaCapabilitiesOwned;
 
 /// How long after an analyzer could not be read it is asked again.
