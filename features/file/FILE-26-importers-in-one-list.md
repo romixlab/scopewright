@@ -18,7 +18,7 @@ tests:
   - crates/ui/sw_session_ui/src/open/importers/tests.rs
   - crates/product/scopewright/tests/it/import_menu.rs
   - crates/ui/sw_import_ui/tests/it/file_window.rs
-related: [FILE-1, FILE-3, DATA-3, DATA-14, DATA-15, AI-1]
+related: [FILE-1, FILE-3, FILE-28, DATA-3, DATA-14, DATA-15, AI-1]
 ---
 
 An importer has an id that stays, a name, a line of help, the extensions of its files, what it makes (tracks, tables, both, or a kept file)

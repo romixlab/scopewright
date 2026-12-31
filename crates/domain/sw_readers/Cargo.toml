@@ -28,6 +28,7 @@ sw_can = { workspace = true }
 sw_import_csv = { workspace = true }
 sw_import_labspec = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
+sw_mcap = { workspace = true }
 sw_pcap = { workspace = true }
 # a date as a file writes it
 sw_sound_files = { workspace = true }

@@ -3,7 +3,7 @@
 //!
 //! A new one is a reader of the module and one row of [IMPORTERS]. The extensions of its files are those its reader gives.
 
-use crate::{CAN_LOG, CSV, LABSPEC, PACKETS, SOUND, SOUND_RAW};
+use crate::{CAN_LOG, CSV, LABSPEC, MCAP, PACKETS, SOUND, SOUND_RAW};
 
 /// What an importer makes of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +51,13 @@ pub const IMPORTERS: &[OwnImporter] = &[
         reader: CAN_LOG,
         name: "CAN log",
         about: "A log of candump, a Vector ASC file or a capture of CAN frames, a track for each bus",
+        makes: Makes::Tracks,
+        is_on_page: false,
+    },
+    OwnImporter {
+        reader: MCAP,
+        name: "MCAP",
+        about: "An MCAP file of Foxglove, ROS 2 or Rerun: its numbers, states, log lines and CAN frames, a group for each topic",
         makes: Makes::Tracks,
         is_on_page: false,
     },

@@ -48,6 +48,7 @@ fn the_readers_of_the_app_keep_the_contract() {
             "can.pcapng",
             include_bytes!("../../../../../fuzz/corpus/can_log/export_pcapng"),
         ),
+        sample(sw_readers::MCAP, "a.mcap", include_bytes!("../../../../../fuzz/corpus/mcap/ros2")),
         sample(sw_readers::SOUND, "a.wav", &wav),
         sample(sw_readers::SOUND, "a.flac", &flac),
         sample(sw_readers::SOUND_RAW, "a.raw", &raw),

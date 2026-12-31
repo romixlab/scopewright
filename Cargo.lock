@@ -10634,6 +10634,7 @@ dependencies = [
  "sw_import_csv",
  "sw_import_labspec",
  "sw_items",
+ "sw_mcap",
  "sw_pcap",
  "sw_sound_files",
  "sw_sound_reader",

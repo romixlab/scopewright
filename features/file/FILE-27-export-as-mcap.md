@@ -13,7 +13,7 @@ tests:
   - crates/domain/sw_mcap/tests/it/container.rs
   - crates/domain/sw_export/tests/it/mcap.rs
   - crates/tests/sw_commands_tests/tests/it/exports.rs
-related: [FILE-15, FILE-20, CAN-3]
+related: [FILE-15, FILE-20, FILE-28, CAN-3]
 ---
 
 An open container of messages, each with a time and a schema. The messages are protobuf and their descriptor lies in the
