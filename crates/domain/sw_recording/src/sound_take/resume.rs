@@ -17,7 +17,7 @@ use crate::waiting::Lanes;
 use futures_channel::oneshot;
 use futures_lite::future::or;
 use std::sync::{Arc, Weak};
-use sw_api_types::{SessionSpan, TapeId};
+use sw_api_types::TapeId;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_devices::SoundError;
 use sw_jobs::Host as _;
@@ -27,13 +27,8 @@ use sw_session_host::Clock;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use sw_sound_take::SoundTakeError;
+use sw_take::{TRY_AFTER, longer};
 use wire_weaver::call::Error;
-
-/// The time between two tries to open a card that went.
-const TRY_AFTER: SessionSpan = SessionSpan::new(1_000_000_000);
-
-/// Longest time between two tries of a card that opens and does not start: each try begins a run and drops it.
-const TRY_AFTER_MAX: SessionSpan = SessionSpan::new(60_000_000_000);
 
 /// What the work that keeps a source going is called.
 const KEEPER: &str = "sw-sound-keeper";
@@ -304,22 +299,5 @@ impl<H: RecordHost> Keeper<H> {
         if self.held(&session) {
             stop_source(&*process, &*session, sound_source(&self.card.role), Stopped::Asked);
         }
-    }
-}
-
-/// The time to the next try after a card refused to start `pause` after the try before.
-fn longer(pause: SessionSpan) -> SessionSpan {
-    SessionSpan::new(pause.get().saturating_mul(2).min(TRY_AFTER_MAX.get()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_card_that_refuses_to_start_is_tried_ever_less_often() {
-        let tries = core::iter::successors(Some(TRY_AFTER), |pause| Some(longer(*pause)));
-        let seconds: Vec<_> = tries.take(9).map(|pause| pause.get() / 1_000_000_000).collect();
-        assert_eq!(seconds, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
     }
 }

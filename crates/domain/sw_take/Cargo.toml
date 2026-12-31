@@ -1,0 +1,16 @@
+[package]
+name = "sw_take"
+description = "What every take on a thread of its own shares, a sound card's, a camera's or live traffic's: its stop and its end, the notices it keeps, the pauses between tries"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

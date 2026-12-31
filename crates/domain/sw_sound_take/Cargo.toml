@@ -20,6 +20,8 @@ exact_units = { workspace = true }
 # events in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
 sw_devices = { workspace = true }
+# its thread and its stop, as every take has them
+sw_take = { workspace = true }
 ww_si = { workspace = true, features = ["information", "counting", "time"] }
 
 [dev-dependencies]
