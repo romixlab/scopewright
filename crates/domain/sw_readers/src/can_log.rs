@@ -23,11 +23,12 @@ use sw_can::log::{BUS_NAME_MAX, Event, Logged};
 use sw_can::{BUS_DIMENSION, FRAME_LABEL, FRAME_PATH, frame_track};
 use sw_items::i2c::DEVICE_DIMENSION;
 use sw_items::tape::is_date;
+use sw_pcap::share_read;
 use sw_sound_files::written::Written;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_can_bus::{FULL_VERSION, RxFrameOwned, SNAPSHOT_API_HASH, SNAPSHOT_BUNDLE, WIRE};
 use ww_si::units::Item;
-use ww_si::{Bytes, Count, Nanos, Ppm};
+use ww_si::{Bytes, Count, Nanos};
 use ww_tape::{
     ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, Magnitude, MagnitudeOf, Segment, TrackDefOwned, TrackKindOwned, TrackNum,
     TrackRepeat, TypeRefOwned, track_key,
@@ -137,17 +138,10 @@ async fn write(mut out: Recording<'_>, mut source: Source, (mut lanes, origin): 
                 out.item_columns(lane.number, core::mem::take(&mut lane.piece)).await?;
             }
         }
-        out.rest(Some(share(&source))).await;
+        out.rest(Some(share_read(source.read()))).await;
     }
     out.finish().await?;
     Ok(rest(source, &lanes))
-}
-
-/// How much of the file of `source` is read.
-fn share(source: &Source) -> Ppm<u32> {
-    let (read, size) = source.read();
-    let millionths = u128::from(read.get()) * 1_000_000 / u128::from(size.get().max(1));
-    Ppm::new(u32::try_from(millionths).unwrap_or(1_000_000).min(1_000_000))
 }
 
 /// What the items of a track are.

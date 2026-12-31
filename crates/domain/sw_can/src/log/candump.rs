@@ -46,15 +46,19 @@ fn event_of(word: &[u8], is_sent: bool) -> Result<Event, LineFault> {
     if digits.len() == EXTENDED_DIGITS && id & ERROR_BIT != 0 {
         return Ok(Event::Fault(bus_fault(id, &bytes_of(rest)?)));
     }
-    let id = match digits.len() {
-        3 => u16::try_from(id).ok().and_then(CanId::standard),
-        EXTENDED_DIGITS => CanId::extended(id),
-        _ => None,
-    };
-    let id = id.ok_or(LineFault::Identifier)?;
+    let id = id_of(digits, id).ok_or(LineFault::Identifier)?;
     let (kind, digits) = kind_of(rest).ok_or(LineFault::Data)?;
     let frame = frame_of(id, kind, bytes_of(digits)?)?;
     Ok(Event::Frame { frame, is_sent })
+}
+
+/// The identifier `number` that `digits` write: how many they are tells one of 11 bits from one of 29.
+fn id_of(digits: &[u8], number: u32) -> Option<CanId> {
+    match digits.len() {
+        3 => u16::try_from(number).ok().and_then(CanId::standard),
+        EXTENDED_DIGITS => CanId::extended(number),
+        _ => None,
+    }
 }
 
 /// The kind of the frame whose identifier `data` follows after the first `#`, and the digits of its bytes.
