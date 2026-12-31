@@ -391,6 +391,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The legend lies in the chart where no curve runs, or becomes one button (DATA-5).
 - Three buttons show the chart and the rows, the chart alone or the rows alone (DATA-4).
 - The tables of a family are ticked in the legend of their plot (DATA-10).
+- The menus of a map stand at its axes and its colour bar, the sliders under it (DATA-10).
 - The numbers of a band or a region stand under the chart, and Remove all in the list (DATA-18).
 - Takes wire_weaver 0.30.0 and ww_stdlib 0.32.0; older projects open as before (DEV-1).
 - A project file with a damaged index opens without loss, and deleting files on the Storage page repairs it (FILE-24).
