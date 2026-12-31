@@ -543,6 +543,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The numbers a joint of a robot can be bound to include those of tracks on a clock of their own (FILE-32).
 - The head of a filtered lane shows its count at the first width, and the filter's line takes what is typed at once (TL-380).
 - An area over the Live traffic view tells what the view is, no longer an unknown terminal (NET-8).
 - A link that names a track without a lane, such as the acts of a closed run, finds it by its name (PLAT-86).

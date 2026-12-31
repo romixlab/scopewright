@@ -8,7 +8,7 @@ use crate::project;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{EntryRef, FieldRefOwned, LookupError, SeriesChannel, TrackId, TrackPair};
-use sw_capture::eventfull_store::{LaneTrack, TrackShape};
+use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, TrackShape};
 use sw_items::field_view::{BoundChannel, FieldLaneOwned, FieldOnAxisOwned, TrackFieldOwned};
 use sw_lane_split::{Field, Fields};
 use sw_session_api::{
@@ -63,8 +63,13 @@ pub(crate) fn fields_of(process: &Process, session: &Session, track: TrackId) ->
     if facts.clock != captures.clock().key() {
         return refused(SessionError::FieldOtherClock);
     }
+    items_of((process, session), captures.store(), facts)
+}
+
+/// The fields of the items of the track that `facts` tells of; refused for a track of samples.
+fn items_of((process, session): (&Process, &Session), store: &Store, facts: &TrackFacts) -> Reply<Fields> {
     let decoders = looks::lane_decoders(process, session);
-    let fields = Fields::of(captures.store(), &decoders, facts).map_err(|e| project::io("read", &e))?;
+    let fields = Fields::of(store, &decoders, facts).map_err(|e| project::io("read", &e))?;
     fields.ok_or(CallError::Api(SessionError::SamplesHaveLane))
 }
 
@@ -98,6 +103,24 @@ impl Commands {
             Ok(None) => fields_of(&self.process, &session, track).map_or(TrackFields::None, |fields| TrackFields::Items(infos(&fields))),
             Err(_) => TrackFields::None,
         }
+    }
+
+    /// The fields of `track` of the session shown on whatever clock it counts, for one that reads the track itself. A lane or
+    /// an axis takes those of [Self::track_fields] alone.
+    pub fn held_fields(&self, track: TrackId) -> TrackFields {
+        let session = self.shown();
+        let captures = session.tapes().captures().clone();
+        let Ok(tracks) = captures.lanes() else {
+            return TrackFields::None;
+        };
+        let Some(facts) = tracks.get(LaneTrack::of(track)) else {
+            return TrackFields::None;
+        };
+        if let TrackShape::Series { channels } = facts.kind {
+            return TrackFields::Samples(channels);
+        }
+        let fields = items_of((&self.process, &session), captures.store(), facts);
+        fields.map_or(TrackFields::None, |fields| TrackFields::Items(infos(&fields)))
     }
 
     /// The track that the project shown records the item at `path` of the device under `role` on, and what its lane is
