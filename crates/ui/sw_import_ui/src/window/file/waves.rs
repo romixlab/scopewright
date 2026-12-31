@@ -8,7 +8,7 @@ use eventfull_reader_api::FoundOwned;
 use std::collections::BTreeSet;
 use sw_items::wave::{WAVE_PATH_MAX, WAVE_SCOPES_MAX, WAVE_SCOPES_PATH, WaveScopeOwned, WaveScopesOwned};
 use ve_theme::props::{hint, notice};
-use ve_theme::{Tip, Tokens, Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;

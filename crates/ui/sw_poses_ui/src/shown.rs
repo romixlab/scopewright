@@ -29,7 +29,7 @@ use sw_fields_ui as field;
 use sw_poses::moment::Moment;
 use sw_poses_api::PoseSetOwned;
 use sw_robot::Robot;
-use ve_theme::{Tip, Tokens, UiExt as _};
+use ve_theme::{Tip, Tokens};
 use ve_view3d::{Mark, Part};
 
 /// All of it for one view.

@@ -140,9 +140,9 @@ pub(crate) struct Held {
     /// The first time after it.
     pub(crate) until: Tick,
     /// When its sample was taken.
-    since: Tick,
+    pub(crate) since: Tick,
     /// The place of its recording.
-    recording: usize,
+    pub(crate) recording: usize,
     /// Radians or metres; `None` for a number that is no value of the joint.
     pub(crate) value: Option<f64>,
 }

@@ -14,7 +14,7 @@ use sw_poses_api::{
     ARROW_LANES_MAX, ArrowBindingOwned, ArrowLaneOwned, ArrowPlaceOwned, ArrowShows, ColourBindingOwned, ColourLaneOwned, POSE_JOINTS_MAX,
     PoseSetOwned, Sense, TurnAxis,
 };
-use ve_theme::{ActionButton, UiExt as _};
+use ve_theme::ActionButton;
 use ww_api::prelude::MaxLen;
 
 /// Why a name is refused.

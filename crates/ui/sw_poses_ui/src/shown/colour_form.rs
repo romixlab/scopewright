@@ -9,7 +9,7 @@ use crate::shown::{Near, dropped, part_choice};
 use egui::{DragValue, Ui};
 use sw_poses_api::ColourBindingOwned;
 use ve_theme::props::TextField;
-use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tone};
 use ww_api::prelude::MaxLen;
 
 /// The farthest an end is typed.

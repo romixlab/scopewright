@@ -4,7 +4,6 @@
 use crate::arm::{MILLISECOND, Viewed, name, put, record};
 use crate::picking::{ROBOT, STEP, written};
 use egui::{DragAndDrop, Event, Modifiers, PointerButton, Pos2, pos2};
-use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
 use sw_api::sw_poses_api::{ArrowPlaceOwned, ArrowShows, Poses as _};
