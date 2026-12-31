@@ -7,6 +7,7 @@ use crate::state::{BusPins, BusState, Facts};
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 use sw_api::sw_library_api::{RegmapInfoOwned, UsualChipOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_device_panels::{DevicePanel, PanelApi, Place};
@@ -95,6 +96,8 @@ pub struct TileBus {
     pins_api: Option<PanelApi>,
     pins: Option<(DevicePanel<Pins>, BusPins)>,
     line: Option<Line>,
+    /// The device has another API than the one the bus was found in: the bus is found anew in this frame.
+    is_other_api: bool,
     facts: Facts,
     capabilities: Option<I2cCapabilitiesOwned>,
     /// The addresses the last scan found.
@@ -136,6 +139,7 @@ impl TileBus {
             pins_api: Some(pins_api),
             pins: None,
             line: None,
+            is_other_api: false,
             facts: Facts::default(),
             capabilities: None,
             found: None,
@@ -177,6 +181,9 @@ impl TileBus {
         }
         if self.feed.commands_waiting() == 0 {
             self.lost();
+        }
+        if std::mem::take(&mut self.is_other_api) {
+            self.feed.read_within(ctx, Duration::ZERO);
         }
         self.send_next();
         self.keep_changes();
@@ -402,7 +409,24 @@ impl TileBus {
             Ok(BusAnswer::Found(found)) => self.found = Some(found.clone()),
             _ => {}
         }
+        let changed = answer.as_ref().err().filter(|refusal| refusal.is_changed).cloned();
         self.answers.push(Answered { ticket, request, answer });
+        if let Some(refusal) = changed {
+            self.changed(&refusal);
+        }
+    }
+
+    /// The device has another API now, as a request found out: the bus is found anew, and what waited for the old one is
+    /// refused as that request was. Nothing is sent again.
+    fn changed(&mut self, refusal: &Refusal) {
+        self.is_other_api = true;
+        (self.facts.reached, self.line) = (Some(Err(refusal.text.clone())), None);
+        let waiting = std::mem::take(&mut self.waiting);
+        self.answers.extend(
+            waiting
+                .into_iter()
+                .map(|(ticket, request)| Answered { ticket, request, answer: Err(refusal.clone()) }),
+        );
     }
 
     /// Ends what was on its way: no call waits any more, so its answer was lost.

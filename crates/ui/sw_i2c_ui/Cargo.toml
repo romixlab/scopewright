@@ -40,7 +40,6 @@ ve_theme = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
-ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

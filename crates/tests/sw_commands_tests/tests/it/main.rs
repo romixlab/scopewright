@@ -121,6 +121,7 @@ mod spilling;
 mod split;
 mod strays;
 mod tabs;
+mod tags;
 mod tapes;
 mod threads;
 mod threads_area;
@@ -156,7 +157,7 @@ use wire_weaver::by_path::{PathOp, encode};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
-use ww_self::{ApiLevelLocationOwned, Effects};
+use ww_self::{ApiBundleOwned, ApiLevelLocationOwned, Effects};
 use ww_si::{Millis, Nanos};
 
 /// The session clock on tokio's clock, which the tests pause.
@@ -500,20 +501,23 @@ async fn an_agents_read_runs_and_leaves_no_act() {
     assert!(bench.acts().await.is_empty());
 }
 
+/// Makes the threshold of a bank in the fake's `model` one that actuates, which an agent's write asks the person for.
+fn threshold_actuates(model: &mut ApiBundleOwned) {
+    let level = model.traits.iter_mut().find_map(|level| match level {
+        ApiLevelLocationOwned::InLine { level, .. } if level.trait_name == "BankApi" => Some(level),
+        _ => None,
+    });
+    let threshold = level.expect("the banks").items.iter_mut().find(|item| item.ident == "threshold");
+    let threshold = threshold.expect("a bank's threshold");
+    threshold.meta.as_mut().expect("its effects").effects = Effects::ACTUATE;
+}
+
 /// A write that actuates and that the device refuses with its own error is an act that failed, for that reason.
 #[tokio::test(start_paused = true)]
 async fn a_refused_write_is_an_act_that_failed() {
     let bench = Bench::new();
     let cx = Bench::person();
-    let device = Arc::new(FakePortwright::with_model(|model| {
-        let level = model.traits.iter_mut().find_map(|level| match level {
-            ApiLevelLocationOwned::InLine { level, .. } if level.trait_name == "BankApi" => Some(level),
-            _ => None,
-        });
-        let threshold = level.expect("the banks").items.iter_mut().find(|item| item.ident == "threshold");
-        let threshold = threshold.expect("a bank's threshold");
-        threshold.meta.as_mut().expect("its effects").effects = Effects::ACTUATE;
-    }));
+    let device = Arc::new(FakePortwright::with_model(threshold_actuates));
     let index = bench.commands.mount("pw1", device.clone()).expect("pw1 is a role");
     let slot = bench.served.devices(&cx, index).await.expect("pw1 is there");
     for threshold in [THRESHOLD_MAX + 1, THRESHOLD_MAX] {

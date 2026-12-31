@@ -6,7 +6,7 @@ use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use sw_audio_in::Act;
 use sw_tree::Path;
-use sw_tree::device::{self, Reached};
+use sw_tree::device::{self, Reached, Target};
 use wire_weaver::by_path::{PathAnswer, PathOp};
 use wire_weaver::call::ItemStream;
 use wire_weaver::derive_shrink_wrap;
@@ -67,13 +67,13 @@ impl Bench {
     /// When the card refuses, such as while another program uses it.
     pub fn listen(&self, format: Format) -> Listener {
         let reached = block_on(device::reach(self.api.clone(), SOUND.to_owned())).expect("the card is reached");
-        let Reached::Up { model: Some(model), .. } = reached else {
+        let Reached::Up { model: Some(card), .. } = reached else {
             unreachable!("the bench connected the card")
         };
-        let path = Path::parse("listen", &model).expect("the card listens").wire();
+        let path = Path::parse("listen", &card.model).expect("the card listens").wire();
         let args = ListenArgs { format, period: Period::Default, take_over: false };
         let open = PathOp::Open(args.to_ww_bytes_owned().expect("encodes"));
-        let answer = block_on(device::request(self.api.clone(), SOUND.to_owned(), path, open)).expect("listens");
+        let answer = block_on(device::request(self.api.clone(), Target::new(SOUND, &card), path, open)).expect("listens");
         let PathAnswer::Stream { items, .. } = answer else {
             unreachable!("`listen` answers an open with a stream")
         };

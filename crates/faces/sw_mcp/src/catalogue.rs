@@ -7,13 +7,14 @@ use crate::{FaceError, Root};
 use core::num::NonZeroUsize;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
-use sw_api::Scopewright as _;
+use sw_api::{DeviceChanged, Scopewright as _};
 use sw_commands::Unbuilt;
 use sw_settings::ReplySize;
 use sw_tree::hole_of;
 use wire_weaver::CallContext;
-use wire_weaver::by_path::ByPath as _;
-use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
+use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
+use wire_weaver::slot::TaggedApi;
+use wire_weaver::ww_api::mount::{ApiTag, MountNameOwned, MountPresenceOwned};
 use wire_weaver::ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, Effects};
 
@@ -93,6 +94,9 @@ pub(crate) struct Target {
     pub(crate) ids: Vec<u32>,
     /// The model the item is in: the API's, or the mounted device's.
     pub(crate) model: Arc<ApiBundleOwned>,
+    /// The tag of that model's API, which each request to a device carries; `None` for the API's own commands and for an
+    /// API without a hash.
+    tag: Option<ApiTag>,
     pub(crate) named: Named,
 }
 
@@ -101,9 +105,22 @@ pub(crate) fn item_effects(item: &ApiItemOwned) -> Effects {
     sw_actors::counted(item.effects())
 }
 
+impl Target {
+    /// Does `op` at the target as `cx`'s actor. A device that has another API than the one the path was resolved in refuses
+    /// it, which is told in a plain sentence.
+    pub(crate) async fn request(&self, root: &Root, cx: &CallContext, op: PathOp) -> Result<PathAnswer, FaceError> {
+        let op = match self.tag {
+            Some(tag) => op.in_mount(tag),
+            None => op,
+        };
+        let answer = root.request(cx, &self.ids, op).await;
+        answer.map_err(|error| FaceError::Call(DeviceChanged::told(error)))
+    }
+}
+
 /// Where a walk is: the model and the trait items from its root to the level.
 struct Place {
-    model: Arc<ApiBundleOwned>,
+    api: TaggedApi,
     chain: Vec<u32>,
     within: Within,
 }
@@ -119,7 +136,7 @@ enum Within {
 
 impl Place {
     fn level(&self) -> Result<&ApiLevelOwned, FaceError> {
-        level_of(&self.model, &self.chain)
+        level_of(&self.api.model, &self.chain)
     }
 }
 
@@ -180,7 +197,11 @@ impl Walk<'_> {
 pub(crate) async fn resolve(root: &Root, cx: &CallContext, text: &str) -> Result<Target, FaceError> {
     let segments = path::parse(text).map_err(LookupError::Path)?;
     let mut walk = Walk { text, segments, at: 0 };
-    let mut place = Place { model: root_model(root)?, chain: Vec::new(), within: Within::App };
+    let mut place = Place {
+        api: TaggedApi { model: root_model(root)?, tag: None },
+        chain: Vec::new(),
+        within: Within::App,
+    };
     let mut ids = Vec::new();
     while walk.at < walk.segments.len() {
         let item = walk.item(&place)?;
@@ -190,12 +211,13 @@ pub(crate) async fn resolve(root: &Root, cx: &CallContext, text: &str) -> Result
             }
             ApiItemKindOwned::Trait { .. } => {
                 if let Some(named) = area(&walk, &item, &mut ids)? {
-                    return Ok(Target { path: walk.walked(), ids, model: place.model, named });
+                    let TaggedApi { model, tag } = place.api;
+                    return Ok(Target { path: walk.walked(), ids, model, tag, named });
                 }
                 place.chain.push(item.id.0);
                 walk.at += 1;
             }
-            _ => return leaf(walk, item, ids, place.model),
+            _ => return leaf(walk, item, ids, place.api),
         }
     }
     Err(LookupError::NotCommand { path: text.to_owned(), what: AN_AREA }.into())
@@ -217,13 +239,14 @@ async fn enter(
 }
 
 /// The target of a method, property, stream or sink, which must end the path.
-fn leaf(mut walk: Walk<'_>, item: ApiItemOwned, mut ids: Vec<u32>, model: Arc<ApiBundleOwned>) -> Result<Target, FaceError> {
+fn leaf(mut walk: Walk<'_>, item: ApiItemOwned, mut ids: Vec<u32>, api: TaggedApi) -> Result<Target, FaceError> {
     if !walk.last() {
         walk.at += 1;
         return Err(LookupError::NoItem { path: walk.walked(), near: Vec::new() }.into());
     }
     ids.push(item.id.0);
-    Ok(Target { path: walk.walked(), ids, model, named: Named::Item(item) })
+    let TaggedApi { model, tag } = api;
+    Ok(Target { path: walk.walked(), ids, model, tag, named: Named::Item(item) })
 }
 
 /// Steps into a trait item: `Some` when the path ends at a whole resource array, `None` to walk on.
@@ -296,7 +319,7 @@ fn slot(walk: &Walk<'_>, mount: &ApiItemOwned) -> Result<Mounted, LookupError> {
     Ok(Mounted { name: text_of(named), segments, within: Within::Slot })
 }
 
-/// The model of `entry` and its ids: the array's `devices`, the entry's index, the slot's `api`.
+/// The model of `entry` with its tag, and its ids: the array's `devices`, the entry's index, the slot's `api`.
 async fn mounted(root: &Root, cx: &CallContext, devices: u32, entry: &Mounted) -> Result<(Place, Vec<u32>), FaceError> {
     let served = root.inner();
     let (unknown, empty): (fn(String) -> LookupError, fn(String) -> LookupError) = match entry.within {
@@ -311,8 +334,8 @@ async fn mounted(root: &Root, cx: &CallContext, devices: u32, entry: &Mounted) -
         .map_err(FaceError::Call)?
         .ok_or_else(|| unknown(entry.name.clone()))?;
     let slot = served.devices(cx, index).await.map_err(FaceError::Call)?;
-    let model = slot.api(cx).await.map_err(FaceError::Call)?.ok_or_else(|| empty(entry.name.clone()))?;
-    let place = Place { model, chain: Vec::new(), within: entry.within };
+    let api = slot.api_with_tag(cx).await.map_err(FaceError::Call)?.ok_or_else(|| empty(entry.name.clone()))?;
+    let place = Place { api, chain: Vec::new(), within: entry.within };
     Ok((place, vec![devices, index, ww_self::mount::API]))
 }
 

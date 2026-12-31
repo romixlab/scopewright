@@ -11,6 +11,9 @@ use std::ptr;
 use std::sync::Arc;
 use sw_api_types::{Effects, PATH_MAX};
 use sw_script_api::ScriptUse;
+use wire_weaver::by_path::PathOp;
+use wire_weaver::slot::TaggedApi;
+use wire_weaver::ww_api::mount::ApiTag;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ArgumentOwned, FieldsOwned, TypeOwned};
 
 /// Most commands of the app, and of each device: one that has more takes no room from the others.
@@ -69,12 +72,23 @@ pub struct Command {
     pub item: Arc<ApiItemOwned>,
     /// The model it is in.
     pub model: Arc<ApiBundleOwned>,
+    /// The tag of that model's API, which each request of a device's command carries; `None` for the app's own commands and
+    /// for an API without a hash.
+    tag: Option<ApiTag>,
     /// Whether it is a device's, not the app's own.
     pub is_of_device: bool,
     steps: Vec<Step>,
 }
 
 impl Command {
+    /// `op` as it goes out by path: a device's slot learns which API it was built for, and refuses it in any other.
+    pub(crate) fn tagged(&self, op: PathOp) -> PathOp {
+        match self.tag {
+            Some(tag) => op.in_mount(tag),
+            None => op,
+        }
+    }
+
     /// The first line of its docs.
     #[must_use]
     pub fn summary(&self) -> &str {
@@ -148,6 +162,7 @@ pub struct Table {
 /// Where a walk of a model is.
 struct Walk {
     model: Arc<ApiBundleOwned>,
+    tag: Option<ApiTag>,
     is_of_device: bool,
     looks: usize,
     kept: usize,
@@ -160,9 +175,15 @@ impl Table {
     /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root. An item whose
     /// name is no name in a script is left out, with all below it.
     pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
+        self.add_tagged(prefix, ids, &TaggedApi { model: model.clone(), tag: None });
+    }
+
+    /// As [Self::add], for the model of a device's slot: each request of its commands carries the tag it came with.
+    pub(crate) fn add_tagged(&mut self, prefix: &str, ids: &[u32], TaggedApi { model, tag }: &TaggedApi) {
         let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
         let mut walk = Walk {
             model: model.clone(),
+            tag: *tag,
             is_of_device: !prefix.is_empty(),
             looks: 0,
             kept: 0,
@@ -261,6 +282,7 @@ impl Table {
             effects,
             item: walk.items.entry(ptr::from_ref(item)).or_insert_with(|| Arc::new(item.clone())).clone(),
             model,
+            tag: walk.tag,
             is_of_device: walk.is_of_device,
             steps,
         };

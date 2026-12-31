@@ -10,7 +10,7 @@ use sw_api::sw_data_api::{Data as _, DataError, NewPartOwned, PART_BYTES_MAX, Pa
 use sw_api::sw_session_api::{AttachmentId, Can as _, Session as _};
 use sw_can::{BusItem, item_path};
 use sw_tree::Path;
-use sw_tree::device::{self, Reached};
+use sw_tree::device::{self, Reached, Target};
 use ve_basics::calls::im_promise::Promise;
 use wire_weaver::by_path::PathOp;
 use wire_weaver::call::{BoxFuture, CallError, Error};
@@ -33,6 +33,8 @@ pub(crate) enum Reach {
 /// The bus of a connected device.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Bus {
+    /// Its device, and the API the paths were read from.
+    pub(crate) target: Target,
     /// The path of the stream of its received frames.
     pub(crate) rx: Vec<u32>,
     /// The path of its state; `None` for a device that leaves it out.
@@ -61,19 +63,22 @@ pub(crate) async fn load(api: Caller, role: String, path: String) -> Done {
 }
 
 async fn reach(api: Caller, role: String, path: &str) -> Result<Reach, String> {
-    let model = match device::reach(api.clone(), role.clone()).await.map_err(|error| error.to_string())? {
+    let tagged = match device::reach(api.clone(), role.clone()).await.map_err(|error| error.to_string())? {
         Reached::Absent => return Ok(Reach::Absent),
         Reached::Up { model: None, .. } => return Err("the device answers no introspection of its API".to_owned()),
-        Reached::Up { model: Some(model), .. } => model,
+        Reached::Up { model: Some(tagged), .. } => tagged,
     };
-    let at = Path::parse(path, &model).map_err(|error| format!("{path}: {error}"))?.wire();
-    let rx = item_path(&model, &at, BusItem::Rx).ok_or_else(|| format!("{path} is no CAN bus"))?;
-    let config = item_path(&model, &at, BusItem::Config);
-    let capabilities = item_path(&model, &at, BusItem::Capabilities);
+    let model = &tagged.model;
+    let target = Target::new(role, &tagged);
+    let at = Path::parse(path, model).map_err(|error| format!("{path}: {error}"))?.wire();
+    let rx = item_path(model, &at, BusItem::Rx).ok_or_else(|| format!("{path} is no CAN bus"))?;
+    let config = item_path(model, &at, BusItem::Config);
+    let capabilities = item_path(model, &at, BusItem::Capabilities);
     Ok(Reach::Up(Bus {
         rx,
-        status: item_path(&model, &at, BusItem::Status),
-        running: status::running(&api, &role, config, capabilities).await,
+        status: item_path(model, &at, BusItem::Status),
+        running: status::running(&api, &target, config, capabilities).await,
+        target,
     }))
 }
 
@@ -92,10 +97,10 @@ pub(crate) enum Rx {
     Refused(String),
 }
 
-/// Opens the stream at `path` of the device of `role`, then gives its items.
-pub(crate) fn rx(api: Caller, role: String, path: Vec<u32>) -> impl Stream<Item = Rx> + Send + use<> {
+/// Opens the stream at `path` of `target`, then gives its items.
+pub(crate) fn rx(api: Caller, target: Target, path: Vec<u32>) -> impl Stream<Item = Rx> + Send + use<> {
     let opened = async move {
-        let answer = device::request(api, role, path, PathOp::Open(Vec::new())).await;
+        let answer = device::request(api, target, path, PathOp::Open(Vec::new())).await;
         let items = answer.map_err(|error| error.to_string())?.into_positioned();
         items.map_err(|error| error.to_string())
     };

@@ -67,7 +67,7 @@ where
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        let is_write = matches!(op, PathOp::Write(_));
+        let is_write = matches!(op.innermost(), PathOp::Write(_));
         Box::pin(async move {
             let answer = self.server.request(cx, path, op).await?;
             if is_write && path == [SETUP_ITEM] {

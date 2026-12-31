@@ -5,7 +5,7 @@ use egui::{Context, Ui};
 use futures_lite::{Stream, StreamExt as _, stream};
 use sw_api::Caller;
 use sw_panels::{Api, window_time};
-use sw_tree::device;
+use sw_tree::device::{self, Target};
 use ve_basics::calls::im_promise::Follow;
 use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 use wire_weaver::by_path::PathOp;
@@ -38,14 +38,19 @@ pub(crate) struct Running {
     data: Option<Rate>,
 }
 
-/// Asks how the bus of the device of `role` runs, by the paths of its `config` and its `capabilities`.
-pub(crate) async fn running(api: &Caller, role: &str, config: Option<Vec<u32>>, capabilities: Option<Vec<u32>>) -> Result<Running, String> {
-    let config: CanConfig = told(api, role, config).await?;
+/// Asks how the bus of `target` runs, by the paths of its `config` and its `capabilities`.
+pub(crate) async fn running(
+    api: &Caller,
+    target: &Target,
+    config: Option<Vec<u32>>,
+    capabilities: Option<Vec<u32>>,
+) -> Result<Running, String> {
+    let config: CanConfig = told(api, target, config).await?;
     let data = config.fd.map(|fd| fd.data);
     let is_counted = |timing: &Timing| timing.segments().is_some();
     // segments are counted in periods of the controller's clock
     let clock = if is_counted(&config.nominal) || data.as_ref().is_some_and(is_counted) {
-        Some(told::<CapabilitiesOwned>(api, role, capabilities).await?.clock)
+        Some(told::<CapabilitiesOwned>(api, target, capabilities).await?.clock)
     } else {
         None
     };
@@ -57,9 +62,9 @@ pub(crate) async fn running(api: &Caller, role: &str, config: Option<Vec<u32>>, 
 }
 
 /// The answer of the method at `path`, which takes no arguments.
-async fn told<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, path: Option<Vec<u32>>) -> Result<T, String> {
+async fn told<T: DeserializeShrinkWrapOwned>(api: &Caller, target: &Target, path: Option<Vec<u32>>) -> Result<T, String> {
     let path = path.ok_or("the device leaves that out")?;
-    let answer = device::request(api.clone(), role.to_owned(), path, PathOp::Call(Vec::new())).await;
+    let answer = device::request(api.clone(), target.clone(), path, PathOp::Call(Vec::new())).await;
     let bytes = answer.map_err(|error| error.to_string())?.into_bytes().map_err(|error| error.to_string())?;
     T::from_ww_bytes_owned(&bytes).map_err(|error| format!("the answer does not read: {error}"))
 }
@@ -123,14 +128,14 @@ impl Known {
     }
 }
 
-/// Follows the property at `path` of the device of `role`: its value now, then each change. Of a device that tells no
+/// Follows the property at `path` of `target`: its value now, then each change. Of a device that tells no
 /// changes it gives the value now, and ends.
-fn follow(api: Caller, role: String, mut path: Vec<u32>) -> impl Stream<Item = Told> + Send + use<> {
+fn follow(api: Caller, target: Target, mut path: Vec<u32>) -> impl Stream<Item = Told> + Send + use<> {
     let index = path.pop();
     let observed = async move {
         let index = index.ok_or_else(|| Told::Err("the device's root is no state".to_owned()))?;
         let mode = ObserveMode::OnChange { min: Micros::new(0) };
-        let observed = device::observe(api.clone(), role.clone(), path.clone(), vec![ObserveProperty { index, mode }]).await;
+        let observed = device::observe(api.clone(), target.clone(), path.clone(), vec![ObserveProperty { index, mode }]).await;
         let why = match observed {
             Ok(answer) => match answer.refused.first() {
                 Some(refused) => format!("the device refuses: {:?}", refused.reason),
@@ -139,7 +144,7 @@ fn follow(api: Caller, role: String, mut path: Vec<u32>) -> impl Stream<Item = T
             Err(error) => error.to_string(),
         };
         path.push(index);
-        let read = device::request(api, role, path, PathOp::Read).await;
+        let read = device::request(api, target, path, PathOp::Read).await;
         let read = read
             .map_err(|error| error.to_string())
             .and_then(|read| read.into_bytes().map_err(|error| error.to_string()));
@@ -173,13 +178,13 @@ impl StatusLine {
         *self = Self::default();
     }
 
-    /// Takes what came of the state of `bus`, of the device of `role`. True when the controller changed its state, and with
+    /// Takes what came of the state of `bus`. True when the controller changed its state, and with
     /// it maybe its bit rate.
-    pub(crate) fn logic(&mut self, ctx: &Context, api: &Api, (role, bus): (&str, &Bus)) -> bool {
+    pub(crate) fn logic(&mut self, ctx: &Context, api: &Api, bus: &Bus) -> bool {
         let Some(path) = &bus.status else { return false };
         let was = self.state();
         let Some(follow) = &mut self.follow else {
-            self.open(ctx, api, (role, path.as_slice()));
+            self.open(ctx, api, (&bus.target, path.as_slice()));
             return false;
         };
         let last = follow.take(ITEMS_PER_FRAME_MAX).pop();
@@ -202,15 +207,15 @@ impl StatusLine {
         was.is_some() && now.is_some() && was != now
     }
 
-    fn open(&mut self, ctx: &Context, api: &Api, (role, path): (&str, &[u32])) {
+    fn open(&mut self, ctx: &Context, api: &Api, (target, path): (&Target, &[u32])) {
         if let Some(again) = self.again {
             let left = again.saturating_sub(window_time(ctx));
             if left > Millis::new(0) {
                 return ctx.request_repaint_after(left.into());
             }
         }
-        let (caller, role, path) = (sw_panels::caller(api), role.to_owned(), path.to_vec());
-        let open = move || follow(caller.clone(), role.clone(), path.clone());
+        let (caller, target, path) = (sw_panels::caller(api), target.clone(), path.to_vec());
+        let open = move || follow(caller.clone(), target.clone(), path.clone());
         self.follow = Some(Follow::spawn(api.runtime(), "can.status", open));
     }
 

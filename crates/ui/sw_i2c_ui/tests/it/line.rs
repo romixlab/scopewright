@@ -12,7 +12,7 @@ use sw_fake_device::I2cStep;
 use sw_i2c_ui::BusTile;
 use sw_panel_testkit::until;
 use sw_tree::Path;
-use sw_tree::device::{self, Reached};
+use sw_tree::device::{self, Reached, Target};
 use wire_weaver::by_path::PathOp;
 use ww_api::prelude::MaxLen;
 use ww_i2c::I2cAddress;
@@ -56,12 +56,12 @@ fn sent_by_another(bench: &Bench) {
     let api = bench.api.clone();
     let answer = block_on(async move {
         let reached = device::reach(api.clone(), ROLE.to_owned()).await.expect("reached");
-        let Reached::Up { model: Some(model), .. } = reached else {
+        let Reached::Up { model: Some(tagged), .. } = reached else {
             panic!("no device with a model")
         };
-        let bus = Path::parse(BUS, &model).expect("a bus").wire();
-        let path = sw_i2c::method_path(&model, &bus, method).expect("an I2C bus");
-        device::request(api, ROLE.to_owned(), path, PathOp::Call(args)).await
+        let bus = Path::parse(BUS, &tagged.model).expect("a bus").wire();
+        let path = sw_i2c::method_path(&tagged.model, &bus, method).expect("an I2C bus");
+        device::request(api, Target::new(ROLE, &tagged), path, PathOp::Call(args)).await
     });
     assert!(answer.is_ok(), "the device answers");
 }

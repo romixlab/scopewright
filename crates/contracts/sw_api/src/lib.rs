@@ -95,3 +95,7 @@ pub use local::*;
 mod caller;
 #[cfg(feature = "local")]
 pub use caller::Caller;
+#[cfg(feature = "local")]
+mod changed;
+#[cfg(feature = "local")]
+pub use changed::DeviceChanged;
