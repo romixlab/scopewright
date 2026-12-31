@@ -36,6 +36,8 @@ ww_api = { workspace = true, features = ["std"] }
 # lines, columns and clocks counted in types
 ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "time"] }
 ww_can_bus = { workspace = true, features = ["std"] }
+# the hash that names the types of a log
+ww_self = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

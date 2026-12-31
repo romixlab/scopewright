@@ -10508,6 +10508,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_can_bus",
+ "ww_self",
  "ww_si",
  "ww_tape",
 ]

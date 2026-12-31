@@ -3162,7 +3162,7 @@
       }
     },
     "session.tapes.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for each bus (CAN-8). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
       "effects": [
         "edit"
       ],
@@ -5178,7 +5178,7 @@
       }
     },
     "session.can.attach_dbc": {
-      "description": "Decodes the frames of the source `frames`, such as `can[0].rx`, with the DBC file `file` of the project: an item per frame with all its signals, and a lane for each of `lanes`, named as `dbc` tells them. It is a decoder like those of `session.sources.attach_decoder` and is detached with `session.sources.detach_decoder`. Later changes of the file do not reach it.",
+      "description": "Decodes the frames of the source `frames`, such as `can[0].rx`, with the DBC file `file` of the project: an item per frame with all its signals, and a lane for each of `lanes`, named as `dbc` tells them. It is a decoder like those of `session.sources.attach_decoder` and is detached with `session.sources.detach_decoder`. Later changes of the file do not reach it. Attached again to the same source, the same file changes the decoder there: it keeps its number, takes the file and the lanes as they are now, and decodes again when they differ. No job is named then.",
       "effects": [
         "edit",
         "job"
@@ -26696,6 +26696,10 @@
         {
           "const": "Packets",
           "description": "The times its packets have (NET-2)."
+        },
+        {
+          "const": "CanLog",
+          "description": "The times a CAN log gives its frames (CAN-8)."
         },
         {
           "type": "string",

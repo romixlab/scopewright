@@ -15,6 +15,7 @@ use eventfull_reader_module::api::{
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, name, sentence};
 use eventfull_reader_module::{BundleOwned, Desk, EventItems, Module, Reader, Recording, Result as ReadResult, Work, unfit};
 use eventfull_time::{ClockDefOwned, ClockKey, ClockOrigin, Rate, Tick};
+use shrink_wrap::prelude::*;
 use source::{Format, Source};
 use std::collections::BTreeMap;
 use sw_api_types::ROLE_MAX;
@@ -26,7 +27,8 @@ use sw_items::tape::is_date;
 use sw_pcap::share_read;
 use sw_sound_files::written::Written;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
-use ww_can_bus::{FULL_VERSION, RxFrameOwned, SNAPSHOT_API_HASH, SNAPSHOT_BUNDLE, WIRE};
+use ww_can_bus::{BusError, FULL_VERSION, RxFrame, RxFrameOwned, Status, WIRE};
+use ww_self::hash::api_hash;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Nanos};
 use ww_tape::{
@@ -52,6 +54,21 @@ const PER_SECOND: u64 = 1_000_000_000;
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 /// What the times of a log with dates are known to: candump writes microseconds.
 const KNOWN_TO: Nanos<u64> = Nanos::new(1_000);
+
+/// The bundle of [LogItems], with every type they reach defined in it, those of other crates too: whoever reads the items
+/// needs no other.
+const BUNDLE: &[u8] = ww_api::type_bundle!(crate::can_log::LogItems);
+
+/// An item of each track a log can have. It is what [BUNDLE] is made from, and no value of it is written.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq))]
+pub struct LogItems<'i> {
+    /// Of the frames.
+    pub frame: RxFrame<'i>,
+    /// Of the errors.
+    pub error: BusError,
+    /// Of the states.
+    pub status: Status,
+}
 
 /// `module` with the reader of CAN logs.
 pub(crate) fn add(module: Module) -> Module {
@@ -341,10 +358,7 @@ fn found(file_name: &str, start: Option<StartOwned>, lanes: &Lanes) -> FoundOwne
         start,
         about: None,
         clocks: vec![FoundClockOwned { number: CLOCK, clock }],
-        bundles: vec![BundleOwned {
-            hash: SNAPSHOT_API_HASH.to_vec(),
-            bytes: SNAPSHOT_BUNDLE.to_vec(),
-        }],
+        bundles: vec![BundleOwned { hash: api_hash(BUNDLE).to_vec(), bytes: BUNDLE.to_vec() }],
         tracks: tracks.collect(),
     };
     FoundOwned { recordings: vec![recording], ..FoundOwned::default() }
@@ -370,7 +384,7 @@ fn track(number: TrackNum, (bus, what): (&str, What), device: &str) -> TrackDefO
             .map(|(name, value)| DimensionOwned { name: (*name).to_owned(), value: (*value).to_owned() })
             .collect(),
         items: ItemsOwned::ShrinkWrap(TypeRefOwned {
-            bundle: SNAPSHOT_API_HASH.to_vec(),
+            bundle: api_hash(BUNDLE).to_vec(),
             krate: FULL_VERSION.make_owned(),
             path: what.path().to_owned(),
             wire: Some(WIRE),
