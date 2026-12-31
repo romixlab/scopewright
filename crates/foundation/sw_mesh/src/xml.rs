@@ -27,6 +27,9 @@ pub(crate) struct Element<'x> {
 
 /// Reads a file from its start to its end.
 pub(crate) struct Xml<'x> {
+    text: &'x str,
+    /// Where the last event began.
+    before: usize,
     reader: Reader<&'x [u8]>,
     /// Elements that have begun and not ended.
     open: u32,
@@ -39,11 +42,28 @@ impl<'x> Xml<'x> {
     pub(crate) fn new(bytes: &'x [u8], limits: &Limits) -> Result<Self, MeshError> {
         let text = std::str::from_utf8(bytes).ok().ok_or(MeshError::expected("text in UTF-8"))?;
         Ok(Self {
+            text,
+            before: 0,
             reader: Reader::from_str(text),
             open: 0,
             open_max: limits.depth_max.get().saturating_add(LEVELS),
             ends: false,
         })
+    }
+
+    /// The whole text.
+    pub(crate) const fn source(&self) -> &'x str {
+        self.text
+    }
+
+    /// The byte where the last start or end of an element began.
+    pub(crate) const fn before(&self) -> usize {
+        self.before
+    }
+
+    /// The byte after it.
+    pub(crate) fn after(&self) -> usize {
+        self.reader.buffer_position() as usize
     }
 
     pub(crate) fn spot(&self) -> Spot {
@@ -58,6 +78,7 @@ impl<'x> Xml<'x> {
         }
         loop {
             let spot = self.spot();
+            self.before = self.after();
             let event = self.reader.read_event().map_err(MeshError::Xml)?;
             self.ends = matches!(event, Event::Empty(_));
             match event {

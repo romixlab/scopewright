@@ -13,6 +13,7 @@ fn the_format_is_told_by_the_name_or_by_the_first_bytes() {
         ("b.gltf", Format::Gltf),
         ("c.obj", Format::Obj),
         ("d.x.3mf", Format::ThreeMf),
+        ("e.dae", Format::Collada),
     ];
     for (name, format) in names {
         assert_eq!(Format::of(name, b""), Some(format), "{name}");
@@ -20,6 +21,7 @@ fn the_format_is_told_by_the_name_or_by_the_first_bytes() {
     assert_eq!(Format::of("download", &made::stl()), Some(Format::Stl));
     assert_eq!(Format::of("download", made::stl_text().as_bytes()), Some(Format::Stl));
     assert_eq!(Format::of("download", b"glTF\x02"), Some(Format::Gltf));
+    assert_eq!(Format::of("download", made::collada("").as_bytes()), Some(Format::Collada));
     assert_eq!(Format::of("notes.txt", b"solid advice"), None);
 }
 

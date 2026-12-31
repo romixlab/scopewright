@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><unit name="millimeter" meter="0.001"/><up_axis>Z_UP</up_axis></asset>
+<library_effects><effect id="paint"><profile_COMMON><technique sid="common"><phong>
+<diffuse><color sid="diffuse">1 0.5 0 1</color></diffuse></phong></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="orange"><instance_effect url="#paint"/></material></library_materials>
+<library_geometries><geometry id="shape" name="shape"><mesh>
+<source id="places"><float_array id="array" count="24">0 0 0 84 0 0 84 20 0 0 20 0 0 0 5 84 0 5 84 20 5 0 20 5</float_array>
+<technique_common><accessor source="#array" count="8" stride="3"/></technique_common></source>
+<source id="directions"><float_array id="ups" count="6">0 0 -1 0 0 1</float_array>
+<technique_common><accessor source="#ups" count="2" stride="3"/></technique_common></source>
+<vertices id="corners"><input semantic="POSITION" source="#places"/></vertices>
+<triangles count="12" material="paint-symbol"><input semantic="VERTEX" source="#corners" offset="0"/><p>0 2 1 0 3 2 4 5 6 4 6 7 0 1 5 0 5 4 1 2 6 1 6 5 2 3 7 2 7 6 3 0 4 3 4 7</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="scene"><node id="outer"><translate>100 0 0</translate>
+<node id="inner" name="box"><rotate>0 0 1 90</rotate><instance_geometry url="#shape"><bind_material><technique_common>
+<instance_material symbol="paint-symbol" target="#orange"/></technique_common></bind_material></instance_geometry></node></node>
+</visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#scene"/></scene>
+</COLLADA>

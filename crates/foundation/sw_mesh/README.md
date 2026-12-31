@@ -1,6 +1,6 @@
 # sw_mesh
 
-Meshes out of files that anyone may have written: STL, glTF and GLB, OBJ, and 3MF, read in plain Rust within limits.
+Meshes out of files that anyone may have written: STL, glTF and GLB, OBJ, 3MF, and COLLADA (DAE), read in plain Rust within limits.
 
 A mesh is the surface of a solid as triangles. `read` takes the bytes of a file and gives a `Mesh`: the corners with their normals, the triangles, and the parts with their names and colours. It also has the unit and the axis that points up, where the file says them. `read_file` does the same for a file on the disk, together with the files that it names beside it.
 
@@ -12,6 +12,7 @@ A mesh is the surface of a solid as triangles. `read` takes the bytes of a file 
 | glTF 2.0 and GLB | Metre | Y | One for each material |
 | OBJ with MTL | None | None | One for each material |
 | 3MF | In the file, else millimetre | Z | One for each triangle |
+| COLLADA (DAE) | In the file, else metre | In the file, else Y | One for each material |
 
 An STL file of 84 by 20 by 5 may be 84 mm long or 84 m long. The crate does not choose: `Mesh::unit` is then `None`, and `Mesh::size_text` gives "84 x 20 x 5, no unit in the file". Once the unit and the up axis are known, `Mesh::in_metres` gives the mesh in metres with Z up.
 
@@ -34,6 +35,6 @@ A glTF or OBJ file may name other files. Only files in the folder given are read
 
 ## Tests
 
-The tests make their files in code, in `tests/it/made.rs`. The fuzz targets are `mesh_stl`, `mesh_gltf`, `mesh_obj`, and `mesh_3mf` in the `fuzz` folder of the repository, and `tests/it/corpus.rs` replays their corpora.
+The tests make their files in code, in `tests/it/made.rs`. The fuzz targets are `mesh_stl`, `mesh_gltf`, `mesh_obj`, `mesh_3mf`, and `mesh_dae` in the `fuzz` folder of the repository, and `tests/it/corpus.rs` replays their corpora.
 
 Layer `foundation`.

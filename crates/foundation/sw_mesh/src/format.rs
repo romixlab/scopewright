@@ -24,11 +24,13 @@ pub enum Format {
     Obj,
     /// 3MF, which slicers write.
     ThreeMf,
+    /// COLLADA, also called DAE.
+    Collada,
 }
 
 impl Format {
     /// All of them.
-    pub const ALL: [Self; 4] = [Self::Stl, Self::Gltf, Self::Obj, Self::ThreeMf];
+    pub const ALL: [Self; 5] = [Self::Stl, Self::Gltf, Self::Obj, Self::ThreeMf, Self::Collada];
 
     /// The ends of the names of its files, in small letters.
     #[must_use]
@@ -38,6 +40,7 @@ impl Format {
             Self::Gltf => &["glb", "gltf"],
             Self::Obj => &["obj"],
             Self::ThreeMf => &["3mf"],
+            Self::Collada => &["dae"],
         }
     }
 
@@ -51,6 +54,8 @@ impl Format {
                 Some(Self::Gltf)
             } else if is_stl_text(bytes) || is_stl_binary(bytes) {
                 Some(Self::Stl)
+            } else if is_collada(bytes) {
+                Some(Self::Collada)
             } else {
                 None
             }
@@ -65,6 +70,7 @@ impl fmt::Display for Format {
             Self::Gltf => "glTF",
             Self::Obj => "OBJ",
             Self::ThreeMf => "3MF",
+            Self::Collada => "COLLADA",
         })
     }
 }
@@ -86,4 +92,10 @@ fn is_stl_binary(bytes: &[u8]) -> bool {
 pub(crate) fn stl_len(bytes: &[u8]) -> Option<u64> {
     let triangles = u32::from_le_bytes(*bytes.get(STL_HEAD_LEN - 4..)?.first_chunk()?);
     Some(STL_HEAD_LEN as u64 + u64::from(triangles) * STL_TRIANGLE_LEN as u64)
+}
+
+/// Whether a file begins as COLLADA does.
+fn is_collada(bytes: &[u8]) -> bool {
+    let start = bytes.get(..bytes.len().min(1024)).unwrap_or_default();
+    start.windows(8).any(|word| word == b"<COLLADA")
 }

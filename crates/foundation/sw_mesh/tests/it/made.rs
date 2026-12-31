@@ -194,3 +194,54 @@ pub fn threemf() -> Vec<u8> {
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     package(&[("_rels/.rels", &relation("/3D/box.model")), ("3D/box.model", &threemf_box())], options)
 }
+
+/// The box as COLLADA in millimetres with Z up, its faces as `faces`. Two nodes hold it: the outer moves it, the inner turns
+/// it by a quarter about Z.
+pub fn collada(faces: &str) -> String {
+    let places: Vec<String> = CORNERS.iter().flatten().map(ToString::to_string).collect();
+    format!(
+        r##"<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><unit name="millimeter" meter="0.001"/><up_axis>Z_UP</up_axis></asset>
+<library_effects><effect id="paint"><profile_COMMON><technique sid="common"><phong>
+<diffuse><color sid="diffuse">1 0.5 0 1</color></diffuse></phong></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="orange"><instance_effect url="#paint"/></material></library_materials>
+<library_geometries><geometry id="shape" name="shape"><mesh>
+<source id="places"><float_array id="array" count="24">{}</float_array>
+<technique_common><accessor source="#array" count="8" stride="3"/></technique_common></source>
+<source id="directions"><float_array id="ups" count="6">0 0 -1 0 0 1</float_array>
+<technique_common><accessor source="#ups" count="2" stride="3"/></technique_common></source>
+<vertices id="corners"><input semantic="POSITION" source="#places"/></vertices>
+{faces}
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="scene"><node id="outer"><translate>100 0 0</translate>
+<node id="inner" name="box"><rotate>0 0 1 90</rotate><instance_geometry url="#shape"><bind_material><technique_common>
+<instance_material symbol="paint-symbol" target="#orange"/></technique_common></bind_material></instance_geometry></node></node>
+</visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#scene"/></scene>
+</COLLADA>
+"##,
+        places.join(" ")
+    )
+}
+
+/// The faces of the box as triangles without normals.
+pub fn collada_triangles() -> String {
+    let corners: Vec<String> = TRIANGLES.iter().flatten().map(ToString::to_string).collect();
+    format!(
+        "<triangles count=\"12\" material=\"paint-symbol\"><input semantic=\"VERTEX\" source=\"#corners\" offset=\"0\"/><p>{}</p></triangles>",
+        corners.join(" ")
+    )
+}
+
+/// The faces of the box as polygons: the bottom and the top with normals, the sides without.
+pub const COLLADA_POLYGONS: &str = r##"<polylist count="2" material="paint-symbol">
+<input semantic="VERTEX" source="#corners" offset="0"/><input semantic="NORMAL" source="#directions" offset="1"/>
+<vcount>4 4</vcount><p>0 0 3 0 2 0 1 0  4 1 5 1 6 1 7 1</p></polylist>
+<polygons count="4"><input semantic="VERTEX" source="#corners" offset="0"/>
+<p>0 1 5 4</p><p>1 2 6 5</p><p>2 3 7 6</p><p>3 0 4 7</p></polygons>"##;
+
+/// The faces of the box as fans and as a strip around its sides.
+pub const COLLADA_STRIPS: &str = r##"<trifans count="2"><input semantic="VERTEX" source="#corners" offset="0"/>
+<p>0 3 2 1</p><p>4 5 6 7</p></trifans>
+<tristrips count="1"><input semantic="VERTEX" source="#corners" offset="0"/><p>4 0 5 1 6 2 7 3 4 0</p></tristrips>"##;

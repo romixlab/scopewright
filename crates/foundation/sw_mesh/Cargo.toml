@@ -1,6 +1,6 @@
 [package]
 name = "sw_mesh"
-description = "Meshes out of files: STL, glTF, OBJ and 3MF read in plain Rust within limits, with parts, colours, unit and up axis, and a coarse copy for small pictures"
+description = "Meshes out of files: STL, glTF, OBJ, 3MF and COLLADA read in plain Rust within limits, with parts, colours, unit and up axis, and a coarse copy for small pictures"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -16,9 +16,9 @@ base64 = { workspace = true, features = ["std"] }
 exact_units = { workspace = true, features = ["std", "counting", "information", "mechanical"] }
 # the packed files of a 3MF package, by miniz_oxide
 flate2 = { workspace = true }
-# colours of linear light as sRGB, the same bits on every machine
+# colours of linear light as sRGB and turns of COLLADA, the same bits on every machine
 libm = { workspace = true }
-# the model files of 3MF, element by element
+# the model files of 3MF and COLLADA, element by element
 quick-xml = { workspace = true }
 # the JSON of glTF
 serde = { workspace = true }

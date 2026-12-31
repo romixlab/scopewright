@@ -1,4 +1,4 @@
-//! Meshes out of files (FILE-29): STL, glTF, OBJ and 3MF, read in plain Rust within limits.
+//! Meshes out of files (FILE-29): STL, glTF, OBJ, 3MF and COLLADA, read in plain Rust within limits.
 //!
 //! [read] takes the bytes of a file and gives a [`Mesh`]: corners with normals, triangles, and parts with a colour.
 //! `read_file` does it for a path. A glTF or OBJ file may name other files; a [`Folder`] gives them, and nothing outside of it
@@ -10,6 +10,7 @@
 //! | OBJ | not in the file | not in the file | of the materials beside it |
 //! | glTF, GLB | metre | Y | of the materials |
 //! | 3MF | in the file, else millimetre as its standard says | Z | of objects and triangles |
+//! | COLLADA | in the file, else metre as its standard says | in the file, else Y | of the materials |
 //!
 //! Nothing is guessed in silence. Where a file does not say its unit or its up axis, [`Mesh::unit`] and [`Mesh::up`] are none
 //! and [`Mesh::size_text`] says so with the size, for a person to decide. What of a file is not in the mesh is in
@@ -20,6 +21,7 @@
 
 mod builder;
 mod coarse;
+mod collada;
 mod error;
 mod folder;
 mod format;

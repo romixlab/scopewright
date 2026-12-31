@@ -1,15 +1,16 @@
-//! The corpora of the fuzz targets `mesh_stl`, `mesh_gltf`, `mesh_obj` and `mesh_3mf`: made here, and replayed.
+//! The corpora of the fuzz targets `mesh_stl`, `mesh_gltf`, `mesh_obj`, `mesh_3mf` and `mesh_dae`: made here, and replayed.
 
 use crate::{fuzzed::check, made};
 use std::path::PathBuf;
 use sw_mesh::Format;
 
 /// The fuzz target of each format.
-const TARGETS: [(&str, Format); 4] = [
+const TARGETS: [(&str, Format); 5] = [
     ("mesh_stl", Format::Stl),
     ("mesh_gltf", Format::Gltf),
     ("mesh_obj", Format::Obj),
     ("mesh_3mf", Format::ThreeMf),
+    ("mesh_dae", Format::Collada),
 ];
 
 fn folder(target: &str) -> PathBuf {
@@ -44,6 +45,9 @@ fn seeds() -> Vec<(&'static str, &'static str, Vec<u8>)> {
         ("mesh_3mf", "package", made::threemf()),
         ("mesh_3mf", "model", made::threemf_box().into_bytes()),
         ("mesh_3mf", "nested", nested.into_bytes()),
+        ("mesh_dae", "triangles", made::collada(&made::collada_triangles()).into_bytes()),
+        ("mesh_dae", "polygons", made::collada(made::COLLADA_POLYGONS).into_bytes()),
+        ("mesh_dae", "strips", made::collada(made::COLLADA_STRIPS).into_bytes()),
     ]
 }
 
@@ -92,4 +96,9 @@ fn the_corpus_of_mesh_obj_is_read() {
 #[test]
 fn the_corpus_of_mesh_3mf_is_read() {
     replay("mesh_3mf", Format::ThreeMf);
+}
+
+#[test]
+fn the_corpus_of_mesh_dae_is_read() {
+    replay("mesh_dae", Format::Collada);
 }

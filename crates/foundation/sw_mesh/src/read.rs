@@ -1,6 +1,6 @@
 //! From a file to its mesh, whatever its format.
 
-use crate::{Folder, Format, Limits, Mesh, MeshError, gltf, obj, stl, threemf};
+use crate::{Folder, Format, Limits, Mesh, MeshError, collada, gltf, obj, stl, threemf};
 
 /// The mesh in `bytes`. Files that it names come from `folder`.
 ///
@@ -16,6 +16,7 @@ pub fn read(format: Format, bytes: &[u8], folder: &dyn Folder, limits: &Limits) 
         Format::Gltf => gltf::read(bytes, folder, limits),
         Format::Obj => obj::read(bytes, folder, limits),
         Format::ThreeMf => threemf::read(bytes, limits),
+        Format::Collada => collada::read(bytes, limits),
     }
 }
 

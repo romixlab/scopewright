@@ -265,3 +265,10 @@ path = "fuzz_targets/mesh_3mf.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mesh_dae"
+path = "fuzz_targets/mesh_dae.rs"
+test = false
+doc = false
+bench = false
