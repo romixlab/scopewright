@@ -9,7 +9,7 @@ use egui::{Id, RichText, Sense, Ui};
 use sw_api_types::TrackId;
 use sw_commands::Commands;
 use sw_panels::field;
-use ve_theme::{Tip, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// The list as it was drawn last.
 #[derive(Default)]
@@ -38,6 +38,8 @@ pub(crate) struct Did {
     pub(crate) pointed: Option<usize>,
     /// The row that is lit as an item elsewhere of the same joint is pointed at.
     pub(crate) linked: Option<usize>,
+    /// The row whose joint the wizard is asked for.
+    pub(crate) finds: Option<usize>,
 }
 
 /// What links the items of a joint: its row, and its part in each view of the same set.
@@ -72,7 +74,12 @@ impl Joints {
             }
             did.asked = did.asked.or_else(|| dropped(ui, at, (nth, row), shown));
             if self.open.as_ref() == Some(&row.name) {
-                let form = ui.indent(("robot.form", nth), |ui| self.draft.ui(ui, row, shown.offers));
+                let form = ui.indent(("robot.form", nth), |ui| {
+                    if finds(ui, row) {
+                        did.finds = Some(nth);
+                    }
+                    self.draft.ui(ui, row, shown.offers)
+                });
                 did.asked = did.asked.or(form.inner);
             }
             ui.separator();
@@ -109,6 +116,17 @@ impl Joints {
             }
         });
     }
+}
+
+/// The button that opens the wizard on the joint of `row`; whether it was clicked.
+fn finds(ui: &mut Ui, row: &Row) -> bool {
+    let why = match (&row.moves, &row.follows) {
+        (Moves::No(why), _) => Some((*why).to_owned()),
+        (_, Some(leader)) => Some(format!("It follows {leader}: find what moves that one.")),
+        _ => None,
+    };
+    let about = "Finds the track, the sign, the ratio and the zero from a move you make by hand. It never moves a motor.";
+    ui.add(ActionButton::new("Find it by a move", about).disabled_because(why)).clicked()
 }
 
 /// The value of the joint, or why it has none.

@@ -3,3 +3,4 @@
 mod arm;
 mod joints;
 mod tile;
+mod wizard;

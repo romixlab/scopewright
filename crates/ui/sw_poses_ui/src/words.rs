@@ -1,7 +1,7 @@
 //! Values, ages and reasons as a person reads them.
 
 use sw_api_types::SessionSpan;
-use sw_poses_api::{JointValue, NoValue, PoseUnit};
+use sw_poses_api::{JointValue, NoValue, PoseUnit, Sure};
 use ww_si::Nanos;
 
 /// `value` with its unit; an angle in degrees, a length in millimetres.
@@ -82,6 +82,29 @@ pub(crate) fn unit(unit: PoseUnit) -> &'static str {
     all.into_iter().find(|(own, _)| *own == unit).map_or("of a later version", |(_, text)| text)
 }
 
+/// `number` with at most three digits after the point.
+pub(crate) fn number(number: f64) -> String {
+    let text = format!("{number:.3}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" { "0".to_owned() } else { text.to_owned() }
+}
+
+/// `number` of `unit`: `90°`, `12.5 mm`.
+pub(crate) fn with_unit(number: f64, unit: PoseUnit) -> String {
+    let gap = if unit == PoseUnit::Degree { "" } else { " " };
+    format!("{}{gap}{}", self::number(number), self::unit(unit))
+}
+
+/// How sure a proposal is.
+pub(crate) const fn sure(sure: Sure) -> &'static str {
+    match sure {
+        Sure::Sure => "sure",
+        Sure::Likely => "likely",
+        Sure::Guess => "a guess",
+        Sure::Unknown(_) => "of a later version",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,6 +120,14 @@ mod tests {
         assert_eq!(told(250_000), "250 µs");
         assert_eq!(told(1_500_000_000), "1.5 s");
         assert_eq!(told(600_000_000_000), "10 min");
+    }
+
+    #[test]
+    fn a_number_ends_with_its_last_digit() {
+        assert_eq!(number(50.0), "50");
+        assert_eq!(number(-0.0001), "0");
+        assert_eq!(with_unit(-12.25, PoseUnit::Degree), "-12.25°");
+        assert_eq!(with_unit(100.0, PoseUnit::Millimetre), "100 mm");
     }
 
     #[test]

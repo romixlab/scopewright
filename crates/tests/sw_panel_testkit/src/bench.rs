@@ -68,6 +68,16 @@ impl Bench {
         Self::on_clock(mock, Arc::new(SystemClock::new()))
     }
 
+    /// As [Self::start], the session's time told by `clock`.
+    ///
+    /// # Panics
+    ///
+    /// When the mock or the session does not start.
+    #[must_use]
+    pub fn start_on_clock(clock: Arc<dyn Clock>) -> Self {
+        Self::on_clock(MockPortwright::start(), clock)
+    }
+
     /// As [Self::on], the session's time told by `clock`.
     ///
     /// # Panics

@@ -4,6 +4,7 @@
 //! after them.
 
 use crate::rows::{Row, State};
+use crate::wizard::Ghost;
 use egui::Color32;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -320,6 +321,41 @@ impl Built {
         let axes = Part::mesh(self.axes).as_guide();
         own.chain([ground, axes]).collect()
     }
+
+    /// The parts of `robot` that the joint `name` moves, as `ghost` has them: see-through, in `colour`, and never picked. They come
+    /// after those of [Self::parts].
+    pub(crate) fn ghost(&self, robot: &Robot, (ghost, name): (&Ghost, &str), colour: Color32) -> Vec<Part> {
+        let base = Place { at: Position::default(), turn: ghost.turn.unwrap_or(Turn::NONE) };
+        let moved = moved_by(robot, name);
+        let places = self.meshes.iter().zip(ghost.pose.parts()).zip(moved);
+        let shown = places.filter_map(|((mesh, place), is_moved)| Some((mesh.filter(|_| is_moved)?, *place)));
+        let part = |(mesh, place)| {
+            let (at, turn) = placed(base.then(drawn_at(place).0));
+            Part::mesh(mesh).at(at).turned(turn).tinted(colour, 0.8).see_through(0.45).as_guide()
+        };
+        shown.map(part).collect()
+    }
+}
+
+/// Of each part of `robot`, whether the joint `name` moves it.
+fn moved_by(robot: &Robot, name: &str) -> Vec<bool> {
+    let at = |part: sw_robot::PartIndex| usize::from(part.get());
+    let mut moved = vec![false; robot.parts().len()];
+    // a joint may stand before the one it hangs on: once more until nothing is new, at most once for each joint
+    for _ in robot.joints() {
+        let mut is_new = false;
+        for joint in robot.joints() {
+            let is_moved = joint.name.as_deref() == Some(name) || moved.get(at(joint.parent)).copied().unwrap_or_default();
+            if let Some(child) = moved.get_mut(at(joint.child)).filter(|child| is_moved && !**child) {
+                *child = true;
+                is_new = true;
+            }
+        }
+        if !is_new {
+            break;
+        }
+    }
+    moved
 }
 
 /// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the name of the one `lit`.
@@ -384,6 +420,23 @@ mod tests {
             parts.iter().take(robot.parts().len()).all(|part| part.opacity < 1.0),
             "no place is known without a playhead"
         );
+    }
+
+    #[test]
+    fn the_ghost_is_what_hangs_on_the_joint() {
+        let (robot, folder) = arm(&[("arm.urdf", SHOWN_ARM_FILE), ("parts/bracket.stl", BRACKET_FILE)]);
+        let built = build(&robot, &folder, COLOURS);
+        let names = |joint: &str| {
+            let moved = moved_by(&robot, joint);
+            let names = robot.parts().iter().zip(moved).filter(|(_, is_moved)| *is_moved);
+            names.filter_map(|(part, _)| part.name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names("elbow"), ["lower", "hand", "finger"]);
+        assert_eq!(names("shoulder").len(), 5, "all but the foot");
+        let pose = robot.pose(&[]).expect("no value is none that does not fit");
+        let ghost = built.ghost(&robot, (&Ghost { pose, turn: None }, "elbow"), Color32::GREEN);
+        assert_eq!(ghost.len(), 3);
+        assert!(ghost.iter().all(|part| part.guide), "none is picked");
     }
 
     #[test]

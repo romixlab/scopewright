@@ -21,7 +21,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Nanos};
 use ww_tape::{Element, Magnitude};
 
-const MILLISECOND: i64 = 1_000_000;
+pub(crate) const MILLISECOND: i64 = 1_000_000;
 /// How far the clock of the device at the tip may be off.
 const TIP_ERROR: Nanos<u64> = Nanos::new(250_000);
 /// The base turns the shoulder; the tip moves the lift and the elbow, whose motor turns the other way, ten times for one turn.
@@ -35,7 +35,7 @@ const CRANE: &str = r#"pose-set model="files/models/crane/crane.urdf" {
 pub(crate) type Window = Harness<'static, Opened>;
 
 /// Records `tracks` of the device `role` as one run on `clock`, `rate` samples a second.
-fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate): (&str, u32), tracks: &[(&str, Vec<f64>)]) {
+pub(crate) fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate): (&str, u32), tracks: &[(&str, Vec<f64>)]) {
     let mut capture = bench.commands.captures().begin_file(nonce, clock, None).expect("a run");
     for (path, samples) in tracks {
         let shape = SeriesTrack {
@@ -73,7 +73,11 @@ fn put(bench: &Bench, path: &str, text: &str) {
 /// A project with the arm. Its base began at 10 s and tells the shoulder each second, 10 degrees more each time; its tip began at
 /// 11.5 s and tells twice a second, the lift 100 mm and the motor a turn more.
 fn with_arm() -> Bench {
-    let bench = Bench::start();
+    with_arm_in(Bench::start())
+}
+
+/// The same in the session of `bench`.
+fn with_arm_in(bench: Bench) -> Bench {
     let captures = bench.commands.captures();
     let (base, tip) = (captures.file_clock(1), captures.file_clock(2));
     record(&bench, (2, tip), ("tip", 2), &[("height", ramp(100.0)), ("motor", ramp(1.0))]);
@@ -108,7 +112,12 @@ impl Viewed {
 
     /// The view on the arm that no track moves.
     pub(crate) fn unbound() -> Self {
-        let bench = with_arm();
+        Self::unbound_in(Bench::start())
+    }
+
+    /// The same in the session of `bench`.
+    pub(crate) fn unbound_in(bench: Bench) -> Self {
+        let bench = with_arm_in(bench);
         let arm = DataPathOwned(MaxLen::new(ARM.to_owned()).expect("a short path"));
         block_on(bench.commands.clone().served().poses().make(&CallContext::local(), name(), arm)).expect("a pose set");
         Self::on(bench)
