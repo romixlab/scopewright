@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `camera.step` and `camera.jump` move the playhead from frame to frame; `camera.frame` tells the frame at a time (CAM-1).
 - The Camera view tells the frame at the playhead, stepped by buttons and keys; pictures are not decoded yet (CAM-2).
 - Cameras are blank in an agent's pictures and films until the person allows `camera.see_frames`, once for each project (CAM-3).
+- Without that leave an agent gets no camera frames from `capture.item`, exports, derived tables, scripts or programs (CAM-3).
 - `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).

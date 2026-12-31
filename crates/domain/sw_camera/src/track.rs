@@ -2,7 +2,7 @@
 
 use eventfull_core::{ItemsOwned, PACKET_PATH};
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture::eventfull_store::{Store, StoreError};
+use sw_capture::eventfull_store::{RunRefused, Store, StoreError};
 use ww_tape::TrackDefOwned;
 
 /// The crate that defines a packet.
@@ -19,6 +19,16 @@ pub(crate) const PACKET_CRATE: &str = "eventfull_core";
 pub fn is_camera(store: &Store, track: TrackRef) -> Result<bool, StoreError> {
     let described = store.described(track.run)?;
     Ok(described.track_by_id(track.track).is_some_and(holds_packets))
+}
+
+/// Whether the bytes of `track` may be a camera's: [is_camera], or a run that does not read, of which nobody can say what it
+/// holds. A run that is not there holds none.
+pub fn may_be_camera(store: &Store, track: TrackRef) -> bool {
+    match is_camera(store, track) {
+        Ok(is_camera) => is_camera,
+        Err(StoreError::Runs(RunRefused::NotFound { .. })) => false,
+        Err(_unreadable) => true,
+    }
 }
 
 /// Whether a run that the lane of `track` shows is a camera's. A run that does not read counts as one: nobody can say what it
@@ -67,5 +77,13 @@ mod tests {
         let keys = TrackRef { run: capture.id(), track };
         capture.close().expect("closed");
         assert!(!is_camera(captures.store(), keys).expect("readable"));
+        assert!(may_be_camera(captures.store(), camera));
+        assert!(!may_be_camera(captures.store(), keys));
+    }
+
+    #[test]
+    fn a_run_that_is_not_there_is_no_camera() {
+        let elsewhere = Camera::of_frames(3).record(&store(), 7);
+        assert!(!may_be_camera(store().store(), elsewhere));
     }
 }

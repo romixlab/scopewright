@@ -2,9 +2,10 @@
 id: CAM-3
 title: An agent's leave to see frames
 status: wip
-summary: Cameras are blank in every picture and film an agent takes until the person lets it see the frames of a project.
+summary: An agent gets no frame of a camera, in a picture, a film or data, until the person lets it see those of a project.
 code:
   - crates/domain/sw_commands/src/camera.rs
+  - crates/domain/sw_camera/src/track.rs
   - crates/domain/sw_commands/src/reaching.rs
   - crates/domain/sw_commands/src/working.rs
   - crates/domain/sw_pictures/src/pictures.rs
@@ -21,5 +22,6 @@ related: [CAM-1, CAM-2, AI-33, AI-34, PLAT-82]
 - Done: without it, a camera's lane and view are blank in pictures of a tile, a lane, the window and an area, and in films. The
   answer names the spot, with the reason `Camera`.
 - Done: `camera.sees_frames` tells an agent whether it may. When frames came and which are missing, it reads without asking.
-- Open: the leave covers pictures and films. `capture.item` gives the first bytes of a packet, and exports, scripts and the
-  project's file hold all of them; an agent that may read those reaches the compressed frames.
+- Done: the leave covers the frames on every way through the API. Without it `capture.item` gives no payload, exports and
+  derived tables of the track are refused, and no script or program gets it. One place decides, by the kind of the track.
+- The project file on disk is outside of the leave: whoever may read the file has the frames in it.

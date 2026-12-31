@@ -44,8 +44,9 @@ pub trait CameraApi {
     fn sees_frames() -> Result<bool, CameraError<'i>>;
 
     /// Asks the person, once for each project, whether this agent may see the frames of the project's cameras. Until they
-    /// say yes, a camera's lane and view are blank in every picture and film it takes. An agent on a cloud model sends what
-    /// it sees to the maker of that model.
+    /// say yes, a camera's lane and view are blank in every picture and film it takes, `capture.item` gives no payload of a
+    /// frame, and no export, derived table, script or program gets the track. An agent on a cloud model sends what it sees to
+    /// the maker of that model.
     #[effect(outbound)]
     fn see_frames() -> Result<(), CameraError<'i>>;
 }

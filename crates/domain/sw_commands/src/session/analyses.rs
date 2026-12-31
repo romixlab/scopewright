@@ -116,6 +116,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let me = self.area.me(cx)?;
         let store = session.tapes().captures().store().clone();
         let known = known(self.area.process, &session);
+        crate::camera::let_read(self.area.process, cx, (&session, &sw_jobs::handed(&known, track)))?;
         let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| sw_session_host::calls::wrong_state(&off.short()))?;
         let job = sw_jobs::recompute::run((&session, me), &plan)?;
         lane_checks::follow(self.area.process, (cx, &session), Anew::Whole(track));
@@ -132,6 +133,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         if let Some(why) = refused(&captures, &known, (track, span)) {
             return Err(no(why));
         }
+        crate::camera::let_read(self.area.process, cx, (&session, &sw_jobs::handed(&known, track)))?;
         let tasks = Arc::clone(&session.tasks);
         let held = Arc::clone(&session);
         let set = sw_session_host::host::blocking(&*tasks, SETTINGS_TASK, move || set((&held, me), (track, span))).await?;
@@ -203,6 +205,10 @@ impl AnalysesLevel<'_> {
         // taken before anything else can end the call, so that no later one finds the leave of this one
         let may_send = program_starts::let_start(self.area.process, cx, path, &settings)?;
         let session = self.area.analysed(cx, on.0)?;
+        if matches!(settings, AnalysisSettingsOwned::Script(_) | AnalysisSettingsOwned::Program(_)) {
+            // it gets the items as they are; the other kinds make numbers of when they came
+            crate::camera::let_read(self.area.process, cx, (&session, &[on.0]))?;
+        }
         let job = start_of_kind((&session, self.area.me(cx)?), on, (settings, may_send)).await?;
         lane_checks::follow(self.area.process, (cx, &session), Anew::ByJob(job));
         Ok(job)

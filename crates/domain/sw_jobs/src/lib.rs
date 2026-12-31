@@ -56,7 +56,7 @@ pub use jobs::{Busy, Ended, Jobs, Stop};
 #[cfg(not(target_arch = "wasm32"))]
 pub use kinds::TASKS as ANALYSIS_TASKS;
 pub use kinds::{drop_of_runs, fill, leave};
-pub use links::computing_unshown;
+pub use links::{computing_unshown, handed};
 pub use offer::{ANALYSE, OPERATORS, Offer};
 pub use offers::Known;
 pub use spectrogram_made::computed as spectrogram_computed;

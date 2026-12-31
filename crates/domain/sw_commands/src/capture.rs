@@ -83,7 +83,11 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn item(&self, cx: &CallContext, item: ItemPlace) -> Reply<ItemDetailOwned> {
         let session = self.process.session(cx)?;
-        read::item(&*session, item)
+        let mut detail = read::item(&*session, item)?;
+        if crate::camera::hides(self.process, cx, (&session, &[item.track]))? {
+            detail.payload = MaxLen::default();
+        }
+        Ok(detail)
     }
 
     async fn value_at(&self, cx: &CallContext, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {

@@ -7,6 +7,7 @@ use crate::{project, sending};
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use sw_actors::Actors;
+use sw_api_types::TrackRef;
 use sw_data_api::DataError;
 use sw_describe::Describers;
 use sw_export_programs::{Export, ExportHost, ExportModules, ExportedSession};
@@ -94,6 +95,10 @@ impl ExportHost for Process {
 
     fn let_run(&self, cx: &CallContext, export: &Export<'_>) -> Result<(), Error> {
         sending::let_run(self, cx, export)
+    }
+
+    fn let_read(&self, cx: &CallContext, session: &Session, tracks: &[TrackRef]) -> Result<(), Error> {
+        crate::camera::let_read(self, cx, (session, tracks))
     }
 
     fn no_files() -> Error {

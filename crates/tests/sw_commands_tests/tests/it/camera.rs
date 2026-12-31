@@ -6,13 +6,20 @@ use crate::pictures::shown;
 use crate::session::refused;
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
-use sw_api_types::{AnswerOwned, KeepsOwned, SessionTime, TileNumber, TrackRef, cut_text};
+use sw_api::sw_data_api::{Data as _, DeriveWhatOwned, NewDerivedOwned};
+use sw_api_types::{AnswerOwned, DataPathOwned, KeepsOwned, SessionTime, TileNumber, TimeRange, TrackRef, cut_text};
 use sw_camera::fixtures::{Camera, FRAME};
 use sw_camera_api::{Camera as _, CameraErrorOwned, FrameStep};
+use sw_capture_api::{Capture as _, Detail, ItemDetailOwned, ItemPlace, ItemQueryOwned};
 use sw_commands::CameraLeave;
+use sw_exports_api::{ExportWhatOwned, Exports as _, ItemsExport};
 use sw_picture_api::{Pictures as _, Subject};
+use sw_session_api::{Analyses as _, AnalysisSettingsOwned, ProgrammedSettingsOwned, Session as _};
 use sw_view_api::{CursorId, View as _};
-use ww_si::{Nanos, Percent};
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+use ww_si::{Index, Nanos, Percent};
 
 /// Frames of the camera of a test.
 const FRAMES: i64 = 40;
@@ -188,4 +195,80 @@ async fn the_leave_is_for_the_project_it_was_asked_in() {
     crate::moved::second_session(&bench).await;
     bench.agent_to_front().await;
     assert!(!camera.sees_frames(&agent).await.expect("a read"), "another project is asked for anew");
+}
+
+/// The first item of `track`, as `cx` reads it.
+async fn first(bench: &Bench, cx: &CallContext, track: TrackRef) -> ItemDetailOwned {
+    let item = ItemPlace { track, at: at(0), nth: Index::new(0) };
+    bench.served.capture().item(cx, item).await.expect("the frame is there")
+}
+
+/// Whether `reply` was refused for the leave to see frames that its caller lacks.
+fn is_hidden<T, E>(reply: Result<T, CallError<E>>) -> bool {
+    matches!(reply, Err(CallError::Common(error)) if error.to_string().contains("camera.see_frames"))
+}
+
+/// Which ways that hand `track` on refuse the caller of `cx` for its lack of the leave: the text of an export, its preview, a
+/// table, a program.
+async fn hidden(bench: &Bench, cx: &CallContext, track: TrackRef) -> [bool; 4] {
+    let session = bench.served.session();
+    let what = ExportWhatOwned::Items(ItemsExport { track, span: None });
+    let text = session.exports().text(cx, what.clone(), MaxLen::default()).await;
+    let preview = session.exports().preview(cx, what, crate::exports::id("csv"), MaxLen::default()).await;
+    let table = NewDerivedOwned {
+        path: DataPathOwned(cut_text("data/frames")),
+        track,
+        range: None,
+        what: DeriveWhatOwned::Events { fields: MaxLen::default() },
+        note: MaxLen::default(),
+        replace: false,
+    };
+    let table = bench.served.data().derive(cx, table).await;
+    // no such program is there: who may read the track hears that
+    let program = AnalysisSettingsOwned::Program(ProgrammedSettingsOwned {
+        program: cut_text("tech.vhrd.none"),
+        pipeline: cut_text("none"),
+        settings: MaxLen::default(),
+    });
+    let program = session.analyses().start(cx, track, None, program).await;
+    assert!(program.is_err(), "there is no such program");
+    [is_hidden(text), is_hidden(preview), is_hidden(table), is_hidden(program)]
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_way_of_the_api_gives_an_agent_a_frame_before_the_person_said_yes() {
+    let bench = Bench::on_files();
+    let track = recorded(&bench);
+    let (person, agent) = (Bench::person(), Bench::agent());
+    let own = first(&bench, &person, track).await;
+    assert!(own.payload.contains(&0x5a), "the bytes of the frame");
+    let kept = first(&bench, &agent, track).await;
+    assert!(kept.payload.is_empty(), "no byte of it");
+    assert_eq!((&kept.view, kept.payload_size), (&own.view, own.payload_size), "when it came and its size are told");
+    assert_eq!(hidden(&bench, &agent, track).await, [true; 4]);
+    assert_eq!(hidden(&bench, &person, track).await, [false; 4], "a person reads what they record");
+
+    let call = asks(&bench);
+    bench.approve_next().await;
+    assert!(call.await.expect("it ends"));
+    assert_eq!(first(&bench, &agent, track).await, own);
+    assert_eq!(hidden(&bench, &agent, track).await, [false; 4]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_items_of_a_camera_are_told_without_their_bytes() {
+    let bench = Bench::new();
+    let track = recorded(&bench);
+    let query = ItemQueryOwned {
+        track,
+        range: TimeRange { start: at(0), end: middle(FRAMES) },
+        filter: crate::reads::unfiltered(),
+        after: None,
+        limit: 20,
+        detail: Detail::Fields,
+    };
+    let page = bench.served.capture().items(&Bench::agent(), query).await.expect("nobody is asked");
+    assert_eq!(page.items.len(), 20);
+    let told = format!("{:?}", page.items).to_lowercase();
+    assert!(!["5a5a", "5a 5a", "90, 90"].iter().any(|bytes| told.contains(bytes)), "{told}");
 }

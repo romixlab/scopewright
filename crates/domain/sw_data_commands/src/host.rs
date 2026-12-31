@@ -6,7 +6,7 @@ use crate::filled::Filled;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, DataRules};
-use sw_api_types::{ActViewOwned, ActorId};
+use sw_api_types::{ActViewOwned, ActorId, TrackRef};
 use sw_calls::Leaves;
 use sw_data::files::Moving;
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,10 +25,10 @@ use sw_session::Tapes;
 use sw_session_api::SessionError;
 use sw_session_api::{ChangeKind, OpenedFile};
 use sw_session_host::{Clock, ProjectSettings};
-#[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::CallContext;
 #[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::call::CallError;
+use wire_weaver::call::Error;
 use ww_si::Bytes;
 
 /// A session whose project keeps data.
@@ -83,6 +83,14 @@ pub trait DataHost: ScriptHost<Session: DataSession> {
 
     /// Before which acts on data an agent asks.
     fn data_rules(&self) -> &Mutex<DataRules>;
+
+    /// Refuses a table of the items of `track` of `session` for the caller of `cx`, where it is a camera whose frames the caller
+    /// may not see (CAM-3).
+    ///
+    /// # Errors
+    ///
+    /// When it is.
+    fn let_read(&self, cx: &CallContext, session: &Self::Session, track: TrackRef) -> Result<(), Error>;
 
     /// The app's settings, with a project's on top in its own session.
     fn settings(&self) -> &Arc<Mutex<ProjectSettings>>;

@@ -555,7 +555,7 @@ pub struct ItemPage<'i> {
 pub struct ItemDetail<'i> {
     /// The item with its decoded fields.
     pub view: ItemView<'i>,
-    /// The raw payload, cut at [ITEM_DETAIL_MAX].
+    /// The raw payload, cut at [ITEM_DETAIL_MAX]. Empty for a frame of a camera that the person did not let the caller see.
     pub payload: MaxLen<RefVec<'i, u8>, ITEM_DETAIL_MAX>,
     /// The payload's whole size; larger than `payload` when cut.
     pub payload_size: Count<Byte, u32>,

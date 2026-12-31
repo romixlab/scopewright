@@ -7,7 +7,7 @@ use crate::state::Session;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use sw_actors::DataRules;
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, DataPathOwned};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, DataPathOwned, TrackRef};
 use sw_calls::Leaves;
 use sw_data::files::Moving;
 #[cfg(not(target_arch = "wasm32"))]
@@ -28,7 +28,6 @@ use sw_session_api::{ChangeKind, OpenedFile};
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, ProjectSettings};
 use sw_sound_commands::sound;
-#[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::CallContext;
 #[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::call::CallError;
@@ -96,6 +95,10 @@ impl DataHost for Process {
 
     fn data_rules(&self) -> &Mutex<DataRules> {
         &self.data_rules
+    }
+
+    fn let_read(&self, cx: &CallContext, session: &Session, track: TrackRef) -> Result<(), Error> {
+        crate::camera::let_read(self, cx, (session, &[track]))
     }
 
     fn settings(&self) -> &Arc<Mutex<ProjectSettings>> {

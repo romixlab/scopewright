@@ -47,6 +47,35 @@ impl<'a> CameraArea<'a> {
     }
 }
 
+/// Why a call gets nothing of a camera's frames.
+const NOT_SEEN: &str = "the frames of this camera are not for you to see yet: ask the person with camera.see_frames";
+
+/// Whether the caller of `cx` may not have the frames of one of `tracks` of `session`: one is a camera, and the person did not
+/// let the caller see those of its project (CAM-3). Every command that hands the bytes of items out asks here.
+///
+/// # Errors
+///
+/// When nobody calls on the connection of `cx`, or its project closed.
+pub(crate) fn hides(process: &Process, cx: &CallContext, (session, tracks): (&Session, &[TrackRef])) -> Result<bool, Error> {
+    if sw_pictures::cameras(process, cx)?.sees(Some(session.id)) {
+        return Ok(false);
+    }
+    let captures = session.tapes().captures().clone();
+    Ok(tracks.iter().any(|track| sw_camera::may_be_camera(captures.store(), *track)))
+}
+
+/// Refuses a call of the caller of `cx` that gives the items of `tracks` of `session` away, where one [hides].
+///
+/// # Errors
+///
+/// It does.
+pub(crate) fn let_read(process: &Process, cx: &CallContext, of: (&Session, &[TrackRef])) -> Result<(), Error> {
+    if hides(process, cx, of)? {
+        return Err(Error::denied(NOT_SEEN.to_owned()));
+    }
+    Ok(())
+}
+
 /// Where the playhead of `session` stands.
 fn playhead(session: &Session) -> Reply<SessionTime> {
     let at = session.view().get().cursors.playhead;

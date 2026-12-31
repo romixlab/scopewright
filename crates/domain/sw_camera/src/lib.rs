@@ -12,7 +12,7 @@ mod track;
 
 pub use frames::{Frames, Reply, moment};
 pub use picture::{FramePicture, PictureSource, Pictures};
-pub use track::{is_camera, is_camera_lane};
+pub use track::{is_camera, is_camera_lane, may_be_camera};
 
 use sw_api_types::cut_text;
 use sw_camera_api::CAMERA_TEXT_MAX;
