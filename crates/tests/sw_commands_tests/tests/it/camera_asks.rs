@@ -169,7 +169,7 @@ async fn allow_all(bench: &Bench) {
     let all = RuleOwned {
         actor: ActorMatch::Any,
         device: DeviceMatchOwned::Any,
-        effects: Effects::ALL,
+        effects: Effects::NAMED.iter().fold(Effects::NONE, |all, (effect, _)| all.union(*effect)),
         decision: Decision::Allow,
     };
     let policy = PolicyOwned { rules: MaxLen::new(vec![all]).expect("one rule") };

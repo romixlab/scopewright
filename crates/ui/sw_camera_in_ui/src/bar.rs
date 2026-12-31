@@ -39,7 +39,7 @@ impl OpenCameras {
     /// Looks which cameras are open; the width the entry takes in points, `None` while none is open. Call it once a frame.
     pub fn poll(&mut self, ctx: &Context) -> Option<f32> {
         self.open = self.commands.open_cameras();
-        if self.closing.as_ref().is_some_and(|closing| !closing.is_waiting()) {
+        if self.closing.as_mut().is_some_and(|closing| !closing.is_waiting()) {
             let answer = self.closing.take().and_then(|mut closing| closing.take());
             self.failed = answer.and_then(Result::err).map(|why| why.to_string());
         }

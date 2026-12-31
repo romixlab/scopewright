@@ -2253,6 +2253,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_camera_in"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "exact_units",
+ "shrink_wrap",
+ "ww_api",
+ "ww_usb_id",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_camera_v4l2"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_camera_in",
+ "eventfull_sysfs",
+ "eventfull_v4l2_sys",
+ "exact_units",
+ "rustix 1.1.6",
+]
+
+[[package]]
 name = "eventfull_chart_inputs"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
@@ -2854,6 +2878,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_packets"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_core",
+ "eventfull_picture",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_tape",
+ "ww_tape_fs",
+]
+
+[[package]]
 name = "eventfull_picture"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
@@ -3398,6 +3437,14 @@ dependencies = [
  "ve_theme",
  "web-time",
  "ww_tape",
+]
+
+[[package]]
+name = "eventfull_v4l2_sys"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -7129,6 +7176,7 @@ dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
  "eventfull_audio_wasapi",
+ "eventfull_camera_in",
  "eventfull_core",
  "eventfull_export_module",
  "eventfull_export_video",
@@ -7173,6 +7221,8 @@ dependencies = [
  "sw_audio_in",
  "sw_audio_in_ui",
  "sw_camera",
+ "sw_camera_in",
+ "sw_camera_in_ui",
  "sw_camera_ui",
  "sw_can_items",
  "sw_can_ui",
@@ -8361,6 +8411,68 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_camera_in"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_camera_in",
+ "eventfull_camera_v4l2",
+ "sw_actors",
+ "sw_api_types",
+ "sw_camera_api",
+ "sw_camera_in",
+ "sw_camera_take",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_recording",
+ "sw_session_api",
+ "sw_session_clock",
+ "sw_session_host",
+ "sw_take",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_camera_in_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_camera_in",
+ "eventfull_image",
+ "eventfull_picture",
+ "sw_api",
+ "sw_camera_in",
+ "sw_commands",
+ "sw_panels",
+ "sw_record_testkit",
+ "sw_record_ui",
+ "sw_session_host",
+ "sw_ui_testkit",
+ "ve_basics",
+ "ve_theme",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_camera_take"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_camera_in",
+ "eventfull_core",
+ "eventfull_packets",
+ "sw_api_types",
+ "sw_camera",
+ "sw_capture",
+ "sw_items",
+ "sw_session_clock",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_camera_ui"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8716,6 +8828,7 @@ dependencies = [
  "sw_calls",
  "sw_camera",
  "sw_camera_api",
+ "sw_camera_in",
  "sw_can",
  "sw_capture",
  "sw_capture_api",
@@ -8818,6 +8931,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
+ "eventfull_camera_in",
  "eventfull_core",
  "eventfull_export_module",
  "eventfull_export_program",
@@ -8825,6 +8939,7 @@ dependencies = [
  "eventfull_follow",
  "eventfull_module_api",
  "eventfull_module_host",
+ "eventfull_packets",
  "eventfull_pipeline",
  "eventfull_pipeline_program",
  "eventfull_query",
@@ -8855,6 +8970,8 @@ dependencies = [
  "sw_areas_api",
  "sw_camera",
  "sw_camera_api",
+ "sw_camera_in",
+ "sw_camera_take",
  "sw_can",
  "sw_can_items",
  "sw_capture",
@@ -11551,6 +11668,7 @@ dependencies = [
  "sw_adc",
  "sw_api",
  "sw_api_types",
+ "sw_camera_api",
  "sw_can",
  "sw_capture",
  "sw_capture_api",
@@ -11569,6 +11687,7 @@ dependencies = [
  "sw_session_host",
  "sw_sound",
  "sw_sound_take",
+ "sw_take",
  "sw_track_reads",
  "sw_tree",
  "sw_uart",
@@ -12214,6 +12333,7 @@ dependencies = [
  "exact_units",
  "logweaver_marks",
  "sw_devices",
+ "sw_take",
  "ww_si",
 ]
 
@@ -12385,6 +12505,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_take"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+]
+
+[[package]]
 name = "sw_tiling"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -12533,6 +12660,7 @@ dependencies = [
  "sw_os_traffic",
  "sw_pipelines",
  "sw_recording",
+ "sw_take",
  "sw_traffic_api",
  "wire_weaver",
  "ww_api",

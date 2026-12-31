@@ -18,8 +18,6 @@ pub use inputs::{
 #[cfg(feature = "std")]
 pub use inputs::{CameraInputOwned, CameraInputsOwned, CameraOfferOwned};
 
-#[cfg(feature = "std")]
-use sw_api_types::SourceRefOwned;
 use sw_api_types::{LookupError, SessionTime, SourceRef, TrackRef};
 use sw_layouts_api::{OpenedWidget, WidgetPlace};
 use ww_api::prelude::*;

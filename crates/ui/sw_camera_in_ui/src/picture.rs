@@ -70,13 +70,13 @@ impl Preview {
 
     /// Takes a picture that was decoded meanwhile.
     fn take(&mut self, ui: &Ui) {
-        if self.decoding.as_ref().is_none_or(Promise::is_waiting) {
+        if self.decoding.as_mut().is_none_or(Promise::is_waiting) {
             return;
         }
         match self.decoding.take().and_then(|mut promise| promise.take()) {
             Some(Ok(image)) => {
                 let side_max = ui.input(|input| input.max_texture_side);
-                if image.size.iter().any(|side| *side > side_max) {
+                if image.resolution().iter().any(|side| *side > side_max) {
                     self.failed = Some("The picture has more pixels a side than the graphics of this PC show.".to_owned());
                     return;
                 }

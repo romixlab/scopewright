@@ -99,7 +99,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_api`](crates/contracts/sw_api) | contracts | The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect |
 | [`sw_api_types`](crates/contracts/sw_api_types) | contracts | Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors |
 | [`sw_areas_api`](crates/contracts/sw_areas_api) | contracts | Area commands: what the person drew around in a window, listed, looked at, given to an agent and let go |
-| [`sw_camera_api`](crates/contracts/sw_camera_api) | contracts | Camera commands: the frame of a recorded camera at a time, the steps from frame to frame, the Camera view, and an agent's leave to see frames |
+| [`sw_camera_api`](crates/contracts/sw_camera_api) | contracts | Camera commands: the frame of a recorded camera at a time, the steps from frame to frame, the Camera view, an agent's leave to see frames, and the cameras of this PC as inputs |
 | [`sw_can_items`](crates/contracts/sw_can_items) | contracts | What a signal file makes of the frames of a CAN bus as items on tracks: messages with their signals, and the value of one signal |
 | [`sw_capture_api`](crates/contracts/sw_capture_api) | contracts | Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements |
 | [`sw_charts_api`](crates/contracts/sw_charts_api) | contracts | Chart commands: a chart of numbers from its description as JSON, read or written to an SVG, PDF or PNG file |
@@ -150,6 +150,8 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
 | [`sw_calls`](crates/domain/sw_calls) | domain | What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run |
 | [`sw_camera`](crates/domain/sw_camera) | domain | Recorded cameras: which track is one, the frame at a time and the ones beside it, where frames are missing, how its packets are told |
+| [`sw_camera_in`](crates/domain/sw_camera_in) | domain | The cameras of this PC as inputs: listed without opening one, opened by a leave alone, previewed, set up and recorded beside the signals |
+| [`sw_camera_take`](crates/domain/sw_camera_take) | domain | A camera's frames recorded onto a run as the camera sent them: a packet track, with each frame's time, number and flags beside it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
 | [`sw_chart_board`](crates/domain/sw_chart_board) | domain | The open chart tiles of the app: what each shows, and what a command wants it to show |
@@ -234,6 +236,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
 | [`sw_step_tries`](crates/domain/sw_step_tries) | domain | A step tried on a table given with a call: the steps there are, the checks of what was given, the run and its answer |
 | [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
+| [`sw_take`](crates/domain/sw_take) | domain | What every take on a thread of its own shares, a sound card's, a camera's or live traffic's: its stop and its end, the notices it keeps, the pauses between tries |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
 | [`sw_traffic`](crates/domain/sw_traffic) | domain | Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs |
@@ -253,6 +256,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_agent_ui`](crates/ui/sw_agent_ui) | ui | The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for |
 | [`sw_areas_ui`](crates/ui/sw_areas_ui) | ui | Select anything: the drawing tools of a window, the menu beside a drawing, the comment on an area |
 | [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | What a sound card adds to the Record panel: its gain, set-up, technical details and trouble, and the toasts of its takes |
+| [`sw_camera_in_ui`](crates/ui/sw_camera_in_ui) | ui | What a camera adds to the Record panel: its set-up, preview, size an hour and trouble, and the bottom bar's entry that closes it |
 | [`sw_camera_ui`](crates/ui/sw_camera_ui) | ui | The Camera view: the frame at the playhead, its number and time, and the steps from frame to frame |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_chart_ui`](crates/ui/sw_chart_ui) | ui | The chart tile: one tile for every kind of chart of recorded tracks, linked to the timeline |

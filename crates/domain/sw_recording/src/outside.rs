@@ -116,7 +116,8 @@ impl<H: RecordHost> OutsidePlace<H> {
     pub fn goes_on(&self) {
         let Some(process) = self.process.upgrade() else { return };
         if process.inputs().when_back(self.role()) == WhenBack::Wait {
-            process.inputs().set_when_back(self.role(), WhenBack::Resume);
+            // Resume always has room: it takes an entry away
+            let _has_room = process.inputs().set_when_back(self.role(), WhenBack::Resume);
         }
     }
 

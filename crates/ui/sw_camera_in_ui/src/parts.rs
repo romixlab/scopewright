@@ -133,7 +133,8 @@ impl CameraParts {
         let Some(camera) = self.camera(source).cloned() else { return };
         ui.horizontal_wrapped(|ui| {
             let (glyph, word, meaning, tone) = words::state(camera.state);
-            let label = ui.label(RichText::new(format!("{glyph} {word}")).color(tone.ink(&ui.tokens())));
+            let ink = tone.ink(&ui.tokens());
+            let label = ui.label(RichText::new(format!("{glyph} {word}")).color(ink));
             Tip::new(word).text(meaning).show(label);
             if let Some(format) = &camera.format {
                 Tip::new("Size and rate")
