@@ -177,7 +177,7 @@ impl Splits {
         ctx.request_repaint();
     }
 
-    /// Offers the lanes of `timeline`, drawn in `area`, to a field that is dragged, and sends what a drop or the menu of a
+    /// Lets the fields named in the pinned cards of `timeline` be dragged, offers its lanes, drawn in `area`, to one, and sends what a drop or the menu of a
     /// lane of fields asked for.
     pub(crate) fn drops(
         &mut self,
@@ -186,6 +186,7 @@ impl Splits {
         timeline: &Timeline,
         area: (egui::Rect, eventfull_view::Orientation),
     ) {
+        self.fields.cards(ui, what, timeline);
         self.fields.drops(ui, what, (timeline, &self.tracks), area);
     }
 

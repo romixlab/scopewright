@@ -2,11 +2,14 @@
 //! (TL-382).
 
 use crate::words::{DASH, Note};
-use egui::{Align2, Response, RichText, Role, Sense, TextStyle, TextWrapMode, Ui, WidgetInfo, WidgetText, pos2, vec2};
-use ve_theme::Tokens;
+use egui::{Align2, Rect, Response, RichText, Role, Sense, TextStyle, TextWrapMode, Ui, WidgetInfo, WidgetText, pos2, vec2};
+use ve_theme::{Tip, Tokens};
 
 /// The part of the width a value may take beside its name.
 const VALUE_PART: f32 = 0.6;
+
+/// The room of the sign that folds the fields of a track out, in points.
+const FOLD_POINTS: f32 = 14.0;
 
 /// What a row says.
 pub(crate) struct Look<'l> {
@@ -20,6 +23,8 @@ pub(crate) struct Look<'l> {
     pub(crate) is_selected: bool,
     /// Its lane is under the pointer in the timeline.
     pub(crate) is_lit: bool,
+    /// Whether its fields are folded out under it; `None` for one with nothing to fold.
+    pub(crate) fold: Option<bool>,
 }
 
 impl Look<'_> {
@@ -38,7 +43,7 @@ impl Look<'_> {
 
     /// Draws the row, `height` high, over the whole width.
     pub(crate) fn ui(&self, ui: &mut Ui, height: f32) -> Response {
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
         let label = self.label();
         response.widget_info(|| WidgetInfo::selected(Role::Button, true, self.is_selected, label.as_str()));
         if !ui.is_rect_visible(rect) {
@@ -54,7 +59,10 @@ impl Look<'_> {
         if let Some(fill) = fill {
             ui.painter().rect_filled(rect, tokens.radius.s, fill);
         }
-        let inner = rect.shrink2(vec2(tokens.space.s, tokens.space.xs));
+        let mut inner = rect.shrink2(vec2(tokens.space.s, tokens.space.xs));
+        if self.fold.is_some() {
+            inner.min.x += FOLD_POINTS;
+        }
         let value = self.value.as_deref().unwrap_or("…");
         let ink = if value == DASH { colors.text_muted } else { colors.text };
         let above = Line {
@@ -73,6 +81,22 @@ impl Look<'_> {
         below.draw(ui, inner, Align2::LEFT_BOTTOM);
         response
     }
+}
+
+/// Draws the button in the row at `rect`, over it, that folds the fields of the track `name` out, or in where they `are_open`;
+/// whether it was clicked.
+pub(crate) fn fold_button(ui: &Ui, rect: Rect, (name, are_open): (&str, bool)) -> bool {
+    let tokens = Tokens::of_ui(ui);
+    let button = Rect::from_min_size(rect.min, vec2(FOLD_POINTS + tokens.space.s, rect.height()));
+    let response = ui.interact(button, ui.scope_id().with(("inspector.fold", name)), Sense::click());
+    let label = format!("Fields of {name}");
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, are_open, label.as_str()));
+    let ink = if response.hovered() { tokens.colors.text } else { tokens.colors.text_muted };
+    let sign = if are_open { "⏷" } else { "⏵" };
+    let font = TextStyle::Body.resolve(ui.style());
+    ui.painter().text(button.center(), Align2::CENTER_CENTER, sign, font, ink);
+    let does = "A click lists the fields of its items under it, or folds them away. Each can be dragged into a view.";
+    Tip::new(label.as_str()).text(does).show(response).clicked()
 }
 
 /// How high a row is.

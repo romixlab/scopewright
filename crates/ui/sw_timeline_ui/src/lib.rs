@@ -126,6 +126,8 @@ mod toasts;
 mod transport;
 mod ways;
 mod xy;
+mod xy_axes;
+mod xy_fields;
 mod xy_look;
 mod xy_read;
 

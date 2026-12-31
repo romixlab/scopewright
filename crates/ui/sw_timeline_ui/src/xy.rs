@@ -16,6 +16,8 @@ use crate::kept;
 use crate::linked::{self, Follow};
 use crate::live::{self, Growth, RETRY_AFTER};
 use crate::xy_look::Look;
+use crate::xy_axes::Axes;
+use crate::xy_fields::{FieldPath, Shows, pair_of, runs_of};
 use crate::xy_read::{PairRead, XyFailure, samples_max};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::phosphor::BeamProvider;
@@ -139,14 +141,79 @@ pub struct XyWidget {
     /// Transient: where the commands leave what they want of its look.
     #[serde(skip)]
     link: Option<Arc<XyViewLink>>,
-    /// Transient: the session's commands, for its export windows.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Transient: the fields put on its axes, and the drops on them (TL-383).
+    #[serde(skip)]
+    axes: Axes,
+    /// Transient: the session's commands, for its export windows and its axes.
     #[serde(skip)]
     api: Option<sw_panels::Api>,
     /// Transient: the export windows its menu opened (FILE-15).
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     exports: sw_export_ui::ExportWindows,
+}
+
+/// The read of a path.
+enum Reading {
+    /// Two channels.
+    Pair(PairRead),
+    /// A field on an axis.
+    Fields(Box<FieldPath>),
+}
+
+impl Reading {
+    /// Begins the path of what the axes show, `shows`: its read and its first step.
+    fn begin(
+        (commands, captures): (&Commands, &Captures),
+        shows: &[Shows; 2],
+        at: (bool, sw_settings::XySamplesMax),
+    ) -> Result<(Self, XyLayer), XyFailure> {
+        if let Some(pair) = pair_of(shows) {
+            return PairRead::begin(captures, pair, at).map(|(read, layer)| (Self::Pair(read), layer));
+        }
+        FieldPath::begin((commands, captures), shows, at).map(|(read, layer)| (Self::Fields(Box::new(read)), layer))
+    }
+
+    fn moved(&self, captures: &Captures) -> bool {
+        match self {
+            Self::Pair(read) => read.moved(captures),
+            Self::Fields(read) => read.moved(),
+        }
+    }
+
+    fn read_on(
+        &mut self,
+        captures: &Captures,
+        path: &mut eventfull_view::xy::XyPath,
+        at: (bool, sw_settings::XySamplesMax),
+    ) -> Result<(), XyFailure> {
+        match self {
+            Self::Pair(read) => read.read_on(captures, path, at),
+            Self::Fields(read) => read.read_on(captures, path, at),
+        }
+    }
+
+    /// How much of the path is read, 0 to 1; `None` once it is whole.
+    fn done(&self) -> Option<f32> {
+        match self {
+            Self::Pair(read) => read.done(),
+            Self::Fields(read) => read.done(),
+        }
+    }
+
+    fn goes_on(&self) -> bool {
+        match self {
+            Self::Pair(read) => read.goes_on(),
+            Self::Fields(read) => read.goes_on(),
+        }
+    }
+
+    fn limit(&self) -> Option<String> {
+        match self {
+            Self::Pair(read) => read.limit(),
+            Self::Fields(read) => read.limit(),
+        }
+    }
 }
 
 /// A view of its pair.
@@ -157,7 +224,7 @@ struct Shown {
     /// Wakes the window as the pair's runs grow.
     growth: Growth,
     /// The path's read, until it has the whole of a run that no longer records.
-    reading: Option<PairRead>,
+    reading: Option<Reading>,
     /// When it last read the path from its start, or failed to read it, in egui's seconds; `None` before the first read.
     begun_at: Option<f64>,
     /// Why the last read failed, until one goes through.
@@ -271,11 +338,11 @@ impl XyWidget {
 }
 
 impl Shown {
-    /// Reads the path of `pair` when it never did, a step a frame, and while its run records what the path grew by. A
+    /// Reads the path of what `shows` says when it never did, a step a frame, and while its run records what the path grew by. A
     /// live path that could not be read is read from its start again after [RETRY_AFTER].
-    fn read(&mut self, ctx: &egui::Context, captures: &Captures, pair: TrackPair) {
+    fn read(&mut self, ctx: &egui::Context, (commands, captures): (&Commands, &Captures), shows: &[Shows; 2]) {
         let now = sw_across::time(ctx);
-        let live = self.growth.follow(ctx, captures, &[pair.x.run, pair.y.run]);
+        let live = self.growth.follow(ctx, captures, &runs_of(captures, shows));
         if self.reading.as_ref().is_some_and(|reading| reading.moved(captures)) {
             (self.reading, self.begun_at) = (None, None);
         }
@@ -287,7 +354,7 @@ impl Shown {
                 if !self.begun_at.is_none_or(due) {
                     return;
                 }
-                PairRead::begin(captures, pair, (live, max)).map(|(reading, layer)| {
+                Reading::begin((commands, captures), shows, (live, max)).map(|(reading, layer)| {
                     self.view.set_path(Some(layer));
                     self.reading = Some(reading);
                 })
@@ -298,14 +365,14 @@ impl Shown {
             live::retry(ctx);
         }
         self.tell_progress(ctx);
-        if self.failed.is_some() || !(live || self.reading.as_ref().is_some_and(PairRead::goes_on)) {
+        if self.failed.is_some() || !(live || self.reading.as_ref().is_some_and(Reading::goes_on)) {
             (self.reading, self.begun_at) = (None, Some(now));
         }
     }
 
     /// Lets the view say how much of the path is read, and asks for the frame that reads on.
     fn tell_progress(&mut self, ctx: &egui::Context) {
-        let done = self.reading.as_ref().and_then(PairRead::done);
+        let done = self.reading.as_ref().and_then(Reading::done);
         self.view.set_reading(done);
         if done.is_some() {
             ctx.request_repaint();
@@ -351,10 +418,7 @@ impl Widget for XyWidget {
         self.home = Home::of(cx);
         self.follow.init(cx, &self.home);
         self.logic(cx);
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.api = sw_panels::api(cx, &self.home);
-        }
+        self.api = sw_panels::api(cx, &self.home);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -407,6 +471,10 @@ impl Widget for XyWidget {
             drawing.end(ui.ctx());
             return;
         }
+        if self.axes.look((&commands, &captures), bound.pair(), pair) {
+            self.shown = None;
+        }
+        self.axes.head(ui, self.api.as_ref(), &captures);
         let shown = self.shown.get_or_insert_with(|| {
             let clock = captures.clock();
             Shown {
@@ -419,7 +487,7 @@ impl Widget for XyWidget {
                 response: None,
             }
         });
-        shown.read(ui.ctx(), &captures, pair);
+        shown.read(ui.ctx(), (&commands, &captures), &self.axes.shows(pair));
         if let Some(failed) = &shown.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The path could not be read: {failed}"));
             self.remove_ui(ui);
@@ -430,6 +498,9 @@ impl Widget for XyWidget {
         if let Some(shown) = &mut self.shown {
             let look = self.look.get_or_insert_with(|| first_look(&self.follow, &commands));
             shown.ui(ui, look);
+            let room = shown.response.as_ref().map(|response| response.response.rect);
+            let name = shown.view.path().map_or(TITLE, |layer| layer.name.as_str());
+            self.axes.drops(ui, (self.api.as_ref(), commands.focused()), (room, name));
             #[cfg(not(target_arch = "wasm32"))]
             picture::tell_look(ui.ctx(), bound.pair(), *look);
             #[cfg(not(target_arch = "wasm32"))]

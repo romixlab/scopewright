@@ -6,7 +6,7 @@
 //! [Put], which [Puts] sends as a command of `session.fields`.
 
 use crate::{Api, Failed, Started, notice};
-use egui::{Context, CursorIcon, DragAndDrop, Id, Popup, PopupAnchor, Rect, Response, StrokeKind, Tooltip, Ui};
+use egui::{Context, CursorIcon, DragAndDrop, Id, Popup, PopupAnchor, Rect, RectAlign, Response, StrokeKind, Tooltip, Ui};
 use std::sync::Arc;
 use sw_across::{Across, time};
 use sw_api::Caller;
@@ -71,11 +71,18 @@ impl DraggedField {
         }
     }
 
-    /// The samples of the series `track`, whose lane is called `lane`.
-    pub fn of_samples(track: TrackId, lane: &str) -> Self {
+    /// The samples of the series `track`, whose lane is called `lane`: those of `channel`, from 0, where it has several.
+    pub fn of_samples(track: TrackId, lane: &str, channel: Option<u16>) -> Self {
+        let path = channel.map(|channel| channel.to_string()).unwrap_or_default();
         Self {
-            field: FieldRefOwned::Track { track, path: MaxLen::default() },
-            name: lane.to_owned(),
+            field: FieldRefOwned::Track {
+                track,
+                path: MaxLen::new(path).expect("a channel has at most five digits"),
+            },
+            name: match channel {
+                Some(channel) => format!("{lane} · channel {}", u32::from(channel) + 1),
+                None => lane.to_owned(),
+            },
             kind: FieldKind::Samples,
         }
     }
@@ -256,12 +263,45 @@ fn on_axis(ui: &mut Ui, label: &str, view: &str) -> bool {
     Tip::new(label).text(about).show(entry).clicked()
 }
 
-/// The menu of the widget `response` that a field has its name on; what was chosen.
-pub fn menu(response: &Response, project: SessionId, field: impl FnOnce() -> Option<DraggedField>) -> Option<(DraggedField, Put)> {
+/// The menu of the widget `response` with the name of a track or a field on it, for its `fields`; what was chosen. A click
+/// with the second button opens it.
+pub fn menu(response: &Response, project: SessionId, fields: &[DraggedField]) -> Option<(DraggedField, Put)> {
+    shown_in(Popup::context_menu(response), project, fields)
+}
+
+/// [menu], which any click opens: for a widget that a click does nothing else on, so the keyboard reaches it too.
+pub fn click_menu(response: &Response, project: SessionId, fields: &[DraggedField]) -> Option<(DraggedField, Put)> {
+    if response.secondary_clicked() {
+        Popup::open_id(&response.ctx, Popup::default_response_id(response));
+    }
+    shown_in(Popup::menu(response), project, fields)
+}
+
+/// [click_menu] beside `rect`, for a widget in a card that lies over menus.
+pub fn menu_beside(response: &Response, rect: Rect, (project, fields): (SessionId, &[DraggedField])) -> Option<(DraggedField, Put)> {
+    if response.secondary_clicked() {
+        Popup::open_id(&response.ctx, Popup::default_response_id(response));
+    }
+    shown_in(Popup::menu(response).anchor(rect).align(RectAlign::RIGHT_START), project, fields)
+}
+
+fn shown_in(popup: Popup<'_>, project: SessionId, fields: &[DraggedField]) -> Option<(DraggedField, Put)> {
     let mut chosen = None;
-    response.context_menu(|ui| {
-        if let Some(field) = field() {
-            chosen = entries(ui, project, &field).map(|put| (field, put));
+    popup.show(|ui| match fields {
+        [] => {
+            let entry = ui.add_enabled(false, egui::Button::new(AS_LANE));
+            let why = "The track has no field that a view shows, or nothing recorded yet";
+            Tip::new(AS_LANE).text("Draws a field in a lane of its own").off_because(Some(why)).show(entry);
+        }
+        [field] => chosen = entries(ui, project, field).map(|put| (field.clone(), put)),
+        several => {
+            for field in several {
+                ui.menu_button(field.name.as_str(), |ui| {
+                    if let Some(put) = entries(ui, project, field) {
+                        chosen = Some((field.clone(), put));
+                    }
+                });
+            }
         }
     });
     chosen

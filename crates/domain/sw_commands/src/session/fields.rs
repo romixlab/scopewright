@@ -1,6 +1,7 @@
 //! `session.fields`: fields of tracks put into lanes and on axes of XY views (TL-383).
 
 use super::{Reply, edit_in, looks};
+use crate::Commands;
 use crate::edits::Args;
 use crate::process::Process;
 use crate::project;
@@ -28,7 +29,7 @@ const _: () = assert!(
     "a project keeps every path a command takes"
 );
 
-/// The `fields` level of `session`, as [Commands](crate::Commands) serves it.
+/// The `fields` level of `session`, as [Commands] serves it.
 pub struct FieldsLevel<'a> {
     process: &'a Arc<Process>,
 }
@@ -65,6 +66,39 @@ pub(crate) fn fields_of(process: &Process, session: &Session, track: TrackId) ->
     let decoders = looks::lane_decoders(process, session);
     let fields = Fields::of(captures.store(), &decoders, facts).map_err(|e| project::io("read", &e))?;
     fields.ok_or(CallError::Api(SessionError::SamplesHaveLane))
+}
+
+/// The fields of a track, for a widget that names them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrackFields {
+    /// Those of its items.
+    Items(Vec<TrackFieldInfoOwned>),
+    /// It holds samples of this many channels: an axis takes each.
+    Samples(u16),
+    /// It has none that a view shows: it does not read, or counts another clock.
+    None,
+}
+
+/// `fields` as the command API tells them.
+fn infos(fields: &Fields) -> Vec<TrackFieldInfoOwned> {
+    let told = fields.list.iter().take(TRACK_FIELDS_MAX).map(|field| TrackFieldInfoOwned {
+        path: short(&field.path),
+        unit: short(&field.unit),
+        shows: if field.is_number() { FieldShows::Number } else { FieldShows::Words },
+    });
+    told.collect()
+}
+
+impl Commands {
+    /// The fields of `track` of the session shown that a view can show (TL-383).
+    pub fn track_fields(&self, track: TrackId) -> TrackFields {
+        let session = self.shown();
+        match channels(&session, track) {
+            Ok(Some(channels)) => TrackFields::Samples(channels),
+            Ok(None) => fields_of(&self.process, &session, track).map_or(TrackFields::None, |fields| TrackFields::Items(infos(&fields))),
+            Err(_) => TrackFields::None,
+        }
+    }
 }
 
 /// The number of channels of the series `track` on the clock of `session`; `None` for a track of another shape.
@@ -180,12 +214,7 @@ impl sw_session_api::fields::Fields for FieldsLevel<'_> {
     async fn of_track(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<TrackFieldInfoOwned>, TRACK_FIELDS_MAX>> {
         let session = self.process.session(cx)?;
         let fields = fields_of(self.process, &session, track)?;
-        let told = fields.list.iter().take(TRACK_FIELDS_MAX).map(|field| TrackFieldInfoOwned {
-            path: short(&field.path),
-            unit: short(&field.unit),
-            shows: if field.is_number() { FieldShows::Number } else { FieldShows::Words },
-        });
-        Ok(MaxLen::new(told.collect()).expect("taken to TRACK_FIELDS_MAX"))
+        Ok(MaxLen::new(infos(&fields)).expect("taken to TRACK_FIELDS_MAX"))
     }
 
     async fn list(&self, cx: &CallContext) -> Reply<FieldViewsOwned> {

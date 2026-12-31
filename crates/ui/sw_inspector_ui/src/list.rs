@@ -3,7 +3,8 @@
 
 use crate::AT_THE_PLAYHEAD;
 use crate::copying::{self, Form};
-use crate::look::{Look, row_height};
+use crate::fields::{self, RowFields};
+use crate::look::{Look, fold_button, row_height};
 use crate::reads::{self, Asked, Tracks, Values};
 use crate::rows::{self, Filter, Group, Row};
 use crate::words::{self, DASH, Difference, Digits, Note, When};
@@ -12,10 +13,11 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 use sw_api::Caller;
-use sw_api::sw_api_types::{RunId, SelectionOwned, SessionId, SessionTime, TrackRef, ViewStateOwned};
+use sw_api::sw_api_types::{RunId, SelectionOwned, SessionId, SessionTime, TrackId, TrackRef, ViewStateOwned};
 use sw_api::sw_capture_api::ValueAtOwned;
 use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
+use sw_panels::field::{DraggedField, Put};
 use sw_panels::{Api, Changes, Failed, Started, clock, notice};
 use sw_timeline_ui::ListedLane;
 use ve_basics::calls::Feed;
@@ -41,6 +43,18 @@ const LIVE_WITHIN: Nanos<u64> = Nanos::new(1_000_000_000);
 enum Line {
     Group(usize),
     Row(usize, usize),
+    /// A field of the row before it, by its place among the fields of the track.
+    Field(usize, usize, usize),
+}
+
+/// What the person did with the rows in one frame.
+#[derive(Default)]
+struct Did {
+    hovered: Option<TrackId>,
+    clicked: Option<TrackRef>,
+    /// The track whose fields fold out or in.
+    turned: Option<TrackId>,
+    put: Option<(DraggedField, Put)>,
 }
 
 /// The list and what it follows.
@@ -62,6 +76,7 @@ pub(crate) struct List {
     lines: Vec<Line>,
     /// The lines in sight in the last frame.
     seen: Range<usize>,
+    fields: RowFields,
     values: Values,
     digits: Digits,
     copies: Started<(String, Form)>,
@@ -98,6 +113,7 @@ impl List {
             groups: Vec::new(),
             lines: Vec::new(),
             seen: 0..0,
+            fields: RowFields::default(),
             values: Values::default(),
             digits: Digits::default(),
             copies: Started::with_max(1),
@@ -151,6 +167,7 @@ impl List {
         if is_new {
             let tracks = self.known.as_ref().map(|known| known.list.as_slice()).unwrap_or_default();
             self.all = rows::grouped(tracks, self.lanes.as_deref());
+            self.fields.look_again();
             self.apply_filter();
         }
         self.values.poll();
@@ -179,11 +196,20 @@ impl List {
 
     fn apply_filter(&mut self) {
         self.groups = self.filter.of(&self.all);
-        let lines = self.groups.iter().enumerate().flat_map(|(group, held)| {
-            let rows = (0..held.rows.len()).map(move |row| Line::Row(group, row));
-            core::iter::once(Line::Group(group)).chain(rows)
-        });
-        self.lines = lines.collect();
+        self.lay_lines();
+    }
+
+    /// The lines of the rows the filter lets through, with the fields folded out under them.
+    fn lay_lines(&mut self) {
+        self.lines.clear();
+        for (group, held) in self.groups.iter().enumerate() {
+            self.lines.push(Line::Group(group));
+            for (row, own) in held.rows.iter().enumerate() {
+                self.lines.push(Line::Row(group, row));
+                let fields = 0..self.fields.lines(own.track);
+                self.lines.extend(fields.map(|field| Line::Field(group, row, field)));
+            }
+        }
     }
 
     /// Where the values are read; `None` while the playhead is nowhere and nothing is recorded.
@@ -215,7 +241,7 @@ impl List {
 
     fn row(&self, line: Line) -> Option<&Row> {
         match line {
-            Line::Group(_) => None,
+            Line::Group(_) | Line::Field(..) => None,
             Line::Row(group, row) => self.groups.get(group)?.rows.get(row),
         }
     }
@@ -313,44 +339,75 @@ impl List {
         };
     }
 
-    /// Draws the lines in sight and takes the click on one.
+    /// Reads the fields of the rows about to be drawn.
+    fn read_fields(&mut self) {
+        let near = self.seen.start.saturating_sub(MARGIN_ROWS)..self.seen.end.saturating_add(MARGIN_ROWS).min(self.lines.len());
+        let rows = self.lines.get(near).unwrap_or_default().iter().filter_map(|line| match line {
+            Line::Row(group, row) => self.groups.get(*group)?.rows.get(*row),
+            Line::Group(_) | Line::Field(..) => None,
+        });
+        self.fields.read(&self.commands, rows.map(|row| (row.track, row.name.as_str())));
+    }
+
+    /// Draws the lines in sight and takes what the person does with one.
     fn rows(&mut self, ui: &mut Ui, now: Option<&Now>) {
+        self.read_fields();
+        self.lay_lines();
         let height = row_height(ui);
         let lit = sw_timeline_ui::pointed_lane(ui.ctx(), self.project);
         let area = ScrollArea::vertical().id_salt("inspector.playhead").auto_shrink([false, false]);
-        let (mut hovered, mut clicked) = (None, None);
+        let mut did = Did::default();
         let total = self.lines.len();
         let seen = area.show_rows(ui, height, total, |ui, seen| {
-            for line in self.lines.get(seen.clone()).unwrap_or_default() {
-                let (group, row) = match *line {
-                    Line::Group(group) => (group, None),
-                    Line::Row(group, row) => (group, Some(row)),
-                };
-                let Some(group) = self.groups.get(group) else { continue };
-                let Some(row) = row.and_then(|row| group.rows.get(row)) else {
-                    group_line(ui, &group.name, height);
-                    continue;
-                };
-                let is_selected = self
-                    .selection
-                    .as_ref()
-                    .is_some_and(|selection| row.runs.iter().any(|run| selection.tracks.contains(run)));
-                let marks = (is_selected, lit == Some(row.track));
-                let response = row_ui(ui, (row, &group.name), (&self.values, now), (&mut self.digits, marks, height));
-                if response.hovered() {
-                    hovered = Some(row.track);
-                }
-                if response.clicked() {
-                    let said = self.values.answer.as_ref().and_then(|answer| reads::of_row(row, &answer.now));
-                    clicked = said.map(|(run, _)| run).or(row.runs.last().copied());
-                }
+            for line in self.lines.get(seen.clone()).unwrap_or_default().to_vec() {
+                self.line_ui(ui, line, (now, lit, height), &mut did);
             }
             seen
         });
         self.seen = seen.inner;
-        sw_timeline_ui::point_at_lane(ui.ctx(), self.project, hovered);
-        if let Some(track) = clicked {
+        sw_timeline_ui::point_at_lane(ui.ctx(), self.project, did.hovered);
+        if let Some(track) = did.clicked {
             self.pick(ui.ctx(), track);
+        }
+        if let Some(track) = did.turned {
+            self.fields.turn(track);
+            ui.ctx().request_repaint();
+        }
+        self.fields.frame(ui.ctx(), &self.api, did.put);
+    }
+
+    /// Draws `line`, `height` high; the lane under the pointer in the timeline is that of `lit`.
+    fn line_ui(&mut self, ui: &mut Ui, line: Line, (now, lit, height): (Option<&Now>, Option<TrackId>, f32), did: &mut Did) {
+        let (group, row, field) = match line {
+            Line::Group(group) => (group, None, None),
+            Line::Row(group, row) => (group, Some(row), None),
+            Line::Field(group, row, field) => (group, Some(row), Some(field)),
+        };
+        let Some(group) = self.groups.get(group) else { return };
+        let Some(row) = row.and_then(|row| group.rows.get(row)) else {
+            group_line(ui, &group.name, height);
+            return;
+        };
+        let own = self.fields.of(row.track);
+        if let Some(field) = field {
+            let put = own.get(field).and_then(|field| fields::line(ui, self.project, field, height));
+            did.put = did.put.take().or(put);
+            return;
+        }
+        let selected = self.selection.as_ref();
+        let is_selected = selected.is_some_and(|selection| row.runs.iter().any(|run| selection.tracks.contains(run)));
+        let (marks, fold) = ((is_selected, lit == Some(row.track)), self.fields.fold(row.track));
+        let response = row_ui(ui, (row, &group.name, fold), (&self.values, now), (&mut self.digits, marks, height));
+        if fold.is_some_and(|are_open| fold_button(ui, response.rect, (&row.name, are_open))) {
+            did.turned = Some(row.track);
+        }
+        did.put = did.put.take().or(fields::on_row(&response, self.project, own));
+        if response.hovered() {
+            did.hovered = Some(row.track);
+        }
+        if response.clicked() {
+            let said = self.values.answer.as_ref().and_then(|answer| reads::of_row(row, &answer.now));
+            did.clicked = said.map(|(run, _)| run).or(row.runs.last().copied());
         }
     }
 
@@ -388,7 +445,7 @@ fn group_line(ui: &mut Ui, name: &str, height: f32) {
 /// Draws `row` of the group named with what `values` hold for it.
 fn row_ui(
     ui: &mut Ui,
-    (row, group): (&Row, &str),
+    (row, group, fold): (&Row, &str, Option<bool>),
     (values, now): (&Values, Option<&Now>),
     (digits, (is_selected, is_lit), height): (&mut Digits, (bool, bool), f32),
 ) -> egui::Response {
@@ -407,7 +464,7 @@ fn row_ui(
         let then = reads::of_row(row, then).map(|(_, value)| value);
         format!("Δ {}", Difference::between(now, then).text(digits, row.first))
     });
-    let look = Look { name: &row.name, value, note, apart, is_selected, is_lit };
+    let look = Look { name: &row.name, value, note, apart, is_selected, is_lit, fold };
     let response = look.ui(ui, height);
     if !response.hovered() {
         return response;
@@ -421,7 +478,12 @@ fn row_ui(
     } else {
         ""
     };
-    let text = format!("{group}\n{exact}{late}\nA click selects the track and brings its lane in sight.");
+    let drag = if fold.is_some() {
+        "The arrow lists its fields, each to drag into a view."
+    } else {
+        "Drag it onto a lane, past the last lane, or onto an axis of an XY view. Its menu offers the same."
+    };
+    let text = format!("{group}\n{exact}{late}\nA click selects the track and brings its lane in sight.\n{drag}");
     Tip::new(row.name.as_str()).text(text).show(response)
 }
 
