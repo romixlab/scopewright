@@ -8,6 +8,8 @@
 //!    end it;
 //! 4. writes the packets to its output, a pipe, as pcapng, until its input ends or anything comes on it.
 //!
+//! A card's packets come through a ring that the kernel shares, or one by one where there can be none.
+//!
 //! What it reads of the packets is their length and the time the kernel gives, and the kind of a CAN frame. It decodes no
 //! protocol, and it can't send, open a file or start a program once a packet reaches it.
 //!

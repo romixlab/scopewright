@@ -1,6 +1,6 @@
 [package]
 name = "sw_packet_socket"
-description = "The three options of a Linux packet socket that no safe crate sets: packets for other PCs, the VLAN tag a card took off, and the count of losses"
+description = "What a capture needs of a Linux packet socket and no safe crate has: the ring of packets shared with the kernel, packets for other PCs, VLAN tags and losses"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -9,13 +9,17 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[dependencies]
+# times, lengths and counts
+ww_si = { workspace = true, features = ["counting", "information", "time"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # the call, its numbers and its structures
 libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # the socket itself, and what comes with a packet
-nix = { workspace = true, features = ["net", "socket", "uio"] }
+nix = { workspace = true, features = ["net", "poll", "socket", "uio"] }
 
 # The one crate of the workspace with unsafe code, so it can't take the workspace's lints, which forbid it. `deny` makes
 # each block name its reason; the rest is what the workspace asks of every crate and can apply here.

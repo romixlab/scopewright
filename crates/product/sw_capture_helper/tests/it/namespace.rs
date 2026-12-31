@@ -14,6 +14,14 @@ use sw_os_traffic::Refused;
 
 /// Set in the test that runs in the namespace.
 const INSIDE: &str = "SW_CAPTURE_INSIDE";
+/// Buffers with room for a ring and without: the packets come through it, or one by one from a plain socket.
+const WAYS: [(&str, &str); 2] = [
+    ("--buffer 2097152", "Packets come through a ring that the kernel shares. It has 2048 KiB."),
+    (
+        "--buffer 65536",
+        "Packets are copied one by one from a plain socket. There is no ring: the buffer is too small for a ring.",
+    ),
+];
 /// Bytes of a UDP packet in front of what it carries: the headers of Ethernet, IPv4 and UDP.
 const HEADERS: usize = 14 + 20 + 8;
 
@@ -36,6 +44,11 @@ fn inside(name: &str, test: impl FnOnce()) {
         .args(["--exact", &format!("namespace::{name}"), "--nocapture"])
         .env(INSIDE, "1");
     assert!(again.status().expect("started").success(), "{name} failed in its namespace");
+}
+
+/// Runs `test` as [inside] does, once for each of the [`WAYS`] with the argument for it.
+fn both_ways(name: &str, test: impl Fn(&str)) {
+    inside(name, || WAYS.iter().for_each(|(buffer, _)| test(buffer)));
 }
 
 /// Whether `program` with `args` runs and ends well.
@@ -78,9 +91,9 @@ fn now() -> i64 {
 
 #[test]
 fn packets_come_once_each_with_the_kernels_time() {
-    inside("packets_come_once_each_with_the_kernels_time", || {
+    both_ways("packets_come_once_each_with_the_kernels_time", |buffer| {
         let (from, _to) = ends();
-        let mut helper = Helper::start("--card lo");
+        let mut helper = Helper::start(&format!("--card lo {buffer}"));
         let lo = helper.reader.interfaces().first().expect("a source").clone();
         assert_eq!((lo.link, lo.name.expect("a name").kept.as_str()), (LinkType::ETHERNET, "lo"));
         assert!(lo.comment.expect("notes").kept.starts_with("Times are the kernel's.\n"));
@@ -103,9 +116,9 @@ fn packets_come_once_each_with_the_kernels_time() {
 
 #[test]
 fn a_packet_is_cut_and_keeps_its_length() {
-    inside("a_packet_is_cut_and_keeps_its_length", || {
+    both_ways("a_packet_is_cut_and_keeps_its_length", |buffer| {
         let (from, _to) = ends();
-        let mut helper = Helper::start("--card lo --snap 50");
+        let mut helper = Helper::start(&format!("--card lo --snap 50 {buffer}"));
         from.send(&[7; 1_000]).expect("sent");
         let read = helper.read_to(|_| true);
         let [packet] = read.as_slice() else { panic!("{read:?}") };
@@ -115,11 +128,11 @@ fn a_packet_is_cut_and_keeps_its_length() {
 
 #[test]
 fn a_filter_lets_its_packets_through_alone() {
-    inside("a_filter_lets_its_packets_through_alone", || {
+    both_ways("a_filter_lets_its_packets_through_alone", |buffer| {
         let (from, _to) = ends();
         // the byte behind the headers is an x: ldb [42]; jeq #'x', 0, 1; ret #-1; ret #0
         let filter = "48:0:0:42,21:0:1:120,6:0:0:4294967295,6:0:0:0";
-        let mut helper = Helper::start(&format!("--card lo --filter {filter}"));
+        let mut helper = Helper::start(&format!("--card lo --filter {filter} {buffer}"));
         for text in [b"a1", b"x1", b"b2", b"x2"] {
             from.send(text).expect("sent");
         }
@@ -140,9 +153,9 @@ fn a_filter_the_kernel_does_not_take_ends_it() {
 
 #[test]
 fn every_packet_that_was_lost_is_counted() {
-    inside("every_packet_that_was_lost_is_counted", || {
+    both_ways("every_packet_that_was_lost_is_counted", |buffer| {
         let (from, _to) = ends();
-        let mut helper = Helper::start("--card lo --buffer 65536");
+        let mut helper = Helper::start(&format!("--card lo {buffer}"));
         flood(&from);
         // a read makes room, and the next packet that finds some says how many did not: they are sent until one comes through
         let is_through = AtomicBool::new(false);
@@ -171,9 +184,9 @@ fn every_packet_that_was_lost_is_counted() {
 
 #[test]
 fn packets_lost_after_the_last_one_read_are_counted() {
-    inside("packets_lost_after_the_last_one_read_are_counted", || {
+    both_ways("packets_lost_after_the_last_one_read_are_counted", |buffer| {
         let (from, _to) = ends();
-        let helper = Helper::start("--card lo --buffer 65536");
+        let helper = Helper::start(&format!("--card lo {buffer}"));
         // it reads nothing before the last packet is sent, so all losses come after the packets that found room
         helper.halt();
         flood(&from);
@@ -195,7 +208,8 @@ fn pair() {
 
 #[test]
 fn a_vlan_tag_the_card_took_off_is_back_in_its_place() {
-    inside("a_vlan_tag_the_card_took_off_is_back_in_its_place", || {
+    both_ways("a_vlan_tag_the_card_took_off_is_back_in_its_place", |buffer| {
+        assert!(run("ip", &["link", "del", "made0"]) || !run("ip", &["link", "show", "made0"]), "no fresh start");
         pair();
         for args in [
             "link add link made0 name made0.7 type vlan id 7",
@@ -205,7 +219,7 @@ fn a_vlan_tag_the_card_took_off_is_back_in_its_place() {
         ] {
             assert!(run("ip", &args.split(' ').collect::<Vec<_>>()), "{args}");
         }
-        let mut helper = Helper::start("--card made1");
+        let mut helper = Helper::start(&format!("--card made1 {buffer}"));
         let from = UdpSocket::bind("10.7.0.1:0").expect("a port");
         from.send_to(b"tagged", "10.7.0.2:9").expect("sent");
         // the system sends packets of its own as well
@@ -265,9 +279,9 @@ fn it_ends_when_nobody_reads_it() {
 
 #[test]
 fn a_card_that_goes_away_is_told() {
-    inside("a_card_that_goes_away_is_told", || {
+    both_ways("a_card_that_goes_away_is_told", |buffer| {
         assert!(run("ip", &["link", "add", "made0", "type", "dummy"]), "no card made");
-        let mut helper = Helper::start("--card made0");
+        let mut helper = Helper::start(&format!("--card made0 {buffer}"));
         assert!(run("ip", &["link", "del", "made0"]), "it stays");
         assert_eq!(helper.read_to(|_| false), []);
         let (status, errors) = helper.ended();
@@ -278,10 +292,10 @@ fn a_card_that_goes_away_is_told() {
 
 #[test]
 fn a_card_that_is_on_and_goes_away_is_told() {
-    inside("a_card_that_is_on_and_goes_away_is_told", || {
+    both_ways("a_card_that_is_on_and_goes_away_is_told", |buffer| {
         assert!(run("ip", &["link", "add", "made0", "type", "dummy"]), "no card made");
         assert!(run("ip", &["link", "set", "made0", "up"]), "it stays off");
-        let mut helper = Helper::start("--card made0");
+        let mut helper = Helper::start(&format!("--card made0 {buffer}"));
         // the kernel wakes the helper as the card is turned off, and not again as it goes
         assert!(run("ip", &["link", "set", "made0", "down"]), "it stays on");
         assert!(run("ip", &["link", "del", "made0"]), "it stays");
@@ -293,10 +307,51 @@ fn a_card_that_is_on_and_goes_away_is_told() {
 }
 
 #[test]
+fn a_capture_says_how_its_packets_come() {
+    inside("a_capture_says_how_its_packets_come", || {
+        for (buffer, how) in WAYS {
+            let helper = Helper::start(&format!("--card lo {buffer}"));
+            let notes = helper.reader.interfaces().first().expect("a source").comment.clone().expect("notes").kept;
+            assert!(notes.lines().any(|line| line == how), "{notes}");
+            helper.stop();
+        }
+        // a ring is as large as it says, whatever the system allows the buffer of a socket
+        let helper = Helper::start("--card lo --buffer 67108864");
+        let notes = helper.reader.interfaces().first().expect("a source").comment.clone().expect("notes").kept;
+        assert_eq!(
+            notes,
+            "Times are the kernel's.\nPackets come through a ring that the kernel shares. It has 65536 KiB."
+        );
+        helper.stop();
+    });
+}
+
+#[test]
+fn what_a_card_gave_before_it_went_is_kept() {
+    both_ways("what_a_card_gave_before_it_went_is_kept", |buffer| {
+        assert!(run("ip", &["link", "del", "made0"]) || !run("ip", &["link", "show", "made0"]), "no fresh start");
+        pair();
+        for args in [
+            "addr add 10.7.0.1/24 dev made0",
+            "neigh add 10.7.0.2 lladdr 02:00:00:00:00:02 dev made0",
+        ] {
+            assert!(run("ip", &args.split(' ').collect::<Vec<_>>()), "{args}");
+        }
+        let mut helper = Helper::start(&format!("--card made1 {buffer}"));
+        let from = UdpSocket::bind("10.7.0.1:0").expect("a port");
+        from.send_to(b"the last", "10.7.0.2:9").expect("sent");
+        assert!(run("ip", &["link", "del", "made0"]), "it stays");
+        let read = helper.read_to(|_| false);
+        assert!(read.iter().any(|packet| packet.data.ends_with(b"the last")), "{read:?}");
+        assert_eq!(helper.ended().0.code(), Some(Refused::NoSource.code().into()));
+    });
+}
+
+#[test]
 fn a_card_that_is_turned_off_and_on_again_goes_on() {
-    inside("a_card_that_is_turned_off_and_on_again_goes_on", || {
+    both_ways("a_card_that_is_turned_off_and_on_again_goes_on", |buffer| {
         let (from, _to) = ends();
-        let mut helper = Helper::start("--card lo");
+        let mut helper = Helper::start(&format!("--card lo {buffer}"));
         from.send(b"before").expect("sent");
         helper.read_to(|packet| carried(packet) == b"before");
         for state in ["down", "up"] {

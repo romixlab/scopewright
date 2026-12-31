@@ -3,6 +3,7 @@
 use std::io;
 use std::mem::{size_of, size_of_val};
 use std::os::fd::{AsRawFd as _, BorrowedFd};
+use ww_si::Millis;
 
 /// Bytes the kernel tells of each packet after [`tell_vlan`].
 pub const TOLD_LEN: usize = size_of::<libc::tpacket_auxdata>();
@@ -20,6 +21,46 @@ pub fn take_all(socket: BorrowedFd<'_>, card: i32) -> io::Result<()> {
 pub fn tell_vlan(socket: BorrowedFd<'_>) -> io::Result<()> {
     set(socket, libc::PACKET_AUXDATA, &1_i32)
 }
+
+/// Asks for the times of the card in a [`Ring`](crate::Ring), where the card gives any; a packet without one has the kernel's.
+pub fn card_times(socket: BorrowedFd<'_>) -> io::Result<()> {
+    let of_card = i32::try_from(libc::SOF_TIMESTAMPING_RAW_HARDWARE).map_err(io::Error::other)?;
+    set(socket, libc::PACKET_TIMESTAMP, &of_card)
+}
+
+/// The packets of a ring have any length and stand one behind the other, but the kernel checks that a whole number of this
+/// length fits.
+const FRAME: u32 = 2_048;
+
+/// Gives `socket` a ring of `blocks`, each of `block` bytes, which the kernel hands over after `hand_over` at the latest.
+pub(crate) fn set_ring(socket: BorrowedFd<'_>, block: u32, blocks: u32, hand_over: Millis<u32>) -> io::Result<()> {
+    set(socket, libc::PACKET_VERSION, &(libc::tpacket_versions::TPACKET_V3 as i32))?;
+    let per_block = block / FRAME;
+    let ask = libc::tpacket_req3 {
+        tp_block_size: block,
+        tp_block_nr: blocks,
+        tp_frame_size: FRAME,
+        tp_frame_nr: per_block.checked_mul(blocks).ok_or_else(|| io::Error::other("the ring is too large"))?,
+        tp_retire_blk_tov: hand_over.get(),
+        ..NO_RING
+    };
+    set(socket, libc::PACKET_RX_RING, &ask)
+}
+
+/// Takes the ring of `socket` away, so that its packets are read as before. It must not be mapped.
+pub(crate) fn no_ring(socket: BorrowedFd<'_>) -> io::Result<()> {
+    set(socket, libc::PACKET_RX_RING, &NO_RING)
+}
+
+const NO_RING: libc::tpacket_req3 = libc::tpacket_req3 {
+    tp_block_size: 0,
+    tp_block_nr: 0,
+    tp_frame_size: 0,
+    tp_frame_nr: 0,
+    tp_retire_blk_tov: 0,
+    tp_sizeof_priv: 0,
+    tp_feature_req_word: 0,
+};
 
 /// Whether a control message of this `level` and `kind` is what [`tell_vlan`] asked for.
 pub const fn is_vlan(level: i32, kind: i32) -> bool {
@@ -42,6 +83,7 @@ pub fn lost(socket: BorrowedFd<'_>) -> io::Result<u32> {
 /// A structure the kernel takes as an option of a packet socket: plain numbers without a pointer, a gap, or an invalid value.
 trait Plain: Copy {}
 impl Plain for libc::packet_mreq {}
+impl Plain for libc::tpacket_req3 {}
 impl Plain for i32 {}
 
 /// Sets the option `name` of `socket` to `value`.
