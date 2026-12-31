@@ -1822,7 +1822,9 @@ dependencies = [
  "sw_dbc",
  "sw_decode_api",
  "sw_decode_bq769x2",
+ "sw_decode_i2c_lines",
  "sw_decode_spi",
+ "sw_decode_uart_lines",
  "sw_decode_usb_pd",
  "sw_dissect",
  "sw_import_csv",
@@ -2348,6 +2350,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_decode_i2c_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_i2c",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_decode_spi"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2356,6 +2370,18 @@ dependencies = [
  "sw_lines",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_decode_uart_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]

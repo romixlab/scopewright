@@ -21,7 +21,9 @@ sw_can_items = { path = "../crates/contracts/sw_can_items" }
 sw_dbc = { path = "../crates/foundation/sw_dbc" }
 sw_decode_api = { path = "../crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "../crates/decoders/sw_decode_bq769x2" }
+sw_decode_i2c_lines = { path = "../crates/decoders/sw_decode_i2c_lines" }
 sw_decode_spi = { path = "../crates/decoders/sw_decode_spi" }
+sw_decode_uart_lines = { path = "../crates/decoders/sw_decode_uart_lines" }
 sw_decode_usb_pd = { path = "../crates/decoders/sw_decode_usb_pd" }
 sw_dissect = { path = "../crates/foundation/sw_dissect" }
 sw_import_csv = { path = "../crates/domain/sw_import_csv" }
@@ -65,6 +67,20 @@ bench = false
 [[bin]]
 name = "spi_lines"
 path = "fuzz_targets/spi_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "i2c_lines"
+path = "fuzz_targets/i2c_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uart_lines"
+path = "fuzz_targets/uart_lines.rs"
 test = false
 doc = false
 bench = false

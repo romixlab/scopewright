@@ -8627,8 +8627,10 @@ dependencies = [
  "sw_decode",
  "sw_decode_api",
  "sw_decode_dbc",
+ "sw_decode_i2c_lines",
  "sw_decode_net",
  "sw_decode_spi",
+ "sw_decode_uart_lines",
  "sw_demo",
  "sw_demo_dongle",
  "sw_describe",
@@ -8951,9 +8953,11 @@ name = "sw_decode_i2c_lines"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_decode_api",
+ "sw_decode_bq769x2",
  "sw_items",
  "sw_lines",
  "ww_api",
+ "ww_i2c",
  "ww_si",
 ]
 
@@ -8997,6 +9001,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_module_api",
  "exact_units",
  "futures-lite",
  "inventory",
@@ -9004,10 +9009,14 @@ dependencies = [
  "serde",
  "sw_api",
  "sw_capture",
+ "sw_commands",
  "sw_decode",
  "sw_decode_api",
+ "sw_decode_spi",
  "sw_describe",
+ "sw_fake_logic",
  "sw_items",
+ "sw_module_form",
  "sw_panel_testkit",
  "sw_panels",
  "typetag",
@@ -9017,7 +9026,9 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_logic_analyzer",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -10107,9 +10118,31 @@ dependencies = [
 name = "sw_logic_ui"
 version = "0.37.0-beta.2"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "exact_units",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "serde_json",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_fake_logic",
  "sw_logic",
  "sw_panels",
+ "sw_paths",
+ "sw_session_host",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_logic_analyzer",
+ "ww_si",
 ]
 
 [[package]]
@@ -11647,6 +11680,7 @@ dependencies = [
  "sw_describe",
  "sw_items",
  "ww_api",
+ "ww_self",
  "ww_si",
  "ww_spi",
 ]
@@ -11655,11 +11689,24 @@ dependencies = [
 name = "sw_spi_commands"
 version = "0.37.0-beta.2"
 dependencies = [
+ "futures-lite",
+ "sw_actors",
  "sw_api_types",
+ "sw_calls",
+ "sw_capture",
+ "sw_devices",
+ "sw_items",
+ "sw_jobs",
  "sw_recording",
+ "sw_session",
  "sw_session_api",
+ "sw_session_host",
  "sw_spi",
+ "sw_tree",
  "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
  "ww_spi",
 ]
 
@@ -11667,9 +11714,30 @@ dependencies = [
 name = "sw_spi_ui"
 version = "0.37.0-beta.2"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_capture",
+ "sw_commands",
+ "sw_fake_logic",
  "sw_panels",
+ "sw_paths",
+ "sw_session_host",
  "sw_spi",
+ "sw_tree",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_spi",
 ]
 
 [[package]]

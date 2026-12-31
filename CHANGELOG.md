@@ -47,6 +47,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.logic` captures channels of a logic analyzer as a job: rate, depth and trigger, then digital lanes (LA-1).
 - `session.sources.attach_lines` puts a decoder on chosen channels of digital lanes, of one source or several (DEC-8).
 - `session.spi.buses` lists the SPI buses of the devices (SPI-2).
+- `session.spi.watch` records each transfer that the monitor of an SPI bus sees, until its job is cancelled (SPI-2).
+- Transfers sent on a device's SPI bus stand on its SPI track, with what came back or the error (SPI-3).
+- An SPI bus has a panel: its transfers, bytes to send in hex, a watch and the bus's configuration (SPI-4).
+- A panel for logic analyzers: channels, rate, depth, trigger, and Capture and Cancel with progress (LA-3).
+- Rows of a captured digital lane bear their channels' names, and a line shows where the capture triggered (LA-4).
+- A row of a digital lane can be renamed from the lane's menu; the name stays with the project (LA-4).
+- UART characters are decoded from a logic line, with parity, framing and break errors (DEC-9).
+- I2C transactions are decoded from two channels of a logic analyzer's lane, with 7 and 10 bit addresses (DEC-9).
+- A decoder of lines says when its filter is no longer than a sample, so it takes nothing out (DEC-8).
+- The Decoders panel gives a decoder of lines its channels and shows every decoder's parameters as a form (DEC-10).
 - An SPI decoder reads transfers from logic lines: every mode, words of 1 to 32 bits, missing lines, noise (SPI-1).
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
 - Packets a pcapng capture lost are told in the comment of the next packet and in the import's notice (NET-2).
