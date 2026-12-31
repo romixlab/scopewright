@@ -80,6 +80,11 @@ fn split(path: &str) -> Option<(&str, &str)> {
     Some((path.strip_suffix(file)?.strip_suffix('/')?, file))
 }
 
+/// The path in the project of the file `named` by the robot file `path`; `None` for a path that can hold no robot.
+pub(crate) fn beside(path: &str, named: &FilePath) -> Option<String> {
+    split(path).map(|(folder, _)| format!("{folder}/{named}"))
+}
+
 /// The folder that the robot file `path` of the project in `store` may name files of, and the file in it.
 ///
 /// # Errors
@@ -108,8 +113,16 @@ pub fn read(store: &Store, path: &str) -> Answer<Reading> {
     sw_robot::read(&folder, &file).map_err(|error| refused(&error.to_string()))
 }
 
+/// What of the file of the robot `reading` is not read, a line for each place.
+#[must_use]
+pub fn not_read(reading: &Reading) -> Vec<String> {
+    let more = reading.notes.left_out.get();
+    let more = (more > 0).then(|| format!("the robot file has {more} more such places, which are not kept"));
+    reading.notes.list.iter().map(told).chain(more).collect()
+}
+
 /// What of a robot file is not read, in words.
-pub(crate) fn told(note: &Note) -> String {
+fn told(note: &Note) -> String {
     format!("{}, line {}: {}", note.file, note.line, note.what)
 }
 

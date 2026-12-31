@@ -1,9 +1,13 @@
 //! The meshes a robot names, each read through the folder the robot was read from.
 
+use crate::robot::beside;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io;
+use sw_capture::eventfull_store::Store;
+use sw_data::seen::{Lying, Mark};
 use sw_mesh::{Format, InnerPath, Limits, Mesh, MeshError};
-use sw_robot::{FilePath, Folder, FolderError, Part, Role, Shape};
+use sw_robot::{FilePath, Folder, FolderError, Form, Part, Robot, Role, Shape};
 use ww_si::Bytes;
 
 /// Why a mesh of a robot is not there.
@@ -70,6 +74,24 @@ pub fn read(folder: &dyn Folder, path: &FilePath, limits: &Limits) -> Result<Mes
     let format = Format::of(path.as_str(), &bytes).ok_or(MeshFault::NoMesh)?;
     let inside = path.as_str().rsplit_once('/').map_or("", |(inside, _)| inside);
     sw_mesh::read(format, &bytes, &Beside { folder, inside }, limits).map_err(MeshFault::Mesh)
+}
+
+/// The mesh file of `form`; `None` for another shape.
+#[must_use]
+pub const fn file_of(form: &Form) -> Option<&FilePath> {
+    match form {
+        Form::Mesh { path, .. } => Some(path),
+        _ => None,
+    }
+}
+
+/// Tells the mesh files that `robot`, read from the file `path` of the project in `store`, shows from any other versions of them.
+#[must_use]
+pub fn mark(store: &Store, (path, robot): (&str, &Robot)) -> Mark {
+    let files = robot.parts().iter().flat_map(drawn).filter_map(|shape| file_of(&shape.form));
+    let files: BTreeSet<String> = files.filter_map(|file| beside(path, file)).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    Lying::at(store, &files).mark
 }
 
 /// The shapes that show `part`: those meant to be seen, or those it touches with where it has no other.

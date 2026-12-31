@@ -4,8 +4,8 @@
 //! are the files of the project it becomes, all in one folder below [MODELS]. A mesh alone gets a robot file of one part, which
 //! says its unit and its up axis; the mesh itself stays as it is.
 
-use crate::meshes::{self, MeshFault};
-use crate::robot::{MODELS, told};
+use crate::meshes::{self, MeshFault, file_of};
+use crate::robot::{MODELS, not_read};
 use crate::{Answer, kept};
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -16,7 +16,7 @@ use sw_capture::eventfull_store::Store;
 use sw_data::names;
 use sw_mesh::{Extent, Format, Limits, Triangle, Unit, UpAxis};
 use sw_poses_api::{POSE_NAME_MAX, PoseErrorOwned};
-use sw_robot::{FilePath, Folder, FolderError, Form, PathError, RobotError, What};
+use sw_robot::{FilePath, Folder, FolderError, PathError, RobotError, What};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
 
@@ -263,14 +263,10 @@ impl Look {
             if let What::NoMesh { path } = &note.what {
                 self.missing.insert(path.clone());
             }
-            self.left_out.push(told(note));
         }
-        let more = reading.notes.left_out.get();
-        if more > 0 {
-            self.left_out.push(format!("the robot file has {more} more such places, which are not kept"));
-        }
-        let shown: BTreeSet<_> = robot.parts().iter().flat_map(meshes::drawn).filter_map(|shape| mesh_of(&shape.form)).collect();
-        let all = robot.parts().iter().flat_map(|part| &part.shapes).filter_map(|shape| mesh_of(&shape.form));
+        self.left_out = not_read(&reading);
+        let shown: BTreeSet<_> = robot.parts().iter().flat_map(meshes::drawn).filter_map(|shape| file_of(&shape.form)).collect();
+        let all = robot.parts().iter().flat_map(|part| &part.shapes).filter_map(|shape| file_of(&shape.form));
         for path in all.collect::<BTreeSet<_>>() {
             self.named_mesh(taken, path, shown.contains(path));
         }
@@ -343,14 +339,6 @@ impl Look {
     }
 }
 
-/// The mesh file of `form`; `None` for another shape.
-const fn mesh_of(form: &Form) -> Option<&FilePath> {
-    match form {
-        Form::Mesh { path, .. } => Some(path),
-        _ => None,
-    }
-}
-
 /// The name that suits a robot which its file calls `own`: that, else the name of `file`.
 fn name_of(own: Option<&str>, file: &FilePath) -> String {
     let last = file.as_str().rsplit('/').next().unwrap_or_default();
@@ -399,7 +387,7 @@ fn escaped(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::fixtures::{BRACKET_FILE, SHOWN_ARM_FILE};
-    use sw_robot::{MemoryFolder, Placed};
+    use sw_robot::{Form, MemoryFolder, Placed};
 
     fn path(text: &str) -> FilePath {
         FilePath::new(text).expect("a path")

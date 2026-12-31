@@ -8731,6 +8731,7 @@ dependencies = [
  "sw_recording",
  "sw_regmap",
  "sw_report_api",
+ "sw_robot",
  "sw_script",
  "sw_script_api",
  "sw_script_track",
