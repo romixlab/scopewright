@@ -86,7 +86,7 @@ pub(crate) async fn load(api: Caller, role: String, bus: String, file: String) -
 }
 
 async fn line(api: Caller, role: String, bus: &str) -> Result<(Line, Option<I2cLinesState>), String> {
-    source(&role, bus)?;
+    sw_panels::bus_source(&role, bus)?;
     let (model, device) = match device::reach(api.clone(), role.clone()).await.map_err(|e| e.to_string())? {
         Reached::Absent => return Err(format!("No device is connected as {role}")),
         Reached::Up { model: None, .. } => return Err("The device answers no introspection of its API".to_owned()),
