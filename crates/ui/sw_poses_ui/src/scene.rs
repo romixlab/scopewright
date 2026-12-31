@@ -388,8 +388,9 @@ mod tests {
 
     #[test]
     fn a_mesh_that_is_gone_is_told_and_the_rest_is_drawn() {
-        let (robot, folder) = arm(&[("arm.urdf", SHOWN_ARM_FILE)]);
-        let built = build(&robot, &folder, COLOURS);
+        // a mesh that was never there is left out as the robot is read; this one went after that
+        let (robot, _) = arm(&[("arm.urdf", SHOWN_ARM_FILE), ("parts/bracket.stl", BRACKET_FILE)]);
+        let built = build(&robot, &MemoryFolder::new(None), COLOURS);
         assert_eq!(built.said.len(), 1, "{:?}", built.said);
         assert!(built.said.iter().all(|line| line.contains("parts/bracket.stl")));
         assert!(built.meshes.iter().flatten().count() > 1, "the other shapes");
