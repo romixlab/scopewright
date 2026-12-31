@@ -90,28 +90,37 @@ fn agreed(ready: Ready, asks: bool, leave: &Binding) -> Result<Agreed, CallOff> 
 
 /// What came of a call, told so that nobody takes what may be half done for nothing done.
 fn outcome(made: Result<CallDoneOwned, CallUndone>) -> CallOutcome {
-    let untouched = |why: String| ModuleCallErrorOwned::Untouched { says_reason: said(&why) };
-    let failed = |why: String| ModuleCallErrorOwned::Failed { says_reason: said(&why) };
-    let unsure = |why: String| ModuleCallErrorOwned::Unsure { says_reason: said(&why) };
-    let error = match made {
-        Ok(done) => return Ok(said(&done.said)),
-        Err(CallUndone::NotStarted(cause)) => return Err(untouched(cause.to_string())),
-        Err(CallUndone::Lost(cause)) => return Err(unsure(cause.to_string())),
-        Err(CallUndone::Withdrawn) => {
-            return Err(unsure("Scopewright withdrew the program while it worked, and ended it".to_owned()));
-        }
-        Err(CallUndone::Failed(error)) => error,
-    };
-    Err(match error {
-        CallFailed::Cancelled { sent } => ModuleCallErrorOwned::Stopped { is_sent: sent },
-        CallFailed::NotStarted(cause) => untouched(cause.to_string()),
-        CallFailed::Refused(CallFaultOwned::Failed { why }) => failed(why),
-        CallFailed::Refused(fault @ CallFaultOwned::Newer(_)) => failed(fault.to_string()),
-        CallFailed::Lost(ended) => unsure(ended.to_string()),
-        CallFailed::Unreadable { why } => unsure(format!("its answer cannot be read: {why}")),
-        error if error.is_untouched() => untouched(error.to_string()),
-        error => unsure(error.to_string()),
+    made.map(|done| said(&done.said)).map_err(|undone| match undone {
+        CallUndone::NotStarted(cause) => untouched(&cause.to_string()),
+        CallUndone::Lost(cause) => unsure(&cause.to_string()),
+        CallUndone::Withdrawn => unsure("Scopewright withdrew the program while it worked, and ended it"),
+        CallUndone::Failed(error) => came_to_nothing(error),
     })
+}
+
+/// What the app's side of a call says of its end, told the same way.
+fn came_to_nothing(error: CallFailed) -> ModuleCallErrorOwned {
+    let failed = |why: &str| ModuleCallErrorOwned::Failed { says_reason: said(why) };
+    match error {
+        CallFailed::Cancelled { sent } => ModuleCallErrorOwned::Stopped { is_sent: sent },
+        CallFailed::NotStarted(cause) => untouched(&cause.to_string()),
+        CallFailed::Refused(CallFaultOwned::Failed { why }) => failed(&why),
+        CallFailed::Refused(fault @ CallFaultOwned::Newer(_)) => failed(&fault.to_string()),
+        CallFailed::Lost(ended) => unsure(&ended.to_string()),
+        CallFailed::Unreadable { why } => unsure(&format!("its answer cannot be read: {why}")),
+        error if error.is_untouched() => untouched(&error.to_string()),
+        error => unsure(&error.to_string()),
+    }
+}
+
+/// Nothing was done, because of `why`.
+fn untouched(why: &str) -> ModuleCallErrorOwned {
+    ModuleCallErrorOwned::Untouched { says_reason: said(why) }
+}
+
+/// Nobody knows what was done, because of `why`.
+fn unsure(why: &str) -> ModuleCallErrorOwned {
+    ModuleCallErrorOwned::Unsure { says_reason: said(why) }
 }
 
 #[cfg(test)]

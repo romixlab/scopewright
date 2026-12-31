@@ -63,3 +63,16 @@ fn an_agent_with_a_grant_for_everything_is_asked_about_each_time() {
     let waiting = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(3));
     assert!(waiting.is_empty(), "each was answered");
 }
+
+#[test]
+fn every_refusal_that_says_the_same_each_time_has_its_words() {
+    for why in [
+        Refusal::NeedsPerson,
+        Refusal::Stopped,
+        Refusal::Silenced,
+        Refusal::Unshown,
+        Refusal::Clock,
+    ] {
+        assert!(!why.to_string().is_empty(), "{why:?}");
+    }
+}

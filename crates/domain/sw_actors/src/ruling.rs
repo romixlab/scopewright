@@ -88,13 +88,29 @@ pub enum Refusal {
     Clock,
 }
 
+impl Refusal {
+    /// The whole text of one that says the same each time; `None` for one that names what it is about.
+    const fn fixed(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::NeedsPerson => "needs a person",
+            Self::Stopped => "the actor is stopped",
+            Self::Silenced => "the person must allow this call, and lets this actor ask nothing",
+            Self::Unshown => "the person must allow this call each time, and no question can be shown here: choose it in a menu",
+            Self::Clock => "the session clock is out of range",
+            Self::NoActor { .. }
+            | Self::RefusedBefore { .. }
+            | Self::TakenBack { .. }
+            | Self::Policy { .. }
+            | Self::Overloaded
+            | Self::PathTooLong => return None,
+        })
+    }
+}
+
 impl core::fmt::Display for Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NoActor { connection } => write!(f, "no actor on connection {}", connection.0),
-            Self::NeedsPerson => f.write_str("needs a person"),
-            Self::Stopped => f.write_str("the actor is stopped"),
-            Self::Silenced => f.write_str("the person must allow this call, and lets this actor ask nothing"),
             Self::RefusedBefore { wait } => {
                 let seconds = wait.get() / 1_000_000_000 + 1;
                 write!(f, "the person refused this call; it may ask again in {seconds} s")
@@ -105,11 +121,10 @@ impl core::fmt::Display for Refusal {
             }
             Self::Policy { effects } => write!(f, "the policy refuses {effects:?}"),
             Self::Overloaded => write!(f, "{} approvals are open already", sw_api_types::APPROVALS_OPEN_MAX),
-            Self::Unshown => {
-                f.write_str("the person must allow this call each time, and no question can be shown here: choose it in a menu")
-            }
             Self::PathTooLong => write!(f, "the path is longer than {PATH_MAX} bytes"),
-            Self::Clock => f.write_str("the session clock is out of range"),
+            Self::NeedsPerson | Self::Stopped | Self::Silenced | Self::Unshown | Self::Clock => {
+                f.write_str(self.fixed().expect("each of these says the same each time"))
+            }
         }
     }
 }
@@ -127,6 +142,15 @@ fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effec
     }
     let left_out = || state.registry.unasked_on(call.connection).is_none_or(|unasked| unasked.contains(asked));
     actor.kind == ActorKind::Person && (effects.is_read() || left_out())
+}
+
+/// Whether a person's call with `rights`, whose question shows nowhere, runs without it, or why not.
+fn unshown(rights: Rights) -> Result<(), Refusal> {
+    if rights == Rights::AsksAnyone {
+        Err(Refusal::Unshown)
+    } else {
+        Ok(())
+    }
 }
 
 /// `decided`, or leave where the built-in policy alone asks, for nothing but the effects that [Rights::Settled] names.
@@ -195,6 +219,15 @@ enum Step {
     Reads(Arc<Store>),
 }
 
+/// Whether a call with `rights` of an actor of `kind` runs by its rights alone, or why not; `None` where the policy decides.
+fn by_rights(rights: Rights, kind: ActorKind) -> Option<Result<(), Refusal>> {
+    match rights {
+        Rights::Gives if kind != ActorKind::Person => Some(Err(Refusal::NeedsPerson)),
+        Rights::Gives | Rights::TakesAway => Some(Ok(())),
+        Rights::Policy | Rights::Asks | Rights::AsksAnyone | Rights::Settled(_) => None,
+    }
+}
+
 /// Decides `call` at `now`, whose question waits at most `wait`. `kept` are the grants kept on this PC, once read.
 fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait): (SessionTime, SessionSpan)) -> Step {
     let Some(actor) = state.registry.on(call.connection).cloned() else {
@@ -205,10 +238,8 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
     };
     let refuse = |why| Step::Done(Ruling::Refuse { actor: Some(actor.id), why });
     let allow = || Step::Done(Ruling::Allow { actor: actor.id, via: Authority::Policy });
-    match call.rights {
-        Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
-        Rights::Gives | Rights::TakesAway => return allow(),
-        Rights::Policy | Rights::Asks | Rights::AsksAnyone | Rights::Settled(_) => {}
+    if let Some(ruled) = by_rights(call.rights, actor.kind) {
+        return ruled.map_or_else(refuse, |()| allow());
     }
     let effects = policy::counted_for(actor.kind, call.effects);
     let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
@@ -225,8 +256,7 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
     let unseen = unseen(state, &actor, call, effects, decided.asked);
     match decided.decision {
         Decision::Allow if call.reads.is_none() => allow(),
-        Decision::Ask if call.rights == Rights::AsksAnyone && unseen => refuse(Refusal::Unshown),
-        Decision::Ask if unseen => allow(),
+        Decision::Ask if unseen => unshown(call.rights).map_or_else(refuse, |()| allow()),
         Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
         Decision::Allow | Decision::Ask => {
             let asks = decided.decision == Decision::Ask;
@@ -297,18 +327,16 @@ fn ask(state: &mut State, call: &Call<'_>, mut asking: Asking<'_>, (now, wait): 
     }
     let question = Question { asker: state.registry.asker(of), path: call.path.to_owned() };
     Step::Done(match unheard(state, (actor, of), &question, now) {
-        // nobody would hear the question, so what the run did is taken back all the same; a refusal was heard, and holds
-        Some(_)
-            if asking.takes_back
-                && call.rights != Rights::AsksAnyone
-                && asking.files.is_none()
-                && !state.refusals.is_refused(&question) =>
-        {
-            allow(Authority::Policy)
-        }
+        Some(_) if goes_unheard(state, call.rights, &asking, &question) => allow(Authority::Policy),
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
         None => hold(state, call, (question, asking), now, wait),
     })
+}
+
+/// Whether a call with `rights` runs although nobody would hear its `question`: what a script's run did is taken back all the
+/// same. A refusal was heard, and holds.
+fn goes_unheard(state: &State, rights: Rights, asking: &Asking<'_>, question: &Question) -> bool {
+    asking.takes_back && rights != Rights::AsksAnyone && asking.files.is_none() && !state.refusals.is_refused(question)
 }
 
 /// Takes out of `asking` what the grants kept on this PC cover at `now`: one of them, and the uses to write.
