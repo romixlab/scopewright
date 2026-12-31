@@ -244,7 +244,7 @@ fn leave_out<'a>(
 }
 
 /// The one look or change that runs; the next may start once it is dropped.
-struct Busy(Arc<Programs>);
+pub(crate) struct Busy(Arc<Programs>);
 
 impl Drop for Busy {
     fn drop(&mut self) {

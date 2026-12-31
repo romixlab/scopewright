@@ -80,31 +80,31 @@ mod groups {
         u64::try_from(read).is_ok_and(|read| read <= BYTES_MAX).then_some(text)
     }
 
+    /// The name, the number and the first group of the person in `line` of `/etc/passwd`, `NAME:x:USER:GROUP:...`.
+    fn person(line: &str) -> Option<(&str, u32, u32)> {
+        let mut parts = line.split(':');
+        let name = parts.next()?;
+        Some((name, parts.nth(1)?.parse().ok()?, parts.next()?.parse().ok()?))
+    }
+
+    /// The name, the number and the members of the group in `line` of `/etc/group`, `NAME:x:GROUP:MEMBER,MEMBER`.
+    fn members(line: &str) -> Option<(&str, u32, &str)> {
+        let mut parts = line.split(':');
+        let name = parts.next()?;
+        Some((name, parts.nth(1)?.parse().ok()?, parts.next().unwrap_or_default()))
+    }
+
     /// [is_only_of] by the texts `people` of `/etc/passwd` and `groups` of `/etc/group`.
     fn is_only_in(people: &str, groups: &str, (me, group): (u32, u32)) -> bool {
-        // NAME:x:USER:GROUP:...
-        let person = |line: &str| {
-            let mut parts = line.split(':');
-            let name = parts.next()?.to_owned();
-            let (user, first) = (parts.nth(1)?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?);
-            Some((name, user, first))
-        };
-        // NAME:x:GROUP:MEMBER,MEMBER
-        let members = |line: &str| {
-            let mut parts = line.split(':');
-            let name = parts.next()?.to_owned();
-            let number = parts.nth(1)?.parse::<u32>().ok()?;
-            Some((name, number, parts.next().unwrap_or_default().to_owned()))
-        };
-        let people: Vec<_> = people.lines().filter_map(person).collect();
-        let Some((name, ..)) = people.iter().find(|(_, user, _)| *user == me) else {
+        let people = || people.lines().filter_map(person);
+        let Some((name, ..)) = people().find(|(_, user, _)| *user == me) else {
             return false;
         };
+        let is_first_of_another = people().any(|(_, user, first)| first == group && user != me);
+        let is_theirs =
+            |(group, _, members): (&str, u32, &str)| group == name && members.split(',').all(|one| one.is_empty() || one == name);
         let mut same = groups.lines().filter_map(members).filter(|(_, number, _)| *number == group).peekable();
-        let is_made_for_them = me == group && same.peek().is_some();
-        let has_only_them = same.all(|(group, _, members)| group == *name && members.split(',').all(|one| one.is_empty() || one == name));
-        let is_first_of_another = people.iter().any(|(_, user, first)| *first == group && *user != me);
-        is_made_for_them && has_only_them && !is_first_of_another
+        me == group && !is_first_of_another && same.peek().is_some() && same.all(is_theirs)
     }
 
     /// Whether `folder` names more people with rights than its mode does, or that is not known.
