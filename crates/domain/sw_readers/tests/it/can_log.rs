@@ -87,7 +87,8 @@ fn the_tracks_of_every_log_are_numbered_from_1() {
     }
 }
 
-/// The three files are what the app's export writes of the same frames.
+/// The three files are what the app's export writes of the same frames. The capture has their times to the nanosecond, the
+/// texts to the microsecond before.
 #[test]
 fn what_the_app_exports_reads_back_the_same_from_every_format() {
     let of = |name: &str, bytes: &[u8]| {
@@ -99,7 +100,17 @@ fn what_the_app_exports_reads_back_the_same_from_every_format() {
     let candump = of("a.log", CANDUMP);
     assert_eq!(candump.iter().map(Vec::len).collect::<Vec<_>>(), [2, 4]);
     assert_eq!(of("a.asc", ASC), candump);
-    assert_eq!(of("a.pcapng", PCAPNG), candump);
+    let mut capture = of("a.pcapng", PCAPNG);
+    let times: Vec<Vec<i64>> = capture.iter().map(|bus| bus.iter().map(|(at, _)| *at).collect()).collect();
+    assert_eq!(
+        times,
+        [vec![500_000, 750_999], vec![0, 250_001, 500_000, 2_000_000_000]],
+        "nothing of the time is lost"
+    );
+    for (at, _) in capture.iter_mut().flatten() {
+        *at -= *at % 1_000;
+    }
+    assert_eq!(capture, candump);
 }
 
 #[test]
