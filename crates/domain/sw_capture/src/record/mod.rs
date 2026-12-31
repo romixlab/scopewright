@@ -20,7 +20,6 @@ mod noted;
 mod tests;
 
 use crate::batched::{Entry, TimedEntries};
-use crate::delay::Meter;
 use crate::head::HeadClock;
 use crate::{CaptureError, DeviceSource, Extent, Tick};
 use core::pin::Pin;
@@ -32,6 +31,7 @@ use logweaver_marks::Text;
 use noted::Noted;
 use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
+use sw_delay::Meter;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::observe::Observed;
 use wire_weaver::stream::{Positioned, Run as Delivered, Session};

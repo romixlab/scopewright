@@ -164,7 +164,7 @@ fn write(
         let name = format!("{} {}", source.role, source.stream.name);
         let (stamp, extent, entries) = (source.stamp(), source.extent.clone(), source.timed_entries());
         // the track of a delay has none of its own
-        let is_metered = !sw_capture::delay::is_track(&source.stream.name);
+        let is_metered = !sw_delay::is_track(&source.stream.name);
         let meter = is_metered.then(|| captures.delays().meter(&source.role, &source.stream.name, track));
         let input = Input { name, items, writer, clock, stamp, extent, entries, meter };
         let (recorder, task) = Recorder::new(vec![input], now.clone());

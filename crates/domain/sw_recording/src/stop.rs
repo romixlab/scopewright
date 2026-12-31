@@ -5,8 +5,8 @@
 use crate::host::{RecordHost, RecordedSession};
 use sw_api_types::{SessionTime, SourceRefOwned, TimeRange};
 use sw_capture::DeviceSource;
-use sw_capture::delay::track_name;
 use sw_capture_api::{CaptureError, StoppedTapeOwned};
+use sw_delay::track_name;
 use sw_jobs::Host as _;
 use sw_session::Stopped;
 #[cfg(not(target_arch = "wasm32"))]

@@ -26,6 +26,7 @@ ww_tape_bundle = { workspace = true }
 ww_version = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["information", "counting", "time"] }
 sw_clock = { workspace = true }
+sw_delay = { workspace = true }
 sw_devices = { workspace = true }
 # the definitions every run carries (PLAT-77)
 sw_items = { workspace = true, features = ["std"] }

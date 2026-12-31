@@ -17,9 +17,9 @@ use std::borrow::Cow;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, TargetOwned, TimeRange, TrackRef};
 use sw_api::sw_layouts_api::{PanelLaneLook, PanelLaneScale};
-use sw_capture::delay::Frame;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_capture::{Captures, Tick, TickSpan, TrackId};
+use sw_delay::Frame;
 use sw_live::{Live, LiveError, LiveItem};
 use sw_panels::{Failed, LaneHost, field, notice, tile};
 use ww_si::{Millis, Nanos};
@@ -35,9 +35,6 @@ const VEIL: f32 = 0.5;
 
 /// How old the newest value may be before the lane counts as quiet: between two readings it is not.
 const QUIET_AFTER: Nanos<i64> = Nanos::new(2_000_000_000);
-
-/// The session's clock ticks in nanoseconds.
-const NANOS_PER_MILLI: i64 = 1_000_000;
 
 /// A small lane of a panel, made anew each frame.
 #[must_use = "a lane draws nothing until it is shown"]
@@ -293,7 +290,8 @@ impl<'a> PanelLane<'a> {
 /// Tells the store that a lane drew the last `span` of `track` between `begun` and `done`, for the measure of how far the
 /// live values are behind (REC-26).
 fn tell_drawn(captures: &Captures, track: TrackId, (begun, done): (Tick, Tick), span: Millis<u32>) {
-    let first = Tick(begun.0.saturating_sub(i64::from(span.get()).saturating_mul(NANOS_PER_MILLI)));
+    let ticks: Nanos<i64> = span.convert().expect("u32 milliseconds fit in i64 nanoseconds");
+    let first = Tick(begun.0.saturating_sub(ticks.get()));
     if let Some(span) = TickSpan::new(first, done) {
         captures.delays().drawn(Frame { begun, done, span }, |shown| shown == track);
     }

@@ -4,9 +4,9 @@ use crate::items::FeederId;
 use crate::pace::{Pace, Thinning, Verdict, nanos};
 use crate::runs::Opened;
 use std::sync::Arc;
-use sw_capture::delay::{Meter, Sample};
 use sw_capture::eventfull_store::{EventsWriter, LaneTrack, Refused, StoreError};
 use sw_capture::{Now, Tick, TickSpan};
+use sw_delay::{Meter, Sample};
 use ww_si::{Millis, Nanos};
 
 /// How long an item may be without a writer before its next value stands behind a gap, or twice the time between two of its

@@ -7,9 +7,9 @@ use crate::sources::sources as listed;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SourceRefOwned, TapeRun, TrackRef};
-use sw_capture::delay::Frame;
 use sw_capture::{Tick, TickSpan};
 use sw_capture_api::{Capture as _, CaptureState};
+use sw_delay::Frame;
 use sw_session_api::{Session as _, SourceDelayOwned, Sources as _};
 use wire_weaver::by_path::decode;
 use ww_si::prefix::Micro;
@@ -90,7 +90,7 @@ async fn a_recorded_source_tells_how_far_it_is_behind_with_its_parts() {
 #[tokio::test(start_paused = true)]
 async fn a_delay_is_recorded_as_a_track_that_ends_with_its_source() {
     let bench = Bench::new();
-    let is_listed = |all: &[sw_session_api::SourceInfoOwned]| all.iter().any(|one| one.source == source(TEXT_DELAY));
+    let is_listed = |all: &[sw_session_api::SourceInfoOwned]| all.iter().any(|one| one.live && one.source == source(TEXT_DELAY));
     assert!(!is_listed(&listed(&bench).await), "nothing records");
     let at = record(&bench, of_pw0(&[TEXT])).await.expect("it records");
     turns().await;
@@ -117,7 +117,9 @@ async fn a_delay_is_recorded_as_a_track_that_ends_with_its_source() {
     assert!(stopped.ended, "the delay ended with it, so nothing records");
     assert_eq!(capture.state(&person).await.expect("readable"), CaptureState::Idle);
     turns().await;
-    assert!(!is_listed(&listed(&bench).await), "its delay is no source any more");
+    let after = listed(&bench).await;
+    assert!(!is_listed(&after), "its delay can be recorded no more");
+    assert!(after.iter().any(|one| one.source == source(TEXT_DELAY)), "the track stays as one of the tape");
 }
 
 #[tokio::test(start_paused = true)]

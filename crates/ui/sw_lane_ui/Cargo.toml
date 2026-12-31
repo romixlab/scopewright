@@ -23,6 +23,7 @@ eventfull_timeline = { workspace = true }
 eventfull_view = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
+sw_delay = { workspace = true }
 sw_commands = { workspace = true }
 sw_live = { workspace = true }
 sw_panels = { workspace = true }

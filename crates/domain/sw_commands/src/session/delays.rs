@@ -4,14 +4,13 @@
 use crate::state::Session;
 use sw_api_types::{RoleOwned, SOURCE_PATH_MAX, SourceRefOwned};
 use sw_capture::Tick;
-use sw_capture::delay::{Delay, Delays, Reader, Spread, track_name};
+use sw_delay::{Delay, Delays, Reader, Spread, track_name};
 use sw_session_api::{DELAYS_MAX, DelaySpread, SourceDelayOwned};
 use sw_session_host::lock::locked;
 use ww_api::prelude::MaxLen;
-use ww_si::{Micros, Nanos};
-
-/// Nanoseconds in a microsecond.
-const NANOS_PER_MICRO: i64 = 1_000;
+use ww_si::prefix::Micro;
+use ww_si::units::Second;
+use ww_si::{Micros, Nanos, Rounding};
 
 /// The delays of the sources of `session` over the last seconds, at most [DELAYS_MAX]. One that records and shows live is
 /// told as it records.
@@ -64,5 +63,6 @@ fn spread(spread: Spread) -> DelaySpread {
 
 /// `time` in whole microseconds; the most a number holds for one longer than an hour.
 fn micros(time: Nanos<i64>) -> Micros<u32> {
-    Micros::new(u32::try_from(time.get().max(0) / NANOS_PER_MICRO).unwrap_or(u32::MAX))
+    let whole = time.max(Nanos::new(0)).convert_rounded::<Second, Micro, u32>(Rounding::Floor);
+    whole.unwrap_or(Micros::new(u32::MAX))
 }

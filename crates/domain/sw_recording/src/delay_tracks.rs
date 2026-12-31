@@ -1,7 +1,7 @@
 //! How far each recorded source is behind, as a track that can be recorded beside it (REC-26).
 //!
 //! While a source records, `session.sources.list` has a second one beside it, named after it
-//! ([track_name](sw_capture::delay::track_name)). `capture.record` of that one writes the delay every [EVERY] onto a track
+//! ([track_name](sw_delay::track_name)). `capture.record` of that one writes the delay every [EVERY] onto a track
 //! of its own, kept with the recording; `capture.stop` ends it alone, and a stop of the source ends both.
 //!
 //! The delay is the middle one of the samples since the last value, so a track shows a short stall that the numbers over
@@ -12,7 +12,7 @@ use crate::sources::Streaming;
 use std::sync::{Arc, Mutex, OnceLock};
 use sw_api_types::{SOURCE_PATH_MAX, SessionTime};
 use sw_capture::Tick;
-use sw_capture::delay::{Delays, Reader, track_name};
+use sw_delay::{Delays, Reader, track_name};
 use sw_devices::{DeviceStream, Feed};
 use sw_jobs::Host as _;
 use sw_session_host::Clock;
@@ -26,7 +26,7 @@ use ww_api::prelude::*;
 use ww_self::ApiBundleOwned;
 use ww_si::prefix::Micro;
 use ww_si::units::Second;
-use ww_si::{Fixed, Micros, Nanos};
+use ww_si::{Fixed, Micros, Nanos, Rounding};
 
 ww_codegen!(crate::delay_tracks::DelayTracksApi, bundle = "no_docs");
 
@@ -50,13 +50,11 @@ pub trait SourceDelayApi {
 const SOURCE: u32 = 0;
 
 /// The id of the delay in [SourceDelayApi].
+// spirit-level: allow(unit-suffix, exact-units-quantity) the id of a property on the wire, not a time
 const DELAY: u32 = 0;
 
 /// The time between two values of a track.
 const EVERY: Micros<u32> = Micros::new(100_000);
-
-/// Nanoseconds in a microsecond.
-const NANOS_PER_MICRO: i64 = 1_000;
 
 /// The delays of the sources the sessions record, as last looked at. A clone is the same.
 #[derive(Clone, Default)]
@@ -202,9 +200,9 @@ impl Values {
     }
 
     async fn next(mut self) -> Option<(Result<Observed, Error>, Self)> {
-        let every = i64::from(EVERY.get()) * NANOS_PER_MICRO;
+        let every: Nanos<i64> = EVERY.convert().expect("100 ms fit in i64 nanoseconds");
         while !self.reader.is_over() {
-            let due = self.clock.now().raw().saturating_add(every);
+            let due = self.clock.now().raw().saturating_add(every.get());
             self.clock.sleep_until(SessionTime::new(Nanos::new(due))).await;
             let now = Tick(self.clock.now().raw());
             let delay = self.reader.since(self.told, now);
@@ -219,10 +217,11 @@ impl Values {
 
 /// `delay` as an update of its property.
 fn value(delay: Nanos<i64>) -> Result<Observed, Error> {
+    let whole: Option<Micros<i64>> = delay.convert_rounded(Rounding::Floor);
     Ok(Observed::Value {
         index: DELAY,
         t: None,
-        value: encode(&Fixed::<Second, Micro, i64>::new(delay.get() / NANOS_PER_MICRO))?,
+        value: encode(&whole.expect("microseconds of an i64 of nanoseconds fit in an i64"))?,
     })
 }
 

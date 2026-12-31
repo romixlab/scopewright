@@ -2,31 +2,32 @@
 //! there to the store, and from there to the first frame that drew it.
 //!
 //! The one that writes a track has its [Meter]. It gives a [Sample] of the newest item of a batch, at most one each
-//! [SAMPLE_EVERY], so an item costs nothing of its own and nothing is logged. Whoever draws the store says once a frame
-//! what it drew ([Delays::drawn]). A [Reader] tells the [Delay] over the last [WINDOW].
+//! 20 ms, so an item costs nothing of its own and nothing is logged. Whoever draws the store says once a frame
+//! what it drew ([Delays::drawn]). A [Reader] tells the [Delay] over the last 10 s.
 //!
 //! Every time is given by the caller, as a tick of the session's clock: nothing here reads a clock.
 
-use crate::{Tick, TickSpan, Ticks, TrackId, locked};
+use eventfull_core::TrackId;
+use eventfull_time::{Tick, TickSpan, Ticks};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use ww_si::Nanos;
+use std::sync::{Arc, Mutex, MutexGuard};
+use ww_si::{Count, Nanos, units};
 
 /// The time a [Delay] is told over: long enough to see that it grows, short enough to tell how it is now.
-pub const WINDOW: Ticks = Ticks(10_000_000_000);
+const WINDOW: Ticks = Ticks(10_000_000_000);
 
 /// The least time between two samples of one source: about one a frame.
-pub const SAMPLE_EVERY: Ticks = Ticks(20_000_000);
+const SAMPLE_EVERY: Ticks = Ticks(20_000_000);
 
 /// Most samples kept of one source: those of [WINDOW], and some more.
-const SAMPLES_MAX: usize = 512;
+const SAMPLES_MAX: Count<units::Sample, u16> = Count::new(512);
 
 /// The parts of the window compared to tell whether the delay grows.
 const SLICES: usize = 5;
 
 /// The least samples of a part of the window: fewer say more of one frame than of the delay.
-const SLICE_SAMPLES_MIN: usize = 4;
+const SLICE_SAMPLES_MIN: Count<units::Sample, u8> = Count::new(4);
 
 /// The least the delay grows from the first part of the window to the last to be told: less is the unrest of frames.
 const GROWTH_MIN: Ticks = Ticks(20_000_000);
@@ -49,6 +50,11 @@ pub fn track_name(name: &str) -> String {
 #[must_use]
 pub fn is_track(name: &str) -> bool {
     name.ends_with(TRACK_SUFFIX)
+}
+
+/// `mutex` locked: the crate's one way to take a lock.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while the samples were held poisoned them")
 }
 
 /// When the device took an item, on the session's clock.
@@ -93,7 +99,7 @@ pub struct Spread {
     pub most: Nanos<i64>,
 }
 
-/// How far a source is behind, over the last [WINDOW].
+/// How far a source is behind, over the last 10 s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Delay {
     /// The parts that are known, together: from the device's time where [Self::to_pc] is known, else from the arrival, up
@@ -200,7 +206,9 @@ impl Meter {
     pub fn take(&mut self, sample: Sample) {
         self.last = Some(sample.arrived);
         let mut seen = locked(&self.metered.seen);
-        while seen.len() >= SAMPLES_MAX || seen.front().is_some_and(|old| between(old.sample.arrived, sample.arrived) > WINDOW) {
+        while seen.len() >= usize::from(SAMPLES_MAX.get())
+            || seen.front().is_some_and(|old| between(old.sample.arrived, sample.arrived) > WINDOW)
+        {
             seen.pop_front();
         }
         seen.push_back(Seen::of(sample));
@@ -236,7 +244,7 @@ impl Reader {
         self.0.is_over.load(Ordering::Acquire)
     }
 
-    /// The delay over the last [WINDOW] before `now`; `None` while nothing came in it.
+    /// The delay over the last 10 s before `now`; `None` while nothing came in it.
     #[must_use]
     pub fn delay(&self, now: Tick) -> Option<Delay> {
         let seen = locked(&self.0.seen);
@@ -334,7 +342,7 @@ fn middle(sorted: &[Ticks]) -> Option<Ticks> {
 
 /// Whether `delays`, oldest first, grow from each part of the window to the next.
 fn grows(delays: &[Ticks]) -> bool {
-    if delays.len() < SLICES * SLICE_SAMPLES_MIN {
+    if delays.len() < SLICES * usize::from(SLICE_SAMPLES_MIN.get()) {
         return false;
     }
     let slices = delays.chunks(delays.len().div_ceil(SLICES)).filter_map(|slice| {

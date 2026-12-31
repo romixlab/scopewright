@@ -14,7 +14,7 @@ use sw_api::sw_session_api::{
     ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputMode, InputState, MissingSourcesOwned, RecordBlock, SourceInfoOwned,
     TakeLayoutOwned, WhenBack,
 };
-use sw_capture::delay::is_track;
+use sw_delay::is_track;
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;

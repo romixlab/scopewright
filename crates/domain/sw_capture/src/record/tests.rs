@@ -1,12 +1,12 @@
 //! A lane whose stream ends and is opened again, its device's clock followed, against a store in memory.
 
 use super::*;
-use crate::delay::Delay;
 use crate::{Capture, Captures, EventsTrack, RunId, SessionClock, TrackId};
 use core::sync::atomic::{AtomicI64, Ordering};
 use futures_channel::mpsc::{Sender, channel};
 use futures_lite::future::{block_on, poll_once};
 use sw_clock::ClockFollower;
+use sw_delay::Delay;
 use wire_weaver::observe::ObserveEnd;
 use wire_weaver::stream::Cause;
 use ww_si::Nanos;
