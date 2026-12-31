@@ -3,6 +3,7 @@
 //! `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
 //! how many channels it records (TL-296).
 
+use crate::bus_calls::transcribe;
 use crate::gate::{Binding, BindingKey, Leave, device_path, let_on};
 use crate::held::{DEVICE_MOVED, MODULE_MOVED};
 use crate::marks;
@@ -13,9 +14,9 @@ use futures_lite::future::or;
 use std::sync::{Arc, Weak};
 use sw_actors::{ProjectKey, clipped};
 use sw_api::DeviceChanged;
-use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
+use sw_api_types::{OutcomeOwned, REASON_MAX};
 use sw_devices::{SOUND_KEY_PREFIX, SharedStreams, request_built_for};
-use sw_i2c::{Answered, BusCall};
+use sw_i2c::BusCall;
 use sw_recording::lines::{configure_of, configured};
 use sw_recording::sources::sound_of;
 use sw_session_api::ChangeKind;
@@ -29,7 +30,6 @@ use wire_weaver::ww_api::mount::{ApiTag, MountPresenceOwned};
 use wire_weaver::{CallContext, Principal};
 use ww_self::ApiBundleOwned;
 use ww_self::expr::to_expr;
-use ww_si::Nanos;
 
 /// A device mounted under a role, or a slot of it (DEV-40); requests go to `inner`.
 struct Acting {
@@ -295,32 +295,6 @@ fn changed_by(op: &PathOp, api: Option<&ApiBundleOwned>, path: &[u32]) -> Option
         | PathOp::Introspect
         | PathOp::InMount { .. } => None,
     }
-}
-
-/// Writes the I2C call `call` of the device of `role`, with the argument bytes `args`, answered as `answer` over
-/// `sent..answered`, on its bus's track; a call whose bytes are no call of its method is left off.
-fn transcribe(
-    session: &Session,
-    (role, call): (&str, BusCall),
-    args: &[u8],
-    answer: &Result<PathAnswer, Error>,
-    (sent, answered): (SessionTime, SessionTime),
-) {
-    let error;
-    let answer = match answer {
-        Ok(PathAnswer::Bytes(bytes)) => Answered::Bytes(bytes),
-        Ok(PathAnswer::Stream { .. } | PathAnswer::Positioned { .. } | PathAnswer::Observed(_) | PathAnswer::Api(_)) => return,
-        Err(e) => {
-            error = e.to_string();
-            Answered::Failed(&error)
-        }
-    };
-    let (start, end) = (Nanos::new(sent.raw()), Nanos::new(answered.raw()));
-    let Some(item) = sw_i2c::transcribe(call.method, args, &answer, start, end) else {
-        return;
-    };
-    let span = TimeRange::new(sent, answered.max(sent)).expect("a span that ends at or after its start");
-    session.record_i2c(&item, (role, &call.bus), span);
 }
 
 /// Why the device refused the value of a write at `path` of its `api`, as a Rust expression ("PowerError::Latched");
