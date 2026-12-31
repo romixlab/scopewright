@@ -5,8 +5,8 @@
 //!
 //! A counted or reliable stream's items come with their position and the device time of their first unit (the head
 //! time): an item stands at that time ([HeadClock]), and a loss the stream reports is a gap on the track up to the next
-//! item. The values of an observed property stand at their device time where they carry one, else at their arrival;
-//! where updates were missed or the link was down, the track has a gap up to the next value. Each entry of a timed
+//! item, as is the change to another session of the device. The values of an observed property stand at their device time
+//! where they carry one, else at their arrival; where updates were missed or the link was down, the track has a gap up to the next value. Each entry of a timed
 //! batched stream comes with its own time ([TimedEntries]), which places it the same way.
 //!
 //! [Items::Kept] go on after their stream ended ([kept]): the recorder has them opened again, and the track has a gap up
@@ -313,7 +313,7 @@ impl Lane {
             let written = match taken {
                 Taken::Plain(item) => self.plain(&mut track.writer, &item, arrived),
                 Taken::Timed(entry) => self.timed(&mut track.writer, &entry, arrived),
-                Taken::Positioned(item) => self.positioned(&mut track.writer, item, arrived),
+                Taken::Positioned(item) => self.positioned(track, item, arrived),
                 Taken::Observed(Observed::Ended(_)) => {
                     stream_ended(&self.name);
                     return Turn::Closed;
@@ -400,12 +400,18 @@ impl Lane {
     }
 
     /// Writes what a counted or reliable stream gave at `arrived`.
-    fn positioned(&mut self, track: &mut EventsWriter, item: Positioned<Vec<u8>>, arrived: Tick) -> Result<(), StoreError> {
+    fn positioned(&mut self, track: &mut Track, item: Positioned<Vec<u8>>, arrived: Tick) -> Result<(), StoreError> {
         match item {
             Positioned::Session(session) => {
                 // Positions, and the client's count of the head time, start over in another session.
-                if self.session.is_some_and(|was| was != session.session) || session.ended.is_some() {
+                let is_other = self.session.is_some_and(|was| was != session.session);
+                if is_other || session.ended.is_some() {
                     self.head.restart();
+                }
+                // What the device sent between the two sessions is lost, and no position tells it. A backfill run brings
+                // the new session's items from before the live ones: a gap up to the first live item would refuse them.
+                if is_other && session.resume_from.is_none() {
+                    self.lost(track, arrived);
                 }
                 self.session = Some(session.session);
             }
@@ -413,9 +419,9 @@ impl Lane {
                 let start = self.start_of(t.as_ref(), clock_epoch, arrived);
                 let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, t.as_ref(), start)).unwrap_or((start, 0));
                 if run == Delivered::Live {
-                    self.mark_gap(track, start);
+                    self.mark_gap(&mut track.writer, start);
                 }
-                track.push(start, end, flags, &value)?;
+                track.writer.push(start, end, flags, &value)?;
             }
             Positioned::Gap { run: Delivered::Live, .. } => self.gap = true,
             // A loss in the backfill run lies before the live items: the track keeps no hole behind them.
