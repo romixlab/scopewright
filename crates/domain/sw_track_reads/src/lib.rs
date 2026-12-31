@@ -210,6 +210,17 @@ pub fn unread(error: &StoreError) -> CallError<CaptureError> {
     Error::internal("the track could not be read".to_owned()).into()
 }
 
+/// A read that failed, as another area tells it: what the session does not have as the `lookup` error of that area, any other
+/// refusal as a track that is not available.
+pub fn told_by<E>(error: CallError<CaptureError>, lookup: impl FnOnce(LookupError) -> E) -> CallError<E> {
+    match error {
+        CallError::Api(CaptureError::Lookup { lookup: missing }) => CallError::Api(lookup(missing)),
+        CallError::Api(other) => Error::unavailable(other.to_string()).into(),
+        CallError::Common(error) => CallError::Common(error),
+        other => Error::internal(other.to_string()).into(),
+    }
+}
+
 fn name(text: &str) -> MaxLen<String, NAME_MAX> {
     MaxLen::new(clipped(text, NAME_MAX)).expect("clipped to NAME_MAX")
 }

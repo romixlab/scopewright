@@ -84,6 +84,22 @@ impl<'a, H: ExportHost> ExportsLevel<'a, H> {
         Ok(self.process.let_run(cx, &export)?)
     }
 
+    /// The format `chosen` for the command `path`, which writes no file, once the caller of `cx` may run it and may have what
+    /// `what` exports of `session`.
+    fn let_out(
+        &self,
+        (cx, session): (&CallContext, &H::Session),
+        path: &str,
+        chosen: (&str, &str),
+        what: &ExportWhatOwned,
+    ) -> Reply<Chosen> {
+        let format = self.format(session, chosen);
+        self.let_run(cx, (path, chosen.0), &format, &[])?;
+        let format = format?;
+        self.process.let_read(cx, session, what.tracks())?;
+        Ok(format)
+    }
+
     /// Who the caller of `cx` starts a program as. One that is not known is no person.
     fn started_by(&self, cx: &CallContext) -> StartedBy {
         let me = self.process.actors().me(connection(cx));
@@ -155,10 +171,7 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
         settings: Settings,
     ) -> Reply<ExportPreviewOwned> {
         let session = self.process.session_of(cx)?;
-        let chosen = self.format(&session, (&format, &settings));
-        self.let_run(cx, ("session.exports.preview", &format), &chosen, &[])?;
-        let mut format = chosen?;
-        self.process.let_read(cx, &session, what.tracks())?;
+        let mut format = self.let_out((cx, &session), "session.exports.preview", (&format, &settings), &what)?;
         let origin = origin(&*session, &what, self.app_version())?;
         let describers = Arc::clone(session.describers());
         let (waits, by, held) = (Waits::new(), self.started_by(cx), Arc::clone(&session));
@@ -206,10 +219,7 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let session = self.process.session_of(cx)?;
-            let chosen = self.format(&session, (&format, &settings));
-            self.let_run(cx, ("session.exports.targets", &format), &chosen, &[])?;
-            let mut format = chosen?;
-            self.process.let_read(cx, &session, what.tracks())?;
+            let mut format = self.let_out((cx, &session), "session.exports.targets", (&format, &settings), &what)?;
             let path = job::file(&**self.process, cx, job::PATH, (&path.0, format.extension()))?;
             let origin = origin(&*session, &what, self.app_version())?;
             let describers = Arc::clone(session.describers());
