@@ -42,10 +42,11 @@ fn a_withdrawn_program_is_named_with_the_reason_and_allowed_only_by_a_click_afte
 
     check_for_updates(&session, &naming(&program), &release);
     until(&mut h, "it is withdrawn", |h| h.query_by_label(BARRED).is_some());
+    // told once that is written to the disk, which is after the page shows it
+    until(&mut h, "the person is told", |h| h.query_by_label_contains("no longer starts").is_some());
     assert_eq!(standing(&session), Standing::New);
     h.get_by_label("Withdrawn");
     h.get_by_label(&format!("Scopewright withdrew version 1.2.0 on 2026-12-31: {REASON}"));
-    h.get_by_label_contains("no longer starts");
     h.get_by_label_contains("List of withdrawn programs: number 1, last refreshed ");
     h.get_by_label(SIGNED);
     assert!(is_disabled(&h, "Turn on"), "its signature allows nothing any more");
