@@ -26,6 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The CAN panel takes a DBC file, tells its mistakes and puts ticked signals on the timeline (CAN-6).
 - The CAN panel shows the state, error counters and bit rate of the bus (CAN-5).
 - CAN logs of candump, Vector ASC and pcapng open as frame tracks, a bus each, with bus errors (CAN-8).
+- The CAN panel folds timers, saved frames and signals under counted heads and keeps which are open (CAN-7).
 - CAN frames as they came hold still while scrolled up, and a button goes back to the end (CAN-5).
 - Capture packets without a time at the start stand at the file's first time (NET-2).
 - Sections of an unknown pcapng version are passed over and told (NET-2).
