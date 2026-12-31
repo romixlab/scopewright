@@ -39,7 +39,6 @@ fn a_header_is_told_with_its_flags_and_options_without_the_padding() {
   tcp.ack_raw 0 @42+4
   tcp.hdr_len 24 @46+1
   tcp.flags 0x0002 @47+1
-  tcp.flags @47+1
     tcp.flags.cwr no @47+1
     tcp.flags.ece no @47+1
     tcp.flags.urg no @47+1

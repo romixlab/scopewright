@@ -28,7 +28,10 @@ impl Sink for Told {
         assert!(sw_dissect::fields().any(|known| known == field), "{} is not declared", field.name);
         let line = format!("{}{} {}", "  ".repeat(self.depth), field.name, value.text(field.kind));
         self.lines.push(format!("{} @{}+{}", line.trim_end(), place.start, place.len()));
-        self.depth += usize::from(value == Value::Group);
+    }
+
+    fn begin_group(&mut self) {
+        self.depth += 1;
     }
 
     fn end_group(&mut self) {

@@ -136,7 +136,7 @@ fn fragment(layer: &mut Layer<'_, '_>) -> Result<(bool, bool, u16), Stop> {
     let word = u16::from_be_bytes(layer.take()?);
     let (dont_fragment, more_fragments) = (word & 0x4000 != 0, word & 0x2000 != 0);
     let offset = (word & 0x1fff) << 3;
-    layer.tell(&FLAGS, 2, Value::Group);
+    layer.group(&FLAGS, 2, Value::Group);
     layer.tell(&DONT_FRAGMENT, 2, Value::Flag(dont_fragment));
     layer.tell(&MORE_FRAGMENTS, 2, Value::Flag(more_fragments));
     layer.end_group();

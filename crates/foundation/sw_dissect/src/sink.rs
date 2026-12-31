@@ -37,11 +37,13 @@ pub trait Sink {
         let _ = at;
     }
 
-    /// The layer holds `field` at `place` with `value`. A [Value::Group] holds the fields that follow until
-    /// [Self::end_group].
+    /// The layer holds `field` at `place` with `value`.
     fn field(&mut self, field: &'static Field, place: Place, value: Value<'_>) {
         let _ = (field, place, value);
     }
+
+    /// The field told last is the head of a group, which holds the fields that follow until [Self::end_group].
+    fn begin_group(&mut self) {}
 
     /// The group begun last ends.
     fn end_group(&mut self) {}

@@ -170,12 +170,19 @@ impl<'b> Layer<'b, '_> {
         Ok(value)
     }
 
-    /// Tells `value` of `field`, which lies in the last `width` bytes read: a part of a number, a flag, a group.
+    /// Tells `value` of `field`, which lies in the last `width` bytes read: a part of a number, a flag.
     pub fn tell(&mut self, field: &'static Field, width: usize, value: Value<'_>) {
         self.sink.field(field, self.at.saturating_sub(width)..self.at, value);
     }
 
-    /// Ends the group told last.
+    /// Tells `value` of `field` as [Self::tell] does, as the head of a group: the fields that follow are in it until
+    /// [Self::end_group]. The head has a value of its own, or is a [Value::Group].
+    pub fn group(&mut self, field: &'static Field, width: usize, value: Value<'_>) {
+        self.tell(field, width, value);
+        self.sink.begin_group();
+    }
+
+    /// Ends the group begun last.
     pub fn end_group(&mut self) {
         self.sink.end_group();
     }
