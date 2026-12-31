@@ -12,6 +12,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/packets.rs
   - crates/tests/sw_commands_tests/tests/it/capture_texts.rs
 related: [FILE-3, NET-1]
+agents:
+  area: network
+  can: Open a pcap or pcapng file as packets on the timeline at their own times.
+  reach: [session.tapes.open_file]
+  lacks: The app itself captures no live network traffic.
+  words: [Wireshark, tcpdump, capture]
 ---
 
 `session.tapes.open_file` reads `.pcap`, `.pcapng` and `.cap`; so do File, Import, pcap… and a drop on the window.

@@ -12,6 +12,11 @@ tests:
 media:
   - crates/ui/sw_gpio_ui/tests/snapshots/gpio.png
 related: [PLAT-75, TL-379, REC-25]
+agents:
+  area: buses
+  can: Read and set mode, pull, level and speed of GPIO pins, in a panel or by the device's own commands.
+  reach: [hub.connect, layouts.open_widget#gpio-bank]
+  words: [pin, pull-up, output, input]
 ---
 
 The GPIO panel shows one bank: a row per pin with its mode, pull, the level it drives, the level it reads and a small

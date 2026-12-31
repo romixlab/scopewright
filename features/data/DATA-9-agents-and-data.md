@@ -14,6 +14,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/data_shown.rs
   - crates/domain/sw_script_rhai/tests/it/data.rs
 related: [AI-1]
+agents:
+  inside: which commands on data ask the person first, and what an agent is refused
 ---
 
 - Done: `agents.data_asks` names what an agent asks for: removing a person's data, taking data out, reading a file.

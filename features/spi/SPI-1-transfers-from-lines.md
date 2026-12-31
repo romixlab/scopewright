@@ -13,6 +13,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/logic.rs
   - fuzz/fuzz_targets/spi_lines.rs
 related: [DEC-8, LA-1, SPI-2]
+agents:
+  area: buses
+  can: Decode SPI transfers from digital lanes of clock, data and chip select.
+  reach: [session.sources.attach_lines#spi, library.decoder]
+  words: [MOSI, MISO, SCLK, CS, CPOL, CPHA]
 ---
 
 - Chip select, clock and both data lines are channels of the person's choice. Only the clock is needed.

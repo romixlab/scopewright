@@ -9,6 +9,12 @@ code:
 tests:
   - crates/domain/sw_steps/tests/it
 related: [DATA-14, DATA-17]
+agents:
+  area: data
+  can: "Treat a curve in steps: remove spikes and baseline, smooth, resample, normalise, find and fit bands."
+  reach: [data.steps.list, data.steps.settings, data.steps.try_step, layouts.open_widget#data-step]
+  lacks: A try takes the table with the call; for a table of the project run a recipe.
+  words: [peak, Gaussian, Lorentzian, filter]
 ---
 
 A step takes a table and settings and gives new tables. The table that went in is never changed.

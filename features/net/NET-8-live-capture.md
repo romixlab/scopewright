@@ -12,6 +12,8 @@ tests:
   - crates/foundation/sw_packet_socket/tests/it
   - crates/product/sw_capture_helper/tests/it
 related: [NET-1, NET-2, NET-9, NET-10]
+agents:
+  inside: a capture helper for Linux that the app does not start or install
 ---
 
 The helper `scopewright-capture` opens the sources, gives up all rights, and writes the packets as pcapng to a pipe. The app

@@ -4,6 +4,8 @@ title: Network packets
 status: wip
 summary: A network capture opens as packets on the timeline and in a table, decoded layer by layer, with a filter.
 related: [NET-2, NET-3, NET-4, NET-5, NET-6, NET-7, NET-8, NET-9]
+agents:
+  inside: the whole that NET-2 to NET-9 tell in parts
 ---
 
 A capture opens into the session: its frames on one track, a track per layer beside it, and the connections. Everything is

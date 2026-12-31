@@ -18,6 +18,12 @@ tests:
   - crates/faces/sw_serve/tests/it/programs.rs
   - crates/domain/sw_own_tracks/tests/it/main.rs
   - crates/faces/sw_py/tests/test_live.py
+agents:
+  area: scripts
+  can: Put values of a running Python or Rust program on the timeline of the open app.
+  reach: [capture.create_tracks, capture.append, capture.append_samples]
+  lacks: The Python package sends no commands to the app or its devices.
+  words: [sw.live, own tracks, logging]
 ---
 
 A program opens one connection to `api_N.sock` of a window, keeps it, and makes many calls and streams on it. The Rust client

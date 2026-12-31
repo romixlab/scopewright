@@ -15,6 +15,12 @@ tests:
   - crates/product/scopewright/tests/it/export_modules.rs
   - crates/domain/sw_modules/tests/it
 related: [FILE-15, DATA-15, DATA-16, DATA-23, DATA-24]
+agents:
+  area: modules
+  can: List module programs with the formats, readers and steps they add, and those not yet allowed.
+  reach: [data.importers, data.steps.list, session.exports.modules]
+  lacks: Only the person can allow a module, in Settings.
+  words: [plugin, extension]
 ---
 
 A module is an export format, a reader of files or a step on tables, the app's own or a program in a folder.

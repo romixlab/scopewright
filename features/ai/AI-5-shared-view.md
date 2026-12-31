@@ -15,6 +15,12 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/cursor.rs
   - crates/ui/sw_timeline_ui/tests/it/lead.rs
 related: [PLAT-8]
+agents:
+  area: views
+  can: Read what the person selected and sees, and point at a place for them.
+  reach: [view.get, view.point, view.presence]
+  lacks: An agent moves the view only while the person follows it.
+  words: [cursor, playhead, follow]
 ---
 
 - Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent points at any time but moves the

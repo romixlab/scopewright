@@ -13,6 +13,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/logic.rs
   - fuzz/fuzz_targets/logic_chunks.rs
 related: [LA-2, LA-3, LA-4, SPI-1]
+agents:
+  area: buses
+  can: Capture channels of a logic analyzer at a rate, depth and trigger as digital lanes.
+  reach: [session.logic.analyzers, session.logic.capabilities, session.logic.capture, layouts.open_widget#logic-analyzer]
+  words: [logic, digital, trigger, threshold]
 ---
 
 `session.logic` lists the analyzers, tells what one can do and captures. A capture is a job: armed, triggered, reading out with its progress, cancelled.

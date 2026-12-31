@@ -14,6 +14,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/logic_rows.rs
   - crates/tests/sw_commands_tests/tests/it/logic.rs
 related: [LA-1, LA-3]
+agents:
+  area: buses
+  can: Rename a row of a digital lane after the signal it carries.
+  reach: [session.logic.name_row]
+  words: [channel name]
 ---
 
 - A row is named as the capture names its channel; without a name it is the number of the channel.

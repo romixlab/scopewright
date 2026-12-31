@@ -11,6 +11,8 @@ code:
 tests:
   - crates/ui/sw_decode_ui/tests/it/lines.rs
 related: [DEC-1, DEC-8]
+agents:
+  inside: the form for the lines and parameters of a decoder in its panel
 ---
 
 - Each line of the decoder takes a channel of a digital lane, by its name; one without a name goes by its number. A line that

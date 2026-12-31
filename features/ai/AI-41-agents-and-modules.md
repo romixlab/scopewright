@@ -12,6 +12,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/data_steps
 related: [AI-3, DATA-14, DATA-16]
+agents:
+  inside: the limits for agents on the modules and steps that DATA-14 and DATA-16 tell
 ---
 
 - Done: commands that list readers and steps and try a step on a table, without keeping the result.

@@ -16,6 +16,11 @@ tests:
   - crates/tests/sw_fake_agent/tests/it/strip.rs
   - crates/product/scopewright/tests/it/always.rs
 related: [AI-3, AI-32]
+agents:
+  area: agents
+  can: Keep a yes to an agent on this PC for every project, until it is taken back.
+  reach: [window]
+  words: [always allow, permission]
 ---
 
 A grant of AI-3 ends as its project closes, so the same questions come back each day. "Always on this PC" at a question keeps

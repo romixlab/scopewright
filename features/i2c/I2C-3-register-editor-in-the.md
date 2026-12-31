@@ -11,6 +11,11 @@ tests:
   - crates/ui/sw_regmap_ui/src/editor/tests.rs
   - crates/ui/sw_i2c_ui/tests/it/registers.rs
 related: [DEC-2]
+agents:
+  area: buses
+  can: Read and write the registers of a mapped chip by name, bit by bit, in the bus tile.
+  reach: [window]
+  words: [register editor, bit field]
 ---
 
 - Done: every register of the BQ76952, grouped as in its manual, with its last value, Read and Read all, and Write for

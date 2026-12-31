@@ -9,6 +9,11 @@ code:
   - crates/domain/sw_links/src/led.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/finding.rs
+agents:
+  area: read
+  can: Find the tracks, time and items that a selection, a link or a name means.
+  reach: [capture.find]
+  words: [this one here, selected]
 ---
 
 - `capture.find` takes `Selected`, `{"Link":12}` for `sw:12`, or `{"Named":"pw0 current"}`.

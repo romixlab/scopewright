@@ -25,6 +25,12 @@ tests:
   - crates/product/scopewright/tests/it/example_data.rs
   - crates/product/scopewright/tests/it/inspector.rs
 related: [PLAT-12, PLAT-2]
+agents:
+  area: data
+  can: List, search, rename and remove the tables, files, scripts and settings a project keeps.
+  reach: [data.list, data.describe, data.set, data.remove]
+  lacks: No command searches the text inside files.
+  words: [Data page, folder, entry]
 ---
 
 The page has a bar over a list and a middle; the window's Inspector shows the details of the entry picked. The list shows This project or This PC, with a

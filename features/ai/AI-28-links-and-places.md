@@ -20,6 +20,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/shown.rs
   - crates/tests/sw_commands_tests/tests/it/tiles.rs
   - crates/product/scopewright/tests/it/link_chip.rs
+agents:
+  area: views
+  can: Give the person a link that selects and shows a place, and bring an open view to the front.
+  reach: [view.link, view.show_link, layouts.reveal]
+  words: [show me, jump to, chip]
 ---
 
 - These links end with the session. Copy link makes one that lasts (PLAT-86).

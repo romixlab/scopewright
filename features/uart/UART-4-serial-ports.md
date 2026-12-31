@@ -18,6 +18,11 @@ tests:
   - crates/domain/sw_serial/tests/it/plugging.rs
   - crates/tests/sw_commands_tests/tests/it/serial.rs
 related: [UART-1, DEV-19, REC-19]
+agents:
+  area: buses
+  can: "Use a serial port of the PC as a device: line settings, DTR, RTS, terminal and recording."
+  reach: [hub.devices, hub.connect]
+  words: [COM port, ttyUSB, ttyACM, USB serial adapter]
 ---
 
 A serial port of the PC is listed beside the hub's devices and opened as a mount of `SerialPortApi`: `uart`, a

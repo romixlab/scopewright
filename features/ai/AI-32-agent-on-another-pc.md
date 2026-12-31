@@ -27,6 +27,11 @@ tests:
   - crates/ui/sw_agent_ui/src/start/there.rs
   - crates/tests/sw_fake_agent/tests/it/far_cards.rs
   - crates/tests/sw_fake_agent/tests/it/remote.rs
+agents:
+  area: agents
+  can: Start an agent on another PC over ssh, which works in the projects open here.
+  reach: [window]
+  words: [remote, tailnet, server]
 ---
 
 - "Runs on", on top of the panel (AI-38) and of the start page, picks this PC, one used before or a host of the ssh settings.

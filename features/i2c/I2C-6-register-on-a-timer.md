@@ -12,6 +12,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/watch.rs
   - crates/ui/sw_i2c_ui/tests/it/chart.rs
 related: [ADC-1, I2C-3, I2C-4]
+agents:
+  area: buses
+  can: Read a register of an I2C chip on a timer and record its value as a track.
+  reach: [session.inputs.watch_register, session.inputs.unwatch]
+  words: [poll, sensor, periodically]
 ---
 
 - `session.inputs.watch_register` starts it and `unwatch` stops it.

@@ -11,6 +11,8 @@ tests:
   - crates/faces/sw_mcp/tests/it/guide.rs
   - crates/faces/sw_serve/tests/it/outside.rs
   - crates/product/scopewright/tests/it/guide.rs
+agents:
+  inside: the guide in which these abilities are listed
 ---
 
 - Three levels: the start text (`guide/start.md`, the server's instructions), `guide` with a topic, `describe`.

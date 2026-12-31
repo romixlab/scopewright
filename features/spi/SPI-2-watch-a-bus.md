@@ -11,6 +11,11 @@ tests:
   - crates/domain/sw_spi_commands/src/place.rs
   - crates/tests/sw_commands_tests/tests/it/spi_watch.rs
 related: [SPI-1, SPI-3, SPI-4]
+agents:
+  area: buses
+  can: Record every transfer that a device sees on its SPI bus, until the job is cancelled.
+  reach: [session.spi.buses, session.spi.watch]
+  words: [monitor, sniff]
 ---
 
 - `session.spi.watch` opens the monitor of a bus and runs as a job until it is cancelled. The recording stays.

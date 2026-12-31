@@ -16,6 +16,11 @@ tests:
   - crates/tests/sw_fake_agent/tests/it/strip.rs
   - crates/tests/sw_fake_agent/tests/it/ask.rs
   - crates/tests/sw_commands_tests/tests/it/agents.rs
+agents:
+  area: agents
+  can: Hand a selected span or a lane from the timeline to the prompt of an agent.
+  reach: [window]
+  words: [ask about this, drag]
 ---
 
 - The strip is a row at the bottom edge of the tile, under the terminal, never over its text (AI-25). It takes at most
