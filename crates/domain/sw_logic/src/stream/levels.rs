@@ -66,7 +66,7 @@ struct Reached {
     lost: u64,
     /// The chunks taken, and the samples in them.
     chunks: u64,
-    samples: u64,
+    samples: Count<Sample, u64>,
 }
 
 impl Reached {
@@ -79,7 +79,7 @@ impl Reached {
             return Ok(origin.saturating_add_signed(i64::from(after)));
         };
         let ahead = u64::from(first.get().wrapping_sub(to as u32));
-        let mean = self.samples / self.chunks.max(1);
+        let mean = self.samples.get() / self.chunks.max(1);
         let expected = self.lost.saturating_mul(mean) / (sources as u64).max(1);
         let farthest = if self.lost == 0 { 0 } else { expected.saturating_add(WRAP / 2) };
         if ahead > farthest {
@@ -91,12 +91,12 @@ impl Reached {
     }
 
     /// Takes a chunk of `samples` from the sample `from` on. Returns the sample after its last.
-    fn take(&mut self, from: u64, samples: u32) -> u64 {
-        let to = from.saturating_add(u64::from(samples));
+    fn take(&mut self, from: u64, samples: Count<Sample, u32>) -> u64 {
+        let to = from.saturating_add(u64::from(samples.get()));
         self.to = Some(to);
         self.lost = 0;
         self.chunks = self.chunks.saturating_add(1);
-        self.samples = self.samples.saturating_add(u64::from(samples));
+        self.samples = self.samples.saturating_add(Count::new(u64::from(samples.get())));
         to
     }
 }
@@ -218,7 +218,7 @@ impl StreamLevels {
         if weight > WAITING_MAX.get() as usize {
             return Err(StreamFault::Behind(Index::new(0)));
         }
-        reached.take(from, chunk.samples.get());
+        reached.take(from, chunk.samples);
         chunks.push_back((from, levels));
         self.weight = weight;
         self.begin(origin);
@@ -275,7 +275,7 @@ impl StreamLevels {
 }
 
 /// The samples of `chunk`, which begins at the sample `from`, and the numbers of its edges.
-fn edges_of(chunk: &TransitionsChunkOwned, from: u64) -> Result<(u32, VecDeque<u64>), ChunkFault> {
+fn edges_of(chunk: &TransitionsChunkOwned, from: u64) -> Result<(Count<Sample, u32>, VecDeque<u64>), ChunkFault> {
     let first = chunk.from.get();
     let samples = chunk.scanned_to.get().wrapping_sub(first);
     if samples == 0 {
@@ -295,7 +295,7 @@ fn edges_of(chunk: &TransitionsChunkOwned, from: u64) -> Result<(u32, VecDeque<u
         last = after;
         edges.push_back(from.saturating_add(u64::from(after)));
     }
-    Ok((samples, edges))
+    Ok((Count::new(samples), edges))
 }
 
 /// The channel known to the lowest sample.

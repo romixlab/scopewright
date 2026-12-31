@@ -11,7 +11,7 @@ use core::future::poll_fn;
 use core::task::Poll;
 use std::sync::Arc;
 use sw_actors::ProjectKey;
-use sw_api_types::{LookupError, RoleOwned, SessionTime, SourceRefOwned};
+use sw_api_types::{ActorId, LookupError, RoleOwned, SessionTime, SourceRefOwned};
 use sw_capture::{Captures, DeviceClock, Tick};
 use sw_devices::device_streams;
 use sw_items::logic::{LogicLineOwned, LogicTakeOwned, LogicWayOwned};
@@ -75,38 +75,20 @@ pub async fn stream<H: LogicHost>(process: &H, cx: &CallContext, source: SourceR
     let (project, session) = process.fixed_of(cx)?;
     let who = session.who(cx)?;
     let streamer = Streamer::find(process, &source)?;
-    let can = streamer.capabilities(cx).await?;
-    let analyzer = match &streamer.analyzer {
-        Some(analyzer) => Some(analyzer.capabilities(cx).await?),
-        None => None,
-    };
-    check(&config, analyzer.as_ref(), &can).map_err(|refusal| invalid(1, &refusal.to_string()))?;
-    if session.free().is_some_and(|free| free < DISK_KEPT) {
-        return Err(wrong_state("the disk has less than 1 GiB free"));
-    }
-    session.make_room(ROOM).await?;
+    let names = streamer.checked(cx, &config).await?;
+    first_room(&session).await?;
     let taken = process.analyzers_in_use().take(&streamer.named);
     let taken = taken.ok_or(CallError::Api(SessionError::AnalyzerBusy))?;
     let clock = streamer.clock(cx, session.clock()).await;
     session.still_holds(project)?;
     let captures = session.tapes().captures().clone();
-    let started = session.work().jobs().start(COMMAND, who.id, RECORDING);
-    let Ok((job, stop)) = started else { return Err(too_many(JOBS_MAX)) };
-    let opened = match streamer.open(cx, &config).await {
-        Ok(opened) => opened,
-        Err(error) => {
-            // the caller has the answer; a job that never ran is not listed
-            session.work().jobs().end(job, Ended::Cancelled);
-            session.work().jobs().forget(job);
-            return Err(error);
-        }
-    };
+    let (job, stop, opened) = begin_job(&*session, who.id, streamer.open(cx, &config)).await?;
     let task = Streaming {
         session: Arc::clone(&session),
         project,
         captures,
         named: streamer.named,
-        names: names(&config, analyzer.as_ref()),
+        names,
         config,
         actual: opened.actual,
         rate: opened.rate,
@@ -126,6 +108,33 @@ pub async fn stream<H: LogicHost>(process: &H, cx: &CallContext, source: SourceR
     }
     session.note(ChangeKind::Jobs);
     Ok(job)
+}
+
+/// Makes the first room for a stream of `session`, on its disk and in its memory.
+async fn first_room<S: LogicSession>(session: &Arc<S>) -> Reply<()> {
+    if session.free().is_some_and(|free| free < DISK_KEPT) {
+        return Err(wrong_state("the disk has less than 1 GiB free"));
+    }
+    session.make_room(ROOM).await
+}
+
+/// Starts a job of `actor` in `session` for the stream that `opening` opens.
+async fn begin_job<S: LogicSession>(
+    session: &S,
+    actor: ActorId,
+    opening: impl Future<Output = Reply<Opened>>,
+) -> Reply<(JobId, Stop, Opened)> {
+    let started = session.work().jobs().start(COMMAND, actor, RECORDING);
+    let Ok((job, stop)) = started else { return Err(too_many(JOBS_MAX)) };
+    match opening.await {
+        Ok(opened) => Ok((job, stop, opened)),
+        Err(error) => {
+            // the caller has the answer; a job that never ran is not listed
+            session.work().jobs().end(job, Ended::Cancelled);
+            session.work().jobs().forget(job);
+            Err(error)
+        }
+    }
 }
 
 /// The names of the channels of `config`, in its order; numbers where the device has no `analyzer` that names them.
@@ -210,14 +219,21 @@ impl Streamer {
         Ok(decode(&answer.into_bytes()?)?)
     }
 
+    /// The names of the channels of `config`, once it is checked that the analyzer can do what `config` asks for.
+    async fn checked(&self, cx: &CallContext, config: &StreamConfigOwned) -> Reply<Vec<String>> {
+        let can = self.capabilities(cx).await?;
+        let analyzer = match &self.analyzer {
+            Some(analyzer) => Some(analyzer.capabilities(cx).await?),
+            None => None,
+        };
+        check(config, analyzer.as_ref(), &can).map_err(|refusal| invalid(1, &refusal.to_string()))?;
+        Ok(names(config, analyzer.as_ref()))
+    }
+
     /// Opens it with `config`. What the device made of it is checked again, as it may set another rate.
     async fn open(&self, cx: &CallContext, config: &StreamConfigOwned) -> Reply<Opened> {
-        let (opened, chunks) = match self.request(cx, StreamItem::Data, PathOp::Open(encode(config)?)).await? {
-            PathAnswer::Positioned { opened, items } => (opened, Some(items)),
-            // a stream the device refused has no items
-            PathAnswer::Bytes(refused) => (refused, None),
-            _ => return Err(wrong_state("the analyzer opened no counted stream")),
-        };
+        let answer = self.request(cx, StreamItem::Data, PathOp::Open(encode(config)?)).await?;
+        let (opened, chunks) = counted(answer)?;
         let actual = decode::<Result<StreamActual, LaError>>(&opened)?;
         let actual = actual.map_err(|error| invalid(1, &format!("the analyzer says: {error}")))?;
         let chunks = chunks.ok_or_else(|| wrong_state("the analyzer opened no stream"))?;
@@ -236,6 +252,15 @@ impl Streamer {
         let clock = FollowedClock::new(self.named.role.0.as_str(), &device, &path, host);
         clock.read_anew(cx).await;
         clock.now()
+    }
+}
+
+/// What the device says of the stream it was asked to open, and its chunks: none of one it refused.
+fn counted(answer: PathAnswer) -> Reply<(Vec<u8>, Option<Chunks>)> {
+    match answer {
+        PathAnswer::Positioned { opened, items } => Ok((opened, Some(items))),
+        PathAnswer::Bytes(refused) => Ok((refused, None)),
+        _ => Err(wrong_state("the analyzer opened no counted stream")),
     }
 }
 
@@ -387,27 +412,36 @@ impl<S: LogicSession> Streaming<S> {
         let item = item.ok_or(End::Left(None))?.map_err(|error| End::Left(Some(error)))?;
         match item {
             Positioned::Item { clock_epoch: Some(_), .. } if self.start.is_some() => Err(End::Restarted),
-            Positioned::Item { t, value, .. } => {
-                let arrived = self.session.clock().now();
-                let chunk: StreamChunkOwned = decode(&value).map_err(End::Unread)?;
-                self.levels.take(&chunk)?;
-                if self.start.is_none() {
-                    self.start = Some(self.began(&chunk, t, arrived));
-                }
-                Ok(true)
-            }
+            Positioned::Item { t, value, .. } => self.takes_chunk(&value, t).map(|()| true),
             Positioned::Gap { units, .. } => {
                 self.levels.lost(Count::new(units));
                 self.losses += u64::from(self.start.is_some());
                 Ok(false)
             }
-            Positioned::Session(session) => match self.epoch.replace(session.session) {
-                Some(known) if known != session.session => Err(End::Restarted),
-                _ => Ok(false),
-            },
+            Positioned::Session(session) => self.follows(session.session).map(|()| false),
             Positioned::Disconnected => Err(End::Left(None)),
             _ => Ok(false),
         }
+    }
+
+    /// Takes the chunk of the bytes `value`, whose first sample the device took at its time `t`.
+    fn takes_chunk(&mut self, value: &[u8], t: Option<Second>) -> Result<(), End> {
+        let arrived = self.session.clock().now();
+        let chunk: StreamChunkOwned = decode(value).map_err(End::Unread)?;
+        self.levels.take(&chunk)?;
+        if self.start.is_none() {
+            self.start = Some(self.began(&chunk, t, arrived));
+        }
+        Ok(())
+    }
+
+    /// Notes the `session` of the counted stream; another one than before is of a device that started anew.
+    fn follows(&mut self, session: u32) -> Result<(), End> {
+        let known = self.epoch.replace(session);
+        if known.is_some_and(|known| known != session) {
+            return Err(End::Restarted);
+        }
+        Ok(())
     }
 
     /// When the first sample was taken, that of `chunk`: at the device's time `t`, or without one so that the last sample
