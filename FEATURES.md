@@ -257,7 +257,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-243 A second source's spectrogram landed on the first's lane](features/tl/TL-243-a-second-source-s.md): A spectrogram of a second sound track landed on the first's heat-map lane and hid its result.
 - ✅ [TL-244 An analysis follows its lane](features/tl/TL-244-an-analysis-follows-its.md): A spectrogram, bursts or rate is of a lane, not of one run.
 - ✅ [TL-246 The timeline meets its tile's edges](features/tl/TL-246-the-timeline-meets-its.md): The gap between tiles was gone, but the timeline sat 8 points inside its tile.
-- ✅ [TL-247 A 3D mouse steers the timeline and the charts](features/tl/TL-247-a-3d-mouse-steers.md): With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms. A chart used last moves the same way.
+- ✅ [TL-247 A 3D mouse steers the timeline and the charts](features/tl/TL-247-a-3d-mouse-steers.md): A SpaceMouse's puck pans along time, scrolls lanes across it, and zooms when pushed or pulled. It moves the chart used last too.
 - ✅ [TL-248 A lane's info window has a compact header](features/tl/TL-248-a-lane-s-info.md): The i button on a lane opened a window with a large title.
 - ✅ [TL-249 A track takes an analysis several times](features/tl/TL-249-a-track-takes-an.md): Running a spectrogram, bursts or rate again on a track adds a result lane with its own settings, so results compare side by side.
 - ✅ [TL-252 Spectrogram FFT up to 8M points](features/tl/TL-252-spectrogram-fft-up-to.md): A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
@@ -316,7 +316,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-380 Filter of a lane](features/tl/TL-380-lane-filter.md): A filter typed in a lane's menu shows what matches as it is and dims the rest, with the matches counted on the head.
 - 🚧 [TL-381 Lanes for a value of any type](features/tl/TL-381-values-of-any-type.md): An enum, a bool, an option, a result, a short array and nested structs in a recorded track each get lanes.
 - ✅ [TL-382 Every value at the playhead](features/tl/TL-382-values-at-the-playhead.md): What every track says at one time, in one read for agents and scripts, and as a list in the Inspector.
-- 🚧 [TL-383 Any field to any view, by drag](features/tl/TL-383-any-field-to-any-view.md): A field is dragged by its name, wherever it stands, onto a lane, past the last lane or onto an axis; menus and commands do the same.
+- 🚧 [TL-383 Any field to any view, by drag](features/tl/TL-383-any-field-to-any-view.md): A field is dragged by its name onto a lane, past the last lane or onto an axis; menus and commands do the same.
 
 ## Decoding (`DEC`)
 
