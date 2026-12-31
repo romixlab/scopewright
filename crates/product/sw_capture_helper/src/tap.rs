@@ -3,6 +3,7 @@
 use crate::pcapng::Packets;
 use std::io;
 use std::os::fd::BorrowedFd;
+use std::time::Duration;
 use sw_os_traffic::Link;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
@@ -26,6 +27,11 @@ pub(crate) trait Tap {
     ///
     /// The source went away, or the system can't read it.
     fn read(&mut self, packets: &mut Packets<'_>) -> io::Result<Turn>;
+
+    /// How long to wait at most before the next read, where [`Self::fd`] does not tell of everything.
+    fn wait_max(&self) -> Option<Duration> {
+        None
+    }
 
     /// The packets lost after the last one read, once it is over; `None` where the kernel does not say.
     fn lost_after(&self) -> Option<Count<Item, u64>>;

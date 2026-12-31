@@ -275,3 +275,35 @@ fn a_card_that_goes_away_is_told() {
         assert_eq!(errors, "scopewright-capture: the capture ended: the card is gone\n");
     });
 }
+
+#[test]
+fn a_card_that_is_on_and_goes_away_is_told() {
+    inside("a_card_that_is_on_and_goes_away_is_told", || {
+        assert!(run("ip", &["link", "add", "made0", "type", "dummy"]), "no card made");
+        assert!(run("ip", &["link", "set", "made0", "up"]), "it stays off");
+        let mut helper = Helper::start("--card made0");
+        // the kernel wakes the helper as the card is turned off, and not again as it goes
+        assert!(run("ip", &["link", "set", "made0", "down"]), "it stays on");
+        assert!(run("ip", &["link", "del", "made0"]), "it stays");
+        helper.read_to(|_| false);
+        let (status, errors) = helper.ended();
+        assert_eq!(status.code(), Some(Refused::NoSource.code().into()), "{errors}");
+        assert_eq!(errors, "scopewright-capture: the capture ended: the card is gone\n");
+    });
+}
+
+#[test]
+fn a_card_that_is_turned_off_and_on_again_goes_on() {
+    inside("a_card_that_is_turned_off_and_on_again_goes_on", || {
+        let (from, _to) = ends();
+        let mut helper = Helper::start("--card lo");
+        from.send(b"before").expect("sent");
+        helper.read_to(|packet| carried(packet) == b"before");
+        for state in ["down", "up"] {
+            assert!(run("ip", &["link", "set", "lo", state]), "loopback does not go {state}");
+        }
+        from.send(b"after").expect("sent");
+        let read = helper.read_to(|packet| carried(packet) == b"after");
+        assert_eq!(read.iter().map(carried).collect::<Vec<_>>(), [b"after"]);
+    });
+}

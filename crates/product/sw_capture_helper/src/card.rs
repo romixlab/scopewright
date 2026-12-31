@@ -6,8 +6,8 @@ use crate::tap::{About, TURN_MAX, Tap, Turn};
 use nix::errno::Errno;
 use nix::sys::socket::sockopt::{RcvBuf, RcvBufForce, RxqOvfl, Timestamping};
 use nix::sys::socket::{
-    AddressFamily, ControlMessageOwned, LinkAddr, MsgFlags, MultiHeaders, RecvMsg, SockFlag, SockProtocol, SockType, TimestampingFlag,
-    Timestamps, bind, getsockname, getsockopt, recv, recvmmsg, setsockopt, socket,
+    AddressFamily, ControlMessageOwned, LinkAddr, MsgFlags, MultiHeaders, RecvMsg, SockFlag, SockProtocol, SockType, SockaddrStorage,
+    TimestampingFlag, Timestamps, bind, getsockname, getsockopt, recv, recvmmsg, setsockopt, socket,
 };
 use nix::sys::time::TimeSpec;
 use std::io::{self, IoSliceMut};
@@ -39,6 +39,10 @@ const KERNEL_TIMES: &str = "Times are the kernel's.";
 const CARD_TIMES: &str = "Times are those of the card's own clock. A packet without one has the kernel's and says so.";
 const NOT_OF_THE_CARD: &str = "The time is the kernel's: the card gave none.";
 
+/// The longest wait between two looks at a card that was turned off once: the kernel does not tell when one goes away that is
+/// off.
+const LOOK_AGAIN: Duration = Duration::from_millis(200);
+
 /// The instruction `code` with its jumps and its `value`.
 const fn step(code: u16, jump_true: u8, jump_false: u8, value: u32) -> FilterStep {
     FilterStep { code, jump_true, jump_false, value }
@@ -61,6 +65,8 @@ pub(crate) struct Card {
     packets: Vec<Vec<u8>>,
     /// Packets lost so far, as the kernel counts them: it starts again at 0 after the greatest number.
     lost: u32,
+    /// Whether the card was ever turned off. It may be on again: a packet does not tell, as it can be from before.
+    was_off: bool,
 }
 
 impl Card {
@@ -83,6 +89,7 @@ impl Card {
             notes: notes(request, room),
             packets: vec![vec![0; request.snap.get() as usize]; TURN_MAX],
             lost: 0,
+            was_off: false,
             name: name.clone(),
             socket,
         })
@@ -111,10 +118,15 @@ impl Tap for Card {
         let read = recvmmsg(self.socket.as_raw_fd(), &mut heads, slices.iter_mut(), MsgFlags::MSG_TRUNC, None);
         let read = match read {
             Ok(read) => read,
-            Err(Errno::EAGAIN | Errno::EINTR) => return Ok(Turn::Empty),
+            Err(Errno::EAGAIN | Errno::EINTR) if !self.was_off || is_there(&self.socket, self.id) => return Ok(Turn::Empty),
             // it was turned off, and may be turned on again
-            Err(Errno::ENETDOWN) if is_there(&self.socket, self.id) => return Ok(Turn::More),
-            Err(Errno::ENETDOWN) => return Err(io::Error::new(io::ErrorKind::NotFound, "the card is gone")),
+            Err(Errno::ENETDOWN) if is_there(&self.socket, self.id) => {
+                self.was_off = true;
+                return Ok(Turn::More);
+            }
+            Err(Errno::EAGAIN | Errno::EINTR | Errno::ENETDOWN) => {
+                return Err(io::Error::new(io::ErrorKind::NotFound, "the card is gone"));
+            }
             Err(error) => return Err(error.into()),
         };
         let mut turn = Turn::Empty;
@@ -128,6 +140,10 @@ impl Tap for Card {
         Ok(turn)
     }
 
+    fn wait_max(&self) -> Option<Duration> {
+        self.was_off.then_some(LOOK_AGAIN)
+    }
+
     fn lost_after(&self) -> Option<Count<Item, u64>> {
         // it counts what the packets counted, and what came after them
         let lost = sw_packet_socket::lost(self.socket.as_fd()).ok()?;
@@ -138,7 +154,9 @@ impl Tap for Card {
 /// Whether the card `id` of `socket` is still there: the kernel says of one that is gone what it says of one that was
 /// turned off, but forgets its number.
 fn is_there(socket: &OwnedFd, id: CardId) -> bool {
-    getsockname::<LinkAddr>(socket.as_raw_fd()).is_ok_and(|address| CardId(address.ifindex()) == id)
+    // the kernel's answer is as long as the card's address needs, which `LinkAddr` alone does not take
+    let address = getsockname::<SockaddrStorage>(socket.as_raw_fd()).ok();
+    address.and_then(|address| address.as_link_addr().map(|address| CardId(address.ifindex()))) == Some(id)
 }
 
 /// Adds the packet `message` of a card to `packets`. The kernel counted `lost` packets before it.

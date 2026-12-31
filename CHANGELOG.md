@@ -489,6 +489,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).

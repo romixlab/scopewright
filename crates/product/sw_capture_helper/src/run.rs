@@ -12,7 +12,7 @@ use rustix::io::Errno;
 use rustix::stdio::{stdin, stdout};
 use std::ffi::OsString;
 use std::io;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use sw_os_traffic::{Refused, Request, Source};
 use ww_si::{Bytes, Nanos};
 
@@ -130,8 +130,13 @@ fn is_stopped(open: &[Open], last: Turn) -> io::Result<bool> {
     ];
     let sources = open.iter().map(|open| PollFd::from_borrowed_fd(open.tap.fd(), PollFlags::IN));
     let mut waits: Vec<_> = ends.into_iter().chain(sources).collect();
-    let at_once = Timespec { tv_sec: 0, tv_nsec: 0 };
-    match poll(&mut waits, (last == Turn::More).then_some(&at_once)) {
+    let wait = if last == Turn::More {
+        Some(Duration::ZERO)
+    } else {
+        open.iter().filter_map(|open| open.tap.wait_max()).min()
+    };
+    let wait = wait.map(Timespec::try_from).transpose().map_err(io::Error::other)?;
+    match poll(&mut waits, wait.as_ref()) {
         Ok(_) => Ok(waits.iter().take(2).any(|end| !end.revents().is_empty())),
         Err(Errno::INTR) => Ok(false),
         Err(error) => Err(error.into()),

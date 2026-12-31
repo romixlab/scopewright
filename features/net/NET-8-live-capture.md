@@ -25,6 +25,7 @@ and its modules never run with rights.
 - Rights come one of two ways, chosen at installation: polkit asks for a password at each start, or a group may capture
   without a question. The README of the helper compares them.
 - Measured with packets of 64 bytes on a busy PC: no loss at 0.5 million a second, about half lost at 1.49 million.
+- A card that is turned off and on again goes on. One that is removed ends its capture, also while it is off.
 - Missing: the live source in a module and in the app, the filter as text, the installation, and Bluetooth.
 - macOS: a BPF device gives the packets of a card. Opening one needs root or a changed owner of `/dev/bpf*`.
 - Windows: `pktmon` and the event tracing of the system give packets to an administrator. Npcap may not be shipped.
