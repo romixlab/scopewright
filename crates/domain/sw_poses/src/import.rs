@@ -461,7 +461,8 @@ mod tests {
     fn a_name_no_file_can_have_gives_way_to_that_of_the_file() {
         assert_eq!(name_of(Some("crane"), &path("a/b.urdf")), "crane");
         assert_eq!(name_of(Some("bench/crane"), &path("a/b.urdf")), "b");
-        assert_eq!(name_of(None, &path("con.urdf")), NAMELESS);
+        let long = "n".repeat(POSE_NAME_MAX + 1);
+        assert_eq!(name_of(None, &path(&format!("{long}.urdf"))), NAMELESS);
     }
 
     #[test]
