@@ -15,9 +15,9 @@ mod shared;
 
 use self::added::counting;
 use self::changed::{Next, take_text};
-pub(super) use self::inputs::runs;
 pub(super) use self::shared::Shared;
 use crate::attached::{Decoders, Made, role};
+use crate::chain::Origin;
 use crate::host::SessionHost;
 use crate::scripted::Script;
 use futures_channel::oneshot;
@@ -50,6 +50,8 @@ pub(super) struct Plan {
     pub(super) recipe: Recipe,
     /// One for each input.
     pub(super) sources: Vec<Source>,
+    /// Where the runs of these come from.
+    pub(super) origin: Origin,
     pub(super) actor: ActorId,
     /// The script the decoder is written as, when it is one.
     pub(super) script: Option<Arc<Script>>,
@@ -93,6 +95,8 @@ enum How {
     Cancelled,
     /// The text of the script changed.
     Changed,
+    /// The decoder before it dropped the run, as it decodes anew or is detached.
+    Withdrawn,
     /// The project moved to another store.
     Moved,
     /// The decoder is detached, or the session is gone.
@@ -114,6 +118,8 @@ pub(super) struct Following {
     unsettled: Vec<JobId>,
     /// The project may hold what the same decoder made before the project was opened, not yet decoded again.
     may_have_left: bool,
+    /// The decoder it reads from is gone, which was told.
+    is_orphan: bool,
 }
 
 impl Following {
@@ -128,6 +134,7 @@ impl Following {
             stale: Vec::new(),
             untold: None,
             unsettled: Vec::new(),
+            is_orphan: false,
         }
     }
 
@@ -152,6 +159,7 @@ impl Following {
         let (how, pass) = match self.begin(&turn).await {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
+                self.publish(decoded.output);
                 self.replace(&turn).await;
                 self.steps((&turn, pass), &mut decoded, stopped).await
             }
@@ -164,11 +172,18 @@ impl Following {
         let how = self.end((&turn, how), pass, &mut decoded, stopped).await;
         if matches!(how, How::Done) {
             self.drop_left(&turn, &decoded).await;
+        } else if matches!(how, How::Withdrawn) {
+            // it decodes again what the one before makes anew: nobody ended this
+            if let Some(session) = self.session.upgrade() {
+                session.work().jobs().forget(turn.job);
+                session.note(ChangeKind::Jobs);
+            }
         } else {
             self.unsettled.push(turn.job);
             self.plan.shared.set_settled(false);
         }
         self.decoded.push(decoded);
+        self.publish(None);
         how
     }
 
@@ -189,7 +204,7 @@ impl Following {
         });
         match begun.await {
             Ok(Ok(pass)) => Ok(pass),
-            Ok(Err(error)) => Err(How::Failed(error.to_string())),
+            Ok(Err(error)) => Err(self.stop_of(&*session, turn).unwrap_or_else(|| How::Failed(error.to_string()))),
             Err(error) => Err(How::Failed(error.to_string())),
         }
     }
@@ -210,7 +225,7 @@ impl Following {
                 return (how, Some(pass));
             }
             // read before the step: a run that ended is then read to its end
-            let grows = turn.captures.store().is_written(turn.run) && session.tapes().grows(turn.run);
+            let grows = self.grows(&*session, turn);
             let now = grows.then(|| Nanos::new(session.clock().now().raw()));
             let stepped = match self.step((&session, turn), (pass, now), stopped).await {
                 Ok((back, stepped)) => {
@@ -303,6 +318,9 @@ impl Following {
         if self.plan.shared.halt.is_asked(Why::Changed) {
             return Some(How::Changed);
         }
+        if self.is_withdrawn(session, turn.run) {
+            return Some(How::Withdrawn);
+        }
         turn.stop.asked().then_some(How::Cancelled)
     }
 
@@ -337,7 +355,7 @@ impl Following {
         let ended = match &how {
             How::Done => Ended::Done,
             How::Failed(error) => Ended::Failed(error),
-            How::Cancelled | How::Changed | How::Moved | How::Over => Ended::Cancelled,
+            How::Cancelled | How::Changed | How::Withdrawn | How::Moved | How::Over => Ended::Cancelled,
         };
         session.work().jobs().end(turn.job, ended);
         session.note(ChangeKind::Jobs);
@@ -381,7 +399,8 @@ async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &
     let mut rests = false;
     while !is_over(stopped) {
         if let Some(turn) = turn.take() {
-            rests = matches!(following.decode(turn, stopped).await, How::Cancelled);
+            let how = following.decode(turn, stopped).await;
+            rests = matches!(how, How::Cancelled);
             continue;
         }
         let Some(session) = following.session.upgrade().filter(|session| !is_left(&**session)) else {
@@ -395,10 +414,13 @@ async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &
                 break;
             }
             following.forget_jobs(&*session);
+            following.is_orphan = false;
             rests = matches!(next, Next::Rests);
             session.note(ChangeKind::Sources);
         }
         following.tell(&*session);
+        // a job cancelled keeps what it made, but not what was made of items that are gone
+        rests &= !following.is_outdated(&*session);
         if !rests {
             (following, turn) = look(following, &session).await?;
         }
@@ -420,10 +442,11 @@ async fn close(following: Following) -> Result<(), String> {
     dropped.unwrap_or_else(|error| Err(error.to_string()))
 }
 
-/// Looks at the tapes of `session` for the next run to decode.
+/// Looks at the inputs in `session` for the next run to decode.
 async fn look(mut following: Following, session: &Arc<dyn SessionHost>) -> Result<(Following, Option<Turn>), String> {
     let held = Arc::clone(session);
     let looked = blocking(&**session.tasks(), TASK, move || {
+        following.note_source(&*held);
         following.forget_changed(&*held);
         let next = match following.next_turn(&*held) {
             Ok(Some(turn)) => Some(turn),

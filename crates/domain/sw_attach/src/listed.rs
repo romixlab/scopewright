@@ -1,11 +1,11 @@
 //! The sources of a session as decoders find them: how they are listed, and which of them an input takes.
 
 use crate::attached::refusal;
-use crate::decoding;
+use crate::chain::{self, Link, Origin};
 use crate::host::SessionHost;
 use crate::logged;
 use sw_api_types::{LookupError, RoleOwned, SourceRefOwned};
-use sw_decode::{DecoderKind, Source, Wire, check_channels, find_inputs, ports_for, sources_of};
+use sw_decode::{DecodeError, DecoderKind, Port, Source, Wire, check_channels, find_inputs, ports_for, sources_of};
 use sw_jobs::Reply;
 use sw_session_api::{SOURCE_NAME_MAX, SessionError, SourceInfoOwned, SourceKind};
 use sw_session_host::calls::cut;
@@ -14,7 +14,7 @@ use ww_api::prelude::MaxLen;
 
 /// The sources of the devices' tracks on the tapes of `session`; a run that does not read has none.
 pub(crate) fn stored(session: &dyn SessionHost) -> Vec<Source> {
-    let (captures, runs) = decoding::runs(session);
+    let (captures, runs) = chain::runs(session);
     runs.into_iter()
         .flat_map(|run| {
             sources_of(&captures, run).unwrap_or_else(|error| {
@@ -23,6 +23,12 @@ pub(crate) fn stored(session: &dyn SessionHost) -> Vec<Source> {
             })
         })
         .collect()
+}
+
+/// The outputs of decoders on the timeline of `session`.
+pub(crate) fn saved(session: &dyn SessionHost) -> impl Iterator<Item = Source> {
+    let captures = session.tapes().captures().clone();
+    chain::saved(&captures).into_iter().map(|(_, source)| source)
 }
 
 /// `source` as `session.sources.list` lists it: not live, as a recording cannot take it.
@@ -47,15 +53,19 @@ pub(crate) fn source(of: &SourceRefOwned) -> Source {
     }
 }
 
-/// Refuses a source that is neither `live` nor on a tape of `session`, and one whose track holds other items than its
-/// input takes.
+/// Refuses a source that is neither `live` nor held where the inputs come from, and one whose track holds other items than
+/// its input takes.
 pub(crate) fn check_sources(
-    session: &dyn SessionHost,
+    (session, links, origin): (&dyn SessionHost, &[Link], Origin),
     (kind, wires): (&DecoderKind, &[Wire]),
     (sources, live): (&[Source], &[Source]),
 ) -> Reply<()> {
-    let (captures, runs) = decoding::runs(session);
     let ports = ports_for(&kind.about, sources.len());
+    if origin == Origin::Attached {
+        // its runs are its own, so its outputs tell all there is to know
+        return check_outputs(links, ports.iter().zip(sources));
+    }
+    let chain::Inputs { captures, runs, .. } = chain::inputs(links, session, (origin, sources));
     for (port, source) in ports.iter().zip(sources) {
         let mut known = live.contains(source);
         let mut refused = None;
@@ -79,6 +89,18 @@ pub(crate) fn check_sources(
         .find_map(|run| find_inputs(&captures, *run, inputs).ok().flatten().map(|tracks| (*run, tracks)));
     if let Some((run, tracks)) = newest.filter(|_| !wires.is_empty()) {
         check_channels(&captures, (run, &tracks), wires).map_err(refusal)?;
+    }
+    Ok(())
+}
+
+/// Refuses a source that is no output of the decoders of `links`, and one whose items its input does not take.
+fn check_outputs<'a>(links: &[Link], inputs: impl Iterator<Item = (&'a Port, &'a Source)>) -> Reply<()> {
+    for (port, source) in inputs {
+        match chain::fits(links, source, port) {
+            Some(true) => {}
+            Some(false) => return Err(refusal(DecodeError::WrongItems { port: port.name.clone().into_owned() })),
+            None => return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownSource })),
+        }
     }
     Ok(())
 }

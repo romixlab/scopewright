@@ -50,7 +50,7 @@ id = "0x123"
 data = "01 A0"
 every = "100 ms"
 "#;
-const FRAMES: &str = "can[0].rx";
+pub(crate) const FRAMES: &str = "can[0].rx";
 const ERRORS: &str = "can[0].bus_errors";
 /// The outputs of the decoder that the file of the bus asks for.
 const SIGNALS: [&str; 2] = ["messages", "Engine.Speed"];
@@ -115,7 +115,7 @@ async fn attach_brittle(bench: &Bench) {
 }
 
 /// A CAN adapter as `nb0` of `bench`.
-fn adapter(bench: &Bench) -> Arc<FakeCanBus> {
+pub(crate) fn adapter(bench: &Bench) -> Arc<FakeCanBus> {
     let device = Arc::new(FakeCanBus::new());
     bench.commands.mount("nb0", device.clone()).expect("nb0 is a role");
     device
@@ -133,7 +133,7 @@ async fn with_bus_file(dbc: Option<&str>) -> (Bench, Arc<FakeCanBus>) {
 }
 
 /// The person records the stream of the adapter at `path`.
-async fn records(bench: &Bench, path: &str) -> TapeRun {
+pub(crate) async fn records(bench: &Bench, path: &str) -> TapeRun {
     let spec = RecordSpecOwned {
         sources: Some(sources("nb0", &[path])),
         onto: RecordOntoOwned::Gathering,
@@ -142,7 +142,7 @@ async fn records(bench: &Bench, path: &str) -> TapeRun {
 }
 
 /// The first bus receives the frame of the engine at 800 turns a minute.
-fn receive(device: &FakeCanBus) {
+pub(crate) fn receive(device: &FakeCanBus) {
     let [low, high] = 3_200_u16.to_le_bytes();
     let frame = FrameOwned {
         id: CanId::standard(256).expect("11 bits"),
@@ -256,7 +256,7 @@ async fn opened_and_recorded(bench: &Bench, file: &Path) {
 }
 
 /// Ends the app of `bench`; its folder stays.
-fn ended(bench: Bench) -> tempfile::TempDir {
+pub(crate) fn ended(bench: Bench) -> tempfile::TempDir {
     let Bench { commands, served, device, hub, root, .. } = bench;
     // the project file is free once the app is gone
     drop((commands, served, device, hub));

@@ -4,6 +4,7 @@
 //! every run that holds its inputs, the oldest first, then what is recorded, each run as a job of the session.
 
 mod attached;
+mod chain;
 mod decoding;
 mod host;
 mod listed;

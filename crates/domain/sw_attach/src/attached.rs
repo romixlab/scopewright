@@ -2,9 +2,10 @@
 //!
 //! Each attachment has a task ([super::decoding]) that ends once its entry here is dropped, and then drops what it made.
 
+use crate::chain::{self, Link, Origin};
 use crate::decoding::{self, Following, Plan, Shared, TASK, Turn};
 use crate::host::{SessionHost, Texts};
-use crate::listed::{check_sources, info, source, stored};
+use crate::listed::{check_sources, info, saved, source, stored};
 use crate::logged;
 use crate::scripted::Script;
 use crate::unready::Unready;
@@ -12,9 +13,10 @@ use crate::wired::wires_of;
 use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use sw_api_types::{ActorId, SessionId, SourceRefOwned};
+use sw_api_types::{ActorId, RunId, SessionId, SourceRefOwned};
 use sw_decode::{
-    Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, Wire, arrived, find_inputs, lines_behind, ports_for,
+    Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Port, Recipe, Source, Why, Wire, arrived, find_inputs, lines_behind,
+    ports_for,
 };
 use sw_jobs::{Ended, Reply};
 use sw_script_api::ScriptId;
@@ -27,6 +29,9 @@ use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
+
+/// The start of the role of a decoder's outputs, before its number.
+pub(crate) const ROLE: &str = "decoder-";
 
 /// Most decoders attached in the app at once: each may run a process of its own.
 const ATTACHMENTS_MAX: usize = 32;
@@ -64,8 +69,11 @@ struct Entry {
     session: Weak<dyn SessionHost>,
     /// The script it is written as, when it is one.
     script: Option<ScriptId>,
+    /// What its tracks say of who wrote them.
+    name: String,
     /// One for each input.
     sources: Vec<Source>,
+    origin: Origin,
     shared: Arc<Shared>,
     /// Dropped to end the task.
     stop: oneshot::Sender<()>,
@@ -133,7 +141,7 @@ pub struct At<'a> {
 
 /// The role under which the tracks of attachment `id` are sources, and the name of its jobs.
 pub(crate) fn role(id: AttachmentId) -> String {
-    format!("decoder-{}", id.0)
+    format!("{ROLE}{}", id.0)
 }
 
 /// The decoder `asked` names, once its parameters and the number of its inputs are right; one written as a `script` is
@@ -169,6 +177,14 @@ async fn try_out(decoders: &Decoders, session: &dyn SessionHost, recipe: Recipe)
     Ok(())
 }
 
+/// The number of the next attachment: above those of the decoders whose outputs show in `session`, as a project keeps these.
+async fn next_id(decoders: &Decoders, session: &Arc<dyn SessionHost>) -> Reply<AttachmentId> {
+    let held = Arc::clone(session);
+    let saved = blocking(&**session.tasks(), TASK, move || chain::number_max(&*held)).await?;
+    decoders.last.fetch_max(saved, Ordering::Relaxed);
+    Ok(AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1)))
+}
+
 /// What tells the tracks of attachment `id` from those of others. One made from a file goes by the file and what it reads,
 /// so its lanes are the same ones after a new start, and what it left in a saved project is found again.
 fn name(id: AttachmentId, made: Option<&Made>, sources: &[Source]) -> String {
@@ -191,12 +207,11 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     let wires = wires_of(&kind.about, (&asked.inputs, &asked.lines)).map_err(refusal)?;
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
     let made = asked.decoder.made();
-    let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
-    let runs_in_app = script.is_some() || made.is_some();
+    let id = next_id(decoders, session).await?;
     let recipe = Recipe {
         kind: Arc::clone(&kind),
         params: asked.params.map(|params| params.bytes.into_inner()).unwrap_or_default(),
-        host: Arc::clone(if runs_in_app { &decoders.scripts } else { &decoders.host }),
+        host: Arc::clone(decoders.host_of(script.is_some() || made.is_some())),
         name: name(id, made.as_ref(), &sources),
         wires: wires.clone(),
     };
@@ -207,7 +222,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         return Ok(Attached { attachment, job: None });
     }
     let live: Vec<Source> = asked.live.iter().map(source).collect();
-    let sources = known(session, (&kind, wires), (sources, live)).await?;
+    let (sources, origin) = known((decoders, session, id), (&kind, wires), (sources, live)).await?;
     if !decoders.has_room() {
         return Err(too_many(ATTACHMENTS_MAX));
     }
@@ -218,6 +233,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         id,
         recipe,
         sources,
+        origin,
         actor,
         script,
         made,
@@ -228,14 +244,21 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     begin((decoders, &at), following, first)
 }
 
-/// `sources`, once each is known to `session` or among those `live`, and fits its input of `kind`.
+/// `sources`, once each is known to `session` or among those `live`, and fits its input of `kind`; with where they come from.
 async fn known(
-    session: &Arc<dyn SessionHost>,
+    (decoders, session, id): (&Arc<Decoders>, &Arc<dyn SessionHost>, AttachmentId),
     (kind, wires): (&Arc<DecoderKind>, Vec<Wire>),
     (sources, live): (Vec<Source>, Vec<Source>),
-) -> Reply<Vec<Source>> {
+) -> Reply<(Vec<Source>, Origin)> {
     let (held, kind) = (Arc::clone(session), Arc::clone(kind));
-    let check = move || check_sources(&*held, (&kind, &wires), (&sources, &live)).map(|()| sources);
+    let links = decoders.links(&**session);
+    let check = move || {
+        let captures = held.tapes().captures().clone();
+        let origin = chain::origin_of((&links, &captures), &role(id), (&sources, &live));
+        let origin = origin.map_err(|error| invalid(1, &error.to_string()))?;
+        check_sources((&*held, &links, origin), (&kind, &wires), (&sources, &live))?;
+        Ok((sources, origin))
+    };
     blocking(&**session.tasks(), TASK, check).await?
 }
 
@@ -294,6 +317,11 @@ pub async fn attach_to_file(
 }
 
 impl Decoders {
+    /// What runs a decoder: another for one that `is_written` as a script or made from a file.
+    fn host_of(&self, is_written: bool) -> &Arc<Host> {
+        if is_written { &self.scripts } else { &self.host }
+    }
+
     /// Forgets the attachments of sessions that ended; whether one more may be made.
     fn has_room(&self) -> bool {
         let mut attached = locked(&self.attached);
@@ -321,6 +349,25 @@ impl Decoders {
         there
     }
 
+    /// The decoders attached in `session`, for those that read their outputs.
+    pub(crate) fn links(&self, session: &dyn SessionHost) -> Vec<Link> {
+        let attached = locked(&self.attached);
+        let link = |entry: &Entry| Link {
+            role: role(entry.id),
+            name: entry.name.clone(),
+            sources: entry.sources.clone(),
+            shared: Arc::clone(&entry.shared),
+        };
+        attached.iter().filter(|entry| is_in(entry, session)).map(link).collect()
+    }
+
+    /// Whether the decoder with the role `of` in `session` still offers `run` to those that read it.
+    pub(crate) fn offers(&self, session: &dyn SessionHost, of: &str, run: RunId) -> bool {
+        let attached = locked(&self.attached);
+        let mut own = attached.iter().filter(|entry| is_in(entry, session) && role(entry.id) == of);
+        own.any(|entry| entry.shared.outputs().contains(&run))
+    }
+
     /// Takes the attachment `id`, whose task ends by itself, out of those attached.
     pub(super) fn forget(&self, id: AttachmentId) {
         locked(&self.attached).retain(|entry| entry.id != id);
@@ -345,7 +392,9 @@ fn begin((decoders, at): (&Decoders, &At<'_>), following: Following, first: Opti
         id,
         session: Arc::downgrade(session),
         script: plan.script.as_ref().map(|script| script.id()),
+        name: plan.recipe.name.clone(),
         sources: plan.sources.clone(),
+        origin: plan.origin,
         shared: Arc::clone(&plan.shared),
         stop,
         ended,
@@ -407,13 +456,13 @@ pub async fn rate(decoders: &Decoders, session: &Arc<dyn SessionHost>, id: Attac
     let found = locked(&decoders.attached)
         .iter()
         .find(|entry| entry.id == id && is_of(entry, session))
-        .map(|entry| (Arc::clone(&entry.shared), entry.sources.clone()));
+        .map(|entry| (Arc::clone(&entry.shared), (entry.origin, entry.sources.clone())));
     let (shared, sources) = found.ok_or(CallError::Api(SessionError::UnknownJob))?;
     let held = Arc::clone(session);
     let now = Nanos::new(session.clock().now().raw());
-    let kind = shared.kind();
+    let (kind, links) = (shared.kind(), decoders.links(&**session));
     let reach = (now, shared.counts.decoded_to());
-    let arrived = blocking(&**session.tasks(), TASK, move || arrived_at(&*held, (&kind, &sources), reach)).await?;
+    let arrived = blocking(&**session.tasks(), TASK, move || arrived_at((&*held, &links), (&kind, &sources), reach)).await?;
     let rate = shared.counts.rate(&arrived.map_err(|error| Error::internal(error.to_string()))?);
     Ok(DecodeRate {
         decoded: rate.decoded,
@@ -423,16 +472,16 @@ pub async fn rate(decoders: &Decoders, session: &Arc<dyn SessionHost>, id: Attac
     })
 }
 
-/// What arrived at the inputs of `kind`, in the newest run of `session` that holds them all, and what of it waits:
+/// What arrived at the inputs of `kind`, in the newest run of them in `session` that holds them all, and what of it waits:
 /// `reach` is the session time now and how far it is decoded.
 fn arrived_at(
-    session: &dyn SessionHost,
-    (kind, sources): (&DecoderKind, &[Source]),
+    (session, links): (&dyn SessionHost, &[Link]),
+    (kind, (origin, sources)): (&DecoderKind, &(Origin, Vec<Source>)),
     reach: (Nanos<i64>, Option<Nanos<i64>>),
 ) -> Result<Arrived, DecodeError> {
-    let (captures, runs) = decoding::runs(session);
+    let chain::Inputs { captures, runs, sources, .. } = chain::inputs(links, session, (*origin, sources));
     let ports = ports_for(&kind.about, sources.len());
-    let inputs = (&*ports, sources);
+    let inputs = (&*ports, sources.as_slice());
     let newest = runs
         .iter()
         .rev()
@@ -449,8 +498,8 @@ fn arrived_at(
     }
 }
 
-/// The outputs of the decoders attached in `session`, then what its tapes hold of devices, but for the sources `listed`
-/// already; `max` at most.
+/// The outputs of the decoders attached in `session`, then what its tapes hold of devices and what earlier decoders left in the
+/// project, but for the sources `listed` already; `max` at most.
 #[must_use]
 pub fn sources((decoders, session): (&Decoders, &Arc<dyn SessionHost>), listed: &[SourceInfoOwned], max: usize) -> Vec<SourceInfoOwned> {
     let decoded: Vec<_> = locked(&decoders.attached)
@@ -460,14 +509,17 @@ pub fn sources((decoders, session): (&Decoders, &Arc<dyn SessionHost>), listed: 
         .collect();
     let outputs = decoded.into_iter().flat_map(|(id, shared)| {
         let kind = shared.kind();
-        let named = |port: &sw_decode::Port| {
+        let named = |port: &Port| {
             let source = Source { role: role(id), path: port.name.clone().into_owned() };
             info(&source, &format!("{} {}", kind.about.name, port.name), SourceKind::Decoded)
         };
         kind.about.outputs.iter().filter_map(named).collect::<Vec<_>>()
     });
     let mut all: Vec<SourceInfoOwned> = outputs.take(max).collect();
-    for stored in stored(&**session) {
+    let attached = decoders.links(&**session);
+    let mut kept = stored(&**session);
+    kept.extend(saved(&**session).filter(|source| attached.iter().all(|link| link.role != source.role)));
+    for stored in kept {
         let known = |info: &SourceInfoOwned| source(&info.source) == stored;
         if all.len() < max
             && !listed.iter().chain(&all).any(known)
@@ -480,7 +532,11 @@ pub fn sources((decoders, session): (&Decoders, &Arc<dyn SessionHost>), listed: 
 }
 
 fn is_of(entry: &Entry, session: &Arc<dyn SessionHost>) -> bool {
-    core::ptr::addr_eq(entry.session.as_ptr(), Arc::as_ptr(session))
+    is_in(entry, &**session)
+}
+
+fn is_in(entry: &Entry, session: &dyn SessionHost) -> bool {
+    core::ptr::addr_eq(entry.session.as_ptr(), core::ptr::from_ref(session))
 }
 
 /// The answer to an attachment that `error` stops before it begins.

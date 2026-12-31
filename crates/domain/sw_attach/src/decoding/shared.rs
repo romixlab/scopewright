@@ -3,6 +3,7 @@
 use crate::attached::Made;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use sw_api_types::RunId;
 use sw_decode::{Counts, DecoderKind, Halt, Why};
 use sw_session_host::lock::locked;
 
@@ -11,6 +12,8 @@ pub(crate) struct Shared {
     now: Mutex<Now>,
     /// A job of the decoder as it is now failed or was cancelled.
     is_unsettled: AtomicBool,
+    /// The runs of what it made, as it is now, of each run it reads; one that is still written among them.
+    outputs: Mutex<Vec<RunId>>,
     /// How fast it decodes.
     pub(crate) counts: Arc<Counts>,
     /// Ends a script at its next step.
@@ -32,6 +35,7 @@ impl Shared {
         Self {
             now: Mutex::new(Now { kind, made }),
             is_unsettled: AtomicBool::new(false),
+            outputs: Mutex::default(),
             counts,
             halt,
         }
@@ -40,6 +44,15 @@ impl Shared {
     /// The decoder as it is now.
     pub(crate) fn kind(&self) -> Arc<DecoderKind> {
         Arc::clone(&locked(&self.now).kind)
+    }
+
+    /// The runs of what it made, for a decoder that reads them.
+    pub(crate) fn outputs(&self) -> Vec<RunId> {
+        locked(&self.outputs).clone()
+    }
+
+    pub(super) fn set_outputs(&self, runs: Vec<RunId>) {
+        *locked(&self.outputs) = runs;
     }
 
     pub(super) fn set_kind(&self, kind: Arc<DecoderKind>) {

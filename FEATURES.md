@@ -329,6 +329,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEC-8 Decoders of logic lines](features/dec/DEC-8-decoders-of-lines.md): A decoder can read lines, channels of digital lanes, cleaned of short pulses first.
 - 🚧 [DEC-9 UART and I2C from logic lines](features/dec/DEC-9-uart-and-i2c-from-lines.md): Decoders on digital lanes that read UART bytes and I2C transactions.
 - 🧪 [DEC-10 Lines and parameters in the decoder panel](features/dec/DEC-10-lines-and-parameters-in-the-panel.md): A decoder of logic lines gets its channels and its parameters in the panel, before it is attached.
+- 🚧 [DEC-11 Decoder chains](features/dec/DEC-11-decoder-chains.md): A decoder reads the output of another one, so levels become bytes, bytes calls, and calls the registers of a chip.
 
 ## Device log (`LOG`)
 

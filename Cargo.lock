@@ -8729,6 +8729,7 @@ dependencies = [
  "sw_data",
  "sw_decode",
  "sw_decode_api",
+ "sw_decode_bq769x2",
  "sw_decode_dbc",
  "sw_decode_i2c_lines",
  "sw_decode_net",

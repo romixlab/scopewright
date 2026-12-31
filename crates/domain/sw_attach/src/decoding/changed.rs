@@ -68,6 +68,7 @@ impl Following {
         self.plan.shared.set_kind(Arc::clone(&kind));
         self.plan.recipe.kind = kind;
         self.stale.append(&mut self.decoded);
+        self.publish(None);
         self.untold = None;
         Next::Decodes
     }
@@ -78,6 +79,7 @@ impl Following {
         if !Arc::ptr_eq(&kind, &self.plan.recipe.kind) {
             self.plan.recipe.kind = kind;
             self.stale.append(&mut self.decoded);
+            self.publish(None);
         }
         Next::Decodes
     }
