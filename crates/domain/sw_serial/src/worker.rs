@@ -155,17 +155,30 @@ impl Port {
 
     /// The way to the thread, started at the first call. It ends with the port.
     fn calls(self: &Arc<Self>) -> io::Result<mpsc::Sender<Order>> {
+        let (calls, orders) = self.queue();
+        if let Some(orders) = orders {
+            let port = Arc::downgrade(self);
+            let started = std::thread::Builder::new()
+                .name("serial-calls".to_owned())
+                .spawn(move || Worker { port, open: None }.run(orders));
+            if let Err(error) = started {
+                // its calls end as closed, and the next one starts a thread again
+                *held(&self.calls) = None;
+                return Err(error);
+            }
+        }
+        Ok(calls)
+    }
+
+    /// The queue to the thread; with its other end for the caller that made it, who starts the thread.
+    fn queue(&self) -> (mpsc::Sender<Order>, Option<mpsc::Receiver<Order>>) {
         let mut held = held(&self.calls);
         if let Some(calls) = &*held {
-            return Ok(calls.clone());
+            return (calls.clone(), None);
         }
         let (calls, orders) = mpsc::channel(CALLS_MAX);
-        let port = Arc::downgrade(self);
-        std::thread::Builder::new()
-            .name("serial-calls".to_owned())
-            .spawn(move || Worker { port, open: None }.run(orders))?;
         *held = Some(calls.clone());
-        Ok(calls)
+        (calls, Some(orders))
     }
 }
 
