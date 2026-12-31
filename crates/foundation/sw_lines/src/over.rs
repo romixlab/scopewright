@@ -1,6 +1,6 @@
 //! A decoder of lines as a decoder of the contract.
 
-use crate::batch::{LINE_BATCH_PATH, LineBatch, LineStep, TimeBase};
+use crate::batch::{CHANGES_MAX, LINE_BATCH_PATH, LineBatch, LineStep, TimeBase};
 use crate::filter::Clean;
 use crate::level::Levels;
 use crate::stage::{Setup, Stage};
@@ -18,7 +18,7 @@ pub const LINES: Port = Port::linked("lines", ItemType::linked("sw_lines", LINE_
 pub const NOTES: Port = Port::linked("notes", ItemType::of(&sw_items::ITEMS, LINE_NOTE_PATH));
 
 /// Fewest samples in a bit or half a clock period that a decoder reads well.
-const SAMPLES_MIN: i64 = 4;
+const SAMPLES_MIN: Count<Item, i64> = Count::new(4);
 /// Longest note in bytes.
 const NOTE_MAX: usize = 128;
 
@@ -124,7 +124,7 @@ impl Begun {
         let (Some(sampled), Some(usual)) = (self.sampled, self.reading.usual) else {
             return;
         };
-        if self.is_slow || usual >= sampled.saturating_mul(SAMPLES_MIN) {
+        if self.is_slow || usual >= sampled.saturating_mul(SAMPLES_MIN.get()) {
             return;
         }
         self.is_slow = true;
@@ -178,6 +178,23 @@ impl Begun {
         took
     }
 
+    /// Takes the changes in; `false` when the columns do not fit each other or one lies before what came already.
+    fn take_changes(&mut self, (ticks, value, other): Columns<'_, '_>, clean: &mut Vec<Clean>) -> bool {
+        let mut others = other.map(|other| other.iter());
+        let mut all = true;
+        for (at, value) in ticks.iter().zip(value.iter()) {
+            let (Ok(at), Ok(value)) = (at, value) else { return false };
+            let other = match others.as_mut().map(Iterator::next) {
+                None => 0,
+                Some(Some(Ok(other))) => other,
+                // a column shorter than the others
+                Some(_) => return false,
+            };
+            all &= self.change(at, Levels::new(value, other), clean);
+        }
+        all && ticks.len() == value.len()
+    }
+
     fn take_step(&mut self, step: &LineStep<'_>, clean: &mut Vec<Clean>) -> bool {
         match step {
             LineStep::Level { at, value, other } => {
@@ -188,21 +205,7 @@ impl Begun {
                 }
                 is_later
             }
-            LineStep::Changes { ticks, value, other } => {
-                let mut others = other.as_ref().map(|other| other.iter());
-                let mut all = true;
-                for (at, value) in ticks.iter().zip(value.iter()) {
-                    let (Ok(at), Ok(value)) = (at, value) else { return false };
-                    let other = match others.as_mut().map(Iterator::next) {
-                        None => 0,
-                        Some(Some(Ok(other))) => other,
-                        // a column shorter than the others
-                        Some(_) => return false,
-                    };
-                    all &= self.change(at, Levels::new(value, other), clean);
-                }
-                all && ticks.len() == value.len()
-            }
+            LineStep::Changes { ticks, value, other } => self.take_changes((ticks, value, other.as_ref()), clean),
             LineStep::Gap { from, to } => {
                 let is_later = *from >= self.last && to >= from;
                 if is_later {
@@ -224,6 +227,11 @@ impl Begun {
         }
     }
 }
+
+/// The columns of [LineStep::Changes]: when, the levels, and which of them are neither 0 nor 1.
+type Columns<'a, 'i> = (&'a Column<'i, i64>, &'a Column<'i, u64>, Option<&'a Column<'i, u64>>);
+/// One of them.
+type Column<'i, T> = MaxLen<RefVec<'i, T>, CHANGES_MAX>;
 
 /// The first tick `step` names.
 fn first_of(step: &LineStep<'_>) -> Option<i64> {
