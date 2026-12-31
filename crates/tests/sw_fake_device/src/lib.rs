@@ -266,7 +266,7 @@ mod local {
 pub use bench::{BenchOutputApi, FakeBench, FakeBenchApi, action, path_ids};
 pub use can::{CANS, CanConfig, FakeCan, Termination};
 pub use console::{CONSOLES, FakeConsole};
-pub use feed::{FED_MAX, room};
+pub use feed::{FED_MAX, fed, room};
 pub use hashed::Hashed;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS, I2cLine, I2cStep, STEPS_MAX};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
