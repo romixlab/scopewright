@@ -6,6 +6,7 @@ use sw_api_types::{SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::{Measure, TrackInfoOwned, TrackKind};
 use sw_items::i2c::I2C_LABEL;
+use sw_items::spi::SPI_LABEL;
 use sw_track_reads::{self as read, TrackHost};
 use sw_view_api::{MARKER_NAME_MAX, ViewError};
 use ww_si::units::Item;
@@ -165,8 +166,9 @@ fn sum(counts: &[Count<Item, u64>]) -> Count<Item, u64> {
 
 /// What the items of the track `info` are called.
 fn noun(info: &TrackInfoOwned) -> Noun {
+    let is_of_bus = || info.source.is_some() && [I2C_LABEL, SPI_LABEL].iter().any(|label| info.name.starts_with(label));
     match info.kind {
-        TrackKind::Spans if info.source.is_some() && info.name.starts_with(I2C_LABEL) => ("transfer", "transfers"),
+        TrackKind::Spans if is_of_bus() => ("transfer", "transfers"),
         TrackKind::Points => ("event", "events"),
         TrackKind::Series => ("sample", "samples"),
         TrackKind::Grid => ("time step", "time steps"),

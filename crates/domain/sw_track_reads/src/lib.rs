@@ -70,7 +70,7 @@ pub struct Opened<'a> {
 }
 
 /// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, their runs oldest first,
-/// then the runs on no tape; of each its device tracks, the lanes of its acts, its I2C tracks, then the others. The
+/// then the runs on no tape; of each its device tracks, the lanes of its acts, its I2C and SPI tracks, then the others. The
 /// definitions of the runs the page needs are read, and no more.
 ///
 /// # Errors
