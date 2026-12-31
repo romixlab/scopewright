@@ -20,6 +20,16 @@ pub fn told(label: &str, why: &str, said: &str) -> String {
     format!("Program \"{label}\": \"{}\"{last}", plain(why))
 }
 
+/// The line that tells the person that the signed program called `label` came into use.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn in_use_now(label: &str) -> String {
+    let label: String = plain(label).chars().take(LABEL_CHARS_MAX).collect();
+    format!(
+        "The program \"{label}\" is signed by Scopewright and now in use. The page “Module programs” of the settings says what it \
+         may do, and turns it off."
+    )
+}
+
 /// The last lines of `said`, made one line that shows as it is.
 fn last_lines(said: &str) -> String {
     let lines = said.lines().rev().map(plain).filter(|line| !line.trim().is_empty());

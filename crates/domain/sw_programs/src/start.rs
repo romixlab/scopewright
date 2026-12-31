@@ -1,10 +1,11 @@
 //! The start of a program for one piece of work, and how many may run at once.
 
-use crate::agreed::Agreed;
-use crate::places::{Places, read_list};
+use crate::agreed::{Agreed, Signed};
+use crate::places::{Places, read_list, read_switched};
+use crate::signed::{SignedFiles, Trust};
 use crate::{Work, told};
 use core::time::Duration;
-use eventfull_module_host::{AllowList, Grants, ModuleFile, Relay, Standing, StartError, Starter};
+use eventfull_module_host::{AllowList, Grants, ModuleFile, Relay, Standing, StartError, Starter, closes_files};
 use futures_lite::future::{block_on, or};
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -131,6 +132,8 @@ pub(crate) struct Host {
     pub(crate) process: Process,
     pub(crate) places: Places,
     relay: Relay,
+    /// Whose signatures allow a program.
+    pub(crate) trust: Trust,
     /// The runtime the links run on, made for the first program.
     runtime: Mutex<Option<Runtime>>,
     /// One permit for each program that runs.
@@ -148,11 +151,12 @@ struct Room {
 }
 
 impl Host {
-    pub(crate) fn new(process: Process, places: Places, relay: Relay, look_again: Box<dyn Fn() + Send + Sync>) -> Self {
+    pub(crate) fn new(process: Process, places: Places, (relay, trust): (Relay, Trust), look_again: Box<dyn Fn() + Send + Sync>) -> Self {
         Self {
             process,
             places,
             relay,
+            trust,
             runtime: Mutex::default(),
             room: Arc::new(Semaphore::new(RUNNING_MAX)),
             room_of_others: Arc::new(Semaphore::new(RUNNING_OF_OTHERS_MAX)),
@@ -192,17 +196,27 @@ impl Host {
         }
     }
 
-    /// The list of allowed programs as it is on the disk now, where it still allows `wanted`. The person may have taken it
-    /// back since the look, or another Scopewright of theirs may have allowed more, which nobody here was asked about.
+    /// The list of allowed programs as it is on the disk now, where it or the signature beside `wanted` still allows that. The
+    /// person may have taken it back or turned it off since the look, the signature may be gone, or another Scopewright of theirs
+    /// may have allowed more, which nobody here was asked about.
     fn allowing(&self, wanted: Wanted<'_>) -> Result<AllowList, StartFailed> {
         let Wanted { file, known, work } = wanted;
-        let kept = Agreed::of(read_list(&self.places).map_err(StartFailed::because)?.list);
+        let mut kept = Agreed::of(read_list(&self.places).map_err(StartFailed::because)?.list);
+        if self.trust.is_signed(file) {
+            // what the person turned off does not read: then no signature counts, as the look tells them
+            let switched = read_switched(&self.places).ok();
+            kept = kept.with(Signed {
+                files: SignedFiles::one(file),
+                switched,
+                is_closed: closes_files(),
+            });
+        }
         match kept.standing(file, work) {
             Standing::Allowed(now) if grants_more(&now, known) => {
                 (self.look_again)();
                 Err(StartFailed::because("what you allowed it is read again: try again in a moment"))
             }
-            Standing::Allowed(_) => Ok(kept.list().clone()),
+            Standing::Allowed(_) => Ok(kept.into_list_for(file)),
             standing => Err(StartFailed::of(StartError::NotAllowed(Box::new(standing)))),
         }
     }

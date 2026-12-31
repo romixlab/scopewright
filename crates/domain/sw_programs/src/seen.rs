@@ -27,9 +27,10 @@ struct Mark {
 pub(crate) struct Marks(Vec<Mark>);
 
 impl Marks {
-    /// Of the folders of `places` and the list of what the person allowed; `None` where there is too much to mark.
+    /// Of the folders of `places`, the list of what the person allowed and what they turned off; `None` where there is too much
+    /// to mark.
     pub(crate) fn of(places: &Places) -> Option<Self> {
-        let mut marks = vec![mark(places.list())];
+        let mut marks = vec![mark(places.list()), mark(places.switched())];
         for folder in places.modules() {
             marks.push(mark(folder.path.clone()));
             for module in entries(&folder.path)? {
