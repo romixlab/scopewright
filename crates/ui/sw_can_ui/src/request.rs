@@ -150,19 +150,24 @@ pub(crate) fn put_file<'a>(api: &'a Caller, path: &'a str, bytes: &'a [u8], repl
     Box::pin(async move {
         let path = data_path(path)?;
         let mut at = 0_u64;
-        // a file without a byte is one empty part
-        let mut parts = bytes.chunks(PART_BYTES_MAX).chain(bytes.is_empty().then_some(bytes)).peekable();
-        while let Some(part) = parts.next() {
+        let mut rest = bytes;
+        loop {
+            // a file without a byte is one empty part
+            let (part, after) = rest.split_at(rest.len().min(PART_BYTES_MAX));
+            rest = after;
             let content = MaxLen::new(part.to_vec()).map_err(|error| error.to_string())?;
             let new = NewPartOwned {
                 path: path.clone(),
                 at: Bytes::new(at),
                 content: PartContentOwned::Bytes(content),
-                is_last: parts.peek().is_none(),
+                is_last: rest.is_empty(),
                 replace,
                 whole: (at == 0).then_some(Bytes::new(bytes.len() as u64)),
             };
             at = api.data().put_file(&api.cx(), new).await.map_err(|error| error.to_string())?.get();
+            if rest.is_empty() {
+                break;
+            }
         }
         Ok(())
     })
