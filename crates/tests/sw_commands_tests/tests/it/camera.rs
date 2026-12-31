@@ -4,6 +4,7 @@
 use crate::Bench;
 use crate::pictures::shown;
 use crate::session::refused;
+use std::time::Duration;
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, DeriveWhatOwned, NewDerivedOwned};
@@ -21,6 +22,8 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::{Index, Nanos, Percent};
 
+/// How long the same question of an agent is refused without asking the person, after they refused it once.
+const REFUSED_FOR: Duration = Duration::from_secs(10);
 /// Frames of the camera of a test.
 const FRAMES: i64 = 40;
 /// The frames that camera lost, counted from 0.
@@ -175,6 +178,8 @@ async fn an_agent_sees_frames_once_the_person_said_yes_and_no_picture_before_sho
         bench.served.actors().answer(&Bench::person(), asked.id, answer).await.expect("the person answers");
         assert_eq!(call.await.expect("it ends"), nth == 1);
         assert_eq!(camera.sees_frames(&agent).await.expect("a read"), nth == 1);
+        // the same question is refused unasked for 10 s after a refusal
+        tokio::time::advance(REFUSED_FOR).await;
     }
     assert!(asks(&bench).await.expect("it ends"), "once a project: nobody is asked again");
 
@@ -203,9 +208,14 @@ async fn first(bench: &Bench, cx: &CallContext, track: TrackRef) -> ItemDetailOw
     bench.served.capture().item(cx, item).await.expect("the frame is there")
 }
 
-/// Whether `reply` was refused for the leave to see frames that its caller lacks.
-fn is_hidden<T, E>(reply: Result<T, CallError<E>>) -> bool {
-    matches!(reply, Err(CallError::Common(error)) if error.to_string().contains("camera.see_frames"))
+/// Whether `reply` was refused for the leave to see frames that its caller lacks. Any other refusal of what the caller may do
+/// fails the test, so that one that only reads differently is never taken for frames handed out.
+fn is_hidden<T, E: core::fmt::Display>(way: &str, reply: Result<T, CallError<E>>) -> bool {
+    let Err(error) = reply else { return false };
+    let asks_for_leave = error.to_string().contains("camera.see_frames");
+    let is_denied = matches!(error, CallError::Denied(_));
+    assert_eq!(is_denied, asks_for_leave, "{way} is refused for another reason: {error}");
+    is_denied
 }
 
 /// Which ways that hand `track` on refuse the caller of `cx` for its lack of the leave: the text of an export, its preview, a
@@ -232,7 +242,12 @@ async fn hidden(bench: &Bench, cx: &CallContext, track: TrackRef) -> [bool; 4] {
     });
     let program = session.analyses().start(cx, track, None, program).await;
     assert!(program.is_err(), "there is no such program");
-    [is_hidden(text), is_hidden(preview), is_hidden(table), is_hidden(program)]
+    [
+        is_hidden("the text", text),
+        is_hidden("the preview", preview),
+        is_hidden("the table", table),
+        is_hidden("the program", program),
+    ]
 }
 
 #[tokio::test(start_paused = true)]

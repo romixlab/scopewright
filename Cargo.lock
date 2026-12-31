@@ -7180,6 +7180,7 @@ dependencies = [
  "eventfull_core",
  "eventfull_export_module",
  "eventfull_export_video",
+ "eventfull_field",
  "eventfull_headless",
  "eventfull_module_api",
  "eventfull_module_host",
