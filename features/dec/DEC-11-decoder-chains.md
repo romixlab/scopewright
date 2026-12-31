@@ -15,7 +15,7 @@ tests:
   - crates/domain/sw_decode/tests/it/chain.rs
   - crates/tests/sw_commands_tests/tests/it/chained.rs
   - crates/ui/sw_decode_ui/tests/it/decoders.rs
-related: [DEC-1, DEC-8, DEC-9, DEC-10]
+related: [DEC-1, DEC-8, DEC-9, DEC-10, DEC-12]
 agents:
   area: analyse
   can: Attach a decoder to the output of another, such as registers of a chip to I2C calls read off lines.
@@ -32,6 +32,6 @@ agents:
 - The first is detached: the tracks of the second go, and its job says that its source is gone. It stays attached.
 - Where the input of the first broke off, or an item could not be read, its tracks of messages have a gap up to the next
   message. The second is told of it, and joins nothing over it.
-- A project keeps the tracks, not the decoders. Opened again, a saved output is a source that a new decoder can read.
+- A project keeps the chain, and it comes back in order (DEC-12). A saved output whose decoder is not kept is a source too.
 - A decoder that would read what is made of its own output is refused, and so is a chain of more than 8.
 - An output whose value holds until the next one is no source, as it has no messages.

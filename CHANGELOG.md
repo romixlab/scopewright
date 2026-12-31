@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A project keeps its attached decoders with settings and inputs, and opens with them attached, decoding nothing anew (DEC-12).
+- Undo takes back attaching and detaching a decoder (DEC-12).
+- A decoder script in another person's project stands as off until its first Run (DEC-12).
 - A decoder can read the output of another: I2C calls read off lines feed the decoder of a chip (DEC-11).
 - Lost samples and unreadable items are a gap on a decoder's tracks; the next decoder joins nothing over it (DEC-11).
 - Outputs of decoders saved with a project are sources for decoders once it is opened again (DEC-11).

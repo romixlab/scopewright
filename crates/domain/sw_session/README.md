@@ -11,6 +11,9 @@ Comments and markers are user items of the project, put, changed and deleted by 
 track. An actor undoes and redoes its own entries, and anyone reverts any entry. `Tapes::take_back` reverts the entries
 no save has sealed.
 
+The decoders a project keeps attached are user items too (DEC-12): `Tapes::decoders_kept` reads them, and says which are left
+out and why.
+
 `View` is the shared view. An agent or a tool moves it only while the person follows it.
 
 `Changes` is the log behind the session's change feed: the newest 4096 changes by position. Appends to one track fold

@@ -13,7 +13,7 @@ code:
 tests:
   - crates/domain/sw_script_rhai/tests/it/decoders.rs
   - crates/tests/sw_commands_tests/tests/it/script_decoders.rs
-related: [DEC-1, DEC-4, SCR-1, SCR-4]
+related: [DEC-1, DEC-4, DEC-12, SCR-1, SCR-4]
 agents:
   area: scripts
   can: Write a decoder for a protocol of your own as a script and attach it to tracks.
@@ -32,4 +32,6 @@ It keeps the contract of the Rust decoders (`sw_decode_api`): items in, items ou
 - The Decoders panel shows the rate of every decoder, a Rust one too.
 - When its text changes it decodes again from the start; a text that does not compile leaves the old items.
 
-Missing: a project does not keep its attached decoders, and a lane does not show a decoder's rate or error.
+- A project keeps it attached (DEC-12). One of another person stands as off until its first Run.
+
+Missing: a lane does not show a decoder's rate or error.
