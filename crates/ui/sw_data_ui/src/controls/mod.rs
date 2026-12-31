@@ -119,10 +119,12 @@ fn lines(ui: &mut Ui, items: &[Item], menu: &mut dyn FnMut(&mut Ui, Tool), click
                 Some(text) if !item.keeps_text && *text != item.name => format!("{}: {text}", item.name),
                 _ => item.name.clone(),
             };
+            // spirit-level: allow(ui-disabled-without-reason) the tip shown on it says why, by off_because
             let button = ui.add_enabled_ui(item.off.is_none(), |ui| ui.menu_button(name, |ui| menu(ui, item.tool)).response);
             tip.show(button.inner);
             continue;
         }
+        // spirit-level: allow(ui-disabled-without-reason) the tip shown on it says why, by off_because
         let line = ui.add_enabled(item.off.is_none(), Button::selectable(item.act.is_on(), item.name.as_str()));
         if tip.show(line).clicked() {
             *clicked = Some(item.tool);
