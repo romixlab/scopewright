@@ -58,16 +58,26 @@ impl Day {
         }
         let part = |range: core::ops::Range<usize>| text.get(range)?.parse::<u16>().ok();
         let (year, month, day) = (part(0..4)?, part(5..7)?, part(8..10)?);
-        let is_leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-        let days = match month {
-            2 if is_leap => 29,
-            2 => 28,
-            4 | 6 | 9 | 11 => 30,
-            1..=12 => 31,
-            _ => return None,
-        };
-        (1..=days).contains(&day).then(|| Self(text.to_owned()))
+        let last = last_day(year, month)?;
+        (1..=last).contains(&day).then(|| Self(text.to_owned()))
     }
+}
+
+/// The last day of `month` in `year`; `None` for a month that no calendar has.
+const fn last_day(year: u16, month: u16) -> Option<u16> {
+    let last = match month {
+        2 if is_leap(year) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    Some(last)
+}
+
+/// Whether February of `year` has 29 days.
+const fn is_leap(year: u16) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
 }
 
 impl fmt::Display for Day {
