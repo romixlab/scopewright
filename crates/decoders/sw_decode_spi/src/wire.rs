@@ -42,7 +42,10 @@ impl Wire {
     }
 
     fn shape(&self) -> WordShape {
-        WordShape { bits: self.params.word, lsb_first: self.params.lsb_first }
+        WordShape {
+            bits: self.params.word.unbounded(),
+            lsb_first: self.params.lsb_first,
+        }
     }
 
     /// Whether the chip is selected in `levels`; `None` when that is not known.

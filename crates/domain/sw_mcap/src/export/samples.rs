@@ -134,11 +134,14 @@ impl Samples {
         if !is_same {
             self.frame(core::iter::repeat_n(f64::NAN, self.names.len()), file)?;
         }
-        match self.gaps.last_mut() {
-            Some((_, end)) if is_same && *end + 1 == self.next => *end = last,
-            _ if is_same => {}
-            _ if self.gaps.len() < GAPS_MAX => self.gaps.push((self.next, last)),
-            _ => self.more_gaps += 1,
+        let next = self.next;
+        let same = self.gaps.last_mut().filter(|(_, end)| is_same && *end + 1 == next);
+        if let Some((_, end)) = same {
+            *end = last;
+        } else if !is_same && self.gaps.len() < GAPS_MAX {
+            self.gaps.push((next, last));
+        } else if !is_same {
+            self.more_gaps += 1;
         }
         self.gap_end = Some(last);
         self.next = last + 1;

@@ -8645,8 +8645,6 @@ dependencies = [
  "sw_decode_uart_lines",
  "sw_demo",
  "sw_demo_dongle",
- "sw_describe",
- "sw_describers",
  "sw_devices",
  "sw_devices_api",
  "sw_dfu",
@@ -9471,7 +9469,6 @@ dependencies = [
 name = "sw_fake_can_bus"
 version = "0.37.0-beta.2"
 dependencies = [
- "futures-lite",
  "sw_fake_device",
  "tokio",
  "wire_weaver",
@@ -9486,6 +9483,7 @@ name = "sw_fake_device"
 version = "0.37.0-beta.2"
 dependencies = [
  "futures-lite",
+ "sw_fake_streams",
  "sw_items",
  "tokio",
  "wire_weaver",
@@ -9502,7 +9500,6 @@ dependencies = [
 name = "sw_fake_logic"
 version = "0.37.0-beta.2"
 dependencies = [
- "futures-lite",
  "sw_fake_device",
  "tokio",
  "wire_weaver",
@@ -9512,6 +9509,16 @@ dependencies = [
  "ww_si",
  "ww_spi",
  "ww_timebase",
+]
+
+[[package]]
+name = "sw_fake_streams"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "tokio",
+ "wire_weaver",
+ "ww_si",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 //! `session.logic`: the logic analyzers of the devices, and captures of their channels (LA-1), whose rows a
 //! person names (LA-4).
 
-use super::{Reply, edit_in};
+use super::{Reply, edit_in, with_trait};
 use crate::edits::Args;
 use crate::process::Process;
 use std::sync::Arc;
@@ -9,7 +9,6 @@ use sw_api_types::eventfull_core::{ItemsOwned, TrackKindOwned};
 use sw_api_types::{LookupError, SourceRefOwned, TrackId};
 use sw_capture::eventfull_store::Store;
 use sw_logic::port::{ANALYZER_TRAIT, LOGIC_CRATE};
-use sw_logic_commands::sources_with;
 use sw_session_api::{ANALYZERS_MAX, JobId, ROW_NAME_MAX, ROWS_NAMED_MAX, SessionError};
 use sw_session_host::calls::{invalid, too_many};
 use wire_weaver::CallContext;
@@ -63,8 +62,7 @@ fn trimmed(name: &str) -> Reply<MaxLen<String, ROW_NAME_MAX>> {
 
 impl sw_session_api::Logic for LogicLevel<'_> {
     async fn analyzers(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, ANALYZERS_MAX>> {
-        let found = sources_with(&**self.process, cx, (LOGIC_CRATE, ANALYZER_TRAIT), ANALYZERS_MAX).await;
-        MaxLen::new(found).map_err(|_more| too_many(ANALYZERS_MAX))
+        with_trait(self.process, cx, (LOGIC_CRATE, ANALYZER_TRAIT)).await
     }
 
     async fn capabilities(&self, cx: &CallContext, analyzer: SourceRefOwned) -> Reply<LaCapabilitiesOwned> {

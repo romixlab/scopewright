@@ -17,8 +17,6 @@ pub(crate) const SDA: u8 = 1;
 /// The model of the parameters: that one type, so that a form shows it.
 const MODEL: &[u8] = ww_api::type_bundle!(crate::params::I2cParams);
 
-/// Longest parameters in bytes.
-const PARAMS_MAX: usize = 64;
 /// The filter of a new decoder: what a chip of the I2C specification has to suppress (tSP).
 const SPIKE: Nanos<u64> = Nanos::new(50);
 
@@ -53,14 +51,9 @@ impl core::error::Error for ParamsError {}
 
 impl I2cParams {
     /// The parameters in shrink_wrap bytes, as the decoder takes them.
-    ///
-    /// # Panics
-    ///
-    /// Never: the buffer holds the longest parameters.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut buffer = vec![0; PARAMS_MAX];
-        self.to_ww_bytes(&mut buffer).expect("the buffer holds the longest parameters").to_vec()
+        sw_lines::encode_params(self)
     }
 
     /// The parameters `bytes` hold; those of a new decoder for no bytes.

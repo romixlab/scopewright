@@ -10,4 +10,4 @@ mod spi_bus;
 pub use analyzer::{CHANNELS, FakeAnalyzer, Garble};
 pub use probe::{FakeProbe, FakeProbeApi, SPI_BUSES};
 pub use spi_bus::FakeSpi;
-use sw_fake_device::{cached_api, fake_device};
+use sw_fake_device::{answers_by_hand, cached_api, fake_device};

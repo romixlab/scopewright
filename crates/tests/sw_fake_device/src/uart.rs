@@ -4,12 +4,12 @@
 //! It offers 1200 Bd to 3 MBd, RTS/CTS, high-Z and pin test, IO levels of 1.8 V and 3.3 V, and no XON/XOFF or
 //! back-feed detector, so a test sees both what it can set and what it is refused.
 
-use crate::feed::{fed, room};
 use core::future::Future as _;
 use core::task::Poll;
 use futures_lite::{StreamExt, stream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use sw_fake_streams::{fed, room};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ErrorKind, ItemSource, ItemStream, item_stream};

@@ -70,29 +70,38 @@ impl FakeSpi {
 
     /// Does `op` on the item `name` of the bus, which lies at `path`.
     pub(crate) fn serve(&self, name: &str, op: PathOp, path: &[u32]) -> Result<PathAnswer, Error> {
-        let bytes = match (name, op) {
-            ("monitor", PathOp::Open(_)) => return Ok(counted(&self.seen, 0)),
-            ("monitor", PathOp::Resume(cursor)) => return resumed(&self.seen, cursor),
-            ("capabilities", PathOp::Call(_)) => encode(&capabilities()),
-            ("transfer", PathOp::Call(args)) => {
-                let out: Data = decode(&args)?;
-                self.keep(&out);
-                encode(&Ok::<_, SpiError>(
-                    MaxLen::<_, { SPI_MAX.get() as usize }>::new(self.clock(&out)).expect("as long as sent"),
-                ))
-            }
-            ("write", PathOp::Call(args)) => {
-                self.keep(&decode::<Data>(&args)?);
-                encode(&Ok::<_, SpiError>(()))
-            }
-            ("transaction", PathOp::Call(args)) => encode(&self.transaction(decode(&args)?)),
+        match (name, op) {
+            ("monitor", PathOp::Open(_)) => Ok(counted(&self.seen, 0)),
+            ("monitor", PathOp::Resume(cursor)) => resumed(&self.seen, cursor),
             ("configure" | "set_cs", op) => {
                 self.changes.fetch_add(1, Ordering::Relaxed);
                 Err(not_done(&op, path))
             }
+            (_, PathOp::Call(args)) => match self.call(name, &args) {
+                Some(answer) => answer.map(PathAnswer::Bytes),
+                None => Err(not_done(&PathOp::Call(args), path)),
+            },
             (_, op) => Err(not_done(&op, path)),
-        };
-        bytes.map(PathAnswer::Bytes)
+        }
+    }
+
+    /// Does the method `name` with `args`; `None` when it does not have it.
+    fn call(&self, name: &str, args: &[u8]) -> Option<Result<Vec<u8>, Error>> {
+        Some(match name {
+            "capabilities" => encode(&capabilities()),
+            "transfer" => decode::<Data>(args).and_then(|out| {
+                self.keep(&out);
+                encode(&Ok::<_, SpiError>(
+                    MaxLen::<_, { SPI_MAX.get() as usize }>::new(self.clock(&out)).expect("as long as sent"),
+                ))
+            }),
+            "write" => decode::<Data>(args).and_then(|out| {
+                self.keep(&out);
+                encode(&Ok::<_, SpiError>(()))
+            }),
+            "transaction" => decode(args).and_then(|ops| encode(&self.transaction(ops))),
+            _ => return None,
+        })
     }
 
     fn transaction(&self, ops: MaxLen<Vec<SpiOpOwned>, { ww_spi::MAX_OPS }>) -> Result<Data, SpiError> {

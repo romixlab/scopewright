@@ -5,6 +5,14 @@ use sw_items::ITEMS_CRATE;
 use sw_items::logic::{LOGIC_MARK_PATH, LogicMarkOwned, LogicTakeOwned, LogicWayOwned, LogicWhatOwned};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
+/// The fields, and what each means.
+const MEANINGS: [(&str, &str); 4] = [
+    ("lines", "The names of the captured channels, in the order of the lane's rows."),
+    ("trigger", "What the capture waited for."),
+    ("rate", "The samples a second the device set, which may differ from those asked for."),
+    ("samples", "How many samples of each channel the capture has."),
+];
+
 /// Class of a capture that is all that was asked for.
 const TAKE_WHOLE: u8 = 0;
 /// Class of a capture that is not.
@@ -53,13 +61,7 @@ impl Describe for MarkDescriber {
     }
 
     fn about(&self, name: &str) -> Option<&str> {
-        match name {
-            "lines" => Some("The names of the captured channels, in the order of the lane's rows."),
-            "trigger" => Some("What the capture waited for."),
-            "rate" => Some("The samples a second the device set, which may differ from those asked for."),
-            "samples" => Some("How many samples of each channel the capture has."),
-            _ => None,
-        }
+        sw_describe::meaning(&MEANINGS, name)
     }
 }
 

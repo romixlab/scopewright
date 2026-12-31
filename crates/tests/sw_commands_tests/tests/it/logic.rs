@@ -210,6 +210,18 @@ async fn levels(bench: &Bench) -> Vec<bool> {
     levels
 }
 
+/// The form of a decoder's parameters is made from its model, which has to describe that one type (DEC-10).
+#[test]
+fn the_model_of_the_parameters_describes_them() {
+    let mut described = Vec::new();
+    for kind in sw_decode::decoders().iter().filter(|kind| !kind.params().model.is_empty()) {
+        let model = ww_self::snapshot::decode(&kind.params().model).expect("a bundle");
+        assert!(model.described_type().is_some(), "{} names no one type", kind.about.id);
+        described.push(kind.about.id.to_string());
+    }
+    assert!(described.iter().any(|id| id == "spi"), "{described:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_capture_waits_for_its_trigger_and_is_cancelled() {
     let (bench, probe) = with_probe().await;

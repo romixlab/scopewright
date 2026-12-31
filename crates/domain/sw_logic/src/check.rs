@@ -71,28 +71,36 @@ pub enum ConfigFault {
 }
 
 impl ConfigFault {
+    /// Why, for one that names no number.
+    const fn plain(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::NoChannel => "no channel is chosen",
+            Self::NoRate => "the rate has to be above zero",
+            Self::NoSamples => "no sample is asked for",
+            Self::PreTrigger => "more samples before the trigger than in all",
+            Self::NoTrigger => "the analyzer has no such trigger",
+            Self::NoTriggerOut => "the analyzer has no trigger output",
+            Self::NoThreshold => "the threshold of these channels cannot be set",
+            _ => return None,
+        })
+    }
+
     /// Why, in at most 64 bytes: the most an answer of a command holds.
     fn text(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoChannel => f.write_str("no channel is chosen"),
             Self::UnknownChannel { channel, channels } => {
                 write!(f, "no channel {}: the analyzer has {channels}, from 0", channel.get())
             }
             Self::Twice { channel } => write!(f, "channel {} is chosen twice", channel.get()),
-            Self::NoRate => f.write_str("the rate has to be above zero"),
             Self::TooFast { channels, rate_max: Some(max) } => {
                 write!(f, "{channels} channels sample at up to {} MHz", max.to_f64_in(ww_si::Prefix::Mega))
             }
             Self::TooFast { channels, rate_max: None } => write!(f, "the analyzer does not sample {channels} channels at once"),
-            Self::NoSamples => f.write_str("no sample is asked for"),
-            Self::PreTrigger => f.write_str("more samples before the trigger than in all"),
-            Self::NoTrigger => f.write_str("the analyzer has no such trigger"),
             Self::Stages { stages_max } => write!(f, "a trigger of this analyzer has 1 to {} steps", stages_max.get()),
             Self::Conditions { conditions_max } => write!(f, "a step of the trigger has 1 to {} conditions", conditions_max.get()),
             Self::NotCaptured { place } => write!(f, "the trigger looks at channel {} of the list: none", place.get()),
-            Self::NoTriggerOut => f.write_str("the analyzer has no trigger output"),
-            Self::NoThreshold => f.write_str("the threshold of these channels cannot be set"),
             Self::TooManyLevels { levels } => write!(f, "{} levels, at most {} are taken", levels.get(), LEVELS_MAX.get()),
+            plain => f.write_str(plain.plain().unwrap_or("the settings do not fit the analyzer")),
         }
     }
 }

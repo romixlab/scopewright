@@ -61,26 +61,12 @@ pub async fn capture<H: LogicHost>(process: &H, cx: &CallContext, source: Source
     let (project, session) = process.fixed_of(cx)?;
     let who = session.who(cx)?;
     let analyzer = Analyzer::find(process, &source)?;
-    let can = analyzer.capabilities(cx).await?;
-    check(&config, &can).map_err(refused)?;
-    let way = Way::of(&can).ok_or_else(|| wrong_state("the analyzer gives its samples in no known way"))?;
+    let (can, way) = fitting(&analyzer, cx, &config).await?;
     let levels = levels_of(config.channels.len(), config.samples);
     session.make_room(Bytes::new(levels.get().saturating_mul(LEVEL_BITS).div_ceil(8))).await?;
     let taken = process.analyzers_in_use().take(&source).ok_or(CallError::Api(SessionError::AnalyzerBusy))?;
     session.still_holds(project)?;
-    let started = session.work().jobs().start(COMMAND, who.id, ARMED);
-    let Ok((job, stop)) = started else {
-        return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max: JOBS_MAX as u32 } }));
-    };
-    let actual = match analyzer.capture(cx, &config).await {
-        Ok(actual) => actual,
-        Err(error) => {
-            // the caller has the answer; a job that never ran is not listed
-            session.work().jobs().end(job, Ended::Cancelled);
-            session.work().jobs().forget(job);
-            return Err(error);
-        }
-    };
+    let ((job, stop), actual) = arm(&*session, (cx, &who), (&analyzer, &config)).await?;
     let task = Taking {
         session: Arc::clone(&session),
         project,
@@ -101,6 +87,35 @@ pub async fn capture<H: LogicHost>(process: &H, cx: &CallContext, source: Source
     }
     session.note(ChangeKind::Jobs);
     Ok(job)
+}
+
+/// What `analyzer` can do and the way it gives its samples, once `config` fits it.
+async fn fitting(analyzer: &Analyzer, cx: &CallContext, config: &CaptureConfigOwned) -> Reply<(LaCapabilitiesOwned, Way)> {
+    let can = analyzer.capabilities(cx).await?;
+    check(config, &can).map_err(refused)?;
+    let way = Way::of(&can).ok_or_else(|| wrong_state("the analyzer gives its samples in no known way"))?;
+    Ok((can, way))
+}
+
+/// Starts the job of a capture and arms `analyzer` for it.
+async fn arm<S: LogicSession>(
+    session: &S,
+    (cx, who): (&CallContext, &Who),
+    (analyzer, config): (&Analyzer, &CaptureConfigOwned),
+) -> Reply<((JobId, Stop), CaptureActual)> {
+    let started = session.work().jobs().start(COMMAND, who.id, ARMED);
+    let Ok((job, stop)) = started else {
+        return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max: JOBS_MAX as u32 } }));
+    };
+    match analyzer.capture(cx, config).await {
+        Ok(actual) => Ok(((job, stop), actual)),
+        Err(error) => {
+            // the caller has the answer; a job that never ran is not listed
+            session.work().jobs().end(job, Ended::Cancelled);
+            session.work().jobs().forget(job);
+            Err(error)
+        }
+    }
 }
 
 /// `fault` as the answer of the command.

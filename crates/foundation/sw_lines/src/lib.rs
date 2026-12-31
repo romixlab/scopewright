@@ -18,7 +18,7 @@ mod pace;
 mod recent;
 mod stage;
 
-pub use batch::{CHANGES_MAX, LINE_BATCH_PATH, LineBatch, LineStep, TimeBase, encode};
+pub use batch::{CHANGES_MAX, LINE_BATCH_PATH, LineBatch, LineStep, TimeBase, encode, encode_params};
 pub use filter::Clean;
 pub use level::{Alphabet, Level, Levels};
 pub use over::{LINES, LinesDecoder, NOTES, OverLines, Reading};

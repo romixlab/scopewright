@@ -21,7 +21,7 @@ pub struct TimeBase {
     /// Tick 0, from the session's zero.
     pub zero: Nanos<i64>,
     /// The nanoseconds of a tick, over `den`.
-    pub num: u64,
+    pub num: u64, // spirit-level: allow(exact-units-plain-number) the upper number of a ratio, it counts nothing
     /// What `num` is divided by; 0 is read as 1.
     pub den: u64,
 }
@@ -37,6 +37,7 @@ impl TimeBase {
 
     /// How many whole ticks `time` takes.
     #[must_use]
+    // spirit-level: allow(exact-units-plain-number) a place on the time axis of the run, whose length only this type knows
     pub fn ticks(&self, time: Nanos<u64>) -> i64 {
         let ticks = u128::from(time.get()) * u128::from(self.den.max(1)) / u128::from(self.num.max(1));
         i64::try_from(ticks).unwrap_or(i64::MAX)
@@ -44,6 +45,7 @@ impl TimeBase {
 
     /// How long `ticks` take, rounded down to 1 ns; 0 for a negative number.
     #[must_use]
+    // spirit-level: allow(exact-units-plain-number) a place on the time axis of the run, whose length only this type knows
     pub fn lasts(&self, ticks: i64) -> Nanos<u64> {
         let ticks = u128::from(ticks.max(0).unsigned_abs());
         Nanos::new(u64::try_from(ticks * u128::from(self.num) / u128::from(self.den.max(1))).unwrap_or(u64::MAX))
@@ -118,6 +120,20 @@ pub fn encode((base, present, sampled): (TimeBase, u64, Option<u64>), changes: &
     let mut buffer = vec![0; BATCH_BYTES_MAX];
     let batch = LineBatch { base, present, sampled, step };
     batch.to_ww_bytes(&mut buffer).expect("the buffer holds the longest batch").to_vec()
+}
+
+/// Longest parameters of a decoder of lines, in bytes.
+const PARAMS_MAX: usize = 64;
+
+/// The parameters of a decoder of lines in shrink_wrap bytes, as the decoder takes them.
+///
+/// # Panics
+///
+/// When they take more than 64 bytes; the parameters of a decoder have a fixed longest form, which its tests write.
+#[must_use]
+pub fn encode_params<P: SerializeShrinkWrap>(params: &P) -> Vec<u8> {
+    let mut buffer = vec![0; PARAMS_MAX];
+    params.to_ww_bytes(&mut buffer).expect("the buffer holds the longest parameters").to_vec()
 }
 
 #[cfg(test)]

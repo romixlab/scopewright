@@ -148,7 +148,8 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
     }
 
     async fn delays(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceDelayOwned>, DELAYS_MAX>> {
-        let delays = super::delays::delays(&self.area.session(cx)?);
+        let session = self.area.session(cx)?;
+        let delays = super::delays::delays(&session);
         Ok(MaxLen::new(delays).expect("cut to DELAYS_MAX"))
     }
 

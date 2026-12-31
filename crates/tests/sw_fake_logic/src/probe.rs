@@ -5,10 +5,10 @@
 use crate::{FakeAnalyzer, FakeSpi};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tokio::time::Instant;
-use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, encode, no_item, not_done};
-use wire_weaver::call::{BoxFuture, Error};
+use wire_weaver::ValidIndicesOwned;
+use wire_weaver::by_path::{PathAnswer, PathOp, encode, no_item, not_done};
+use wire_weaver::call::Error;
 use wire_weaver::shrink_wrap::UNib32;
-use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_api::prelude::*;
 use ww_self::{ApiBundleOwned, ApiItemOwned};
 use ww_si::{Prefix, Second};
@@ -38,6 +38,15 @@ struct State {
     clock: Mutex<Option<(Second, Instant)>>,
 }
 
+impl State {
+    /// What the clock tells.
+    fn now(&self) -> Option<Second> {
+        let (told, at) = (*self.clock.lock().unwrap_or_else(PoisonError::into_inner))?;
+        let now = told.to_f64_in(Prefix::Nano) + at.elapsed().as_secs_f64() * 1e9;
+        Some(Second::nano(now.round() as u64))
+    }
+}
+
 /// The state as [ProbeByPath] serves it.
 struct Served(Arc<State>);
 
@@ -64,19 +73,25 @@ impl ProbeByPath {
         let state = &self.served.0;
         match (item.ident.as_str(), rest) {
             ("logic", [id]) => state.analyzer.serve(self.name(item, *id, path)?, op, path),
-            ("spi", []) if matches!(op, PathOp::Read) => {
+            ("spi", rest) => self.spi(item, rest, (path, op)),
+            ("clock", [id]) if self.name(item, *id, path)? == "now" => {
+                let now = state.now().ok_or_else(|| not_done(&op, path))?;
+                encode(&now).map(PathAnswer::Bytes)
+            }
+            _ => Err(no_item(path)),
+        }
+    }
+
+    /// The answer of the array of SPI buses, `item`, at `rest` within it.
+    fn spi(&self, item: &ApiItemOwned, rest: &[u32], (path, op): (&[u32], PathOp)) -> Result<PathAnswer, Error> {
+        match rest {
+            [] if matches!(op, PathOp::Read) => {
                 let all = (0..).take(SPI_BUSES).map(UNib32).collect();
                 encode(&ValidIndicesOwned::List(all)).map(PathAnswer::Bytes)
             }
-            ("spi", [at, id]) => {
-                let bus = usize::try_from(*at).ok().and_then(|at| state.buses.get(at)).ok_or_else(|| no_item(path))?;
+            [at, id] => {
+                let bus = self.served.0.buses.get(*at as usize).ok_or_else(|| no_item(path))?;
                 bus.serve(self.name(item, *id, path)?, op, path)
-            }
-            ("clock", [id]) if self.name(item, *id, path)? == "now" => {
-                let set = *state.clock.lock().unwrap_or_else(PoisonError::into_inner);
-                let (told, at) = set.ok_or_else(|| not_done(&op, path))?;
-                let now = told.to_f64_in(Prefix::Nano) + at.elapsed().as_secs_f64() * 1e9;
-                encode(&Second::nano(now.round() as u64)).map(PathAnswer::Bytes)
             }
             _ => Err(no_item(path)),
         }
@@ -90,15 +105,7 @@ impl ProbeByPath {
     }
 }
 
-impl ByPath for ProbeByPath {
-    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
-        Some(self.api.clone())
-    }
-
-    fn request<'a>(&'a self, _cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        Box::pin(core::future::ready(self.answer(path, op)))
-    }
-}
+crate::answers_by_hand!(ProbeByPath);
 
 /// A fake probe in memory that serves [FakeProbeApi] with its model, as a mount backend.
 pub struct FakeProbe {

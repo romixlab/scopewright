@@ -6,6 +6,14 @@ use sw_items::lines::{LINE_NOTE_PATH, LineNoteOwned, LineNoteWhatOwned};
 use sw_items::spi::{SPI_TRANSFER_PATH, SpiOutcomeOwned, SpiPart, SpiTransferOwned};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
+/// The fields, and what each means.
+const MEANINGS: [(&str, &str); 4] = [
+    ("out", "The words the controller sent, in hex; x for a digit with an unknown bit."),
+    ("in", "The words the chip sent, in hex; x for a digit with an unknown bit."),
+    ("words", "How many words the transfer holds each way."),
+    ("whole", "Whether every bit is known and the transfer ended with chip select."),
+];
+
 /// Class of a transfer that is whole and known.
 const TRANSFER_WHOLE: u8 = 0;
 /// Class of a transfer whose end or bits are missing, unknown or doubtful.
@@ -75,13 +83,7 @@ impl Describe for TransferDescriber {
     }
 
     fn about(&self, name: &str) -> Option<&str> {
-        match name {
-            "out" => Some("The words the controller sent, in hex; x for a digit with an unknown bit."),
-            "in" => Some("The words the chip sent, in hex; x for a digit with an unknown bit."),
-            "words" => Some("How many words the transfer holds each way."),
-            "whole" => Some("Whether every bit is known and the transfer ended with chip select."),
-            _ => None,
-        }
+        sw_describe::meaning(&MEANINGS, name)
     }
 }
 
