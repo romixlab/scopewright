@@ -196,6 +196,12 @@
       "value": {
         "$ref": "#/$defs/LineNote"
       }
+    },
+    "sw_items::attached_decoder::AttachedDecoder": {
+      "description": "A decoder attached to sources of a project: a user item of the project per attachment, without anchors.",
+      "value": {
+        "$ref": "#/$defs/AttachedDecoder"
+      }
     }
   },
   "$defs": {
@@ -5052,6 +5058,259 @@
       ],
       "description": "What a note on lines says.",
       "title": "LineNoteWhat"
+    },
+    "AttachedDecoder": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number, from 1: `decoder-3` has 3. Its outputs are sources under that name."
+        },
+        "decoder": {
+          "$ref": "#/$defs/KeptDecoder",
+          "description": "Which decoder it is."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What it was called, for an app that cannot make it now. At most 128 bytes of UTF-8."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptSource"
+          },
+          "maxItems": 64,
+          "description": "What it reads, one source for each input; for a decoder of lines each source of its lines once. At most 64."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptLine"
+          },
+          "maxItems": 64,
+          "description": "Where each of its lines comes from; empty for a decoder that reads items. At most 64."
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptOutput"
+          },
+          "maxItems": 128,
+          "description": "What it wrote, for an app that cannot make it now. At most 128."
+        }
+      },
+      "required": [
+        "number",
+        "decoder",
+        "name",
+        "sources",
+        "lines",
+        "outputs"
+      ],
+      "additionalProperties": false,
+      "description": "A decoder attached to sources, as the project stores it. Since w1.26.",
+      "title": "AttachedDecoder"
+    },
+    "KeptDecoder": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Named": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The id: `usb-pd`, `script:3`. At most 64 bytes of UTF-8."
+                },
+                "params_hash": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "minItems": 8,
+                  "maxItems": 8,
+                  "description": "The hash of the type of its settings."
+                },
+                "params": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "maxItems": 4096,
+                  "description": "Its settings, bytes of that type. At most 4096."
+                }
+              },
+              "required": [
+                "id",
+                "params_hash",
+                "params"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Named"
+          ],
+          "additionalProperties": false,
+          "description": "One of the app or a script of the project, by its id."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "File": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "The place of the file in the project: `files/can/engine.dbc`. At most 1024 bytes of UTF-8."
+                },
+                "lanes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 257,
+                    "description": "At most 257 bytes of UTF-8."
+                  },
+                  "maxItems": 64,
+                  "description": "The signals that have a track of their own. At most 64."
+                }
+              },
+              "required": [
+                "file",
+                "lanes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "File"
+          ],
+          "additionalProperties": false,
+          "description": "One made from a file of the project."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which decoder is attached. Since w1.26.",
+      "title": "KeptDecoder"
+    },
+    "KeptType": {
+      "type": "object",
+      "properties": {
+        "krate": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The crate: `sw_items`. At most 128 bytes of UTF-8."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The type's path in the crate. At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "krate",
+        "path"
+      ],
+      "additionalProperties": false,
+      "description": "The type of the items of a track, by the crate that defines it and its path there. Since w1.26.",
+      "title": "KeptType"
+    },
+    "KeptSource": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The role of the device, or `decoder-1` for an output of another decoder. At most 32 bytes of UTF-8."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The path in the device's API, or the name of the output. At most 128 bytes of UTF-8."
+        },
+        "item": {
+          "$ref": "#/$defs/KeptType",
+          "description": "The type of the items the decoder takes from it."
+        }
+      },
+      "required": [
+        "role",
+        "path",
+        "item"
+      ],
+      "additionalProperties": false,
+      "description": "A source an attached decoder reads. Since w1.26.",
+      "title": "KeptSource"
+    },
+    "KeptLine": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The line's name: `sck`. At most 64 bytes of UTF-8."
+        },
+        "source": {
+          "type": "string",
+          "description": "Which of the sources has the lane, from 0. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 255). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "channel": {
+          "type": "string",
+          "description": "The channel of the lane, from 0. A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "channel"
+        }
+      },
+      "required": [
+        "line",
+        "source",
+        "channel"
+      ],
+      "additionalProperties": false,
+      "description": "A line of an attached decoder and the channel it comes from. Since w1.26.",
+      "title": "KeptLine"
+    },
+    "KeptOutput": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name. At most 128 bytes of UTF-8."
+        },
+        "item": {
+          "$ref": "#/$defs/KeptType",
+          "description": "The type of its items."
+        },
+        "is_held": {
+          "type": "boolean",
+          "description": "Whether each value holds until the next, as a signal does; else each item is a message."
+        }
+      },
+      "required": [
+        "name",
+        "item",
+        "is_held"
+      ],
+      "additionalProperties": false,
+      "description": "An output of an attached decoder. Since w1.26.",
+      "title": "KeptOutput"
     }
   }
 }

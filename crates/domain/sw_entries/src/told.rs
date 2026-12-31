@@ -215,6 +215,8 @@ fn of_item(item: &UserItemOwned) -> &'static str {
         "a lane of fields"
     } else if ty.path == sw_items::field_view::FIELD_ON_AXIS_PATH {
         "the field of an axis"
+    } else if ty.path == sw_items::attached_decoder::ATTACHED_DECODER_PATH {
+        "an attached decoder"
     } else if is_marker() {
         "a marker"
     } else {
@@ -249,6 +251,7 @@ mod tests {
         assert_eq!(of_item(&of_type(sw_items::row_name::ROW_NAME_PATH)), "the name of a row");
         assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_LANE_PATH)), "a lane of fields");
         assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_ON_AXIS_PATH)), "the field of an axis");
+        assert_eq!(of_item(&of_type(sw_items::attached_decoder::ATTACHED_DECODER_PATH)), "an attached decoder");
     }
 
     #[test]
