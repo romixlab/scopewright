@@ -1,5 +1,6 @@
 //! Where the programs of modules lie, and the file of what the person allowed.
 
+use crate::switched::Switched;
 use core::time::Duration;
 use eventfull_module_host::{AllowList, KeptList, ModuleFolder, Place, path_text};
 use std::fs::File;
@@ -16,11 +17,15 @@ const OWN: &str = "export_modules";
 const LIST: &str = "allowed.txt";
 /// What a list that other users may have written is renamed to.
 const ASIDE: &str = "allowed.txt.broken";
-/// The file that is locked while the list changes, in [OWN].
+/// The file of the signed modules the person turned off, in [OWN].
+const SWITCHED: &str = "signed.txt";
+/// What one that other users may have written is renamed to.
+const SWITCHED_ASIDE: &str = "signed.txt.broken";
+/// The file that is locked while the list or [SWITCHED] changes, in [OWN].
 const LOCK: &str = "allowed.lock";
 /// The folder the started programs work in, in [OWN].
 const WORK: &str = "running";
-/// The most bytes of the list's file that are read.
+/// The most bytes of the list's file, and of [SWITCHED], that are read.
 const LIST_BYTES_MAX: u64 = 4 << 20;
 
 /// The folders of the programs, and of what is kept of them.
@@ -46,6 +51,10 @@ impl Places {
 
     pub(crate) fn list(&self) -> PathBuf {
         self.own.join(LIST)
+    }
+
+    pub(crate) fn switched(&self) -> PathBuf {
+        self.own.join(SWITCHED)
     }
 
     pub(crate) fn work(&self) -> PathBuf {
@@ -82,21 +91,37 @@ fn is_same_by_case(folder: &Path, path: &Path) -> bool {
         .any(|beside| is_in(parent, beside) && is_in(beside, parent))
 }
 
+/// The text of `file` in the app's own folder; `None` where there is none.
+fn read_own(file: &Path) -> io::Result<Option<String>> {
+    let Some(open) = sw_paths::open_own(file)? else {
+        return Ok(None);
+    };
+    let mut text = String::new();
+    open.take(LIST_BYTES_MAX + 1).read_to_string(&mut text)?;
+    if u64::try_from(text.len()).is_ok_and(|len| len > LIST_BYTES_MAX) {
+        return Err(io::Error::new(io::ErrorKind::FileTooLarge, "it is too long"));
+    }
+    Ok(Some(text))
+}
+
 /// The list of what the person allowed, from its file. None allows nothing.
 pub(crate) fn read_list(places: &Places) -> Result<KeptList, String> {
     let file = places.list();
     let shown = path_text(&file);
     let not_read = |why: String| format!("What you allowed is not read, so no program of a module is used: {why}. The file is {shown}.");
-    let mut text = String::new();
-    match sw_paths::open_own(&file) {
-        Ok(Some(open)) => open.take(LIST_BYTES_MAX + 1).read_to_string(&mut text).map_err(|e| not_read(e.to_string()))?,
-        Ok(None) => return Ok(KeptList::default()),
-        Err(e) => return Err(not_read(e.to_string())),
+    let text = read_own(&file).map_err(|e| not_read(e.to_string()))?;
+    text.map_or_else(|| Ok(KeptList::default()), |text| AllowList::parse(&text).map_err(|e| not_read(e.to_string())))
+}
+
+/// Which signed modules the person turned off, from its file. Without one, none is.
+pub(crate) fn read_switched(places: &Places) -> Result<Switched, String> {
+    let file = places.switched();
+    let not_read = |why: String| {
+        let shown = path_text(&file);
+        format!("Which signed programs you turned off is not read, so no signature allows one: {why}. The file is {shown}.")
     };
-    if u64::try_from(text.len()).is_ok_and(|len| len > LIST_BYTES_MAX) {
-        return Err(not_read("it is too long".to_owned()));
-    }
-    AllowList::parse(&text).map_err(|e| not_read(e.to_string()))
+    let text = read_own(&file).map_err(|e| not_read(e.to_string()))?;
+    text.map_or_else(|| Ok(Switched::default()), |text| Switched::parse(&text).map_err(not_read))
 }
 
 /// Waits up to `wait_max` for the turn to change the list, which ends when the answer is dropped. An error where the turn
@@ -108,14 +133,29 @@ pub(crate) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File>
     })
 }
 
-/// Renames a list that other users may have written, so it never counts once its folder is private. Whether there was one.
-/// Whoever calls holds the turn.
+/// Renames a list that other users may have written, so it never counts once its folder is private, and so what the person
+/// turned off. Whether there was one: every signed module is off then, as nobody knows which were. Whoever calls holds the
+/// turn.
 pub(crate) fn put_aside(places: &Places) -> io::Result<bool> {
-    match sw_paths::open_own(&places.list()) {
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            std::fs::rename(places.list(), places.own.join(ASIDE))?;
-            Ok(true)
-        }
+    // both are judged before one is written, which makes the folder private
+    let is_list = is_of_others(&places.list())?;
+    let is_switched = is_of_others(&places.switched())?;
+    if is_switched {
+        std::fs::rename(places.switched(), places.own.join(SWITCHED_ASIDE))?;
+    }
+    if is_list {
+        std::fs::rename(places.list(), places.own.join(ASIDE))?;
+    }
+    if is_list || is_switched {
+        write_switched(places, &Switched::every_off())?;
+    }
+    Ok(is_list || is_switched)
+}
+
+/// Whether other users may have written `file`, which is there.
+fn is_of_others(file: &Path) -> io::Result<bool> {
+    match sw_paths::open_own(file) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => Ok(true),
         judged => judged.map(|_own| false),
     }
 }
@@ -134,9 +174,16 @@ pub(crate) fn write_list(places: &Places, list: &AllowList) -> io::Result<()> {
     sw_paths::write_private(&places.list(), &list.to_text())
 }
 
+/// Writes which signed modules the person turned off, as [write_list]. Whoever calls holds the turn and had [put_aside] judge
+/// the folder.
+pub(crate) fn write_switched(places: &Places, switched: &Switched) -> io::Result<()> {
+    sw_paths::write_private(&places.switched(), &switched.to_text())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Places, close, closed, read_list, write_list};
+    use super::{Places, close, closed, read_list, read_switched, write_list, write_switched};
+    use crate::switched::{Switched, Turn};
     use eventfull_module_host::AllowList;
     use sw_paths::Folders;
 
@@ -173,8 +220,23 @@ mod tests {
         assert!(close(&places, Duration::ZERO).expect("free"), "it is put aside");
         assert_eq!(read_list(&places).expect("none").list.to_text(), AllowList::default().to_text());
         assert!(places.own.join("allowed.txt.broken").is_file());
+        let switched = read_switched(&places).expect("it reads");
+        assert!(switched.is_off("org.example.made"), "nobody knows what was turned off, so no signature counts");
         let mode = std::fs::metadata(&places.own).expect("there").permissions().mode();
         assert_eq!(mode & 0o777, 0o700);
+    }
+
+    #[test]
+    fn what_was_turned_off_is_read_back_and_a_text_that_is_not_known_says_so() {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let places = Places::of(&Folders::under(root.path().to_owned()));
+        assert_eq!(read_switched(&places), Ok(Switched::default()), "none yet");
+        let mut switched = Switched::default();
+        switched.turn("org.example.made", Turn::Off);
+        write_switched(&places, &switched).expect("written");
+        assert_eq!(read_switched(&places), Ok(switched));
+        std::fs::write(places.switched(), "off\n").expect("written over");
+        assert!(read_switched(&places).is_err_and(|why| why.contains("line 1") && why.contains("signed.txt")));
     }
 
     #[test]

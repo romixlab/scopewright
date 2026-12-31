@@ -6,6 +6,8 @@
 //! - What the person allowed is one file of the app's own folder for this, for the programs of every contract. No command
 //!   writes it, allows a program or takes a path into one of these folders ([closed]): only the app's window does, by a
 //!   `PersonsAct`.
+//! - A program signed by Scopewright is allowed without a question (DATA-23), until the person turns it off there. The keys are
+//!   those of the build, given by the app ([Programs::trust]).
 //! - The person is asked about each thing a program does: one that was allowed for exports and also reads files is asked about
 //!   again before it reads one.
 //! - Each piece of work has a program of its own, started for it and ended after it. The programs run on a runtime with
@@ -30,11 +32,17 @@ mod seen;
 #[cfg(not(target_arch = "wasm32"))]
 mod served;
 #[cfg(not(target_arch = "wasm32"))]
+mod signed;
+#[cfg(not(target_arch = "wasm32"))]
 mod start;
+#[cfg(not(target_arch = "wasm32"))]
+mod switched;
 #[cfg(not(target_arch = "wasm32"))]
 mod takes;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+#[cfg(not(target_arch = "wasm32"))]
+mod turned;
 mod words;
 #[cfg(not(target_arch = "wasm32"))]
 mod work;
@@ -45,6 +53,8 @@ pub use held::{Candidate, ExportSide, ProgramList};
 pub use judge::{APP, ProgramRow, WorkRow};
 #[cfg(not(target_arch = "wasm32"))]
 pub use places::closed;
+#[cfg(not(target_arch = "wasm32"))]
+pub use signed::{BySignature, ModuleKeys, Signature, module_text};
 #[cfg(not(target_arch = "wasm32"))]
 pub use start::{Launch, Process, Running, StartFailed, Wanted, not_started};
 pub use sw_modules::{StartedBy, Stopping};

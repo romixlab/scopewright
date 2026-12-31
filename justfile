@@ -148,15 +148,41 @@ install:
     cargo install --locked --path crates/product/sw_worker
 
 # The app looks for module programs in ~/Scopewright/modules, each in a folder of its own with the file that describes it. It
-# asks before it starts one, and asks again after a new build. An old program goes first, as a running one cannot be written.
+# asks before it starts one, and asks again after a new build. An old program goes first, as a running one cannot be written,
+# with its signature, which does not fit the new one.
 # Build the module for Raman spectra and put it into the folder of modules
 [unix]
 raman-module modules=(home_directory() / "Scopewright" / "modules"):
     cargo build --profile deploy --locked -p sw_raman
     mkdir -p "{{ modules }}/raman"
-    rm -f "{{ modules }}/raman/sw_raman"
+    rm -f "{{ modules }}/raman/sw_raman" "{{ modules }}/raman/sw_raman.minisig"
     cp target/deploy/sw_raman "{{ modules }}/raman/sw_raman"
     "{{ modules }}/raman/sw_raman" --shape
+
+# A module program signed so starts in the app without a question (DATA-23). The signature lies beside it, PROGRAM.minisig,
+# and is made over a text that names the module, its version, TARGET and the hashes of the program and its .shape file.
+# TARGET is the system the program is for, such as macos-aarch64. minisign gets the release key from the KeePassXC
+# database at SCOPEWRIGHT_RELEASE_KDBX, as release-sign does, through a pipe and never a file. The person types both
+# passwords. It refuses on a PC that runs nightlies.
+# Sign the module program PROGRAM with the release key
+[unix]
+module-sign program target=(os() + "-" + arch()):
+    #!/usr/bin/env bash
+    set -euo pipefail
+    deploy/check-signing-pc.sh
+    program={{ quote(program) }}
+    : "${SCOPEWRIGHT_RELEASE_KDBX:?names the KeePassXC database with the release key}"
+    for tool in minisign keepassxc-cli; do
+        command -v "$tool" > /dev/null || { echo "$tool is not installed" >&2; exit 1; }
+    done
+    work=$(mktemp -d)
+    trap 'rm -f "$work/text" "$work/signature"; rmdir "$work"' EXIT
+    cargo run --quiet --locked -p sw_programs --example module_text -- "$program" {{ quote(target) }} > "$work/text"
+    cat "$work/text"
+    minisign -S -m "$work/text" -x "$work/signature" -t "scopewright module" \
+        -s <(keepassxc-cli attachment-export --stdout "$SCOPEWRIGHT_RELEASE_KDBX" "Scopewright signing key" scopewright.key < /dev/tty)
+    minisign -V -m "$work/text" -x "$work/signature" -p deploy/release-keys/release.pub
+    cp "$work/signature" "$program.minisig"
 
 # Bring this PC up to main: pull, install, check the version against HEAD
 deploy:

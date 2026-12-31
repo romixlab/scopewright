@@ -3,6 +3,7 @@
 
 use crate::Work;
 use crate::agreed::{Agreed, asks_for_device};
+use crate::signed::{BySignature, Seal, Signature};
 use crate::work::Offers;
 use eventfull_module_api::{ShapeOwned, is_own_group};
 use eventfull_module_host::{ModuleFile, Place, Standing};
@@ -33,6 +34,8 @@ pub(crate) struct One {
     pub(crate) file: Result<ModuleFile, String>,
     /// What it offers for each work it serves, or why it can't be used for that.
     pub(crate) offers: Vec<(Work, Result<Offers, String>)>,
+    /// What the signature file beside it says.
+    pub(crate) seal: Seal,
 }
 
 /// A program found in a module folder.
@@ -57,8 +60,10 @@ pub struct ProgramRow {
     pub works: Vec<WorkRow>,
     /// Why it cannot be used for anything, whatever the person allows.
     pub refusal: Option<String>,
-    /// Whether its id continues one of the app's own, though it is no part of the app.
+    /// Whether its id continues one of the app's own, though it is no part of the app and not signed as one.
     pub is_like_own: bool,
+    /// What the signature beside it does for it.
+    pub signature: Signature,
 }
 
 /// One thing a program does for Scopewright.
@@ -99,6 +104,11 @@ impl ProgramRow {
     pub fn is_listed_for_exports(&self) -> bool {
         let is_new = matches!(self.module, Ok((_, Standing::New)));
         is_new && matches!(self.listed, Some(Standing::Allowed(_) | Standing::Lacking { .. }))
+    }
+
+    /// Whether its signature allows it, so the person was not asked.
+    pub const fn is_by_signature(&self) -> bool {
+        matches!(self.signature, Signature::Fits(BySignature::Used))
     }
 
     /// Whether the list has anything of its id that can be forgotten.
@@ -192,7 +202,7 @@ pub(crate) fn rows(found: &[One], agreed: &Agreed, own: &Own, exports: &[Option<
     for row in &mut rows {
         let Ok((file, standing)) = &row.module else { continue };
         let shape = &file.shape;
-        row.is_like_own = own.is_continued_by(&shape.module);
+        row.is_like_own = own.is_continued_by(&shape.module) && !matches!(row.signature, Signature::Fits(_));
         let is_allowed = matches!(standing, Standing::Allowed(_));
         if let Some(why) = clash(shape, is_allowed, own, &allowed, &used) {
             row.refusal = Some(why.to_owned());
@@ -217,11 +227,23 @@ fn refusal(file: &ModuleFile, works: &[WorkRow]) -> Option<String> {
     first.refusal.clone().filter(|_| is_refused)
 }
 
+/// What the signature beside `one` does for it, as `agreed` says.
+fn signature(one: &One, agreed: &Agreed) -> Signature {
+    match (&one.seal, &one.file) {
+        (Seal::Fits, Ok(file)) => Signature::Fits(agreed.signature(file)),
+        (Seal::Unfit(why), _) => Signature::Unfit(why.clone()),
+        (Seal::None | Seal::Fits, _) => Signature::None,
+    }
+}
+
 /// The row of `one` alone, with why the exports' side refuses it.
 fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
     let listed = one.file.as_ref().ok().map(|file| agreed.list().standing(file));
+    let is_signed = one.file.as_ref().is_ok_and(|file| agreed.is_signed(file));
     let others = match (&one.file, &listed) {
-        (Ok(file), Some(Standing::Allowed(_) | Standing::Lacking { .. })) => agreed.list().others(file).map(|_| 1_u64).sum(),
+        (Ok(file), Some(standing)) if is_signed || matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. }) => {
+            agreed.list().others(file).map(|_| 1_u64).sum()
+        }
         _ => 0,
     };
     let work = |(work, offers): &(Work, Result<Offers, String>)| WorkRow {
@@ -239,7 +261,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
     let usable = works.iter().filter(|row| row.refusal.is_none());
     let is_agreed = usable.clone().count() == 0 || usable.clone().any(|row| row.is_asked);
     let module = one.file.clone().map(|file| {
-        let standing = agreed.list().standing(&file);
+        let standing = agreed.stands(&file);
         // allowed for something it can't be used for here says nothing of the rest
         let is_known = matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. });
         let standing = if is_known && !is_agreed { Standing::New } else { standing };
@@ -255,5 +277,6 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
         works,
         refusal,
         is_like_own: false,
+        signature: signature(one, agreed),
     }
 }
