@@ -219,7 +219,7 @@ impl Session {
         }
     }
 
-    /// What the tool `name` answers with: JSON, a picture beside it, or a topic of the guide; then the project the call was for.
+    /// What the tool `name` answers with: JSON, a picture beside it, or a text of the guide; then the project the call was for.
     async fn run(&self, joined: &Joined, name: &str, args: &JsonObject) -> Result<Vec<ContentBlock>, FaceError> {
         if name == "guide" {
             return Ok(vec![ContentBlock::text(guide(args)?)]);

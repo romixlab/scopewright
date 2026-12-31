@@ -408,7 +408,7 @@ async fn every_command_the_guide_names_is_there() {
 }
 
 /// Holds `place` to a command or an area of commands that `list` shows.
-async fn is_there(bench: &Bench, place: &str) {
+pub(crate) async fn is_there(bench: &Bench, place: &str) {
     let listed = bench.ok("list", json!({ "prefix": place })).await.to_string();
     let found = listed.contains(&format!("\"{place}\"")) || listed.contains(&format!("\"{place}."));
     assert!(found, "`{place}` is no command and no area: {listed}");
@@ -451,6 +451,30 @@ async fn the_guide_lists_its_topics_and_gives_one() {
     assert!(unknown.contains("no such topic") && unknown.contains("find: "), "{unknown}");
     let extra = bench.error("guide", json!({ "topics": "find" })).await;
     assert!(extra.contains("`topic`"), "{extra}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_guide_finds_what_the_app_can_do() {
+    let bench = Bench::new().await;
+    let found = text(&bench.call("guide", json!({ "find": "filter a CAN bus by id" })).await);
+    assert!(found.contains("`session.analyses.start` (`Filter`)"), "{found}");
+    assert!(found.len() <= sw_guide::FOUND_MAX, "{} bytes", found.len());
+    let undone = text(&bench.call("guide", json!({ "find": "undo" })).await);
+    assert!(undone.contains("session.history"), "a command without a line of its own: {undone}");
+    let area = text(&bench.call("guide", json!({ "area": "can" })).await);
+    assert!(
+        area.starts_with("can: CAN buses and logs. Worked calls: ") && area.contains("`session.can.dbc`"),
+        "{area}"
+    );
+    let nothing = text(&bench.call("guide", json!({ "find": "cook a soup" })).await);
+    assert!(nothing.contains("Say that you found nothing"), "{nothing}");
+
+    let unknown = bench.error("guide", json!({ "area": "cooking" })).await;
+    assert!(unknown.contains("no such area") && unknown.contains("can: "), "{unknown}");
+    let both = bench.error("guide", json!({ "area": "can", "find": "id" })).await;
+    assert!(both.contains("one of `find`, `area` and `topic`"), "{both}");
+    let number = bench.error("guide", json!({ "find": 5 })).await;
+    assert!(number.contains("are strings"), "{number}");
 }
 
 /// An agent that reads nothing but the server's instructions knows that it can offer a bug report (PLAT-80).

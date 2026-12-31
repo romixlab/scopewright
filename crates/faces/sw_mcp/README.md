@@ -9,7 +9,7 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - Every call, a read of a model included, goes through the gate as that agent.
 - Eight tools: `guide`, `list`, `describe`, `query` (reads only), `execute`, `batch` (at most 256 calls, in order, stopping
   at the first error), `follow` and `send`. `list` names each area and level of one before its commands.
-- The start text and the topics of `guide` are the crate `sw_guide`. The tests run every worked
+- The start text and what `guide` answers (`find`, `area`, `topic`) are the crate `sw_guide`. The tests run every worked
   call in them, and hold the start text to 4,096 characters, where a client may cut it. The line for an
   agent on another PC and the project in front follow it.
 - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream answers each item at
