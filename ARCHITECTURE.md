@@ -320,6 +320,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_record_testkit`](crates/tests/sw_record_testkit) | tests | A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel |
 | [`sw_sound_import_testkit`](crates/tests/sw_sound_import_testkit) | tests | Sound files on a track of a store, taken in as the app takes them, for the tests of what reads a sound track back |
 | [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips, written as WAV and FLAC files or encoded in Ogg files, for the tests of the code that opens and plays sound files |
+| [`sw_traffic_tests`](crates/tests/sw_traffic_tests) | tests | The end-to-end tests of live traffic: the module program, a made helper, the gate and the panel together |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 | [`sw_web_testkit`](crates/tests/sw_web_testkit) | tests | The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas |
 <!-- /spirit-level:crates -->
