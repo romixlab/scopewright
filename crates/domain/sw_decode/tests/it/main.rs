@@ -318,3 +318,61 @@ fn parameters_it_does_not_take_are_refused_before_it_starts() {
     assert!(matches!(wrong.check(), Err(DecodeError::Engine(_))));
     assert!(recipe().check().is_ok());
 }
+
+/// The items at `ticks` on both tracks of a run of its own in `captures`, decoded to the end into another; both runs told by
+/// `nonce` and the next.
+fn decoded(captures: &Captures, nonce: u64, ticks: &[i64]) -> (RunId, RunId) {
+    let mut capture = captures.begin(nonce).expect("a run");
+    let (first, mut a) = track(&mut capture, "a");
+    let (second, b) = track(&mut capture, "b");
+    for at in ticks {
+        push(&mut a, *at, "a");
+    }
+    let run = capture.id();
+    drop((a, b));
+    capture.close().expect("the run closes");
+    (run, decoded_again(captures, nonce + 1, (run, &[first, second])))
+}
+
+fn decoded_again(captures: &Captures, nonce: u64, of: (RunId, &[TrackId])) -> RunId {
+    let mut pass = Pass::begin(captures, &recipe(), of, nonce).expect("it begins");
+    let output = pass.run();
+    read_all(&mut pass, None);
+    pass.finish().expect("it ends");
+    output
+}
+
+#[test]
+fn a_new_pass_takes_the_place_of_the_same_items_alone() {
+    let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
+    let (run, old) = decoded(&captures, 1, &[10, 20]);
+    let (_, elsewhere) = decoded(&captures, 3, &[15, 18]);
+    let described = captures.store().described(run).expect("the run reads");
+    let mut tracks: Vec<_> = described.tracks.values().map(|def| (def.label.clone(), track_def_id(def))).collect();
+    tracks.sort();
+    let tracks: Vec<TrackId> = tracks.into_iter().map(|(_, track)| track).collect();
+    let new = decoded_again(&captures, 5, (run, &tracks));
+
+    let left = sw_decode::left_of(&captures, &recipe(), (new, &[])).expect("all read");
+    assert_eq!(
+        (left.replaced, left.others),
+        (vec![old], vec![elsewhere]),
+        "one that lies within the span is of other items"
+    );
+    let own = sw_decode::left_of(&captures, &recipe(), (new, &[old, elsewhere])).expect("all read");
+    assert_eq!(own, sw_decode::Left::default(), "its own are not left over");
+    let other = Recipe { name: "decoder-2".to_owned(), ..recipe() };
+    let left = sw_decode::left_of(&captures, &other, (new, &[])).expect("all read");
+    assert_eq!(left, sw_decode::Left::default(), "another decoder's stay out of it");
+}
+
+#[test]
+fn a_pass_over_another_span_takes_no_place() {
+    let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
+    let (_, long) = decoded(&captures, 1, &[10, 20]);
+    let (_, short) = decoded(&captures, 3, &[10, 12]);
+    for (new, old) in [(short, long), (long, short)] {
+        let left = sw_decode::left_of(&captures, &recipe(), (new, &[])).expect("all read");
+        assert_eq!((left.replaced, left.others), (vec![], vec![old]), "both begin at the same tick");
+    }
+}

@@ -1,5 +1,6 @@
 //! What an attachment does when the text of its script changed: it compiles the new one, and lets the items of the old
-//! one go run by run. One made from a file does the same once it is attached again, and lets go what it left in the project.
+//! one go run by run. One made from a file does the same once it is attached again. What it left in a saved
+//! project goes run by run too, each once a new pass over the same items came to its end.
 
 use super::{COMMAND, Decoded, Following, SessionHost, TASK, Turn, drop_output};
 use crate::logged;
@@ -133,29 +134,35 @@ impl Following {
         session.note(ChangeKind::Sources);
     }
 
-    /// Drops what the same decoder made before the project was opened, once this one began to write `begun` for `turn`: it
-    /// decodes all of those runs again.
-    pub(super) async fn drop_left(&mut self, (turn, begun): (&Turn, RunId)) {
-        if !core::mem::take(&mut self.may_have_left) {
+    /// Drops what the same decoder made of the run of `turn` before the project was opened, now that `new`, a pass that came to
+    /// its end, holds the same again. All else it left stays: a run dropped does not come back, and its frames may be gone.
+    pub(super) async fn drop_left(&mut self, turn: &Turn, new: &Decoded) {
+        let Some(output) = new.output.filter(|_| self.may_have_left) else {
             return;
-        }
-        let Some(session) = self.session.upgrade() else { return };
-        let own = self.decoded.iter().chain(&self.stale).filter_map(|decoded| decoded.output);
-        let own: Vec<RunId> = own.chain([begun]).collect();
+        };
+        // in another store the runs may never have come along
+        let Some(session) = self.session.upgrade().filter(|session| session.store() == self.stores) else {
+            return;
+        };
+        let own: Vec<RunId> = self.decoded.iter().chain(&self.stale).filter_map(|decoded| decoded.output).collect();
         let (captures, recipe) = (turn.captures.clone(), self.plan.recipe.clone());
         let dropped = blocking(&**session.tasks(), TASK, move || {
-            let left = match sw_decode::runs_of(&captures, (&recipe.kind.about.name, &recipe.name)) {
+            let left = match sw_decode::left_of(&captures, &recipe, (output, &own)) {
                 Ok(left) => left,
-                Err(error) => return logged::project_failed("read for what a decoder left", &error),
+                Err(error) => {
+                    logged::project_failed("read for what a decoder left", &error);
+                    return true;
+                }
             };
-            for run in left.into_iter().filter(|run| !own.contains(run)) {
+            for run in left.replaced {
                 if let Err(error) = captures.drop_run(run) {
                     logged::project_failed("cleared of what a decoder left", &error);
                 }
             }
+            !left.others.is_empty()
         });
-        // without a thread for it the tracks stay, as in a project nobody decodes
-        dropped.await.ok();
+        // without a thread for it the tracks stay, and the next pass looks again
+        self.may_have_left = dropped.await.unwrap_or(true);
         session.note(ChangeKind::Sources);
     }
 }
