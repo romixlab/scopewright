@@ -1,0 +1,19 @@
+pose-set model="files/a.urdf" {
+    joint "a" track="arm/m1" unit=rev
+    arrow force part="hand" unit="N" {
+        x track="arm/ft" field="fx"
+        z track="arm/ft" field="fz" sign=-1
+    }
+    arrow force joint="lift" frame=world {
+        axis track="arm/load"
+    }
+    arrow torque joint="a" {
+        axis track="arm/torque" channel=1
+    }
+    arrow-scale force=(m)0.002 torque=(m)0.1
+    colour "temperature" low=20.0 high=80.5 unit="°C" {
+        part "upper" track="arm/t1"
+        part "hand" track="arm/t2" field="motor"
+    }
+    trace part="hand" x=(m)0.1 span=(s)2.5
+}

@@ -24,6 +24,7 @@ pub fn write(set: &PoseSetOwned) -> Answer<String> {
     let written = set.base.as_ref().map_or(Some(()), |base| base_line(&mut text, base));
     let written = written.and_then(|()| set.joints.iter().try_for_each(|joint| joint_line(&mut text, joint)));
     let written = written.and_then(|()| ghost_block(&mut text, &set.setpoints));
+    let written = written.and_then(|()| super::shown::write(&mut text, set));
     written.ok_or_else(|| unfit("it holds something of a later version"))?;
     text.push_str("}\n");
     if text.len() > POSE_TEXT_MAX {
@@ -33,7 +34,7 @@ pub fn write(set: &PoseSetOwned) -> Answer<String> {
 }
 
 /// Adds ` name=value` to `text`.
-fn add(text: &mut String, name: &str, value: &str) {
+pub(super) fn add(text: &mut String, name: &str, value: &str) {
     text.push(' ');
     text.push_str(name);
     text.push('=');
@@ -100,7 +101,7 @@ fn add_scale(text: &mut String, scale: &JointScale, says_ratio: bool) -> Option<
 }
 
 /// Adds which number of its track moves a joint.
-fn add_number(text: &mut String, pick: &NumberPickOwned) -> Option<()> {
+pub(super) fn add_number(text: &mut String, pick: &NumberPickOwned) -> Option<()> {
     match pick {
         NumberPickOwned::Whole => {}
         NumberPickOwned::Field(name) => add(text, "field", &quoted(name.as_str())),
@@ -157,12 +158,12 @@ fn base_block(text: &mut String, base: &BaseBindingOwned) -> Option<()> {
     Some(())
 }
 
-fn track(role: &str, path: &str) -> String {
+pub(super) fn track(role: &str, path: &str) -> String {
     quoted(&format!("{role}/{path}"))
 }
 
 /// The word for `meaning` among `words`.
-fn word<'w, T: PartialEq>(words: &[(&'w str, T)], meaning: T) -> Option<&'w str> {
+pub(super) fn word<'w, T: PartialEq>(words: &[(&'w str, T)], meaning: T) -> Option<&'w str> {
     words.iter().find(|(_, own)| *own == meaning).map(|(word, _)| *word)
 }
 
@@ -171,13 +172,13 @@ fn amount(amount: PoseAmount) -> Option<String> {
 }
 
 /// The shortest digits that read back as `number`.
-fn number(number: f64) -> String {
+pub(super) fn number(number: f64) -> String {
     format!("{number:?}")
 }
 
 /// `text` as a KDL string. What shows nothing or turns the direction of the text is written by its number, so that a text reads
 /// as what it is.
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len().saturating_add(2));
     quoted.push('"');
     for letter in text.chars() {

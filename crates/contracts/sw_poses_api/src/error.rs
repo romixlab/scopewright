@@ -35,7 +35,7 @@ pub enum PoseError<'i> {
     },
     /// The robot has no joint or part of that name.
     NotInRobot,
-    /// The pose set does not bind that joint.
+    /// The pose set does not bind that joint, or has no such arrow or path.
     NotBound,
     /// The binding does not fit.
     BadBinding {
@@ -75,7 +75,7 @@ impl core::fmt::Display for PoseErrorOwned {
             Self::BadName { why } => write!(f, "no pose set can have that name: {}", why.as_str()),
             Self::NoRobot { why } => write!(f, "the robot file does not read: {}", why.as_str()),
             Self::NotInRobot => f.write_str("the robot has nothing of that name: poses.robot lists its joints"),
-            Self::NotBound => f.write_str("the pose set does not bind that joint"),
+            Self::NotBound => f.write_str("the pose set binds nothing there"),
             Self::BadBinding { why } => write!(f, "the binding does not fit: {}", why.as_str()),
             Self::BadText { line, column, why } => {
                 write!(f, "line {}, character {}: {}", line.get(), column.get(), why.as_str())

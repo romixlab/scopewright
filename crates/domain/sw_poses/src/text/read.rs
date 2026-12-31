@@ -60,7 +60,8 @@ fn bindings(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
             "joint" => add_joint(child, set)?,
             "ghost" if ghost.is_some() => return Err(Words::of(child)?.fault("the ghost is there twice")),
             "ghost" => ghost = Some(child),
-            _ => return Err(unknown(child, "base, joint, ghost")),
+            _ if super::shown::read(child, set)? => {}
+            _ => return Err(unknown(child, "base, joint, ghost, arrow, arrow-scale, colour, trace")),
         }
     }
     ghost.map_or(Ok(()), |ghost| setpoints(ghost, set))
@@ -120,12 +121,12 @@ fn add_joint(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
 }
 
 /// `text` of `word`, refused where it is longer than `N` bytes.
-fn held<const N: usize>(word: &Word<'_>, text: &str) -> Result<MaxLen<String, N>, Fault> {
+pub(super) fn held<const N: usize>(word: &Word<'_>, text: &str) -> Result<MaxLen<String, N>, Fault> {
     MaxLen::new(text.to_owned()).map_err(|_too_long| word.fault(format!("the text is longer than {N} bytes")))
 }
 
 /// The track the words name: the role of its device, `/`, and its path there.
-fn track(words: &mut Words<'_>) -> Result<SourceRefOwned, Fault> {
+pub(super) fn track(words: &mut Words<'_>) -> Result<SourceRefOwned, Fault> {
     let word = words.required("track")?;
     let (role, path) = word
         .text()?
@@ -135,7 +136,7 @@ fn track(words: &mut Words<'_>) -> Result<SourceRefOwned, Fault> {
 }
 
 /// Which number of the track moves a joint.
-fn number_pick(words: &mut Words<'_>) -> Result<NumberPickOwned, Fault> {
+pub(super) fn number_pick(words: &mut Words<'_>) -> Result<NumberPickOwned, Fault> {
     Ok(match (words.property("field"), words.property("channel")) {
         (Some(_), Some(channel)) => return Err(channel.fault("a number is a field or a channel, not both")),
         (Some(field), None) => NumberPickOwned::Field(held(&field, field.text()?)?),
@@ -176,7 +177,7 @@ fn scale(words: &mut Words<'_>) -> Result<Option<JointScale>, Fault> {
     }))
 }
 
-fn sense(sign: &Word<'_>) -> Result<Sense, Fault> {
+pub(super) fn sense(sign: &Word<'_>) -> Result<Sense, Fault> {
     match sign.whole::<i8>()? {
         1 => Ok(Sense::With),
         -1 => Ok(Sense::Against),

@@ -9,7 +9,7 @@ use sw_capture::{Actor, ActorId};
 use sw_data::files::FileWriter;
 use sw_poses::fixtures::{ARM, ARM_FILE, chain};
 use sw_poses::{kept, robot, text};
-use sw_poses_api::{JointBindingOwned, JointKind, PoseErrorOwned, PoseSetOwned};
+use sw_poses_api::{ArrowShows, JointBindingOwned, JointKind, PoseErrorOwned, PoseSetOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::IndexFrom1;
 
@@ -143,4 +143,53 @@ fn the_joints_of_a_robot_are_numbered_from_1_and_come_by_pages() {
     assert_eq!((first.joints.len(), first.next), (64, Some(IndexFrom1::try_new(65).expect("from 1"))));
     let rest = robot::page(&long, &set, IndexFrom1::try_new(65).expect("from 1"));
     assert_eq!((rest.joints.len(), rest.joints[0].name.as_str(), rest.next), (36, "j65", None));
+}
+
+/// The pose set of the arm with these lines.
+fn shown(lines: &str) -> PoseSetOwned {
+    text::read(&format!("pose-set model=\"{ARM}\" {{ {lines} }}")).expect("a pose set")
+}
+
+#[test]
+fn what_is_shown_is_bound_and_taken_away_one_step_at_a_time() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let store = with_arm(root.path());
+    kept::make(&store, BY, ("crane", path(ARM))).expect("made");
+    let set = || kept::load(&store, "crane").expect("a pose set").set;
+    let arrow = |line: &str| kept::bind_arrow(&store, BY, ("crane", shown(line).arrows[0].clone()));
+    arrow("arrow torque joint=shoulder { axis track=\"crane/t1\" }").expect("bound");
+    arrow("arrow force joint=shoulder { x track=\"crane/f1\" }").expect("another kind at the same joint");
+    arrow("arrow force joint=shoulder frame=world { x track=\"crane/f2\" }").expect("in place of the first force");
+    let bound = set().arrows;
+    assert_eq!((bound.len(), bound[1].shows), (2, ArrowShows::ForceInWorld));
+    for (line, why) in [
+        ("arrow torque joint=tail { axis track=\"crane/t1\" }", "no such joint"),
+        ("arrow force part=tail { x track=\"crane/t1\" }", "no such part"),
+    ] {
+        assert_eq!(arrow(line), Err(PoseErrorOwned::NotInRobot), "{why}");
+    }
+    for line in [
+        "arrow torque joint=wrist { axis track=\"crane/t1\" }",
+        "arrow force part=hand { axis track=\"crane/t1\" }",
+    ] {
+        assert!(matches!(arrow(line), Err(PoseErrorOwned::BadBinding { .. })), "{line}");
+    }
+    let place = bound[0].place.clone();
+    kept::unbind_arrow(&store, BY, ("crane", (&place, ArrowShows::Torque))).expect("taken away");
+    assert_eq!(set().arrows.len(), 1);
+    let again = kept::unbind_arrow(&store, BY, ("crane", (&place, ArrowShows::Torque)));
+    assert_eq!(again, Err(PoseErrorOwned::NotBound));
+    store.undo_as(BY).expect("the torque is back");
+    assert_eq!(set().arrows, bound);
+
+    let rest = shown("colour heat low=0 high=1 { part hand track=\"crane/t\" }; trace part=hand");
+    kept::bind_colour(&store, BY, ("crane", rest.colour.clone())).expect("coloured");
+    kept::bind_trace(&store, BY, ("crane", rest.trace.clone())).expect("traced");
+    assert_eq!((set().colour, set().trace), (rest.colour, rest.trace));
+    let of_tail = shown("colour heat low=0 high=1 { part tail track=\"crane/t\" }; trace part=tail");
+    assert_eq!(kept::bind_colour(&store, BY, ("crane", of_tail.colour)), Err(PoseErrorOwned::NotInRobot));
+    assert_eq!(kept::bind_trace(&store, BY, ("crane", of_tail.trace)), Err(PoseErrorOwned::NotInRobot));
+    kept::bind_colour(&store, BY, ("crane", None)).expect("taken away");
+    kept::bind_trace(&store, BY, ("crane", None)).expect("taken away");
+    assert_eq!((set().colour, set().trace), (None, None));
 }

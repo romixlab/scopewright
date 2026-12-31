@@ -125,30 +125,30 @@ fn pairs_of(set: &PoseSetOwned, search: &Search<'_>) -> Vec<(JointBindingOwned, 
 }
 
 /// The values of a joint over time.
-struct Line {
-    joint: String,
+pub(crate) struct Line {
+    pub(crate) joint: String,
     /// How it moves; `None` for one the robot does not have.
-    kind: Option<Kind>,
+    pub(crate) kind: Option<Kind>,
     /// In order of time, apart.
-    held: Vec<Held>,
+    pub(crate) held: Vec<Held>,
 }
 
 /// A value of a joint that holds over a while.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Held {
-    from: Tick,
+pub(crate) struct Held {
+    pub(crate) from: Tick,
     /// The first time after it.
-    until: Tick,
+    pub(crate) until: Tick,
     /// When its sample was taken.
     since: Tick,
     /// The place of its recording.
     recording: usize,
     /// Radians or metres; `None` for a number that is no value of the joint.
-    value: Option<f64>,
+    pub(crate) value: Option<f64>,
 }
 
 /// The values of the joints of `bindings` over the range of `within`, and how many samples were read.
-fn lines(
+pub(crate) fn lines(
     session: &impl TrackHost,
     (robot, bindings): (&Robot, &[JointBindingOwned]),
     within: &Within<'_>,

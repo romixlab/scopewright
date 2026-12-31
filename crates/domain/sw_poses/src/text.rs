@@ -5,6 +5,7 @@
 
 mod nodes;
 mod read;
+mod shown;
 mod write;
 
 pub use read::read;

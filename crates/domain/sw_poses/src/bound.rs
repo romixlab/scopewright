@@ -1,6 +1,7 @@
 //! What a pose set binds: checked, and changed one binding at a time.
 
 use crate::convention::numbers_of;
+use crate::shown::ARROW_SCALE;
 use crate::units::{Sort, amount, sort_of};
 use crate::{Answer, unfit};
 use sw_api_types::{DataPathOwned, SourceRefOwned, role_is_valid};
@@ -11,7 +12,7 @@ use sw_poses_api::{
 use ww_api::prelude::MaxLen;
 
 /// What a later version made and this one does not know.
-const LATER: &str = "it is from a later version";
+pub(crate) const LATER: &str = "it is from a later version";
 
 /// A pose set for the robot file `robot` that binds nothing yet.
 #[must_use]
@@ -21,6 +22,10 @@ pub fn empty(robot: DataPathOwned) -> PoseSetOwned {
         base: None,
         joints: MaxLen::default(),
         setpoints: MaxLen::default(),
+        arrows: MaxLen::default(),
+        arrow_scale: ARROW_SCALE,
+        colour: None,
+        trace: None,
     }
 }
 
@@ -133,11 +138,7 @@ pub(crate) fn check_joint(binding: &JointBindingOwned) -> Result<(), &'static st
         return Err("the joint has no name");
     }
     check_source(&binding.source)?;
-    match &binding.number {
-        NumberPickOwned::Field(name) if name.is_empty() => return Err("the field has no name"),
-        NumberPickOwned::Unknown(_) => return Err(LATER),
-        NumberPickOwned::Whole | NumberPickOwned::Field(_) | NumberPickOwned::Channel(_) => {}
-    }
+    check_number(&binding.number)?;
     if !(binding.ratio.is_finite() && binding.ratio > 0.0) {
         return Err("the ratio is a number above 0; a joint that moves against its number has the sign -1");
     }
@@ -228,7 +229,17 @@ fn check_mounting(mounting: Mounting) -> Result<(), &'static str> {
     }
 }
 
-fn check_source(source: &SourceRefOwned) -> Result<(), &'static str> {
+/// Refuses a number that no item has.
+pub(crate) fn check_number(number: &NumberPickOwned) -> Result<(), &'static str> {
+    match number {
+        NumberPickOwned::Field(name) if name.is_empty() => Err("the field has no name"),
+        NumberPickOwned::Unknown(_) => Err(LATER),
+        NumberPickOwned::Whole | NumberPickOwned::Field(_) | NumberPickOwned::Channel(_) => Ok(()),
+    }
+}
+
+/// Refuses a track that names no device.
+pub(crate) fn check_source(source: &SourceRefOwned) -> Result<(), &'static str> {
     if role_is_valid(source.role.0.as_str()) {
         Ok(())
     } else {

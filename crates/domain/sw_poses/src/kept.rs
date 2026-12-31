@@ -4,7 +4,7 @@
 //! changed the file in between.
 
 use crate::robot::bytes;
-use crate::{Answer, bound, moment, robot, short, text};
+use crate::{Answer, bound, moment, robot, short, shown, text};
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, EntryRef};
 use sw_capture::Actor;
@@ -14,8 +14,9 @@ use sw_data::names;
 use sw_data::seen::{Lying, Mark};
 use sw_data_api::{DataError, PathError};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, POSE_NAME_MAX, POSE_SETS_MAX, POSE_TEXT_MAX, POSE_WHY_MAX, PoseErrorOwned, PoseSetEntryOwned,
-    PoseSetOwned, PoseSetsOwned, SetpointOwned,
+    ArrowBindingOwned, ArrowPlaceOwned, ArrowScale, ArrowShows, BaseBindingOwned, ColourBindingOwned, JointBindingOwned, POSE_NAME_MAX,
+    POSE_SETS_MAX, POSE_TEXT_MAX, POSE_WHY_MAX, PoseErrorOwned, PoseSetEntryOwned, PoseSetOwned, PoseSetsOwned, SetpointOwned,
+    TraceBindingOwned,
 };
 use sw_robot::FolderError;
 use ww_api::prelude::MaxLen;
@@ -181,6 +182,66 @@ pub fn unbind_setpoint(store: &Arc<Store>, by: Actor, (name, joint): (&str, &str
 /// As [load] and [bound::bind_base].
 pub fn bind_base(store: &Arc<Store>, by: Actor, (name, base): (&str, Option<BaseBindingOwned>)) -> Answer<EntryRef> {
     change(store, by, name, |set| bound::bind_base(set, base))
+}
+
+/// Binds an arrow in the pose set `name` of `store`, as `by`.
+///
+/// # Errors
+///
+/// As [load] and [shown::bind_arrow]; [PoseErrorOwned::NotInRobot] for a joint or part the robot does not have.
+pub fn bind_arrow(store: &Arc<Store>, by: Actor, (name, arrow): (&str, ArrowBindingOwned)) -> Answer<EntryRef> {
+    change(store, by, name, |set| {
+        shown::check_arrow_fits(&robot::read(store, set.robot.0.as_str())?.robot, &arrow)?;
+        shown::bind_arrow(set, arrow)
+    })
+}
+
+/// Takes the arrow at a place out of the pose set `name` of `store`, as `by`.
+///
+/// # Errors
+///
+/// As [load] and [shown::unbind_arrow].
+pub fn unbind_arrow(store: &Arc<Store>, by: Actor, (name, arrow): (&str, (&ArrowPlaceOwned, ArrowShows))) -> Answer<EntryRef> {
+    change(store, by, name, |set| shown::unbind_arrow(set, arrow))
+}
+
+/// Sets how long the arrows of the pose set `name` of `store` are drawn, as `by`.
+///
+/// # Errors
+///
+/// As [load] and [shown::scale_arrows].
+pub fn scale_arrows(store: &Arc<Store>, by: Actor, (name, scale): (&str, ArrowScale)) -> Answer<EntryRef> {
+    change(store, by, name, |set| shown::scale_arrows(set, scale))
+}
+
+/// Colours the parts of the pose set `name` of `store` by one quantity, or takes the colours away, as `by`.
+///
+/// # Errors
+///
+/// As [load] and [shown::bind_colour]; [PoseErrorOwned::NotInRobot] for a part the robot does not have.
+pub fn bind_colour(store: &Arc<Store>, by: Actor, (name, colour): (&str, Option<ColourBindingOwned>)) -> Answer<EntryRef> {
+    change(store, by, name, |set| {
+        if let Some(colour) = &colour {
+            let reading = robot::read(store, set.robot.0.as_str())?;
+            shown::check_parts(&reading.robot, colour.parts.iter().map(|lane| lane.part.as_str()))?;
+        }
+        shown::bind_colour(set, colour)
+    })
+}
+
+/// Names the point of the pose set `name` of `store` whose path is drawn, or takes the path away, as `by`.
+///
+/// # Errors
+///
+/// As [load] and [shown::bind_trace]; [PoseErrorOwned::NotInRobot] for a part the robot does not have.
+pub fn bind_trace(store: &Arc<Store>, by: Actor, (name, trace): (&str, Option<TraceBindingOwned>)) -> Answer<EntryRef> {
+    change(store, by, name, |set| {
+        if let Some(trace) = &trace {
+            let reading = robot::read(store, set.robot.0.as_str())?;
+            shown::check_parts(&reading.robot, core::iter::once(trace.part.as_str()))?;
+        }
+        shown::bind_trace(set, trace)
+    })
 }
 
 /// Changes the pose set `name` of `store` by `change`, as `by`.

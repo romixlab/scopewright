@@ -96,9 +96,12 @@ pub fn ghost_at(session: &impl TrackHost, posed: (&PoseSetOwned, &Robot), (of, a
     Ok(Ghost { moment, errors })
 }
 
-/// `set` with its joints moved by their setpoints; one without a setpoint stays as it is measured.
+/// `set` with its joints moved by their setpoints and nothing shown beside them; one without a setpoint stays as it is measured.
 fn told_to_go(set: &PoseSetOwned) -> PoseSetOwned {
     let mut told = set.clone();
+    // arrows and colours are of the measured robot
+    told.arrows = MaxLen::default();
+    told.colour = None;
     for bound in told.joints.iter_mut() {
         let setpoint = set.setpoints.iter().find(|setpoint| setpoint.joint == bound.joint);
         if let Some(binding) = setpoint.and_then(|setpoint| as_binding(set, setpoint)) {

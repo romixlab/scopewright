@@ -4,10 +4,10 @@
 
 use crate::convention::{numbers_of, turned};
 use crate::units::{Sort, amount, meant};
-use crate::{Answer, short, unfit};
-use sw_api_types::{RunId, SessionSpan, SessionTime};
+use crate::{Answer, arrows, colours, short, unfit};
+use sw_api_types::{RunId, SessionSpan, SessionTime, SourceRefOwned};
 use sw_poses_api::{
-    BaseAt, BaseBindingOwned, JointAtOwned, JointBindingOwned, JointStateAt, JointValue, NoValue, NumberPickOwned, PartAtOwned,
+    ArrowAtOwned, BaseAt, BaseBindingOwned, ColourAtOwned, JointAtOwned, JointBindingOwned, JointStateAt, JointValue, NoValue, NumberPickOwned, PartAtOwned,
     PoseErrorOwned, PoseMomentOwned, PoseSetOwned, PoseUnit, Quaternion, Sense, Taken, TurnNumbersOwned, TurnOrder,
 };
 use sw_robot::{JointIndex, JointState, Kind, Metres, PartIndex, Place, Placed, Pose, Position, Radians, Robot, Turn};
@@ -27,20 +27,28 @@ pub struct Moment {
     /// Where the parts are.
     pose: Pose,
     unbound: u16,
+    arrows: Vec<ArrowAtOwned>,
+    colours: Vec<ColourAtOwned>,
 }
 
-/// Reads how the joints `set` binds stand `at` a time, and where the parts of `robot` are. All tracks are read in one go; it may
-/// wait for the disk, so a window calls it off its thread.
+/// Reads how the joints `set` binds stand `at` a time, where the parts of `robot` are, and its arrows and colours. The tracks of
+/// the joints are read in one go, and those of the arrows and colours in another; it may wait for the disk, so a window calls it
+/// off its thread.
 ///
 /// # Errors
 ///
 /// When the project does not read. A track that does not read says so for its joint.
 pub fn moment_at(session: &impl TrackHost, (set, robot): (&PoseSetOwned, &Robot), at: SessionTime) -> Reply<Moment> {
     let said = numbers_at(session, at, &all_wanted(set))?;
-    Ok(moment_of((set, robot), at, &said))
+    let mut moment = moment_of((set, robot), at, &said);
+    let shown: Vec<_> = arrows::wanted(set).chain(colours::wanted(set)).collect();
+    if !shown.is_empty() {
+        moment.show((set, robot), &numbers_at(session, at, &shown)?);
+    }
+    Ok(moment)
 }
 
-/// As [moment_at], read from the recording `run` alone.
+/// As [moment_at], read from the recording `run` alone, without arrows and colours.
 ///
 /// # Errors
 ///
@@ -89,10 +97,45 @@ fn moment_of((set, robot): (&PoseSetOwned, &Robot), at: SessionTime, said: &[Num
         turn: based.and_then(Result::ok).map(|(_, turn)| turn),
         unbound: u16::try_from(open.count()).unwrap_or(u16::MAX),
         pose,
+        arrows: Vec::new(),
+        colours: Vec::new(),
     }
 }
 
 impl Moment {
+    /// Takes in what `set` shows beside the pose, from the numbers `said`: those of the arrows, then those of the colours.
+    pub(crate) fn show(&mut self, (set, robot): (&PoseSetOwned, &Robot), said: &[NumbersAt]) {
+        let (of_arrows, of_colours) = said.split_at(arrows::wanted(set).count().min(said.len()));
+        self.arrows = arrows::arrows_of((set, robot), self, of_arrows);
+        self.colours = colours::colours_of((set, self.at), of_colours);
+    }
+
+    /// When it is.
+    #[must_use]
+    pub fn at(&self) -> SessionTime {
+        self.at
+    }
+
+    /// The arrows, in the order of the set.
+    #[must_use]
+    pub fn arrows(&self) -> &[ArrowAtOwned] {
+        &self.arrows
+    }
+
+    /// The parts one quantity colours, in the order of the set.
+    #[must_use]
+    pub fn colours(&self) -> &[ColourAtOwned] {
+        &self.colours
+    }
+
+    /// Why nobody knows how the root part is turned, where it is bound.
+    pub(crate) fn no_turn(&self) -> Option<NoValue> {
+        match self.base {
+            Some(BaseAt::NoValue { why }) => Some(why),
+            _ => None,
+        }
+    }
+
     /// Where the parts are, seen from the root part, which is not turned.
     #[must_use]
     pub fn pose(&self) -> &Pose {
@@ -174,10 +217,12 @@ pub(crate) fn pick_of(pick: &NumberPickOwned) -> Option<NumberPick> {
 }
 
 fn wanted_of(binding: &JointBindingOwned) -> NumbersWanted {
-    NumbersWanted {
-        source: binding.source.clone(),
-        picks: pick_of(&binding.number).into_iter().collect(),
-    }
+    one_wanted(&binding.source, &binding.number)
+}
+
+/// The number `pick` of the track `source`.
+pub(crate) fn one_wanted(source: &SourceRefOwned, pick: &NumberPickOwned) -> NumbersWanted {
+    NumbersWanted { source: source.clone(), picks: pick_of(pick).into_iter().collect() }
 }
 
 fn base_wanted(base: &BaseBindingOwned) -> NumbersWanted {
@@ -226,6 +271,13 @@ pub(crate) fn check_fits(robot: &Robot, binding: &JointBindingOwned) -> Answer<(
     Ok(())
 }
 
+/// The one number a track says and all it says of it, or why it says none.
+pub(crate) fn one_held(said: &NumbersAt) -> Result<(&HeldNumber, &HeldNumbers), NoValue> {
+    let held = held(said)?;
+    let number = held.numbers.first().and_then(Option::as_ref).ok_or(NoValue::NoNumber)?;
+    Ok((number, held))
+}
+
 /// The numbers a track says, or why it says none.
 fn held(said: &NumbersAt) -> Result<&HeldNumbers, NoValue> {
     match said {
@@ -247,8 +299,7 @@ fn value_of<'s>(
     said: &'s NumbersAt,
 ) -> Result<(JointIndex, sw_robot::JointValue, &'s HeldNumbers), NoValue> {
     let mover = Mover::of(robot, binding)?;
-    let held = held(said)?;
-    let number = held.numbers.first().and_then(Option::as_ref).ok_or(NoValue::NoNumber)?;
+    let (number, held) = one_held(said)?;
     Ok((mover.index, mover.value(number.number, &number.unit)?, held))
 }
 
@@ -319,7 +370,7 @@ fn state_of(state: Option<JointState>, taken: Taken) -> JointStateAt {
 }
 
 /// When `held` was taken, seen from `at`.
-fn taken(held: &HeldNumbers, at: SessionTime) -> Taken {
+pub(crate) fn taken(held: &HeldNumbers, at: SessionTime) -> Taken {
     Taken {
         since: held.since,
         age: SessionSpan::new(at.raw().saturating_sub(held.since.raw())),
