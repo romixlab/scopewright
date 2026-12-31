@@ -213,6 +213,9 @@ impl Tasks for TokioTasks {
     }
 }
 
+/// The bytes free on the disk of a bench: 1 TiB, more than any setting keeps free.
+const DISK_FREE: u64 = 1 << 40;
+
 /// The connection of agent `claude-code#1`.
 const AGENT: Connection = Connection(1);
 
@@ -324,8 +327,9 @@ impl Bench {
         // no worker lies beside a test
         commands.use_importer(sw_data::import::Importer::in_place());
         commands.set_widget_kinds(["terminal".to_owned()]);
-        // what is taken out goes to a drive with room, whatever that of the test has
-        commands.use_drives(|_folder| Ok(1 << 40));
+        // its projects lie on a disk with room, as does what is taken out, whatever the disk of the test has
+        commands.use_disk(|_folder| Ok(DISK_FREE));
+        commands.use_drives(|_folder| Ok(DISK_FREE));
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let hub = Arc::new(sw_devices::FakeHub::new());

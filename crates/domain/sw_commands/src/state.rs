@@ -60,6 +60,9 @@ pub(crate) struct Common {
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
     /// The modules in use, the programs of this PC among them (FILE-15, DEC-7).
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
+    /// What tells the space left on the disk of a project (REC-1).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) free_space: Arc<crate::disk::FreeSpace>,
 }
 
 impl Common {
@@ -77,6 +80,8 @@ impl Common {
             snapshots: Arc::default(),
             scripts: Arc::default(),
             export_modules: sw_export_programs::ExportModules::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space: Arc::default(),
         }
     }
 }
@@ -139,6 +144,9 @@ pub struct Session {
     /// What the file system of its data last told of the space left (REC-1).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
+    /// What tells that space, one for the process.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) free_space: Arc<crate::disk::FreeSpace>,
     /// Whether the store closes as soon as files are deleted from it, for a test of what fails then ([crate::freeing]).
     #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
     pub(crate) closes_after_freeing: AtomicBool,
@@ -235,6 +243,8 @@ impl Session {
             snapshots,
             scripts,
             export_modules,
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space,
         } = common;
         let view = first_view(&actors, &tapes);
         Self {
@@ -269,6 +279,8 @@ impl Session {
             takes: sw_recording::sound_take::Takes::default(),
             #[cfg(not(target_arch = "wasm32"))]
             disk: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space,
             record,
             name: Mutex::new(name),
             standing: crate::standing::Standing::default(),
