@@ -106,17 +106,28 @@ impl Over {
             self.item(&reads, (self.range.start, &item));
         }
         if opened.reader.count(&self.range).map_err(|error| unread(&error))?.get() <= SAMPLES_MAX.get() {
-            for item in opened.reader.items(&self.range).map_err(|error| unread(&error))? {
-                let item = item.map_err(|error| unread(&error))?;
-                self.item(&reads, (item.start, &item));
-            }
-            return Ok(());
+            self.each_item(&opened, &reads)
+        } else {
+            self.in_steps(&opened, &reads)
         }
+    }
+
+    /// Takes the numbers of every item that starts in the range.
+    fn each_item(&mut self, opened: &Opened<'_>, reads: &Reads<'_>) -> Reply<()> {
+        for item in opened.reader.items(&self.range).map_err(|error| unread(&error))? {
+            let item = item.map_err(|error| unread(&error))?;
+            self.item(reads, (item.start, &item));
+        }
+        Ok(())
+    }
+
+    /// Takes the numbers of the items in effect at [SAMPLES_MAX] even steps over the range.
+    fn in_steps(&mut self, opened: &Opened<'_>, reads: &Reads<'_>) -> Reply<()> {
         let step = self.range.end.0.saturating_sub(self.range.start.0) / SAMPLES_MAX.get().cast_signed();
         for nth in 1..SAMPLES_MAX.get().cast_signed() {
             let at = Tick(self.range.start.0.saturating_add(nth.saturating_mul(step)));
             if let Some(item) = opened.reader.last_at(at).map_err(|error| unread(&error))? {
-                self.item(&reads, (at, &item));
+                self.item(reads, (at, &item));
             }
         }
         Ok(())

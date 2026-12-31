@@ -2,12 +2,13 @@
 
 use sw_api_types::{SessionTime, TimeRange};
 use sw_poses_api::OtherWhy;
-use ww_si::Nanos;
+use ww_si::units::Item;
+use ww_si::{Count, Nanos};
 
 /// The range is looked at in this many even steps, so that a fast track and a slow one are judged alike.
 const STEPS: usize = 256;
 /// Fewer samples than this show no move.
-const SAMPLES_MIN: usize = 8;
+const SAMPLES_MIN: Count<Item, u8> = Count::new(8);
 /// A move is at least this many times larger than the scatter of the number.
 const OVER_NOISE_MIN: f64 = 8.0;
 /// A move is at least this many times larger than all the number did while nothing moved.
@@ -110,7 +111,7 @@ fn span(numbers: impl Iterator<Item = f64>) -> (f64, f64) {
 
 /// What the number of `samples` did in `range`, where `still` are its samples of a time in which nothing moved.
 pub(super) fn shape(samples: &[(SessionTime, f64)], still: &[(SessionTime, f64)], range: TimeRange) -> Shape {
-    if samples.len() < SAMPLES_MIN {
+    if samples.len() < usize::from(SAMPLES_MIN.get()) {
         return Shape::Still;
     }
     let noise = Noise::of(samples, still);

@@ -15,6 +15,7 @@ use sw_api_types::SessionTime;
 use sw_commands::Commands;
 use sw_panels::puck::Seat;
 use sw_panels::{Api, Home};
+use sw_robot::Robot;
 use sw_timeline_ui::LanePointer;
 use ve_spacemouse::Nav;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
@@ -167,11 +168,7 @@ impl RobotPanel {
         let robot = &posed.reading.robot;
         let mut parts: Vec<Part> = built.parts(robot, self.model.moment(), rows, tints);
         self.view.marks = marks(&parts, rows, &self.selected.0, tints);
-        if let Some(wizard) = &self.wizard
-            && let Some(ghost) = wizard.ghost(robot, self.model.moment())
-        {
-            parts.extend(built.ghost(robot, (&ghost, wizard.joint()), tokens.colors.accent));
-        }
+        parts.extend(self.wizard_ghost(&built, robot, tokens));
         let (ghost, named) = self.ghosts.drawn(&built, &self.model, tokens.colors.accent_alt);
         parts.extend(ghost);
         self.view.marks.extend(named);
@@ -199,6 +196,12 @@ impl RobotPanel {
         let row = shown.hovered.and_then(row_of)?;
         ve_basics::hover_link(ui, link(self.model.name(), self.model.rows().get(row)?), &shown.response);
         Some(row)
+    }
+
+    /// The parts of the ghost that the wizard shows; none while it is closed or has no pose to show.
+    fn wizard_ghost(&self, built: &Built, robot: &Robot, tokens: &Tokens) -> Vec<Part> {
+        let shown = self.wizard.as_ref().and_then(|wizard| Some((wizard, wizard.ghost(robot, self.model.moment())?)));
+        shown.map_or_else(Vec::new, |(wizard, ghost)| built.ghost(robot, (&ghost, wizard.joint()), tokens.colors.accent))
     }
 
     /// Opens the wizard on the joint of `row`.
