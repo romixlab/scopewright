@@ -295,6 +295,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
+| [`sw_agent_jobs`](crates/tests/sw_agent_jobs) | tests | Jobs a stranger's agent does on a bench of made-up devices over MCP, counted: done, calls, refusals, tokens, wrong claims |
 | [`sw_app_testkit`](crates/tests/sw_app_testkit) | tests | The app's command API on a socket in a folder of its own, without a window, for the tests of programs that connect to it |
 | [`sw_benchmarks`](crates/tests/sw_benchmarks) | tests | Benchmarks of the session's commands beside a window that draws |
 | [`sw_commands_tests`](crates/tests/sw_commands_tests) | tests | The integration tests of the command API: every area of sw_commands through its gate, against fakes, and the export program they start |

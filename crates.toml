@@ -294,6 +294,7 @@ sw_raman = { layer = "product", desc = "Steps for Raman spectra as a module prog
 sw_capture_helper = { layer = "product", desc = "The one program with a right to capture: opens network cards and USB buses, gives the right up and writes their packets one way as pcapng", deps = ["sw_os_traffic", "sw_packet_socket", "sw_pcap", "sw_net_items"] }
 
 # --- tests
+sw_agent_jobs = { layer = "tests", desc = "Jobs a stranger's agent does on a bench of made-up devices over MCP, counted: done, calls, refusals, tokens, wrong claims", deps = ["sw_actors", "sw_api", "sw_api_types", "sw_commands", "sw_data", "sw_decode", "sw_decode_dbc", "sw_decode_net", "sw_fake_can_bus", "sw_fake_device", "sw_guide", "sw_layouts", "sw_mcp", "sw_paths", "sw_script_rhai", "sw_serve", "sw_session_host", "sw_settings", "sw_sound_testkit"] }
 sw_fake_agent = { layer = "tests", tiers = ["ui", "egui"], desc = "A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool", deps = ["sw_actors", "sw_agent", "sw_agent_ui", "sw_panels", "sw_ui_testkit", "sw_serve", "sw_commands", "sw_mcp", "sw_api", "sw_settings", "sw_fake_device"] }
 sw_fake_box = { layer = "tests", desc = "A fake device with mount slots and the module a test loads in them, in two versions, for tests without hardware", deps = ["sw_fake_device"] }
 sw_fake_can_bus = { layer = "tests", desc = "A fake CAN adapter in memory with two buses a test feeds with frames, losses and errors, for tests without hardware", deps = ["sw_fake_device"] }
