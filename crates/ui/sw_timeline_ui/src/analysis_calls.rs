@@ -2,10 +2,11 @@
 //! ([Done]). What an entry of a menu sends is said in `analyse` and in the module of its analysis.
 
 use sw_api::Caller;
+use sw_api::sw_analyses_api::{Analyses as _, AnalysisKind, AnalysisSettingsOwned, ResultLane};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_capture_api::JsonTextOwned;
 use sw_api::sw_charts_api::Charts as _;
-use sw_api::sw_session_api::{Analyses as _, AnalysisKind, AnalysisSettingsOwned, JobId, ResultLane};
+use sw_api::sw_session_api::JobId;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use ww_api::prelude::MaxLen;

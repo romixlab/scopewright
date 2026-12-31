@@ -4,7 +4,6 @@
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
 
-pub mod analyses;
 pub mod can;
 mod compare;
 pub mod fields;
@@ -21,7 +20,6 @@ pub mod splits;
 pub mod tapes;
 pub mod threads;
 
-pub use analyses::*;
 pub use can::*;
 pub use compare::*;
 pub use fields::*;
@@ -54,48 +52,17 @@ use ww_api::prelude::*;
 use ww_si::units::{Byte, Channel, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
-mod bursts;
 mod delays;
-mod filter;
-mod heat_map;
 mod missing;
-mod operator;
-mod packets;
-mod programmed;
-mod rate;
 mod readings;
-mod scripted;
-mod spectrogram;
 mod stray;
 mod takes;
-pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
 #[cfg(feature = "std")]
 pub use delays::SourceDelayOwned;
 pub use delays::{DELAYS_MAX, DelaySpread, SourceDelay};
-pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
-#[cfg(feature = "std")]
-pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};
-pub use heat_map::{HEAT_MAP_BINS_MAX, HEAT_MAP_FIELD_MAX, HEAT_MAP_LABEL_MAX, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings};
-#[cfg(feature = "std")]
-pub use heat_map::{HeatMapInfoOwned, HeatMapSettingsOwned};
 #[cfg(feature = "std")]
 pub use missing::MissingSourcesOwned;
 pub use missing::{MISSING_MAX, MISSING_WHY_MAX, MissingCause, MissingSources};
-pub use operator::{OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfo, OperatorSettings, SPLIT_CHANNELS_MAX};
-#[cfg(feature = "std")]
-pub use operator::{OperatorInfoOwned, OperatorSettingsOwned};
-pub use packets::{PACKET_LANE_FILTER_MAX, PACKET_LANE_LABEL_MAX, PACKET_LANES_MAX, PacketsInfo, PacketsSettings};
-#[cfg(feature = "std")]
-pub use packets::{PacketsInfoOwned, PacketsSettingsOwned};
-pub use programmed::{
-    PIPELINE_ID_MAX, PROGRAM_ID_MAX, PROGRAM_SETTINGS_MAX, PROGRAM_TRACKS_MAX, PROGRAM_VERSION_MAX, PROGRAMMED_MAX, ProgrammedInfo,
-    ProgrammedSettings,
-};
-#[cfg(feature = "std")]
-pub use programmed::{ProgrammedInfoOwned, ProgrammedSettingsOwned};
-pub use rate::{RATES_MAX, RateInfo, RateSettings};
-#[cfg(feature = "std")]
-pub use rate::{RateInfoOwned, RateSettingsOwned};
 pub use readings::{
     ChannelReading, INPUT_CHOICES_MAX, INPUT_USERS_MAX, INPUT_WHY_MAX, InputBlock, InputChoice, InputFormat, InputInfo, InputMode,
     InputRate, InputRecording, InputScale, InputSharing, InputState, InputUser, READING_CHANNELS_MAX, READING_MAX, READING_MIN,
@@ -105,10 +72,6 @@ pub use readings::{
 pub use readings::{
     ChannelReadingOwned, InputChoiceOwned, InputInfoOwned, InputScaleOwned, InputSharingOwned, InputUserOwned, SourceReadingOwned,
 };
-pub use scripted::{DecodeRate, SCRIPT_SETTINGS_MAX, SCRIPT_TRACKS_MAX, SCRIPTED_MAX, ScriptedInfo, ScriptedSettings};
-#[cfg(feature = "std")]
-pub use scripted::{ScriptedInfoOwned, ScriptedSettingsOwned};
-pub use spectrogram::{SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine};
 #[cfg(feature = "std")]
 pub use stray::StrayRunOwned;
 pub use stray::{STRAYS_MAX, StrayRun};
@@ -847,7 +810,7 @@ pub trait SessionApi {
     ww_impl!(jobs: JobsApi);
 
     /// The session's analyses: spectrograms, bursts and rates, each run as jobs into a lane of its own.
-    ww_impl!(analyses: AnalysesApi);
+    ww_impl!(analyses: sw_analyses_api::AnalysesApi);
 
     /// The session's comment threads and markers.
     ww_impl!(threads: ThreadsApi);

@@ -12,10 +12,11 @@ use crate::offer::Offer;
 use crate::work::{Host, Reply};
 use eventfull_filter::{FilterOwned, Producer};
 use std::sync::Arc;
+use sw_analyses_api::{FILTERS_MAX, FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned, ResultLane};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
 use sw_producers::filter::{Filter, FilterSettings};
-use sw_session_api::{FILTERS_MAX, FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned, JobId, ResultLane};
+use sw_session_api::JobId;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 

@@ -24,6 +24,7 @@ sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
 sw_scripts = { workspace = true }
 sw_session = { workspace = true }
+sw_analyses_api = { workspace = true }
 sw_session_api = { workspace = true }
 sw_session_host = { workspace = true }
 sw_view_api = { workspace = true }

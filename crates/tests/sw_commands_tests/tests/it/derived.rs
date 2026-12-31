@@ -10,10 +10,9 @@ use crate::project::at;
 use crate::session::refused;
 use crate::spectrogram::{SMALL, shows, sound};
 use std::path::Path;
+use sw_analyses_api::{Analyses as _, BurstsSettings, RateSettingsOwned, ResultLane, SpectrogramInfo};
 use sw_api::Scopewright as _;
-use sw_session_api::{
-    Analyses as _, BurstsSettings, JobStateOwned, Project as _, RateSettingsOwned, ResultLane, Session as _, SessionError, SpectrogramInfo,
-};
+use sw_session_api::{JobStateOwned, Project as _, Session as _, SessionError};
 use sw_settings::{AnalysisKind, AnalysisSettings, Bytes, SaveData};
 use ww_si::Nanos;
 
@@ -153,7 +152,7 @@ async fn a_later_save_keeps_an_unsaved_spectrogram_its_setting_now_saves() {
     assert_eq!(found, SpectrogramInfo { job: None, ..made }, "opens with its data");
     session
         .analyses()
-        .drop(&cx, found.input, sw_session_api::AnalysisKind::Spectrogram, ResultLane(0))
+        .drop(&cx, found.input, sw_analyses_api::AnalysisKind::Spectrogram, ResultLane(0))
         .await
         .expect("dropped");
     let store = bench.commands.captures().store().clone();
@@ -176,7 +175,7 @@ async fn a_dropped_unsaved_spectrogram_lets_its_ram_go() {
     assert!(!store.unsaved_runs().contains(&first), "the replaced one is discarded");
     session
         .analyses()
-        .drop(&cx, input, sw_session_api::AnalysisKind::Spectrogram, ResultLane(0))
+        .drop(&cx, input, sw_analyses_api::AnalysisKind::Spectrogram, ResultLane(0))
         .await
         .expect("dropped");
     assert!(store.unsaved_runs().is_empty(), "nothing unsaved is left");

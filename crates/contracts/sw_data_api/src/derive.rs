@@ -1,10 +1,11 @@
 //! Tables made from what was recorded: they name their source, and are made again when it changed.
 
 use crate::entry::NOTE_MAX;
+use sw_analyses_api::FIELD_PATH_MAX;
 #[cfg(feature = "std")]
 use sw_api_types::DataPathOwned;
 use sw_api_types::{DataPath, TimeRange, TrackRef};
-use sw_session_api::{FIELD_PATH_MAX, SpectrumWindow};
+use sw_session_api::SpectrumWindow;
 use ww_api::prelude::*;
 use ww_si::Count;
 use ww_si::units::{Item, Sample};

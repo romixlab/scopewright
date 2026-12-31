@@ -5,8 +5,8 @@ use crate::{JobId, ResultLane};
 use sw_api_types::{TimeRange, TrackRef};
 use sw_script_api::{ScriptId, ScriptRevision};
 use ww_api::prelude::*;
-use ww_si::units::{Byte, Item};
-use ww_si::{Count, Nanos, Permille};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most script results a session keeps: a part per run of each lane (TL-244).
 pub const SCRIPTED_MAX: usize = 64;
@@ -46,18 +46,4 @@ pub struct ScriptedInfo<'i> {
     pub output: TrackRef,
     /// The other tracks it made, in the order the script made them; all are of `output`'s run.
     pub more: MaxLen<RefVec<'i, TrackRef>, SCRIPT_TRACKS_MAX>,
-}
-
-/// How fast an attached decoder decodes, over the last second.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
-pub struct DecodeRate {
-    /// The bytes of its input it decoded in that second.
-    pub decoded: Count<Byte, u64>,
-    /// The bytes that arrived at its input in that second; 0 when nothing records.
-    pub arrived: Count<Byte, u64>,
-    /// How long the oldest input it has not decoded has waited, in session time; 0 when it decoded all there is.
-    pub behind: Nanos<u64>,
-    /// The share of the decoding time spent in the decoder itself, the script of one written as a script; the rest
-    /// reads and writes the recording.
-    pub in_decoder: Permille<u16>,
 }

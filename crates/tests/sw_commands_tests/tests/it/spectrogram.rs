@@ -8,12 +8,12 @@ use crate::session::refused;
 use crate::split::{CHANNELS, a_round, converter, samples};
 use crate::{Bench, TokioTasks};
 use std::sync::Arc;
+use sw_analyses_api::{Analyses as _, AnalysisKind, ResultLane, SpectrogramInfo, SpectrogramSettings, SpectrumEngine};
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_session_api::{
-    Analyses as _, AnalysisKind, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ResultLane, Session as _,
-    SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow, Tapes as _,
+    FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, Session as _, SessionError, SpectrumWindow, Tapes as _,
 };
 use sw_session_host::HeldTasks;
 use sw_sound_testkit::Clip;
@@ -223,7 +223,7 @@ async fn a_saved_project_opens_with_its_spectrogram() {
     session.open(&cx, at(&file)).await.expect("opened");
     let listed = analysed(&session, &cx).await.spectrograms;
     let found = listed.first().copied().expect("the saved spectrogram");
-    assert_eq!(found, sw_session_api::SpectrogramInfo { job: None, ..saved }, "the same, without its job");
+    assert_eq!(found, sw_analyses_api::SpectrogramInfo { job: None, ..saved }, "the same, without its job");
     assert!(shows(bench.commands.captures().store(), found.output.run), "its lane shows");
     session
         .analyses()

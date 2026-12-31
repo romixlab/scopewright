@@ -8082,11 +8082,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_analyses_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_script_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "serde_json",
  "sw_actors_api",
+ "sw_analyses_api",
  "sw_api_types",
  "sw_areas_api",
  "sw_camera_api",
@@ -8708,6 +8720,7 @@ dependencies = [
  "sw_adc",
  "sw_address",
  "sw_agent",
+ "sw_analyses_api",
  "sw_api",
  "sw_api_types",
  "sw_areas",
@@ -8850,6 +8863,7 @@ dependencies = [
  "sw_adc",
  "sw_address",
  "sw_agent",
+ "sw_analyses_api",
  "sw_api",
  "sw_api_types",
  "sw_areas_api",
@@ -9013,6 +9027,7 @@ dependencies = [
 name = "sw_data_api"
 version = "0.37.0-beta.2"
 dependencies = [
+ "sw_analyses_api",
  "sw_api_types",
  "sw_exports_api",
  "sw_items",
@@ -10119,6 +10134,7 @@ dependencies = [
  "eventfull_time",
  "eventfull_view",
  "logweaver_marks",
+ "sw_analyses_api",
  "sw_api_types",
  "sw_camera",
  "sw_can",
@@ -11006,6 +11022,7 @@ dependencies = [
  "eventfull_pipeline_host",
  "futures-lite",
  "serde_json",
+ "sw_analyses_api",
  "sw_api_types",
  "sw_capture",
  "sw_jobs",
@@ -11797,6 +11814,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "serde_json",
  "sw_actors",
+ "sw_analyses_api",
  "sw_api",
  "sw_api_types",
  "sw_capture_api",
@@ -12004,6 +12022,7 @@ dependencies = [
 name = "sw_session_api"
 version = "0.37.0-beta.2"
 dependencies = [
+ "sw_analyses_api",
  "sw_api_types",
  "sw_exports_api",
  "sw_script_api",

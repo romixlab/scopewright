@@ -42,14 +42,13 @@ use eventfull_timeline::widget::{LaneActionChosen, LaneActions, LaneInput, Selec
 use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_api::sw_analyses_api::SpectrogramSettings;
+use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, BurstsSettings, RateSettingsOwned, ResultLane};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_capture_api::{Capture as _, CaptureState};
 use sw_api::sw_script_api::{ScriptUse, Scripts as _};
-#[cfg(not(target_arch = "wasm32"))]
-use sw_api::sw_session_api::SpectrogramSettings;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, BurstsSettings, ChangeKind, JobId, JobInfoOwned, JobStateOwned, RateSettingsOwned, ResultLane,
-};
+use sw_api::sw_session_api::{ChangeKind, JobId, JobInfoOwned, JobStateOwned};
 use sw_api_types::ww_si::Millis;
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{LaneTrack, Store};
@@ -615,7 +614,8 @@ fn failed_results(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, JobId, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api::sw_session_api::{JobId, SpectrogramInfo};
+    use sw_api::sw_analyses_api::SpectrogramInfo;
+    use sw_api::sw_session_api::JobId;
     use sw_api_types::{ActorId, SessionTime};
     use sw_commands::{SettledTasks, Tick};
     use ve_basics::calls::im_promise::{Runtime, Settings, Wake};

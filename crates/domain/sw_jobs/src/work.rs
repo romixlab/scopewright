@@ -5,10 +5,11 @@ use crate::jobs::Jobs;
 use crate::program::{ProgramSource, Programmed};
 use crate::script::{NoScript, Scripted, Source};
 use std::sync::{Arc, Mutex, MutexGuard};
+use sw_analyses_api::{BurstsSettings, RateSettingsOwned};
 use sw_api_types::{ActorId, RunId};
 use sw_script_api::ScriptId;
 use sw_session::Tapes;
-use sw_session_api::{BurstsSettings, ChangeKind, RateSettingsOwned, SessionError};
+use sw_session_api::{ChangeKind, SessionError};
 use sw_settings::{AnalysisSettings, Bytes};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
@@ -82,19 +83,19 @@ pub struct Work {
     jobs: Mutex<Jobs>,
     /// The spectrograms of sound tracks (TL-10).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) spectrograms: Mutex<crate::analysis::Results<sw_session_api::SpectrogramSettings>>,
+    pub(crate) spectrograms: Mutex<crate::analysis::Results<sw_analyses_api::SpectrogramSettings>>,
     /// The bursts of series tracks (TL-15).
     pub(crate) bursts: Mutex<crate::analysis::Results<BurstsSettings>>,
     /// The rates of events tracks (TL-17).
     pub(crate) rates: Mutex<crate::analysis::Results<RateSettingsOwned>>,
     /// The filter tracks of events tracks (TL-263).
-    pub(crate) filters: Mutex<crate::analysis::Results<sw_session_api::FilterSettingsOwned>>,
+    pub(crate) filters: Mutex<crate::analysis::Results<sw_analyses_api::FilterSettingsOwned>>,
     /// The heat maps of events tracks (TL-264).
-    pub(crate) heat_maps: Mutex<crate::analysis::Results<sw_session_api::HeatMapSettingsOwned>>,
+    pub(crate) heat_maps: Mutex<crate::analysis::Results<sw_analyses_api::HeatMapSettingsOwned>>,
     /// The packet lanes of frames tracks (NET-7).
-    pub(crate) packets: Mutex<crate::analysis::Results<sw_session_api::PacketsSettingsOwned>>,
+    pub(crate) packets: Mutex<crate::analysis::Results<sw_analyses_api::PacketsSettingsOwned>>,
     /// The operators on series tracks (TL-283).
-    pub(crate) operators: Mutex<crate::analysis::Results<sw_session_api::OperatorSettingsOwned>>,
+    pub(crate) operators: Mutex<crate::analysis::Results<sw_analyses_api::OperatorSettingsOwned>>,
     /// The results of analysis scripts (SCR-4).
     pub(crate) scripted: Mutex<crate::analysis::Results<Scripted>>,
     /// The results of programs (DEC-7).

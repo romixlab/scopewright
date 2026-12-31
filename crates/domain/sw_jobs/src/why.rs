@@ -62,10 +62,10 @@ pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, Job
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_analyses_api::{ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SpectrogramInfo, SpectrogramSettings};
     use sw_api_types::ww_si::{Count, Permille};
     use sw_api_types::{ActorId, RunId, TrackRef};
     use sw_script_api::{ScriptId, ScriptRevision};
-    use sw_session_api::{ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SpectrogramInfo, SpectrogramSettings};
     use ww_api::prelude::MaxLen;
 
     fn job(id: u32, state: JobStateOwned) -> JobInfoOwned {

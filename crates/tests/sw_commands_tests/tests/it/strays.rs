@@ -9,12 +9,11 @@ use crate::{Bench, rate};
 use eventfull_audio_in::FakeEndpoint;
 use std::path::Path;
 use std::time::Duration;
+use sw_analyses_api::{Analyses as _, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId};
 use sw_capture_api::Capture as _;
-use sw_session_api::{
-    Analyses as _, JobStateOwned, Project as _, ResultLane, RunKind, Session as _, SessionError, StrayRunOwned, TapeInfoOwned, Tapes as _,
-};
+use sw_session_api::{JobStateOwned, Project as _, RunKind, Session as _, SessionError, StrayRunOwned, TapeInfoOwned, Tapes as _};
 use wire_weaver::call::CallError;
 
 /// How long the sound card records: blocks of the fake come every 10 ms.

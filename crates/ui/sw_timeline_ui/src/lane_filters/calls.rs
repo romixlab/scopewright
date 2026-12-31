@@ -2,10 +2,10 @@
 
 use std::future::Future;
 use sw_api::Caller;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysisSettingsOwned, FIELD_PATH_MAX, FieldFilterOwned, FilterSettingsOwned, LANE_FILTER_MAX, LaneFilters as _,
-    PacketsSettingsOwned,
+use sw_api::sw_analyses_api::{
+    Analyses as _, AnalysisSettingsOwned, FIELD_PATH_MAX, FieldFilterOwned, FilterSettingsOwned, PacketsSettingsOwned,
 };
+use sw_api::sw_session_api::{LANE_FILTER_MAX, LaneFilters as _};
 use sw_api_types::{TrackId, TrackRef};
 use sw_lane_filter::{Keep, TriedFilter};
 use sw_panels::Failed;

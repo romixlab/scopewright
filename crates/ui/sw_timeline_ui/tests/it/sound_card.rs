@@ -14,9 +14,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SpectrogramInfo, SpectrogramSettings,
-};
+use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, SpectrogramInfo, SpectrogramSettings};
+use sw_api::sw_session_api::{JobInfoOwned, JobStateOwned, Jobs as _, Session as _};
 use sw_api_types::{DeviceKeyOwned, RoleOwned, RunId, SessionTime, SourceRefOwned, TimeRange, TrackId, TrackRef};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};

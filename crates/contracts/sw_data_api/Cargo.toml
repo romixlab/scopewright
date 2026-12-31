@@ -23,6 +23,7 @@ std = [
     "sw_items/std",
     "sw_layouts_api/std",
     "sw_script_api/std",
+    "sw_analyses_api/std",
     "sw_session_api/std",
     "ww_api/std",
     "ww_si/std",
@@ -38,6 +39,7 @@ sw_items = { workspace = true }
 sw_layouts_api = { workspace = true }
 sw_script_api = { workspace = true }
 sw_exports_api = { workspace = true }
+sw_analyses_api = { workspace = true }
 sw_session_api = { workspace = true }
 ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["time", "counting", "information", "dimensionless"] }

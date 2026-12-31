@@ -1,8 +1,9 @@
 //! The button that makes a lane of the filter in force (NET-7).
 
 use egui::{Button, Ui};
+use sw_api::sw_analyses_api::{Analyses as _, PacketsSettingsOwned};
 use sw_api::sw_api_types::TrackRef;
-use sw_api::sw_session_api::{Analyses as _, JobId, PacketsSettingsOwned, Session as _};
+use sw_api::sw_session_api::{JobId, Session as _};
 use sw_net::Filter;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::Promise;

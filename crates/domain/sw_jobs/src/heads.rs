@@ -7,12 +7,12 @@ use crate::filter::filtered;
 use crate::offers::Known;
 use crate::words::{span_words, time_words};
 use std::collections::{BTreeMap, BTreeSet};
-use sw_api_types::{TimeRange, TrackId, TrackRef};
-use sw_capture::Tick;
-use sw_session_api::{
+use sw_analyses_api::{
     BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, PacketsSettingsOwned, ProgrammedInfoOwned,
     RateSettingsOwned, ResultLane, ScriptedSettingsOwned, Thresholds,
 };
+use sw_api_types::{TimeRange, TrackId, TrackRef};
+use sw_capture::Tick;
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
@@ -230,7 +230,7 @@ fn told(kind: &str, lane: &Lane, text: String, note: String) -> Head {
 
 /// A spectrogram's settings in words: its FFT size, window, overlap, engine and channel.
 #[cfg(not(target_arch = "wasm32"))]
-fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Said {
+fn spectrogram(settings: sw_analyses_api::SpectrogramSettings) -> Said {
     use crate::spectrogram::{ENGINES, OVERLAPS, WINDOWS};
     let fft = settings.fft.get();
     let eighths = settings.overlap.get().saturating_mul(8) / fft.max(1);
@@ -381,9 +381,10 @@ fn program(known: &Known, found: &ProgrammedInfoOwned) -> Said {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_analyses_api::{BurstsInfo, ScriptedInfoOwned};
     use sw_api_types::{RunId, SessionTime};
     use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRevision, ScriptUse};
-    use sw_session_api::{BurstsInfo, JobId, ScriptedInfoOwned};
+    use sw_session_api::JobId;
     use ww_api::prelude::MaxLen;
     use ww_si::{Count, Nanos};
 

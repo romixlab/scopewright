@@ -5,8 +5,8 @@ use crate::analysis_calls::{COMPUTE_AGAIN, Call, Done, spectrum_view};
 use crate::place::session_span;
 use sw_api::Caller;
 #[cfg(not(target_arch = "wasm32"))]
-use sw_api::sw_session_api::SpectrogramSettings;
-use sw_api::sw_session_api::{Analyses as _, AnalysisSettingsOwned, BurstsSettings, RateSettingsOwned};
+use sw_api::sw_analyses_api::SpectrogramSettings;
+use sw_api::sw_analyses_api::{Analyses as _, AnalysisSettingsOwned, BurstsSettings, RateSettingsOwned};
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::TickSpan;

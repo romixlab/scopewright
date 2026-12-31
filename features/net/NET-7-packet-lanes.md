@@ -4,7 +4,7 @@ title: Packet lanes
 status: done
 summary: The packets that pass a filter as a lane of their own, such as those of one connection.
 code:
-  - crates/contracts/sw_session_api/src/packets.rs
+  - crates/contracts/sw_analyses_api/src/packets.rs
   - crates/domain/sw_producers/src/packets.rs
   - crates/domain/sw_jobs/src/packets.rs
   - crates/ui/sw_net_ui/src/lane.rs

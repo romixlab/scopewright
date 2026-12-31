@@ -13,6 +13,7 @@ use eventfull_audio_in::{
 use eventfull_audio_record::Recording;
 use std::sync::Arc;
 use std::time::Duration;
+use sw_analyses_api::Analyses as _;
 use sw_api::Scopewright as _;
 use sw_api_types::TrackRef;
 use sw_capture::{RunId, TrackId};
@@ -20,8 +21,8 @@ use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwne
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, SoundCardsOwned};
 use sw_session_api::{
-    Analyses as _, InputMode, Inputs as _, RunKind, Session as _, SessionError, SourceTakesOwned, Sources as _, TakeLayoutOwned, TakeOnto,
-    TakeSpread, Tapes as _,
+    InputMode, Inputs as _, RunKind, Session as _, SessionError, SourceTakesOwned, Sources as _, TakeLayoutOwned, TakeOnto, TakeSpread,
+    Tapes as _,
 };
 use wire_weaver::call::CallError;
 use wire_weaver::slot::SlotView;

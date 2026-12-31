@@ -13,10 +13,11 @@ use crate::scripted;
 use crate::work::{Host, Reply};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use sw_analyses_api::{AnalysisKind, ResultLane};
 use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
 use sw_items::check_source::{CHECK_LANE_NAME_MAX, CHECK_STEPS_MAX, CheckSourceOwned, CheckStepOwned, made_by};
 use sw_items::derived::{DerivedData, DerivedOwned};
-use sw_session_api::{AnalysisKind, JobId, ResultLane};
+use sw_session_api::JobId;
 use ww_api::prelude::MaxLen;
 
 /// A part of a result lane with what makes it.
@@ -209,7 +210,7 @@ pub fn up_from(known: &Known, track: TrackId) -> Vec<TrackId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_session_api::{BurstsInfo, BurstsSettings, RateInfoOwned, RateSettingsOwned};
+    use sw_analyses_api::{BurstsInfo, BurstsSettings, RateInfoOwned, RateSettingsOwned};
     use ww_si::{Count, Nanos};
 
     const RECORDED: RunId = RunId { record: [1; 16], nonce: 1 };

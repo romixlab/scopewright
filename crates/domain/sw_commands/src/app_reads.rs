@@ -348,7 +348,7 @@ impl Commands {
     }
 
     /// Takes the presets of the bursts lanes from the app's `settings`: what `session.analyses.presets` lists, at most
-    /// [sw_session_api::PRESETS_MAX]. Those it leaves out are named with why.
+    /// [sw_analyses_api::PRESETS_MAX]. Those it leaves out are named with why.
     pub fn use_bursts_presets(&self, settings: &sw_settings::BurstsSettings) -> Vec<PresetLeftOut> {
         let (taken, left_out) = sw_jobs::bursts::presets(settings);
         *locked(&self.process.analysis_presets) = taken;

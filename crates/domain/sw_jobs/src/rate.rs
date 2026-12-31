@@ -11,11 +11,12 @@ use crate::offer::{Offer, choice};
 use crate::work::{Host, Reply};
 use eventfull_rate::Producer;
 use std::sync::Arc;
+use sw_analyses_api::{RATES_MAX, RateInfoOwned, RateSettingsOwned, ResultLane};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
 use sw_producers::rate::{Rate, RateSettings};
-use sw_session_api::{JobId, RATES_MAX, RateInfoOwned, RateSettingsOwned, ResultLane};
+use sw_session_api::JobId;
 use ww_si::{Count, Nanos};
 
 /// The id of Analyse ▸ Rate.
@@ -226,7 +227,7 @@ impl FollowKind for Producer {
 #[cfg(test)]
 mod offers_tests {
     use super::*;
-    use sw_session_api::FieldFilterOwned;
+    use sw_analyses_api::FieldFilterOwned;
     use ww_api::prelude::MaxLen;
 
     /// The rate of an events track, counted with `settings`.
@@ -245,7 +246,7 @@ mod offers_tests {
 
     #[test]
     fn the_window_and_the_step_are_ticked_once_and_a_change_keeps_the_filter() {
-        let field = MaxLen::<String, { sw_session_api::FIELD_PATH_MAX }>::new("peak".to_owned()).expect("short");
+        let field = MaxLen::<String, { sw_analyses_api::FIELD_PATH_MAX }>::new("peak".to_owned()).expect("short");
         let filter = FieldFilterOwned { field, above: Some(0.25), below: None };
         let now = RateSettingsOwned { filter: Some(filter.clone()), ..RateSettingsOwned::DEFAULT };
         let entries = settings_entries(&info(now.clone()), false);

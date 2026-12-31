@@ -12,6 +12,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 use std::time::Duration;
+use sw_analyses_api::{
+    Analyses as _, AnalysisKind, AnalysisOfferOwned, AnalysisSettingsOwned, OFFERS_MAX, ResultLane, ScriptedInfoOwned,
+    ScriptedSettingsOwned,
+};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TrackHints};
@@ -23,10 +27,7 @@ use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData,
 use sw_script_api::{
     NewScriptOwned, SCRIPTS_MAX, ScriptId, ScriptRevision, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, TextChangeOwned, TextPlace,
 };
-use sw_session_api::{
-    Analyses as _, AnalysisKind, AnalysisOfferOwned, AnalysisSettingsOwned, JobId, JobInfoOwned, JobStateOwned, Jobs as _, OFFERS_MAX,
-    Project as _, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, Session as _, SessionError,
-};
+use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use sw_settings::{AnalysisSettings, SaveData, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -315,7 +316,7 @@ async fn a_new_text_runs_again_and_one_that_fails_leaves_the_result_stale() {
 
     // another job's end looks at every lane again
     let other = crate::bursts::clicks(&lab.bench).await;
-    let settings = sw_session_api::BurstsSettings::DEFAULT.into();
+    let settings = sw_analyses_api::BurstsSettings::DEFAULT.into();
     let bursts = lab.bench.served.session().analyses().start(&lab.cx, other, None, settings).await.expect("begun");
     assert_eq!(lab.bench.ended(bursts).await, JobStateOwned::Done);
     a_round().await;
@@ -506,7 +507,7 @@ async fn a_part_that_was_stopped_begins_again_only_by_the_person() {
 /// Finds the bursts of a sound to the end: every script lane is brought up to its runs then.
 async fn another_job_ends(lab: &Lab) {
     let sound = crate::bursts::clicks(&lab.bench).await;
-    let settings = sw_session_api::BurstsSettings::DEFAULT.into();
+    let settings = sw_analyses_api::BurstsSettings::DEFAULT.into();
     let bursts = lab.bench.served.session().analyses().start(&lab.cx, sound, None, settings).await.expect("begun");
     assert_eq!(lab.bench.ended(bursts).await, JobStateOwned::Done);
     a_round().await;

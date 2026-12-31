@@ -12,9 +12,10 @@ use super::replace::{Listed, give_way, left};
 use super::{Entry, Kind, On, drop_where, runs_over, span, store_now};
 use crate::work::{Host, Reply, locked};
 use std::sync::Arc;
+use sw_analyses_api::ResultLane;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{JobId, ResultLane, SessionError};
+use sw_session_api::{JobId, SessionError};
 use sw_settings::AddedRun;
 use wire_weaver::call::CallError;
 

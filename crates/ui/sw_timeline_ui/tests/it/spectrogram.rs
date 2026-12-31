@@ -12,10 +12,8 @@ use eventfull_timeline::widget::{DISCARD_LABEL, SAVE_LABEL, UNSAVED_TIP};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _,
-    SpectrogramInfo,
-};
+use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, SpectrogramInfo};
+use sw_api::sw_session_api::{JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _};
 use sw_api_types::TrackId;
 use sw_commands::{Commands, Tick};
 use sw_sound::TrackSound;

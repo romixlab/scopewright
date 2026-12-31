@@ -2,20 +2,48 @@
 //! own, a part per run placed on the track (TL-244); a spectrogram (TL-10), bursts (TL-15), a rate (TL-17), a filter
 //! track (TL-263), a heat map (TL-264), an operator on a series (TL-283), an analysis script (SCR-4), a program of its
 //! own (DEC-7) and a packet lane (NET-7) are its kinds.
+//!
+//! [AnalysesApi] is mounted in the `session` area (`sw_session_api`) and answers with its error, [SessionError].
+#![cfg_attr(not(feature = "std"), no_std)]
 
-use crate::{
-    BURSTS_MAX, BurstsInfo, BurstsSettings, FILTERS_MAX, FilterInfo, FilterSettings, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings, JobId,
-    OPERATORS_MAX, OperatorInfo, OperatorSettings, PACKET_LANES_MAX, PROGRAMMED_MAX, PacketsInfo, PacketsSettings, ProgrammedInfo,
-    ProgrammedSettings, RATES_MAX, RateInfo, RateSettings, SCRIPTED_MAX, SPECTROGRAMS_MAX, SPLIT_CHANNELS_MAX, ScriptedInfo,
-    ScriptedSettings, SessionError, SpectrogramInfo, SpectrogramSettings,
+mod bursts;
+mod filter;
+mod heat_map;
+mod operator;
+mod packets;
+mod programmed;
+mod rate;
+mod scripted;
+mod spectrogram;
+
+pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
+pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
+#[cfg(feature = "std")]
+pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};
+pub use heat_map::{HEAT_MAP_BINS_MAX, HEAT_MAP_FIELD_MAX, HEAT_MAP_LABEL_MAX, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings};
+#[cfg(feature = "std")]
+pub use heat_map::{HeatMapInfoOwned, HeatMapSettingsOwned};
+pub use operator::{OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfo, OperatorSettings, SPLIT_CHANNELS_MAX};
+#[cfg(feature = "std")]
+pub use operator::{OperatorInfoOwned, OperatorSettingsOwned};
+pub use packets::{PACKET_LANE_FILTER_MAX, PACKET_LANE_LABEL_MAX, PACKET_LANES_MAX, PacketsInfo, PacketsSettings};
+#[cfg(feature = "std")]
+pub use packets::{PacketsInfoOwned, PacketsSettingsOwned};
+pub use programmed::{
+    PIPELINE_ID_MAX, PROGRAM_ID_MAX, PROGRAM_SETTINGS_MAX, PROGRAM_TRACKS_MAX, PROGRAM_VERSION_MAX, PROGRAMMED_MAX, ProgrammedInfo,
+    ProgrammedSettings,
 };
 #[cfg(feature = "std")]
-use crate::{
-    FilterInfoOwned, FilterSettingsOwned, HeatMapInfoOwned, HeatMapSettingsOwned, OperatorInfoOwned, OperatorSettingsOwned,
-    PacketsInfoOwned, PacketsSettingsOwned, ProgrammedInfoOwned, ProgrammedSettingsOwned, RateInfoOwned, RateSettingsOwned,
-    ScriptedInfoOwned, ScriptedSettingsOwned,
-};
-use sw_api_types::{TimeRange, TrackId, TrackRef};
+pub use programmed::{ProgrammedInfoOwned, ProgrammedSettingsOwned};
+pub use rate::{RATES_MAX, RateInfo, RateSettings};
+#[cfg(feature = "std")]
+pub use rate::{RateInfoOwned, RateSettingsOwned};
+pub use scripted::{SCRIPT_SETTINGS_MAX, SCRIPT_TRACKS_MAX, SCRIPTED_MAX, ScriptedInfo, ScriptedSettings};
+#[cfg(feature = "std")]
+pub use scripted::{ScriptedInfoOwned, ScriptedSettingsOwned};
+pub use spectrogram::{SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine};
+
+use sw_api_types::{FFT_MAX, FFT_MIN, JobId, SessionError, SpectrumWindow, TimeRange, TrackId, TrackRef};
 use ww_api::prelude::*;
 
 /// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX], [FILTERS_MAX], [HEAT_MAPS_MAX],
@@ -366,5 +394,10 @@ pub trait AnalysesApi {
     fn set_span(track: TrackId, span: Option<TimeRange>) -> Result<JobId, SessionError>;
 }
 
+/// `Analyses`, the area as an async trait that `sw_commands` implements.
 #[cfg(feature = "local")]
-pub use crate::local::{Analyses, AnalysesDyn};
+mod local {
+    wire_weaver::ww_codegen!(crate::AnalysesApi, local_trait = "Analyses");
+}
+#[cfg(feature = "local")]
+pub use local::{Analyses, AnalysesDyn};

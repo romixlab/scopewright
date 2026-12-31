@@ -12,16 +12,16 @@ use eventfull_core::ClockSpan;
 use eventfull_series_op::{Error as OpError, InputError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use sw_analyses_api::{
+    OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfoOwned, OperatorSettingsOwned, ResultLane, SPLIT_CHANNELS_MAX,
+};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Captures, TickSpan};
 use sw_producers::Recorded;
 use sw_producers::operator::{Op, Operator as Running};
 use sw_producers::series::Series;
-use sw_session_api::{
-    JobId, OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfoOwned, OperatorSettingsOwned, ResultLane, SPLIT_CHANNELS_MAX,
-    SessionError,
-};
+use sw_session_api::{JobId, SessionError};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;

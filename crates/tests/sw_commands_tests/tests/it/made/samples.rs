@@ -7,6 +7,7 @@ use crate::analyses::{analysed, known};
 use crate::bursts::ended;
 use crate::samples::starts;
 use std::time::Duration;
+use sw_analyses_api::{Analyses as _, ResultLane, SpectrogramSettings};
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SeriesChannel, SessionTime, TimeRange, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_capture_api::{
@@ -17,7 +18,7 @@ use sw_jobs::spectrum::SPECTRUM_VIEW;
 use sw_jobs::views::{EVENT_HISTOGRAM, EVENT_TABLE};
 use sw_jobs::xy::XY_VIEW;
 use sw_layouts_api::{LayoutError, Layouts as _};
-use sw_session_api::{Analyses as _, JobStateOwned, Project as _, ResultLane, Session as _, SpectrogramSettings};
+use sw_session_api::{JobStateOwned, Project as _, Session as _};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_quantity::parse_quantity;

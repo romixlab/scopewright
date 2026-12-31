@@ -4,9 +4,10 @@ use crate::check_said::Said;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 use sw_actors::Connection;
+use sw_analyses_api::{ResultLane, SCRIPTED_MAX, ScriptedInfoOwned};
 use sw_api_types::{EntryRef, RunId, TrackId};
 use sw_script_api::ENTRIES_MAX;
-use sw_session_api::{JobId, ResultLane, SCRIPTED_MAX, ScriptedInfoOwned};
+use sw_session_api::JobId;
 use sw_session_host::lock::locked;
 
 /// A result lane, whichever run its parts read.

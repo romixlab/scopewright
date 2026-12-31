@@ -96,6 +96,7 @@ Scopewright builds on sibling projects, taken by git:
 | Crate | Layer | Description |
 |---|---|---|
 | [`sw_actors_api`](crates/contracts/sw_actors_api) | contracts | Actors, policies by effect, grants and approvals: who may do what without asking |
+| [`sw_analyses_api`](crates/contracts/sw_analyses_api) | contracts | Analysis commands: spectrograms, bursts, rates, filters, heat maps, operators, scripts, programs and packet lanes over the tracks of a session |
 | [`sw_api`](crates/contracts/sw_api) | contracts | The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect |
 | [`sw_api_types`](crates/contracts/sw_api_types) | contracts | Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors |
 | [`sw_areas_api`](crates/contracts/sw_areas_api) | contracts | Area commands: what the person drew around in a window, listed, looked at, given to an agent and let go |
