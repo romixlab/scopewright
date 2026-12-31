@@ -2,14 +2,29 @@
 //! states.
 
 use crate::TimelinePanel;
-use crate::drawn::Menus;
+use crate::drawn::{Drawn, Menus};
 use crate::head::Heads;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{analyse, copy_link, exporting, lane_asks, lane_entries, lane_looks, sounds};
+use crate::{analyse, copy_link, dbc_onto, exporting, lane_asks, lane_entries, lane_looks, sounds};
+use crate::{ask, frequency, lane_list};
 use eventfull_view::status::LaneState;
 use sw_api_types::TrackId;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::Commands;
+use sw_panels::Api;
+
+/// Follows the pointer over the lanes `drawn` just shown: a file, a lane or a field dragged there, the lane the list of lanes
+/// lights, and the frequency under it.
+pub(crate) fn pointed(ui: &mut egui::Ui, (commands, api): (&Commands, Option<&Api>), drawn: &mut Drawn) {
+    #[cfg(not(target_arch = "wasm32"))]
+    dbc_onto::frame(ui, (&drawn.timeline, drawn.captures.store()));
+    ask::dragged(ui, commands, drawn);
+    let orientation = drawn.layout.arrangement.orientation;
+    let what = (commands, &**drawn.captures.store(), api);
+    drawn.splits.drops(ui, what, &drawn.timeline, (drawn.lanes_area, orientation));
+    lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads()));
+    frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), orientation);
+}
 
 impl TimelinePanel {
     /// The entries the panel puts in a lane's menu and in the selection's (TL-255), over the session's store.

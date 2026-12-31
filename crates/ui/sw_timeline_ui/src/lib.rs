@@ -533,14 +533,7 @@ impl Widget for TimelinePanel {
             self.api.as_ref(),
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
-        #[cfg(not(target_arch = "wasm32"))]
-        dbc_onto::frame(ui, (&drawn.timeline, drawn.captures.store()));
-        ask::dragged(ui, &commands, drawn);
-        let area = (drawn.lanes_area, drawn.layout.arrangement.orientation);
-        let what = (&commands, &**drawn.captures.store(), self.api.as_ref());
-        drawn.splits.drops(ui, what, &drawn.timeline, area);
-        lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads()));
-        frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), drawn.layout.arrangement.orientation);
+        on_lanes::pointed(ui, (&commands, self.api.as_ref()), drawn);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);
         let names = drawn.captures.store().clock_names();
