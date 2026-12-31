@@ -133,6 +133,7 @@ sw_traffic_api = { workspace = true, features = ["local"] }
 sw_camera_api = { workspace = true, features = ["local"] }
 sw_poses = { workspace = true }
 sw_poses_api = { workspace = true, features = ["local"] }
+sw_robot = { workspace = true }
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["local"] }
 sw_charts = { workspace = true }

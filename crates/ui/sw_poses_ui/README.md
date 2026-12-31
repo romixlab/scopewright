@@ -1,0 +1,22 @@
+# sw_poses_ui
+
+The Robot view shows a robot of the project in the pose of the playhead, with the list of its joints. The crate also holds
+the import window of a robot or a mesh.
+
+Layer `ui`. The view is a widget of the kind `robot`, opened on a pose set, `files/poses/NAME.kdl`. It changes the set
+through the `poses` commands, so an agent does the same. The shapes and the places of the parts come from `sw_poses` in this
+process, read off the window's thread. Drawing, camera and picking are `ve_view3d`'s.
+
+| Module | Holds |
+|---|---|
+| `widget` | The view in a tile: its kind, what a layout saves |
+| `panel` | A frame of the view: the head, the robot, the list, the foot |
+| `model` | The playhead followed, the set and the pose read, the changes asked for |
+| `scene` | The shapes of the robot as meshes, coarse over the limit of a tile, and the places of the parts |
+| `rows` | What is said of each joint |
+| `joints` | The list of the joints |
+| `binding` | The form that binds a joint to a track |
+| `offers` | The tracks a joint can be bound to |
+| `words` | Values, ages and reasons in words |
+| `import` | The window that asks before a robot or a mesh is taken in |
+| `putting` | The files of an import put into the project |

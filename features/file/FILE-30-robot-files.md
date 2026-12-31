@@ -10,12 +10,12 @@ tests:
   - fuzz/fuzz_targets/urdf.rs
   - fuzz/fuzz_targets/mjcf.rs
   - fuzz/fuzz_targets/sdf.rs
-related: [FILE-1, DATA-2]
+related: [FILE-1, DATA-2, FILE-32]
 agents:
-  inside: a library for robots that nothing in the app shows yet
+  inside: a library, whose robots the pose sets (FILE-31) move and the Robot view (FILE-32) draws
 ---
 
-A library so far: no window and no command shows a robot yet.
+A library. Pose sets move its robots (FILE-31), and the Robot view draws them (FILE-32).
 
 - Done: a robot is a tree of parts. A joint is fixed, turns, turns without an end, slides, is a ball or is free. It may
   have limits, and it may follow another joint by a factor and an offset.

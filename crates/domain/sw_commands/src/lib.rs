@@ -146,6 +146,7 @@ pub use logic_takes::{LogicRow, LogicShot, logic_shot};
 pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use page_files::{PageFile, PageFiles};
+pub use poses::Posed;
 pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;

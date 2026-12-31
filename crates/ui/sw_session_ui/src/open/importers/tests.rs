@@ -165,17 +165,28 @@ fn import_a_file_shows_every_kind_first_and_can_show_all() {
             "Picture",
             "Note",
             "Text",
+            "Robots and meshes",
             "Spectra, from Lab",
             "All files"
         ]
     );
     let every = &filters[0].endings;
     assert!(
-        ["wav", "csv", "ngs", "pcapng", "log", "mcap", "raw", "spx", "png", "md", "dbc"]
-            .iter()
-            .all(|ending| every.iter().any(|known| known == ending))
+        [
+            "wav", "csv", "ngs", "pcapng", "log", "mcap", "raw", "spx", "png", "md", "dbc", "urdf", "stl"
+        ]
+        .iter()
+        .all(|ending| every.iter().any(|known| known == ending))
     );
     assert_eq!(every.iter().filter(|ending| *ending == "asc").count(), 1, "each once");
+}
+
+#[test]
+fn a_robot_is_asked_for_by_the_endings_of_robots_and_meshes_and_of_xml() {
+    let filters = with([]).ask(PickKind::Model).filters;
+    assert_eq!(names(&filters), ["Robots and meshes", "All files"]);
+    let has = |ending: &str| filters[0].endings.iter().any(|known| known == ending);
+    assert!(["urdf", "sdf", "mjcf", "xml", "stl"].into_iter().all(has));
 }
 
 #[test]

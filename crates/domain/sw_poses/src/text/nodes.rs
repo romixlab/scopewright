@@ -3,7 +3,7 @@
 use crate::short;
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 use sw_poses_api::{POSE_TEXT_MAX, POSE_WHY_MAX, PoseErrorOwned};
-use ww_si::IndexFrom1;
+use ww_si::{Index, IndexFrom1};
 
 /// Most blocks and block comments one text opens, in strings and comments too: a broken text may hide the start of a block from
 /// a scan, and the parser takes up to 24 KiB of stack for each block in a block.
@@ -41,7 +41,8 @@ impl Fault {
 /// The number, 1 the first, of what `before` others come before.
 fn number<Of>(before: usize) -> IndexFrom1<Of, u32> {
     // a text is far shorter than that
-    IndexFrom1::new(u32::try_from(before).unwrap_or(u32::MAX).saturating_add(1))
+    let before = u32::try_from(before).unwrap_or(u32::MAX).min(u32::MAX - 1);
+    IndexFrom1::from_index(Index::new(before)).expect("one below the last number")
 }
 
 /// Reads `text` as KDL.

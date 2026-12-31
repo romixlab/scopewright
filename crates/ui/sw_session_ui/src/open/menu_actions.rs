@@ -13,8 +13,11 @@ pub const IMPORT_DATA: &str = "data.import_file";
 /// The File, Import menu's pcap…: a network capture (NET-2), asked for in a dialog.
 pub const IMPORT_PCAP: &str = "session.import_pcap";
 
+/// The File, Import menu's Robot or mesh…: a robot with its meshes, or one mesh (FILE-32), asked for in a dialog.
+pub const IMPORT_MODEL: &str = "poses.import_file";
+
 /// The File menu's Open, and its Import submenu.
-pub fn actions() -> [Action; 5] {
+pub fn actions() -> [Action; 6] {
     [
         Action::new(OPEN, "Open file")
             .group("File")
@@ -33,6 +36,10 @@ pub fn actions() -> [Action; 5] {
             .group("File/Import")
             .order(15)
             .help("Import tables from one file or many (CSV, or what a reader takes) into the project's data: pick them in a dialog"),
+        Action::new(IMPORT_MODEL, "Robot or mesh…")
+            .group("File/Import")
+            .order(18)
+            .help("Import a robot (URDF, SDF, MJCF) with the meshes it names, or one mesh, into the project: pick its file in a dialog"),
         Action::new(IMPORT_PCAP, "pcap…")
             .group("File/Import")
             .order(13)

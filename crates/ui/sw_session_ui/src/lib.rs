@@ -31,8 +31,8 @@ pub use notice::Notice;
 pub use open::Dialog;
 pub use open::{
     ANCHOR_FIELD, ANCHOR_THEM, Ask, DONT_IMPORT, DONT_OPEN, Dialogs, DropAt, EACH_FILE, Files, Filter, Folders, IMPORT, IMPORT_ANY,
-    IMPORT_AUDIO, IMPORT_DATA, IMPORT_PCAP, IMPORTERS_GROUP, KEEP, KEEP_APART, KEEP_IN_RAM, MENU_MODULES_MAX, NEW_TRACK, NO_DIALOG, ONTO,
-    OPEN, PLACED, PickKind, PickedData, PickedDbc, Picker, Place, ReaderChoices, SPILL_FIRST, START, TIME_FIELD, UNDATED,
+    IMPORT_AUDIO, IMPORT_DATA, IMPORT_MODEL, IMPORT_PCAP, IMPORTERS_GROUP, KEEP, KEEP_APART, KEEP_IN_RAM, MENU_MODULES_MAX, NEW_TRACK,
+    NO_DIALOG, ONTO, OPEN, PLACED, PickKind, PickedData, PickedDbc, Picker, Place, ReaderChoices, SPILL_FIRST, START, TIME_FIELD, UNDATED,
     actions as open_actions,
 };
 pub use projects::{DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE, OPEN_FOLDER, Projects, RECENT, actions as project_actions};

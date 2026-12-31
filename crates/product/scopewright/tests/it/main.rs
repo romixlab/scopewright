@@ -73,6 +73,7 @@ mod replaced;
 mod report;
 mod report_send;
 mod reveal;
+mod robot;
 mod saved;
 mod script_arm;
 mod script_cli;

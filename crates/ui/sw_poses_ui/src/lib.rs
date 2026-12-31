@@ -1,0 +1,20 @@
+//! The Robot view (FILE-32): a robot of the project in the pose of the playhead, and its joints with the tracks that move them.
+//!
+//! It is the widget kind [ROBOT_VIEW], opened on a pose set of the project. Every change goes through the commands of `poses`, so
+//! an agent does the same. [ModelImports] is the window that shows a robot or a mesh of this computer before it is taken in.
+
+mod binding;
+mod import;
+mod joints;
+mod model;
+mod offers;
+mod panel;
+mod putting;
+mod rows;
+mod scene;
+mod widget;
+mod words;
+
+pub use import::ModelImports;
+pub use sw_poses::import::{ROBOT_ENDINGS, is_model};
+pub use widget::{ROBOT_VIEW, RobotWidget};

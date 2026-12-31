@@ -87,9 +87,10 @@ fn the_import_menu_lists_the_apps_own_importers_by_what_they_make() {
         "Picture…",
         "Note…",
         "Text…",
+        "Robot or mesh…",
     ];
     let tops = own.map(|label| top(&h, label));
-    assert!(tops.is_sorted(), "any file, tracks, tables, kept files: {tops:?}");
+    assert!(tops.is_sorted(), "any file, tracks, tables, kept files, robots: {tops:?}");
     for label in own {
         assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label}");
     }
@@ -101,7 +102,7 @@ fn the_import_menu_lists_the_apps_own_importers_by_what_they_make() {
         let label = format!("{}…", importer.says_label.as_str());
         assert!(own.contains(&label.as_str()), "the API lists {label}");
     }
-    assert_eq!(listed(&session).len(), own.len() - 1);
+    assert_eq!(listed(&session).len(), own.len() - 2, "no importer reads any file, nor a robot");
 }
 
 #[test]

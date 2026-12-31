@@ -3,20 +3,23 @@
 //! A pose set is a file of the project, so a change of it is an entry as any other, and an undo takes it back. Everything here may
 //! wait for the disk and runs off the caller's thread.
 
+use crate::Commands;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, SessionTime};
 use sw_capture::eventfull_store::Store;
+use sw_data::seen::Mark;
 use sw_data_commands::write_entry;
 use sw_poses::kept::Kept;
 use sw_poses::moment::{Moment, moment_at};
 use sw_poses::robot::Reading;
-use sw_poses::{Answer, kept, robot};
+use sw_poses::{Answer, import, kept, meshes, robot};
 use sw_poses_api::{
     BaseBindingOwned, JointBindingOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned, PoseMomentOwned, PoseSetOwned,
     PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned,
 };
+use sw_robot::{Folder, Robot};
 use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -71,6 +74,80 @@ impl<'a> PosesArea<'a> {
             told(&moment, &reading).map_err(CallError::Api)
         };
         self.off(cx, work).await
+    }
+}
+
+/// A pose set and the robot it moves, for a view in this process: no command carries the shapes of a robot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Posed {
+    /// Which track moves which joint.
+    pub set: PoseSetOwned,
+    /// The robot, and what of its file is not read.
+    pub reading: Reading,
+    /// Which versions of its mesh files these are: another one looks different.
+    pub meshes: Mark,
+}
+
+impl Commands {
+    /// Reads the pose set `name` of the shown project and its robot, off this thread. A view reads them anew when the files of
+    /// the project change.
+    ///
+    /// # Errors
+    ///
+    /// There is no such pose set, or it or its robot does not read.
+    pub async fn posed(&self, name: String) -> Reply<Posed> {
+        let session = self.shown();
+        let tasks = Arc::clone(&session.tasks);
+        let work = move || {
+            let store = store_of(&session);
+            let (Kept { set, .. }, reading) = with_robot(&store, &name).map_err(CallError::Api)?;
+            let meshes = meshes::mark(&store, (set.robot.0.as_str(), &reading.robot));
+            Ok(Posed { set, reading, meshes })
+        };
+        blocking(&*tasks, TASK, work).await?
+    }
+
+    /// Reads how the robot of `posed`, which [Self::posed] of the same project gave, stands `at` a time, off this thread. It is
+    /// what `poses.pose` tells, with the place of every part.
+    ///
+    /// # Errors
+    ///
+    /// The project does not read. A track that does not is told for its joint.
+    pub async fn standing(&self, posed: Arc<Posed>, at: SessionTime) -> Reply<Moment> {
+        let session = self.shown();
+        let tasks = Arc::clone(&session.tasks);
+        let work = move || moment_at(&*session, (&posed.set, &posed.reading.robot), at).map_err(not_read);
+        blocking(&*tasks, TASK, work).await?
+    }
+
+    /// Runs `work` on the robot of `posed` and the folder of the shown project that its files lie in, off this thread: to read
+    /// the meshes it names.
+    ///
+    /// # Errors
+    ///
+    /// The path of the robot names no file.
+    pub async fn with_robot_files<T: Send + 'static>(
+        &self,
+        posed: Arc<Posed>,
+        work: impl FnOnce(&Robot, &dyn Folder) -> T + Send + 'static,
+    ) -> Reply<T> {
+        let session = self.shown();
+        let tasks = Arc::clone(&session.tasks);
+        let work = move || {
+            let store = store_of(&session);
+            let (folder, _) = robot::folder(&store, posed.set.robot.0.as_str()).map_err(CallError::Api)?;
+            Ok(work(&posed.reading.robot, &folder))
+        };
+        blocking(&*tasks, TASK, work).await?
+    }
+
+    /// Whether the shown project can take in a robot as `name`; it reads no file.
+    ///
+    /// # Errors
+    ///
+    /// No file can have that name, or a robot or a pose set has it.
+    pub fn takes_robot(&self, name: &str) -> Answer<()> {
+        import::check_name(&store_of(&self.shown()), name)
     }
 }
 

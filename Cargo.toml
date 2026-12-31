@@ -99,6 +99,8 @@ ve_terminal = { git = "https://github.com/vhrdtech/vhrd_egui", default-features 
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_spacemouse = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# the view of a robot: meshes at places of their own, camera and picking (FILE-31)
+ve_view3d = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the update bar of the bottom bar and the restart into the installed release (CHR-9)
 ve_update = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -539,7 +541,9 @@ sw_traffic_source = { path = "crates/domain/sw_traffic_source" }
 sw_traffic_ui = { path = "crates/ui/sw_traffic_ui" }
 sw_camera = { path = "crates/domain/sw_camera" }
 sw_poses = { path = "crates/domain/sw_poses" }
+sw_poses_ui = { path = "crates/ui/sw_poses_ui" }
 sw_robot = { path = "crates/foundation/sw_robot" }
+sw_mesh = { path = "crates/foundation/sw_mesh" }
 sw_camera_ui = { path = "crates/ui/sw_camera_ui" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_filter_ui = { path = "crates/ui/sw_filter_ui" }

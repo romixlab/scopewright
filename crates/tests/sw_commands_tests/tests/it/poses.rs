@@ -205,7 +205,7 @@ async fn each_change_of_a_pose_set_is_undone_by_itself() {
     }
     assert_eq!(poses.get(&person, name("crane")).await.expect("there"), wanted);
     assert!(session.current(&person).await.expect("a session").unsaved);
-    let first = poses.robot(&person, name("crane"), IndexFrom1::new(1)).await.expect("a robot");
+    let first = poses.robot(&person, name("crane"), IndexFrom1::try_new(1).expect("from 1")).await.expect("a robot");
     assert_eq!(
         (first.joints[0].number.get(), first.joints[0].name.as_str(), first.joints[0].is_bound),
         (1, "shoulder", true)

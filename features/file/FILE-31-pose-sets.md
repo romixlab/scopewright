@@ -14,12 +14,12 @@ tests:
   - crates/domain/sw_poses/src/moment.rs
   - crates/tests/sw_commands_tests/tests/it/poses.rs
   - fuzz/fuzz_targets/pose_text.rs
-related: [FILE-30, FILE-29, DATA-2]
+related: [FILE-30, FILE-29, FILE-32, DATA-2]
 agents:
   area: data
   can: Bind the joints of a robot file to tracks and tell the pose of the robot at a time.
   reach: [poses.make, poses.robot, poses.bind, poses.bind_base, poses.pose, poses.part, poses.text, poses.write, poses.list, poses.get, poses.use_robot, poses.unbind, poses.remove]
-  lacks: No tile draws the robot yet.
+  lacks: A number that turns a motor moves no sliding joint over a lead screw.
   words: [URDF, MJCF, arm, kinematics, 3D, encoder]
 ---
 
@@ -49,5 +49,5 @@ pose-set model="files/models/crane/crane.urdf" {
 - Done: `poses.text` and `poses.write` give and take the text. A text is at most 64 KiB, 128 joints and 32 levels deep; an
   error tells its line and column. A text put in stays as it is until a binding is changed, which writes it anew without
   its comments.
-- Left: a tile that draws the robot; an angle of a motor that moves a sliding joint over a lead screw; matrices and a second
+- Left: an angle of a motor that moves a sliding joint over a lead screw; matrices and a second
   robot for the wanted pose.

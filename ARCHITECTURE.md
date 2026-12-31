@@ -276,6 +276,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_pcb_ui`](crates/ui/sw_pcb_ui) | ui | A board's picture as a panel draws it: its parts with outline, line work and pins, each pin in the colour of what it carries |
 | [`sw_plot_curves`](crates/ui/sw_plot_curves) | ui | The curves of other tables in a plot, the scale and the shift of each curve, and the plot as a layout keeps it |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
+| [`sw_poses_ui`](crates/ui/sw_poses_ui) | ui | The Robot view: a robot in the pose of the playhead, its joints and the tracks that move them, and the import of a robot or a mesh |
 | [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |

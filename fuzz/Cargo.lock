@@ -3131,6 +3131,7 @@ dependencies = [
  "sw_capture",
  "sw_data",
  "sw_data_api",
+ "sw_mesh",
  "sw_poses_api",
  "sw_robot",
  "sw_track_reads",

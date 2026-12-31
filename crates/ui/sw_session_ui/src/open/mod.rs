@@ -69,7 +69,7 @@ pub use choices::ReaderChoices;
 pub use folders::Folders;
 pub use import::{DONT_IMPORT, EACH_FILE, IMPORT, NEW_TRACK, ONTO, START, TIME_FIELD};
 pub use importers::{IMPORTERS_GROUP, MENU_MODULES_MAX};
-pub use menu_actions::{IMPORT_ANY, IMPORT_AUDIO, IMPORT_DATA, IMPORT_PCAP, OPEN, actions};
+pub use menu_actions::{IMPORT_ANY, IMPORT_AUDIO, IMPORT_DATA, IMPORT_MODEL, IMPORT_PCAP, OPEN, actions};
 pub use picker::{Ask, Dialogs, Filter, PickKind, PickedData, PickedDbc, Picker};
 pub use placed::{KEEP, PLACED, Place};
 pub use placing::{ANCHOR_FIELD, ANCHOR_THEM, KEEP_APART, UNDATED};
@@ -129,6 +129,8 @@ pub struct Files {
     data: Vec<PickedData>,
     /// The DBC files picked since the last [Files::take_dbc].
     signals: Vec<PickedDbc>,
+    /// The robots and meshes picked since the last [Files::take_models].
+    models: Vec<PathBuf>,
     /// The files whose open ended since the last [Files::take_ended], at most [ENDED_MAX].
     ended: Vec<(PathBuf, Option<RunId>)>,
     notices: Vec<Notice>,
@@ -158,6 +160,7 @@ impl Files {
             reports: Vec::new(),
             data: Vec::new(),
             signals: Vec::new(),
+            models: Vec::new(),
             ended: Vec::new(),
             notices: Vec::new(),
         }
@@ -180,6 +183,7 @@ impl Files {
             IMPORT_ANY => self.ask_any(),
             IMPORT_AUDIO => self.ask_audio(),
             IMPORT_DATA => self.ask_data(),
+            IMPORT_MODEL => self.ask_model(),
             IMPORT_PCAP => self.ask_captures(),
             _ => return false,
         }
@@ -363,11 +367,6 @@ impl Files {
     /// What was picked for the project's data since the last call, one for each dialog: the app asks what becomes of it (DATA-6).
     pub fn take_data(&mut self) -> Vec<PickedData> {
         std::mem::take(&mut self.data)
-    }
-
-    /// The DBC files picked since the last call, one for each dialog: the app says what they name (CAN-6).
-    pub fn take_dbc(&mut self) -> Vec<PickedDbc> {
-        std::mem::take(&mut self.signals)
     }
 
     /// The files whose open ended since the last call, each with its run when it was read into one to its end.

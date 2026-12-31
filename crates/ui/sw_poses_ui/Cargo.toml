@@ -1,0 +1,54 @@
+[package]
+name = "sw_poses_ui"
+description = "The Robot view: a robot in the pose of the playhead, its joints and the tracks that move them, and the import of a robot or a mesh"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the 3D view: camera, picking and the pictures of the parts
+ve_view3d = { workspace = true }
+ve_spacemouse = { workspace = true }
+# the panel as a widget of the app's tiles: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+sw_panels = { workspace = true }
+# the pose sets through the command API, as an agent changes them
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_poses_api = { workspace = true, features = ["std"] }
+# the places of the parts and the shapes, which no command carries
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_imports = { workspace = true }
+sw_mesh = { workspace = true }
+sw_poses = { workspace = true }
+sw_robot = { workspace = true }
+# where the playhead stands while the timeline plays, and the lane under the pointer
+sw_timeline_ui = { workspace = true }
+# the panel's requests, run from its frames
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+eventfull_time = { workspace = true }
+futures-lite = { workspace = true }
+sw_panel_testkit = { workspace = true }
+sw_poses = { workspace = true, features = ["test-support"] }
+sw_session_clock = { workspace = true }
+sw_ui_testkit = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true }
+
+[lints]
+workspace = true

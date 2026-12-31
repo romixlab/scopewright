@@ -9,7 +9,10 @@ the project and binds its joints and its base to numbers of tracks.
 - `text` reads and writes the text. It may come from anyone, so its length, joints and depth are limited, and a word it does
   not know is an error with its line and column.
 - `bound` checks and changes the bindings.
-- `robot` reads the robot file, with the project as its only folder.
+- `robot` reads the robot file, which may name only files of its own folder: `files/models/NAME` for an imported one.
+- `meshes` reads the meshes a robot names, out of the same folder.
+- `import` looks at a robot or a mesh of this computer: its parts, joints, triangles, unit, up axis and what is left out. It
+  never writes to that folder, and gives the files that the project takes in.
 - `moment` gives the pose at a time: `sign x number x unit / ratio + zero` for each joint, its age, how well its clock is
   known, and why a joint has no value. It never tells 0 for a value that is not there.
 

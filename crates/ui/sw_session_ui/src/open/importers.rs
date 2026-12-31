@@ -36,7 +36,7 @@ const MODULE_MENUS: [(&str, &str); 4] = [
     ("data.import_modules_4", "File/Import/From modules (4)"),
 ];
 /// The place of the first of [MODULE_MENUS].
-const MODULES_ORDER: i32 = 18;
+const MODULES_ORDER: i32 = 19;
 
 /// Why an importer of a module that waits is off.
 const WAITS: &str = "Its module waits for you: allow it in the Settings window, on the page Module programs";
@@ -266,6 +266,7 @@ impl Importers {
             PickKind::Audio => ("Import an audio file", vec![self.sounds()]),
             PickKind::Packets => ("Import a capture", self.of_captures()),
             PickKind::Data => ("Import data files", self.of_data()),
+            PickKind::Model => ("Import a robot or a mesh", of_models()),
             PickKind::File => ("Keep a file in the project", vec![all_files()]),
             PickKind::Any => ("Import files", self.of_any()),
             PickKind::Importer => ("Import a file", vec![all_files()]),
@@ -324,11 +325,21 @@ impl Importers {
 
     /// The filters for every file there is an importer for, all of them first.
     fn of_any(&self) -> Vec<Filter> {
-        let every = Filter::new("All that can be imported", self.usable().flat_map(Row::endings).chain([DBC]));
+        let every = Filter::new(
+            "All that can be imported",
+            self.usable().flat_map(Row::endings).chain([DBC]).chain(sw_poses::import::endings()),
+        );
         let kinds = [every, self.sounds(), self.tables(), self.packets(), self.can_logs(), dbc_files()];
         let is_named = |row: &Row| [SOUND, PACKETS, CAN_LOG].into_iter().any(|id| row.is(id)) || row.makes_tables();
         let others = self.usable().filter(|row| row.is_own() && !is_named(row)).map(Row::filter);
-        kinds.into_iter().chain(others).chain(self.of_modules(|_| true)).chain([all_files()]).collect()
+        let models = [models()];
+        kinds
+            .into_iter()
+            .chain(others)
+            .chain(models)
+            .chain(self.of_modules(|_| true))
+            .chain([all_files()])
+            .collect()
     }
 }
 
@@ -350,6 +361,20 @@ pub(crate) fn is_menu(id: &str) -> bool {
 /// The files that name the signals of CAN frames.
 fn dbc_files() -> Filter {
     Filter::new("DBC files", [DBC])
+}
+
+/// Robots and meshes, by the endings no other file has.
+fn models() -> Filter {
+    Filter::new("Robots and meshes", sw_poses::import::endings())
+}
+
+/// The filters for a robot or a mesh; an MJCF file mostly ends as any XML does.
+fn of_models() -> Vec<Filter> {
+    let xml = sw_poses::import::XML_ENDING;
+    vec![
+        Filter::new("Robots and meshes", sw_poses::import::endings().chain([xml])),
+        all_files(),
+    ]
 }
 
 /// The filter that hides nothing: an instrument may end its files in anything.

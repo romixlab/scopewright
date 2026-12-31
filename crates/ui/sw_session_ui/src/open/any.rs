@@ -11,12 +11,13 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_data_api::{ImporterEntryOwned, StepRefOwned};
 use sw_api::sw_session_api::Spill;
+use sw_poses::import::is_model;
 use ve_basics::actions::Actions;
 use ve_theme::Tone;
 use ve_theme::command_palette::Item as PaletteItem;
 
 /// The files of one dialog, by what takes them.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Sorted {
     /// The sounds, as [Done::Picked] has them.
     sounds: Option<Box<Done>>,
@@ -26,6 +27,8 @@ pub(crate) struct Sorted {
     data: Option<PickedData>,
     /// The DBC files.
     signals: Vec<PathBuf>,
+    /// Robots and meshes.
+    models: Vec<PathBuf>,
     /// Why no sound is read here, where one was picked.
     refused: Option<&'static str>,
 }
@@ -37,6 +40,7 @@ async fn pick_any(api: Caller, (asked, endings): (Ask, Endings), (picker, folder
         Err(why) => return Done::Cancelled(why),
     };
     let (signals, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| is_dbc(file));
+    let (models, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| is_model(file));
     let (mut sounds, others): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| endings.is_sound(file));
     let (opened, data): (Vec<_>, Vec<_>) = others.into_iter().partition(|file| opens(&endings, file));
     let keep = |kind: PickKind, files: &[PathBuf]| files.first().map(|file| folders.picked(kind, file));
@@ -52,7 +56,7 @@ async fn pick_any(api: Caller, (asked, endings): (Ask, Endings), (picker, folder
         Some(Box::new(model::read_picked(&api, sounds).await))
     };
     let data = for_window(data, false, None);
-    Done::Sorted(Sorted { sounds, opened, data, signals, refused })
+    Done::Sorted(Sorted { sounds, opened, data, signals, models, refused })
 }
 
 /// Asks for captures and logs, and DBC files beside them; each file but those opens.
@@ -62,7 +66,15 @@ async fn pick_captures(asked: Ask, (picker, folders): (Arc<dyn Picker>, Folders)
         Err(why) => return Done::Cancelled(why),
     };
     let (signals, opened) = files.into_iter().partition(|file| is_dbc(file));
-    Done::Sorted(Sorted { sounds: None, opened, data: None, signals, refused: None })
+    Done::Sorted(Sorted { opened, signals, ..Sorted::default() })
+}
+
+/// Asks for a robot file or a mesh.
+async fn pick_model(asked: Ask, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
+    match model::ask(picker, asked, &folders).await {
+        Ok(models) => Done::Sorted(Sorted { models, ..Sorted::default() }),
+        Err(why) => Done::Cancelled(why),
+    }
 }
 
 /// Whether `file` is a DBC file by its name.
@@ -91,7 +103,7 @@ async fn pick_for(chosen: Chosen, endings: Endings, (picker, folders): (Arc<dyn 
     let (signals, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| has_signals && is_dbc(file));
     let (opened, data): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| chosen.opens_at_once && opens(&endings, file));
     let data = for_window(data, chosen.is_kept, Some(chosen.importer));
-    Done::Sorted(Sorted { sounds: None, opened, data, signals, refused: None })
+    Done::Sorted(Sorted { opened, data, signals, ..Sorted::default() })
 }
 
 impl Files {
@@ -156,9 +168,27 @@ impl Files {
         self.start("session.tapes.open_file", pick_captures(asked, (picker, self.folders.clone())));
     }
 
+    /// Asks the person for a robot file or a mesh; it comes out of [Self::take_models].
+    pub(super) fn ask_model(&mut self) {
+        let Some(picker) = self.asking(PickKind::Model) else { return };
+        let asked = self.importers.ask(PickKind::Model);
+        self.start("poses.import", pick_model(asked, (picker, self.folders.clone())));
+    }
+
+    /// The robots and meshes picked since the last call: the app shows what is in each before it takes it in (FILE-32).
+    pub fn take_models(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.models)
+    }
+
+    /// The DBC files picked since the last call, one for each dialog: the app says what they name (CAN-6).
+    pub fn take_dbc(&mut self) -> Vec<PickedDbc> {
+        std::mem::take(&mut self.signals)
+    }
+
     /// Has each of the files `sorted` go to what takes it.
     pub(super) fn sorted(&mut self, sorted: Sorted) {
-        let Sorted { sounds, opened, data, signals, refused } = sorted;
+        let Sorted { sounds, opened, data, signals, models, refused } = sorted;
+        self.models.extend(models);
         if !signals.is_empty() {
             self.signals.push(PickedDbc { files: signals, beside: opened.clone() });
         }
