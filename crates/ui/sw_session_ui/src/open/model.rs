@@ -163,9 +163,6 @@ const PROJECT: &str = "wwt";
 /// The endings of the captures of network packets a session opens (NET-2).
 pub(crate) const PACKETS: [&str; 3] = ["pcap", "pcapng", "cap"];
 
-/// The endings of the CAN logs a session opens (CAN-8). An `.asc` may be a table too: [is_can_log] tells them apart.
-pub(crate) const CAN_LOGS: [&str; 2] = ["log", "asc"];
-
 /// The endings of the sound files a session opens (FILE-2, FILE-22).
 pub(crate) const SOUNDS: [&str; 14] = [
     "wav", "flac", "ogg", "oga", "opus", "mp3", "m4a", "mp4", "aif", "aiff", "aifc", "caf", "w64", "rf64",

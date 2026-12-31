@@ -148,7 +148,7 @@ impl AsCame {
             }
             first
         });
-        let (offset, last) = (shown.state.offset().y, shown.content_size.y - shown.inner_rect.height());
+        let (offset, last) = (shown.state.clamped_offset().y, shown.content_size.y - shown.inner_rect.height());
         let at_end = offset >= last - NEAR;
         // a row that opens at the end holds the table, else its lines would leave the view with the next frames
         self.held = if at_end && toggled.is_none() {

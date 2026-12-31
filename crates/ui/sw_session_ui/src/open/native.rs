@@ -1,6 +1,6 @@
 //! The system's file dialog.
 
-use super::model::{CAN_LOGS, PACKETS, SOUNDS};
+use super::model::{PACKETS, SOUNDS};
 use super::{PickKind, Picker};
 use std::path::{Path, PathBuf};
 use sw_panels::dialog;
@@ -65,6 +65,8 @@ async fn picked(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Result<Op
     picked.await
 }
 
+/// The endings of the CAN logs a session opens (CAN-8). An `.asc` may be a table too: its first lines tell them apart.
+const CAN_LOGS: [&str; 2] = ["log", "asc"];
 /// The endings of files with tables that the app's own readers know.
 const TABLES: [&str; 7] = ["csv", "tsv", "tab", "txt", "dat", "asc", "ngs"];
 /// The filter that hides nothing: an instrument may end its files in anything.
