@@ -21,6 +21,7 @@ related: [AI-1, AI-31]
 - A model reads the answers against the feature list and the commands and marks claims that are not so. A person looks at them.
 - The agent starts as a stranger, in an empty folder with the server alone. Its own first message is checked for that, and a
   run with anything of the person's ends with an error.
+- The folders of a run, some 400 MB for a job outside, go at its end, also when it fails or Ctrl+C or SIGTERM stops it.
 - `--start FILE` measures a draft of the start text without building anything.
 - A test runs a job with an agent without a model: done by the start text as it is, not done by a broken one.
 

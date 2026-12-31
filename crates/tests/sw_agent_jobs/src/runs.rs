@@ -1,12 +1,12 @@
 //! One run of each job wanted, a few at once, each on a bench of its own.
 
-use crate::Failed;
 use crate::agent::{Agent, Door, TOOLS, TOOLS_OUTSIDE};
 use crate::alone::strange;
 use crate::bench::Bench;
 use crate::jobs::{After, Job, Kind};
 use crate::judge::Reading;
 use crate::log::Counted;
+use crate::{Failed, Stop};
 use std::collections::VecDeque;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
@@ -33,6 +33,8 @@ pub struct Order {
     pub at_once: NonZeroUsize,
     /// How long a step of the recordings takes.
     pub step: Duration,
+    /// Ends the runs before their time.
+    pub stop: Stop,
 }
 
 /// One job that was run.
@@ -71,7 +73,7 @@ impl Ran {
 ///
 /// # Errors
 ///
-/// When a bench does not start, an agent is no stranger, or the login's usage is at its end. The runs that ended are lost to the
+/// When a bench does not start, an agent is no stranger, the program is stopped, or the login's usage is at its end. The runs that ended are lost to the
 /// table then; their logs stay.
 pub fn run(jobs: &[&'static Job], times: u32, order: &Order, tell: &(dyn Fn(&str) + Sync)) -> Result<Vec<Ran>, Failed> {
     std::fs::create_dir_all(&order.logs).map_err(Failed::at("no folder for the logs"))?;
@@ -126,7 +128,7 @@ fn one(job: &'static Job, time: u32, order: &Order) -> Result<Ran, Failed> {
     let runtime = runtime.map_err(Failed::at("no runtime"))?;
     let bench = Bench::new(&runtime, (own.path(), given.path()), order.step)?;
     let log = order.logs.join(format!("{}-{time}.jsonl", job.name));
-    runtime.block_on(asked(job, order, &bench, (own.path(), given.path()), &log))?;
+    runtime.block_on(order.stop.or(asked(job, order, &bench, (own.path(), given.path()), &log)))?;
     let counted = checked(&log, matches!(job.kind, Kind::Outside(_)))?;
     let after = After {
         bench: &bench,

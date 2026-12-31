@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 use sw_agent_jobs::jobs::{self, Job};
 use sw_agent_jobs::table::{self, Made};
-use sw_agent_jobs::{Failed, Order, Ran, judge, relay, run};
+use sw_agent_jobs::{Failed, Order, Ran, Stop, judge, relay, run};
 
 /// The file with the table, from the root of the repository.
 const TABLE: &str = "features/ai/AI-44-job-runs.md";
@@ -76,7 +76,7 @@ fn on_path(program: &Path) -> PathBuf {
     found.unwrap_or_else(|| program.to_owned())
 }
 
-/// What is `wanted`, with the programs beside this one and the logs in `logs`.
+/// What is `wanted`, with the programs beside this one and the logs in `logs` when no other folder is named.
 fn order(wanted: &Wanted, logs: PathBuf) -> Result<Order, Failed> {
     let beside = std::env::current_exe().map_err(Failed::at("this program has no path"))?;
     Ok(Order {
@@ -85,9 +85,10 @@ fn order(wanted: &Wanted, logs: PathBuf) -> Result<Order, Failed> {
         start: wanted.start.as_ref().map(std::path::absolute).transpose().map_err(Failed::at("no start text"))?,
         programs: wanted.programs.clone().or_else(|| beside.parent().map(PathBuf::from)).unwrap_or_default(),
         bridge: beside,
-        logs,
+        logs: wanted.logs.clone().unwrap_or(logs),
         at_once: wanted.at_once,
         step: STEP,
+        stop: Stop::on_signal()?,
     })
 }
 
@@ -136,7 +137,7 @@ fn read(order: &Order, root: &Path, runs: &mut [Ran]) -> Result<(), Failed> {
         .enable_all()
         .build()
         .map_err(Failed::at("no runtime"))?;
-    let readings = runtime.block_on(judge::read(&order.agent, "sonnet", root, runs))?;
+    let readings = runtime.block_on(order.stop.or(judge::read(&order.agent, "sonnet", root, runs)))?;
     for (ran, reading) in runs.iter_mut().zip(readings) {
         ran.reading = Some(reading);
     }

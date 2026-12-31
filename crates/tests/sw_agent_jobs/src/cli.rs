@@ -43,6 +43,9 @@ pub struct Wanted {
     /// Does not read the answers for wrong claims; a question then has no result
     #[arg(long)]
     pub(crate) unread: bool,
+    /// The folder for the logs [default: a new one in `target/agent-jobs`]
+    #[arg(long)]
+    pub(crate) logs: Option<PathBuf>,
     /// The folder with `scopewright` and `sw_worker`, for the jobs outside [default: that of this program]
     #[arg(long)]
     pub(crate) programs: Option<PathBuf>,

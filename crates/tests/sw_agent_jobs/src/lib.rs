@@ -16,10 +16,12 @@ pub mod looker;
 pub mod relay;
 pub mod runs;
 pub mod scene;
+pub mod stop;
 pub mod table;
 
 pub use failed::Failed;
 pub use runs::{Order, Ran, run};
+pub use stop::Stop;
 
 // The decoders the bench knows, as the app links them.
 inventory::submit!(sw_decode::Linked(&sw_decode_net::DECODER));

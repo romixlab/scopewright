@@ -2,13 +2,16 @@
 //!
 //! It takes the arguments of `claude` and writes a log as `claude` does. It knows no command by itself: a call that the start text
 //! does not show, or shows wrongly, is not made or is refused, as with a model that trusts what it reads.
+//!
+//! As the model `waits` it writes a file of that name into its folder and does nothing more, for the test that stops it.
 
 use serde_json::{Value, json};
 use std::io::{BufRead as _, BufReader, Error, Write as _};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 
 fn main() -> ExitCode {
-    match work() {
+    let is_waiting = argument("--model").is_ok_and(|model| model == "waits");
+    match if is_waiting { wait() } else { work() } {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             // nothing hears of a closed terminal
@@ -22,6 +25,14 @@ fn main() -> ExitCode {
 fn argument(name: &str) -> Result<String, Error> {
     let after = std::env::args().skip_while(|one| one != name).nth(1);
     after.ok_or_else(|| Error::other(format!("no {name}")))
+}
+
+/// Does nothing until it is stopped; the file says that it is there.
+fn wait() -> Result<(), Error> {
+    std::fs::write("waits", "")?;
+    loop {
+        std::thread::park();
+    }
 }
 
 fn work() -> Result<(), Error> {

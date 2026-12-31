@@ -2,12 +2,13 @@
 //! The bench, the socket, the bridge and the log are those of a real run.
 
 mod by_hand;
+mod left_over;
 
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use sw_agent_jobs::jobs::{self, Job};
-use sw_agent_jobs::{Failed, Order, Ran, run};
+use sw_agent_jobs::{Failed, Order, Ran, Stop, run};
 use sw_api::guide::START;
 
 /// Runs the job `error-link` with the scripted agent, with `start` in place of the guide's start text when given.
@@ -27,6 +28,7 @@ fn ran(folder: &Path, start: Option<&str>) -> Result<Ran, Failed> {
         logs: folder.join("logs"),
         at_once: NonZeroUsize::MIN,
         step: Duration::from_millis(1),
+        stop: Stop::never(),
     };
     Ok(run(&jobs, 1, &order, &|_line| {})?.remove(0))
 }
