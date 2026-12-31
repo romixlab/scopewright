@@ -14,6 +14,7 @@ code:
   - crates/product/scopewright/src/links.rs
   - crates/product/scopewright/src/links/local.rs
   - crates/product/scopewright/src/link_cli.rs
+  - crates/product/sw_web/src/address.rs
 tests:
   - crates/foundation/sw_address/tests/it/main.rs
   - fuzz/fuzz_targets/place.rs
@@ -41,3 +42,6 @@ of the crate `sw_address` list its keys. The links of an agent (`sw:12`, AI-28) 
 - Without its project the link says which one is missing. It waits ten minutes while the person looks for the file, and goes
   on however they open it.
 - The layout of a link is offered in a message, never loaded by itself.
+- In the web build (PLAT-6) the link stands after `#` in the page's address and waits for the project the person opens
+  there. `?project=` names a file of the page's own server; another server and a redirect are refused. Links that a server
+  shares are left for the design of sharing.

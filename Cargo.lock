@@ -11761,6 +11761,7 @@ dependencies = [
  "js-sys",
  "log",
  "scopewright",
+ "sw_address",
  "sw_api_types",
  "sw_commands",
  "sw_session_ui",

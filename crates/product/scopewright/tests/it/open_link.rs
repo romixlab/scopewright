@@ -146,3 +146,20 @@ fn a_link_is_typed_in_the_window_of_the_file_menu() {
     click(&mut h, OPEN_IT);
     until(&mut h, "the project opens", |_| is_open(&session, "bench"));
 }
+
+#[test]
+fn a_link_waits_for_the_project_that_the_page_reads_from_its_server() {
+    let (here, there) = (tempfile::tempdir().expect("a folder"), tempfile::tempdir().expect("another"));
+    let (file, place) = foreign(there.path());
+    let (mut h, session) = started(here.path());
+    let (give, given) = futures_channel::oneshot::channel::<PathBuf>();
+    let app = h.state_mut().app_mut();
+    app.open_fetched(Box::pin(async move { given.await.map_err(|why| why.to_string()) }));
+    app.open_link(&Place { path: None, ..place }.text());
+    h.run_steps(FRAMES_MAX);
+    assert!(h.query_by_label(MISSING_TITLE).is_none(), "the project is on its way");
+    give.send(file).expect("the app waits for it");
+    until(&mut h, "the project opens", |_| is_open(&session, "bench"));
+    h.run_steps(FRAMES_MAX);
+    assert!(h.query_by_label(MISSING_TITLE).is_none(), "the link found it");
+}
