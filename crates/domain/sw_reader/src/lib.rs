@@ -8,6 +8,7 @@
 mod columns;
 mod decoders;
 mod numbers;
+mod pace;
 mod read;
 mod samples;
 mod series;
