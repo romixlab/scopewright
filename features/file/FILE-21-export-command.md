@@ -10,7 +10,7 @@ tests:
   - crates/product/scopewright/tests/it/export_cli.rs
 related: [FILE-15, FILE-17, FILE-20, AI-12]
 agents:
-  area: project
+  area: files
   can: Export a track of a project file in a shell, without the app, to a file or a pipe.
   reach: [scopewright export]
   lacks: Formats of other programs' modules need the running app.

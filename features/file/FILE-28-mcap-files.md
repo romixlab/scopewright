@@ -16,7 +16,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/mcap_files.rs
 related: [FILE-26, FILE-27, DATA-15, CAN-8]
 agents:
-  area: project
+  area: files
   can: Open an MCAP file of Foxglove, ROS 2 or Rerun, a group of tracks for each topic.
   reach: [session.tapes.open_file]
   lacks: Messages in FlatBuffers, CBOR or ROS 2 IDL are not read.

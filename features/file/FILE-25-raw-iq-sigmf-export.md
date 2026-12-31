@@ -16,7 +16,7 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
 related: [FILE-15, FILE-16, FILE-20, FILE-21, FILE-23]
 agents:
-  area: project
+  area: files
   can: Write recorded samples, complex ones too, as raw IQ or SigMF for radio tools.
   reach: [session.exports.start, scopewright export]
   lacks: Raw IQ has no place for gaps, rate, start and type.
