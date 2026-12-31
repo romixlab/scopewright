@@ -270,7 +270,11 @@ fn found(path: &Path) -> Result<Found, SkillError> {
     }
     // Windows keeps this flag on folders for its own use: it stops nobody there from writing
     let is_read_only = cfg!(unix) && found.permissions().readonly();
-    Ok(if found.is_dir() { Found::Folder { is_read_only } } else { Found::Other })
+    Ok(if found.is_dir() {
+        Found::Folder { is_read_only }
+    } else {
+        Found::Other
+    })
 }
 
 /// How the place `path` of `reader` stands.
@@ -340,7 +344,7 @@ fn way(home: &Path, reader: Reader) -> Result<Way, SkillError> {
                 (last, is_closed) = (folder.clone(), is_read_only);
                 continue;
             }
-            Found::Nothing if reader == Reader::Claude && *folder == own => return Ok(Way::Shut(State::NotSetUp(own))),
+            Found::Nothing if reader == Reader::Claude && *folder == own => return Ok(Way::Shut(State::NotSetUp(own.clone()))),
             Found::Nothing if is_closed => Closed::NoRight(last),
             Found::Nothing => {
                 let is_missing = |of: &PathBuf| of.starts_with(folder);

@@ -3,9 +3,9 @@
 use crate::bench::{Bench, OLD, everything, state};
 use std::fs;
 use std::path::PathBuf;
-use sw_agent_skill::{Means, Reader, Skill, SkillError, State};
 #[cfg(unix)]
 use sw_agent_skill::Closed;
+use sw_agent_skill::{Means, Reader, Skill, SkillError, State};
 
 #[test]
 fn a_home_that_is_not_there_is_told() {

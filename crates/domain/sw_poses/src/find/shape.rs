@@ -155,7 +155,7 @@ fn around(levels: &[f64], (far, edge): (usize, f64), band: f64) -> f64 {
 
 /// When the step `nth` of `range` begins.
 fn step_at(range: TimeRange, nth: usize) -> SessionTime {
-    let (start, end) = (range.start.raw().get(), range.end.raw().get());
+    let (start, end) = (range.start.raw(), range.end.raw());
     let whole = i128::from(end) - i128::from(start);
     let into = whole * i128::try_from(nth).unwrap_or_default() / STEPS as i128;
     SessionTime::new(Nanos::new(start.saturating_add(i64::try_from(into).unwrap_or(i64::MAX))))

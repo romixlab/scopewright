@@ -20,7 +20,10 @@ fn a_look_tells_what_an_install_writes_and_writes_nothing() {
     for told in &told {
         assert!(told.contains(&format!("a link to {}", skill.display())), "{told}");
     }
-    assert!(told[0].contains(&bench.home().join(".agents/skills").display().to_string()), "the folders it makes: {told:?}");
+    assert!(
+        told[0].contains(&bench.home().join(".agents/skills").display().to_string()),
+        "the folders it makes: {told:?}"
+    );
     assert_eq!(look.no_install(), None);
     assert!(look.no_remove().is_some(), "nothing to take away yet");
 }

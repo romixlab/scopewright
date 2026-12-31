@@ -448,7 +448,10 @@ mod tests {
         let first = add_release(&layout, &pkg, &b, false, SystemTime::now()).expect("installed");
         let local = add_release(&layout, &pkg, &b, true, SystemTime::now()).expect("a local build");
         assert_eq!(local.as_str(), format!("{first}-local1"));
-        assert!(layout.release_dir(&local).join(sw_agent_skill::SKILL_FOLDER).join("SKILL.md").is_file(), "with the skill");
+        assert!(
+            layout.release_dir(&local).join(sw_agent_skill::SKILL_FOLDER).join("SKILL.md").is_file(),
+            "with the skill"
+        );
         let state = layout.state().expect("a state");
         assert_eq!(state.current.as_ref(), Some(&local), "the local build runs next");
         assert_eq!(state.trial.as_ref(), Some(&local), "on trial");

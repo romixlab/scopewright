@@ -99,7 +99,9 @@ fn a_local_build_carries_the_skill_into_its_release() {
     carry(&bench.release(NEW), &kept).expect("carried");
     let skill = |release: &std::path::Path| {
         let names = everything(&release.join(SKILL_FOLDER)).into_iter();
-        names.map(|(path, text)| (path.strip_prefix(release).expect("in it").to_owned(), text)).collect::<Vec<_>>()
+        names
+            .map(|(path, text)| (path.strip_prefix(release).expect("in it").to_owned(), text))
+            .collect::<Vec<_>>()
     };
     assert_eq!(skill(&kept), skill(&bench.release(NEW)));
     assert!(carry(&bench.release(OLD), &kept).is_err(), "a release is written once");

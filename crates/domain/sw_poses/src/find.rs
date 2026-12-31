@@ -60,8 +60,11 @@ pub fn find(
     (moved, still): (&NumbersOver, &NumbersOver),
 ) -> Answer<MoveFoundOwned> {
     let asked = asked((set, robot), wanted)?;
-    let at_rest: HashMap<(&SourceRefOwned, &NumberPick), &[(SessionTime, f64)]> =
-        still.series.iter().map(|series| ((&series.source, &series.pick), series.samples.as_slice())).collect();
+    let at_rest: HashMap<(&SourceRefOwned, &NumberPick), &[(SessionTime, f64)]> = still
+        .series
+        .iter()
+        .map(|series| ((&series.source, &series.pick), series.samples.as_slice()))
+        .collect();
     let mut ranked = Vec::new();
     let mut others = Vec::new();
     for series in &moved.series {
@@ -77,7 +80,11 @@ pub fn find(
                 None => OtherWhy::OtherUnit,
             },
         };
-        others.push(OtherChangeOwned { source: series.source.clone(), number: told_pick(&series.pick), why });
+        others.push(OtherChangeOwned {
+            source: series.source.clone(),
+            number: told_pick(&series.pick),
+            why,
+        });
     }
     ranked.sort_by(|one, other| one.cost.total_cmp(&other.cost));
     let proposals = judged(ranked);
@@ -123,11 +130,17 @@ fn explained(asked: &Asked<'_>, series: &NumberSeries, way: Way) -> Option<Ranke
     let meanings = meanings(&series.unit, is_whole, (asked.sort, asked.wanted.counts_per_turn));
     let went = way.to - way.from;
     let found = fit(&meanings, went.abs(), (asked.by.abs(), asked.tolerance))?;
-    let sense = if (went > 0.0) == (asked.by > 0.0) { Sense::With } else { Sense::Against };
+    let sense = if (went > 0.0) == (asked.by > 0.0) {
+        Sense::With
+    } else {
+        Sense::Against
+    };
     let number = told_pick(&series.pick);
-    let bound = asked.set.joints.iter().find(|bound| {
-        bound.source == series.source && bound.number == number && bound.joint != asked.wanted.joint
-    });
+    let bound = asked
+        .set
+        .joints
+        .iter()
+        .find(|bound| bound.source == series.source && bound.number == number && bound.joint != asked.wanted.joint);
     let binding = JointBindingOwned {
         joint: asked.wanted.joint.clone(),
         source: series.source.clone(),
@@ -175,7 +188,11 @@ fn sure_alone(found: &Fit, way: Way) -> Sure {
         return Sure::Guess;
     }
     let is_faint = way.over_noise.is_some_and(|times| times < FAR_OVER_NOISE);
-    if is_faint || found.meaning.are_counts_guessed || !found.others.is_empty() { Sure::Likely } else { Sure::Sure }
+    if is_faint || found.meaning.are_counts_guessed || !found.others.is_empty() {
+        Sure::Likely
+    } else {
+        Sure::Sure
+    }
 }
 
 /// The proposals of `ranked`, the best first, each less sure where another explains the move nearly as well.

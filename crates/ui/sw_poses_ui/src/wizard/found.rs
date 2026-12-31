@@ -49,7 +49,9 @@ fn nothing(ui: &mut Ui, found: &MoveFoundOwned) {
         return;
     }
     ve_theme::props::notice(ui, Tone::Warn, "Nothing moved");
-    ui.muted_label("No number went there and back with the joint: there is only noise. Move it farther, or check that its device is recorded.");
+    ui.muted_label(
+        "No number went there and back with the joint: there is only noise. Move it farther, or check that its device is recorded.",
+    );
 }
 
 /// The numbers that moved, one to choose where there are several.
@@ -85,20 +87,36 @@ fn table(ui: &mut Ui, chosen: &ProposalOwned) {
     let sign = if binding.sense == Sense::Against { "-1" } else { "+1" };
     let mut lines = vec![
         ("Joint", sw_panels::shown(binding.joint.as_str()), "The joint that was moved"),
-        ("Track", source_text(&binding.source, &binding.number), "The number that went there and back with it"),
+        (
+            "Track",
+            source_text(&binding.source, &binding.number),
+            "The number that went there and back with it",
+        ),
         ("Sign", sign.to_owned(), "+1: the joint grows as the number grows. -1: it shrinks."),
         ("Ratio", ratio, "Turns of the motor for one of the joint"),
-        ("Zero", with_unit(binding.zero.number, binding.zero.unit), "The value of the joint where the number is 0"),
+        (
+            "Zero",
+            with_unit(binding.zero.number, binding.zero.unit),
+            "The value of the joint where the number is 0",
+        ),
         (
             "Measured",
             format!("ratio {}, from {} to {}", number(chosen.measured_ratio), number(chosen.from), number(chosen.to)),
             "The ratio as the move gives it, and the number before the move and farthest from there",
         ),
-        ("How sure", sure(chosen.sure).to_owned(), "How well one track, one unit and one common gear explain the move"),
+        (
+            "How sure",
+            sure(chosen.sure).to_owned(),
+            "How well one track, one unit and one common gear explain the move",
+        ),
     ];
     if let Some(unit) = binding.unit {
         let counts = binding.counts_per_turn.map(|counts| format!(", {} for a turn", counts.get()));
-        let unit = if unit == PoseUnit::Degree { "degrees" } else { crate::words::unit(unit) };
+        let unit = if unit == PoseUnit::Degree {
+            "degrees"
+        } else {
+            crate::words::unit(unit)
+        };
         let text = format!("{unit}{}", counts.unwrap_or_default());
         lines.insert(3, ("Unit", text, "What the number counts in, as the track does not say it"));
     }
@@ -118,7 +136,9 @@ fn doubts(ui: &mut Ui, chosen: &ProposalOwned) {
         doubts.push("The track says no unit, so the unit is a guess.".to_owned());
     }
     if chosen.are_counts_guessed {
-        doubts.push("Nobody said how many counts make a turn. The joint moves right, but encoder and gear may share it otherwise.".to_owned());
+        doubts.push(
+            "Nobody said how many counts make a turn. The joint moves right, but encoder and gear may share it otherwise.".to_owned(),
+        );
     }
     if let Some(joint) = &chosen.bound_to {
         doubts.push(format!("This number moves {} already.", sw_panels::shown(joint.as_str())));

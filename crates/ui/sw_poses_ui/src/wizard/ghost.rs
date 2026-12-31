@@ -30,7 +30,9 @@ pub(crate) fn target(robot: &Robot, moment: Option<&Moment>, (joint, to): (&str,
     let states = moment.map(|moment| moment.pose().joints()).unwrap_or_default();
     let mut values: Vec<(JointIndex, JointValue)> = Vec::new();
     for (nth, joint) in robot.joints().iter().enumerate() {
-        let Some(index) = joint.name.as_deref().and_then(|name| robot.joint(name)) else { continue };
+        let Some(index) = joint.name.as_deref().and_then(|name| robot.joint(name)) else {
+            continue;
+        };
         let known = match states.get(nth) {
             Some(JointState::Within(value) | JointState::Beyond { value, .. }) => Some(*value),
             _ => None,
@@ -46,7 +48,10 @@ pub(crate) fn target(robot: &Robot, moment: Option<&Moment>, (joint, to): (&str,
     }
     // the last of two values of a joint counts
     values.push((own, value));
-    Some(Ghost { pose: robot.pose(&values).ok()?, turn: moment.and_then(Moment::turn) })
+    Some(Ghost {
+        pose: robot.pose(&values).ok()?,
+        turn: moment.and_then(Moment::turn),
+    })
 }
 
 /// A read of the pose of a proposal.
@@ -116,7 +121,10 @@ impl Proposed {
             let (commands, posed) = (commands.clone(), Arc::clone(&posed));
             async move { commands.standing(posed, at).await.map_err(Failed::from) }
         };
-        self.reading = Some(Reading { at, answer: sw_panels::run(&reads.api, Spec::read("poses.ghost"), call) });
+        self.reading = Some(Reading {
+            at,
+            answer: sw_panels::run(&reads.api, Spec::read("poses.ghost"), call),
+        });
     }
 
     /// Takes the pose that was read.

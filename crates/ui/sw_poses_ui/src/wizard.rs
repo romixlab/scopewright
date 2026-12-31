@@ -60,7 +60,9 @@ enum Step {
     /// The person says which move it will be.
     Form,
     /// The joint is held still since then.
-    Still { since: SessionTime },
+    Still {
+        since: SessionTime,
+    },
     /// The person moves it. `watched` is what the tracks say so far, looked at last at `looked`.
     Moving {
         still: TimeRange,
@@ -70,7 +72,10 @@ enum Step {
     /// The move is over and is being read.
     Looking,
     /// What was found, and the proposal that is chosen.
-    Found { found: MoveFoundOwned, proposed: Option<Proposed> },
+    Found {
+        found: MoveFoundOwned,
+        proposed: Option<Proposed>,
+    },
     Failed(String),
 }
 
@@ -107,7 +112,11 @@ fn guess(kind: Kind) -> (f64, f64) {
     };
     let stood = 0.0_f64.max(from).min(to);
     let (up, down) = (to - stood, stood - from);
-    let by = if up >= whole || up >= down { up.min(whole) } else { -down.min(whole) };
+    let by = if up >= whole || up >= down {
+        up.min(whole)
+    } else {
+        -down.min(whole)
+    };
     let by = by.round();
     (if by == 0.0 { whole } else { by }, stood)
 }
@@ -159,7 +168,12 @@ fn after(at: SessionTime, span: Nanos<i64>) -> SessionTime {
 impl Wizard {
     /// The wizard on the joint of `row`; `None` where the robot does not have it.
     pub(crate) fn new(reads: Reads, robot: &Robot, row: &Row) -> Option<Self> {
-        Some(Self { reads, form: Form::new(robot, row)?, step: Step::Form, search: None })
+        Some(Self {
+            reads,
+            form: Form::new(robot, row)?,
+            step: Step::Form,
+            search: None,
+        })
     }
 
     pub(crate) const fn project(&self) -> SessionId {
@@ -315,19 +329,33 @@ impl Wizard {
                 Tip::new(name).text(about).show(ui.add(field)).labelled_by(label.id);
             });
         };
-        let by = DragValue::new(&mut self.form.by).speed(1.0).range(-NUMBER_MOST..=NUMBER_MOST).suffix(format!(" {unit}"));
+        let by = DragValue::new(&mut self.form.by)
+            .speed(1.0)
+            .range(-NUMBER_MOST..=NUMBER_MOST)
+            .suffix(format!(" {unit}"));
         field("Move by", "How far the joint goes from where it stands. Below 0, its value falls.", by);
-        let stood = DragValue::new(&mut self.form.stood).speed(1.0).range(-NUMBER_MOST..=NUMBER_MOST).suffix(format!(" {unit}"));
+        let stood = DragValue::new(&mut self.form.stood)
+            .speed(1.0)
+            .range(-NUMBER_MOST..=NUMBER_MOST)
+            .suffix(format!(" {unit}"));
         field("It stands at", "The value of the joint before the move. The zero comes from it.", stood);
         if !self.form.slides {
             let counts = DragValue::new(&mut self.form.counts).speed(16.0);
-            field("Encoder counts per turn", "For a track in counts of an encoder. 0: not known, a common encoder is taken.", counts);
+            field(
+                "Encoder counts per turn",
+                "For a track in counts of an encoder. 0: not known, a common encoder is taken.",
+                counts,
+            );
         }
         ui.horizontal(|ui| {
             ui.label("The move is");
             for (known, name, about) in [
                 (MoveKnown::About, "By eye", "Within 15 %: the ratio is the common gear that fits best"),
-                (MoveKnown::Exactly, "Measured", "Within 2 %, as from one end stop to the other: another ratio is found too"),
+                (
+                    MoveKnown::Exactly,
+                    "Measured",
+                    "Within 2 %, as from one end stop to the other: another ratio is found too",
+                ),
             ] {
                 let button = ui.add(egui::Button::selectable(self.form.known == known, name));
                 if Tip::new(name).text(about).show(button).clicked() {

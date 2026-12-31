@@ -83,8 +83,8 @@ mod script_safe;
 mod script_tour;
 mod script_track;
 mod scripts_run;
-mod settings;
 mod self_skill;
+mod settings;
 mod settled;
 mod skill_cli;
 #[cfg(windows)]

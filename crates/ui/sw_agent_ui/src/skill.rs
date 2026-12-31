@@ -60,7 +60,15 @@ pub struct SkillPanel {
 impl SkillPanel {
     /// The windows of the app of `ctx` offer `skill`, or say why there is none. The work runs on the pool of `commands`.
     pub fn keep(ctx: &egui::Context, skill: Result<Skill, String>, (commands, api): (Commands, Api)) {
-        let panel = Self { skill, commands, api, look: None, did: Vec::new(), is_failed: false, job: None };
+        let panel = Self {
+            skill,
+            commands,
+            api,
+            look: None,
+            did: Vec::new(),
+            is_failed: false,
+            job: None,
+        };
         Across::of(ctx).with(|held: &mut Held| *held = Held::Here(Box::new(panel)));
     }
 
@@ -169,7 +177,11 @@ fn work(skill: &Skill, act: Act) -> Worked {
         Act::Remove(hand, look) => skill.remove(&hand, &look),
     };
     let (did, is_failed) = told(&done);
-    Worked { did, is_failed, look: skill.look().map_err(|error| error.to_string()) }
+    Worked {
+        did,
+        is_failed,
+        look: skill.look().map_err(|error| error.to_string()),
+    }
 }
 
 /// A line for each of the steps `done`, and whether something failed.
@@ -211,7 +223,10 @@ fn places(ui: &mut Ui, look: &Look) {
 /// The path `text`, which is `what`, with a button named `copy` that copies it.
 fn path(ui: &mut Ui, text: &str, what: &str, copy: &str) {
     Tip::new("Path").text(format!("This is {what}")).show(ui.monospace(text));
-    if ui.add(ActionButton::new(copy, "Puts this path on the clipboard, to look there or to link it yourself")).clicked() {
+    if ui
+        .add(ActionButton::new(copy, "Puts this path on the clipboard, to look there or to link it yourself"))
+        .clicked()
+    {
         ui.ctx().copy_text(text.to_owned());
     }
 }

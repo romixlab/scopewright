@@ -9,9 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::TimeRange;
 use sw_capture::Tick;
 use sw_poses::fixtures::chain;
-use sw_poses_api::{
-    MoveFoundOwned, MoveKnown, MoveWantedOwned, OtherWhy, PoseAmount, PoseErrorOwned, PoseUnit, Poses as _, Sense, Sure,
-};
+use sw_poses_api::{MoveFoundOwned, MoveKnown, MoveWantedOwned, OtherWhy, PoseAmount, PoseErrorOwned, PoseUnit, Poses as _, Sense, Sure};
 use sw_session_api::{History as _, Session as _};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;

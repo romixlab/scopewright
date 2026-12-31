@@ -173,7 +173,12 @@ fn window(info: BuildInfo, layered: Layered, (data, given): (Data, Option<Given>
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
         app.use_programs((crate::RELEASE_KEYS, crate::WITHDRAWN_MODULES), std::env::var_os("PATH"));
         held.hold(app.session().commands().clone());
-        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch).chain(not_renewed), notices.into_iter().chain(renewed));
+        says_of_start(
+            &mut app,
+            &cx.egui_ctx,
+            no_log.into_iter().chain(bad_launch).chain(not_renewed),
+            notices.into_iter().chain(renewed),
+        );
         app.use_skill(&cx.egui_ctx, skill);
         if let Some(projects) = last_run {
             app.tell_desktop_ended(display::TOLD, projects);

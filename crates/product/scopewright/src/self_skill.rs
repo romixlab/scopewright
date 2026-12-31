@@ -62,7 +62,10 @@ impl<'a> Asker<'a> {
     fn of_process(input: &'a mut dyn BufRead) -> Self {
         let agent = AGENTS.into_iter().find(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
         let off = if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-            Some("only a person at a terminal can do this: run it in a terminal of your own, or use the button in Settings, Agents".to_owned())
+            Some(
+                "only a person at a terminal can do this: run it in a terminal of your own, or use the button in Settings, Agents"
+                    .to_owned(),
+            )
         } else {
             agent.map(|name| {
                 format!("an agent runs this terminal ({name} is set), and only a person can do this: run it in a terminal of your own")
@@ -224,7 +227,11 @@ impl AtStart {
     pub(crate) fn of(launched: Option<&Launched>) -> Self {
         let Some(launched) = launched else {
             let why = "This Scopewright was not started from an install, so it has no skill that stays with it";
-            return Self { skill: Err(why.to_owned()), notices: Vec::new(), warnings: Vec::new() };
+            return Self {
+                skill: Err(why.to_owned()),
+                notices: Vec::new(),
+                warnings: Vec::new(),
+            };
         };
         let folder = launched.install(sw_launch::LAUNCHER.program).release_dir(&launched.release);
         let skill = Skill::new(home(), launched.root.clone(), Some((launched.release.as_str(), &folder)));

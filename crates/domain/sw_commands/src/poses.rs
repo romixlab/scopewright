@@ -16,8 +16,8 @@ use sw_poses::moment::{Moment, moment_at};
 use sw_poses::robot::Reading;
 use sw_poses::{Answer, find, import, kept, meshes, robot};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, MoveFoundOwned, MoveWantedOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned, PoseMomentOwned, PoseSetOwned,
-    PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned,
+    BaseBindingOwned, JointBindingOwned, MoveFoundOwned, MoveWantedOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned,
+    PoseMomentOwned, PoseSetOwned, PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned,
 };
 use sw_robot::{Folder, Robot};
 use sw_session_host::host::blocking;

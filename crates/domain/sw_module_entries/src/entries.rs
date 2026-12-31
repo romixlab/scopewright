@@ -3,7 +3,7 @@
 use crate::fits::{self, Columns};
 use crate::works::{self, Module};
 use eventfull_module_api::{EntryOwned, PlaceOwned};
-use eventfull_module_host::{MenuEntry, menu_entries};
+use eventfull_module_host::{AppRuns, MenuEntry, menu_entries};
 use sw_data_api::{
     ENTRIES_PER_MODULE_MAX, ModuleEntryOwned, ModuleEntryPageOwned, ModuleEntryPlaceOwned, ModuleMenu, ModuleWork, StepRefOwned,
 };
@@ -123,7 +123,7 @@ fn listed(modules: &InUse, exports: &Modules) -> (Vec<Entry>, usize) {
     let (mut all, mut unfit) = (Vec::new(), 0);
     for module in works::modules(modules, exports) {
         let mut own: Vec<Entry> = Vec::new();
-        for offered in menu_entries(module.shape) {
+        for offered in menu_entries(module.shape, AppRuns::default()) {
             match entry(&module, &offered).filter(|entry| own.len() < max && fits_answer(&entry.told)) {
                 Some(entry) => own.push(entry),
                 None => unfit += 1,

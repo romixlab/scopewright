@@ -95,7 +95,12 @@ fn paths(found: &MoveFoundOwned) -> Vec<&str> {
 fn random_signs_ratios_and_starts_are_found() {
     let mut dice = Dice(33);
     for round in 0..200 {
-        let (unit, turn) = dice.one_of(&[("rad", core::f64::consts::TAU), ("deg", 360.0), ("rev", 1.0), ("mrad", 6_283.185_307)]);
+        let (unit, turn) = dice.one_of(&[
+            ("rad", core::f64::consts::TAU),
+            ("deg", 360.0),
+            ("rev", 1.0),
+            ("mrad", 6_283.185_307),
+        ]);
         let gear = dice.one_of(&[1.0, 5.0, 10.0, 20.0, 50.0, 100.0]);
         let sign = dice.one_of(&[1.0, -1.0]);
         let asked = dice.one_of(&[90.0, -90.0, 45.0]);
