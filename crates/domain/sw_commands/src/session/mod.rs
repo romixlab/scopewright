@@ -33,7 +33,7 @@ use crate::process::Process;
 use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
-use sw_api_types::{LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TargetOwned, TrackRef};
+use sw_api_types::{LimitError, SessionId, SessionTime, SourceRefOwned, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
@@ -42,7 +42,7 @@ use sw_session_api::{
     RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned,
     UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
 };
-use sw_session_host::calls::{connection, invalid};
+use sw_session_host::calls::{connection, invalid, too_many};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -66,6 +66,12 @@ const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fit
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// The sources of all devices that have the trait `port`, by its crate and its name; at most `MAX`.
+async fn with_trait<const MAX: usize>(process: &Process, cx: &CallContext, port: (&str, &str)) -> Reply<MaxLen<Vec<SourceRefOwned>, MAX>> {
+    let found = sw_logic_commands::sources_with(process, cx, port, MAX).await;
+    MaxLen::new(found).map_err(|_more| too_many(MAX))
+}
 
 /// The `session` area, as [Commands](crate::Commands) serves it.
 pub struct SessionArea<'a> {

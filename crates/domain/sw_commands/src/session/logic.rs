@@ -1,13 +1,11 @@
 //! `session.logic`: the logic analyzers of the devices, and captures of their channels (LA-1).
 
-use super::Reply;
+use super::{Reply, with_trait};
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;
 use sw_logic::port::{ANALYZER_TRAIT, LOGIC_CRATE};
-use sw_logic_commands::sources_with;
 use sw_session_api::{ANALYZERS_MAX, JobId};
-use sw_session_host::calls::too_many;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_logic_analyzer::{CaptureConfigOwned, LaCapabilitiesOwned, StreamConfigOwned};
@@ -25,8 +23,7 @@ impl<'a> LogicLevel<'a> {
 
 impl sw_session_api::Logic for LogicLevel<'_> {
     async fn analyzers(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, ANALYZERS_MAX>> {
-        let found = sources_with(&**self.process, cx, (LOGIC_CRATE, ANALYZER_TRAIT), ANALYZERS_MAX).await;
-        MaxLen::new(found).map_err(|_more| too_many(ANALYZERS_MAX))
+        with_trait(self.process, cx, (LOGIC_CRATE, ANALYZER_TRAIT)).await
     }
 
     async fn capabilities(&self, cx: &CallContext, analyzer: SourceRefOwned) -> Reply<LaCapabilitiesOwned> {

@@ -19,7 +19,7 @@ use ww_si::{Count, Index, Nanos};
 use ww_tape::TrackKindOwned;
 
 /// Most samples read for one step, of all lanes together: at most as many changes, which fit one step of a worker.
-const SAMPLES_MAX: u64 = 1 << 18;
+const SAMPLES_MAX: Count<Item, u64> = Count::new(1 << 18);
 
 /// Where a line of a decoder comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,7 +280,7 @@ impl Lines {
             self.next = begins.and_then(|begins| begins.into_iter().max());
         }
         let Some(from) = self.next else { return Ok(()) };
-        let samples = SAMPLES_MAX / self.reads.len().max(1) as u64;
+        let samples = Count::new(SAMPLES_MAX.get() / self.reads.len().max(1) as u64);
         let to = self.reads.iter().map(|reads| reads.end().min(reads.reach(from, samples))).min().unwrap_or(from);
         if to <= from {
             return Ok(());
