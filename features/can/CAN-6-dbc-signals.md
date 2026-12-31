@@ -10,6 +10,7 @@ code:
   - crates/domain/sw_can/src/signals.rs
   - crates/domain/sw_commands/src/session/dbc.rs
   - crates/domain/sw_commands/src/session/can_open.rs
+  - crates/domain/sw_attach/src/decoding/shared.rs
   - crates/ui/sw_can_ui/src/signals.rs
 tests:
   - crates/foundation/sw_dbc/tests/it
@@ -33,3 +34,5 @@ related: [CAN-2, DEC-1]
   get lanes.
 - A bus whose file in the project names a DBC file gets its lanes by itself when its frames begin to be recorded. Lanes
   taken away stay away until the next recording. A missing or broken file is told once, and the frames record without it.
+- A file attached again to the same bus changes the decoder there: other lanes, or what the file says now. Signals saved
+  with the project give way to those decoded after a new start, so no message is there twice.

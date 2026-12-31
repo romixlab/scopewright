@@ -236,7 +236,7 @@ pub(crate) struct Attach {
     /// The path of the DBC file.
     file: String,
     lanes: Vec<String>,
-    /// The decoder this panel attached before, which goes.
+    /// The decoder this panel attached before; that of another file goes.
     last: Option<AttachmentId>,
 }
 
@@ -253,7 +253,8 @@ async fn attached(api: &Caller, frames: SourceRefOwned, attach: Attach) -> Resul
     let made = session.can().attach_dbc(&cx, frames, request::data_path(&attach.file)?, lanes).await;
     let made = made.map_err(|error| error.to_string())?.attachment;
     let told = "The signals are on the timeline".to_owned();
-    let Some(last) = attach.last else {
+    // the same file attached again is the same decoder, with other lanes
+    let Some(last) = attach.last.filter(|last| *last != made) else {
         return Ok((made, told));
     };
     // the new decoder is there before the last one goes, so a refusal takes nothing away

@@ -72,7 +72,8 @@ pub trait CanApi {
     /// Decodes the frames of the source `frames`, such as `can[0].rx`, with the DBC file `file` of the project: an item
     /// per frame with all its signals, and a lane for each of `lanes`, named as `dbc` tells them. It is a decoder like
     /// those of `session.sources.attach_decoder` and is detached with `session.sources.detach_decoder`. Later changes of
-    /// the file do not reach it.
+    /// the file do not reach it. Attached again to the same source, the same file changes the decoder there: it keeps its
+    /// number, takes the file and the lanes as they are now, and decodes again when they differ. No job is named then.
     #[effect(edit, job)]
     fn attach_dbc(
         frames: SourceRef<'i>,

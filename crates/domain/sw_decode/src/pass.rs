@@ -28,7 +28,7 @@ pub struct Recipe {
     pub params: Vec<u8>,
     /// What runs it.
     pub host: Arc<Host>,
-    /// What tells its tracks from another's of the same decoder: `decoder-1`.
+    /// What tells its tracks from another's of the same decoder: `decoder-1`, or the file it is made from and its sources.
     pub name: String,
 }
 

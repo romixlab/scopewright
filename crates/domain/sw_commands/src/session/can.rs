@@ -58,7 +58,7 @@ impl sw_session_api::can::Can for CanLevel<'_> {
         lanes: MaxLen<Vec<MaxLen<String, DBC_LANE_NAME_MAX>>, DBC_LANES_MAX>,
     ) -> Reply<Attached> {
         let lanes = lanes.into_inner().into_iter().map(MaxLen::into_inner).collect();
-        let kind = dbc::made(&self.process.session(cx)?, &file, lanes).await?;
-        attach_in(self.process, cx, (Decoded::Made(Arc::new(kind)), None), vec![frames]).await
+        let made = dbc::made(&self.process.session(cx)?, &file, lanes).await?;
+        attach_in(self.process, cx, (Decoded::Made(made), None), vec![frames]).await
     }
 }

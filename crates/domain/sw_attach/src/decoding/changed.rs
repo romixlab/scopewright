@@ -1,5 +1,5 @@
 //! What an attachment does when the text of its script changed: it compiles the new one, and lets the items of the old
-//! one go run by run.
+//! one go run by run. One made from a file does the same once it is attached again, and lets go what it left in the project.
 
 use super::{COMMAND, Decoded, Following, SessionHost, TASK, Turn, drop_output};
 use crate::logged;
@@ -11,7 +11,6 @@ use sw_decode::{Port, Why};
 use sw_jobs::{Busy, Ended};
 use sw_session_api::ChangeKind;
 use sw_session_host::host::blocking;
-use sw_session_host::lock::locked;
 
 /// What failed when the items of an older text do not go.
 const REPLACED: &str = "cleared of what an older text decoded";
@@ -47,7 +46,9 @@ impl Following {
 
     /// Takes the script's text as it is now.
     pub(super) fn take_text(&mut self) -> Next {
-        let Some(script) = &self.plan.script else { return Next::Decodes };
+        let Some(script) = &self.plan.script else {
+            return self.take_made();
+        };
         // left from the decoding that was ended for it
         self.plan.shared.halt.take(Why::Stopped);
         let kind = match script.load(&self.plan.shared.halt) {
@@ -63,10 +64,20 @@ impl Following {
             self.untold = Some("the script reads other items now: detach it, and attach it to a source of them".to_owned());
             return Next::Rests;
         }
-        *locked(&self.plan.shared.kind) = Arc::clone(&kind);
+        self.plan.shared.set_kind(Arc::clone(&kind));
         self.plan.recipe.kind = kind;
         self.stale.append(&mut self.decoded);
         self.untold = None;
+        Next::Decodes
+    }
+
+    /// Takes the decoder made from a file as it was attached last.
+    fn take_made(&mut self) -> Next {
+        let kind = self.plan.shared.kind();
+        if !Arc::ptr_eq(&kind, &self.plan.recipe.kind) {
+            self.plan.recipe.kind = kind;
+            self.stale.append(&mut self.decoded);
+        }
         Next::Decodes
     }
 
@@ -82,6 +93,7 @@ impl Following {
         for job in self.unsettled.drain(..) {
             session.work().jobs().forget(job);
         }
+        self.plan.shared.set_settled(true);
         session.note(ChangeKind::Jobs);
     }
 
@@ -117,6 +129,32 @@ impl Following {
             }
         });
         // without a thread for it the tracks stay until the session's store goes
+        dropped.await.ok();
+        session.note(ChangeKind::Sources);
+    }
+
+    /// Drops what the same decoder made before the project was opened, once this one began to write `begun` for `turn`: it
+    /// decodes all of those runs again.
+    pub(super) async fn drop_left(&mut self, (turn, begun): (&Turn, RunId)) {
+        if !core::mem::take(&mut self.may_have_left) {
+            return;
+        }
+        let Some(session) = self.session.upgrade() else { return };
+        let own = self.decoded.iter().chain(&self.stale).filter_map(|decoded| decoded.output);
+        let own: Vec<RunId> = own.chain([begun]).collect();
+        let (captures, recipe) = (turn.captures.clone(), self.plan.recipe.clone());
+        let dropped = blocking(&**session.tasks(), TASK, move || {
+            let left = match sw_decode::runs_of(&captures, (&recipe.kind.about.name, &recipe.name)) {
+                Ok(left) => left,
+                Err(error) => return logged::project_failed("read for what a decoder left", &error),
+            };
+            for run in left.into_iter().filter(|run| !own.contains(run)) {
+                if let Err(error) = captures.drop_run(run) {
+                    logged::project_failed("cleared of what a decoder left", &error);
+                }
+            }
+        });
+        // without a thread for it the tracks stay, as in a project nobody decodes
         dropped.await.ok();
         session.note(ChangeKind::Sources);
     }

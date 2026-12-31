@@ -5,27 +5,29 @@
 //! bench continues, is decoded again whole.
 //!
 //! A decoder written as a script (DEC-6) ends at its next step when it is detached, its job is cancelled or its text
-//! changed. With a new text it decodes every run again; what the old one made of a run stays until then.
+//! changed. With a new text it decodes every run again; what the old one made of a run stays until then. So does one made
+//! from a file, once it is attached again with another content or other lanes.
 
 mod added;
 mod changed;
+mod shared;
 
 use self::added::counting;
 use self::changed::{Next, take_text};
-use crate::attached::Decoders;
+pub(super) use self::shared::Shared;
+use crate::attached::{Decoders, Made, role};
 use crate::host::SessionHost;
 use crate::logged;
 use crate::scripted::Script;
 use futures_channel::oneshot;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Weak};
 use sw_api_types::{ActorId, RunId, SessionTime};
 use sw_capture::{Captures, TrackId};
-use sw_decode::{Counts, DecodeError, DecoderKind, Halt, Pass, Recipe, Source, Stepped, Why, find_inputs, items_held};
+use sw_decode::{DecodeError, Halt, Pass, Recipe, Source, Stepped, Why, find_inputs, items_held};
 use sw_jobs::{Busy, Ended, Stop};
 use sw_session_api::{AttachmentId, ChangeKind, JOB_PHASE_MAX, JobId};
 use sw_session_host::calls::cut;
 use sw_session_host::host::blocking;
-use sw_session_host::lock::locked;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos, Permille};
 
@@ -41,27 +43,6 @@ const LOOK_AGAIN: Nanos<i64> = Nanos::new(250_000_000);
 /// How many batches it decodes before it looks whether to stop.
 const STEPS_MAX: usize = 32;
 
-/// What an attachment and its task both know.
-pub(super) struct Shared {
-    /// The decoder: another one once the text of a script changed.
-    kind: Mutex<Arc<DecoderKind>>,
-    /// How fast it decodes.
-    pub(super) counts: Arc<Counts>,
-    /// Ends a script at its next step.
-    pub(super) halt: Halt,
-}
-
-impl Shared {
-    pub(super) fn new(kind: Arc<DecoderKind>, counts: Arc<Counts>, halt: Halt) -> Self {
-        Self { kind: Mutex::new(kind), counts, halt }
-    }
-
-    /// The decoder as it is now.
-    pub(super) fn kind(&self) -> Arc<DecoderKind> {
-        Arc::clone(&locked(&self.kind))
-    }
-}
-
 /// What an attachment decodes, for whom.
 pub(super) struct Plan {
     pub(super) id: AttachmentId,
@@ -71,6 +52,8 @@ pub(super) struct Plan {
     pub(super) actor: ActorId,
     /// The script the decoder is written as, when it is one.
     pub(super) script: Option<Arc<Script>>,
+    /// The decoder as it was attached first, when it is made from a file.
+    pub(super) made: Option<Made>,
     pub(super) shared: Arc<Shared>,
     /// The list it stands on.
     pub(super) listed: Weak<Decoders>,
@@ -128,6 +111,8 @@ pub(super) struct Following {
     untold: Option<String>,
     /// The jobs of this text that did not end done.
     unsettled: Vec<JobId>,
+    /// The project may hold what the same decoder made before the project was opened.
+    may_have_left: bool,
 }
 
 /// The store of `session` and the runs of its tapes, by their starts.
@@ -143,6 +128,7 @@ impl Following {
         let stores = session.store();
         Self {
             session: Arc::downgrade(session),
+            may_have_left: plan.made.is_some(),
             plan,
             stores,
             decoded: Vec::new(),
@@ -178,7 +164,7 @@ impl Following {
 
     /// `doing` as the phase of a job, led by the attachment's name.
     fn phase(&self, doing: &str) -> String {
-        cut(&format!("{}: {doing}", self.plan.recipe.name), JOB_PHASE_MAX).to_owned()
+        cut(&format!("{}: {doing}", role(self.plan.id)), JOB_PHASE_MAX).to_owned()
     }
 
     /// Forgets the runs decoded that got more since, or are on no tape any more, and drops what was made of them.
@@ -212,6 +198,7 @@ impl Following {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
                 self.replace(&turn).await;
+                self.drop_left((&turn, pass.run())).await;
                 self.steps((&turn, pass), &mut decoded, stopped).await
             }
             Err(how) => (how, None),
@@ -223,6 +210,7 @@ impl Following {
         let how = self.end((&turn, how), pass, &mut decoded, stopped).await;
         if !matches!(how, How::Done) {
             self.unsettled.push(turn.job);
+            self.plan.shared.set_settled(false);
         }
         self.decoded.push(decoded);
         how
