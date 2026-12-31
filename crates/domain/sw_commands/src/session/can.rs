@@ -1,10 +1,11 @@
 //! `session.can`: frames sent on a CAN bus (CAN-7), and the DBC files of the project that name its signals (CAN-6).
 
+use super::can_acts::{self, Acts};
 use super::sources::attach_in;
 use super::{Reply, dbc};
 use crate::process::Process;
 use std::sync::Arc;
-use sw_api_types::{DataPathOwned, SourceRefOwned};
+use sw_api_types::{DataPathOwned, OutcomeOwned, SourceRefOwned};
 use sw_attach::Decoded;
 use sw_recording::{can_frames, can_timers};
 use sw_session_api::{Attached, CAN_TIMERS_LISTED_MAX, CanTimerId, CanTimerOwned, DBC_LANE_NAME_MAX, DBC_LANES_MAX, DbcPageOwned};
@@ -28,16 +29,37 @@ impl<'a> CanLevel<'a> {
 
 impl sw_session_api::can::Can for CanLevel<'_> {
     async fn send(&self, cx: &CallContext, bus: SourceRefOwned, frame: FrameOwned) -> Reply<()> {
-        can_frames::send(&**self.process, cx, &bus, frame).await
+        let acts = Acts::of(self.process, cx, can_acts::SENDING);
+        let sent = can_frames::send(&**self.process, cx, &bus, frame).await;
+        if let Some(acts) = acts {
+            acts.answered(&bus, &sent);
+        }
+        sent
     }
 
     async fn send_every(&self, cx: &CallContext, bus: SourceRefOwned, frame: FrameOwned, every: Millis<u32>) -> Reply<CanTimerId> {
+        let acts = Acts::of(self.process, cx, can_acts::SENDING_EVERY);
         let of = self.process.fixed(cx)?;
-        can_timers::start(self.process, cx, &of, can_timers::Asked { bus, frame, every }).await
+        let asked = can_timers::Asked {
+            bus: bus.clone(),
+            frame,
+            every,
+            over: can_acts::on_over(acts.clone()),
+        };
+        let begun = can_timers::start(self.process, cx, &of, asked).await;
+        if let Some(acts) = acts {
+            acts.answered(&bus, &begun);
+        }
+        begun
     }
 
     async fn stop_sending(&self, cx: &CallContext, timer: CanTimerId) -> Reply<()> {
-        can_timers::stop(&**self.process, self.process.fixed(cx)?.0, timer)
+        let acts = Acts::of(self.process, cx, can_acts::STOPPING);
+        let stopped = can_timers::stop(&**self.process, self.process.fixed(cx)?.0, timer)?;
+        if let Some(acts) = acts {
+            acts.ended(&stopped, OutcomeOwned::Ok);
+        }
+        Ok(())
     }
 
     async fn sending(&self, cx: &CallContext) -> Reply<MaxLen<Vec<CanTimerOwned>, CAN_TIMERS_LISTED_MAX>> {

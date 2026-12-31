@@ -7,8 +7,9 @@ use crate::data_files::put;
 use crate::record::{TURNS_MAX, record, recorded, sources};
 use std::sync::Arc;
 use std::time::Duration;
+use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
-use sw_api_types::{LookupError, SourceRefOwned};
+use sw_api_types::{AnswerOwned, LookupError, OutcomeOwned, SourceRefOwned};
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
 use sw_decode::OUTPUT_DIMENSION;
@@ -328,6 +329,53 @@ async fn an_agent_asks_before_it_sends() {
     bench.approve_next().await;
     call.await.expect("the task ends").expect("the person said yes");
     assert_eq!(device.buses()[0].sent().len(), 1);
+    let acts = bench.acts().await;
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!((act.path.as_str(), &act.outcome), ("session.can.send", &OutcomeOwned::Ok));
+    assert_eq!((act.actor, act.approver), (Bench::agent_id(), Some(Bench::person_id())));
+    assert_eq!(act.role.as_ref().map(|role| role.0.as_str()), Some("nb0"));
+    assert!(act.args.contains("can[0]"), "the act names the bus: {:?}", act.args);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_send_the_person_refuses_leaves_its_act() {
+    let (bench, device) = on_bus();
+    let served = bench.served.clone();
+    let call = tokio::spawn(async move {
+        let session = served.session();
+        session.can().send(&Bench::agent(), of_nb0("can[0]"), frame(1, &[7])).await
+    });
+    let approval = bench.pending().await.remove(0);
+    let no = AnswerOwned::Refuse { why: MaxLen::default() };
+    bench.served.actors().answer(&Bench::person(), approval.id, no).await.expect("the person answers");
+    call.await.expect("the task ends").expect_err("the person said no");
+    assert!(device.buses()[0].sent().is_empty());
+    let acts = bench.acts().await;
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!((act.path.as_str(), &act.outcome), ("session.can.send", &OutcomeOwned::Denied));
+    assert_eq!(act.role.as_ref().map(|role| role.0.as_str()), Some("nb0"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_send_leaves_an_act_with_its_outcome() {
+    let (bench, _device) = on_bus();
+    let (session, person) = (bench.served.session(), Bench::person());
+    session.can().send(&person, of_nb0("can[1]"), frame(1, &[])).await.expect("the bus takes it");
+    session
+        .can()
+        .send(&person, of_nb0("can[7]"), frame(1, &[]))
+        .await
+        .expect_err("the adapter has two buses");
+    let acts = bench.acts().await;
+    let of = |bus: &str| {
+        let mut on_bus = acts.iter().filter(|act| act.args.contains(bus));
+        let act = on_bus.next().expect("an act that names the bus");
+        assert!(on_bus.next().is_none(), "one act for a call");
+        act.outcome.clone()
+    };
+    assert_eq!(of("can[1]"), OutcomeOwned::Ok);
+    assert!(matches!(of("can[7]"), OutcomeOwned::Failed { .. }));
+    assert_eq!(acts.len(), 2);
 }
 
 #[tokio::test(start_paused = true)]
