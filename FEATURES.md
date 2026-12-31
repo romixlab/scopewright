@@ -375,6 +375,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
 - 🧪 [FILE-27 Export as MCAP](features/file/FILE-27-export-as-mcap.md): Rows, samples, CAN frames, levels and log lines are written as an MCAP file that Foxglove, Rerun and ROS 2 tools open.
 - 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
+- 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 
 ## Data of a project (`DATA`)
 
@@ -433,7 +434,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Logic analyzer (`LA`)
 
 - 🚧 [LA-1 Capture of logic lines](features/la/LA-1-capture.md): A device with a logic analyzer captures chosen channels at a rate, depth and trigger; they become named digital lanes.
-- 📋 [LA-2 Streaming logic lines](features/la/LA-2-stream.md): The channels of an analyzer recorded without an end, until stopped.
+- 🚧 [LA-2 Streaming logic lines](features/la/LA-2-stream.md): The channels of an analyzer recorded without an end, until stopped.
 - 🚧 [LA-3 Logic analyzer panel](features/la/LA-3-panel.md): Channels, rate, depth, trigger and Capture in one panel, with the state of the capture.
 - ✅ [LA-4 Named rows of digital lanes](features/la/LA-4-named-rows.md): Each row of a captured lane bears the name of its channel, a person can rename it, and a line marks the trigger.
 
