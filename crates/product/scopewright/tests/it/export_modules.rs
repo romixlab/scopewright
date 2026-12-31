@@ -468,21 +468,36 @@ fn the_persons_act_is_made_by_the_button_alone() {
 }
 
 /// The list and the folders are reached from the page alone. A command, a script or a setting that did would be another way
-/// in, for whoever calls it.
+/// in, for whoever calls it. The start of the app and the update check reach them too, each for one call that can only stop a
+/// program: it hands in a list of withdrawn ones, which counts when Scopewright signed it (DATA-23).
 #[test]
 fn the_list_of_programs_is_reached_from_the_page_alone() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     sources(&crates, &mut files);
-    let reaches = |file: &PathBuf| {
-        let text = std::fs::read_to_string(file).expect("a source file is text");
-        text.contains(".module_programs()")
-    };
-    files.retain(reaches);
-    let [file] = files.as_slice() else {
-        panic!("one place: {files:#?}")
-    };
-    assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
+    let mut beside = Vec::new();
+    let mut is_on_page = false;
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("a source file is text");
+        let is_page = file.ends_with("scopewright/src/export_modules/page.rs");
+        for line in text.lines().filter(|line| line.contains(".module_programs()")) {
+            is_on_page |= is_page;
+            if !is_page {
+                assert!(file.ends_with("scopewright/src/export_modules.rs"), "{}: {line}", file.display());
+                beside.push(line.trim().to_owned());
+            }
+        }
+    }
+    assert!(is_on_page, "the page reaches them");
+    let expected = [
+        "commands.module_programs().carry_withdrawn(sw_export_programs::WithdrawnTexts { list, signature });",
+        "let programs = std::sync::Arc::downgrade(commands.module_programs());",
+    ];
+    assert_eq!(beside, expected, "a third one is another way in");
+
+    let taking = std::fs::read_to_string(crates.join("product/scopewright/src/export_modules.rs")).expect("a source file is text");
+    let calls: Vec<&str> = taking.lines().map(str::trim).filter(|line| line.starts_with("programs.")).collect();
+    assert_eq!(calls, ["programs.refresh_withdrawn(texts);"], "all that the update check does with them");
 }
 
 /// Has the person allow the program with the network, by clicks.
