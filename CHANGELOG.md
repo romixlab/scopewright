@@ -388,6 +388,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Samples outside the range of a plot show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
 - Takes wire_weaver 0.30.0 and ww_stdlib 0.32.0; older projects open as before (DEV-1).
 - A project file with a damaged index opens without loss, and deleting files on the Storage page repairs it (FILE-24).
