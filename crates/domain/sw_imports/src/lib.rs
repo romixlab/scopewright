@@ -40,7 +40,7 @@ pub use running::Running;
 pub use several::{Several, Went};
 pub use source::SourceFile;
 pub use sw_data::disk::Weighs;
-pub use sw_data::import::{FileBytes, ImportError, Looked, Seen};
+pub use sw_data::import::{FileBytes, ImportError, Looked, ReaderId, Seen};
 pub use sw_readers::{CAN_LOG_EXTENSIONS, PACKETS_EXTENSIONS, is_can_log};
 pub use text::{NewText, import_text, preview_text};
 pub use told::{RefusedSetting, data_error, job_error, refused_setting};

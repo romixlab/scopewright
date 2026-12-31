@@ -18,9 +18,10 @@ use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned, StepRefOwned};
 use sw_api::sw_session_api::OpenedFile;
 use sw_commands::Commands;
-use sw_data::import::ReaderId;
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, FileTakeSound, ImportSource, ImportWindow, ImportWish};
-use sw_imports::{FileBytes as _, From, Given, ImportError, Imports, Looked, Many, Part, Picked, Running, TakeIn, refused_setting};
+use sw_imports::{
+    FileBytes as _, From, Given, ImportError, Imports, Looked, Many, Part, Picked, ReaderId, Running, TakeIn, refused_setting,
+};
 use sw_session_ui::{Notice, PickedData, ReaderChoices};
 use ve_theme::Tone;
 use ww_api::prelude::MaxLen;
