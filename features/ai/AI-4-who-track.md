@@ -20,5 +20,5 @@ one act; its items pass the gate one by one (`sw_commands_tests/tests/it/held.rs
 
 A call approved for one device does not run on another one that took its place, and leaves one act, refused, with the
 role and the path of the device it was for. A device that hears of the call writes the act itself. Where the slot
-refuses first, as for a device whose API has no hash or another hash, `sw_commands/src/slot_acts.rs` writes it
+refuses first, as for a device whose API has no hash, `sw_commands/src/slot_acts.rs` writes it
 (`sw_commands_tests/tests/it/moved.rs`). A refused read leaves none.

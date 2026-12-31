@@ -222,7 +222,7 @@ async fn an_approved_call_does_not_run_on_another_device_without_a_hash() {
     is_refused_once(&bench, approval.id).await;
 }
 
-/// The same with two devices whose APIs have different hashes: the slot compares them and refuses.
+/// The same with two devices whose APIs have different hashes: the call is of the device it was approved for.
 #[tokio::test(start_paused = true)]
 async fn an_approved_call_does_not_run_on_a_device_with_another_hash() {
     let bench = Bench::new();
@@ -233,8 +233,8 @@ async fn an_approved_call_does_not_run_on_a_device_with_another_hash() {
     let approval = bench.pending().await.remove(0);
     yes(&bench, approval.id).await;
     seat(&bench, &b2).await;
-    let refused = call.await.expect("the task ends").expect_err("it does not run");
-    assert!(MountChanged::of(&refused).is_some(), "{refused}");
+    let why = denied(call).await;
+    assert!(why.contains("another device"), "{why}");
     assert!(!first.asked().contains(&vbus_cycle_path().to_vec()), "{:?}", first.asked());
     assert!(!second.asked().contains(&vbus_cycle_path().to_vec()), "{:?}", second.asked());
     is_refused_once(&bench, approval.id).await;
