@@ -1,7 +1,7 @@
 //! What the statements of a DBC file say of its messages and signals: names of values, comments, cycle times, floats and
 //! the selectors of multiplexed signals.
 
-use crate::identifier::{NO_MESSAGE, id_of};
+use crate::identifier::{id_of, is_no_message};
 use crate::model::{LABELS_MAX, Message, NumberKind, RANGES_MAX, Selection, Signal};
 use crate::problem::{Fault, Missing, Problems};
 use crate::text::name_of;
@@ -139,10 +139,26 @@ impl<'t, 'd> Details<'t, 'd> {
             return Ok(());
         }
         let about = self.tokens.word("a text in quotes, or what it is about")?;
+        if about == "SG_" && names_no_signal(self.tokens) {
+            return self.unnamed_comment();
+        }
         if let Some(comment) = comment_place(about, &mut self.tokens, self.messages)? {
-            *comment = self.tokens.text()?.trim().replace("\r\n", "\n");
+            *comment = comment_of(self.tokens.text()?);
         }
         Ok(())
+    }
+
+    /// `CM_ SG_ 2364540158 "Sent while the engine runs." ;`: the message has what is said of a signal without a name, unless it
+    /// has a comment already.
+    fn unnamed_comment(&mut self) -> Result<(), Fault> {
+        let Some((_, message)) = message_at(&mut self.tokens, self.messages)? else {
+            return Ok(());
+        };
+        let text = self.tokens.text()?;
+        if message.comment.is_empty() {
+            message.comment = comment_of(text);
+        }
+        Err(Fault::UnnamedComment)
     }
 
     /// `BA_ "GenMsgCycleTime" BO_ 2364540158 100;`. Of other attributes only the message or signal is checked.
@@ -187,7 +203,7 @@ impl<'t, 'd> Details<'t, 'd> {
 
 /// The message that the file numbers `number`; `None` for the one that holds the signals of no message.
 fn message_of(messages: &mut BTreeMap<CanId, Message>, number: u32) -> Result<Option<(CanId, &mut Message)>, Fault> {
-    if number == NO_MESSAGE {
+    if is_no_message(number) {
         return Ok(None);
     }
     let id = id_of(number)?;
@@ -275,6 +291,17 @@ fn comment_place<'m>(
         "SG_" => Ok(signal_at(tokens, messages)?.map(|signal| &mut signal.comment)),
         _ => Ok(None),
     }
+}
+
+/// Whether a text comes right after the next word, the identifier of a message: the name of a signal is missing.
+fn names_no_signal(mut tokens: Tokens<'_>) -> bool {
+    tokens.next();
+    tokens.peek().is_some_and(|token| matches!(token.kind, Kind::Text(_)))
+}
+
+/// The comment `text` as it is kept: its lines end alike.
+fn comment_of(text: &str) -> String {
+    text.trim().replace("\r\n", "\n")
 }
 
 /// The word `kind` as the name of a table; `None` for a number and for the start of a statement.

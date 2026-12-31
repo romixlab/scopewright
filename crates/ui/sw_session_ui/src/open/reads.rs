@@ -25,6 +25,18 @@ pub(super) struct Read {
     glides: bool,
 }
 
+/// How a read ended.
+pub(super) struct Ended {
+    /// What the person is told.
+    pub(super) notice: Notice,
+    /// The file.
+    pub(super) file: PathBuf,
+    /// Its run, when it was read to its end.
+    pub(super) run: Option<RunId>,
+    /// The timeline glides to the run.
+    pub(super) glides: bool,
+}
+
 /// The reads followed, oldest first.
 #[derive(Default)]
 pub(super) struct Reads {
@@ -59,9 +71,8 @@ impl Reads {
             .collect()
     }
 
-    /// Takes the state of `job` the session listed: a running job moves its bar; one that ended leaves, with a
-    /// notice, and with its run when it was read to its end and the timeline glides to it.
-    pub(super) fn update(&mut self, job: JobId, listed: Result<JobInfoOwned, String>) -> Option<(Notice, Option<RunId>)> {
+    /// Takes the state of `job` the session listed: a running job moves its bar; one that ended leaves.
+    pub(super) fn update(&mut self, job: JobId, listed: Result<JobInfoOwned, String>) -> Option<Ended> {
         let at = self.list.iter().position(|read| read.opened.job == job)?;
         match listed {
             Ok(info) if info.state == JobStateOwned::Running => {
@@ -70,13 +81,23 @@ impl Reads {
             }
             Ok(info) => {
                 let read = self.list.remove(at);
-                let glide = (read.glides && info.state == JobStateOwned::Done).then_some(read.opened.run);
-                Some((ended(&read, info), glide))
+                let run = (info.state == JobStateOwned::Done).then_some(read.opened.run);
+                Some(Ended {
+                    notice: ended(&read, info),
+                    run,
+                    glides: read.glides,
+                    file: read.file,
+                })
             }
             Err(error) => {
                 let read = self.list.remove(at);
                 let text = format!("{}: its read is not listed any more: {error}", super::name(&read.file));
-                Some((Notice::new(Tone::Warn, text), None))
+                Some(Ended {
+                    notice: Notice::new(Tone::Warn, text),
+                    run: None,
+                    glides: false,
+                    file: read.file,
+                })
             }
         }
     }

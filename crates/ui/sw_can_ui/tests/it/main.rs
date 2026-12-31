@@ -4,6 +4,7 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod recorded;
 mod table;
 
 use egui::{Key, Modifiers, vec2};

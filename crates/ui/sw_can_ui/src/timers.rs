@@ -177,6 +177,15 @@ impl Timers {
         asked.flatten()
     }
 
+    /// Draws the head with `why` no timer can run here below it.
+    pub(crate) fn off_ui(ui: &mut Ui, is_open: &mut Option<bool>, why: &str) {
+        let was_open = is_open.unwrap_or_default();
+        let (now, _) = section(ui, ("On a timer", "0", why), was_open, |ui| props::hint(ui, why));
+        if now != was_open {
+            *is_open = Some(now);
+        }
+    }
+
     fn lines(&self, ui: &mut Ui, busy: Option<&str>) -> Option<CanTimerId> {
         if self.listed.is_empty() {
             props::hint(ui, "No frame is on a timer. Send every starts the one above.");

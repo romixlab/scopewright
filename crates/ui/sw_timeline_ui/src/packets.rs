@@ -4,13 +4,14 @@
 //!
 //! Each entry sends `net.open`; which packets are of a connection, `net.connection` says.
 
-use crate::analysis_calls::{Call, Done};
+use crate::analysis_calls::{Call, Done, opened};
 use crate::packet_rows::{HOVER, LABEL, PACKETS, is_connections, open_connection};
 use egui::{Popup, Ui};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use eventfull_view::Selection;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::Caller;
+use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::{ItemRef, RunId, TrackId, TrackRef};
@@ -122,13 +123,17 @@ pub(crate) fn of_lane(id: Option<&str>) -> Option<LaneActionChosen> {
     Some(LaneActionChosen { track: item.track.into(), id: id.to_owned() })
 }
 
-/// The command of the entry `chosen` in the menu of a frames lane or of a connection, said in words, as a call to send;
+/// The command of the entry `chosen` in the menu of a lane of packets, of CAN frames or of a connection, said in words, as a call to send;
 /// `None` for another entry, or for a track or a connection that went.
 pub(crate) fn command(api: Caller, captures: &Captures, chosen: &LaneActionChosen) -> Option<(String, Call)> {
     let is_asking = chosen.id == sw_jobs::packets::ASK;
     if is_asking || chosen.id == sw_jobs::packets::OPEN {
         let track = sw_jobs::rate::events_of(captures.store(), chosen.track.track)?;
         return Some((PACKETS.to_owned(), Box::pin(async move { sent(open_all(api, track, is_asking).await) })));
+    }
+    if chosen.id == sw_jobs::can::SIGNALS {
+        let track = sw_jobs::can::frames_of(captures.store(), chosen.track.track)?;
+        return Some(opened(api, sw_jobs::can::PANEL, WidgetSourceOwned::Track(track), "The CAN panel"));
     }
     let place = sw_net::place_of(captures, read_id(&chosen.id)?).ok()??;
     Some((PACKETS.to_owned(), Box::pin(async move { sent(open_connection(api, place).await) })))

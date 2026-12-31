@@ -7,4 +7,5 @@ mod fuzzed;
 mod layouts;
 mod mistakes;
 mod multiplexed;
+mod real_files;
 mod units;

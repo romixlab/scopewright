@@ -17,6 +17,7 @@ mod cards;
 mod data_import;
 mod data_outside;
 mod data_page;
+mod dbc;
 mod decoders;
 mod drawing;
 mod edit;
