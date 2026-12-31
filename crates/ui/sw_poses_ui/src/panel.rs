@@ -1,9 +1,10 @@
 //! A frame of the view: the head with the views, the robot, the list of its joints, and the foot.
 
 use crate::joints::{Did, Joints, Shown, link};
-use crate::model::Model;
+use crate::model::{Ask, Model};
 use crate::rows::{Foot, row_of_part};
 use crate::scene::{Built, Colours, Tints, marks};
+use crate::wizard::{Done, Reads, Wizard};
 use crate::words;
 use egui::{Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
 use std::sync::Arc;
@@ -35,6 +36,8 @@ pub(crate) struct RobotPanel {
     /// The shapes that are in the view.
     built: Option<Arc<Built>>,
     joints: Joints,
+    /// The wizard on one joint, in place of the list while it is open.
+    wizard: Option<Wizard>,
     pointer: LanePointer,
     /// The row that was pointed at in the last frame, in the list, by its part, by its lane or in another view.
     lit: Option<usize>,
@@ -53,6 +56,7 @@ impl RobotPanel {
             view,
             built: None,
             joints: Joints::default(),
+            wizard: None,
             pointer: LanePointer::default(),
             lit: None,
             foot: FOOT,
@@ -78,6 +82,7 @@ impl RobotPanel {
             ground: tokens.colors.line_strong,
         };
         let head = self.model.follow(ui.ctx(), colours);
+        self.follow_wizard(ui.ctx(), head);
         self.head(ui, is_list_shut);
         let gap = ui.spacing().item_spacing.y;
         let height = (ui.available_height() - self.foot - gap).max(HEIGHT_LEAST);
@@ -88,6 +93,9 @@ impl RobotPanel {
         self.point(ui.ctx(), pointed.or(did.pointed), did.linked);
         if let Some(asked) = did.asked {
             self.model.ask(asked);
+        }
+        if let Some(row) = did.finds {
+            self.open_wizard(row);
         }
         let foot = ui.vertical(|ui| self.under(ui, head)).response.rect.height();
         if (foot - self.foot).abs() > 0.5 {
@@ -132,8 +140,14 @@ impl RobotPanel {
             lit: tokens.colors.accent,
         };
         let rows = (self.model.rows(), self.lit);
-        let parts: Vec<Part> = built.parts(&posed.reading.robot, self.model.moment(), rows, tints);
+        let robot = &posed.reading.robot;
+        let mut parts: Vec<Part> = built.parts(robot, self.model.moment(), rows, tints);
         self.view.marks = marks(&parts, rows, tints);
+        if let Some(wizard) = &self.wizard
+            && let Some(ghost) = wizard.ghost(robot, self.model.moment())
+        {
+            parts.extend(built.ghost(robot, (&ghost, wizard.joint()), tokens.colors.accent));
+        }
         if self.view.parts.as_ref() != Some(&parts) {
             self.view.parts = Some(parts);
         }
@@ -157,7 +171,46 @@ impl RobotPanel {
         Some(row)
     }
 
+    /// Opens the wizard on the joint of `row`.
+    fn open_wizard(&mut self, row: usize) {
+        let Some((posed, row)) = self.model.posed().zip(self.model.rows().get(row)) else {
+            return;
+        };
+        let reads = Reads {
+            api: self.model.api().clone(),
+            commands: self.commands.clone(),
+            set: self.model.name().to_owned(),
+            project: self.model.project(),
+        };
+        self.wizard = Wizard::new(reads, &posed.reading.robot, row);
+    }
+
+    /// Lets the wizard take what it read. It closes when another project or no robot shows.
+    fn follow_wizard(&mut self, ctx: &egui::Context, head: Option<SessionTime>) {
+        let project = self.model.project();
+        self.wizard = self.wizard.take().filter(|wizard| wizard.project() == project);
+        match (&mut self.wizard, self.model.posed()) {
+            (Some(wizard), Some(posed)) => wizard.follow(ctx, posed, head),
+            _ => self.wizard = None,
+        }
+    }
+
+    /// The wizard in the place of the list; what it asks for as it ends.
+    fn wizard_ui(&mut self, ui: &mut Ui) -> Option<Ask> {
+        let (wizard, posed) = self.wizard.as_mut().zip(self.model.posed())?;
+        let area = ScrollArea::vertical().id_salt("robot.wizard").auto_shrink([false, false]);
+        let done = area.show(ui, |ui| wizard.ui(ui, posed)).inner?;
+        self.wizard = None;
+        match done {
+            Done::Take(binding) => Some(Ask::Bind(binding)),
+            Done::Close => None,
+        }
+    }
+
     fn list(&mut self, ui: &mut Ui) -> Did {
+        if self.wizard.is_some() {
+            return Did { asked: self.wizard_ui(ui), ..Did::default() };
+        }
         if self.joints.is_open() {
             self.model.read_offers();
         }

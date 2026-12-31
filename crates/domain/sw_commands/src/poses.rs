@@ -14,13 +14,14 @@ use sw_data_commands::write_entry;
 use sw_poses::kept::Kept;
 use sw_poses::moment::{Moment, moment_at};
 use sw_poses::robot::Reading;
-use sw_poses::{Answer, import, kept, meshes, robot};
+use sw_poses::{Answer, find, import, kept, meshes, robot};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned, PoseMomentOwned, PoseSetOwned,
+    BaseBindingOwned, JointBindingOwned, MoveFoundOwned, MoveWantedOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned, PoseMomentOwned, PoseSetOwned,
     PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned,
 };
 use sw_robot::{Folder, Robot};
 use sw_session_host::host::blocking;
+use sw_track_reads::{NumbersOver, numbers_over};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -233,5 +234,16 @@ impl sw_poses_api::Poses for PosesArea<'_> {
 
     async fn part(&self, cx: &CallContext, name: Name, part: RobotName, at: Option<SessionTime>) -> Reply<PartAtOwned> {
         self.at(cx, (name, at), move |moment, reading| moment.part(&reading.robot, part.as_str())).await
+    }
+
+    async fn find(&self, cx: &CallContext, name: Name, wanted: MoveWantedOwned) -> Reply<MoveFoundOwned> {
+        let work = move |session: &Session| {
+            let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
+            let still = wanted.still.map(|still| numbers_over(session, still)).transpose().map_err(not_read)?;
+            let moved = numbers_over(session, wanted.moved).map_err(not_read)?;
+            let still = still.unwrap_or_else(NumbersOver::default);
+            find::find((&set, &reading.robot), &wanted, (&moved, &still)).map_err(CallError::Api)
+        };
+        self.off(cx, work).await
     }
 }

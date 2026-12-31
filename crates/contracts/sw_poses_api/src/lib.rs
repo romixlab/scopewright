@@ -7,11 +7,13 @@
 
 mod binding;
 mod error;
+mod find;
 mod moment;
 mod robot;
 
 pub use binding::*;
 pub use error::*;
+pub use find::*;
 pub use moment::*;
 pub use robot::*;
 
@@ -100,6 +102,12 @@ pub trait PosesApi {
         part: MaxLen<&'i str, ROBOT_NAME_MAX>,
         at: Option<SessionTime>,
     ) -> Result<PartAt<'i>, PoseError<'i>>;
+
+    /// Finds which number moves a joint of the pose set `name`, from a move of that joint alone, there and back: its track, its
+    /// direction, the ratio and the zero, and how sure that is. It reads what was recorded and moves nothing. `bind` takes a
+    /// proposal as it is.
+    #[effect(read)]
+    fn find(name: MaxLen<&'i str, POSE_NAME_MAX>, wanted: MoveWanted<'i>) -> Result<MoveFound<'i>, PoseError<'i>>;
 }
 
 /// The pose sets of a project.

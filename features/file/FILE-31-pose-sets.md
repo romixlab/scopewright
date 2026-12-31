@@ -14,7 +14,7 @@ tests:
   - crates/domain/sw_poses/src/moment.rs
   - crates/tests/sw_commands_tests/tests/it/poses.rs
   - fuzz/fuzz_targets/pose_text.rs
-related: [FILE-30, FILE-29, FILE-32, DATA-2]
+related: [FILE-30, FILE-29, FILE-32, FILE-33, DATA-2]
 agents:
   area: data
   can: Bind the joints of a robot file to tracks and tell the pose of the robot at a time.

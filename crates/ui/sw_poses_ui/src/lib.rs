@@ -13,6 +13,7 @@ mod putting;
 mod rows;
 mod scene;
 mod widget;
+mod wizard;
 mod words;
 
 pub use import::ModelImports;

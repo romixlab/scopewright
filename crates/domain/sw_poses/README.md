@@ -15,6 +15,8 @@ the project and binds its joints and its base to numbers of tracks.
   never writes to that folder, and gives the files that the project takes in.
 - `moment` gives the pose at a time: `sign x number x unit / ratio + zero` for each joint, its age, how well its clock is
   known, and why a joint has no value. It never tells 0 for a value that is not there.
+- `find` works out which number moves a joint, with sign, ratio, zero and how sure that is, from the numbers over a move there
+  and back (FILE-33). It is pure: it takes the numbers and reads nothing itself.
 
 ```kdl
 pose-set model="files/models/arm/arm.urdf" {

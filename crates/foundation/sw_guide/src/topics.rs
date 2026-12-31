@@ -122,6 +122,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/cameras.md"),
     },
     Topic {
+        name: "robots",
+        about: "bind the joints of a robot file to tracks, find track, sign, ratio and zero from a move, the pose at a time",
+        text: include_str!("../guide/robots.md"),
+    },
+    Topic {
         name: "data",
         about: "keep results as a table of the project with units, add rows, read tables page by page",
         text: include_str!("../guide/data.md"),

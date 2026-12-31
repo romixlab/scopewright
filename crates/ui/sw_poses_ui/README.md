@@ -17,6 +17,7 @@ process, read off the window's thread. Drawing, camera and picking are `ve_view3
 | `joints` | The list of the joints |
 | `binding` | The form that binds a joint to a track |
 | `offers` | The tracks a joint can be bound to |
+| `wizard` | The wizard that finds the track, sign, ratio and zero of a joint from a move, with its ghost |
 | `words` | Values, ages and reasons in words |
 | `import` | The window that asks before a robot or a mesh is taken in |
 | `putting` | The files of an import put into the project |

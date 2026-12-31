@@ -2,10 +2,12 @@
 //!
 //! A pose set is a KDL text in the project ([kept], [text]). It names a robot file ([robot]) and binds joints and the base to
 //! numbers of tracks ([bound]). [moment] reads all of them at one time and works out the pose. [import] looks at a robot or a
-//! mesh of this computer before it is taken in, and [meshes] reads the meshes a robot names.
+//! mesh of this computer before it is taken in, and [meshes] reads the meshes a robot names. [find] works out from a move which
+//! number moves a joint, and how.
 
 pub mod bound;
 mod convention;
+pub mod find;
 #[cfg(feature = "test-support")]
 pub mod fixtures;
 pub mod import;

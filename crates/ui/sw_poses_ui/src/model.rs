@@ -390,6 +390,10 @@ impl Model {
         &self.foot
     }
 
+    pub(crate) const fn api(&self) -> &Api {
+        &self.api
+    }
+
     pub(crate) const fn project(&self) -> SessionId {
         self.project
     }
