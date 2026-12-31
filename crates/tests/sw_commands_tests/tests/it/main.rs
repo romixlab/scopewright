@@ -107,6 +107,8 @@ mod script_decoders;
 mod script_ends;
 mod scripted;
 mod scripts;
+#[cfg(unix)]
+mod serial;
 mod session;
 mod sessions;
 mod similar;

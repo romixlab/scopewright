@@ -12,7 +12,7 @@ mod set_ups;
 mod sharing;
 mod voice;
 
-use crate::beside::{self, Beside, Heard};
+use crate::beside::{self, Beside, Heard, clipped};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
 use crate::readings::InputReadings;
 use card::{Card, write};
@@ -35,9 +35,6 @@ use wire_weaver::slot::MountBackend;
 
 /// What the key of a sound card's endpoint starts with; the backend's id of the endpoint follows.
 pub use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
-
-/// What ends a name clipped to its field of the device list.
-const CLIP_MARK: &str = "…";
 
 /// The most endpoints of a sound backend listed: a PC with more lists the first ones by id.
 pub const SOUND_ENDPOINTS_MAX: usize = 64;
@@ -385,19 +382,6 @@ fn found(endpoint: &EndpointOwned, open: bool) -> Found {
         route: open.then_some(Route::Direct),
         holder: None,
     }
-}
-
-/// `text` in a field of the device list of `N` bytes: the system names a card as it likes, so a longer name ends in
-/// "…" at a whole letter. The mount's probe keeps the whole name.
-fn clipped<const N: usize>(text: &str) -> String {
-    if text.len() <= N {
-        return text.to_owned();
-    }
-    let mut end = N - CLIP_MARK.len();
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{CLIP_MARK}", &text[..end])
 }
 
 /// The version of `eventfull_audio_in`, `major.minor.patch`.

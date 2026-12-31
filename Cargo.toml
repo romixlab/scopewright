@@ -334,7 +334,13 @@ png = { version = "0.18", default-features = false }
 epaint_default_fonts = { version = "0.38.1", default-features = false }
 skrifa = { version = "0.49", default-features = false }
 vello_cpu = { version = "0.4", default-features = false }
-rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
+rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system", "fs", "termios", "alloc"] }
+# reads and writes the serial ports of this PC (UART-4): pure Rust over the system's own calls, no bundled C
+serial2 = { version = "0.2.41", default-features = false }
+# names the USB device a serial port belongs to, on Windows and macOS (UART-4); wire_weaver's own version
+nusb = { version = "0.2.9", default-features = false }
+# lists the serial ports of Windows (UART-4)
+windows-registry = { version = "0.6", default-features = false, features = ["std"] }
 # The version of a Portwright release (DEV-4)
 semver = { version = "1", default-features = false, features = ["std"] }
 # The texts of Codex's settings, given on its command line (AI-26)
@@ -548,6 +554,7 @@ sw_panel_testkit = { path = "crates/tests/sw_panel_testkit" }
 sw_live_testkit = { path = "crates/tests/sw_live_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_web_testkit = { path = "crates/tests/sw_web_testkit" }
+sw_serial = { path = "crates/domain/sw_serial" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
 sw_audio_in_ui = { path = "crates/ui/sw_audio_in_ui" }

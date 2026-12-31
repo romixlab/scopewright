@@ -11,7 +11,7 @@ mod marks;
 
 use crate::client;
 use crate::lock::locked;
-use crate::port::{ArmRefused, Follower, HubPort, Listing, PortError, Route, Sound, Sources};
+use crate::port::{ArmRefused, Follower, HubPort, Listing, PortError, Route, Serial, Sound, Sources};
 pub use arm::{ArmEnd, ArmLost, ArmedLevel, LevelArming, OwnValue, OwnValues};
 use core::time::Duration;
 use device::OpenedDevices;
@@ -286,6 +286,7 @@ impl Inner {
             rtt: false,
             discover: lan == Lan::Waits,
             sound: Sound::Unsearched,
+            serial: Serial::Unsearched,
         }
     }
 

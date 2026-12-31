@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Serial ports of the PC are listed as devices: terminal, recordings, agents and scripts use them as any UART (UART-4).
+- A serial port sets any baud rate its driver takes, flow control, break, DTR and RTS (UART-4).
+- A serial port in use names the program that has it; one without rights names the missing group (UART-4).
+- A serial port plugged in again comes back under its role, and its recording goes on (UART-4).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).

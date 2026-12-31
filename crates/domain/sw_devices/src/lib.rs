@@ -15,7 +15,7 @@
 //!   through `ww_arming::Arming`, or hold on older firmware, and [LevelNow]: who has one now (DEV-38).
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
 
-mod beside;
+pub mod beside;
 mod client;
 mod clock;
 mod demo;
@@ -52,7 +52,9 @@ pub use lifecycle::{
 };
 pub use none::NoDevices;
 pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};
-pub use port::{ArmRefused, FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
+pub use port::{
+    ArmRefused, FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Serial, Sound, Sources,
+};
 pub use protection::{Protection, lifecycle_path, protected_levels, protection};
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};

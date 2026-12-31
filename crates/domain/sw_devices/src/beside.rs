@@ -1,10 +1,11 @@
-//! A port that lists devices of its own beside another port's: what it keeps to tell its followers both.
+//! A port that lists devices of its own beside another port's, as the sound cards and the serial ports are: what it keeps to
+//! tell its followers both.
 
 use crate::port::{Follower, HubPort, Listing};
 use std::sync::{Arc, Mutex};
 
 /// The state of a port that wraps another, with the devices it adds.
-pub(crate) trait Beside: Send + Sync + 'static {
+pub trait Beside: Send + Sync + 'static {
     /// The other port.
     fn inner(&self) -> &Arc<dyn HubPort>;
 
@@ -17,7 +18,7 @@ pub(crate) trait Beside: Send + Sync + 'static {
 
 /// The followers of a port that wraps another, and what the other one told last.
 #[derive(Default)]
-pub(crate) struct Heard(Mutex<Told>);
+pub struct Heard(Mutex<Told>);
 
 /// What [Heard] holds.
 #[derive(Default)]
@@ -86,7 +87,7 @@ impl Drop for Turn<'_> {
 }
 
 /// Gives every listing of `port` to `follower`; the first one makes it follow the other port.
-pub(crate) fn follow<P: Beside>(port: &Arc<P>, follower: Follower) {
+pub fn follow<P: Beside>(port: &Arc<P>, follower: Follower) {
     let first = {
         let mut told = crate::lock::locked(&port.heard().0);
         told.followers.push(follower);
@@ -107,7 +108,7 @@ pub(crate) fn follow<P: Beside>(port: &Arc<P>, follower: Follower) {
 ///
 /// One thread tells at a time, so that the listing a follower hears last is the newest. While another one tells, this
 /// returns at once and that one tells once more.
-pub(crate) fn tell<P: Beside>(port: &P) {
+pub fn tell<P: Beside>(port: &P) {
     let Some(mut turn) = Turn::take(port.heard()) else { return };
     loop {
         let (last, followers) = turn.state();
@@ -119,4 +120,21 @@ pub(crate) fn tell<P: Beside>(port: &P) {
             return;
         }
     }
+}
+
+/// What ends a name clipped to its field of the device list.
+const CLIP_MARK: &str = "…";
+
+/// `text` in a field of the device list of `N` bytes: the system names a device as it likes, so a longer name ends in
+/// "…" at a whole letter.
+#[must_use]
+pub fn clipped<const N: usize>(text: &str) -> String {
+    if text.len() <= N {
+        return text.to_owned();
+    }
+    let mut end = N - CLIP_MARK.len();
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{CLIP_MARK}", &text[..end])
 }

@@ -1,0 +1,65 @@
+[package]
+name = "sw_serial"
+description = "Serial ports of this PC as devices: listed by their USB names, opened when used, each served as ww_uart::Uart beside the hub's devices"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the port's API: a stable line, as a device whose streams a tape stores must state
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
+[dependencies]
+# the units in what wire_weaver generates name it
+exact_units = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+# the clock the received chunks are timed on
+ww_timebase = { workspace = true, features = ["std"] }
+# the interface each port serves, through the trait's local form
+ww_uart = { workspace = true, features = ["local"] }
+
+# A browser page has no serial ports
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the inputs of a sound card, which this port passes on from the one it is beside
+eventfull_audio_in = { workspace = true }
+futures-lite = { workspace = true }
+# events in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+# opens, reads and writes the ports of each system
+serial2 = { workspace = true }
+sw_api = { workspace = true }
+sw_devices = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+ww_si = { workspace = true, features = ["std", "electrical", "time", "counting", "information"] }
+
+# The line settings and the claim of a port
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
+# What USB device a port belongs to; Linux tells it in files
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+nusb = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+serial2 = { workspace = true, features = ["windows"] }
+windows-registry = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+sw_devices = { workspace = true, features = ["test-support"] }
+# the bytes of a call, as the terminal makes them
+sw_uart = { workspace = true }
+
+# Pseudo-terminals stand in for ports in the tests
+[target.'cfg(unix)'.dev-dependencies]
+serial2 = { workspace = true, features = ["unix"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true
