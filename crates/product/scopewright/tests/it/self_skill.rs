@@ -3,7 +3,7 @@
 
 use crate::keep::until;
 use crate::ui::app;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::fs;
 use std::path::{Path, PathBuf};
 use sw_agent_skill::{SKILL_FOLDER, Skill};

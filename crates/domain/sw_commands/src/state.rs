@@ -241,8 +241,8 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             free_space,
         } = common;
-        let view = first_view(&actors, &tapes);
         Self {
+            view: Mutex::new(first_view(&actors, &tapes)),
             id,
             feed: Feed::new(id, clock.clone(), record),
             actors,
@@ -289,7 +289,6 @@ impl Session {
             stores: AtomicU64::new(0),
             left: AtomicBool::new(false),
             ended: Once::new(),
-            view: Mutex::new(view),
             presence: Mutex::default(),
             work: Work::default(),
             coloured: AtomicBool::new(false),

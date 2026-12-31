@@ -254,7 +254,7 @@ mod tests {
         let found = way(shape(&told(|second| 5.0 - 40.0 * there_and_back(second)), &[], ten_seconds()));
         assert!((found.from - 5.0).abs() < 1e-9, "it began at {}", found.from);
         assert!((found.to + 35.0).abs() < 0.2, "it went to {}", found.to);
-        let far = found.far_at.raw().get();
+        let far = found.far_at.raw();
         assert!((3 * SECOND..=6 * SECOND + SECOND / 10).contains(&far), "it was there at {far}");
         assert_eq!(found.over_noise, None, "it has no noise");
     }

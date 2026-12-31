@@ -9,14 +9,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - `scopewright self skill install` or a click puts the skill for agents into their folders; updates keep it current (AI-47).
-- The Robot view finds a joint's track, sign, ratio and zero from a move by hand, shown as a ghost (FILE-33).
+- The Robot view finds a joint's track, sign, ratio and zero from a hand move, shown as ghost (FILE-33).
 - `poses.find` proposes the bindings that explain a move of a joint, and says how sure each is (FILE-33).
 - The guide has a topic `robots`: joints bound to tracks, found from a move, and the pose (FILE-33).
 - The Robot view draws a robot in the pose of the playhead, with ages, clock error and missing joints (FILE-32).
 - The Robot view binds joints: pick a track or drag a field, then unit, ratio, direction, zero (FILE-32).
 - File, Import, Robot or mesh… and drops take in URDF, SDF, MJCF and mesh files after a look (FILE-32).
 - A part of a robot and the lanes that move it light up together; a click selects, across windows (FILE-34).
-- The Robot view draws setpoints or another recording as a see-through second robot, with a legend and the worst joint (FILE-35).
+- The Robot view draws setpoints or another recording as a see-through robot, with legend and worst joint (FILE-35).
 - Buttons in the Robot view put the playhead to the largest error of the shown or marked range (FILE-35).
 - `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
 - Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).

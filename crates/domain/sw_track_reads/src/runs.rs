@@ -47,7 +47,7 @@ pub fn runs_of(session: &impl TrackHost, sources: &[SourceRefOwned], is_wanted: 
         let of_tape = || {
             let tapes = session.tapes();
             let tape = tapes.list().iter().find(|own| Some(own.id()) == tape)?;
-            Some(tape.name().to_owned())
+            Some(tape.name().as_str().to_owned())
         };
         let name = file.or_else(of_tape).unwrap_or_default();
         runs.push(SourceRun { run: id, name, start, has });

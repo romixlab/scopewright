@@ -162,7 +162,7 @@ impl Form {
 
 /// `span` after `at`.
 fn after(at: SessionTime, span: Nanos<i64>) -> SessionTime {
-    SessionTime::new(Nanos::new(at.raw().get().saturating_add(span.get())))
+    SessionTime::new(Nanos::new(at.raw().saturating_add(span.get())))
 }
 
 impl Wizard {
@@ -323,7 +323,7 @@ impl Wizard {
     fn form_ui(&mut self, ui: &mut Ui) {
         ui.label("The ghost shows where the joint goes.");
         let unit = words::unit(self.form.unit());
-        let field = |name: &str, about: &str, field: DragValue<'_>| {
+        let mut field = |name: &str, about: &str, field: DragValue<'_>| {
             ui.horizontal(|ui| {
                 let label = ui.label(name);
                 Tip::new(name).text(about).show(ui.add(field)).labelled_by(label.id);
