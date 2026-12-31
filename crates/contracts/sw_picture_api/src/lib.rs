@@ -106,7 +106,8 @@ pub struct XyPicture {
     pub height: u16,
 }
 
-/// A robot to draw for a picture alone, seen from the corner above with all of it in the picture.
+/// A robot to draw for a picture alone, seen from where a view of the set looked at it last; where none did, all of it from the corner
+/// above.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct RobotPicture<'i> {
     /// Its pose set, as `poses.sets` names it.

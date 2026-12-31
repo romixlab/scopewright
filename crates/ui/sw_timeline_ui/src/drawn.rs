@@ -83,6 +83,8 @@ pub(crate) struct Drawn {
     looks: u64,
     /// The lanes that a value of any type splits into (TL-381).
     pub(crate) splits: sw_field_views_ui::Splits,
+    /// The lanes that other views give it (FILE-36).
+    given: crate::given_lanes::GivenLanes,
     /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
@@ -220,6 +222,7 @@ impl Drawn {
             drawn: false,
             looks,
             splits,
+            given: crate::given_lanes::GivenLanes::default(),
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
             lead: crate::lead::Lead::default(),
@@ -377,6 +380,7 @@ impl Drawn {
         self.marks.follow(&self.captures, &mut self.timeline);
         self.follow_looks(ui, commands);
         self.splits.take(commands, &mut self.layout);
+        self.given.follow(ui.ctx(), commands.focused(), &mut self.timeline);
         #[cfg(not(target_arch = "wasm32"))]
         self.filters.follow(ui.ctx(), commands, (&mut self.timeline, &self.view));
     }
