@@ -10,7 +10,7 @@ code:
 tests:
   - crates/domain/sw_live/tests/it/main.rs
   - crates/tests/sw_live_testkit/src/lib.rs
-related: [TL-379, PWR-2]
+related: [TL-379, PWR-2, REC-26]
 ---
 
 Each open project has one store in memory for them, on its session's clock. The setting `live.memory` bounds it, 32 MiB by

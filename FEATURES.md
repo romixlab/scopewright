@@ -187,6 +187,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-23 Sound cards beside other programs](features/rec/REC-23-beside-other-programs.md): Preview shares a sound card with other programs; a card's recordings are exclusive unless a person sets them to Shared.
 - ✅ [REC-24 Recordings on no tape](features/rec/REC-24-recordings-on-no-tape.md): A recording left on no tape by a crash or full disk shows in the Record panel, with a button that gives it one.
 - ✅ [REC-25 Live values without a recording](features/rec/REC-25-live-values.md): The values the open panels follow lie on tracks in memory for about 2 min, bounded by a setting, and are never saved.
+- ✅ [REC-26 How far live data is behind](features/rec/REC-26-live-delay.md): An input's row says how far what is drawn is behind its device, with the parts on hover, and records it as a track.
 
 ## Power (`PWR`)
 
