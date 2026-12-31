@@ -4,6 +4,7 @@ use super::{Folders, ReaderChoices};
 use crate::saves::Saves;
 use std::path::PathBuf;
 use std::sync::Arc;
+use sw_api::sw_data_api::StepRefOwned;
 use wire_weaver::call::BoxFuture;
 
 /// What a dialog is asked to pick.
@@ -21,6 +22,46 @@ pub enum PickKind {
     File,
     /// Sound files, files with tables, or both.
     Any,
+    /// A file for one importer that the person chose.
+    Importer,
+}
+
+/// What a dialog asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    /// What it picks.
+    pub kind: PickKind,
+    /// Its title.
+    pub title: String,
+    /// Which files it shows, the filter it opens with first.
+    pub filters: Vec<Filter>,
+}
+
+/// The files a dialog shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Filter {
+    /// What they are called.
+    pub label: String,
+    /// How their names end, without the dot and each once; `*` is any file.
+    pub endings: Vec<String>,
+}
+
+impl Filter {
+    /// The files called `label`, whose names end in `endings`.
+    pub(super) fn new<'e>(label: impl Into<String>, endings: impl IntoIterator<Item = &'e str>) -> Self {
+        let mut once: Vec<String> = Vec::new();
+        for ending in endings {
+            if !once.iter().any(|known| known == ending) {
+                once.push(ending.to_owned());
+            }
+        }
+        Self { label: label.into(), endings: once }
+    }
+
+    /// Whether any file is shown with it.
+    pub(super) const fn has_endings(&self) -> bool {
+        !self.endings.is_empty()
+    }
 }
 
 /// What the person picked at once for the project's data.
@@ -30,17 +71,19 @@ pub struct PickedData {
     pub files: Vec<PathBuf>,
     /// The person wants the one file kept as it is; else the app looks for tables in them first.
     pub is_kept: bool,
+    /// The importer they were picked for in the menu, which reads one file unless it says no.
+    pub importer: Option<StepRefOwned>,
 }
 
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
-    /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project or one file to keep, or any
-    /// number of the other kinds; none when the person closed the dialog without a pick.
+    /// Asks for what `ask` says in a dialog that opens in `from`, else where the system says: one project, one capture, one
+    /// file to keep or for one importer, or any number of the other kinds; none when the person closed the dialog without a pick.
     ///
     /// # Errors
     ///
     /// Why the dialog did not open, in words.
-    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>>;
+    fn pick(&self, ask: Ask, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>>;
 
     /// Asks for the file to save a project to in a save dialog that opens in `suggested`'s folder with its name
     /// filled in; the person may change both. `None` when the person closed the dialog without a pick.

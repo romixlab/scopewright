@@ -362,6 +362,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-23 Sound files as a module of readers](features/file/FILE-23-sound-reader-module.md): Sound files of every format, and raw samples, are read by a module behind the reader contract, as recordings.
 - ✅ [FILE-24 Give back the space of files taken off the timeline](features/file/FILE-24-free-space.md): The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 - 🧪 [FILE-25 Raw IQ and SigMF export](features/file/FILE-25-raw-iq-sigmf-export.md): Recorded samples, real or complex, are written as they are stored to a raw file or to SigMF, for radio tools.
+- 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
 
 ## Data of a project (`DATA`)
 

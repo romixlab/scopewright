@@ -17,6 +17,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_can = { workspace = true }
 # the session's change feed that triggers the reads
 sw_panels = { workspace = true }
+# the ids of the app's own importers
+sw_readers = { workspace = true }
 sw_session = { workspace = true }
 # the setting `projects.similar_opens` the project tabs follow (PLAT-8)
 sw_settings = { workspace = true }

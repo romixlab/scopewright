@@ -15,7 +15,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{ActorKind, Face, cut_list, cut_text};
 use sw_api::sw_report_api::{DraftId, DraftOutcome, ReportDraftOwned, ReportError, Reports as _};
 use sw_report::{Names, Versions};
-use sw_session_ui::{PickKind, Picker};
+use sw_session_ui::{Ask, Picker};
 use ve_launch::ReleaseId;
 use ve_launch::crash::{CrashNote, Ended};
 use ve_report_ui::PICTURE;
@@ -249,7 +249,7 @@ fn every_report_the_person_wrote_in_is_kept() {
 struct Slow(Mutex<Option<Receiver<PathBuf>>>);
 
 impl Picker for Slow {
-    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+    fn pick(&self, _ask: Ask, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

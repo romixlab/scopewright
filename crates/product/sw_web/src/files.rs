@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::SessionId;
 use sw_commands::{PageFile, PageFiles};
-use sw_session_ui::{PickKind, Picker, Saves};
+use sw_session_ui::{Ask, PickKind, Picker, Saves};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Blob, File, HtmlAnchorElement, HtmlInputElement, Url};
@@ -165,7 +165,8 @@ impl PageFiles for Files {
 pub(crate) struct Dialog(pub(crate) Arc<Files>);
 
 impl Picker for Dialog {
-    fn pick(&self, kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+    fn pick(&self, ask: Ask, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+        let kind = ask.kind;
         if matches!(kind, PickKind::Audio | PickKind::Packets) {
             return Box::pin(core::future::ready(Ok(Vec::new())));
         }

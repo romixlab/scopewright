@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- File, Import has Any file… and every importer there is, those of modules in use too (FILE-26).
+- A file that only an importer reads opens its import window when dropped on the timeline (FILE-26).
 - `data.importers` lists the importers, `data.import` takes a file in with one by its id (FILE-26).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
@@ -536,6 +538,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A saved state file that was cut short no longer resets everything (PLAT-81).
 - A device connected without a hub, as in the browser, has its clock steered, so `clock.time_map` has points (PLAT-6).
 - The device list no longer shows an older state when two changes come at the same moment (PLAT-10, DEV-19).
+
+### Removed
+
+- File, Import no longer has CSV… and Device log…, which never worked; Data file… reads CSV as tables (FILE-26).
 
 ## [0.37.0-beta.2] - 2026-12-25
 

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api::sw_api_types::SessionId;
 use sw_commands::{PageFile, PageFiles};
-use sw_session_ui::{ASK_DISCARD, ASK_SAVE, ASK_TITLE, DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE, NoDialog, PickKind, Picker, Saves};
+use sw_session_ui::{ASK_DISCARD, ASK_SAVE, ASK_TITLE, Ask, DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE, NoDialog, Picker, Saves};
 use wire_weaver::call::BoxFuture;
 
 use crate::keep::{asks, texts, unsaved, until, with_data};
@@ -49,7 +49,7 @@ impl Page {
 }
 
 impl Picker for Page {
-    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+    fn pick(&self, _ask: Ask, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

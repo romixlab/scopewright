@@ -51,6 +51,18 @@ pub struct Offered {
     pub best: Option<Index<Item, u32>>,
 }
 
+impl Offered {
+    /// The same readers, to start with `wanted`, which the person chose before the file. Nothing changes where it says that the
+    /// file is not its own, or where it has the network: the person is asked with the file in view then.
+    #[must_use]
+    pub fn preferring(mut self, wanted: &ReaderId) -> Self {
+        let takes = |offer: &ReaderOffer| offer.id == *wanted && offer.sure != Sure::No && !offer.has_network;
+        let at = self.readers.iter().position(takes).and_then(|at| u32::try_from(at).ok());
+        self.best = at.map(Index::new).or(self.best);
+        self
+    }
+}
+
 /// How a file is to be read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadAs {
@@ -100,4 +112,51 @@ pub struct Seen {
     pub version: FileVersion,
     /// Its parts.
     pub parts: Vec<PartOwned>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Offered, ReaderId, ReaderOffer};
+    use eventfull_reader_api::{ReaderInfoOwned, Sure};
+    use ww_si::Index;
+
+    fn id(reader: &str) -> ReaderId {
+        ReaderId { module: "org.example.lab".to_owned(), reader: reader.to_owned() }
+    }
+
+    fn offer(reader: &str, (sure, has_network): (Sure, bool)) -> ReaderOffer {
+        ReaderOffer {
+            id: id(reader),
+            info: ReaderInfoOwned {
+                id: reader.to_owned(),
+                label: String::new(),
+                about: String::new(),
+                extensions: vec![],
+                signatures: vec![],
+                settings: vec![],
+            },
+            module_label: String::new(),
+            is_program: true,
+            has_network,
+            groups: vec![],
+            sure,
+            reason: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_reader_the_person_chose_is_the_best_unless_it_refuses_or_has_the_network() {
+        let readers = vec![
+            offer("sure", (Sure::Sure, false)),
+            offer("perhaps", (Sure::Perhaps, false)),
+            offer("online", (Sure::Perhaps, true)),
+            offer("not", (Sure::No, false)),
+        ];
+        let offered = Offered { readers, best: Some(Index::new(0)) };
+        let best = |wanted: &str| offered.clone().preferring(&id(wanted)).best;
+        assert_eq!(best("perhaps"), Some(Index::new(1)));
+        for kept in ["sure", "online", "not", "gone"] {
+            assert_eq!(best(kept), Some(Index::new(0)), "{kept}");
+        }
+    }
 }

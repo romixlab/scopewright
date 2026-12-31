@@ -1,0 +1,179 @@
+//! File, Import as it is built from the one list of importers (FILE-26): the app's own, those of a module while it is in use,
+//! and the dialog that each opens. The readers run in place.
+
+use crate::open::{Answers, drop_at, over_lanes, until};
+use crate::settled::TestSession;
+use crate::ui::{Settled, app_on};
+use eframe::egui;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use eventfull_reader_api::ReaderModuleDyn;
+use eventfull_table_trial::{counts_file, readers};
+use futures_lite::future::block_on;
+use std::path::PathBuf;
+use std::sync::Arc;
+use sw_api::Scopewright as _;
+use sw_api::sw_data_api::{Data as _, ImporterEntryOwned};
+use sw_data::import::Importer;
+use sw_modules::{InUse, Listed, WaitingReaders};
+use sw_session_ui::PickKind;
+use wire_weaver::CallContext;
+
+/// The part of its name in the menu that says the trial importer is one of a module.
+const COUNTS: &str = "Counts, from ";
+
+/// The app's own modules and the trial one.
+fn with_trial() -> InUse {
+    let trial = readers();
+    let start = || -> Box<dyn ReaderModuleDyn> { Box::new(readers()) };
+    let mut modules = InUse::own();
+    modules
+        .readers
+        .push(Listed::own(trial.shape().expect("it describes itself"), trial.readers().readers, start));
+    modules
+}
+
+/// The app with `modules` in use, whose dialogs answer `file`.
+fn app_with(modules: InUse, file: PathBuf) -> (TestSession, Harness<'static, Settled>, Arc<Answers>) {
+    let session = TestSession::new("roman", [1; 16]);
+    session.commands().use_importer(Importer::in_place());
+    session.commands().use_modules(modules);
+    let mut h = app_on(session.clone());
+    let picker = Arc::new(Answers::new(file));
+    h.state_mut().app_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    (session, h, picker)
+}
+
+/// Opens File, Import.
+fn open_menu(h: &mut Harness<'static, Settled>) {
+    h.get_by_label("File").click();
+    h.run_steps(4);
+    h.get_by_label("Import").click();
+    h.run_steps(4);
+}
+
+/// Closes the menus.
+fn close_menu(h: &mut Harness<'static, Settled>) {
+    h.key_press(egui::Key::Escape);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+}
+
+/// The top of the entry `label` in the window.
+fn top(h: &Harness<'static, Settled>, label: &str) -> f32 {
+    h.get_by_label(label).rect().top()
+}
+
+/// What `data.importers` lists.
+fn listed(session: &TestSession) -> Vec<ImporterEntryOwned> {
+    let page = block_on(session.served().data().importers(&CallContext::local(), None)).expect("they are listed");
+    page.importers.into_inner()
+}
+
+#[test]
+fn the_import_menu_lists_the_apps_own_importers_by_what_they_make() {
+    let (session, mut h, _picker) = app_with(InUse::own(), PathBuf::new());
+    open_menu(&mut h);
+    let own = [
+        "Any file…",
+        "Audio…",
+        "pcap…",
+        "CAN log…",
+        "Raw samples…",
+        "Data file…",
+        "LabSpec spectrum…",
+    ];
+    let tops = own.map(|label| top(&h, label));
+    assert!(tops.is_sorted(), "any file, tracks, tables: {tops:?}");
+    for label in own {
+        assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label}");
+    }
+    assert!(
+        h.query_by_label("CSV…").is_none() && h.query_by_label("Device log…").is_none(),
+        "nothing that is only ever off"
+    );
+    for importer in listed(&session) {
+        let label = format!("{}…", importer.says_label.as_str());
+        assert!(own.contains(&label.as_str()), "the API lists {label}");
+    }
+    assert_eq!(listed(&session).len(), own.len() - 1);
+}
+
+#[test]
+fn a_module_turned_on_adds_its_importer_and_turned_off_takes_it_away() {
+    let (session, mut h, _picker) = app_with(InUse::own(), PathBuf::new());
+    let is_listed = |h: &Harness<'static, Settled>| h.query_by_label_contains(COUNTS).is_some();
+    let in_api =
+        |session: &TestSession| listed(session).iter().any(|entry| entry.module.is_some() && entry.says_label.as_str() == "Counts");
+    open_menu(&mut h);
+    assert!(!is_listed(&h) && !in_api(&session));
+    close_menu(&mut h);
+    session.commands().use_modules(with_trial());
+    h.run_steps(2);
+    open_menu(&mut h);
+    assert!(is_listed(&h) && in_api(&session), "without a restart");
+    close_menu(&mut h);
+    session.commands().use_modules(InUse::own());
+    h.run_steps(2);
+    open_menu(&mut h);
+    assert!(!is_listed(&h) && !in_api(&session));
+}
+
+#[test]
+fn a_module_that_waits_shows_its_importer_off_with_where_to_allow_it() {
+    let mut modules = InUse::own();
+    modules.waiting_readers.push(WaitingReaders {
+        id: "org.example.counts".to_owned(),
+        label: "Bench".to_owned(),
+        version: "1.0.0".to_owned(),
+        offers: readers().readers().readers,
+    });
+    let (_session, mut h, picker) = app_with(modules, PathBuf::new());
+    open_menu(&mut h);
+    let entry = h.get_by_label("Counts, from Bench…");
+    assert!(entry.accesskit_node().is_disabled());
+    assert!(h.query_by_label_contains("on the page Module programs").is_some(), "the reason stands under it");
+    assert!(picker.asked().is_empty());
+}
+
+#[test]
+fn the_importer_of_a_module_opens_the_dialog_with_its_files_and_reads_the_one_picked() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("run.cnt");
+    std::fs::write(&file, counts_file(&[("curve", &[1, 2, 3])], &[])).expect("written");
+    let (_session, mut h, picker) = app_with(with_trial(), file);
+    open_menu(&mut h);
+    h.get_by_label_contains(COUNTS).click();
+    until(&mut h, "the dialog", |_| !picker.asked().is_empty());
+    assert_eq!(picker.asked(), [PickKind::Importer]);
+    let filters = picker.last().filters;
+    assert!(filters[0].label.starts_with(COUNTS));
+    assert_eq!((filters[0].endings.as_slice(), filters[1].label.as_str()), (&["cnt".to_owned()][..], "All files"));
+    until(&mut h, "its window", |h| h.query_by_label("Import run.cnt").is_some());
+}
+
+/// A file that an importer takes is dropped on the timeline, where the session itself reads no such file.
+#[test]
+fn a_file_of_a_module_dropped_on_the_timeline_opens_its_import_window() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("run.cnt");
+    std::fs::write(&file, counts_file(&[("curve", &[1, 2, 3])], &[])).expect("written");
+    let (_session, mut h, _picker) = app_with(with_trial(), PathBuf::new());
+    h.run_steps(4);
+    let pos = over_lanes(&h);
+    drop_at(&mut h, pos, file);
+    until(&mut h, "its window", |h| h.query_by_label("Import run.cnt").is_some());
+}
+
+#[test]
+fn an_importer_is_found_in_the_command_palette_too() {
+    let (_session, mut h, picker) = app_with(with_trial(), PathBuf::from("/nowhere/run.cnt"));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(4);
+    h.event(egui::Event::Text("+Counts".to_owned()));
+    h.run_steps(4);
+    h.key_press(egui::Key::Enter);
+    until(&mut h, "the dialog", |_| !picker.asked().is_empty());
+    assert_eq!(picker.asked(), [PickKind::Importer]);
+}

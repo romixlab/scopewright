@@ -11102,6 +11102,7 @@ dependencies = [
  "sw_can",
  "sw_commands",
  "sw_panels",
+ "sw_readers",
  "sw_session",
  "sw_session_host",
  "sw_settings",
