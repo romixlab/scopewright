@@ -65,6 +65,7 @@ mod lane_looks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lanes_picture;
 mod last_frame;
+mod lead;
 mod levels;
 mod linked;
 mod live;
@@ -134,6 +135,7 @@ use play::Playback;
 #[cfg(target_arch = "wasm32")]
 use play_web as play;
 use serde::{Deserialize, Serialize};
+use shown::Lanes;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::Millis;
@@ -508,8 +510,8 @@ impl Widget for TimelinePanel {
         let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen);
         hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();
-        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
-        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
+        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), Lanes::Drawn);
+        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), Lanes::Drawn);
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(scripted.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         menus::run(

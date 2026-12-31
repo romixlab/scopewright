@@ -19,6 +19,7 @@ mod i2c;
 mod idle;
 mod lane_export;
 mod lane_order;
+mod lead;
 mod levels;
 mod linked;
 mod live;

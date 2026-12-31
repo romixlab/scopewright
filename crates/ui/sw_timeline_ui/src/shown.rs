@@ -361,7 +361,7 @@ fn view(api: &Api) -> Promise<ViewStateOwned, Failed> {
 }
 
 /// Whether the person holds a button pressed on `lanes`.
-fn held(ctx: &egui::Context, lanes: egui::Rect) -> bool {
+pub(crate) fn held(ctx: &egui::Context, lanes: egui::Rect) -> bool {
     ctx.input(|input| input.pointer.any_down() && input.pointer.press_origin().is_some_and(|at| lanes.contains(at)))
 }
 

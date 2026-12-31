@@ -408,6 +408,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The card tells apart a program without a ping in time, a lost one, and one a person disarmed (DEV-38).
 - A step before the safe values that failed or took too long asks for a look on the card (DEV-38).
 - Before a script switches anything on, its output names each safe value its device would not set by itself (SCR-10).
+- "Follow" in the row of an agent or program under Edit, Agents lets it move the playhead and view (AI-5).
+- The timeline says whom it follows; moving it by hand pauses that, one click goes on or ends it (AI-5).
 - `view.following` tells whom the person follows, `view.pause_follow` pauses it as a hand on the timeline does (AI-5).
 
 ### Changed
