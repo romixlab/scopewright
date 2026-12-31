@@ -46,19 +46,30 @@ fn dissect(layer: &mut Layer<'_, '_>) -> Result<Next, Stop> {
     let protocol_size = layer.u8(&PROTOCOL_SIZE)?;
     let operation = layer.u16(&OPERATION)?;
     if (hardware, protocol, hardware_size, protocol_size) == IPV4_OVER_ETHERNET {
-        let sender_mac = layer.mac(&SENDER_MAC)?;
-        let sender_ip = layer.ipv4(&SENDER_IP)?;
-        let target_mac = layer.mac(&TARGET_MAC)?;
-        let target_ip = layer.ipv4(&TARGET_IP)?;
-        let frame = layer.number();
-        layer.item("arp", &Arp { frame, operation, sender_mac, sender_ip, target_mac, target_ip });
+        addresses(layer, operation)?;
     } else {
-        // the addresses of the sender, then those of the target, of a kind no field holds
-        for size in [hardware_size, protocol_size, hardware_size, protocol_size] {
-            layer.bytes(size.into())?;
-        }
+        skip_addresses(layer, hardware_size, protocol_size)?;
     }
     // a packet says no length: it ends with its addresses, and the padding of a short frame follows
     layer.limit(layer.at(), 0);
     Ok(Next::Done)
+}
+
+/// Reads the addresses of IPv4 over Ethernet, and tells the packet that does `operation` as an item.
+fn addresses(layer: &mut Layer<'_, '_>, operation: u16) -> Result<(), Stop> {
+    let sender_mac = layer.mac(&SENDER_MAC)?;
+    let sender_ip = layer.ipv4(&SENDER_IP)?;
+    let target_mac = layer.mac(&TARGET_MAC)?;
+    let target_ip = layer.ipv4(&TARGET_IP)?;
+    let frame = layer.number();
+    layer.item("arp", &Arp { frame, operation, sender_mac, sender_ip, target_mac, target_ip });
+    Ok(())
+}
+
+/// Skips the addresses of the sender, then those of the target, of a kind no field holds.
+fn skip_addresses(layer: &mut Layer<'_, '_>, hardware_size: u8, protocol_size: u8) -> Result<(), Stop> {
+    for size in [hardware_size, protocol_size, hardware_size, protocol_size] {
+        layer.bytes(size.into())?;
+    }
+    Ok(())
 }
