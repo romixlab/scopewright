@@ -23,6 +23,7 @@ An STL file of 84 by 20 by 5 may be 84 mm long or 84 m long. The crate does not 
 A file counts as untrusted. A damaged, cut, or oversized one gives a `MeshError`, and never a panic. A file states numbers about itself. Each is compared with the `Limits` and with the bytes that are really there before memory is taken for it.
 
 - `file_max`: the bytes of the file with those it names
+- `file_max` again: the bytes that the shared parts of a COLLADA file may be read anew
 - `unpacked_max`: the bytes that a 3MF package unpacks to
 - `triangles_max`, `vertices_max`, and `parts_max`: the triangles, corners, and parts
 - `depth_max`: the depth of parts inside parts

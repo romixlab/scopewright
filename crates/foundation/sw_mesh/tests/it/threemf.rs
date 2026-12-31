@@ -160,3 +160,15 @@ fn colours_that_are_left_out_are_told() {
         [Note::NoMaterial("9".to_owned())]
     );
 }
+
+#[test]
+fn a_long_path_of_a_model_file_is_refused() {
+    // slashes in front do not count for the name, but would be read at every place of the object
+    let read = |slashes: usize| {
+        let path = format!("p:path=\"{}3D/3dmodel.model\" objectid=\"2\"", "/".repeat(slashes));
+        model(&made::threemf_box().replacen("objectid=\"2\"", &path, 1))
+    };
+    assert!(read(1).is_ok(), "{:?}", read(1));
+    let long = read(2000);
+    assert!(matches!(long, Err(MeshError::TooLong { what: "the path of a model file", .. })), "{long:?}");
+}

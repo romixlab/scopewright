@@ -12,8 +12,6 @@ use std::ops::Range;
 const ELEMENTS_MAX: usize = 1 << 18;
 /// Most elements looked at while a file is read: a node may hold another one many times.
 const LOOKS_MAX: u32 = 1 << 24;
-/// How often the text of a file may be read, all together: things may share it.
-const READS_MAX: u64 = 8;
 
 /// An element of a [`Tree`].
 pub(super) type Node = u32;
@@ -31,6 +29,7 @@ pub(super) struct Tree<'x> {
     entries: Vec<Entry<'x>>,
     ids: HashMap<String, Node>,
     looks: Cell<u32>,
+    /// How many more bytes of texts and attributes may be read.
     left: Cell<u64>,
     read_max: Bytes<u64>,
 }
@@ -38,7 +37,8 @@ pub(super) struct Tree<'x> {
 impl<'x> Tree<'x> {
     pub(super) fn new(bytes: &'x [u8], limits: &Limits) -> Result<Self, MeshError> {
         let mut xml = Xml::new(bytes, limits)?;
-        let read_max = Bytes::new((bytes.len() as u64).saturating_mul(READS_MAX));
+        // all of it once, and as much again as a file may be long: a shape may stand in many places
+        let read_max = Bytes::new((bytes.len() as u64).saturating_add(limits.file_max.get()));
         let mut tree = Self {
             text: xml.source(),
             entries: Vec::new(),
@@ -120,13 +120,28 @@ impl<'x> Tree<'x> {
     }
 
     pub(super) fn attribute(&self, node: Node, name: &str) -> Result<Option<Cow<'_, str>>, MeshError> {
-        self.entries.get(node as usize).map_or(Ok(None), |entry| entry.element.text(name))
+        self.start(node)?.map_or(Ok(None), |element| element.text(name))
     }
 
     /// The attribute `name` as a whole number, `without` where it is not there.
     pub(super) fn whole(&self, node: Node, name: &str, without: u32) -> Result<u32, MeshError> {
-        let whole = self.entries.get(node as usize).map_or(Ok(None), |entry| entry.element.whole(name))?;
+        let whole = self.start(node)?.map_or(Ok(None), |element| element.whole(name))?;
         Ok(whole.unwrap_or(without))
+    }
+
+    /// The start of `node`, to search its attributes. Each search reads its text again, and so counts.
+    fn start(&self, node: Node) -> Result<Option<&Element<'x>>, MeshError> {
+        let element = self.entries.get(node as usize).map(|entry| &entry.element);
+        self.count(element.map_or(Bytes::new(0), Element::len))?;
+        Ok(element)
+    }
+
+    /// Takes so many bytes off what may still be read.
+    fn count(&self, read: Bytes<u64>) -> Result<(), MeshError> {
+        let left = self.left.get().checked_sub(read.get());
+        self.left
+            .set(left.ok_or(MeshError::TooLong { what: "the text that its parts share", most: self.read_max })?);
+        Ok(())
     }
 
     /// The element that the attribute `name` names by `#id`; `what` it should be.
@@ -146,9 +161,7 @@ impl<'x> Tree<'x> {
     /// The words inside of `node`. What is read counts, so that no text is read again and again without an end.
     pub(super) fn words(&self, node: Node) -> Result<impl Iterator<Item = &'x str> + use<'x>, MeshError> {
         let range = self.entries.get(node as usize).map_or(0..0, |entry| entry.text.clone());
-        let left = self.left.get().checked_sub(range.len() as u64);
-        self.left
-            .set(left.ok_or(MeshError::TooLong { what: "the text that its parts share", most: self.read_max })?);
+        self.count(Bytes::new(range.len() as u64))?;
         Ok(self.text.get(range).unwrap_or_default().split_ascii_whitespace())
     }
 

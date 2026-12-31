@@ -133,8 +133,25 @@ impl MeshError {
 
 /// Most characters of a name out of a file that are kept.
 const NAME_CHARS_MAX: usize = 120;
+/// Most characters that are looked at for it: many parts may share a name of blanks without an end.
+const NAME_LOOKS_MAX: usize = 1024;
 
 /// A name out of a file as it is shown: without control characters, and cut to [`NAME_CHARS_MAX`].
 pub(crate) fn shown(name: &str) -> String {
-    name.trim().chars().filter(|c| !c.is_control()).take(NAME_CHARS_MAX).collect()
+    let looked = name.chars().take(NAME_LOOKS_MAX).filter(|c| !c.is_control());
+    let shown: String = looked.skip_while(|c| c.is_whitespace()).take(NAME_CHARS_MAX).collect();
+    shown.trim_end().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_shown_short_and_without_blanks_around_it() {
+        assert_eq!(shown(" \n lid\u{7} of box \t"), "lid of box");
+        assert_eq!(shown(&"a".repeat(500)).len(), NAME_CHARS_MAX);
+        // nobody waits for the end of the blanks
+        assert_eq!(shown(&format!("{}lid", " ".repeat(NAME_LOOKS_MAX))), "");
+    }
 }
