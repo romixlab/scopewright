@@ -7,6 +7,7 @@ use rustix::fs::{Mode, OFlags};
 use rustix::io::Errno;
 use std::io;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::time::Duration;
 use sw_os_traffic::Link;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Nanos};
@@ -79,17 +80,23 @@ impl Tap for Bus {
 /// `event` as a packet of which `snap` bytes are kept; `None` for one shorter than its head, or before 1970.
 fn packet(event: &[u8], snap: Bytes<u32>) -> Option<Packet<'_>> {
     let (head, _) = event.split_first_chunk::<HEAD>()?;
-    let seconds = i64::from_ne_bytes(*head.get(16..)?.first_chunk()?);
-    let micros = i32::from_ne_bytes(*head.get(24..)?.first_chunk()?);
-    let at = u64::try_from(seconds).ok()?.checked_mul(1_000_000)?.checked_add(u64::try_from(micros).ok()?)?;
     let kept = event.get(..snap.get() as usize).unwrap_or(event);
     Some(Packet {
-        at: Nanos::new(at.checked_mul(1_000)?),
+        at: time(head)?,
         length: Bytes::new(u32::try_from(event.len()).ok()?),
         data: [kept, &[], &[]],
         lost: None,
         comment: None,
     })
+}
+
+/// When the event of `head` happened: seconds since 1970 in 8 bytes, then microseconds in 4.
+fn time(head: &[u8; HEAD]) -> Option<Nanos<u64>> {
+    let whole = i64::from_ne_bytes(*head.get(16..)?.first_chunk()?);
+    let part = i32::from_ne_bytes(*head.get(24..)?.first_chunk()?);
+    let whole = Duration::from_secs(u64::try_from(whole).ok()?);
+    let at = whole.checked_add(Duration::from_micros(u64::try_from(part).ok()?))?;
+    u64::try_from(at.as_nanos()).ok().map(Nanos::new)
 }
 
 #[cfg(test)]

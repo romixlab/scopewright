@@ -6,6 +6,7 @@ use crate::facts::Facts;
 use crate::head::Heads;
 use crate::lane_folds::LaneFolds;
 use crate::lead::Stand;
+use crate::logic_rows::LogicRows;
 use crate::place::Put;
 use crate::play::Playback;
 use crate::{compared, folds, glide, hints, linked, notes, place, transport};
@@ -90,6 +91,8 @@ pub(crate) struct Drawn {
     pub(crate) lead: crate::lead::Lead,
     /// The project's markers (TL-366).
     pub(crate) marks: crate::marks::Marks,
+    /// The names of the rows of its digital lanes, and where their captures triggered (LA-4).
+    pub(crate) rows: LogicRows,
     /// The connection the menu of its lane is about (NET-6).
     #[cfg(not(target_arch = "wasm32"))]
     connection: crate::packets::Meant,
@@ -173,7 +176,8 @@ impl Drawn {
         let connection = crate::packets::Meant::default();
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| crate::packets::on_lanes(connection.clone(), captures.clone(), rest));
-        timeline.set_lane_actions(Some(marks.on_lanes(actions)));
+        let rows = LogicRows::default();
+        timeline.set_lane_actions(Some(rows.on_lanes(marks.on_lanes(actions))));
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(splits.noted(notes::lane_notes(Arc::clone(captures.store()), commands.clone()))));
         let named = commands.clone();
@@ -213,6 +217,7 @@ impl Drawn {
             marked: Vec::new(),
             lead: crate::lead::Lead::default(),
             marks,
+            rows,
             #[cfg(not(target_arch = "wasm32"))]
             connection,
             own: crate::selected::Own::default(),
@@ -286,7 +291,7 @@ impl Drawn {
         self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
         self.marks.follow(&self.captures, &mut self.timeline);
-        self.follow_looks(commands);
+        self.follow_looks(ui, commands);
         self.splits.take(commands, &mut self.layout);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
@@ -350,6 +355,7 @@ impl Drawn {
         #[cfg(not(target_arch = "wasm32"))]
         let on_lane = on_lane.or_else(|| crate::packets::of_lane(picked.as_deref()));
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
+        let on_lane = self.rows.chosen(ui.ctx(), on_lane);
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))
     }
@@ -366,12 +372,15 @@ impl Drawn {
             .drawn(frame, |track| !self.layout.lane(track).is_some_and(|lane| lane.hidden));
     }
 
-    /// Shows the lanes by the looks chosen now (SCR-12), where a choice, a script or what may run changed.
-    fn follow_looks(&mut self, commands: &Commands) {
+    /// Shows the lanes by the looks chosen now (SCR-12) and the names their rows have now (LA-4), where a choice, a script,
+    /// what may run or a name changed.
+    fn follow_looks(&mut self, ui: &egui::Ui, commands: &Commands) {
         let looks = commands.looks_revision();
-        if looks != self.looks {
+        let orientation = self.layout.arrangement.orientation;
+        let is_renamed = self.rows.follow(ui, &self.captures, (&self.timeline, &self.view, self.lanes_area, orientation));
+        if looks != self.looks || is_renamed {
             self.looks = looks;
-            self.timeline.set_decoders(Arc::new(commands.lane_decoders()));
+            self.timeline.set_decoders(Arc::new(self.rows.decoders(commands)));
         }
     }
 
@@ -381,6 +390,7 @@ impl Drawn {
         self.marks.show(ui, theme, &mut self.view, (ruler, orientation))?;
         let places = crate::marks::Places { lanes: self.lanes_area, ruler, orientation };
         self.marks.edit(ui, theme, &self.view, &places);
+        self.rows.show(ui, theme, (&self.timeline, &self.view, self.lanes_area, orientation));
         crate::marks::show_pin(ui, theme, (&self.view, commands.focused()), &places)
     }
 

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).
 - The Python package puts a program's values on the timeline: `sw.live("supply test")`, then `bench.log("setpoint", 3.3 * sw.V)` (SCR-3).
@@ -18,8 +19,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - MCAP files open on the timeline: numbers, states, log lines and CAN frames, a group for each topic (FILE-28).
 - The Record panel shows how far each input is behind its device, "12 ms behind", the parts on hover (REC-26).
 - An input that falls behind steadily warns in the Record panel that the PC does not keep up (REC-26).
-- The delay of a recorded input records as a track, from its row or by `capture.record` (REC-26).
+- The delay of a recorded input can be recorded as a track, from its row or by `capture.record` (REC-26).
 - `session.sources.delays` tells how far each source is behind, with its parts and the clock's error (REC-26).
+- `capture.values_at` tells what many tracks say at one time, or why one says nothing, page by page (TL-382).
+- The Inspector lists every track's value at the playhead: age, filter, change since the selection's start, copy as table (TL-382).
+- Copy link, in the menus of selections and lanes, copies a link that later sessions find too (PLAT-86).
+- `scopewright LINK` and File, Open link… open a recording at a place, and new files only after a question (PLAT-86).
+- The web build shows the place of a link after `#`; `?project=` opens its own server's file (PLAT-86).
+- The Linux and Windows installs open `scopewright:` links with Scopewright; macOS has a script for it (PLAT-86).
+- `examples/rerun_bridge.py` moves the playheads of Scopewright and the Rerun viewer together (SCR-14).
+- `examples/to_rerun.py` sends numbers, states, logs and orientations of a project to the Rerun viewer (SCR-14).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
@@ -47,9 +56,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.logic` captures channels of a logic analyzer as a job: rate, depth and trigger, then digital lanes (LA-1).
 - `session.sources.attach_lines` puts a decoder on chosen channels of digital lanes, of one source or several (DEC-8).
 - `session.spi.buses` lists the SPI buses of the devices (SPI-2).
+- `session.spi.watch` records each transfer that the monitor of an SPI bus sees, until its job is cancelled (SPI-2).
+- Transfers sent on a device's SPI bus stand on its SPI track, with what came back or the error (SPI-3).
+- An SPI bus has a panel: its transfers, bytes to send in hex, a watch and the bus's configuration (SPI-4).
+- A panel for logic analyzers: channels, rate, depth, trigger, and Capture and Cancel with progress (LA-3).
+- Rows of a captured digital lane bear their channels' names, and a line shows where the capture triggered (LA-4).
+- A row of a digital lane can be renamed from the lane's menu; the name stays with the project (LA-4).
+- UART characters are decoded from a logic line, with parity, framing and break errors (DEC-9).
+- I2C transactions are decoded from two channels of a logic analyzer's lane, with 7 and 10 bit addresses (DEC-9).
+- A decoder of lines says when its filter is no longer than a sample, so it takes nothing out (DEC-8).
+- The Decoders panel gives a decoder of lines its channels and shows every decoder's parameters as a form (DEC-10).
 - An SPI decoder reads transfers from logic lines: every mode, words of 1 to 32 bits, missing lines, noise (SPI-1).
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
-- Packets lost while a pcapng file was captured are told: in the comment of the next packet and in the import's notice (NET-2).
+- Packets a pcapng capture lost are told in the comment of the next packet and in the import's notice (NET-2).
 - The program `scopewright-capture` captures network cards and USB buses on Linux; the app does not offer it yet (NET-8).
 - USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
@@ -470,6 +489,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
 - Importing a picture or a text says what it becomes, no longer "No reader takes this file" (FILE-26, DATA-3).

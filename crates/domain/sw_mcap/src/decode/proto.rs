@@ -1,9 +1,10 @@
 //! Messages in protobuf, by the descriptor in the file: a `FileDescriptorSet`, as `descriptor.proto` defines it.
 
-use super::{ELEMENTS_MAX, Fault, Leaf, Walk};
+use super::{Fault, Leaf, Walk, is_long};
 use crate::container::Schema;
 use crate::wire::{Fields, Value, fixed, varint};
 use std::collections::BTreeMap;
+use ww_si::{Count, Nanos, Secs, prefix};
 
 /// Most messages and enumerations of a file's schema.
 const TYPES_MAX: usize = 8_192;
@@ -180,6 +181,25 @@ impl Raw {
     }
 }
 
+/// The types without a name of their own, by the numbers of `FieldDescriptorProto.Type`.
+const PLAIN: [(u64, Kind); 15] = [
+    (1, Kind::Double),
+    (2, Kind::Float),
+    (3, Kind::Signed),
+    (4, Kind::Unsigned),
+    (5, Kind::Signed),
+    (6, Kind::Fixed64),
+    (7, Kind::Fixed32),
+    (8, Kind::Bool),
+    (9, Kind::Text),
+    (12, Kind::Bytes),
+    (13, Kind::Unsigned),
+    (15, Kind::SignedFixed32),
+    (16, Kind::SignedFixed64),
+    (17, Kind::ZigZag),
+    (18, Kind::ZigZag),
+];
+
 /// The places of the types by their names.
 struct Places<'r> {
     messages: BTreeMap<&'r str, usize>,
@@ -187,23 +207,10 @@ struct Places<'r> {
 }
 
 impl Places<'_> {
-    /// What `raw` holds, by the numbers of `FieldDescriptorProto.Type`.
+    /// What `raw` holds.
     fn kind(&self, raw: &Raw) -> Kind {
-        match raw.kind {
-            1 => Kind::Double,
-            2 => Kind::Float,
-            3 | 5 => Kind::Signed,
-            4 | 13 => Kind::Unsigned,
-            6 => Kind::Fixed64,
-            7 => Kind::Fixed32,
-            8 => Kind::Bool,
-            9 => Kind::Text,
-            12 => Kind::Bytes,
-            15 => Kind::SignedFixed32,
-            16 => Kind::SignedFixed64,
-            17 | 18 => Kind::ZigZag,
-            _ => self.named(raw),
-        }
+        let plain = PLAIN.iter().find(|(number, _)| *number == raw.kind);
+        plain.map_or_else(|| self.named(raw), |(_, kind)| *kind)
     }
 
     /// What `raw` holds whose type has a name.
@@ -308,17 +315,12 @@ impl Types {
         }
     }
 
+    /// Tells the `values` of a list or a map.
     fn repeated(&self, field: &Field, values: &[Value<'_>], walk: &mut Walk<'_>) -> Result<(), Fault> {
-        let mut all = Vec::new();
-        for value in values {
-            match (value, field.kind) {
-                (Value::Bytes(_), Kind::Text | Kind::Bytes | Kind::Message(_) | Kind::Moment | Kind::Lasts) => all.push(*value),
-                (Value::Bytes(packed), kind) => unpack(packed, kind, walk, &mut all)?,
-                _ => all.push(*value),
-            }
-        }
-        if all.len() > ELEMENTS_MAX {
-            walk.long(all.len());
+        let all = elements(values, field.kind, walk)?;
+        let length = Count::new(all.len() as u64);
+        if is_long(length) {
+            walk.long(length);
             return Ok(());
         }
         let entry = match field.kind {
@@ -356,18 +358,38 @@ impl Types {
         match (kind, value) {
             (Kind::Message(place), Value::Bytes(data)) => return walk.deeper(|walk| self.message(place, data, walk)),
             (Kind::Enum(place), Value::Varint(number)) => {
-                let number = number as i64;
+                let number = number.cast_signed();
                 let name = self.enums.get(place).and_then(|names| names.get(&number));
                 walk.leaf(Leaf::Named(number, name.map(String::as_str)));
             }
-            (Kind::Moment, Value::Bytes(_)) => walk.leaf(Leaf::Moment),
-            (Kind::Lasts, Value::Bytes(data)) => walk.leaf(Leaf::Lasts(seconds(data))),
-            (Kind::Text, Value::Bytes(text)) => walk.leaf(Leaf::Text(str::from_utf8(text).or(Err("a text is no UTF-8"))?)),
-            (Kind::Bytes, Value::Bytes(bytes)) => walk.leaf(Leaf::Bytes(bytes)),
-            _ => walk.leaf(number(kind, value).ok_or("a field is not of the kind its descriptor says")?),
+            _ => walk.leaf(plain(kind, value)?),
         }
         Ok(())
     }
+}
+
+/// `value`, which is of a `kind` that no type of the file defines.
+fn plain(kind: Kind, value: Value<'_>) -> Result<Leaf<'_>, Fault> {
+    match (kind, value) {
+        (Kind::Moment, Value::Bytes(_)) => Ok(Leaf::Moment),
+        (Kind::Lasts, Value::Bytes(data)) => lasts(data).map(Leaf::Lasts).ok_or("a duration is longer than 292 years"),
+        (Kind::Text, Value::Bytes(text)) => str::from_utf8(text).map(Leaf::Text).or(Err("a text is no UTF-8")),
+        (Kind::Bytes, Value::Bytes(bytes)) => Ok(Leaf::Bytes(bytes)),
+        _ => number(kind, value).ok_or("a field is not of the kind its descriptor says"),
+    }
+}
+
+/// The elements of a list of `kind`: each on its own, or numbers packed together.
+fn elements<'b>(values: &[Value<'b>], kind: Kind, walk: &mut Walk<'_>) -> Result<Vec<Value<'b>>, Fault> {
+    let is_packed = !matches!(kind, Kind::Text | Kind::Bytes | Kind::Message(_) | Kind::Moment | Kind::Lasts);
+    let mut all = Vec::new();
+    for value in values {
+        match value {
+            Value::Bytes(packed) if is_packed => unpack(packed, kind, walk, &mut all)?,
+            _ => all.push(*value),
+        }
+    }
+    Ok(all)
 }
 
 /// Adds the numbers of `kind` that are `packed` together to `all`.
@@ -396,31 +418,47 @@ const fn zero(kind: Kind) -> Value<'static> {
 
 /// `value` as the number of `kind` it is; none where it is another.
 fn number(kind: Kind, value: Value<'_>) -> Option<Leaf<'static>> {
-    Some(match (kind, value) {
-        (Kind::Double, Value::Fixed64(bits)) => Leaf::Number(f64::from_bits(bits)),
-        (Kind::Float, Value::Fixed32(bits)) => Leaf::Number(f32::from_bits(bits).into()),
-        (Kind::Signed, Value::Varint(bits)) => Leaf::Whole((bits as i64).into()),
-        (Kind::Unsigned, Value::Varint(bits)) => Leaf::Whole(bits.into()),
-        (Kind::ZigZag, Value::Varint(bits)) => Leaf::Whole(((bits >> 1) as i64 ^ -((bits & 1) as i64)).into()),
-        (Kind::Fixed64, Value::Fixed64(bits)) => Leaf::Whole(bits.into()),
-        (Kind::SignedFixed64, Value::Fixed64(bits)) => Leaf::Whole((bits as i64).into()),
-        (Kind::Fixed32, Value::Fixed32(bits)) => Leaf::Whole(bits.into()),
-        (Kind::SignedFixed32, Value::Fixed32(bits)) => Leaf::Whole((bits as i32).into()),
-        (Kind::Bool, Value::Varint(bits)) => Leaf::Flag(bits != 0),
+    match value {
+        Value::Varint(raw) => varint_number(kind, raw),
+        Value::Fixed64(raw) => match kind {
+            Kind::Double => Some(Leaf::Number(f64::from_bits(raw))),
+            Kind::Fixed64 => Some(Leaf::Whole(raw.into())),
+            Kind::SignedFixed64 => Some(Leaf::Whole(raw.cast_signed().into())),
+            _ => None,
+        },
+        Value::Fixed32(raw) => match kind {
+            Kind::Float => Some(Leaf::Number(f32::from_bits(raw).into())),
+            Kind::Fixed32 => Some(Leaf::Whole(raw.into())),
+            Kind::SignedFixed32 => Some(Leaf::Whole(raw.cast_signed().into())),
+            _ => None,
+        },
+        Value::Bytes(_) => None,
+    }
+}
+
+/// The varint `raw` as the number of `kind` it is; none where that is written otherwise.
+fn varint_number(kind: Kind, raw: u64) -> Option<Leaf<'static>> {
+    Some(match kind {
+        Kind::Signed => Leaf::Whole(raw.cast_signed().into()),
+        Kind::Unsigned => Leaf::Whole(raw.into()),
+        // the lowest bit is the sign
+        Kind::ZigZag => Leaf::Whole(((raw >> 1).cast_signed() ^ -(raw & 1).cast_signed()).into()),
+        Kind::Bool => Leaf::Flag(raw != 0),
         _ => return None,
     })
 }
 
-/// A `google.protobuf.Duration` in seconds.
-fn seconds(data: &[u8]) -> f64 {
+/// A `google.protobuf.Duration`: seconds, then nanoseconds; none for one that the type does not hold.
+fn lasts(data: &[u8]) -> Option<Nanos<i64>> {
     let part = |wanted: u32| {
         let found = fields(data).find_map(|field| match field {
-            (number, Value::Varint(bits)) if number == wanted => Some(bits as i64),
+            (number, Value::Varint(raw)) if number == wanted => Some(raw.cast_signed()),
             _ => None,
         });
-        found.unwrap_or(0) as f64
+        found.unwrap_or(0)
     };
-    part(1) + part(2) / 1e9
+    let whole = Secs::new(part(1)).to::<prefix::Nano, i64>()?;
+    whole.checked_add(Nanos::new(part(2)))
 }
 
 #[cfg(test)]

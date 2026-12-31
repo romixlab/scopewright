@@ -3,7 +3,7 @@
 use eventfull_export_module::Times;
 use eventfull_export_module::api::{Clock, LossKind, LossOwned, Place};
 use eventfull_export_module::losses;
-use ww_si::Nanos;
+use ww_si::{Nanos, Rounding, Secs, prefix};
 
 /// Ticks of the track as the times of messages.
 #[derive(Debug, Clone, Copy)]
@@ -42,9 +42,9 @@ impl LogTimes {
         Nanos::new(at.unwrap_or(0))
     }
 
-    /// Seconds from tick `from` to tick `to`.
-    pub(super) fn seconds(&self, from: i64, to: i64) -> Option<f64> {
-        self.times.between(from, to).map(|nanos| nanos as f64 / 1e9)
+    /// The time from tick `from` to tick `to`.
+    pub(super) fn between(&self, from: i64, to: i64) -> Option<Secs<f64>> {
+        Nanos::new(self.times.between(from, to)?).to_rounded::<prefix::One, f64>(Rounding::NearestEven)
     }
 
     /// What the clock alone says is not kept.

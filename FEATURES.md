@@ -83,6 +83,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-83 Films drawn from recorded time](features/plat/PLAT-83-film-recorded-time.md): A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 - 🚧 [PLAT-84 Nightly channel](features/plat/PLAT-84-nightly-channel.md): The newest work as a third update channel, built and signed on GitHub with a key that counts for nightlies alone.
 - 🚧 [PLAT-85 An ended desktop is no crash](features/plat/PLAT-85-end-of-the-desktop.md): When the display server goes away, the app closes its projects; the next start says so and offers to open them, without a crash note.
+- 🚧 [PLAT-86 Links that open a recording at a place](features/plat/PLAT-86-link-to-a-place.md): A text link names a project, a track, a time, the zoom, an item and a layout, and opens there later.
 
 ## Agents and the command API (`AI`)
 
@@ -315,6 +316,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
 - ✅ [TL-379 Small lanes in panels](features/tl/TL-379-small-lanes-in-panels.md): A panel shows a measured value over the last seconds as the timeline draws it, with its lowest and highest value and unit.
 - 🚧 [TL-381 Lanes for a value of any type](features/tl/TL-381-values-of-any-type.md): An enum, a bool, an option, a result, a short array and nested structs in a recorded track each get lanes.
+- ✅ [TL-382 Every value at the playhead](features/tl/TL-382-values-at-the-playhead.md): What every track says at one time, in one read for agents and scripts, and as a list in the Inspector.
 
 ## Decoding (`DEC`)
 
@@ -326,8 +328,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEC-6 Decoders as scripts](features/dec/DEC-6-decoders-as-scripts.md): A decoder written in Rhai, for trying out a protocol, attaches to tracks like a Rust one and shows its decode rate.
 - 🚧 [DEC-7 Decoders and analyses as programs](features/dec/DEC-7-decoder-programs.md): A program in the folder of modules takes tracks and settings and gives tracks, as a built-in decoder or analysis does.
 - 🚧 [DEC-8 Decoders of logic lines](features/dec/DEC-8-decoders-of-lines.md): A decoder can read lines, channels of digital lanes, cleaned of short pulses first.
-- 📋 [DEC-9 UART and I2C from logic lines](features/dec/DEC-9-uart-and-i2c-from-lines.md): Decoders on digital lanes that read UART bytes and I2C transactions.
-- 📋 [DEC-10 Lines and parameters in the decoder panel](features/dec/DEC-10-lines-and-parameters-in-the-panel.md): A decoder of logic lines gets its channels and its parameters in the panel, before it is attached.
+- 🚧 [DEC-9 UART and I2C from logic lines](features/dec/DEC-9-uart-and-i2c-from-lines.md): Decoders on digital lanes that read UART bytes and I2C transactions.
+- 🧪 [DEC-10 Lines and parameters in the decoder panel](features/dec/DEC-10-lines-and-parameters-in-the-panel.md): A decoder of logic lines gets its channels and its parameters in the panel, before it is attached.
 
 ## Device log (`LOG`)
 
@@ -373,6 +375,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
 - 🧪 [FILE-27 Export as MCAP](features/file/FILE-27-export-as-mcap.md): Rows, samples, CAN frames, levels and log lines are written as an MCAP file that Foxglove, Rerun and ROS 2 tools open.
 - 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
+- 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 
 ## Data of a project (`DATA`)
 
@@ -426,20 +429,21 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [SCR-11 Python reads projects without the app](features/scr/SCR-11-python-reads-projects.md): The Python package `scopewright` opens a project and gives its samples, events, summaries, tables and files.
 - 🚧 [SCR-12 Looks as scripts](features/scr/SCR-12-looks-as-scripts.md): A script of the project says how the items of a track are shown, in its lane and in the card over an item.
 - 🚧 [SCR-13 Scripts on the timeline](features/scr/SCR-13-scripts-on-the-timeline.md): Play starts a script as it crosses its place on the timeline, once the person agreed to what the scripts do.
+- ✅ [SCR-14 Side by side with the Rerun viewer](features/scr/SCR-14-playheads-with-rerun.md): Two example programs send tracks of a project to the Rerun viewer and move the playheads of both together.
 
 ## Logic analyzer (`LA`)
 
 - 🚧 [LA-1 Capture of logic lines](features/la/LA-1-capture.md): A device with a logic analyzer captures chosen channels at a rate, depth and trigger; they become named digital lanes.
-- 📋 [LA-2 Streaming logic lines](features/la/LA-2-stream.md): The channels of an analyzer recorded without an end, until stopped.
-- 📋 [LA-3 Logic analyzer panel](features/la/LA-3-panel.md): Channels, rate, depth, trigger and Capture in one panel, with the state of the capture.
-- 📋 [LA-4 Named rows of digital lanes](features/la/LA-4-named-rows.md): Each row of a captured lane bears the name of its channel, and marks show on the lane.
+- 🚧 [LA-2 Streaming logic lines](features/la/LA-2-stream.md): The channels of an analyzer recorded without an end, until stopped.
+- 🚧 [LA-3 Logic analyzer panel](features/la/LA-3-panel.md): Channels, rate, depth, trigger and Capture in one panel, with the state of the capture.
+- ✅ [LA-4 Named rows of digital lanes](features/la/LA-4-named-rows.md): Each row of a captured lane bears the name of its channel, a person can rename it, and a line marks the trigger.
 
 ## SPI (`SPI`)
 
 - 🚧 [SPI-1 SPI transfers from logic lines](features/spi/SPI-1-transfers-from-lines.md): A decoder on digital lanes reads SPI transfers, each word at its place.
-- 📋 [SPI-2 Watching an SPI bus](features/spi/SPI-2-watch-a-bus.md): The transfers a device sees on its SPI bus, on the timeline.
-- 📋 [SPI-3 Sending SPI transfers](features/spi/SPI-3-send-transfers.md): Transfers sent on an SPI bus of a device, by a person, a script or an agent.
-- 📋 [SPI-4 SPI panel](features/spi/SPI-4-panel.md): The panel of an SPI bus, with its transfers and one to send.
+- 🚧 [SPI-2 Watching an SPI bus](features/spi/SPI-2-watch-a-bus.md): The transfers a device sees on its SPI bus, on the timeline.
+- ✅ [SPI-3 Sending SPI transfers](features/spi/SPI-3-send-transfers.md): Transfers sent on an SPI bus of a device, by a person, a script or an agent.
+- 🚧 [SPI-4 SPI panel](features/spi/SPI-4-panel.md): An SPI bus has a panel with its transfers, bytes to send, a watch and the configuration.
 
 ## Dropped and superseded
 

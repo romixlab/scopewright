@@ -6,6 +6,7 @@ use eventfull_reader_module::BundleOwned;
 use eventfull_reader_module::api::{FoundClockOwned, FoundOwned, FoundTrackOwned, RecordingOwned, StartOwned};
 use eventfull_reader_module::tables::name;
 use eventfull_time::{ClockDefOwned, ClockKey, ClockOrigin, Rate, Tick};
+use shrink_wrap::prelude::*;
 use std::collections::BTreeSet;
 use sw_api_types::ROLE_MAX;
 use sw_can::log::BUS_NAME_MAX;
@@ -15,6 +16,9 @@ use sw_items::ItemCrate;
 use sw_items::i2c::DEVICE_DIMENSION;
 use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_items::tape::{FILE_DIMENSION, is_date};
+use ww_api::ww_version::{FullVersion, WireVersion};
+use ww_can_bus::{RxFrame, RxFrameOwned};
+use ww_self::hash::api_hash;
 use ww_si::Nanos;
 use ww_tape::{
     ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, Magnitude, MagnitudeOf, Segment, TrackDefOwned, TrackKindOwned, TrackRepeat,
@@ -32,13 +36,37 @@ const PER_SECOND: u64 = 1_000_000_000;
 /// The root of the keys of a session's tracks, as `sw_capture` has it: a track gets the key it has in a session.
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 
-/// The crate of a received CAN frame.
-const CAN_BUS: ItemCrate = ItemCrate {
-    version: ww_can_bus::FULL_VERSION,
-    wire: ww_can_bus::WIRE,
-    hash: &ww_can_bus::SNAPSHOT_API_HASH,
-    bundle: ww_can_bus::SNAPSHOT_BUNDLE,
-};
+/// The bundle of [FrameItems], with every type it reaches defined in it. That of `ww_can_bus` alone names types of other
+/// crates, which whoever reads the items would need too.
+const FRAMES: &[u8] = ww_api::type_bundle!(crate::FrameItems);
+
+/// The item of a track of CAN frames. It is what the bundle is made from, and no value of it is written.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq))]
+pub struct FrameItems<'i> {
+    pub frame: RxFrame<'i>,
+}
+
+/// Where the item type of a track is defined.
+struct Defined {
+    hash: Vec<u8>,
+    bundle: &'static [u8],
+    version: FullVersion<'static>,
+    wire: WireVersion,
+    path: &'static str,
+}
+
+impl Defined {
+    /// The type at `path` of `items`, whose bundle is whole.
+    fn of(items: &'static ItemCrate, path: &'static str) -> Self {
+        Self {
+            hash: items.hash.to_vec(),
+            bundle: items.bundle,
+            version: items.version,
+            wire: items.wire,
+            path,
+        }
+    }
+}
 
 /// What the items of a track are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,14 +79,20 @@ pub(super) enum What {
 }
 
 impl What {
-    /// The crate of the item type, and its path there.
-    const fn item(self) -> (&'static ItemCrate, &'static str) {
+    /// Where its item type is defined.
+    fn item(self) -> Defined {
         match self {
-            Self::Quantity => (&sw_can_items::ITEMS, SIGNAL_QUANTITY_PATH),
-            Self::Number => (&sw_can_items::ITEMS, SIGNAL_NUMBER_PATH),
-            Self::State => (&sw_can_items::ITEMS, SIGNAL_STATE_PATH),
-            Self::Line => (&sw_items::ITEMS, SCRIPT_ITEM_PATH),
-            Self::Frame => (&CAN_BUS, FRAME_PATH),
+            Self::Quantity => Defined::of(&sw_can_items::ITEMS, SIGNAL_QUANTITY_PATH),
+            Self::Number => Defined::of(&sw_can_items::ITEMS, SIGNAL_NUMBER_PATH),
+            Self::State => Defined::of(&sw_can_items::ITEMS, SIGNAL_STATE_PATH),
+            Self::Line => Defined::of(&sw_items::ITEMS, SCRIPT_ITEM_PATH),
+            Self::Frame => Defined {
+                hash: api_hash(FRAMES).to_vec(),
+                bundle: FRAMES,
+                version: ww_can_bus::FULL_VERSION,
+                wire: ww_can_bus::WIRE,
+                path: FRAME_PATH,
+            },
         }
     }
 }
@@ -88,9 +122,9 @@ pub(super) fn found(file_name: &str, board: &Board) -> FoundOwned {
     let mut tracks = Vec::new();
     let mut bundles: Vec<BundleOwned> = Vec::new();
     for (lane, what) in board.topics.iter().flat_map(|topic| topic.lanes()) {
-        let (krate, _) = what.item();
-        if !bundles.iter().any(|bundle| bundle.hash == krate.hash) {
-            bundles.push(BundleOwned { hash: krate.hash.to_vec(), bytes: krate.bundle.to_vec() });
+        let Defined { hash, bundle, .. } = what.item();
+        if !bundles.iter().any(|known| known.hash == hash) {
+            bundles.push(BundleOwned { hash, bytes: bundle.to_vec() });
         }
         tracks.push(FoundTrackOwned { def: track(lane, what, &file_name), amount: None });
     }
@@ -138,16 +172,16 @@ fn track(lane: &Lane, what: What, file_name: &str) -> TrackDefOwned {
     };
     let mut segments = vec![Segment::Name(label)];
     segments.extend(dimensions.iter().map(|(_, value)| Segment::Name(value)));
-    let (krate, path) = what.item();
+    let item = what.item();
     TrackDefOwned {
         number: lane.number,
         key: track_key(TRACK_KEY_ROOT, &segments),
         clock: CLOCK,
         items: ItemsOwned::ShrinkWrap(TypeRefOwned {
-            bundle: krate.hash.to_vec(),
-            krate: krate.version.make_owned(),
-            path: path.to_owned(),
-            wire: Some(krate.wire),
+            bundle: item.hash,
+            krate: item.version.make_owned(),
+            path: item.path.to_owned(),
+            wire: Some(item.wire),
         }),
         repeat: TrackRepeat::Stream,
         kind: TrackKindOwned::Events(EventsDef {

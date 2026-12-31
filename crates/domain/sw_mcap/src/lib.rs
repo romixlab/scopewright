@@ -14,7 +14,7 @@ mod import;
 mod wire;
 
 pub use export::McapFormat;
-pub use import::{MCAP, add};
+pub use import::{FrameItems, FrameItemsOwned, MCAP, add};
 
 /// The extensions of the files, in lower case.
 pub const MCAP_EXTENSIONS: &[&str] = &["mcap"];

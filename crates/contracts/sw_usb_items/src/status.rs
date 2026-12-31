@@ -28,6 +28,7 @@ impl UsbStatus {
     }
 }
 
+// spirit-level: allow(function-complexity) one meaning per error number, a split would scatter them
 /// The error numbers of Linux as its USB stack uses them (Documentation/driver-api/usb/error-codes.rst).
 const fn linux(number: i32) -> Option<&'static str> {
     Some(match number {

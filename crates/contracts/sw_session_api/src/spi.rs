@@ -19,7 +19,6 @@ pub trait SpiApi {
     fn buses() -> Result<MaxLen<RefVec<'i, SourceRef<'i>>, SPI_BUSES_MAX>, SessionError>;
 
     /// Records every transfer that the device sees on `bus`, read as `config` says, until `session.jobs.cancel` stops it.
-    /// This version answers that it is not supported.
     #[effect(edit, job)]
     fn watch(bus: SourceRef<'i>, config: SpiMonitorConfig) -> Result<JobId, SessionError>;
 }

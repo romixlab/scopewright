@@ -48,6 +48,7 @@ pub const STAYS: &[&str] = &[
     "capture.summary",
     "capture.tracks",
     "capture.value_at",
+    "capture.values_at",
     "capture.wait_item",
     "data.append",
     "data.create",

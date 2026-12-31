@@ -75,7 +75,7 @@ fn with_items() -> (Bench, Harness<'static, State>, TrackId) {
 
 /// The entry `label` of the open menu: the head of the lane that it turns bears the same name.
 fn entry<'h>(h: &'h Harness<'_, State>, label: &'h str) -> Node<'h> {
-    h.get_by(|node| node.label().is_some_and(|own| own == label) && node.toggled().is_some())
+    h.get_by(move |node| node.label().is_some_and(|own| own == label) && node.toggled().is_some())
 }
 
 /// Whether the entry `label` is ticked.

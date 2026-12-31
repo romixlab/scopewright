@@ -147,6 +147,14 @@ impl TrackItems<'_> {
         }
     }
 
+    /// The start of the item at `position`; `None` past the last.
+    pub(crate) fn start(&self, position: u64) -> Result<Option<i64>, StoreError> {
+        match self {
+            Self::Events { reads, .. } => reads.start(position),
+            Self::Series(series) => Ok(series.steps().get(position).map(|step| step.start)),
+        }
+    }
+
     /// The start of the last item at `tick` or before it.
     pub(crate) fn last_start(&self, tick: i64) -> Result<Option<i64>, StoreError> {
         match self {

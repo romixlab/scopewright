@@ -1,9 +1,9 @@
 //! A decoder of lines as a decoder of the contract.
 
-use crate::batch::{LINE_BATCH_PATH, LineBatch, LineStep, TimeBase};
+use crate::batch::{CHANGES_MAX, LINE_BATCH_PATH, LineBatch, LineStep, TimeBase};
 use crate::filter::Clean;
 use crate::level::Levels;
-use crate::stage::{Setup, Stage};
+use crate::stage::{Filter, Setup, Stage};
 use alloc::vec;
 use alloc::vec::Vec;
 use sw_decode_api::{Decoder, Input, ItemType, Line, NotAnItem, Output, Port, Span};
@@ -18,7 +18,7 @@ pub const LINES: Port = Port::linked("lines", ItemType::linked("sw_lines", LINE_
 pub const NOTES: Port = Port::linked("notes", ItemType::of(&sw_items::ITEMS, LINE_NOTE_PATH));
 
 /// Fewest samples in a bit or half a clock period that a decoder reads well.
-const SAMPLES_MIN: i64 = 4;
+const SAMPLES_MIN: Count<Item, i64> = Count::new(4);
 /// Longest note in bytes.
 const NOTE_MAX: usize = 128;
 
@@ -78,6 +78,8 @@ struct Begun {
     last: i64,
     taken_out: Vec<TakenOut>,
     is_slow: bool,
+    /// A filter that was set and can take nothing out, until that is told.
+    idle: Option<Nanos<u64>>,
     /// The last step said that the levels hold up to `last`.
     is_held: bool,
 }
@@ -102,19 +104,36 @@ impl<D: LinesDecoder> OverLines<D> {
             self.decoder.step(&begun.reading, step, out);
         }
         begun.tell_slow(out);
+        // the note spans what was read, so it waits for more than the first level
+        if begun.last > begun.first {
+            begun.tell_idle(out);
+        }
     }
+}
+
+/// The longest filter of `setup` that was set and is no longer than the `sampled` ticks from a sample to the next: every
+/// pulse of the samples lasts at least one of them.
+fn idle_filter(setup: &Setup, base: &TimeBase, sampled: Option<i64>) -> Option<Nanos<u64>> {
+    let sampled = sampled?;
+    let idle = |filter: &Filter| match filter {
+        Filter::Set(time) if time.get() > 0 && base.ticks(*time) <= sampled => Some(*time),
+        _ => None,
+    };
+    setup.filters.iter().filter_map(idle).max()
 }
 
 impl Begun {
     fn new((lines, setup): (usize, &Setup), batch: &LineBatch<'_>, first: i64) -> Self {
+        let sampled = batch.sampled.map(|ticks| i64::try_from(ticks).unwrap_or(i64::MAX));
         Self {
             stage: Stage::new(setup.clone(), batch.base),
             reading: Reading { base: batch.base, present: batch.present, usual: None },
-            sampled: batch.sampled.map(|ticks| i64::try_from(ticks).unwrap_or(i64::MAX)),
+            sampled,
             first,
             last: first,
             taken_out: vec![TakenOut::default(); lines],
             is_slow: false,
+            idle: idle_filter(setup, &batch.base, sampled),
             is_held: false,
         }
     }
@@ -124,12 +143,20 @@ impl Begun {
         let (Some(sampled), Some(usual)) = (self.sampled, self.reading.usual) else {
             return;
         };
-        if self.is_slow || usual >= sampled.saturating_mul(SAMPLES_MIN) {
+        if self.is_slow || usual >= sampled.saturating_mul(SAMPLES_MIN.get()) {
             return;
         }
         self.is_slow = true;
         let base = self.reading.base;
         self.note(LineNoteWhat::TooSlow { sample: base.lasts(sampled), bit: base.lasts(usual) }, out);
+    }
+
+    /// Says once that the filter is no longer than a sample.
+    fn tell_idle(&mut self, out: &mut dyn Output) {
+        if let (Some(shortest), Some(sampled)) = (self.idle.take(), self.sampled) {
+            let sample = self.reading.base.lasts(sampled);
+            self.note(LineNoteWhat::FilterIdle { shortest, sample }, out);
+        }
     }
 
     /// Says how many pulses were taken out of each of `lines`.
@@ -178,6 +205,23 @@ impl Begun {
         took
     }
 
+    /// Takes the changes in; `false` when the columns do not fit each other or one lies before what came already.
+    fn take_changes(&mut self, (ticks, value, other): Columns<'_, '_>, clean: &mut Vec<Clean>) -> bool {
+        let mut others = other.map(|other| other.iter());
+        let mut all = true;
+        for (at, value) in ticks.iter().zip(value.iter()) {
+            let (Ok(at), Ok(value)) = (at, value) else { return false };
+            let other = match others.as_mut().map(Iterator::next) {
+                None => 0,
+                Some(Some(Ok(other))) => other,
+                // a column shorter than the others
+                Some(_) => return false,
+            };
+            all &= self.change(at, Levels::new(value, other), clean);
+        }
+        all && ticks.len() == value.len()
+    }
+
     fn take_step(&mut self, step: &LineStep<'_>, clean: &mut Vec<Clean>) -> bool {
         match step {
             LineStep::Level { at, value, other } => {
@@ -188,21 +232,7 @@ impl Begun {
                 }
                 is_later
             }
-            LineStep::Changes { ticks, value, other } => {
-                let mut others = other.as_ref().map(|other| other.iter());
-                let mut all = true;
-                for (at, value) in ticks.iter().zip(value.iter()) {
-                    let (Ok(at), Ok(value)) = (at, value) else { return false };
-                    let other = match others.as_mut().map(Iterator::next) {
-                        None => 0,
-                        Some(Some(Ok(other))) => other,
-                        // a column shorter than the others
-                        Some(_) => return false,
-                    };
-                    all &= self.change(at, Levels::new(value, other), clean);
-                }
-                all && ticks.len() == value.len()
-            }
+            LineStep::Changes { ticks, value, other } => self.take_changes((ticks, value, other.as_ref()), clean),
             LineStep::Gap { from, to } => {
                 let is_later = *from >= self.last && to >= from;
                 if is_later {
@@ -224,6 +254,11 @@ impl Begun {
         }
     }
 }
+
+/// The columns of [LineStep::Changes]: when, the levels, and which of them are neither 0 nor 1.
+type Columns<'a, 'i> = (&'a Column<'i, i64>, &'a Column<'i, u64>, Option<&'a Column<'i, u64>>);
+/// One of them.
+type Column<'i, T> = MaxLen<RefVec<'i, T>, CHANGES_MAX>;
 
 /// The first tick `step` names.
 fn first_of(step: &LineStep<'_>) -> Option<i64> {
@@ -263,9 +298,64 @@ impl<D: LinesDecoder> Decoder for OverLines<D> {
             begun.stage.finish(&mut self.clean);
         }
         self.pass_on(out);
-        if let Some(begun) = &self.begun {
+        if let Some(begun) = &mut self.begun {
+            begun.tell_idle(out);
             self.decoder.finish(&begun.reading, out);
             begun.tell_taken_out(self.lines, out);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::batch::encode;
+    use crate::stage::PaceOf;
+    use sw_decode_api::Decoded;
+    use sw_items::lines::{LineNoteOwned, LineNoteWhatOwned};
+
+    static ONE: [Line; 1] = [Line { name: "one", description: "A line.", needed: true }];
+
+    /// Reads nothing off its line.
+    struct Deaf;
+
+    impl LinesDecoder for Deaf {
+        fn step(&mut self, _reading: &Reading, _step: Clean, _out: &mut dyn Output) {}
+        fn finish(&mut self, _reading: &Reading, _out: &mut dyn Output) {}
+    }
+
+    /// The notes on a quiet line of ticks of 1 ns, `sampled` that often and read with `filter`.
+    fn notes(filter: Filter, sampled: Option<u64>) -> Vec<LineNoteOwned> {
+        let setup = Setup { filters: vec![filter], pace: PaceOf::Bit(Nanos::new(10_000)) };
+        let mut decoder = OverLines::new(&ONE, setup, Deaf);
+        let head = (TimeBase { zero: Nanos::new(0), num: 1, den: 1 }, 1, sampled);
+        let mut out: Vec<Decoded> = Vec::new();
+        let steps = [
+            LineStep::Level { at: 0, value: 1, other: 0 },
+            LineStep::Held { to: 500 },
+            LineStep::Held { to: 900 },
+        ];
+        for step in steps {
+            let item = encode(head, &[], Some(step));
+            let input = Input { port: "lines", span: Span::at(Nanos::new(0)), item: &item };
+            decoder.feed(input, &mut out).expect("a batch");
+        }
+        decoder.finish(&mut out);
+        out.iter()
+            .map(|decoded| LineNoteOwned::from_ww_bytes_owned(&decoded.item).expect("a note"))
+            .collect()
+    }
+
+    #[test]
+    fn a_filter_no_longer_than_a_sample_is_told_once() {
+        let set = Filter::Set(Nanos::new(50));
+        let what = |sample| LineNoteWhatOwned::FilterIdle { shortest: Nanos::new(50), sample: Nanos::new(sample) };
+        let note = |sample| LineNoteOwned { start: Nanos::new(0), end: Nanos::new(500), what: what(sample) };
+        assert_eq!(notes(set, Some(100)), [note(100)]);
+        assert_eq!(notes(set, Some(50)), [note(50)], "a pulse of one sample is as long as the filter");
+        assert_eq!(notes(set, Some(49)), []);
+        assert_eq!(notes(set, None), [], "exact times have no sample");
+        assert_eq!(notes(Filter::Off, Some(100)), []);
+        assert_eq!(notes(Filter::Auto, Some(100)), []);
     }
 }

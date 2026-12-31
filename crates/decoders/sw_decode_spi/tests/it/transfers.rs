@@ -50,7 +50,11 @@ fn the_bit_order_and_the_word_size_are_the_buss() {
     bus.select(false);
     let lsb = decode(SpiParams { lsb_first: true, ..SpiParams::default() }, (ALL, None), &bus.changes);
     assert_eq!(lsb.lines(), ["out 01 F0 0F, in 00 00 00"]);
-    let long = decode(SpiParams { word: Count::new(12), ..SpiParams::default() }, (ALL, None), &bus.changes);
+    let long = decode(
+        SpiParams { word: Count::<_, u8, _>::bounded(12), ..SpiParams::default() },
+        (ALL, None),
+        &bus.changes,
+    );
     assert_eq!(long.lines(), ["out 800 FF0, in 000 000"]);
 }
 

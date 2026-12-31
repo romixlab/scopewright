@@ -40,6 +40,7 @@ impl UsbSetup {
         }
     }
 
+    // spirit-level: allow(function-complexity) one name per request of the standard, a split would scatter them
     /// The name of the request where every device knows it, such as `GET_DESCRIPTOR`.
     pub const fn name(&self) -> Option<&'static str> {
         if self.request_type & OWNER != 0 {
@@ -61,6 +62,7 @@ impl UsbSetup {
         })
     }
 
+    // spirit-level: allow(function-complexity) one name per type of descriptor, a split would scatter them
     /// The type of the descriptor the request is about; none for another request, or a type of a class of devices.
     pub const fn descriptor(&self) -> Option<&'static str> {
         if self.request_type & OWNER != 0 || !matches!(self.request, GET_DESCRIPTOR | SET_DESCRIPTOR) {

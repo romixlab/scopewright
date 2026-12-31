@@ -338,11 +338,11 @@ async fn the_space_left_on_the_project_s_disk_is_told_and_a_session_in_memory_ha
     let bench = Bench::on_files();
     let cx = Bench::person();
     let left = bench.served.session().project().disk_left(&cx).await.expect("an untitled project");
-    assert!(matches!(left, DiskLeftOwned::Free { free } if free.get() > 0), "{left:?}");
+    assert!(matches!(left, DiskLeftOwned::Free { free } if free.get() == crate::DISK_FREE), "{left:?}");
     let saved = bench.root.path().join("left.eventfull");
     bench.served.session().project().save_as(&cx, at(&saved)).await.expect("saved");
     let left = bench.served.session().project().disk_left(&cx).await.expect("a saved project");
-    assert!(matches!(left, DiskLeftOwned::Free { free } if free.get() > 0), "{left:?}");
+    assert!(matches!(left, DiskLeftOwned::Free { free } if free.get() == crate::DISK_FREE), "{left:?}");
 
     let bench = Bench::in_memory_within(sw_commands::Limits::default());
     let none = bench.served.session().project().disk_left(&cx).await;

@@ -7096,6 +7096,7 @@ dependencies = [
  "sw_actors",
  "sw_actors_ui",
  "sw_adc",
+ "sw_address",
  "sw_agent",
  "sw_agent_ui",
  "sw_api",
@@ -7887,6 +7888,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_address"
+version = "0.37.0-beta.2"
+dependencies = [
+ "jiff",
+ "sw_api_types",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_agent"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8484,6 +8494,7 @@ dependencies = [
  "sw_actors",
  "sw_actors_api",
  "sw_adc",
+ "sw_address",
  "sw_agent",
  "sw_api",
  "sw_api_types",
@@ -8612,6 +8623,7 @@ dependencies = [
  "sw_actors",
  "sw_actors_api",
  "sw_adc",
+ "sw_address",
  "sw_agent",
  "sw_api",
  "sw_api_types",
@@ -8629,13 +8641,13 @@ dependencies = [
  "sw_decode",
  "sw_decode_api",
  "sw_decode_dbc",
+ "sw_decode_i2c_lines",
  "sw_decode_net",
  "sw_decode_spi",
+ "sw_decode_uart_lines",
  "sw_delay",
  "sw_demo",
  "sw_demo_dongle",
- "sw_describe",
- "sw_describers",
  "sw_devices",
  "sw_devices_api",
  "sw_dfu",
@@ -8954,9 +8966,11 @@ name = "sw_decode_i2c_lines"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_decode_api",
+ "sw_decode_bq769x2",
  "sw_items",
  "sw_lines",
  "ww_api",
+ "ww_i2c",
  "ww_si",
 ]
 
@@ -9000,6 +9014,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_module_api",
  "exact_units",
  "futures-lite",
  "inventory",
@@ -9007,10 +9022,14 @@ dependencies = [
  "serde",
  "sw_api",
  "sw_capture",
+ "sw_commands",
  "sw_decode",
  "sw_decode_api",
+ "sw_decode_spi",
  "sw_describe",
+ "sw_fake_logic",
  "sw_items",
+ "sw_module_form",
  "sw_panel_testkit",
  "sw_panels",
  "typetag",
@@ -9020,7 +9039,9 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_logic_analyzer",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -9460,7 +9481,6 @@ dependencies = [
 name = "sw_fake_can_bus"
 version = "0.37.0-beta.2"
 dependencies = [
- "futures-lite",
  "sw_fake_device",
  "tokio",
  "wire_weaver",
@@ -9475,6 +9495,7 @@ name = "sw_fake_device"
 version = "0.37.0-beta.2"
 dependencies = [
  "futures-lite",
+ "sw_fake_streams",
  "sw_items",
  "tokio",
  "wire_weaver",
@@ -9501,6 +9522,16 @@ dependencies = [
  "ww_si",
  "ww_spi",
  "ww_timebase",
+]
+
+[[package]]
+name = "sw_fake_streams"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "tokio",
+ "wire_weaver",
+ "ww_si",
 ]
 
 [[package]]
@@ -9738,9 +9769,16 @@ name = "sw_inspector_ui"
 version = "0.37.0-beta.2"
 dependencies = [
  "egui",
+ "eventfull_view",
  "sw_api",
  "sw_capture",
+ "sw_commands",
+ "sw_panels",
+ "sw_timeline_ui",
+ "ve_basics",
  "ve_theme",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -9988,6 +10026,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "logweaver_marks",
  "sw_actors",
+ "sw_address",
  "sw_agent",
  "sw_api_types",
  "sw_areas",
@@ -10121,9 +10160,31 @@ dependencies = [
 name = "sw_logic_ui"
 version = "0.37.0-beta.2"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "exact_units",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "serde_json",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_fake_logic",
  "sw_logic",
  "sw_panels",
+ "sw_paths",
+ "sw_session_host",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_logic_analyzer",
+ "ww_si",
 ]
 
 [[package]]
@@ -10159,6 +10220,7 @@ dependencies = [
  "lz4_flex",
  "ruzstd",
  "serde_json",
+ "shrink_wrap",
  "sw_api_types",
  "sw_can",
  "sw_can_items",
@@ -10167,6 +10229,7 @@ dependencies = [
  "sw_pcap",
  "ww_api",
  "ww_can_bus",
+ "ww_self",
  "ww_si",
  "ww_tape",
 ]
@@ -11084,6 +11147,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_robot"
+version = "0.37.0-beta.2"
+dependencies = [
+ "exact_units",
+ "libm",
+ "roxmltree 0.21.3",
+]
+
+[[package]]
 name = "sw_scene_ui"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -11664,6 +11736,7 @@ dependencies = [
  "sw_describe",
  "sw_items",
  "ww_api",
+ "ww_self",
  "ww_si",
  "ww_spi",
 ]
@@ -11672,11 +11745,24 @@ dependencies = [
 name = "sw_spi_commands"
 version = "0.37.0-beta.2"
 dependencies = [
+ "futures-lite",
+ "sw_actors",
  "sw_api_types",
+ "sw_calls",
+ "sw_capture",
+ "sw_devices",
+ "sw_items",
+ "sw_jobs",
  "sw_recording",
+ "sw_session",
  "sw_session_api",
+ "sw_session_host",
  "sw_spi",
+ "sw_tree",
  "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
  "ww_spi",
 ]
 
@@ -11684,9 +11770,30 @@ dependencies = [
 name = "sw_spi_ui"
 version = "0.37.0-beta.2"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_capture",
+ "sw_commands",
+ "sw_fake_logic",
  "sw_panels",
+ "sw_paths",
+ "sw_session_host",
  "sw_spi",
+ "sw_tree",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_spi",
 ]
 
 [[package]]
@@ -12109,6 +12216,7 @@ dependencies = [
  "js-sys",
  "log",
  "scopewright",
+ "sw_address",
  "sw_api_types",
  "sw_commands",
  "sw_session_ui",

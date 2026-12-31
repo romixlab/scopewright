@@ -25,25 +25,21 @@ pub struct Toggles {
     channels: Vec<Toggling>,
     /// The next sample to give.
     next: u32,
-    samples: u32,
+    samples: Count<Sample, u32>,
 }
 
 impl Toggles {
     /// The transitions of `samples` samples of so many `channels`.
     #[must_use]
     pub fn new(channels: usize, samples: Count<Sample, u32>) -> Self {
-        Self {
-            channels: vec![Toggling::default(); channels],
-            next: 0,
-            samples: samples.get(),
-        }
+        Self { channels: vec![Toggling::default(); channels], next: 0, samples }
     }
 
     /// The channel to read, by its place in the capture, and the sample to read it from; `None` while levels are to be given
     /// first, and once all are.
     #[must_use]
     pub fn wanted(&self) -> Option<(Index<Channel, u8>, Index<Sample, u32>)> {
-        if self.next >= self.samples {
+        if self.next >= self.samples.get() {
             return None;
         }
         let at = self.channels.iter().position(|channel| channel.to <= self.next)?;
@@ -67,23 +63,14 @@ impl Toggles {
         if to <= from.get() {
             return Err(ChunkFault::Empty);
         }
-        if to > self.samples {
+        if to > self.samples.get() {
             return Err(ChunkFault::Past { to: chunk.scanned_to });
         }
         let is_high = match chunk.level {
             Level::High => true,
             Level::Low => false,
         };
-        let mut edges = VecDeque::with_capacity(chunk.edges.len().min(MAX_EDGES));
-        let mut last = from.get();
-        for edge in chunk.edges.iter() {
-            // the level at the first sample is stated, so no edge lies there
-            if edge.get() <= last || edge.get() >= to {
-                return Err(ChunkFault::Edge { at: *edge });
-            }
-            last = edge.get();
-            edges.push_back(last);
-        }
+        let edges = edges_of(chunk)?;
         if let Some(held) = self.channels.get_mut(usize::from(channel.get())) {
             *held = Toggling { is_high, edges, to };
         }
@@ -93,7 +80,7 @@ impl Toggles {
     /// Puts the levels known of all channels into `levels`, all channels of one sample before those of the next, and
     /// returns the sample after the last given. Nothing is put while a channel is [wanted](Self::wanted).
     pub fn levels(&mut self, levels: &mut Vec<bool>) -> Index<Sample, u32> {
-        let known = self.channels.iter().map(|channel| channel.to).min().unwrap_or(self.samples);
+        let known = self.channels.iter().map(|channel| channel.to).min().unwrap_or(self.samples.get());
         let to = known.min(self.next.saturating_add(WINDOW_MAX));
         for sample in self.next..to {
             for channel in &mut self.channels {
@@ -107,6 +94,21 @@ impl Toggles {
         self.next = self.next.max(to);
         Index::new(self.next)
     }
+}
+
+/// The samples at which the level changes, each checked to lie after the one before and inside `chunk`.
+fn edges_of(chunk: &TransitionsChunkOwned) -> Result<VecDeque<u32>, ChunkFault> {
+    let mut edges = VecDeque::with_capacity(chunk.edges.len().min(MAX_EDGES));
+    // the level at the first sample is stated, so no edge lies there
+    let mut last = chunk.from;
+    for edge in chunk.edges.iter() {
+        if *edge <= last || *edge >= chunk.scanned_to {
+            return Err(ChunkFault::Edge { at: *edge });
+        }
+        last = *edge;
+        edges.push_back(last.get());
+    }
+    Ok(edges)
 }
 
 #[cfg(test)]

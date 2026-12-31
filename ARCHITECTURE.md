@@ -119,16 +119,20 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, pause, switch, follow and restart |
 | [`sw_usb_items`](crates/contracts/sw_usb_items) | contracts | The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
+| [`sw_address`](crates/foundation/sw_address) | foundation | The link to a place in a recording as text: project, track, time, item and layout, written and read, and which path in one may be opened |
 | [`sw_client`](crates/foundation/sw_client) | foundation | Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile |
 | [`sw_dbc`](crates/foundation/sw_dbc) | foundation | DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units |
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_dissect`](crates/foundation/sw_dissect) | foundation | Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_lines`](crates/foundation/sw_lines) | foundation | Logic lines as a decoder reads them: levels as changes in time, the filter of short pulses before every decoder of lines, and what says how good the input was |
+| [`sw_os_traffic`](crates/foundation/sw_os_traffic) | foundation | Live traffic of this PC: which sources the system has, why one can't be used, and the closed list of what the capture helper is asked for |
+| [`sw_packet_socket`](crates/foundation/sw_packet_socket) | foundation | The three options of a Linux packet socket that no safe crate sets: packets for other PCs, the VLAN tag a card took off, and the count of losses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
 | [`sw_pcb`](crates/foundation/sw_pcb) | foundation | Pictures of circuit boards: a board snapshot from KiCad and the small file that names its parts, pins and nets, read into one picture in millimetres |
 | [`sw_process`](crates/foundation/sw_process) | foundation | Starts a program of ours over its standard input and output, limits its memory, confines it and ends it |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
+| [`sw_robot`](crates/foundation/sw_robot) | foundation | The tree of a robot: its parts, joints, limits and shapes, and the place of every part from the values of the joints |
 | [`sw_script_engine`](crates/foundation/sw_script_engine) | foundation | The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC |
@@ -244,7 +248,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The tile of an I2C bus: its power, chips, registers and transactions |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
-| [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection and the item table, driven by the shared view |
+| [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection, driven by the shared view, and the value of every track at the playhead |
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_logic_ui`](crates/ui/sw_logic_ui) | ui | The logic analyzer panel: channels, rate, depth, trigger, and the state of the capture |
@@ -286,6 +290,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_fake_can_bus`](crates/tests/sw_fake_can_bus) | tests | A fake CAN adapter in memory with two buses a test feeds with frames, losses and errors, for tests without hardware |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
 | [`sw_fake_logic`](crates/tests/sw_fake_logic) | tests | A fake probe in memory with a logic analyzer, two SPI buses and a clock, whose signal and answers a test sets, for tests without hardware |
+| [`sw_fake_streams`](crates/tests/sw_fake_streams) | tests | The streams of the fake devices: each sends what a test feeds it, plain or with positions and losses |
 | [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |
 | [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |
 | [`sw_live_testkit`](crates/tests/sw_live_testkit) | tests | A power meter's readings on a live track, pushed by a test with their times and gaps, for the tests of the small lanes |
@@ -299,6 +304,4 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips, written as WAV and FLAC files or encoded in Ogg files, for the tests of the code that opens and plays sound files |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 | [`sw_web_testkit`](crates/tests/sw_web_testkit) | tests | The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas |
-| [`sw_os_traffic`](crates/foundation/sw_os_traffic) |  | Live traffic of this PC: which sources the system has, why one can't be used, and the closed list of what the capture helper is asked for |
-| [`sw_packet_socket`](crates/foundation/sw_packet_socket) |  | The three options of a Linux packet socket that no safe crate sets: packets for other PCs, the VLAN tag a card took off, and the count of losses |
 <!-- /spirit-level:crates -->

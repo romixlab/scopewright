@@ -19,7 +19,7 @@ pub(crate) trait LevelReads: Send {
     fn sampled(&self) -> Option<u64>;
 
     /// A time up to which at most `samples` more samples lie after `from`.
-    fn reach(&self, from: i64, samples: u64) -> i64;
+    fn reach(&self, from: i64, samples: Count<Item, u64>) -> i64;
 
     /// Puts into `states` what the levels are from when on, from the time `span.0` up to but without `span.1`: a bit for each
     /// of `channels`, the first in bit 0; `None` where nothing is known. The first is for `span.0` itself.
@@ -111,12 +111,12 @@ impl LevelReads for Dense {
         Some(num.div_ceil(den.max(1)))
     }
 
-    fn reach(&self, from: i64, samples: u64) -> i64 {
+    fn reach(&self, from: i64, samples: Count<Item, u64>) -> i64 {
         let Some(piece) = self.pieces.get(self.pieces.partition_point(|piece| piece.end.0 <= from)) else {
             return i64::MAX;
         };
         // a gap is passed at once, however long
-        let next = self.first_at(piece, from).saturating_add(samples);
+        let next = self.first_at(piece, from).saturating_add(samples.get());
         let to = if next >= piece.samples().end {
             piece.end.0
         } else {

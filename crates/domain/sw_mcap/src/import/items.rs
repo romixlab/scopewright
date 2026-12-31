@@ -2,7 +2,7 @@
 
 use eventfull_reader_module::EventItems;
 use ww_si::units::Item;
-use ww_si::{Count, Nanos};
+use ww_si::{Bytes, Count, Nanos};
 use ww_tape::TrackNum;
 
 /// Counts one more.
@@ -79,9 +79,9 @@ impl Lane {
     }
 
     /// The bytes of the items that are not written yet, with their times and lengths.
-    pub(super) fn waiting(&self) -> usize {
+    pub(super) fn waiting(&self) -> Bytes<u64> {
         // two times, the flags and the length
-        self.piece.payload.len() + self.piece.starts.len() * 24
+        Bytes::new((self.piece.payload.len() + self.piece.starts.len() * 24) as u64)
     }
 
     /// Takes the items that are not written yet.

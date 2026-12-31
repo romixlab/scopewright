@@ -1,0 +1,191 @@
+//! Links that outlast the session (PLAT-86): a target written as a place of [sw_address], and such a place found in a
+//! session and shown.
+//!
+//! A place keeps its times on the clock of its track, or on UTC without one, as the time of a session starts anew at each
+//! open. What the project no longer has is told, and the rest is shown.
+
+use super::{Followed, LinkHost, LinkedSession as _, Look, show_place};
+use std::sync::Arc;
+use sw_address::{Clock, ClockId, Place, Span, Time, Track};
+use sw_api_types::{ItemRef, LookupError, SessionId, SessionTime, TargetOwned, TimeRange, TrackRef};
+use sw_capture::{Captures, ClockKey, Ticks};
+use sw_session::Mover;
+use sw_session_api::ChangeKind;
+
+use sw_view_api::ViewError;
+use wire_weaver::call::CallError;
+use ww_si::{Index, Nanos};
+
+/// The place of `target` in `session`, whose project is called `name`: the track when it is on one, its time, its item and
+/// what the timeline shows. Neither a layout nor a path is in it.
+///
+/// # Errors
+///
+/// [LookupError] when the session closed or the target is not there.
+pub fn place_in<H: LinkHost>(host: &H, session: SessionId, (name, target): (&str, &TargetOwned)) -> Result<Place, LookupError> {
+    let look = Look::of(host, session).ok_or(LookupError::NoSession)?;
+    let spot = look.spot(target)?;
+    let shown = look.session.view().get().visible.range;
+    let captures = &look.captures;
+    let track = match spot.tracks.as_slice() {
+        [track] => Some(*track),
+        _ => None,
+    };
+    let (clock, shift) = track.and_then(|track| run_clock(captures, track)).unwrap_or_else(|| utc(captures));
+    let off_session = |range: TimeRange| moved(range, shift.0.checked_neg()?);
+    let time = Time {
+        clock,
+        at: (!spot.is_whole).then(|| off_session(spot.range)).flatten(),
+        // a view that showed nothing yet stands at one moment
+        view: (shown.start < shown.end).then(|| off_session(shown)).flatten(),
+    };
+    Ok(Place {
+        track: track.map(|at| Track { name: look.label(at).unwrap_or_default(), at: Some(at) }),
+        item: spot.items.first().map(|item| Index::new(item.ordinal)),
+        time: (time.at.is_some() || time.view.is_some()).then_some(time),
+        ..Place::of(captures.store().project().id(), name)
+    })
+}
+
+/// Shows, as `by`, what of `place` is in `session`, as a click on a link to it does; what is not there, in words.
+///
+/// The project is the caller's to compare: a place of another one finds nothing here.
+///
+/// # Errors
+///
+/// When the session closed, or `by` may not move the view.
+pub fn show_lasting<H: LinkHost>(host: &H, session: SessionId, by: Mover, place: &Place) -> Result<Vec<String>, CallError<ViewError>> {
+    let session = host.session(session).ok_or_else(|| super::lookup(LookupError::NoSession))?;
+    let look = Look::new(host, Arc::clone(&session));
+    let Reached { target, view, notes } = reached(&look, place);
+    if let Some(target) = &target {
+        show_place(host, &session, by, (&look, target))?;
+    }
+    if let Some(view) = view {
+        session.change_view(|shown| shown.show(by, view, None)).map_err(CallError::Api)?;
+        if target.is_none() {
+            host.links().followed.insert(session.id(), Followed::waiting(TargetOwned::Range(view), None));
+            host.reveal_timeline(session.id());
+        }
+        // after it is kept: the timeline that reads the view on this finds it
+        session.note(ChangeKind::View);
+        session.publish_presence();
+    }
+    Ok(notes)
+}
+
+/// What of a place a session has.
+struct Reached {
+    target: Option<TargetOwned>,
+    view: Option<TimeRange>,
+    /// What it has not, in words.
+    notes: Vec<String>,
+}
+
+/// Looks `place` up: the item when it is there, else the time on the track, else the time or the track alone.
+fn reached<H: LinkHost>(look: &Look<'_, H>, place: &Place) -> Reached {
+    let mut notes = Vec::new();
+    let track = place.track.as_ref().and_then(|track| track_of(look, track, &mut notes));
+    let (at, view) = place.time.map_or((None, None), |time| times_of(look, (time, track), &mut notes));
+    let is_same = track.is_some() && track == place.track.as_ref().and_then(|track| track.at);
+    let item = place.item.zip(track.filter(|_| is_same)).and_then(|(ordinal, TrackRef { run, track })| {
+        let item = TargetOwned::Item(ItemRef { run, track, ordinal: ordinal.get() });
+        look.spot(&item).is_ok().then_some(item)
+    });
+    if place.item.is_some() && item.is_none() {
+        notes.push("The item of the link is not in the project any more".to_owned());
+    }
+    let target = item.or(match (track, at) {
+        (Some(track), Some(range)) => Some(TargetOwned::Stretch { track, range }),
+        (Some(track), None) => Some(TargetOwned::Track(track)),
+        (None, Some(TimeRange { start, end })) if start == end => Some(TargetOwned::Time(start)),
+        (None, Some(range)) => Some(TargetOwned::Range(range)),
+        (None, None) => None,
+    });
+    Reached { target, view, notes }
+}
+
+/// The track a link names: itself, else the only one of its name.
+fn track_of<H: LinkHost>(look: &Look<'_, H>, track: &Track, notes: &mut Vec<String>) -> Option<TrackRef> {
+    if let Some(at) = track.at.filter(|at| look.track(*at).is_ok()) {
+        return Some(at);
+    }
+    let name = track.name.as_str();
+    if name.is_empty() {
+        notes.push("The track of the link is not in the project any more".to_owned());
+        return None;
+    }
+    let lanes = look.captures.lanes().ok();
+    let named = lanes
+        .iter()
+        .flat_map(|lanes| lanes.facts())
+        .filter(|lane| lane.project.is_none() && lane.display == name);
+    let named: Vec<TrackRef> = named.map(|lane| TrackRef { run: lane.run, track: lane.id }).take(2).collect();
+    match (named.as_slice(), track.at) {
+        ([one], None) => Some(*one),
+        ([one], Some(_)) => {
+            notes.push(format!("The track of the link is not there any more: another one called {name} is shown"));
+            Some(*one)
+        }
+        ([], _) => {
+            notes.push(format!("The project has no track called {name}"));
+            None
+        }
+        _ => {
+            notes.push(format!("Several tracks are called {name}, and none of them is the one of the link"));
+            None
+        }
+    }
+}
+
+/// The times of a link in the time of the session of `look`: the one it is about, and what the view shows.
+fn times_of<H: LinkHost>(
+    look: &Look<'_, H>,
+    (time, track): (Time, Option<TrackRef>),
+    notes: &mut Vec<String>,
+) -> (Option<TimeRange>, Option<TimeRange>) {
+    let captures = &look.captures;
+    let shift = match time.clock {
+        Clock::Utc => Some(utc(captures).1),
+        Clock::Run(ClockId(key)) => {
+            let of_track = || track.and_then(|track| run_clock(captures, track)).map(|(_, shift)| shift);
+            captures.placement().shift(ClockKey(key)).or_else(of_track)
+        }
+    };
+    let Some(shift) = shift else {
+        notes.push("The project does not know the clock of the link's time".to_owned());
+        return (None, None);
+    };
+    let on_session = |span: Span| moved(range_of(span), shift.0).map(range_of);
+    let (at, view) = (time.at.and_then(on_session), time.view.and_then(on_session));
+    if at.is_some() != time.at.is_some() {
+        notes.push("The time of the link lies beyond any recording".to_owned());
+    }
+    // a view of no length shows nothing
+    (at, view.filter(|view| view.start < view.end))
+}
+
+/// `span` as a range of session time.
+fn range_of(span: Span) -> TimeRange {
+    TimeRange {
+        start: SessionTime::new(span.from()),
+        end: SessionTime::new(span.to()),
+    }
+}
+
+/// `range` with `by` added to both ends; `None` past the ends of a clock.
+fn moved(range: TimeRange, by: i64) -> Option<Span> {
+    let at = |at: SessionTime| at.raw().checked_add(by).map(Nanos::new);
+    Span::new(at(range.start)?, at(range.end)?)
+}
+
+/// The clock of the run of `track`, and what to add to a time on it for the session's; `None` for a run on no placed clock.
+fn run_clock(captures: &Captures, track: TrackRef) -> Option<(Clock, Ticks)> {
+    let place = captures.place_of(track.run).ok()??;
+    Some((Clock::Run(ClockId(place.clock.0)), place.shift))
+}
+
+/// UTC, and what to add to a time on it for the session's.
+fn utc(captures: &Captures) -> (Clock, Ticks) {
+    (Clock::Utc, Ticks(captures.session().wall_zero().0.saturating_neg()))
+}

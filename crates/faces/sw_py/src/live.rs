@@ -10,8 +10,8 @@ use sw_api_types::WallTime;
 use sw_client::Options;
 use sw_own_tracks::{LogError, Mode, OpenError, OwnTracks, Samples, Unit, Value};
 use ww_quantity::{DynQuantity, float_number, parse_quantity};
-use ww_si::units::Hertz;
-use ww_si::{Millis, Nanos};
+
+use ww_si::{Hertz, Millis, Nanos};
 
 /// The tracks of a program.
 #[pyclass(frozen, module = "scopewright", name = "_Tracks")]

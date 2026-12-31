@@ -144,36 +144,58 @@ impl Request {
     /// Anything that [`Self::to_args`] would not write of a request within its limits.
     pub fn from_args(args: impl IntoIterator<Item = OsString>) -> Result<Self, RequestError> {
         let mut args = args.into_iter();
-        let (mut sources, mut snap, mut buffer, mut filter) = (Vec::new(), None, None, None);
-        let (mut times, mut reach) = (None, None);
+        let mut given = Given::default();
         while let Some(name) = args.next() {
             let name = [CARD, USB, SNAP, BUFFER, FILTER, TIMES, REACH].into_iter().find(|known| name == *known);
             let name = name.ok_or(RequestError::Unknown)?;
             let value = args.next().ok_or(RequestError::NoValue(name))?;
             let value = value.to_str().ok_or(RequestError::BadValue(name))?;
-            match name {
-                CARD => sources.push(Source::Card(read(name, value)?)),
-                USB => sources.push(Source::Usb(read(name, value)?)),
-                SNAP => once(name, &mut snap, size(name, value, SNAP_MAX)?)?,
-                BUFFER => once(name, &mut buffer, size(name, value, BUFFER_MAX)?)?,
-                FILTER => once(name, &mut filter, steps(value)?)?,
-                TIMES => once(name, &mut times, value.parse()?)?,
-                _ => once(name, &mut reach, value.parse()?)?,
-            }
-            if sources.len() > SOURCES_MAX {
+            given.take(name, value)?;
+            if given.sources.len() > SOURCES_MAX {
                 return Err(RequestError::TooManySources);
             }
         }
-        if sources.is_empty() {
+        given.request()
+    }
+}
+
+/// The arguments read so far.
+#[derive(Default)]
+struct Given {
+    sources: Vec<Source>,
+    snap: Option<Bytes<u32>>,
+    buffer: Option<Bytes<u32>>,
+    filter: Option<Vec<FilterStep>>,
+    times: Option<Times>,
+    reach: Option<Reach>,
+}
+
+impl Given {
+    /// Takes the argument `name`, one of the list, with its `value`.
+    fn take(&mut self, name: &'static str, value: &str) -> Result<(), RequestError> {
+        match name {
+            CARD => read(name, value).map(|card| self.sources.push(Source::Card(card))),
+            USB => read(name, value).map(|bus| self.sources.push(Source::Usb(bus))),
+            SNAP => once(name, &mut self.snap, size(name, value, SNAP_MAX)),
+            BUFFER => once(name, &mut self.buffer, size(name, value, BUFFER_MAX)),
+            FILTER => once(name, &mut self.filter, steps(value)),
+            TIMES => once(name, &mut self.times, value.parse()),
+            _ => once(name, &mut self.reach, value.parse()),
+        }
+    }
+
+    /// The request they make. What was not named is as usual.
+    fn request(self) -> Result<Request, RequestError> {
+        if self.sources.is_empty() {
             return Err(RequestError::NoSource);
         }
-        let usual = Self::new(sources);
-        Ok(Self {
-            snap: snap.unwrap_or(usual.snap),
-            buffer: buffer.unwrap_or(usual.buffer),
-            times: times.unwrap_or_default(),
-            reach: reach.unwrap_or_default(),
-            filter,
+        let usual = Request::new(self.sources);
+        Ok(Request {
+            snap: self.snap.unwrap_or(usual.snap),
+            buffer: self.buffer.unwrap_or(usual.buffer),
+            times: self.times.unwrap_or_default(),
+            reach: self.reach.unwrap_or_default(),
+            filter: self.filter,
             ..usual
         })
     }
@@ -203,9 +225,9 @@ fn steps(text: &str) -> Result<Vec<FilterStep>, RequestError> {
     Ok(steps)
 }
 
-/// Puts `value` in `place`, which must be empty.
-fn once<T>(name: &'static str, place: &mut Option<T>, value: T) -> Result<(), RequestError> {
-    if place.replace(value).is_some() {
+/// Puts the `value` that was read in `place`, which must be empty.
+fn once<T>(name: &'static str, place: &mut Option<T>, value: Result<T, RequestError>) -> Result<(), RequestError> {
+    if place.replace(value?).is_some() {
         return Err(RequestError::Twice(name));
     }
     Ok(())

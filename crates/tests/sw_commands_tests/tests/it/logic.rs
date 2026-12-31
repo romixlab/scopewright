@@ -1,5 +1,5 @@
 //! A logic analyzer over the command API, against the fake probe: its channels captured onto digital lanes (LA-1), and the
-//! SPI transfers read off them (SPI-1).
+//! SPI transfers read off them (SPI-1), and the names of their rows (LA-4).
 
 use crate::Bench;
 use crate::reads::{everything, listed, page, query, span};
@@ -19,7 +19,7 @@ use sw_session_api::{
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
-use ww_logic_analyzer::{CaptureConfigOwned, ChannelCondition, Condition, Encoding, StreamConfigOwned, TriggerOwned, TriggerStageOwned};
+use ww_logic_analyzer::{CaptureConfigOwned, ChannelCondition, Condition, TriggerOwned, TriggerStageOwned};
 use ww_si::units::Sample;
 use ww_si::{Count, Hertz, Index, Second};
 
@@ -210,6 +210,18 @@ async fn levels(bench: &Bench) -> Vec<bool> {
     levels
 }
 
+/// The form of a decoder's parameters is made from its model, which has to describe that one type (DEC-10).
+#[test]
+fn the_model_of_the_parameters_describes_them() {
+    let mut described = Vec::new();
+    for kind in sw_decode::decoders().iter().filter(|kind| !kind.params().model.is_empty()) {
+        let model = ww_self::snapshot::decode(&kind.params().model).expect("a bundle");
+        assert!(model.described_type().is_some(), "{} names no one type", kind.about.id);
+        described.push(kind.about.id.to_string());
+    }
+    assert!(described.iter().any(|id| id == "spi"), "{described:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_capture_waits_for_its_trigger_and_is_cancelled() {
     let (bench, probe) = with_probe().await;
@@ -308,19 +320,45 @@ async fn lines_that_do_not_fit_the_decoder_or_the_lane_are_refused() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stream_and_a_watch_say_that_they_are_not_built() {
+async fn buses_are_listed_and_keep_their_configuration() {
     let (bench, probe) = with_probe().await;
     let session = bench.served.session();
     let buses = session.spi().buses(&Bench::person()).await.expect("they are listed");
     assert_eq!(buses.into_inner(), sources("la0", &["spi[0]", "spi[1]"]).into_inner());
-    let config = StreamConfigOwned {
-        channels: MaxLen::new(vec![Index::new(0)]).unwrap(),
-        rate: Hertz::mega(1_u32),
-        encoding: Encoding::Raw,
-        flush_interval: None,
-        threshold: None,
-    };
-    let streamed = session.logic().stream(&Bench::person(), analyzer(), config).await;
-    assert!(matches!(streamed, Err(CallError::Unimplemented(_))), "{streamed:?}");
     assert_eq!(probe.buses()[0].changes_asked(), 0, "a bus keeps its configuration");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_names_its_rows_and_a_person_renames_one() {
+    let (bench, probe) = with_probe().await;
+    let signal = transfer(&[0x9F], &[0x00]);
+    probe.analyzer().set_signal(Second::milli(900_u32), signal.clone());
+    let taken = capture(&bench, all_of(&signal)).await.expect("it is armed");
+    assert_eq!(ended(&bench, taken).await, JobStateOwned::Done);
+    let listed = listed(&bench, everything()).await;
+    let lane = listed.iter().find(|info| info.kind == TrackKind::Series).expect("a lane of bits").track;
+    let marks = listed.iter().find(|info| info.name.as_str().starts_with("Capture")).expect("its marks").track;
+
+    let captures = bench.commands.captures();
+    let shot = sw_commands::logic_shot(captures.store(), lane.run).expect("it reads").expect("a capture");
+    let rows: Vec<_> = shot.rows.iter().map(|row| (row.channel.get(), row.name.as_str())).collect();
+    assert_eq!(rows, (0..).zip(CHANNELS).take(4).collect::<Vec<(u8, &str)>>());
+
+    let session = bench.served.session();
+    let name = |text: &str| Some(MaxLen::new(text.to_owned()).expect("a short name"));
+    let call = async |track, channel, name| session.logic().name_row(&Bench::person(), track, Index::new(channel), name).await;
+    call(lane.track, 1, name(" flash clock ")).await.expect("named");
+    let named = || sw_commands::row_names(&bench.commands.captures()).into_values().collect::<Vec<_>>();
+    assert_eq!(named(), ["flash clock"], "without the blanks around it");
+    session.history().undo(&Bench::person()).await.expect("one step");
+    assert!(named().is_empty(), "undone");
+    call(lane.track, 1, None).await.expect("a row without a name of its own stays so");
+
+    assert!(call(lane.track, 4, name("CS2")).await.is_err(), "the lane has four channels");
+    assert!(call(lane.track, 1, name("  ")).await.is_err(), "a blank name");
+    assert!(call(marks.track, 0, name("CS")).await.is_err(), "the marks are no levels");
+    let unknown = call(sw_api_types::TrackId(1), 0, name("CS")).await;
+    let expected = SessionError::Lookup { lookup: LookupError::UnknownTrack };
+    assert!(matches!(&unknown, Err(CallError::Api(error)) if *error == expected), "{unknown:?}");
+    assert!(named().is_empty(), "nothing refused was kept");
 }

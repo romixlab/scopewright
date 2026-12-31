@@ -13,17 +13,18 @@ mod live;
 pub mod marks;
 mod samples;
 mod stats;
+mod values;
 mod wait;
 
 use core::ops::Range;
 use std::sync::{Arc, MutexGuard};
 use sw_actors::clipped;
 use sw_api_types::{LimitError, LookupError, SessionTime, TimeRange, TrackRef};
-use sw_capture::Tick;
 use sw_capture::eventfull_store::StoreError;
+use sw_capture::{Tick, Ticks};
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackPageOwned};
 use sw_describe::Describers;
-use sw_reader::{ALL_TIME, ItemDecoder, ReadError, TrackReader};
+use sw_reader::{ALL_TIME, ItemDecoder, ReadError, TrackReader, TrackSource};
 use sw_session::Tapes;
 use sw_session_host::calls::invalid;
 use sw_session_host::{Clock, Tasks};
@@ -31,11 +32,13 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+use held::Found;
 pub use held::{Held, Placed};
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
 pub use samples::samples;
 pub use stats::{measure, summary};
+pub use values::values_at;
 pub use wait::wait_item;
 
 /// What a read answers.
@@ -70,7 +73,7 @@ pub struct Opened<'a> {
 }
 
 /// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, their runs oldest first,
-/// then the runs on no tape; of each its device tracks, the lanes of its acts, its I2C tracks, then the others. The
+/// then the runs on no tape; of each its device tracks, the lanes of its acts, its I2C and SPI tracks, then the others. The
 /// definitions of the runs the page needs are read, and no more.
 ///
 /// # Errors
@@ -134,18 +137,24 @@ impl<'a> Opened<'a> {
     ///
     /// [CaptureError::Limit] for a track with too many late items, an internal error when the store does not read.
     pub fn new(placed: &'a Placed) -> Reply<Self> {
-        let info = &placed.found.info;
-        let reader = TrackReader::open(&placed.source, info.track.track, placed.shift, SCAN_MAX).map_err(|error| match error {
+        Self::open(&placed.found, (&placed.source, placed.shift), placed.written.as_ref())
+    }
+
+    /// Opens the track `found`, its items read from `source` and `shift` ticks before the session's, of a run written
+    /// over `written`.
+    fn open(found: &'a Found, (source, shift): (&'a TrackSource, Ticks), written: Option<&Range<Tick>>) -> Reply<Self> {
+        let info = &found.info;
+        let reader = TrackReader::open(source, info.track.track, shift, SCAN_MAX).map_err(|error| match error {
             ReadError::TooManyLate { max } => CallError::Api(too_many(max)),
             ReadError::Store(error) => unread(&error),
         })?;
         let reader = reader.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
-        let written = match &placed.written {
-            Some(run) if placed.found.made => told(&reader, run).map_err(|error| unread(&error))?,
+        let written = match written {
+            Some(run) if found.made => told(&reader, run).map_err(|error| unread(&error))?,
             Some(run) => run.clone(),
             None => spanned(&reader).map_err(|error| unread(&error))?.unwrap_or(Tick(0)..Tick(0)),
         };
-        Ok(Self { info, reader, decoder: &placed.found.decoder, written })
+        Ok(Self { info, reader, decoder: &found.decoder, written })
     }
 
     /// Refuses a read that decodes every item of `range` when there are too many.

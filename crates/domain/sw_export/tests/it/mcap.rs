@@ -1,9 +1,9 @@
 //! Tracks of a session as MCAP files (FILE-27), read back by the reader of the container alone.
 
 use crate::frames::{frames, two_buses};
-use crate::{chosen, on, origin};
+use crate::{chosen, on, origin, write};
 use sw_describe::Describers;
-use sw_export::{Modules, offers, open, write};
+use sw_export::{Modules, offers, open};
 use sw_exports_api::ExportKind;
 use sw_mcap::container::Reader;
 use ww_si::Bytes;

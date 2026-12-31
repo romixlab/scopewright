@@ -1747,6 +1747,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rustc-stable-hash"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1817,12 +1826,15 @@ dependencies = [
  "exact_units",
  "libfuzzer-sys",
  "portwright_api",
+ "sw_address",
  "sw_can",
  "sw_can_items",
  "sw_dbc",
  "sw_decode_api",
  "sw_decode_bq769x2",
+ "sw_decode_i2c_lines",
  "sw_decode_spi",
+ "sw_decode_uart_lines",
  "sw_decode_usb_pd",
  "sw_dissect",
  "sw_import_csv",
@@ -1840,6 +1852,7 @@ dependencies = [
  "sw_pcap",
  "sw_pcb",
  "sw_regmap",
+ "sw_robot",
  "sw_script_process",
  "sw_sound_files",
  "sw_sound_testkit",
@@ -2144,6 +2157,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_address"
+version = "0.37.0-beta.2"
+dependencies = [
+ "jiff",
+ "sw_api_types",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_api"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2348,6 +2370,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_decode_i2c_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_i2c",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_decode_spi"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2356,6 +2390,18 @@ dependencies = [
  "sw_lines",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_decode_uart_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -2580,6 +2626,7 @@ dependencies = [
  "lz4_flex",
  "ruzstd",
  "serde_json",
+ "shrink_wrap",
  "sw_api_types",
  "sw_can",
  "sw_can_items",
@@ -2588,6 +2635,7 @@ dependencies = [
  "sw_pcap",
  "ww_api",
  "ww_can_bus",
+ "ww_self",
  "ww_si",
  "ww_tape",
 ]
@@ -2743,6 +2791,15 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+]
+
+[[package]]
+name = "sw_robot"
+version = "0.37.0-beta.2"
+dependencies = [
+ "exact_units",
+ "libm",
+ "roxmltree",
 ]
 
 [[package]]

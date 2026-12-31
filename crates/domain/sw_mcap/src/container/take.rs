@@ -14,6 +14,20 @@ impl<'b> Take<'b> {
         Some(*value)
     }
 
+    fn head(&mut self) -> Option<(u8, u64)> {
+        let [kind] = self.array()?;
+        Some((kind, self.u64()?))
+    }
+
+    /// The next record: its kind and its content; none, and nothing is taken, where it is cut.
+    pub(crate) fn record(&mut self) -> Option<(u8, &'b [u8])> {
+        let mut after = *self;
+        let (kind, length) = after.head()?;
+        let content = after.bytes(length)?;
+        *self = after;
+        Some((kind, content))
+    }
+
     pub(crate) fn u16(&mut self) -> Option<u16> {
         self.array().map(u16::from_le_bytes)
     }
@@ -59,6 +73,5 @@ impl<'b> Take<'b> {
 
 /// The head of a record: its kind and the length of its content.
 pub(crate) fn head(bytes: &[u8]) -> Option<(u8, u64)> {
-    let (kind, rest) = bytes.split_first()?;
-    Some((*kind, Take(rest).u64()?))
+    Take(bytes).head()
 }

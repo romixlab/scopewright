@@ -13,7 +13,7 @@ use sw_session_api::{
     SPLIT_PARTS_MAX, SessionError, SplitChoiceOwned, SplitKind, SplitLeftOutOwned, SplitPartInfoOwned, SplitWhy, TrackSplitInfoOwned,
     ViewLayoutOwned,
 };
-use sw_session_host::calls::cut;
+use sw_session_host::calls::{cut, invalid};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -104,6 +104,7 @@ fn choice_of(split: &Split, asked: SplitChoiceOwned) -> Reply<Choice> {
         SplitChoiceOwned::All => return Ok(Choice::All),
         SplitChoiceOwned::Items => return Ok(Choice::Items),
         SplitChoiceOwned::Only { paths } => paths.into_inner().into_iter().map(MaxLen::into_inner).collect(),
+        SplitChoiceOwned::Unknown(_) => return Err(invalid(1, "the choice is one of a newer version")),
     };
     if paths.iter().any(|path| split.part(path).is_none()) {
         return Err(CallError::Api(SessionError::UnknownPart));

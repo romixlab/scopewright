@@ -54,7 +54,20 @@ fn what_is_written_reads_back_in_chunks() {
     let numbers: Vec<_> = messages.iter().map(|message| (message.at, message.topic.as_str(), message.data.clone())).collect();
     let expected: Vec<_> = (0..MESSAGES).map(|n| (n, if n % 2 == 0 { "a" } else { "b" }, n.to_string().into_bytes())).collect();
     assert_eq!(numbers, expected);
-    assert!(file.len() < 40_000 * 31, "the chunks are compressed");
+}
+
+/// The head of a chunk is read here by the specification alone: two times, the size of its records and their checksum, then
+/// the name of the compression behind its length.
+#[test]
+fn every_chunk_is_smaller_than_its_records() {
+    let file = file();
+    let records = records(&file[MAGIC.len()..file.len() - MAGIC.len()]);
+    let chunks: Vec<_> = records.iter().filter(|record| record.0 == 0x06).map(|record| record.1).collect();
+    assert!(chunks.len() > 1, "{} chunks", chunks.len());
+    for chunk in chunks {
+        assert_eq!(&chunk[28..35], b"\x03\0\0\0lz4");
+        assert!(chunk.len() < number(&chunk[16..24]), "{} bytes", chunk.len());
+    }
 }
 
 /// The summary is walked here by the specification alone, without the reader.

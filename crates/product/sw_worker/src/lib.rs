@@ -9,8 +9,10 @@ use sw_decode_api::DecoderKind;
 /// The decoders the worker runs: those the app links.
 pub static DECODERS: &[&DecoderKind] = &[
     &sw_decode_bq769x2::DECODER,
+    &sw_decode_i2c_lines::DECODER,
     &sw_decode_net::DECODER,
     &sw_decode_spi::DECODER,
+    &sw_decode_uart_lines::DECODER,
     &sw_decode_usb_pd::DECODER,
 ];
 
@@ -18,8 +20,6 @@ pub static DECODERS: &[&DecoderKind] = &[
 use sw_decode_api as _;
 use sw_decode_bq769x2 as _;
 use sw_decode_dbc as _;
-use sw_decode_i2c_lines as _;
-use sw_decode_uart_lines as _;
 use sw_decode_usb_pd as _;
 use sw_items as _;
 use sw_link as _;

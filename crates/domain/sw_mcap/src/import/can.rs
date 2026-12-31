@@ -48,7 +48,7 @@ impl Sink for Parts {
         }
     }
 
-    fn long(&mut self, _path: &str, _items: usize) {}
+    fn long(&mut self, _path: &str, _length: Count<Item, u64>) {}
 }
 
 impl Parts {
@@ -57,13 +57,18 @@ impl Parts {
         self.flags.iter().any(|flag| flag == name)
     }
 
-    /// The frame, if a bus can have it.
-    fn frame(mut self) -> Option<FrameOwned> {
-        let id = if self.is("is_extended") {
+    /// Its identifier, if a frame can have it.
+    fn identifier(&self) -> Option<CanId> {
+        if self.is("is_extended") {
             CanId::extended(self.id)
         } else {
             CanId::standard(u16::try_from(self.id).ok()?)
-        };
+        }
+    }
+
+    /// The frame, if a bus can have it.
+    fn frame(mut self) -> Option<FrameOwned> {
+        let id = self.identifier()?;
         let length = self.length.map_or(self.data.len(), usize::from);
         let kind = if self.is("is_remote") || self.is("is_rtr") {
             self.data.clear();
@@ -73,14 +78,20 @@ impl Parts {
         } else {
             // ROS gives eight bytes of which the length says how many count
             self.data.truncate(length);
-            match u8::try_from(length).ok().and_then(U4::new) {
-                Some(dlc) if length > CLASSIC_BYTES_MAX && self.data.len() == CLASSIC_BYTES_MAX => FrameKind::DataLongDlc { dlc },
-                _ if self.data.len() > CLASSIC_BYTES_MAX => return None,
-                _ => FrameKind::Data,
-            }
+            classic(length, &self.data)?
         };
-        Some(FrameOwned { id: id?, kind, data: MaxLen::new(self.data).ok()? })
+        Some(FrameOwned { id, kind, data: MaxLen::new(self.data).ok()? })
     }
+}
+
+/// The kind of a data frame of classic CAN with the length code `length` and `data`; none for more data than it has.
+fn classic(length: usize, data: &[u8]) -> Option<FrameKind> {
+    if data.len() > CLASSIC_BYTES_MAX {
+        return None;
+    }
+    let is_long = length > CLASSIC_BYTES_MAX && data.len() == CLASSIC_BYTES_MAX;
+    let code = u8::try_from(length).ok().and_then(U4::new).filter(|_| is_long);
+    Some(code.map_or(FrameKind::Data, |dlc| FrameKind::DataLongDlc { dlc }))
 }
 
 impl Frames {

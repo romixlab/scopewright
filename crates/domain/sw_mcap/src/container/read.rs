@@ -4,7 +4,7 @@
 
 use super::take::{Take, head};
 use super::{
-    CHANNELS_MAX, CHUNK_BYTES_MAX, FAULTS_MAX, HEAD_BYTES, MAGIC, MESSAGE_HEAD_BYTES, McapError, RECORD_BYTES_MAX, SCHEMAS_BYTES_MAX,
+    CHANNELS_MAX, CHUNK_BYTES_MAX, FAULTS_MAX, HEAD_LENGTH, MAGIC, MESSAGE_HEAD_BYTES, McapError, RECORD_BYTES_MAX, SCHEMAS_BYTES_MAX,
     compress, op,
 };
 use core::ops::Range;
@@ -143,7 +143,7 @@ impl Reader {
         let start = self.at.get();
         let length = match self.step {
             Step::Magic => MAGIC.len() as u64,
-            Step::Head => HEAD_BYTES as u64,
+            Step::Head => HEAD_LENGTH.get(),
             Step::Body(body) => body.wanted.get(),
             Step::Over => return None,
         };
@@ -237,7 +237,7 @@ impl Reader {
     /// Goes on with the record at `at`.
     fn go_to(&mut self, at: Bytes<u64>) {
         self.at = at;
-        if self.size.get().saturating_sub(at.get()) < HEAD_BYTES as u64 {
+        if self.size.get().saturating_sub(at.get()) < HEAD_LENGTH.get() {
             // a chunk that is cut is told already
             if matches!(self.faults.last(), Some(McapError::Cut { .. })) {
                 self.step = Step::Over;
@@ -263,7 +263,7 @@ impl Reader {
             }
             _ => {}
         }
-        let start = at.get() + HEAD_BYTES as u64;
+        let start = at.get() + HEAD_LENGTH.get();
         let room = self.size.get() - start;
         let is_named = matches!(kind, op::ATTACHMENT | op::METADATA);
         let is_read = is_named || matches!(kind, op::SCHEMA | op::CHANNEL | op::MESSAGE | op::CHUNK);
@@ -383,7 +383,7 @@ impl Reader {
         }
     }
 
-    /// The messages of the chunk at `at`, in the order of their times.
+    /// The messages of the chunk at `at`.
     fn chunk(&mut self, at: Bytes<u64>, bytes: &[u8]) -> Result<Batch, McapError> {
         let damaged = McapError::Damaged { at, why: "the head of the chunk does not read" };
         let (size, crc, compression, packed) = chunk_head(bytes).ok_or(damaged)?;
@@ -398,23 +398,23 @@ impl Reader {
         } else if is_wrong && !is_cut {
             count(&mut self.doubtful);
         }
+        Ok(self.records(at, records))
+    }
+
+    /// The messages of `records`, those of the chunk at `at`, in the order of their times.
+    fn records(&mut self, at: Bytes<u64>, records: Vec<u8>) -> Batch {
         let mut batch = Batch::default();
-        let mut from = 0;
-        while let Some((kind, length)) = records.get(from..).and_then(head) {
-            let start = from + HEAD_BYTES;
-            let end = usize::try_from(length).ok().and_then(|length| start.checked_add(length));
-            let Some((end, content)) = end.and_then(|end| Some((end, records.get(start..end)?))) else {
-                break;
-            };
-            self.record((kind, at), (content, start), &mut batch);
-            from = end;
+        let mut left = Take(&records);
+        while let Some((kind, content)) = left.record() {
+            let from = records.len() - left.0.len() - content.len();
+            self.record((kind, at), (content, from), &mut batch);
         }
-        if from < records.len() {
+        if !left.0.is_empty() {
             self.fault(McapError::Damaged { at, why: "the last record in the chunk is cut" });
         }
         batch.places.sort_by_key(|(at, _, _)| *at);
         batch.bytes = records;
-        Ok(batch)
+        batch
     }
 }
 

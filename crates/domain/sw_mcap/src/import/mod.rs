@@ -21,15 +21,18 @@ use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned,
 use eventfull_reader_module::tables::Place;
 use eventfull_reader_module::{Desk, Module, Reader, Recording, Result as ReadResult, Work, unfit};
 use sw_pcap::share_read;
+pub use track::{FrameItems, FrameItemsOwned};
 use ww_si::Bytes;
 
 /// The id of the reader.
 pub const MCAP: &str = "mcap";
 
 /// Bytes of items of a track that are written at once.
-const PIECE: usize = 64 << 10;
+const PIECE: Bytes<u64> = Bytes::new(64 << 10);
+/// As many as there are.
+const ANY: Bytes<u64> = Bytes::new(1);
 /// Bytes of messages after which the items of every track are written: a message may be small and its items many.
-const WAITING_MAX: usize = 4 << 20;
+const WAITING_MAX: Bytes<u64> = Bytes::new(4 << 20);
 
 /// `module` with the reader of MCAP files.
 pub fn add(module: Module) -> Module {
@@ -89,21 +92,20 @@ async fn write(mut out: Recording<'_>, mut file: Container, mut board: Board) ->
         for message in batch.messages() {
             board.put(&message);
             if board.waiting() >= WAITING_MAX {
-                flush(&mut out, &mut board, 1).await?;
+                flush(&mut out, &mut board, ANY).await?;
             }
         }
         flush(&mut out, &mut board, PIECE).await?;
         out.rest(Some(share_read(file.read()))).await;
     }
     board.close();
-    flush(&mut out, &mut board, 1).await?;
+    flush(&mut out, &mut board, ANY).await?;
     out.finish().await?;
     Ok(rest::rest(&file, &board))
 }
 
 /// Writes the items of each track that has at least `bytes_min` of them.
-// spirit-level: allow(exact-units-plain-number) the length of a buffer, compared with that of others
-async fn flush(out: &mut Recording<'_>, board: &mut Board, bytes_min: usize) -> ReadResult<()> {
+async fn flush(out: &mut Recording<'_>, board: &mut Board, bytes_min: Bytes<u64>) -> ReadResult<()> {
     for (number, piece) in board.take(bytes_min) {
         out.item_columns(number, piece).await?;
     }

@@ -18,7 +18,7 @@ pub fn room<T>(fed: &[T]) -> usize {
 }
 
 /// Every item fed, from the first on, then each new one, until the sender is gone.
-pub(crate) fn fed<T: Clone + Send + Sync + 'static>(items: &watch::Sender<Vec<T>>) -> ItemStream<T> {
+pub fn fed<T: Clone + Send + Sync + 'static>(items: &watch::Sender<Vec<T>>) -> ItemStream<T> {
     item_stream(stream::unfold((items.subscribe(), 0), |(mut items, sent)| async move {
         loop {
             let next = items.borrow_and_update().get(sent).cloned();
