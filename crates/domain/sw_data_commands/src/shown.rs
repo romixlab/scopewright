@@ -101,11 +101,7 @@ impl Shown {
         if !is_looked_at || process.is_person(connection(cx)) {
             return Self::default();
         }
-        let reason = match on_data {
-            OnData::Asks(reason) => Some(reason),
-            _ if !instructions.is_empty() => Some(DataReason::TakesOut),
-            _ => None,
-        };
+        let reason = reason_of(on_data, instructions);
         let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok()).unwrap_or(Value::Null);
         let store = store(process, cx);
         match (path, store) {
@@ -127,6 +123,15 @@ impl Shown {
     /// Whether the command at `path` looks for what let it run; also where it is `bound` for another reason.
     pub fn is_bound(&self, path: &str, bound: bool) -> bool {
         bound || matches!(path, TAKING_OUT | REMOVING | KEEPING_ON_PC | CALLING) || !self.mark.is_empty()
+    }
+}
+
+/// Why a call ruled as `on_data` that writes the files `instructions` asks, where it does.
+fn reason_of(on_data: OnData, instructions: &[String]) -> Option<DataReason> {
+    match on_data {
+        OnData::Asks(reason) => Some(reason),
+        _ if !instructions.is_empty() => Some(DataReason::TakesOut),
+        _ => None,
     }
 }
 

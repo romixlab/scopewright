@@ -266,12 +266,17 @@ impl Window {
         crate::data_page::open_entry(&mut self.shell, path);
     }
 
-    /// Does what the Data page and the scripts on the timeline asked for.
-    pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
+    /// Opens the script that the timeline asked for.
+    fn follow_script(&mut self, ctx: &egui::Context) {
         if let Some(script) = sw_script_track_ui::take_script(ctx, |id| id == self.commands.focused()) {
             crate::data_page::open_script(&mut self.shell, Some(script));
             ctx.request_repaint();
         }
+    }
+
+    /// Does what the Data page and the scripts on the timeline asked for.
+    pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
+        self.follow_script(ctx);
         let Some(wish) = sw_data_ui::take_wish(ctx, |id| id == self.commands.focused()) else {
             return;
         };

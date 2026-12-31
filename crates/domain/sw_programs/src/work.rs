@@ -83,11 +83,16 @@ impl Offers {
         }
     }
 
-    /// What `served` lists for `work`: the part of `shape` about its contract.
+    /// What `served`, the part of `shape` about the contract of `work`, lists for it, checked as the contract does.
     fn served(work: Work, shape: &ShapeOwned, served: &ServedOwned) -> Result<Self, String> {
         // read as the contract checks it, then taken whole
         let bytes = shape.to_ww_bytes_owned().map_err(unread)?;
         checked(work, &Shape::from_ww_bytes(&bytes).map_err(unread)?)?;
+        Self::listed(work, served)
+    }
+
+    /// What `served` lists for `work`, taken whole.
+    fn listed(work: Work, served: &ServedOwned) -> Result<Self, String> {
         Ok(match work {
             Work::Export => Self::Formats,
             Work::Read => Self::Readers(said::<ReadersOwned>(served)?.readers),
