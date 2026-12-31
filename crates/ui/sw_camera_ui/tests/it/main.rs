@@ -67,6 +67,16 @@ impl Viewed {
         until(&mut self.h, &name, |h| texts(h).iter().any(|text| *text == name));
     }
 
+    /// Clicks the button `label` once it stands still: the text under a new picture may take another line and move it.
+    fn click(&mut self, label: &str) {
+        let before = std::cell::Cell::new(None);
+        until(&mut self.h, label, |h| {
+            let now = h.get_by_label(label).rect();
+            before.replace(Some(now)) == Some(now)
+        });
+        self.h.get_by_label(label).click();
+    }
+
     /// The number painted on the picture that shows, read from the pixels of the window.
     fn painted(&mut self, number: i64) -> i64 {
         let middle = self.h.get_by_label(&format!("Picture of frame {number}")).rect().center();
@@ -115,7 +125,7 @@ fn a_step_goes_both_ways_by_button_and_by_key() {
     let mut view = Viewed::new(true);
     view.put(10 * FRAME.0 + 5);
     view.pictures(11);
-    view.h.get_by_label("Frame forward").click();
+    view.click("Frame forward");
     view.pictures(12);
     assert_eq!(view.head(), 11, "the playhead goes with it");
     view.h.key_press(Key::Period);
@@ -123,7 +133,7 @@ fn a_step_goes_both_ways_by_button_and_by_key() {
     assert_eq!(view.head(), LOST.end, "over the frames lost");
     view.h.key_press(Key::Comma);
     view.pictures(12);
-    view.h.get_by_label("Frame back").click();
+    view.click("Frame back");
     view.pictures(11);
     assert_eq!(view.head(), 10);
 }
@@ -135,7 +145,7 @@ fn a_gap_says_so_and_is_left_at_both_ends() {
     until(&mut view.h, "the gap", |h| shows(h, "No frame here"));
     assert!(!view.is_on("Start of frame"), "there is no frame to go to");
     assert!(view.is_on("Frame back") && view.is_on("Frame forward"));
-    view.h.get_by_label("Frame back").click();
+    view.click("Frame back");
     view.pictures(12);
     view.put(5);
     view.pictures(1);
@@ -143,7 +153,7 @@ fn a_gap_says_so_and_is_left_at_both_ends() {
     view.put((FRAMES - 1) * FRAME.0 + 5);
     view.pictures(32);
     assert!(!view.is_on("Frame forward"), "the last frame");
-    view.h.get_by_label("Start of frame").click();
+    view.click("Start of frame");
     let start = (FRAMES - 1) * FRAME.0;
     let commands = view.bench.commands.clone();
     until(&mut view.h, "the start of the frame", |_| commands.playhead().is_some_and(|at| at.raw() == start));
