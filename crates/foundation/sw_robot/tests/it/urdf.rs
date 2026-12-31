@@ -256,6 +256,20 @@ fn links_that_are_no_tree_are_refused() {
 }
 
 #[test]
+fn an_error_repeats_only_the_start_of_a_long_name() {
+    let name = "n".repeat(100_000);
+    let hangs_on = |parent| format!("<joint name='{parent}' type='fixed'><parent link='{parent}'/><child link='{name}'/></joint>");
+    for inside in [
+        format!("<link name='{name}'/><link name='{name}'/>"),
+        format!("<link name='{name}'/>{}{}", hangs_on("a"), hangs_on("b")),
+    ] {
+        let error = refused(&inside).1.to_string();
+        assert!(error.contains("nnn"), "{error}");
+        assert!(error.len() < 300, "an error of {} bytes", error.len());
+    }
+}
+
+#[test]
 fn a_file_that_is_no_robot_is_refused() {
     let why = |text: &str| urdf(text).expect_err(text).why;
     assert!(matches!(why("<sdf/>"), Why::NotARobot));

@@ -1,5 +1,6 @@
 //! From parts and joints in any order to a tree that is known to be one.
 
+use crate::file_path;
 use crate::tree::{Follow, Joint, JointIndex, JointValue, Part, PartIndex, Robot, at};
 use crate::units::is_sane;
 use exact_units::Index;
@@ -91,8 +92,9 @@ pub struct Builder {
     shapes: usize,
 }
 
+/// A name as an error repeats it, cut short where it is long.
 fn told<Of>(name: Option<&String>, index: Index<Of, u16>) -> String {
-    name.cloned().unwrap_or_else(|| index.get().to_string())
+    name.map_or_else(|| index.get().to_string(), |name| file_path::told(name))
 }
 
 impl Builder {
@@ -271,7 +273,7 @@ fn no_name_twice<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), TreeErr
     let mut seen = HashSet::new();
     for name in names {
         if !seen.insert(name) {
-            return Err(TreeError::Twice { name: name.to_owned() });
+            return Err(TreeError::Twice { name: file_path::told(name) });
         }
     }
     Ok(())
