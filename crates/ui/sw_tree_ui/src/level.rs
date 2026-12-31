@@ -1,40 +1,22 @@
 //! The tree drawn: each level's items in order, an array's elements one at a time or all at once, a trait as a
 //! header that folds, and each other item as one row of its kind.
 
+use crate::draw::Draw;
 use crate::effects;
 use crate::label::{self, Selector};
-use crate::question::{self, Guard};
+use crate::question;
 use crate::request::Ask;
-use crate::slot::{self, Slots};
-use crate::state::{Arrays, Indices, Places, Settings};
-use crate::watching::Lives;
+use crate::state::{Arrays, Indices};
 use crate::{dedicated, docs, folding, method, property, stream};
 use egui::collapsing_header::CollapsingState;
 use egui::{Id, Ui};
 use sw_tree::Path;
 use ve_theme::segments::{Segment, SegmentSize, Segments, picture};
 use ve_theme::{Tip, Tone, UiExt as _};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
+use ww_self::{ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
 
 /// What stands beside a part whose definition this app does not know; the line under its level says why.
 const CLOSED: &str = "closed: not known to this app";
-
-/// What the drawing of one frame reads and changes.
-pub(crate) struct Draw<'a> {
-    pub(crate) model: &'a ApiBundleOwned,
-    pub(crate) settings: &'a mut Settings,
-    pub(crate) places: &'a mut Places,
-    pub(crate) lives: &'a Lives,
-    pub(crate) asks: &'a mut Vec<Ask>,
-    /// Whether calls ask, and the policy.
-    pub(crate) guard: &'a Guard,
-    /// The id the folds of the view's traits are kept under.
-    pub(crate) base: Id,
-    /// The slot of the device whose API this is, by its name there: "hub", "ext.cast". `None` for the device's own.
-    pub(crate) slot: Option<&'a str>,
-    /// The slots of the device; none for the API in a slot.
-    pub(crate) slots: &'a mut Slots,
-}
 
 /// Draws the items of `level`, reached at `at`.
 pub(crate) fn level(draw: &mut Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at: &Path) {
@@ -44,7 +26,7 @@ pub(crate) fn level(draw: &mut Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at:
         }
         let path = at.item(item.id.0);
         if let ApiItemKindOwned::Mount { .. } = item.kind {
-            slot::mount(draw, ui, item, &path);
+            draw.mount(ui, item, &path);
         } else if item.is_array() {
             array(draw, ui, item, &path);
         } else {

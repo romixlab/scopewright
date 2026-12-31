@@ -1,9 +1,9 @@
 //! A property's row: Read, Watch for one a host observes, an editor of a new value with Write, and the last answer. A constant or read-only
 //! property keeps Write disabled with the reason, a write-only one Read.
 
+use crate::draw::Draw;
 use crate::editor::ValueEditor;
 use crate::label;
-use crate::level::Draw;
 use crate::outcome;
 use crate::request::Ask;
 use crate::state::{Last, Op, Place};

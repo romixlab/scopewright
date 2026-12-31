@@ -7,12 +7,13 @@ mod renewal;
 use self::in_slot::InSlot;
 use self::renewal::Renewal;
 use crate::dedicated::{self, Walked};
+use crate::draw::Draw;
 use crate::due::Due;
 use crate::folding;
-use crate::level::{self, Draw};
+use crate::level;
 use crate::question::{self, Guard};
 use crate::request::{self, Ask, Done, Opening, Pending};
-use crate::slot::{self, Slots};
+use crate::slot::Slots;
 use crate::state::{Answer, Indices, Last, Op, Places, Settings};
 use crate::watching::Lives;
 use egui::{Context, ScrollArea, Ui};
@@ -202,7 +203,7 @@ impl TreePanel {
                 if !draw.settings.hide_docs {
                     crate::docs::draw(ui, &model.root.docs);
                 }
-                slot::left_out(draw, ui);
+                draw.left_out(ui);
                 level::level(draw, ui, &model.root, &Path::root());
             });
         });
@@ -227,7 +228,7 @@ impl TreePanel {
             guard: &self.guard,
             base,
             slot: self.in_slot.as_ref().map(|slot| slot.name.as_str()),
-            slots: &mut self.slots,
+            slots: Some(&mut self.slots),
         };
         paint(&mut draw, ui);
         if self.walking {

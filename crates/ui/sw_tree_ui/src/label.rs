@@ -1,7 +1,7 @@
 //! An item's label: its kind in colour and its name, with its id, path, version and docs on hover; an array's
 //! brackets around the index of the element shown, with the selector of another.
 
-use crate::level::Draw;
+use crate::draw::Draw;
 use crate::state::Arrays;
 use egui::text::LayoutJob;
 use egui::{Color32, Label, Response, Role, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo};

@@ -1,7 +1,7 @@
 //! The view's header: the root trait and the API's version, how arrays and values show, and "open all".
 
 use crate::dedicated;
-use crate::level::Draw;
+use crate::draw::Draw;
 use crate::request::Ask;
 use crate::state::{Arrays, Values};
 use egui::{RichText, Ui};

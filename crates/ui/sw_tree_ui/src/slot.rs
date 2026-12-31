@@ -1,7 +1,8 @@
 //! The mount slots of the device (DEV-40): each has a part of the tree of its own, a [TreePanel] on the API loaded in it.
 //! It follows its slot itself, so a module that goes, comes back or changes touches nothing else of the view.
 
-use crate::level::{self, Draw};
+use crate::draw::{Draw, SlotParts};
+use crate::level;
 use crate::panel::TreePanel;
 use crate::question::Guard;
 use crate::request;
@@ -248,21 +249,21 @@ impl SlotView {
     }
 }
 
-/// Draws the slot `item` at `path`, or each slot of the array it is.
-pub(crate) fn mount(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path) {
-    // each part draws with the settings of this one, so its slots are taken out while they are drawn
-    let mut slots = std::mem::take(draw.slots);
-    let at = path.wire();
-    let mut is_shown = false;
-    for view in slots.views.iter_mut().filter(|view| view.is_at(item, &at)) {
-        is_shown = true;
-        let name = view.place.name.clone();
-        ui.push_id(name, |ui| view.draw(draw, ui, item, path));
-    }
-    if !is_shown {
+impl SlotParts for Slots {
+    fn mount(&mut self, draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path) {
+        let at = path.wire();
+        let mut is_shown = false;
+        for view in self.views.iter_mut().filter(|view| view.is_at(item, &at)) {
+            is_shown = true;
+            let name = view.place.name.clone();
+            ui.push_id(name, |ui| view.draw(draw, ui, item, path));
+        }
+        if is_shown {
+            return;
+        }
         let (text, why) = if draw.slot.is_some() {
             ("not reached", "It is inside a loaded module; only the slots of the device itself are reached")
-        } else if slots.left_out.is_empty() {
+        } else if self.left_out.is_empty() {
             ("no slots", "The device has no slot of this array now; connect it again after it gained one")
         } else {
             ("not reached", "The line of the slots not reached, above the tree, says why")
@@ -272,22 +273,20 @@ pub(crate) fn mount(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path:
             Tip::new("Slot").text(why).show(ui.muted_label(text));
         });
     }
-    *draw.slots = slots;
-}
 
-/// Names the slots of the device that are not reached, each with the reason, in one line that unfolds.
-pub(crate) fn left_out(draw: &Draw<'_>, ui: &mut Ui) {
-    let Slots { left_out, untold, .. } = &*draw.slots;
-    if left_out.is_empty() {
-        return;
+    fn left_out(&self, ui: &mut Ui, base: Id) {
+        let Self { left_out, untold, .. } = self;
+        if left_out.is_empty() {
+            return;
+        }
+        let count = u64::try_from(left_out.len()).unwrap_or(u64::MAX).saturating_add(untold.get());
+        ve_basics::fold_rest(ui, base.with("slots left out"), format!("Slots not reached: {count}"), |ui| {
+            for SlotLeftOut { name, why } in left_out {
+                ui.label(format!("{name}: {why}"));
+            }
+            if untold.get() > 0 {
+                ui.label(format!("{} more; the first {LEFT_OUT_MAX} are named", untold.get()));
+            }
+        });
     }
-    let count = u64::try_from(left_out.len()).unwrap_or(u64::MAX).saturating_add(untold.get());
-    ve_basics::fold_rest(ui, draw.base.with("slots left out"), format!("Slots not reached: {count}"), |ui| {
-        for SlotLeftOut { name, why } in left_out {
-            ui.label(format!("{name}: {why}"));
-        }
-        if untold.get() > 0 {
-            ui.label(format!("{} more; the first {LEFT_OUT_MAX} are named", untold.get()));
-        }
-    });
 }
