@@ -5,13 +5,13 @@ use crate::filter::FilterLine;
 use crate::model::{LINES_MAX, PacketList, Reach};
 use crate::selected::Selected;
 use crate::{bytes, list, tree};
-use egui::Ui;
+use egui::{Frame, Margin, Ui};
 use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Trigger as _;
 use ve_theme::split::{Split, SplitAxis, SplitState};
-use ve_theme::{Tip, Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 
 /// The share of the panel's height that the list of packets takes while one is selected, until the person sets another.
 const LIST_SHARE: f32 = 0.45;
@@ -98,9 +98,10 @@ impl PacketsPanel {
             Reach::End => format!("{shown} of {looked_at} packets pass."),
             Reach::Part => format!("{shown} of the first {looked_at} packets pass. The list reads on as it is scrolled."),
         };
+        let state = inset(ui, |ui| ui.muted_label(text));
         Tip::new("Packets")
             .text("How many packets pass the filter, of those that were looked at.")
-            .show(ui.muted_label(text));
+            .show(state);
     }
 
     /// The list, and below it the packet selected. The room is shared before one is, so the list never jumps.
@@ -121,15 +122,22 @@ impl PacketsPanel {
     }
 }
 
+/// Draws `add` as far from the left and right edge as the texts of the list stand.
+fn inset<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let margin = Margin::symmetric(Tokens::of_ui(ui).space.s as i8, 0);
+    Frame::new().inner_margin(margin).show(ui, add).inner
+}
+
 /// The selected packet: its tree, and its bytes beside it, or below where the panel is narrow.
 fn detail(ui: &mut Ui, selected: &mut Selected, fields: &Fields, share: &mut SplitState) {
     let is_selected = selected.packet().is_some();
     let Some((shown, look)) = selected.parts() else {
-        ui.muted_label(if is_selected {
+        let text = if is_selected {
             "The packet is being read."
         } else {
             "A click on a packet shows its fields and its bytes here."
-        });
+        };
+        inset(ui, |ui| ui.muted_label(text));
         return;
     };
     let detail = match shown {
@@ -139,14 +147,14 @@ fn detail(ui: &mut Ui, selected: &mut Selected, fields: &Fields, share: &mut Spl
             return;
         }
     };
-    let is_wide = ui.available_width() * (1.0 - TREE_SHARE) > bytes::width(ui);
+    let is_wide = ui.available_width() * (1.0 - TREE_SHARE) > bytes::width(ui) + 2.0 * Tokens::of_ui(ui).space.s;
     let axis = if is_wide { SplitAxis::Horizontal } else { SplitAxis::Vertical };
     // both parts change how the packet is looked at, one after the other
     let look = std::cell::RefCell::new(look);
     Split::new("tree and bytes", axis).names("the fields", "the bytes").default_ratio(TREE_SHARE).show(
         ui,
         share,
-        |ui| tree::draw(ui, detail, &mut look.borrow_mut(), fields),
-        |ui| bytes::draw(ui, detail, &mut look.borrow_mut()),
+        |ui| inset(ui, |ui| tree::draw(ui, detail, &mut look.borrow_mut(), fields)),
+        |ui| inset(ui, |ui| bytes::draw(ui, detail, &mut look.borrow_mut())),
     );
 }

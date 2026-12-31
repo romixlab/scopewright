@@ -47,6 +47,21 @@ fn the_list_reads_on_to_the_last_packet_and_lays_out_the_rows_in_sight() {
     until(&mut h, "its fields", |h| shows(h, "Number: 1000"));
 }
 
+/// The session begins now, long after the packets came; what the list says of their times does not depend on it.
+#[test]
+fn the_times_count_from_the_first_packet_of_the_capture_under_a_filter_too() {
+    let bench = Bench::start();
+    let mut h = panel(&bench, [53, 80].into_iter());
+    let is_there = |h: &Harness<'_, Opened>, text: &str| texts(h).iter().any(|line| line == text);
+    assert!(is_there(&h, "0.000000") && is_there(&h, "0.000001"), "{:?}", texts(&h));
+    write(&mut h, "udp.port == 80");
+    h.key_press(Key::Enter);
+    until(&mut h, "the one that passes", |h| shows(h, "1 of 2 packets pass."));
+    assert!(is_there(&h, "0.000001") && !is_there(&h, "0.000000"), "{:?}", texts(&h));
+    h.get_by_label("Packet 2").hover();
+    until(&mut h, "its date", |h| shows(h, "2026-12-17 13:25:00.000001000 UTC"));
+}
+
 #[test]
 fn an_arrow_key_selects_the_next_packet() {
     let bench = Bench::start();

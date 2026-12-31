@@ -5,14 +5,14 @@
 
 use egui::Context;
 use sw_api::Caller;
-use sw_api::sw_api_types::TrackRef;
+use sw_api::sw_api_types::{SessionTime, TrackRef};
 use sw_api::sw_capture_api::ItemPlace;
 use sw_net_api::{Net as _, PACKETS_PAGE_MAX, PacketLineOwned, PacketPageOwned};
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
-use ww_si::{Count, Millis};
+use ww_si::{Count, Millis, Nanos};
 
 /// How soon a read that failed is made again.
 const AGAIN: Millis<u64> = Millis::new(3_000);
@@ -24,6 +24,8 @@ pub(crate) struct PacketList {
     track: TrackRef,
     filter: String,
     lines: Vec<PacketLineOwned>,
+    /// Known from the first page on.
+    origin: Option<Origin>,
     /// The letters of the longest address in them.
     widest: usize,
     /// The packet the next page goes on from.
@@ -42,6 +44,22 @@ pub(crate) struct PacketList {
     rests_until: Option<Millis<u64>>,
 }
 
+/// What the times of the packets are counted from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Origin {
+    /// When the first packet of the capture came, whatever the filter.
+    pub(crate) first: SessionTime,
+    /// Where time 0 of the session stands in UTC, from the Unix epoch.
+    pub(crate) zero: Nanos<i64>,
+}
+
+/// What a read gave.
+struct Answer {
+    page: PacketPageOwned,
+    /// Where it was asked for; `None` also in a capture without a packet.
+    origin: Option<Origin>,
+}
+
 /// How far a list was read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reach {
@@ -56,9 +74,9 @@ pub(crate) enum Reach {
 /// The read that runs.
 enum Reading {
     /// The next page.
-    Page(Promise<PacketPageOwned, Failed>),
+    Page(Promise<Answer, Failed>),
     /// Whether the track is still there.
-    Look(Promise<PacketPageOwned, Failed>),
+    Look(Promise<Answer, Failed>),
 }
 
 /// The order of the packets of a track.
@@ -73,6 +91,7 @@ impl PacketList {
             track,
             filter,
             lines: Vec::new(),
+            origin: None,
             widest: 0,
             cursor: None,
             before: Count::new(0),
@@ -98,6 +117,11 @@ impl PacketList {
     /// The packets read, in the order of time.
     pub(crate) fn lines(&self) -> &[PacketLineOwned] {
         &self.lines
+    }
+
+    /// What their times are counted from; there once a packet is.
+    pub(crate) fn origin(&self) -> Option<Origin> {
+        self.origin
     }
 
     /// The letters of the longest address in them.
@@ -146,10 +170,11 @@ impl PacketList {
         let is_page = matches!(reading, Reading::Page(_));
         self.reading = None;
         match answer {
-            Some(Ok(page)) => {
+            Some(Ok(answer)) => {
                 self.failed = None;
+                self.origin = self.origin.or(answer.origin);
                 if is_page {
-                    self.take(page);
+                    self.take(answer.page);
                 }
             }
             Some(Err(failure)) => {
@@ -205,13 +230,13 @@ impl PacketList {
             Reach::Part => near_end,
             Reach::End => self.is_changed,
         };
-        let track = self.track;
+        let (track, needs_origin) = (self.track, self.origin.is_none());
         if wants_page && !self.is_full() {
             let (filter, after) = (self.filter.clone(), self.cursor);
-            let read = move |caller| page(caller, track, filter.clone(), after, PACKETS_PAGE_MAX as u16);
+            let read = move |caller| read(caller, (track, filter.clone()), (after, PACKETS_PAGE_MAX as u16), needs_origin);
             self.reading = Some(Reading::Page(sw_panels::run(api, Spec::read("net.packets"), read)));
         } else if self.is_changed {
-            let look = move |caller| page(caller, track, String::new(), None, 1);
+            let look = move |caller| read(caller, (track, String::new()), (None, 1), needs_origin);
             self.reading = Some(Reading::Look(sw_panels::run(api, Spec::read("net.packets"), look)));
         } else {
             return;
@@ -220,8 +245,28 @@ impl PacketList {
     }
 }
 
+/// The page of `limit` packets of `track` that pass `filter`, after the packet `after`, and the origin of their times where it
+/// is needed. The origin is read after the page, so a page with packets never comes without one.
+async fn read(
+    api: Caller,
+    (track, filter): (TrackRef, String),
+    (after, limit): (Option<ItemPlace>, u16),
+    needs_origin: bool,
+) -> Result<Answer, Failed> {
+    let page = page(&api, track, filter, after, limit).await?;
+    let origin = if needs_origin { origin(&api, track).await? } else { None };
+    Ok(Answer { page, origin })
+}
+
+/// The origin of the times of `track`; `None` while it has no packet.
+async fn origin(api: &Caller, track: TrackRef) -> Result<Option<Origin>, Failed> {
+    let first = page(api, track, String::new(), None, 1).await?.packets.first().map(|line| line.at);
+    let zero = api.session().current(&api.cx()).await?.zero;
+    Ok(first.map(|first| Origin { first, zero }))
+}
+
 /// The page of `limit` packets of `track` that pass `filter`, after the packet `after`.
-async fn page(api: Caller, track: TrackRef, filter: String, after: Option<ItemPlace>, limit: u16) -> Result<PacketPageOwned, Failed> {
+async fn page(api: &Caller, track: TrackRef, filter: String, after: Option<ItemPlace>, limit: u16) -> Result<PacketPageOwned, Failed> {
     let filter = MaxLen::new(filter).map_err(|error| error.to_string())?;
     Ok(api.net().packets(&api.cx(), track, filter, after, limit).await?)
 }
