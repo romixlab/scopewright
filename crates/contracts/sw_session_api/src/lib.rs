@@ -872,6 +872,11 @@ pub trait SessionApi {
 
     /// The SPI buses: watched, without taking part.
     ww_impl!(spi: SpiApi);
+
+    /// The time of the caller's session now, as `now()` of a script tells it: the time a value taken now has on a track.
+    /// A program outside the app reads it once and counts on from there with a clock of its own.
+    #[effect(read)]
+    fn now() -> Result<SessionTime, SessionError>;
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

@@ -1,0 +1,34 @@
+[package]
+name = "sw_own_tracks"
+description = "Values of a program outside the app on tracks of its own: a queue any thread fills, sent over the command API, dropped and counted or waited for while the app is away"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# texts cut to the limits of the command API, and its times
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture_api = { workspace = true, features = ["std"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# units by their symbol, and whether one converts to another
+ww_quantity = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+# A browser page opens no local socket: the crate is empty there
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sw_client = { workspace = true }
+# the runtime of the thread that sends
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+# the real app's command API on a socket of its own
+sw_app_testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

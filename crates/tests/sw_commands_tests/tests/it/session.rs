@@ -1,6 +1,7 @@
 //! The session and capture areas through the gate: the one session, its tapes, and a recording with no source.
 
 use crate::Bench;
+use core::time::Duration;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, SessionId, TapeRun};
@@ -49,6 +50,19 @@ async fn the_process_holds_one_session_without_jobs() {
     assert!(session.jobs().list(&cx).await.expect("readable").is_empty());
     assert_eq!(refused(session.jobs().one(&cx, JobId(1)).await), Some(SessionError::UnknownJob));
     assert_eq!(refused(session.jobs().cancel(&cx, JobId(1)).await), Some(SessionError::UnknownJob));
+}
+
+/// SCR-3: a program matches its own clock with it.
+#[tokio::test(start_paused = true)]
+async fn the_session_tells_its_time() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::agent();
+    let first = session.now(&cx).await.expect("told");
+    assert_eq!(first, bench.commands.now(), "the clock its tracks lie on");
+    tokio::time::advance(Duration::from_millis(1_500)).await;
+    let later = session.now(&cx).await.expect("told");
+    assert_eq!(later.raw() - first.raw(), 1_500_000_000);
 }
 
 #[tokio::test(start_paused = true)]

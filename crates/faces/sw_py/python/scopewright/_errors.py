@@ -42,6 +42,18 @@ class AmbiguousNameError(ScopewrightError, KeyError):
     __str__ = Exception.__str__
 
 
+class NotConnectedError(ScopewrightError, ConnectionError):
+    """No running Scopewright takes the program. The message says why, and to start the app where there is none."""
+
+
+class WaitedError(ScopewrightError, TimeoutError):
+    """With `record`: the app took nothing for as long as a call waits."""
+
+
+class LostError(ScopewrightError):
+    """With `record`: values did not reach the timeline. The message says why."""
+
+
 class ScopewrightWarning(UserWarning):
     """What the package warns of: the base of every warning below."""
 
@@ -56,3 +68,7 @@ class UnfinishedWarning(ScopewrightWarning):
 
 class DamageWarning(ScopewrightWarning):
     """A part of the project does not read; the rest was given."""
+
+
+class DroppedWarning(ScopewrightWarning):
+    """With `live`: values were dropped, as the app is away or slow. `dropped` counts them, `trouble` says why."""
