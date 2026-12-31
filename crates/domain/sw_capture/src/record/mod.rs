@@ -23,7 +23,7 @@ use crate::head::HeadClock;
 use crate::{CaptureError, DeviceSource, Extent, Tick};
 use core::pin::Pin;
 use core::task::{Context, Poll};
-use eventfull_store::{EventsWriter, Refused, StoreError};
+use eventfull_store::{EventsWriter, ItemRule, Refused, StoreError};
 use futures_channel::oneshot;
 use kept::Kept;
 use logweaver_marks::Text;
@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::observe::Observed;
-use wire_weaver::stream::{Positioned, Run as Delivered};
+use wire_weaver::stream::{Positioned, Run as Delivered, Session};
 use ww_si::units::Item;
 use ww_si::{Count, Second};
 
@@ -195,6 +195,7 @@ impl Recorder {
                 extent,
                 entries,
                 gap: false,
+                backfill: Backfill::Done,
                 session: None,
                 epoch: None,
             });
@@ -246,10 +247,25 @@ struct Lane {
     untimed: Untimed,
     /// The live run lost items: the next live item's start ends the gap.
     gap: bool,
+    /// Where the backfill run of a resumed stream is.
+    backfill: Backfill,
     /// The session of a counted stream, once it told it.
     session: Option<u32>,
     /// The boot number of the device's clock, once an item told it.
     epoch: Option<u32>,
+}
+
+/// Where the backfill run of a resumed stream is: what the device kept from before the live items, which come first.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Backfill {
+    /// There is none, or it came whole.
+    Done,
+    /// It comes, and no live item was written since the resume: a gap up to the next one would lie over its items.
+    Awaited,
+    /// It comes, behind a live item that was written.
+    Behind,
+    /// It comes, and its track refused some of it, which the log says.
+    Refused,
 }
 
 /// What a lane's turn left.
@@ -399,34 +415,67 @@ impl Lane {
         }
     }
 
+    /// The stream was opened or resumed as `session` says, at `arrived`.
+    fn begun(&mut self, track: &mut Track, session: &Session, arrived: Tick) {
+        // Positions, and the client's count of the head time, start over in another session.
+        let is_other = self.session.is_some_and(|was| was != session.session);
+        if is_other || session.ended.is_some() {
+            self.head.restart();
+        }
+        // What the device sent between the two sessions is lost, and no position tells it. A backfill run brings
+        // the new session's items from before the live ones: a gap up to the first live item would refuse them.
+        let has_backfill = session.resume_from.is_some_and(|from| from < session.live_from);
+        if is_other && !has_backfill {
+            self.lost(track, arrived);
+        }
+        self.backfill = if has_backfill { Backfill::Awaited } else { Backfill::Done };
+        self.session = Some(session.session);
+    }
+
+    /// Marks the loss before the live item at `start`, unless items of a backfill run are still to come that lie there:
+    /// the track refuses every item in a gap.
+    fn mark_live_gap(&mut self, track: &mut EventsWriter, start: Tick) {
+        if self.backfill != Backfill::Awaited {
+            return self.mark_gap(track, start);
+        }
+        self.backfill = Backfill::Behind;
+        if core::mem::take(&mut self.gap) {
+            gap_over_backfill(&self.name);
+        }
+    }
+
+    /// `written`, how the track took an item of the backfill run. One that lies in a gap marked before the resume is
+    /// lost alone: the track says already that it misses items there.
+    fn unless_in_gap(&mut self, written: Result<(), StoreError>) -> Result<(), StoreError> {
+        let Err(StoreError::Refused(Refused::BadItem { why: ItemRule::InGap { .. }, .. })) = &written else {
+            return written;
+        };
+        if self.backfill != Backfill::Refused {
+            backfill_refused(&self.name);
+        }
+        self.backfill = Backfill::Refused;
+        Ok(())
+    }
+
     /// Writes what a counted or reliable stream gave at `arrived`.
     fn positioned(&mut self, track: &mut Track, item: Positioned<Vec<u8>>, arrived: Tick) -> Result<(), StoreError> {
         match item {
-            Positioned::Session(session) => {
-                // Positions, and the client's count of the head time, start over in another session.
-                let is_other = self.session.is_some_and(|was| was != session.session);
-                if is_other || session.ended.is_some() {
-                    self.head.restart();
-                }
-                // What the device sent between the two sessions is lost, and no position tells it. A backfill run brings
-                // the new session's items from before the live ones: a gap up to the first live item would refuse them.
-                if is_other && session.resume_from.is_none() {
-                    self.lost(track, arrived);
-                }
-                self.session = Some(session.session);
-            }
+            Positioned::Session(session) => self.begun(track, &session, arrived),
             Positioned::Item { t, clock_epoch, run, value, .. } => {
                 let start = self.start_of(t.as_ref(), clock_epoch, arrived);
                 let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, t.as_ref(), start)).unwrap_or((start, 0));
                 if run == Delivered::Live {
-                    self.mark_gap(&mut track.writer, start);
+                    self.mark_live_gap(&mut track.writer, start);
+                    return track.writer.push(start, end, flags, &value);
                 }
-                track.writer.push(start, end, flags, &value)?;
+                let written = track.writer.push(start, end, flags, &value);
+                self.unless_in_gap(written)?;
             }
+            Positioned::BackfillDone => self.backfill = Backfill::Done,
             Positioned::Gap { run: Delivered::Live, .. } => self.gap = true,
             // A loss in the backfill run lies before the live items: the track keeps no hole behind them.
             // TODO(TL-4): resume a reopened stream from its cursor, so what the device kept meanwhile fills the gap.
-            Positioned::Gap { .. } | Positioned::BackfillDone | Positioned::Disconnected | _ => {}
+            Positioned::Gap { .. } | Positioned::Disconnected | _ => {}
         }
         Ok(())
     }
@@ -534,6 +583,22 @@ fn gap_not_marked(name: &str, error: &StoreError) {
         "{stream} lost items, which its track could not mark: {error}",
         stream: str = name,
         error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+fn gap_over_backfill(name: &str) {
+    logweaver_marks::warn!(
+        name: "record.gap_over_backfill",
+        "{stream} lost items, which its track may not mark: items the device kept from before are still to come",
+        stream: str = name
+    );
+}
+
+fn backfill_refused(name: &str) {
+    logweaver_marks::warn!(
+        name: "record.backfill_refused",
+        "{stream} was sent items the device kept, which lie in a gap of its track: they are left out",
+        stream: str = name
     );
 }
 

@@ -441,6 +441,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
 - Importing a picture or a text says what it becomes, no longer "No reader takes this file" (FILE-26, DATA-3).
