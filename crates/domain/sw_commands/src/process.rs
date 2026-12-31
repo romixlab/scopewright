@@ -86,6 +86,8 @@ pub struct Process {
     pub(crate) start_desk: sw_script_track::StartDesk,
     /// The scripts that show the items of tracks (SCR-12).
     pub(crate) looks: sw_looks::Looks,
+    /// The filters of the lanes at work (TL-380).
+    pub(crate) lane_filters: sw_lane_filter::LaneFilters,
     /// What the app takes pictures and makes films with, and the films being made (AI-33, PLAT-82).
     pub(crate) studio: sw_pictures::Studio,
     /// What the person drew around (PLAT-79).
@@ -194,6 +196,7 @@ impl Process {
             notices: crate::notify::Notices::default(),
             start_desk: sw_script_track::StartDesk::default(),
             looks: sw_looks::Looks::default(),
+            lane_filters: sw_lane_filter::LaneFilters::default(),
             studio: sw_pictures::Studio::default(),
             areas: Arc::default(),
             report_desk: Mutex::default(),

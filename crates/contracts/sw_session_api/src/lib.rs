@@ -10,6 +10,7 @@ mod compare;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod lane_filters;
 pub mod looks;
 pub mod project;
 pub mod sources;
@@ -22,6 +23,7 @@ pub use compare::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use lane_filters::*;
 pub use looks::*;
 pub use project::*;
 pub use sources::*;
@@ -838,6 +840,9 @@ pub trait SessionApi {
 
     /// Which script shows the items of a track.
     ww_impl!(looks: LooksApi);
+
+    /// The filters of the lanes, which dim what does not match.
+    ww_impl!(lane_filters: LaneFiltersApi);
 
     /// Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as
     /// scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project

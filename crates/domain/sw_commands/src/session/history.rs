@@ -54,8 +54,9 @@ impl<'a> HistoryLevel<'a> {
         }
         sw_scripts::project_changed(&**self.process, &session, me.id).await;
         before.settle(self.process, &session, (me.id, connection(cx), is_redo));
-        // the entry may have chosen a look
+        // the entry may have chosen a look, or set a filter
         self.process.looks.moved();
+        self.process.lane_filters.moved();
         Ok(())
     }
 }

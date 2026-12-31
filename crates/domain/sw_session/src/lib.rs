@@ -27,6 +27,7 @@ mod fixtures;
 mod import;
 mod item;
 mod items;
+mod lane_filters;
 mod layout;
 mod looks;
 mod made;

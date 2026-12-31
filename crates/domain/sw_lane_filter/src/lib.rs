@@ -14,8 +14,9 @@ pub use fields::{Fields, NotFilterable, Offered};
 pub use results::{Counts, LaneResult};
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
+use sw_api_types::{RunId, SessionId, SourceRefOwned, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::Store;
 use sw_dbc::Database;
@@ -47,18 +48,23 @@ pub trait Source: Send + Sync {
     /// The language of the expressions; `None` in an app without scripts.
     fn language(&self) -> Option<Arc<dyn Language>>;
 
-    /// The DBC file that names the signals of the frames of `track`; `None` where the project has none for it.
+    /// The DBC file that names the signals of the frames that `source` receives; `None` where the project has none for it. While
+    /// the file stays the same, so does the [Arc].
     ///
     /// # Errors
     ///
     /// Why the file it has does not read, in words.
-    fn database(&self, track: TrackRef) -> Result<Option<Arc<Database>>, String>;
+    fn database(&self, source: &SourceRefOwned) -> Result<Option<Arc<Database>>, String>;
 }
 
 /// The filters of the lanes of every open session.
 #[derive(Default)]
 pub struct LaneFilters {
     lanes: Mutex<HashMap<(SessionId, TrackId), Worker>>,
+    /// Counts what may change the filters of a project.
+    revision: AtomicU64,
+    /// The revision that the lanes of a session follow.
+    followed: Mutex<HashMap<SessionId, u64>>,
     wakes: Arc<Wakes>,
 }
 
@@ -74,15 +80,29 @@ pub struct LaneState {
 }
 
 impl LaneFilters {
-    /// Has the lanes of `session` filtered as `kept` says and no others. A lane whose text is the same goes on.
-    pub fn follow(&self, session: SessionId, kept: &BTreeMap<TrackId, String>, source: &Arc<dyn Source>) {
+    /// Has the lanes of `session` filtered as `kept` says and no others. A lane whose text is the same goes on. It costs
+    /// nothing while nothing [Self::moved], so a window calls it with every frame.
+    pub fn follow(&self, session: SessionId, kept: impl FnOnce() -> BTreeMap<TrackId, String>, source: impl FnOnce() -> Arc<dyn Source>) {
+        let now = self.revision.load(Ordering::Acquire);
+        if locked(&self.followed).get(&session) == Some(&now) {
+            return;
+        }
+        let (kept, source) = (kept(), source());
         let mut lanes = locked(&self.lanes);
         lanes.retain(|(of, track), worker| *of != session || kept.get(track).is_some_and(|text| *text == *worker.text()));
         for (track, text) in kept.iter().take(LANES_MAX) {
-            let begin = || Worker::start(*track, text, Arc::clone(source), Arc::clone(&self.wakes));
-            lanes.entry((session, *track)).or_insert_with(begin);
+            let begin = || Worker::start(*track, text, Arc::clone(&source), Arc::clone(&self.wakes));
+            // one that waits, as for a language the app got since, looks again
+            lanes.entry((session, *track)).and_modify(|worker| worker.look_again()).or_insert_with(begin);
         }
         drop(lanes);
+        locked(&self.followed).insert(session, now);
+        self.wakes.wake();
+    }
+
+    /// Says that a filter was set, taken off, undone, or may be read otherwise now.
+    pub fn moved(&self) {
+        self.revision.fetch_add(1, Ordering::AcqRel);
         self.wakes.wake();
     }
 
@@ -112,14 +132,10 @@ impl LaneFilters {
         }
     }
 
-    /// Judges the lanes of `session` from their start again: what names their fields changed, as the DBC file of a bus.
-    pub fn read_again(&self, session: SessionId) {
-        locked(&self.lanes).retain(|(of, _), _| *of != session);
-    }
-
     /// Ends the filters of `session`, whose project closed.
     pub fn forget(&self, session: SessionId) {
-        self.read_again(session);
+        locked(&self.lanes).retain(|(of, _), _| *of != session);
+        locked(&self.followed).remove(&session);
         self.wakes.wake();
     }
 

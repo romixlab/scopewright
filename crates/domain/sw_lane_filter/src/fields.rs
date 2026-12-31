@@ -97,12 +97,12 @@ impl Fields {
         if opened.reader.numbers().is_none() {
             return Ok(Err(NotFilterable::Series));
         }
+        if Self::has_database(opened) {
+            return Ok(Ok(Self::can(database)));
+        }
         if let Some(kind) = opened.decoder.kind() {
             if (kind.krate, kind.path) == (sw_net_items::ITEMS_CRATE, sw_net_items::FRAME_PATH) {
                 return Ok(Ok(Self::packets()));
-            }
-            if (kind.krate, kind.path) == (sw_can::FRAME_CRATE, sw_can::FRAME_PATH) {
-                return Ok(Ok(Self::can(database)));
             }
         }
         let columns = opened.decoder.fields();
@@ -113,6 +113,15 @@ impl Fields {
             return Ok(Err(NotFilterable::Untyped));
         }
         Ok(Ok(Self { of: Of::Told, offered: told_names(opened)? }))
+    }
+
+    /// Whether a DBC file may name more fields of `opened`: it holds received CAN frames.
+    #[must_use]
+    pub fn has_database(opened: &Opened<'_>) -> bool {
+        opened
+            .decoder
+            .kind()
+            .is_some_and(|kind| (kind.krate, kind.path) == (sw_can::FRAME_CRATE, sw_can::FRAME_PATH))
     }
 
     /// What packets offer.

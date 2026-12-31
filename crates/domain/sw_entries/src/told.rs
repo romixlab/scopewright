@@ -209,6 +209,8 @@ fn of_item(item: &UserItemOwned) -> &'static str {
         "a script"
     } else if ty.path == sw_items::track_look::TRACK_LOOK_PATH {
         "the look of a track"
+    } else if ty.path == sw_items::track_filter::TRACK_FILTER_PATH {
+        "the filter of a lane"
     } else if is_marker() {
         "a marker"
     } else {

@@ -13,6 +13,7 @@ use sw_api_types::{DataPathOwned, SourceRefOwned};
 use sw_attach::Decoded;
 use sw_can::BusItem;
 use sw_can::bench::{self, BusFile};
+use sw_capture::eventfull_store::Store;
 use sw_decode::Source;
 use sw_recording::record::recorded;
 use sw_session_api::{NOTICE_MAX, SessionError};
@@ -113,6 +114,25 @@ async fn kept(session: &Arc<Session>, at: &str) -> Result<Option<BusFile>, Strin
     };
     let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
     BusFile::parse(&text).map(Some).map_err(|error| error.to_string())
+}
+
+/// The path of the DBC file that the project in `store` keeps for the bus whose received frames are `frames`; `None` for a
+/// source that is no bus, and for a bus without one.
+///
+/// # Errors
+///
+/// Why the file of the bus does not read, in words for the person.
+pub(super) fn dbc_of(store: &Store, frames: &SourceRefOwned) -> Result<Option<String>, String> {
+    let Some(bus) = bus_of(frames.path.as_str()) else { return Ok(None) };
+    let at = BusFile::path(frames.role.0.as_str(), bus);
+    let bytes = match dbc::bytes_of(store, &at, BUS_FILE_MAX) {
+        Ok(bytes) => bytes,
+        Err(CallError::Api(SessionError::NotFound)) => return Ok(None),
+        Err(error) => return Err(format!("{at}: {}", why(&error))),
+    };
+    let text = String::from_utf8(bytes).map_err(|error| format!("{at}: {error}"))?;
+    let file = BusFile::parse(&text).map_err(|error| format!("{at}: {error}"))?;
+    Ok(file.dbc)
 }
 
 /// `error` in words for the person.

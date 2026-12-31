@@ -1,6 +1,6 @@
 //! The thread of a lane's filter: it judges the runs of the lane, sleeps until the store tells of more, and goes on.
 
-use crate::fields::{Rule, has_same_paths};
+use crate::fields::{Of, Rule, has_same_paths};
 use crate::judge::piece;
 use crate::results::{RunResult, of_runs, step};
 use crate::todo::Judged;
@@ -8,7 +8,7 @@ use crate::{Fields, LaneState, Source};
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
-use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_api_types::{RunId, SourceRefOwned, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::{Store, Subscription};
 use sw_capture_api::TrackKind;
@@ -97,6 +97,10 @@ impl Worker {
         }
     }
 
+    pub(crate) fn look_again(&self) {
+        self.shared.ask(|_| {});
+    }
+
     pub(crate) fn judge_again(&self, run: RunId, ordinals: Range<u64>) {
         self.shared.ask(|asked| {
             // one more of the same range, as a window that draws twice asks it, is one
@@ -154,6 +158,8 @@ struct Run {
     id: RunId,
     fields: Fields,
     rule: Rule,
+    /// Where its items come from.
+    from: Option<SourceRefOwned>,
     result: RunResult,
     judged: Judged,
     is_state: bool,
@@ -236,6 +242,7 @@ impl Work {
                 run.forget(&ordinals);
             }
         }
+        self.drop_renamed()?;
         for run in &mut self.runs {
             run.is_done = run.is_over;
         }
@@ -248,6 +255,26 @@ impl Work {
         }
         self.tell()?;
         Ok(Pass::Done)
+    }
+
+    /// Drops the runs of CAN frames whose signals another DBC file names since: they are judged from the start again.
+    fn drop_renamed(&mut self) -> Result<(), String> {
+        let mut renamed = Vec::new();
+        for run in &self.runs {
+            let (Of::Can(had), Some(from)) = (&run.fields.of, &run.from) else {
+                continue;
+            };
+            let is_same = match (had, self.source.database(from)?) {
+                (Some(had), Some(now)) => Arc::ptr_eq(had, &now),
+                (None, None) => true,
+                _ => false,
+            };
+            if !is_same {
+                renamed.push(run.id);
+            }
+        }
+        self.runs.retain(|run| !renamed.contains(&run.id));
+        Ok(())
     }
 
     /// Judges the items of the run `id` that `turn` names.
@@ -274,7 +301,8 @@ impl Work {
         loop {
             let Some(run) = self.runs.get_mut(at) else { return Ok(Pass::Done) };
             if !run.go_on((store, track, &opened), (turn, numbers, shown.as_ref()))? {
-                run.is_done = turn == Turn::All;
+                // the items that may still get other numbers are judged once they have them
+                run.is_done = turn == Turn::All && numbers.stable >= numbers.end;
                 run.is_over = run.is_done && !opened.info.open;
                 return Ok(Pass::Done);
             }
@@ -288,7 +316,11 @@ impl Work {
 
     /// Begins to judge the run of `track`.
     fn begin(&self, store: &Arc<Store>, track: TrackRef, opened: &Opened<'_>) -> Result<Run, String> {
-        let database = self.source.database(track)?;
+        let from = opened.info.source.clone();
+        let database = match &from {
+            Some(from) if Fields::has_database(opened) => self.source.database(from)?,
+            _ => None,
+        };
         let fields = Fields::of(opened, database).map_err(|error| error.to_string())?.map_err(|why| why.to_string())?;
         let rule = fields
             .kept(&self.shared.text, self.source.language().as_deref())
@@ -300,6 +332,7 @@ impl Work {
             id: track.run,
             fields,
             rule,
+            from,
             result,
             judged,
             is_state,
