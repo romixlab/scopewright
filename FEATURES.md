@@ -414,7 +414,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
 - 🚧 [NET-8 Live capture from the system](features/net/NET-8-live-capture.md): Network cards and USB buses of a Linux PC are captured by a small helper; the app offers no live source yet.
 - ✅ [NET-9 USB packets](features/net/NET-9-usb-packets.md): USB captured on Linux or Windows opens as packets with device, transfer, request and how it ended.
-- 📋 [NET-10 Capture without loss at full rate](features/net/NET-10-capture-ring.md): A memory ring shared with the kernel lets the helper keep up with a gigabit of the smallest packets.
+- ✅ [NET-10 Capture without loss at full rate](features/net/NET-10-capture-ring.md): A memory ring shared with the kernel lets the helper keep up with a gigabit of the smallest packets.
 
 ## Scripting (`SCR`)
 

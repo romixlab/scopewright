@@ -129,7 +129,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_lines`](crates/foundation/sw_lines) | foundation | Logic lines as a decoder reads them: levels as changes in time, the filter of short pulses before every decoder of lines, and what says how good the input was |
 | [`sw_os_traffic`](crates/foundation/sw_os_traffic) | foundation | Live traffic of this PC: which sources the system has, why one can't be used, and the closed list of what the capture helper is asked for |
-| [`sw_packet_socket`](crates/foundation/sw_packet_socket) | foundation | The three options of a Linux packet socket that no safe crate sets: packets for other PCs, the VLAN tag a card took off, and the count of losses |
+| [`sw_packet_socket`](crates/foundation/sw_packet_socket) | foundation | What a capture needs of a Linux packet socket and no safe crate has: the ring of packets shared with the kernel, packets for other PCs, VLAN tags and losses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
 | [`sw_pcb`](crates/foundation/sw_pcb) | foundation | Pictures of circuit boards: a board snapshot from KiCad and the small file that names its parts, pins and nets, read into one picture in millimetres |
 | [`sw_process`](crates/foundation/sw_process) | foundation | Starts a program of ours over its standard input and output, limits its memory, confines it and ends it |

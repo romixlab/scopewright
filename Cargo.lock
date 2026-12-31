@@ -10550,6 +10550,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "libc",
  "nix",
+ "ww_si",
 ]
 
 [[package]]

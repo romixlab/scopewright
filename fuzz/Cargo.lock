@@ -1849,6 +1849,7 @@ dependencies = [
  "sw_net_items",
  "sw_ogg",
  "sw_os_traffic",
+ "sw_packet_socket",
  "sw_pcap",
  "sw_pcb",
  "sw_regmap",
@@ -2724,6 +2725,14 @@ name = "sw_os_traffic"
 version = "0.37.0-beta.2"
 dependencies = [
  "rustix",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_packet_socket"
+version = "0.37.0-beta.2"
+dependencies = [
+ "libc",
  "ww_si",
 ]
 

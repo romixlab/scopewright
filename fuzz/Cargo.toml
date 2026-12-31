@@ -38,6 +38,7 @@ sw_lines = { path = "../crates/foundation/sw_lines" }
 sw_link = { path = "../crates/domain/sw_link" }
 sw_mcap = { path = "../crates/domain/sw_mcap" }
 sw_net = { path = "../crates/domain/sw_net" }
+sw_packet_socket = { path = "../crates/foundation/sw_packet_socket" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
 sw_robot = { path = "../crates/foundation/sw_robot" }
@@ -126,6 +127,13 @@ bench = false
 [[bin]]
 name = "capture_request"
 path = "fuzz_targets/capture_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "capture_ring"
+path = "fuzz_targets/capture_ring.rs"
 test = false
 doc = false
 bench = false

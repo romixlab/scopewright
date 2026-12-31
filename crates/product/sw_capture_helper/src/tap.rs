@@ -3,16 +3,17 @@
 use crate::pcapng::Packets;
 use std::io;
 use std::os::fd::BorrowedFd;
+use std::time::Duration;
 use sw_os_traffic::Link;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
 
-/// Most packets a source gives in one turn, so that none keeps the others waiting.
+/// Most packets a source gives in one turn where each is copied by itself, so that none keeps the others waiting.
 pub(crate) const TURN_MAX: usize = 64;
 
 /// An open source.
 ///
-/// A card is read by a plain socket. A ring shared with the kernel can stand behind this as well.
+/// A card is read through a ring shared with the kernel, or by a plain socket. A USB bus has its own device.
 pub(crate) trait Tap {
     /// What to wait on.
     fn fd(&self) -> BorrowedFd<'_>;
@@ -20,12 +21,25 @@ pub(crate) trait Tap {
     /// What the capture says of it.
     fn about(&self) -> About;
 
-    /// Puts what there is, at most [`TURN_MAX`] packets, on `packets`. It never waits.
+    /// Puts what there is, at most [`TURN_MAX`] packets or a block of a ring, on `packets`. It never waits.
     ///
     /// # Errors
     ///
     /// The source went away, or the system can't read it.
     fn read(&mut self, packets: &mut Packets<'_>) -> io::Result<Turn>;
+
+    /// The capture is over: where it can, [`Self::read`] gives what came before this call and nothing later.
+    fn stop(&mut self) {}
+
+    /// Whether packets came that [`Self::read`] can't give yet. [`Self::fd`] tells when it can.
+    fn has_more(&self) -> bool {
+        false
+    }
+
+    /// How long to wait at most before the next read, where [`Self::fd`] does not tell of everything.
+    fn wait_max(&self) -> Option<Duration> {
+        None
+    }
 
     /// The packets lost after the last one read, once it is over; `None` where the kernel does not say.
     fn lost_after(&self) -> Option<Count<Item, u64>>;

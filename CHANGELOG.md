@@ -83,6 +83,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
 - Packets a pcapng capture lost are told in the comment of the next packet and in the import's notice (NET-2).
 - The program `scopewright-capture` captures network cards and USB buses on Linux; the app does not offer it yet (NET-8).
+- `scopewright-capture` records a full gigabit of the smallest packets without loss, through a ring shared with the kernel (NET-10).
 - USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
@@ -502,6 +503,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
