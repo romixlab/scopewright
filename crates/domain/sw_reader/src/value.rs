@@ -130,6 +130,11 @@ impl ItemDecoder {
         self.value(&item.payload, item.flags, item.scale)
     }
 
+    /// What the event `item` says, as [Self::decode].
+    pub fn decode_numbered<'a>(&'a self, item: &'a crate::NumberedItem) -> ItemValue<'a> {
+        self.value(&item.payload, item.flags, None)
+    }
+
     fn value<'a>(&'a self, payload: &'a [u8], flags: u32, scale: Option<Magnitude>) -> ItemValue<'a> {
         let decoded = match &self.of {
             ItemType::Told(describer) => describer.describe(payload, flags, DIGITS).map(|told| Decoded::Told(Box::new(told))),

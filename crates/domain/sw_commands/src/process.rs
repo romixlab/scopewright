@@ -94,6 +94,8 @@ pub struct Process {
     pub(crate) looks: sw_looks::Looks,
     /// The lanes chosen for split tracks, for the timelines that are open (TL-381).
     pub(crate) splits: sw_lane_split::Made<sw_api_types::SessionId>,
+    /// The filters of the lanes at work (TL-380).
+    pub(crate) lane_filters: sw_lane_filter::LaneFilters,
     /// What the app takes pictures and makes films with, and the films being made (AI-33, PLAT-82).
     pub(crate) studio: sw_pictures::Studio,
     /// What the person drew around (PLAT-79).
@@ -211,6 +213,7 @@ impl Process {
             start_desk: sw_script_track::StartDesk::default(),
             looks: sw_looks::Looks::default(),
             splits: sw_lane_split::Made::default(),
+            lane_filters: sw_lane_filter::LaneFilters::default(),
             studio: sw_pictures::Studio::default(),
             areas: Arc::default(),
             report_desk: Mutex::default(),

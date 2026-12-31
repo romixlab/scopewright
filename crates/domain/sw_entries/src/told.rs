@@ -215,6 +215,8 @@ fn of_item(item: &UserItemOwned) -> &'static str {
         "a lane of fields"
     } else if ty.path == sw_items::field_view::FIELD_ON_AXIS_PATH {
         "the field of an axis"
+    } else if ty.path == sw_items::track_filter::TRACK_FILTER_PATH {
+        "the filter of a lane"
     } else if is_marker() {
         "a marker"
     } else {
@@ -235,20 +237,24 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_of_a_look_and_a_name_of_a_row_are_named() {
-        let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
-        let of_type = |path| UserItemOwned {
-            id,
-            anchors: Vec::new(),
-            parent: None,
-            payload: TypedItemOwned { ty: sw_items::type_ref_owned(path), value: Vec::new() },
-            based_on: None,
-            attachments: Vec::new(),
+    fn a_choice_of_a_look_a_filter_a_row_and_fields_are_named() {
+        let named = |path: &str| {
+            let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
+            let item = UserItemOwned {
+                id,
+                anchors: Vec::new(),
+                parent: None,
+                payload: TypedItemOwned { ty: sw_items::type_ref_owned(path), value: Vec::new() },
+                based_on: None,
+                attachments: Vec::new(),
+            };
+            of_item(&item)
         };
-        assert_eq!(of_item(&of_type(sw_items::track_look::TRACK_LOOK_PATH)), "the look of a track");
-        assert_eq!(of_item(&of_type(sw_items::row_name::ROW_NAME_PATH)), "the name of a row");
-        assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_LANE_PATH)), "a lane of fields");
-        assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_ON_AXIS_PATH)), "the field of an axis");
+        assert_eq!(named(sw_items::track_look::TRACK_LOOK_PATH), "the look of a track");
+        assert_eq!(named(sw_items::track_filter::TRACK_FILTER_PATH), "the filter of a lane");
+        assert_eq!(named(sw_items::row_name::ROW_NAME_PATH), "the name of a row");
+        assert_eq!(named(sw_items::field_view::FIELD_LANE_PATH), "a lane of fields");
+        assert_eq!(named(sw_items::field_view::FIELD_ON_AXIS_PATH), "the field of an axis");
     }
 
     #[test]

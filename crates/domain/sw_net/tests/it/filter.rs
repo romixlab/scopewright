@@ -383,7 +383,7 @@ fn a_number_below_zero_is_compared() {
     for text in ["usb.urb_status == 0x20", "usb.urb_status > -32"] {
         assert!(!passes(text), "{text} does not pass");
     }
-    assert_eq!(wrong("usb.urb_status == -x"), (18, "a whole number is expected, as -32 or 0".to_owned()));
+    assert_eq!(wrong("usb.urb_status == -x"), (18, "a whole number is expected, as 53, -4 or 0x35".to_owned()));
     let line = Line::of(&stalled);
     assert_eq!((line.source.as_str(), line.destination.as_str()), ("1.5.0", "host"));
     assert_eq!((line.protocol.as_str(), line.info.as_str()), ("USB", "control in, complete, stalled (EPIPE), 0 B"));

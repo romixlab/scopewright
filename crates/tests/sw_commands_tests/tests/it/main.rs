@@ -68,6 +68,7 @@ mod import;
 mod import_undo;
 mod joining;
 mod kept_grants;
+mod lane_filters;
 mod lane_list;
 mod lane_sounds;
 mod lanes;

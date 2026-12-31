@@ -6,6 +6,7 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 use sw_api_types::DataPathOwned;
 use sw_attach::Made;
+use sw_capture::eventfull_store::Store;
 use sw_data_api::{DataError, PathError};
 use sw_dbc::{Database, FILE_MAX, Problem, lane_name};
 use sw_decode::{DecodeFile, DecoderKind};
@@ -24,7 +25,7 @@ const TASK: &str = "sw-can-dbc";
 pub(super) type LengthMax = (Bytes<u64>, &'static str);
 
 /// [LengthMax] of a DBC file.
-const DBC_MAX: LengthMax = (Bytes::new(FILE_MAX as u64), "a DBC file has at most 16 MiB");
+pub(super) const DBC_MAX: LengthMax = (Bytes::new(FILE_MAX as u64), "a DBC file has at most 16 MiB");
 
 /// The bytes of the DBC file `path` of the project `session` has open.
 ///
@@ -40,30 +41,37 @@ pub(super) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<
 /// # Errors
 ///
 /// [SessionError::NotFound] when there is none; an invalid argument when it is longer than `max` or no file.
-pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, (max, too_long): LengthMax) -> Reply<Vec<u8>> {
+pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, max: LengthMax) -> Reply<Vec<u8>> {
     let store = Arc::clone(session.tapes().captures().store());
     let path = path.clone();
-    let work = move || {
-        let blob = sw_data::files::find(&store, path.0.as_str()).map_err(|error| match error {
-            DataError::Path { why: PathError::NothingThere } => CallError::Api(SessionError::NotFound),
-            other => invalid(0, &other.to_string()),
-        })?;
-        if blob.len > max.get() {
-            return Err(invalid(0, too_long));
-        }
-        let mut bytes = Vec::new();
-        while (bytes.len() as u64) < blob.len {
-            let part = store
-                .blob_at(&blob, Bytes::new(bytes.len() as u64))
-                .map_err(|error| Error::internal(error.to_string()))?;
-            if part.is_empty() {
-                return Err(Error::internal("the file ends before its length").into());
-            }
-            bytes.extend(part);
-        }
-        Ok(bytes)
-    };
+    let work = move || bytes_of(&store, path.0.as_str(), max);
     blocking(&*Arc::clone(&session.tasks), TASK, work).await?
+}
+
+/// The bytes of the file `path` of the project in `store`, on the caller's thread.
+///
+/// # Errors
+///
+/// As [read].
+pub(super) fn bytes_of(store: &Store, path: &str, (max, too_long): LengthMax) -> Reply<Vec<u8>> {
+    let blob = sw_data::files::find(store, path).map_err(|error| match error {
+        DataError::Path { why: PathError::NothingThere } => CallError::Api(SessionError::NotFound),
+        other => invalid(0, &other.to_string()),
+    })?;
+    if blob.len > max.get() {
+        return Err(invalid(0, too_long));
+    }
+    let mut bytes = Vec::new();
+    while (bytes.len() as u64) < blob.len {
+        let part = store
+            .blob_at(&blob, Bytes::new(bytes.len() as u64))
+            .map_err(|error| Error::internal(error.to_string()))?;
+        if part.is_empty() {
+            return Err(Error::internal("the file ends before its length").into());
+        }
+        bytes.extend(part);
+    }
+    Ok(bytes)
 }
 
 /// The decoder that the DBC file `path` of the project `session` has open makes, each of `lanes` on a track of its own. The

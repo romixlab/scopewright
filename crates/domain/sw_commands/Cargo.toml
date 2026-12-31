@@ -147,6 +147,9 @@ sw_chart_tracks = { workspace = true }
 sw_looks = { workspace = true }
 # which lanes the items of a track split into (TL-381)
 sw_lane_split = { workspace = true }
+# the filters of lanes, judged off the drawing thread (TL-380)
+sw_filter = { workspace = true }
+sw_lane_filter = { workspace = true }
 # the devices, their sources and what is recorded of them
 sw_recording = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }

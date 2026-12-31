@@ -599,6 +599,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_curve"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "eventfull_dataset"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
@@ -611,6 +619,16 @@ dependencies = [
  "ww_api",
  "ww_tape",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_dataset_blocks"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_table_api",
 ]
 
 [[package]]
@@ -632,6 +650,21 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_export_host"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_export_api",
+ "eventfull_export_module",
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "fs4",
+ "wire_weaver",
+ "ww_tape",
 ]
 
 [[package]]
@@ -768,6 +801,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_module_client"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "tokio",
+ "tokio-util",
+ "wire_weaver",
+ "wire_weaver_client",
+]
+
+[[package]]
 name = "eventfull_module_host"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
@@ -819,6 +865,39 @@ source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec
 dependencies = [
  "eventfull_time",
  "exact_units",
+]
+
+[[package]]
+name = "eventfull_pipeline_api"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_core",
+ "eventfull_feed_api",
+ "eventfull_look",
+ "eventfull_module_api",
+ "eventfull_table_api",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_pipeline_client"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "eventfull_module_client",
+ "eventfull_module_host",
+ "eventfull_pipeline_api",
+ "wire_weaver",
+ "wire_weaver_client",
 ]
 
 [[package]]
@@ -897,6 +976,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_step_api"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_table_api",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_step_module"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_curve",
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "shrink_wrap",
+ "wire_weaver",
+]
+
+[[package]]
 name = "eventfull_store"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
@@ -930,6 +1037,23 @@ dependencies = [
  "shrink_wrap",
  "ww_api",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_table_client"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#0314b8c3b15ad720a90822787dec7e7cabcf0a77"
+dependencies = [
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "eventfull_module_client",
+ "eventfull_module_host",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
 ]
 
 [[package]]
@@ -1006,6 +1130,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "fs4"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f8fa43de52e33bb8fc545448eb07d6e6248971c5d6b4947937e9395f6ff339d"
+dependencies = [
+ "rustix",
+ "windows-sys",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1040,6 +1174,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "futures-macro"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "futures-sink"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1059,6 +1204,7 @@ checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
 dependencies = [
  "futures-core",
  "futures-io",
+ "futures-macro",
  "futures-sink",
  "futures-task",
  "memchr",
@@ -1443,6 +1589,12 @@ checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "mio"
@@ -1861,6 +2013,7 @@ dependencies = [
  "sw_packet_socket",
  "sw_pcap",
  "sw_pcb",
+ "sw_programs",
  "sw_regmap",
  "sw_robot",
  "sw_script_process",
@@ -2515,6 +2668,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_filter"
+version = "0.37.0-beta.2"
+dependencies = [
+ "ww_si",
+]
+
+[[package]]
 name = "sw_firmware_api"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2675,6 +2835,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_modules"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_pipeline_api",
+ "eventfull_pipeline_client",
+ "eventfull_reader_api",
+ "eventfull_reader_module",
+ "eventfull_step_api",
+ "sw_readers",
+ "sw_steps",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_net"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2686,6 +2861,7 @@ dependencies = [
  "sw_capture_api",
  "sw_describe",
  "sw_dissect",
+ "sw_filter",
  "sw_net_api",
  "sw_net_items",
  "sw_reader",
@@ -2797,6 +2973,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_programs"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_export_host",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "eventfull_pipeline_api",
+ "eventfull_pipeline_client",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "eventfull_table_client",
+ "futures-lite",
+ "minisign-verify",
+ "sha2",
+ "shrink_wrap",
+ "sw_actors",
+ "sw_api_types",
+ "sw_modules",
+ "sw_paths",
+ "sw_session_host",
+ "tokio",
+ "wire_weaver",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_reader"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2814,6 +3017,31 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_snapshots",
+ "ww_tape",
+]
+
+[[package]]
+name = "sw_readers"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_dataset",
+ "eventfull_dataset_blocks",
+ "eventfull_reader_module",
+ "eventfull_time",
+ "shrink_wrap",
+ "sw_api_types",
+ "sw_can",
+ "sw_import_csv",
+ "sw_import_labspec",
+ "sw_items",
+ "sw_mcap",
+ "sw_pcap",
+ "sw_sound_files",
+ "sw_sound_reader",
+ "ww_api",
+ "ww_can_bus",
+ "ww_self",
+ "ww_si",
  "ww_tape",
 ]
 
@@ -2862,6 +3090,7 @@ dependencies = [
  "sw_api_types",
  "sw_decode_api",
  "sw_describe",
+ "sw_filter",
  "sw_items",
  "sw_script_api",
  "tempfile",
@@ -2892,6 +3121,7 @@ dependencies = [
  "eventfull_show_api",
  "sw_api_types",
  "sw_decode_api",
+ "sw_filter",
  "sw_items",
  "sw_link",
  "sw_process",
@@ -3006,11 +3236,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_sound_reader"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_reader_module",
+ "eventfull_sound",
+ "eventfull_time",
+ "shrink_wrap",
+ "sw_items",
+ "sw_sound_files",
+ "symphonia-core",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_sound_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
  "exact_units",
  "symphonia-core",
+]
+
+[[package]]
+name = "sw_steps"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_curve",
+ "eventfull_step_module",
+ "exact_units",
+ "shrink_wrap",
+ "ww_api",
 ]
 
 [[package]]
@@ -3289,6 +3546,7 @@ dependencies = [
  "futures-core",
  "futures-io",
  "futures-sink",
+ "futures-util",
  "pin-project-lite",
  "tokio",
 ]

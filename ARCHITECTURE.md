@@ -125,6 +125,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_dbc`](crates/foundation/sw_dbc) | foundation | DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units |
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_dissect`](crates/foundation/sw_dissect) | foundation | Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree |
+| [`sw_filter`](crates/foundation/sw_filter) | foundation | The core of every filter of items: tests of the named fields of an item, joined by and, or, not, answered in one walk over it |
 | [`sw_guide`](crates/foundation/sw_guide) | foundation | What an agent is told of Scopewright: the start text, worked calls by topic, what the app can do and the search over it |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_lines`](crates/foundation/sw_lines) | foundation | Logic lines as a decoder reads them: levels as changes in time, the filter of short pulses before every decoder of lines, and what says how good the input was |
@@ -175,6 +176,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_import_labspec`](crates/domain/sw_import_labspec) | domain | Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through |
 | [`sw_imports`](crates/domain/sw_imports) | domain | The imports of a session: a file opened once, looked at by its readers and taken into the project's tables as a job |
 | [`sw_jobs`](crates/domain/sw_jobs) | domain | A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs |
+| [`sw_lane_filter`](crates/domain/sw_lane_filter) | domain | The filters of lanes at work: what each kind of track offers a filter, and the items of a lane judged on a thread of its own while it is recorded |
 | [`sw_lane_split`](crates/domain/sw_lane_split) | domain | How a track of a value of any type splits into lanes: a state per enum and bool, a graph per number, the fields of a variant, an option and a short array |
 | [`sw_layout_commands`](crates/domain/sw_layout_commands) | domain | The layouts area of the command API: saved layouts, the widgets and tiles of the windows, XY views and panel lanes, and what a tour of scripts changes of them |
 | [`sw_library`](crates/domain/sw_library) | domain | The library as the commands serve it: the decoders and register maps the app knows, the pictures of boards, and the I2C lists saved per bus |
@@ -250,6 +252,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
 | [`sw_export_ui`](crates/ui/sw_export_ui) | ui | The export window: what is exported, the format, its settings, a preview, and the file it goes to |
 | [`sw_field_views_ui`](crates/ui/sw_field_views_ui) | ui | Fields of tracks in the views of the timeline: the lanes a track's parts split into, lanes of dragged fields, and the paths of an XY view |
+| [`sw_filter_ui`](crates/ui/sw_filter_ui) | ui | The line a filter is typed in: what is wrong marked, the names that fit at the cursor offered |
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The tile of an I2C bus: its power, chips, registers and transactions |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |

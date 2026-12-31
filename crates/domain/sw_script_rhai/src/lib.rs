@@ -24,6 +24,7 @@ mod walk;
 
 use std::sync::Arc;
 use sw_decode_api::DecoderKind;
+use sw_filter::{Filter, FilterError, Names};
 use sw_script::{Checked, Fault, Go, Host, Language, Limits, Look, MadeTrack, Samples, Table, Value};
 use sw_script_api::ScriptUse;
 
@@ -57,6 +58,10 @@ impl Language for Rhai {
 
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         decode::kind(name, text, limits, go)
+    }
+
+    fn filter(&self, text: &str, names: &dyn Names) -> Result<Filter, FilterError> {
+        walk::filter::filter(text, names)
     }
 
     fn look(&self, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Box<dyn Look>, Fault> {

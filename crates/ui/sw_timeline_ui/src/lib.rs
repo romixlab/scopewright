@@ -60,6 +60,8 @@ mod kept;
 mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
+#[cfg(not(target_arch = "wasm32"))]
+mod lane_filters;
 mod lane_folds;
 mod lane_list;
 #[cfg(not(target_arch = "wasm32"))]
@@ -485,6 +487,8 @@ impl Widget for TimelinePanel {
         self.sending.frame(ui, self.api.as_ref());
         drawn.marks.send(ui.ctx(), self.api.as_ref());
         drawn.rows.send(ui.ctx(), self.api.as_ref());
+        #[cfg(not(target_arch = "wasm32"))]
+        drawn.filters.send(ui.ctx(), self.api.as_ref(), &commands);
         let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)), &mut self.scripts.asker);
         if self.start.frame(ui, id, (&session, &mut ask), &drawn.view) {
             hints::tell_start(ui.ctx(), session.id);

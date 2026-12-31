@@ -291,8 +291,12 @@ impl<'r> TrackReader<'r> {
         Tick(at.saturating_add(self.shift.0))
     }
 
-    /// The positions of the items that start in `range` and did not come late.
-    fn ordinals(&self, range: &Range<Tick>) -> Result<Range<u64>, StoreError> {
+    /// The numbers of the items that start in `range`, times of the session.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store cannot read the track.
+    pub fn ordinals(&self, range: &Range<Tick>) -> Result<Range<u64>, StoreError> {
         let Some(main) = &self.track.main else { return Ok(0..0) };
         let start = main.lower_bound(self.own(range.start))?;
         Ok(start..main.lower_bound(self.own(range.end))?.max(start))

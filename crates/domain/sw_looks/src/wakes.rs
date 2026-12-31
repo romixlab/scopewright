@@ -1,4 +1,4 @@
-//! Who draws again after an answer: the windows whose lanes are shown by looks.
+//! Who draws again after an answer: the windows whose lanes are shown by looks, or dimmed by filters (TL-380).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, Weak};
@@ -9,7 +9,7 @@ pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 /// The windows to draw again.
 #[derive(Default)]
-pub(crate) struct Wakes(Mutex<Listeners>);
+pub struct Wakes(Mutex<Listeners>);
 
 #[derive(Default)]
 struct Listeners {
@@ -33,7 +33,8 @@ impl Drop for Listening {
 }
 
 impl Wakes {
-    pub(crate) fn listen(self: &Arc<Self>, wake: Wake) -> Listening {
+    /// Runs `wake` after each [Self::wake], until the [Listening] is dropped.
+    pub fn listen(self: &Arc<Self>, wake: Wake) -> Listening {
         let mut listeners = locked(&self.0);
         let number = listeners.next;
         listeners.next = number.wrapping_add(1);
@@ -41,7 +42,8 @@ impl Wakes {
         Listening { of: Arc::downgrade(self), number }
     }
 
-    pub(crate) fn wake(&self) {
+    /// Draws the windows again.
+    pub fn wake(&self) {
         let wakes: Vec<Wake> = locked(&self.0).by_number.values().cloned().collect();
         for wake in wakes {
             wake();

@@ -15,6 +15,7 @@ mod delays;
 mod fields;
 mod history;
 mod jobs;
+mod lane_filters;
 mod logic;
 mod looks;
 mod project;
@@ -28,6 +29,7 @@ pub use analyses::KEEP_TASK;
 pub(crate) use analyses::{drop_lane, known as known_analyses};
 pub(crate) use can_open::HeldBefore;
 pub use fields::TrackFields;
+pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of};
 pub(crate) use looks::lane_decoders;
 pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
@@ -312,6 +314,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn fields(&self) -> fields::FieldsLevel<'_> {
         fields::FieldsLevel::new(self.process)
+    }
+
+    type LaneFilters<'a>
+        = lane_filters::LaneFiltersLevel<'a>
+    where
+        Self: 'a;
+
+    fn lane_filters(&self) -> lane_filters::LaneFiltersLevel<'_> {
+        lane_filters::LaneFiltersLevel::new(self.process)
     }
 
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {

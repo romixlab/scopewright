@@ -1,0 +1,22 @@
+[package]
+name = "sw_filter_ui"
+description = "The line a filter is typed in: what is wrong marked, the names that fit at the cursor offered"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# why a text is no filter, and where
+sw_filter = { workspace = true }
+# the cursor put after a name that was picked
+sw_panels = { workspace = true }
+ve_theme = { workspace = true }
+ww_si = { workspace = true, features = ["std", "counting"] }
+
+[lints]
+workspace = true

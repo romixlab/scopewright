@@ -55,6 +55,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.importers` lists the importers, `data.import` takes a file in with one by its id (FILE-26).
 - File, Import has Picture…, Note… and Text…, which keep a file in the project as it is (FILE-26).
 - "Signals of a DBC file…" in the menu of a CAN lane opens the CAN panel without a device (CAN-6).
+- "Filter..." in a lane's menu dims what does not match; the head counts the matches, Alt+] and Alt+[ go through them (TL-380).
+- Lanes of CAN frames filter by identifier, data and the signals of their DBC file, such as `EngineSpeed > 3000` (TL-380).
+- Filters of lanes take calculations and calls too, such as `data[0] == 1`; the head marks them as slower (TL-380).
+- `session.lane_filters` sets, reads and clears the filter of a lane (TL-380).
+- "Signals of a DBC file…" in the menu of a lane of CAN frames opens the CAN panel there, without a device (CAN-6).
 - The CAN panel shows the frames of an imported log; sending and timers say why they are off (CAN-5).
 - A DBC file dropped or picked together with a CAN log is offered for its buses (CAN-8).
 - A DBC file dropped on a lane of CAN frames names its signals; elsewhere it goes into the project (CAN-6).

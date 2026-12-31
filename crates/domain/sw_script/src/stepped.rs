@@ -112,6 +112,10 @@ impl Language for Stepped {
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         self.inner.decoder(name, text, limits, go)
     }
+
+    fn filter(&self, text: &str, names: &dyn sw_filter::Names) -> Result<sw_filter::Filter, sw_filter::FilterError> {
+        self.inner.filter(text, names)
+    }
 }
 
 /// The host of one run.

@@ -5,9 +5,7 @@
 //! commands of `net`, so an agent reads the same.
 
 mod bytes;
-mod complete;
 mod fields;
-mod filter;
 mod lane;
 mod link;
 mod list;
