@@ -1,7 +1,7 @@
 //! What the app and the person do with the programs signed by Scopewright (DATA-23): the keys that count, a module turned off or
 //! on, and the one line that says that a program is in use. None of it is a command.
 
-use crate::held::{Change, Make, TURN_MAX, Way};
+use crate::change::{Change, Make, TURN_MAX, Way};
 use crate::judge::ProgramRow;
 use crate::places::{Places, lock_list, put_aside, read_switched, write_switched};
 use crate::signed::ModuleKeys;

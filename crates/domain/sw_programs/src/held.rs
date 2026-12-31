@@ -1,23 +1,21 @@
 //! The programs found and what the person allowed of them: the looks, one at a time, and the changes of the person.
 
 use crate::agreed::{Agreed, Signed, agree};
+use crate::change::{Change, Make, TURN_MAX, Way};
 use crate::judge::{One, Own, ProgramRow, rows};
 use crate::on_path::{OnPath, Search};
-use crate::places::{Places, close, lock_list, put_aside, read_list, read_switched, write_list, write_switched};
+use crate::places::{Places, close, read_list, read_switched};
 use crate::seen::{Marks, Seen};
 use crate::served::Usable;
 use crate::signed::{BySignature, ModuleKeys, Signature, SignedFiles, Trust};
 use crate::start::{Host, Launch, Process};
-use crate::switched::Turn;
 use crate::work::Offers;
 use crate::{Programs, Work};
-use core::time::Duration;
 use eventfull_module_host::{
     AllowList, Confinement, Grant, Grants, KeptList, ModuleFile, OpenPart, PersonsAct, Relay, Standing, clear_work, closes_files, find,
     stays_open,
 };
 use std::collections::VecDeque;
-use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -31,8 +29,6 @@ use ww_si::{Bytes, Count};
 const TASK: &str = "sw-programs";
 /// The changes of the person that may wait for a look to end.
 const CHANGES_MAX: usize = 64;
-/// How long a change waits for its turn while another Scopewright changes the list.
-pub(crate) const TURN_MAX: Duration = Duration::from_secs(2);
 /// What the person has to know where the list was put aside at the start.
 const FOREIGN: &str = "Other users of this PC could change the list of what you allowed, so nothing of it counts. \
     It is kept beside the new one as allowed.txt.broken; allow the programs again, and turn on those signed by Scopewright.";
@@ -116,69 +112,6 @@ impl Kept {
         }
         has_room
     }
-}
-
-/// A change of what the person allowed.
-pub(crate) struct Change {
-    pub(crate) way: Way,
-    pub(crate) make: Make,
-    /// The module whose signatures the person turns on or off with it.
-    pub(crate) turned: Option<(String, Turn)>,
-}
-
-/// Makes a change in the list, or says why not.
-pub(crate) type Make = Box<dyn FnOnce(&mut AllowList) -> Result<(), String> + Send>;
-
-/// Which way a change goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Way {
-    /// It lets a program do more: only in its turn.
-    Gives,
-    /// It lets a program do less: also where the turn does not come.
-    Takes,
-}
-
-impl Change {
-    /// Changes the list in `places`; what the person has to know where that is not all.
-    fn write(self, places: &Places) -> Result<(), String> {
-        let turn = lock_list(places, TURN_MAX);
-        let (turn, notice) = match (turn, self.way) {
-            (Ok(turn), _) => (Some(turn), None),
-            (Err(error), Way::Gives) => return Err(not_written(&error)),
-            (Err(error), Way::Takes) => (None, Some(format!("Taken back, but look again whether it stays so: {error}"))),
-        };
-        if turn.is_some() {
-            put_aside(places).map_err(|e| not_written(&e))?;
-        }
-        self.write_files(places)?;
-        drop(turn);
-        notice.map_or(Ok(()), Err)
-    }
-
-    /// Changes the files in `places`: first what the person turned, then the list.
-    fn write_files(self, places: &Places) -> Result<(), String> {
-        // the file as it is now: another Scopewright may have changed it
-        let KeptList { mut list, .. } = read_list(places)?;
-        (self.make)(&mut list)?;
-        if let Some((module, turn)) = &self.turned {
-            let mut switched = read_switched(places)?;
-            switched.turn(module, *turn);
-            write_switched(places, &switched).map_err(|e| not_written(&e))?;
-        }
-        let is_turned = self.turned.is_some();
-        write_list(places, &list).map_err(|e| {
-            if is_turned {
-                format!("It is turned, but what you answered about it before is still in the list: {e}")
-            } else {
-                not_written(&e)
-            }
-        })
-    }
-}
-
-/// What the person reads where a change is not made because of `error`.
-fn not_written(error: &io::Error) -> String {
-    format!("Nothing changed, the list of allowed programs is not written: {error}")
 }
 
 /// Whether the program of `file` can open connections with `grants`. A system that does not keep a program from it leaves
