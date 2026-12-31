@@ -140,6 +140,8 @@ sw_script_track = { workspace = true }
 # which script shows the items of a track (SCR-12)
 sw_chart_tracks = { workspace = true }
 sw_looks = { workspace = true }
+# which lanes the items of a track split into (TL-381)
+sw_lane_split = { workspace = true }
 # the devices, their sources and what is recorded of them
 sw_recording = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }

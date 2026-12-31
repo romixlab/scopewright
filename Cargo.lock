@@ -8470,6 +8470,7 @@ dependencies = [
  "sw_imports",
  "sw_items",
  "sw_jobs",
+ "sw_lane_split",
  "sw_layout_commands",
  "sw_layouts",
  "sw_layouts_api",
@@ -8597,6 +8598,7 @@ dependencies = [
  "sw_i2c",
  "sw_items",
  "sw_jobs",
+ "sw_lane_split",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
@@ -8605,6 +8607,7 @@ dependencies = [
  "sw_net",
  "sw_net_api",
  "sw_net_items",
+ "sw_own_types_testkit",
  "sw_paths",
  "sw_picture_api",
  "sw_program_testkit",
@@ -9743,6 +9746,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_lane_split"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_field",
+ "eventfull_store",
+ "eventfull_time",
+ "eventfull_view",
+ "shrink_wrap",
+ "sw_own_types_testkit",
+ "ww_quantity",
+ "ww_self",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_lane_ui"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10246,6 +10265,17 @@ dependencies = [
  "ww_api",
  "ww_quantity",
  "ww_si",
+]
+
+[[package]]
+name = "sw_own_types_testkit"
+version = "0.37.0-beta.2"
+dependencies = [
+ "shrink_wrap",
+ "sw_items",
+ "ww_numeric",
+ "ww_self",
+ "ww_version",
 ]
 
 [[package]]
@@ -11697,10 +11727,12 @@ dependencies = [
  "sw_i2c",
  "sw_items",
  "sw_jobs",
+ "sw_lane_split",
  "sw_layouts",
  "sw_mcp",
  "sw_net",
  "sw_net_api",
+ "sw_own_types_testkit",
  "sw_panels",
  "sw_paths",
  "sw_record_testkit",

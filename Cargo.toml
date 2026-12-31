@@ -492,6 +492,7 @@ sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features 
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }
+sw_lane_split = { path = "crates/domain/sw_lane_split" }
 sw_looks = { path = "crates/domain/sw_looks" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
@@ -563,6 +564,7 @@ sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
 sw_sound_import_testkit = { path = "crates/tests/sw_sound_import_testkit" }
 sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
+sw_own_types_testkit = { path = "crates/tests/sw_own_types_testkit" }
 sw_program_testkit = { path = "crates/tests/sw_program_testkit" }
 sw_app_testkit = { path = "crates/tests/sw_app_testkit" }
 sw_py_testkit = { path = "crates/tests/sw_py_testkit" }

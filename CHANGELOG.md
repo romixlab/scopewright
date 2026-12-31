@@ -250,6 +250,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Record panel shows an input its device does not have as not on this device, until connected again (REC-1).
 - A new project draws recorded numbers as graphs, a lane per number of a struct, with its unit (TL-378).
 - A lane's menu, Numbers as, picks items, graphs or both; Zero in range takes zero into the scale (TL-378).
+- An enum or a bool in a recorded track has a lane with its state, by the variant's name (TL-381).
+- Fields of a variant, options, results and short arrays have lanes, empty where an item has none (TL-381).
+- Split into lanes, in a lane's menu, picks which parts of a track's items have a lane (TL-381).
+- `session.splits.read` tells the parts of a track's items, `session.splits.choose` picks those with a lane (TL-381).
 - The Video tool films a tile, lane, area or the window as an MP4 file, with the data's sound (PLAT-82).
 - An outline and a chip with time, size and Stop stay in sight while a film runs (PLAT-82).
 - A note at a film's end plays it, shows its folder, copies it for sending or deletes it (PLAT-82).

@@ -143,6 +143,8 @@ pub const STAYS: &[&str] = &[
     "session.sources.detach_decoder",
     "session.sources.lay_out",
     "session.sources.list",
+    "session.splits.choose",
+    "session.splits.read",
     "session.tab",
     "session.tapes.adopt",
     "session.tapes.extract",

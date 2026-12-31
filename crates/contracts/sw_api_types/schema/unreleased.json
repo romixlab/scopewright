@@ -2862,6 +2862,14 @@
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
+        },
+        {
+          "const": "NotSplit",
+          "description": "The items of the track do not split into lanes: they are plain numbers or texts, or a look shows them."
+        },
+        {
+          "const": "UnknownPart",
+          "description": "The items have no part with a lane of that path: `session.splits.read` lists them."
         }
       ],
       "description": "Why a session command failed.",

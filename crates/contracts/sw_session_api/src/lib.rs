@@ -15,6 +15,7 @@ pub mod looks;
 pub mod project;
 pub mod sources;
 pub mod spi;
+pub mod splits;
 pub mod tapes;
 pub mod threads;
 
@@ -29,6 +30,7 @@ pub use looks::*;
 pub use project::*;
 pub use sources::*;
 pub use spi::*;
+pub use splits::*;
 pub use tapes::*;
 pub use threads::*;
 
@@ -857,6 +859,9 @@ pub trait SessionApi {
 
     /// Which script shows the items of a track.
     ww_impl!(looks: LooksApi);
+
+    /// Which lanes the items of a track split into.
+    ww_impl!(splits: SplitsApi);
 
     /// Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as
     /// scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project
