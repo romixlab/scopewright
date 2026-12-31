@@ -16,7 +16,7 @@ use ve_theme::{Tip, Tokens};
 use ww_api::prelude::MaxLen;
 
 /// What a notice of a refusal is headed.
-const REFUSED: &str = "The field was not shown";
+const REFUSED: &str = "The fields stay as they were";
 /// Why a column does not go where time is.
 pub const COLUMN_HAS_NO_TIME: &str = "A column of a table has no time. Drop it on an axis of the plot of its table.";
 /// The entry that shows a field in a lane.
@@ -28,6 +28,19 @@ const XY_VIEWS_MAX: usize = 32;
 /// How long an XY view that no longer draws is still offered, in seconds of [time].
 const XY_STAYS: f64 = 2.0;
 
+/// What the values of a field are: which views take it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FieldKind {
+    /// Numbers of the items of a track, in this unit; empty for plain ones.
+    Number(String),
+    /// States or texts of the items of a track.
+    Words,
+    /// The samples of a series.
+    Samples,
+    /// A column of a table.
+    Column,
+}
+
 /// A field under the pointer, or the one a menu is of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraggedField {
@@ -35,8 +48,8 @@ pub struct DraggedField {
     pub field: FieldRefOwned,
     /// What it is called on screen.
     pub name: String,
-    /// The unit of a number, empty for a plain one; `None` for a state or a text, and for a column.
-    pub unit: Option<String>,
+    /// What its values are.
+    pub kind: FieldKind,
 }
 
 impl DraggedField {
@@ -50,7 +63,11 @@ impl DraggedField {
         Self {
             field: FieldRefOwned::Track { track, path: info.path.clone() },
             name,
-            unit: (info.shows == FieldShows::Number).then(|| info.unit.as_str().to_owned()),
+            kind: if info.shows == FieldShows::Number {
+                FieldKind::Number(info.unit.as_str().to_owned())
+            } else {
+                FieldKind::Words
+            },
         }
     }
 
@@ -59,7 +76,7 @@ impl DraggedField {
         Self {
             field: FieldRefOwned::Track { track, path: MaxLen::default() },
             name: lane.to_owned(),
-            unit: Some(String::new()),
+            kind: FieldKind::Samples,
         }
     }
 
@@ -69,7 +86,7 @@ impl DraggedField {
         Some(Self {
             field: FieldRefOwned::Column { data: table.clone(), column: named },
             name: column.to_owned(),
-            unit: None,
+            kind: FieldKind::Column,
         })
     }
 
@@ -83,12 +100,19 @@ impl DraggedField {
 
     /// Why no axis of an XY view takes it.
     pub fn off_axis(&self) -> Option<&'static str> {
-        if self.column().is_some() {
-            Some(COLUMN_HAS_NO_TIME)
-        } else if self.unit.is_none() {
-            Some("It is a state or a text: an axis takes numbers.")
-        } else {
-            None
+        match self.kind {
+            FieldKind::Number(_) | FieldKind::Samples => None,
+            FieldKind::Words => Some("It is a state or a text: an axis takes numbers."),
+            FieldKind::Column => Some(COLUMN_HAS_NO_TIME),
+        }
+    }
+
+    /// Why no lane of its own shows it.
+    pub fn off_lane(&self) -> Option<&'static str> {
+        match self.kind {
+            FieldKind::Number(_) | FieldKind::Words => None,
+            FieldKind::Samples => Some("It is a series of samples: the timeline has its lane already."),
+            FieldKind::Column => Some(COLUMN_HAS_NO_TIME),
         }
     }
 }
@@ -190,10 +214,7 @@ fn xy_views(ctx: &Context, project: SessionId) -> Vec<(TrackPair, String)> {
 /// The entries of a menu that put `field` of `project` where a drag puts it; the one chosen.
 pub fn entries(ui: &mut Ui, project: SessionId, field: &DraggedField) -> Option<Put> {
     let mut put = None;
-    let off = match &field.field {
-        FieldRefOwned::Column { .. } => Some(COLUMN_HAS_NO_TIME),
-        _ => None,
-    };
+    let off = field.off_lane();
     let lane = ui.add_enabled(off.is_none(), egui::Button::new(AS_LANE));
     let about = format!("Draws {} in a lane of its own on the timeline. Undo takes it back.", field.name);
     if Tip::new(AS_LANE).text(about).off_because(off).show(lane).clicked() {
@@ -253,8 +274,28 @@ pub struct Puts(Started<()>);
 impl Puts {
     /// Puts `field` where `put` says, as one command.
     pub fn send(&mut self, ctx: &Context, api: Option<&Api>, (field, put): (DraggedField, Put)) {
+        self.start(ctx, api, move |caller| async move { sent(&caller, field.field, put).await });
+    }
+
+    /// Removes the lane of fields `lane`, as one command.
+    pub fn remove_lane(&mut self, ctx: &Context, api: Option<&Api>, lane: EntryRef) {
+        self.start(ctx, api, move |caller| async move {
+            caller.session().fields().remove_lane(&caller.cx(), lane).await.map_err(Failed::from)
+        });
+    }
+
+    /// Has the axis of the XY views of `view` show its channel again, as one command.
+    pub fn clear_axis(&mut self, ctx: &Context, api: Option<&Api>, (view, axis): (TrackPair, XyAxis)) {
+        self.start(ctx, api, move |caller| async move {
+            caller.session().fields().clear_axis(&caller.cx(), view, axis).await.map_err(Failed::from)
+        });
+    }
+
+    fn start<F>(&mut self, ctx: &Context, api: Option<&Api>, call: impl FnOnce(Caller) -> F)
+    where
+        F: Future<Output = Result<(), Failed>> + Send + 'static,
+    {
         let Some(api) = api else { return };
-        let call = move |caller: Caller| async move { sent(&caller, field.field, put).await };
         if let Err(full) = self.0.start(|| crate::spawn(api, "session.fields", call)) {
             notice::raise(ctx, REFUSED, full.to_string());
         }
@@ -284,12 +325,16 @@ mod tests {
     use super::*;
     use egui::{RawInput, Sense, vec2};
 
-    fn field(unit: Option<&str>) -> DraggedField {
+    fn field(kind: FieldKind) -> DraggedField {
         DraggedField {
             field: FieldRefOwned::Track { track: TrackId(1), path: MaxLen::default() },
             name: "Volts".to_owned(),
-            unit: unit.map(str::to_owned),
+            kind,
         }
+    }
+
+    fn volts() -> DraggedField {
+        field(FieldKind::Number("V".to_owned()))
     }
 
     /// Offers a rect with the pointer in it and its button let go; what was dropped.
@@ -315,14 +360,24 @@ mod tests {
 
     #[test]
     fn a_target_gets_the_field_only_where_it_takes_it() {
-        assert_eq!(dropped(Some(field(Some("V"))), Ok(())), Some(field(Some("V"))));
-        assert_eq!(dropped(Some(field(Some("V"))), Err("another unit")), None);
+        assert_eq!(dropped(Some(volts()), Ok(())), Some(volts()));
+        assert_eq!(dropped(Some(volts()), Err("another unit")), None);
         assert_eq!(dropped(None, Ok(())), None);
     }
 
     #[test]
     fn an_axis_takes_numbers_of_tracks_alone() {
-        assert_eq!(field(Some("")).off_axis(), None);
-        assert!(field(None).off_axis().is_some(), "a state is no number");
+        assert_eq!(volts().off_axis(), None);
+        assert_eq!(field(FieldKind::Samples).off_axis(), None);
+        assert!(field(FieldKind::Words).off_axis().is_some(), "a state is no number");
+        assert_eq!(field(FieldKind::Column).off_axis(), Some(COLUMN_HAS_NO_TIME));
+    }
+
+    #[test]
+    fn a_lane_takes_fields_of_items_alone() {
+        assert_eq!(volts().off_lane(), None);
+        assert_eq!(field(FieldKind::Words).off_lane(), None);
+        assert!(field(FieldKind::Samples).off_lane().is_some(), "a series has its lane");
+        assert_eq!(field(FieldKind::Column).off_lane(), Some(COLUMN_HAS_NO_TIME));
     }
 }
