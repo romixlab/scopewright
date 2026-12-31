@@ -231,18 +231,21 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_of_a_look_is_named() {
-        let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
-        let ty = sw_items::type_ref_owned(sw_items::track_look::TRACK_LOOK_PATH);
-        let item = UserItemOwned {
-            id,
-            anchors: Vec::new(),
-            parent: None,
-            payload: TypedItemOwned { ty, value: Vec::new() },
-            based_on: None,
-            attachments: Vec::new(),
+    fn a_choice_of_a_look_and_a_filter_are_named() {
+        let named = |path: &str| {
+            let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
+            let item = UserItemOwned {
+                id,
+                anchors: Vec::new(),
+                parent: None,
+                payload: TypedItemOwned { ty: sw_items::type_ref_owned(path), value: Vec::new() },
+                based_on: None,
+                attachments: Vec::new(),
+            };
+            of_item(&item)
         };
-        assert_eq!(of_item(&item), "the look of a track");
+        assert_eq!(named(sw_items::track_look::TRACK_LOOK_PATH), "the look of a track");
+        assert_eq!(named(sw_items::track_filter::TRACK_FILTER_PATH), "the filter of a lane");
     }
 
     #[test]

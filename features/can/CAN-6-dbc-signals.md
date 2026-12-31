@@ -18,7 +18,7 @@ tests:
   - crates/decoders/sw_decode_dbc/tests/it
   - crates/tests/sw_commands_tests/tests/it/can.rs
   - crates/tests/sw_commands_tests/tests/it/can_project.rs
-related: [CAN-2, DEC-1]
+related: [CAN-2, DEC-1, TL-380]
 ---
 
 - Intel and Motorola order, signed and unsigned numbers, factor, offset, unit, limits, named values and plain

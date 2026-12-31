@@ -310,6 +310,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-377 Place and change a marker by hand](features/tl/TL-377-place-a-marker.md): A person places a marker from a menu or by a key, names it in place, and renames, re-kinds or removes any marker.
 - 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
 - ✅ [TL-379 Small lanes in panels](features/tl/TL-379-small-lanes-in-panels.md): A panel shows a measured value over the last seconds as the timeline draws it, with its lowest and highest value and unit.
+- 🚧 [TL-380 Filter of a lane](features/tl/TL-380-lane-filter.md): A filter typed in a lane's menu shows what matches as it is and dims the rest, with the matches counted on the head.
 
 ## Decoding (`DEC`)
 

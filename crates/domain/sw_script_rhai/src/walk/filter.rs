@@ -1,13 +1,16 @@
 //! A filter over the fields of an item (TL-380), as one expression: `id == 0x123 && EngineSpeed > 3000`.
 //!
-//! The expression never runs. Its tree is taken apart into the tests of `sw_filter`, leaf by leaf, and those are answered in
-//! one walk over an item. A leaf that is no such test is refused with its place.
+//! Its tree is taken apart into the tests of `sw_filter`, leaf by leaf, and those are answered in one walk over an item without
+//! running anything. A leaf that is no such test runs as an expression of its own ([leaf]), only for the items the tests do
+//! not settle.
 //!
 //! - `speed > 3000`, also `3000 < speed`: a field against a value. Bytes and addresses are texts: `data == "02:04"`.
 //! - `port in [80, 443]`, `port in 8000..=8010`: one of several, or a range.
 //! - `name.contains("oto")`, `"oto" in name`: a part of a text, or of bytes.
 //! - `extended`, `!extended`: a flag that is set, or a field that is there.
 //! - `&&`, `||`, `!` and parentheses join them.
+
+mod leaf;
 
 use crate::engine::{engine, place, read};
 use crate::functions;
@@ -19,8 +22,8 @@ use sw_script::Limits;
 use sw_script_api::TextPlace;
 use ww_si::Bytes;
 
-/// What a leaf is called that is no test of one field.
-const NOT_YET: &str = "calculations, calls and comparisons of two fields";
+/// What a part is called that is neither a test nor an expression over fields.
+const NOT_YET: &str = "statements, functions of its own and texts with values in them";
 
 /// The filter `text` over items with the fields `names`; an empty one passes every item.
 pub fn filter(text: &str, names: &dyn Names) -> Result<Filter, FilterError> {
@@ -41,7 +44,7 @@ pub fn filter(text: &str, names: &dyn Names) -> Result<Filter, FilterError> {
     let mut reader = Reader { text, names, built: Builder::default(), depth: 0 };
     let test = match ast.statements() {
         [Stmt::Expr(expr)] => reader.test(expr)?,
-        [Stmt::FnCall(call, at)] => reader.call(call, *at)?,
+        [Stmt::FnCall(call, at)] => reader.test(&Expr::FnCall(call.clone(), *at))?,
         [_] => return Err(FilterError::wrong(Bytes::new(0), "a filter is one expression, as id == 5, with == for equal")),
         [] => return Err(FilterError::wrong(Bytes::new(0), "a filter is one expression, and this is none")),
         [_, second, ..] => return Err(FilterError::wrong(reader.at(second.position()), "a filter is one expression: join two with &&")),
@@ -75,8 +78,11 @@ impl Reader<'_> {
         let test = match expr {
             Expr::And(parts, _) => self.each(parts).map(Test::All),
             Expr::Or(parts, _) => self.each(parts).map(Test::Any),
-            Expr::FnCall(call, at) => self.call(call, *at),
-            other => self.leaf(other),
+            Expr::FnCall(call, at) => match (call.name.as_str(), call.args.as_slice()) {
+                ("!", [inner]) => self.test(inner).map(|test| Test::Not(Box::new(test))),
+                _ => self.call(call, *at).or_else(|error| self.run(expr, error)),
+            },
+            other => self.leaf(other).or_else(|error| self.run(other, error)),
         }?;
         self.depth -= 1;
         Ok(test)
@@ -86,10 +92,17 @@ impl Reader<'_> {
         parts.iter().map(|part| self.test(part)).collect()
     }
 
+    /// `expr` as an expression that runs, where `error` says that it is no test of one field.
+    fn run(&mut self, expr: &Expr, error: FilterError) -> Result<Test, FilterError> {
+        match error {
+            FilterError::NotYet { .. } => leaf::test(self, expr),
+            FilterError::Wrong { .. } => Err(error),
+        }
+    }
+
     /// The test an operator or a call at `at` is.
     fn call(&mut self, call: &FnCallExpr, at: Position) -> Result<Test, FilterError> {
         match (call.name.as_str(), call.args.as_slice()) {
-            ("!", [inner]) => Ok(Test::Not(Box::new(self.test(inner)?))),
             // `x in set`, which the parser turns into this call
             ("contains", [set, one]) => self.contains(set, one, at),
             (sign, [left, right]) => {
@@ -124,7 +137,9 @@ impl Reader<'_> {
             (None, Some(field)) => (compare.turned(), (field, right), left),
             _ => return Err(self.not_yet(at)),
         };
-        let (Path { name, call: None }, expr) = field else { return Err(self.not_yet(at)) };
+        let (Path { name, call: None }, expr) = field else {
+            return Err(self.not_yet(at));
+        };
         let named = self.named(&name, expr.start_position())?;
         let kind = named.with_value(&name).map_err(|why| self.wrong(expr.start_position(), why))?;
         let value = self.literal(value, kind)?;
@@ -154,6 +169,9 @@ impl Reader<'_> {
     fn part(&mut self, name: &str, named: Named, part: &Expr, at: Position) -> Result<Test, FilterError> {
         let kind = named.with_value(name).map_err(|why| self.wrong(at, why))?;
         let at_part = part.start_position();
+        if path(part).is_some() || matches!(part, Expr::FnCall(..)) {
+            return Err(self.not_yet(at_part));
+        }
         let looked_for = match kind {
             // a part of a MAC address is no address
             Kind::Bytes | Kind::Mac => {
@@ -185,7 +203,8 @@ impl Reader<'_> {
             return Err(self.wrong(*at, "a range goes from one address to another, not from or to a network"));
         }
         let high = if is_open {
-            high.before(kind).ok_or_else(|| self.wrong(*at, "a range of these ends with ..=, its last one included"))?
+            high.before(kind)
+                .ok_or_else(|| self.wrong(*at, "a range of these ends with ..=, its last one included"))?
         } else {
             high
         };
@@ -204,9 +223,7 @@ impl Reader<'_> {
             Expr::FloatConstant(number, _) if matches!(kind, Kind::Real | Kind::Any) => Literal::real(**number),
             Expr::BoolConstant(set, _) if matches!(kind, Kind::Flag | Kind::Any) => Some(Literal::Whole((*set).into())),
             Expr::StringConstant(text, _) if matches!(kind, Kind::Text | Kind::Any) => Some(Literal::Bytes(text.as_bytes().to_vec())),
-            Expr::StringConstant(text, _) if matches!(kind, Kind::Bytes | Kind::Mac | Kind::Ipv4 | Kind::Ipv6) => {
-                Literal::read(text, kind)
-            }
+            Expr::StringConstant(text, _) if matches!(kind, Kind::Bytes | Kind::Mac | Kind::Ipv4 | Kind::Ipv6) => Literal::read(text, kind),
             Expr::IntegerConstant(..) | Expr::FloatConstant(..) | Expr::BoolConstant(..) | Expr::StringConstant(..) => None,
             Expr::CharConstant(..) => None,
             _ => return Err(self.not_yet(at)),

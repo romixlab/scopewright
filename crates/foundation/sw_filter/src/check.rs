@@ -1,5 +1,6 @@
 //! What a filter asks of single names, and what one walk over an item answers.
 
+use crate::leaf::{Leaf, Values};
 use crate::value::{Compare, Literal, Span, Value, bytes_of};
 use alloc::string::String;
 use alloc::vec;
@@ -54,6 +55,9 @@ pub struct Found<'f> {
     checks: &'f [Check],
     /// One for each check.
     states: Vec<State>,
+    leaves: &'f [Leaf],
+    /// One for each leaf.
+    values: Vec<Values>,
 }
 
 /// What was found for a check so far.
@@ -66,14 +70,25 @@ struct State {
 }
 
 impl<'f> Found<'f> {
-    /// Nothing of an item yet for `checks`.
-    pub(crate) fn new(checks: &'f [Check]) -> Self {
-        Self { checks, states: vec![State::default(); checks.len()] }
+    /// Nothing of an item yet for `checks` and `leaves`.
+    pub(crate) fn new(checks: &'f [Check], leaves: &'f [Leaf]) -> Self {
+        Self {
+            checks,
+            states: vec![State::default(); checks.len()],
+            leaves,
+            values: leaves.iter().map(Values::of).collect(),
+        }
     }
 
     /// Forgets the item: the next one is told from here on.
     pub fn clear(&mut self) {
         self.states.fill(State::default());
+        self.values.iter_mut().for_each(Values::clear);
+    }
+
+    /// What the leaf `nth` says of the item.
+    pub(crate) fn asks(&self, nth: Index<Item, usize>) -> Option<bool> {
+        self.leaves.get(nth.get())?.passes(self.values.get(nth.get())?)
     }
 
     /// Whether the item passes the check `nth`.
@@ -102,6 +117,9 @@ impl<'f> Found<'f> {
                 state.is_there = true;
                 state.is_found = state.is_found || check.asks.finds(value);
             }
+        }
+        for (leaf, values) in self.leaves.iter().zip(&mut self.values) {
+            values.field(leaf, &is_called, value);
         }
     }
 

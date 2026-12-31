@@ -66,7 +66,14 @@ fn an_expression_is_answered_by_the_fields_of_an_item() {
     ] {
         assert!(passes(text, &ITEM), "{text} passes");
     }
-    for text in ["id != 0x123", "EngineSpeed <= 3000", "extended", r#"load == "0.25""#, r#"name.contains("motor")"#, "body"] {
+    for text in [
+        "id != 0x123",
+        "EngineSpeed <= 3000",
+        "extended",
+        r#"load == "0.25""#,
+        r#"name.contains("motor")"#,
+        "body",
+    ] {
         assert!(!passes(text, &ITEM), "{text} does not pass");
     }
 }
@@ -100,18 +107,100 @@ fn a_wrong_text_says_where_and_why() {
     assert!(Rhai.filter(&" ".repeat(sw_filter::TEXT_MAX + 1), &Frame).is_err());
 }
 
+/// Each text as the checks answer it, and as an expression that has to run.
+const BOTH_WAYS: [(&str, &str); 10] = [
+    ("id == 0x123", "id + 0 == 0x123"),
+    ("id != 0x123", "id + 0 != 0x123"),
+    ("id in 0x100..=0x200", "id + 0 in 0x100..=0x200"),
+    ("offset < 0", "offset * 1 < 0"),
+    ("EngineSpeed > 3000", "EngineSpeed * 1.0 > 3000"),
+    ("EngineSpeed <= 3000", "EngineSpeed + 0.0 <= 3000"),
+    ("extended == false", "(extended == true) == false"),
+    (r#"name == "Motor""#, r#"name + "" == "Motor""#),
+    (r#"name.contains("oto")"#, r#"(name + "").contains("oto")"#),
+    ("load == 0.25", "load / 1 == 0.25"),
+];
+
 #[test]
-fn a_leaf_that_is_no_test_of_one_field_is_refused_with_its_place() {
-    for (text, at) in [("id == 1 && id + 1 == 2", 18), ("id == offset", 3), ("id == 1 && name.len() == 5", 22), ("print(id)", 0)] {
+fn an_expression_that_runs_means_what_the_checks_do() {
+    let other = [
+        ("id", Value::Whole(7)),
+        ("offset", Value::Whole(3)),
+        ("extended", Value::Flag(true)),
+        ("name", Value::Text("Gear")),
+        ("load", Value::Real(1.5)),
+        ("EngineSpeed", Value::Real(20.0)),
+    ];
+    for (checked, run) in BOTH_WAYS {
+        assert!(!Rhai.filter(checked, &Frame).expect(checked).is_slow(), "{checked}");
+        assert!(Rhai.filter(run, &Frame).expect(run).is_slow(), "{run}");
+        for item in [&ITEM[..], &other, &[]] {
+            assert_eq!(passes(run, item), passes(checked, item), "{run} against {checked} on {item:?}");
+            let negated = |text: &str| passes(&format!("!({text})"), item);
+            assert_eq!(negated(run), negated(checked), "!({run}) against !({checked}) on {item:?}");
+        }
+    }
+}
+
+#[test]
+fn what_is_no_test_of_one_field_runs() {
+    for text in [
+        "id == 0x123 && id + offset == 0x11F",
+        "id > offset",
+        "name.len() == 5",
+        "data[0] == 1 && data[1] == 0xA0",
+        "data.len() == 3",
+        "header.source[3] == 1",
+        "(offset * 2).abs() == 8",
+        "id % 2 == 1 || body",
+    ] {
+        assert!(passes(text, &ITEM), "{text} passes");
+    }
+    for text in ["id < offset", "name.len() > 5", "data[0] == 2"] {
+        assert!(!passes(text, &ITEM), "{text} does not pass");
+    }
+}
+
+#[test]
+fn an_expression_that_gives_no_answer_is_told_from_one_that_says_no() {
+    let judged = |text: &str| {
+        let filter = Rhai.filter(text, &Frame).expect(text);
+        let mut found = filter.found();
+        for (name, value) in ITEM {
+            found.named(name, &value);
+        }
+        filter.judge(&found)
+    };
+    assert_eq!(judged("data[9] == 1"), None, "there is no such byte");
+    assert_eq!(judged("id == 0x123 || data[9] == 1"), Some(true), "what the rest settles needs none");
+    assert_eq!(judged("load.len() == 1"), None, "the kind of the field is not known before it is read");
+}
+
+#[test]
+fn an_expression_that_cannot_run_is_refused_with_its_place() {
+    for (text, at, why) in [
+        ("id == 1 && id + 1", 11, "gives yes or no"),
+        ("id == 1 && name.lenght() == 5", 16, "there is no function"),
+        ("id == 1 && id + speed > 1", 16, "no field is called speed"),
+        ("id == 1 && body + 1 == 2", 11, "body is a layer"),
+        ("id == 1 && if extended { true } else { false }", 11, "statements"),
+        ("print(id)", 0, "gives yes or no"),
+    ] {
         let error = Rhai.filter(text, &Frame).expect_err(text);
-        assert!(error.to_string().starts_with("this version does not filter by calculations"), "{text}: {error}");
+        assert!(error.to_string().contains(why), "{text}: {error}");
         assert_eq!(error.at().get(), at, "{text}");
     }
 }
 
 #[test]
 fn a_text_valid_for_packets_means_the_same_in_both_languages() {
-    for text in ["udp.port == 53 && ip", "udp.port==0x35||tcp", "!(udp.port > 53)", "udp.port != 80", "ip.flags.df && udp"] {
+    for text in [
+        "udp.port == 53 && ip",
+        "udp.port==0x35||tcp",
+        "!(udp.port > 53)",
+        "udp.port != 80",
+        "ip.flags.df && udp",
+    ] {
         let packets = sw_net::Filter::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"));
         let expression = Rhai.filter(text, &sw_net::PacketNames).unwrap_or_else(|error| panic!("{text}: {error}"));
         assert_eq!(packets, sw_net::Filter::from(expression), "{text}");

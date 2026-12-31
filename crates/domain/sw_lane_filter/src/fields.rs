@@ -97,6 +97,16 @@ pub(crate) enum Rule {
     Items(Filter),
 }
 
+impl Rule {
+    /// Whether the scripts' language works out a part of it for some items.
+    pub(crate) const fn is_slow(&self) -> bool {
+        match self {
+            Self::Packets(filter) => filter.is_slow(),
+            Self::Items(filter) => filter.is_slow(),
+        }
+    }
+}
+
 impl Fields {
     /// What the track `opened` offers; `database` names the signals of its frames where it is a CAN bus.
     ///
@@ -169,7 +179,7 @@ impl Fields {
             ("id", "The identifier, such as 0x123", Kind::Natural),
             ("extended", "Whether the identifier has 29 bits", Kind::Flag),
             ("length", "The bytes of data", Kind::Natural),
-            ("data", "The bytes, such as contains \"\\x01\\x02\"", Kind::Bytes),
+            ("data", "The bytes, such as data == \"01:02\" or data[0] == 1", Kind::Bytes),
             ("kind", "data, remote or FD", Kind::Text),
         ];
         let mut offered: Vec<Offered> = frame.into_iter().map(|(name, about, kind)| field(name, about, kind)).collect();

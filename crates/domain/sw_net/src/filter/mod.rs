@@ -59,8 +59,13 @@ impl Filter {
     /// Whether `frame` passes, a packet of the connections `streams`: a filter that does not [ask](Self::asks_streams)
     /// for them takes none.
     pub fn passes(&self, frame: &Frame<'_>, streams: &[Stream]) -> bool {
+        self.judge(frame, streams) == Some(true)
+    }
+
+    /// Whether `frame` [passes](Self::passes); `None` where a part that another language works out gives no answer for it.
+    pub fn judge(&self, frame: &Frame<'_>, streams: &[Stream]) -> Option<bool> {
         if self.0.is_empty() {
-            return true;
+            return Some(true);
         }
         let mut told = Told(self.0.found());
         told.0.layer(FRAME);
@@ -76,7 +81,12 @@ impl Filter {
             told.tell(field, &sw_dissect::Value::Number(stream.number.get().into()));
         }
         dissect(input(frame), &mut told);
-        self.0.holds(&told.0)
+        self.0.judge(&told.0)
+    }
+
+    /// Whether another language works out a part of it, which takes far longer.
+    pub const fn is_slow(&self) -> bool {
+        self.0.is_slow()
     }
 }
 

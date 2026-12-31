@@ -164,9 +164,7 @@ impl Parser<'_> {
         match operator {
             Operator::Compare(compare) => self.compared(compare, kind),
             Operator::In => self.set(kind).map(Asks::In),
-            Operator::Contains if matches!(kind, Kind::Bytes | Kind::Mac) => {
-                self.value(bytes, expected(Kind::Bytes)).map(Asks::Contains)
-            }
+            Operator::Contains if matches!(kind, Kind::Bytes | Kind::Mac) => self.value(bytes, expected(Kind::Bytes)).map(Asks::Contains),
             Operator::Contains if kind == Kind::Text => self.quoted().map(Asks::Contains),
             Operator::Contains | Operator::Matches => {
                 Err(wrong(at, format!("contains looks in texts, bytes and MAC addresses, which {name} is not")))

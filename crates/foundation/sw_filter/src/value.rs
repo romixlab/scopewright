@@ -260,7 +260,10 @@ pub fn expected(kind: Kind) -> &'static str {
 }
 
 /// `number` as a field that holds numbers has it.
-#[expect(clippy::cast_precision_loss, reason = "a whole number past 2^53 is compared as near as an f64 holds it")]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a whole number past 2^53 is compared as near as an f64 holds it"
+)]
 pub(crate) const fn near(number: i128) -> f64 {
     number as f64
 }

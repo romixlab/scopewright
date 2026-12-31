@@ -20,7 +20,7 @@ pub use line::Line;
 pub use panels::{Asked, Panels};
 pub use places::{item_of, place_of, same_packet};
 pub use reads::{Reply, SCAN_MAX, check, connection, openable, packet, packets};
-pub use streams::{Headers, NoStreams, Stream, Streams, Walk, frames_of, is_connections, is_frames, passes};
+pub use streams::{Headers, NoStreams, Stream, Streams, Walk, frames_of, is_connections, is_frames, judge, passes};
 pub use sw_net_api::PACKET_FILTER_MAX;
 pub use tree::{Tree, cut, tree};
 

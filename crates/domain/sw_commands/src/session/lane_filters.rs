@@ -150,6 +150,7 @@ fn info(track: TrackId, state: LaneState) -> LaneFilterInfoOwned {
         track,
         text: short(&state.text),
         count,
+        is_slow: state.is_slow,
         fault: state.fault.map(|why| short::<LANE_FILTER_WHY_MAX>(&why)),
     }
 }

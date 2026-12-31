@@ -8,6 +8,9 @@
 //! A field that an item does not have passes no comparison, not even an unequal one; the `not` of a comparison does pass
 //! such an item. A name several fields share, as `udp.port`, is unequal where none of them is equal, and passes any other
 //! comparison where one of them passes it.
+//!
+//! What is no test of one field, as `a + b > 3`, is a leaf that its language works out through [Evaluate]. It is asked
+//! only about an item that the checks do not settle, by the same rules.
 
 #![no_std]
 
@@ -15,6 +18,7 @@ extern crate alloc;
 
 mod build;
 mod check;
+mod leaf;
 mod range;
 mod value;
 
@@ -22,10 +26,12 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use check::Check;
+use leaf::Leaf;
 use ww_si::Bytes;
 
-pub use build::{Builder, Nth, Test};
+pub use build::{Builder, Nth, NthLeaf, Test};
 pub use check::{Asks, Found};
+pub use leaf::{Evaluate, Held};
 pub use range::NumberRange;
 pub use value::{Compare, Kind, Literal, Real, Span, Value, bytes, expected};
 
@@ -118,6 +124,8 @@ pub struct Filter {
     test: Option<Test>,
     /// What the test asks of single names, all answered by one walk over an item.
     checks: Vec<Check>,
+    /// What the test asks of its language.
+    leaves: Vec<Leaf>,
 }
 
 impl Filter {
@@ -127,21 +135,35 @@ impl Filter {
         self.test.is_none()
     }
 
-    /// The names it asks for, one for each comparison.
+    /// The names it asks for, one for each comparison and each use in a leaf.
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.checks.iter().map(|check| check.name.as_str())
+        let of_leaves = self.leaves.iter().flat_map(|leaf| &leaf.names);
+        self.checks.iter().map(|check| &check.name).chain(of_leaves).map(String::as_str)
+    }
+
+    /// Whether its language works out a part of it, which takes far longer than the checks.
+    #[must_use]
+    pub const fn is_slow(&self) -> bool {
+        !self.leaves.is_empty()
     }
 
     /// What takes the fields of an item, none told yet.
     #[must_use]
     pub fn found(&self) -> Found<'_> {
-        Found::new(&self.checks)
+        Found::new(&self.checks, &self.leaves)
     }
 
-    /// Whether the item whose fields `found` took passes; `found` is of this filter.
+    /// Whether the item whose fields `found` took passes; `found` is of this filter. `None` where its language cannot work
+    /// that out.
+    #[must_use]
+    pub fn judge(&self, found: &Found<'_>) -> Option<bool> {
+        self.test.as_ref().map_or(Some(true), |test| test.judge(found))
+    }
+
+    /// Whether the item passes for certain: [Self::judge], with an item that cannot be judged as one that does not.
     #[must_use]
     pub fn holds(&self, found: &Found<'_>) -> bool {
-        self.test.as_ref().is_none_or(|test| test.holds(found))
+        self.judge(found) == Some(true)
     }
 
     /// The range of one number that it is; `None` for any other filter.

@@ -126,7 +126,12 @@ mod tests {
     use sw_lane_filter::LaneState;
 
     fn filter() -> Lane {
-        let state = LaneState { text: "id == 0x123".into(), result: None, fault: None };
+        let state = LaneState {
+            text: "id == 0x123".into(),
+            result: None,
+            is_slow: false,
+            fault: None,
+        };
         Lane { track: TrackId(1), state, is_refused: false }
     }
 

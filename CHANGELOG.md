@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- "Filter..." in a lane's menu dims what does not match; the head counts the matches and the menu goes through them (TL-380).
+- Lanes of CAN frames filter by identifier, data and the signals of their DBC file, such as `EngineSpeed > 3000` (TL-380).
+- Filters of lanes take calculations and calls too, such as `data[0] == 1`; the head marks them as slower (TL-380).
+- `session.lane_filters` sets, reads and clears the filter of a lane (TL-380).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).

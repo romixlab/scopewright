@@ -23,14 +23,16 @@ pub(super) fn show(lane: &Lane, ui: &mut Ui) -> Option<&'static str> {
     let off = Tip::new("Take the filter off")
         .text("Shows the whole lane as it is again. Undo brings the filter back.")
         .show(off);
-    let text = RichText::new(format!("{} {}", ph::FUNNEL, short(lane))).small();
+    let icon = if lane.state.is_slow { ph::HOURGLASS } else { ph::FUNNEL };
+    let text = RichText::new(format!("{icon} {}", short(lane))).small();
     let text = if is_wrong(lane) {
         text.color(Tokens::of_ui(ui).colors.warn)
     } else {
         text
     };
     let count = ui.add(Button::new(text).min_size(vec2(COUNT_PX, 0.0)).truncate());
-    let label = format!("Filter: {}", short(lane));
+    let mode = if lane.state.is_slow { "Slower filter" } else { "Filter" };
+    let label = format!("{mode}: {}", short(lane));
     count.widget_info(|| WidgetInfo::labeled(Role::Button, true, label.as_str()));
     let count = Tip::new("Filter of the lane").text(told(lane)).show(count);
     ui.spacing_mut().button_padding = kept;
@@ -88,7 +90,7 @@ fn told(lane: &Lane) -> String {
             let far = if is_final { "" } else { " so far, the rest is being judged" };
             let unread = match unread.get() {
                 0 => String::new(),
-                unread => format!(" {unread} items do not read and never match."),
+                unread => format!(" {unread} items do not read or suit the filter, and never match."),
             };
             format!("{} of {} items match{far}.{unread}", matches.get(), judged.get())
         }
@@ -97,7 +99,12 @@ fn told(lane: &Lane) -> String {
             format!("{} stretches match in {judged:#} judged{far}.", matches.get())
         }
     };
-    format!("{text}\n{count} A click edits it.")
+    let slow = if lane.state.is_slow {
+        "\nSlower: a part of it is no plain comparison of one field and runs as a script, for the items the rest does not settle."
+    } else {
+        ""
+    };
+    format!("{text}\n{count}{slow}\nA click edits it.")
 }
 
 #[cfg(test)]
@@ -117,7 +124,12 @@ mod tests {
     fn a_filter_that_judges_nothing_says_why() {
         let mut lane = Lane {
             track: TrackId(1),
-            state: LaneState { text: "Speed > 3".into(), result: None, fault: None },
+            state: LaneState {
+                text: "Speed > 3".into(),
+                result: None,
+                is_slow: false,
+                fault: None,
+            },
             is_refused: false,
         };
         assert_eq!(short(&lane), "judging");

@@ -34,7 +34,7 @@ pub(crate) fn of<'f>(test: &Test, checks: &'f [Check]) -> Option<NumberRange<'f>
             let first = ranges.next()??;
             ranges.try_fold(first, |range, next| both(range, next?))?
         }
-        Test::Not(_) | Test::Any(_) => return None,
+        Test::Not(_) | Test::Any(_) | Test::Asks(_) => return None,
     };
     let holds_some = range.above.zip(range.below).is_none_or(|(above, below)| above < below);
     holds_some.then_some(range)

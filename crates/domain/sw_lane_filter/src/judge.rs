@@ -33,7 +33,7 @@ pub(crate) fn piece(
     }
 }
 
-/// How one item was judged; `None` where it does not read.
+/// How one item was judged; `None` where it does not read, or the filter cannot be worked out with what it holds.
 type Judged = Option<bool>;
 
 impl Piece {
@@ -61,7 +61,7 @@ fn items(opened: &Opened<'_>, (of, filter): (&Of, &Filter), ordinals: Range<u64>
             Of::Columns(columns) => tell_columns(&mut found, opened, columns, &item),
             Of::Told | Of::Packets => tell_told(&mut found, opened, &item),
         };
-        piece.note(item.ordinal, is_read.then(|| filter.holds(&found)));
+        piece.note(item.ordinal, if is_read { filter.judge(&found) } else { None });
     }
     Ok(piece)
 }
@@ -90,7 +90,7 @@ fn packets(
     for item in reads {
         let item = item.map_err(|error| error.to_string())?;
         let judged = match Frame::from_ww_bytes(&item.payload) {
-            Ok(frame) => Some(sw_net::passes(filter, (item.start, &frame), walk.as_mut()).map_err(|error| error.to_string())?),
+            Ok(frame) => sw_net::judge(filter, (item.start, &frame), walk.as_mut()).map_err(|error| error.to_string())?,
             Err(_) => None,
         };
         piece.note(item.ordinal, judged);
@@ -238,6 +238,7 @@ VAL_ 291 Gear 0 "Park" 1 "Drive" ;
             "Gear != \"Park\"",
             "id in 0x100..=0x1FF && length == 4",
             "!extended",
+            "id == 0x123 && EngineSpeed * 2 > 6000",
         ] {
             assert!(passes(text, &engine), "{text}");
         }

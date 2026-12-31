@@ -54,6 +54,8 @@ pub struct LaneFilterInfo<'i> {
     pub text: MaxLen<&'i str, LANE_FILTER_MAX>,
     /// What was judged so far; `None` before the first items were.
     pub count: Option<LaneFilterCount>,
+    /// Whether a part of it runs as a script for the items that its other parts do not settle, which takes far longer.
+    pub is_slow: bool,
     /// Why it judges nothing, with the lane drawn as without a filter; `None` while it works.
     pub fault: Option<MaxLen<&'i str, LANE_FILTER_WHY_MAX>>,
 }

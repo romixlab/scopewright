@@ -10,7 +10,7 @@ code:
 tests:
   - crates/ui/sw_net_ui/tests/it
   - crates/ui/sw_timeline_ui/tests/it/packets.rs
-related: [NET-1, NET-5, NET-7]
+related: [NET-1, NET-5, NET-7, TL-380]
 ---
 
 The widget kind `packets`, opened on the frames track of a capture.

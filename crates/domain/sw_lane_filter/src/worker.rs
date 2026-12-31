@@ -62,6 +62,7 @@ impl Worker {
         let state = LaneState {
             text: Arc::clone(&text),
             result: None,
+            is_slow: false,
             fault: None,
         };
         let shared = Arc::new(Shared {
@@ -353,11 +354,13 @@ impl Work {
     fn tell(&mut self) -> Result<(), String> {
         self.told = Some(Instant::now());
         let is_final = self.runs.iter().all(|run| run.is_done);
+        let is_slow = self.runs.iter().any(|run| run.rule.is_slow());
         let runs = self.runs.iter().map(|run| (run.id, run.result.snapshot())).collect();
         let result = of_runs(runs, is_final)?;
         {
             let mut state = locked(&self.shared.state);
             state.result = Some(result);
+            state.is_slow = is_slow;
             state.fault = None;
         }
         self.wakes.wake();

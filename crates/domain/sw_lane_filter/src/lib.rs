@@ -75,6 +75,8 @@ pub struct LaneState {
     pub text: Arc<str>,
     /// What was judged so far; `None` before the first piece.
     pub result: Option<LaneResult>,
+    /// Whether a part of it runs as a script for the items that its other parts do not settle, which takes far longer.
+    pub is_slow: bool,
     /// Why it judges nothing, in words; `None` while it works.
     pub fault: Option<Arc<str>>,
 }
