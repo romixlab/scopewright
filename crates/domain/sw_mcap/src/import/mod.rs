@@ -21,6 +21,7 @@ use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned,
 use eventfull_reader_module::tables::Place;
 use eventfull_reader_module::{Desk, Module, Reader, Recording, Result as ReadResult, Work, unfit};
 use sw_pcap::share_read;
+pub use track::{FrameItems, FrameItemsOwned};
 use ww_si::Bytes;
 
 /// The id of the reader.
