@@ -4,7 +4,7 @@
 
 use crate::receiving::Receiving;
 use crate::request::{self, Done, Reach, Refusal};
-use crate::screen::{Outbox, Piece};
+use crate::screen::{Outbox, Pace, Piece};
 use crate::{bars, screen};
 use egui::{Context, Ui};
 use serde::{Deserialize, Serialize};
@@ -13,12 +13,19 @@ use std::time::Duration;
 use sw_api::Caller;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
+use sw_uart::kept::Options;
+use sw_uart::screen::Screen;
 use sw_uart::send::{Encoding, LineEnding};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
 use ve_terminal::{Access, SharedTerminal, Size, TerminalView};
 use ve_theme::{Tip, Tone, UiExt as _};
 use ww_uart::{CapabilitiesOwned, Second, UartConfig};
+
+mod tile;
+
+use tile::Lined;
+pub(crate) use tile::Status;
 
 /// How long a break holds TX low: longer than a character at every rate down to 300 Bd.
 pub(crate) fn break_length() -> Second {
@@ -76,6 +83,14 @@ pub struct TerminalPanel {
     last: Option<Result<String, String>>,
     /// The device has another API than the one the port was found in: it is reached anew in this frame.
     is_changed: bool,
+    /// How the screen sends and shows; the default but in the terminal tile.
+    options: Options,
+    /// How what comes is written on the screen.
+    screen: Screen,
+    /// The session's time, for the lines that come in this frame.
+    now: String,
+    /// The line settings each opening of the port begins with; `None` where the person alone sets the line.
+    lined: Option<Lined>,
 }
 
 impl TerminalPanel {
@@ -101,6 +116,10 @@ impl TerminalPanel {
             waiting: None,
             last: None,
             is_changed: false,
+            options: Options::default(),
+            screen: Screen::default(),
+            now: String::new(),
+            lined: None,
         }
     }
 
@@ -127,13 +146,14 @@ impl TerminalPanel {
             self.outbox.settle();
             if !self.outbox.has_request() {
                 self.waiting = None;
+                self.lined.iter_mut().for_each(Lined::unanswered);
             }
         }
         self.receive(ctx);
         if std::mem::take(&mut self.is_changed) {
             self.feed.read_within(ctx, Duration::ZERO);
         }
-        self.send_next();
+        self.send_next(ctx);
     }
 
     /// Draws the line settings, the screen and the send bar as [Self::logic] left them, and sends what the person asked
@@ -156,7 +176,7 @@ impl TerminalPanel {
         for ask in asks {
             self.ask(ask);
         }
-        self.send_next();
+        self.send_next(ui.ctx());
     }
 
     /// Queues `typed`, what the person typed on the screen, for the port; one that can't be reached says why.
@@ -165,7 +185,7 @@ impl TerminalPanel {
             return;
         }
         match out_of_reach(self.reached.as_ref(), &self.role) {
-            None => self.outbox.keys(typed),
+            None => self.queue_keys(&typed),
             Some(why) => self.outbox.refuse(&typed, &why),
         }
         // why keys were refused is drawn above the screen, which this frame has passed
@@ -173,14 +193,21 @@ impl TerminalPanel {
     }
 
     /// Sends the next piece of the outbox once the one before it was answered; with too many requests waiting it stays
-    /// there for a later frame.
-    fn send_next(&mut self) {
+    /// there for a later frame. A line that has to wait asks `ctx` for the frame it goes in.
+    fn send_next(&mut self, ctx: &Context) {
         if self.feed.is_full() {
             return;
         }
         let Some(Ok(Reach::Up(at, _))) = &self.reached else { return };
         let at = at.clone();
-        let Some(piece) = self.outbox.take_next() else { return };
+        let now = sw_panels::window_time(ctx);
+        let pace = Pace { ending: self.options.ending.bytes(), rest: self.options.line_delay, now };
+        let Some(piece) = self.outbox.take_paced(pace) else {
+            if let Some(left) = self.outbox.rests(now) {
+                ctx.request_repaint_after(left.into());
+            }
+            return;
+        };
         let sent = match piece {
             Piece::Keys(bytes) => self.request("uart.type", |api| request::answer(api, at, bytes)),
             Piece::Line(bytes) => self.request("uart.send", |api| request::send(api, at, bytes)),
@@ -217,13 +244,18 @@ impl TerminalPanel {
     /// Opens the port's `rx` once it is reached, feeds the terminal what came on it and queues the terminal's answers
     /// to the device's queries for the port.
     fn receive(&mut self, ctx: &Context) {
-        let Some(Ok(Reach::Up(at, _))) = &self.reached else { return };
-        if self.receiving.wants_open(ctx) {
+        if !self.is_up() {
+            return;
+        }
+        if self.receiving.wants_open(ctx)
+            && self.is_lined()
+            && let Some(Ok(Reach::Up(at, _))) = &self.reached
+        {
             let (caller, at) = (sw_panels::caller(&self.api), at.clone());
             let open = move || request::rx(caller.clone(), at.clone());
             self.receiving.open(Follow::spawn(self.api.runtime(), "uart.rx", open));
         }
-        let answer = self.receiving.poll(ctx, &self.terminal);
+        let answer = self.receiving.poll(ctx, &self.terminal, (&mut self.screen, &self.now));
         self.outbox.keys(answer);
         if self.receiving.take_changed() {
             self.changed();
@@ -243,6 +275,7 @@ impl TerminalPanel {
     fn loaded(&mut self, reached: Result<Reach, String>) {
         if let Some(why) = out_of_reach(Some(&reached), &self.role) {
             self.receiving.close();
+            self.lined.iter_mut().for_each(Lined::closed);
             if self.outbox.close(&why) {
                 self.waiting = None;
                 self.last = Some(Err(format!("Not sent: {why}")));
@@ -262,6 +295,9 @@ impl TerminalPanel {
     fn configured(&mut self, set: Result<UartConfig, Refusal>) {
         self.outbox.sent();
         let asked = self.waiting.take();
+        if let (Some(lined), Some(Waiting::Apply(config))) = (&mut self.lined, &asked) {
+            lined.answered(config, set.is_ok());
+        }
         self.last = Some(
             set.as_ref()
                 .map(sw_uart::line::short)

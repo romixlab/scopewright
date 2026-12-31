@@ -8,27 +8,12 @@ use sw_uart::send::{self, Encoding, LineEnding};
 use ve_theme::segments::{Segment, Segments};
 use ve_theme::{Tip, UiExt as _};
 use ww_si::Bytes;
-use ww_uart::{CapabilitiesOwned, DataBits, Mode, Parity, StopBits, UartConfig};
+use ww_uart::{CapabilitiesOwned, UartConfig};
 
 /// Width of a combo box, in points.
 const COMBO_WIDTH: f32 = 72.0;
 /// Width of the text to send, in points.
 const DRAFT_WIDTH: f32 = 320.0;
-
-/// The data widths the form lists.
-const DATA: [DataBits; 5] = [DataBits::Five, DataBits::Six, DataBits::Seven, DataBits::Eight, DataBits::Nine];
-/// The parities the form lists.
-const PARITIES: [Parity; 3] = [Parity::None, Parity::Odd, Parity::Even];
-/// The stop bits the form lists.
-const STOPS: [StopBits; 2] = [StopBits::Stop1, StopBits::Stop2];
-/// The modes the form lists.
-const MODES: [Mode; 5] = [
-    Mode::Asynchronous,
-    Mode::HardwareFlowControl,
-    Mode::SoftwareFlowControl,
-    Mode::HighZ,
-    Mode::Test,
-];
 
 /// Names the control `response` `name` for screen readers and tests.
 fn name(response: &Response, kind: Role, name: &str) {
@@ -102,44 +87,33 @@ fn baud(ui: &mut Ui, config: &mut UartConfig, capabilities: Option<&Capabilities
 
 /// Data bits, parity and stop bits.
 fn frame(ui: &mut Ui, config: &mut UartConfig) {
-    let bits = |data| line::data(data).map_or_else(|| "?".to_owned(), |bits| bits.get().to_string());
-    combo(ui, ("data", "Data bits"), bits(config.data_bits), "Data bits per character", |ui| {
-        for data in DATA {
-            choice(ui, &mut config.data_bits, data, &bits(data), None);
+    combo(ui, ("data", "Data bits"), line::data_name(config.data_bits), "Data bits per character", |ui| {
+        for data in line::DATA_BITS {
+            choice(ui, &mut config.data_bits, data, &line::data_name(data), None);
         }
     });
     combo(
         ui,
         ("parity", "Parity"),
-        parity_name(config.parity).to_owned(),
+        line::parity_name(config.parity).to_owned(),
         "The parity bit after the data, or none",
         |ui| {
-            for parity in PARITIES {
-                choice(ui, &mut config.parity, parity, parity_name(parity), None);
+            for parity in line::PARITIES {
+                choice(ui, &mut config.parity, parity, line::parity_name(parity), None);
             }
         },
     );
-    let stop = |stop| line::stop(stop).get().to_string();
-    combo(ui, ("stop", "Stop bits"), stop(config.stop_bits), "Stop bits after each character", |ui| {
-        for each in STOPS {
-            choice(ui, &mut config.stop_bits, each, &stop(each), None);
+    combo(ui, ("stop", "Stop bits"), line::stop_name(config.stop_bits), "Stop bits after each character", |ui| {
+        for each in line::STOP_BITS {
+            choice(ui, &mut config.stop_bits, each, &line::stop_name(each), None);
         }
     });
-}
-
-fn parity_name(parity: Parity) -> &'static str {
-    match parity {
-        Parity::None => "none",
-        Parity::Odd => "odd",
-        Parity::Even => "even",
-        Parity::Unknown(_) => "unknown",
-    }
 }
 
 fn mode(ui: &mut Ui, config: &mut UartConfig, capabilities: Option<&CapabilitiesOwned>) {
     let about = "Flow control, or the pins released (high-Z) or set by hand (pin test)";
     combo(ui, ("mode", "Mode"), line::mode_name(config.mode).to_owned(), about, |ui| {
-        for mode in MODES {
+        for mode in line::MODES {
             let why = capabilities.and_then(|capabilities| line::mode_unavailable(mode, capabilities));
             choice(ui, &mut config.mode, mode, line::mode_name(mode), why);
         }

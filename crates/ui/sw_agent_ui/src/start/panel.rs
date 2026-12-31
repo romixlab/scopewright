@@ -30,13 +30,17 @@ pub(crate) enum What {
     Start(TileId, Choice),
     /// The start page.
     Settings,
+    /// The terminal tile, on its list of serial ports and the shell (UART-5).
+    Terminal,
 }
 
 impl StartAsk {
     /// Lets the tile start its program once it is drawn, in whichever window of the app that `ctx` draws one of.
     pub fn send(&self, ctx: &egui::Context) {
-        if let What::Start(tile, choice) = self.0 {
-            shared::want(ctx, tile, choice);
+        match self.0 {
+            What::Start(tile, choice) => shared::want(ctx, tile, choice),
+            What::Terminal => sw_panels::TerminalAsk::list().send(ctx),
+            What::Settings => {}
         }
     }
 }
@@ -155,6 +159,15 @@ fn whole(kept: &KeptHere) -> String {
     kept.remote.as_ref().map(line_of).or_else(folder).unwrap_or_default()
 }
 
+sw_panels::inventory::submit!(sw_panels::ShellTile { spawn: new_shell });
+
+/// A tile whose shell starts on this PC once it is drawn, for the terminal tile's list (UART-5).
+fn new_shell(ctx: &egui::Context) -> Result<Box<dyn ve_widget::Widget>, String> {
+    let ask = StartAsk(What::Start(new_tile()?, Choice { preset: Preset::Shell, resumes: false, place: Place::Here }));
+    ask.send(ctx);
+    Ok(ask.widget())
+}
+
 /// A tile for a new program.
 #[cfg(not(target_arch = "wasm32"))]
 fn new_tile() -> Result<TileId, String> {
@@ -181,6 +194,12 @@ impl StartPage {
                 let does = "Opens the start page in a tile: where each program lies, a command of your own, and agents on other PCs";
                 if ui.add(ActionButton::icon(ph::GEAR_SIX, "All settings", does)).clicked() {
                     asked = Some(StartAsk(What::Settings));
+                }
+                let does = "Opens a terminal: pick a serial port of this PC or of a device, or a shell";
+                let missing = sw_panels::widget_kind(sw_panels::TERMINAL).is_none();
+                let terminal = ActionButton::new("Terminal", does).disabled_because(missing.then_some("This build has no terminal tile"));
+                if ui.add(terminal).clicked() {
+                    asked = Some(StartAsk(What::Terminal));
                 }
             });
         });

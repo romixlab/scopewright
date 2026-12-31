@@ -7,7 +7,7 @@
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
 //! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
-//! opens on a source, such as a device's view. [Opener] hands the app each widget the layout gained. What the panels of
+//! opens on a source, such as a device's view. [ask_for_terminal] asks the app for the terminal of a port. [Opener] hands the app each widget the layout gained. What the panels of
 //! a device share on top of this is in `sw_device_panels`.
 
 pub mod carry;
@@ -29,6 +29,7 @@ mod opener;
 mod panel;
 mod started;
 mod take_layout;
+mod terminals;
 mod typing;
 mod unknown;
 mod whole;
@@ -53,6 +54,10 @@ pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show};
 pub use started::Started;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
+pub use terminals::{
+    ShellTile, TERMINAL, TERMINAL_WIDGET, TerminalAsk, ask_for_terminal, has_shell, new_shell, on_port, take_terminal, tell_terminal,
+    was_asked,
+};
 pub use typing::put_cursor;
 pub use unknown::unknown_parts;
 pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
