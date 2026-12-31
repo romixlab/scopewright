@@ -26,8 +26,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::ww_si::units::Channel;
 use sw_api_types::ww_si::{Index, Nanos};
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, TrackShape, Tracks};
-use sw_capture::{Captures, Placement, RunId, Tick, Ticks};
+use sw_capture::{Captures, RunId, Tick, Ticks};
 use sw_commands::{Commands, LogicShot, RowAt, logic_shot, row_names};
+use sw_session_clock::Placement;
 use ww_tape::{Element, ElementDesc};
 
 /// The submenu of a digital lane's menu that renames its rows.

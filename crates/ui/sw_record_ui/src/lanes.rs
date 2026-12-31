@@ -11,10 +11,11 @@ use crate::model::Key;
 use egui::{Ui, vec2};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, SourceInfoOwned, SourceReadingOwned};
-use sw_capture::{SessionClock, Tick};
+use sw_capture::Tick;
 use sw_lane_ui::PanelLane;
 use sw_live::{Feeder, Live, LiveItem, OwnValue};
 use sw_panels::LaneHost;
+use sw_session_clock::SessionClock;
 use ve_basics::FoldRest;
 use ve_theme::{Tip, UiExt as _};
 

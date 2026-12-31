@@ -2435,6 +2435,7 @@ dependencies = [
  "sw_delay",
  "sw_devices",
  "sw_items",
+ "sw_session_clock",
  "wire_weaver",
  "ww_self",
  "ww_si",
@@ -2480,6 +2481,7 @@ dependencies = [
  "eventfull_store",
  "eventfull_time",
  "sw_capture",
+ "sw_session_clock",
  "ww_si",
 ]
 
@@ -3154,6 +3156,7 @@ dependencies = [
  "sw_items",
  "sw_layouts",
  "sw_session_api",
+ "sw_session_clock",
  "sw_view_api",
  "ww_api",
  "ww_quantity",
@@ -3175,6 +3178,17 @@ dependencies = [
  "ww_logic_analyzer",
  "ww_si",
  "ww_spi",
+]
+
+[[package]]
+name = "sw_session_clock"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -3285,6 +3299,7 @@ dependencies = [
  "sw_items",
  "sw_reader",
  "sw_session",
+ "sw_session_clock",
  "sw_session_host",
  "wire_weaver",
  "ww_api",

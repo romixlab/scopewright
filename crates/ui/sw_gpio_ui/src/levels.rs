@@ -108,8 +108,9 @@ impl Levels {
 #[cfg(test)]
 mod tests {
     use super::{Bank, Drawn, Feeder, Levels, PinIndex, Tick};
-    use sw_capture::{SessionClock, TickSpan};
+    use sw_capture::TickSpan;
     use sw_live::{Live, LiveItem};
+    use sw_session_clock::SessionClock;
     use sw_tree::live::Model as _;
     use sw_tree::typed::Value;
     use ww_gpio::{Level, Mode};

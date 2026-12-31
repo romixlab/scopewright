@@ -7,7 +7,7 @@ use eventfull_core::{Actor, ActorId, ProducerOwned, RunRecordOwned, TypedItemOwn
 use eventfull_dataset::{Column, ColumnKind, Columns, Condition, Conditions, Date, NewTable, Role as ColumnRole, TableWriter, Values};
 use std::path::PathBuf;
 use sw_api_types::DataPathOwned;
-use sw_capture::{Captures, SessionClock, Tick};
+use sw_capture::{Captures, Tick};
 use sw_describe::Describers;
 use sw_export::api::{ColumnOwned, FactOwned, Kind, LossKind, ScalarOwned, ShapeOwned};
 use sw_export::{Modules, OpenError, Opened, open, table_offers, text};
@@ -16,6 +16,7 @@ use sw_items::recipe::{
     RECIPE_RESULT_PATH, RecipeAboutOwned, RecipeBandOwned, RecipeFigureOwned, RecipeLevel, RecipeLimitOwned, RecipeMeasure,
     RecipeNoteOwned, RecipeOwned, RecipeResultOwned, RecipeStepDoneOwned, RecipeStepOwned,
 };
+use sw_session_clock::SessionClock;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::Count;

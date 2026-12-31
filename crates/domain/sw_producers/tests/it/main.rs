@@ -4,8 +4,9 @@ mod edge;
 
 use std::sync::Arc;
 use sw_capture::eventfull_store::{Catalogue, RunOptions, Store};
-use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TrackHints};
+use sw_capture::{Captures, EventsTrack, Tick, TrackHints};
 use sw_producers::rate::{Rate, RateSettings};
+use sw_session_clock::SessionClock;
 use ww_self::signature::no_resolve;
 use ww_si::Nanos;
 

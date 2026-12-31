@@ -21,6 +21,7 @@ sw_describe = { workspace = true }
 sw_describers = { workspace = true }
 sw_reader = { workspace = true }
 sw_session = { workspace = true }
+sw_session_clock = { workspace = true }
 # the names of the channels of a sound
 sw_sound = { workspace = true }
 # a time written as text: "2.5 ms"

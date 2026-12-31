@@ -9,9 +9,10 @@ mod stopped;
 use std::sync::Arc;
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, RunId, SessionClock, Tick, TrackHints, TrackId};
+use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, RunId, Tick, TrackHints, TrackId};
 use sw_decode::{ANSWER_MAX, AppError, DecodeError, Host, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
+use sw_session_clock::SessionClock;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 

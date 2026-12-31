@@ -5,12 +5,13 @@ use eventfull_core::{FrameType, KEY_PATH, Key, SNAPSHOT_API_HASH, SNAPSHOT_BUNDL
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
 use sw_capture::eventfull_store::{EventsWriter, RunOptions, Store};
-use sw_capture::{Capture, Captures, EventsTrack, RunId, SeriesTrack, SessionClock, Tick, TrackHints, TrackId};
+use sw_capture::{Capture, Captures, EventsTrack, RunId, SeriesTrack, Tick, TrackHints, TrackId};
 use sw_producers::bursts::{Bursts, BurstsSettings, Hysteresis};
 use sw_producers::filter::{Filter, FilterSettings};
 use sw_producers::heat_map::{HeatMap, HeatMapSettings};
 use sw_producers::operator::{Operator, OperatorSettings};
 use sw_producers::rate::{Rate, RateSettings};
+use sw_session_clock::SessionClock;
 use wire_weaver::shrink_wrap::SerializeShrinkWrap as _;
 use ww_self::signature::no_resolve;
 use ww_si::{Magnitude, Micros, Nanos};

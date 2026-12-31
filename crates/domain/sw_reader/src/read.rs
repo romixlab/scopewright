@@ -381,7 +381,8 @@ impl Iterator for Merged<'_> {
 mod tests {
     use super::*;
     use eventfull_store::EventsWriter;
-    use sw_capture::{Capture, Captures, EventsTrack, SessionClock, TrackHints};
+    use sw_capture::{Capture, Captures, EventsTrack, TrackHints};
+    use sw_session_clock::SessionClock;
 
     /// More late items than any test has.
     const LATE_MAX: usize = 100;

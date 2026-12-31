@@ -31,10 +31,11 @@ use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
 use sw_api_types::LimitError;
-use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
+use sw_capture::{CaptureError, Captures, Tick, project_file};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
+use sw_session_clock::SessionClock;
 use sw_session_host::calls::{cut, invalid, wrong_state};
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};

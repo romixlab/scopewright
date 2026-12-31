@@ -46,7 +46,7 @@ fn saw(bits: u32) -> Vec<i64> {
 
 /// The clip at `path` taken in on a run of a store in memory; with the track's sound read back.
 fn written(path: &Path) -> (Taken, TrackSound) {
-    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let captures = Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let opened = take_in(&Importer::in_place(), &captures, 1, path, ("clip.wav", START)).expect("the clip taken in");
     let sound = TrackSound::open(&captures, opened.run, opened.track).expect("the track reads as sound");
     (opened, sound)
@@ -132,7 +132,7 @@ fn another_shape_is_refused() {
 fn the_sound_under_a_tick_is_the_files_track_that_holds_it() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "16.wav", 2, &[0; 1920]);
-    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let captures = Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let opened = take_in(&Importer::in_place(), &captures, 1, &path, ("clip.wav", START)).expect("the clip taken in");
     let inside = TrackSound::at(&captures, Tick(START.0 + 5_000_000)).expect("a read").expect("the clip is there");
     assert_eq!(inside.track(), opened.track, "the clip's track");
@@ -275,7 +275,7 @@ fn a_file_taken_in_tells_its_progress_and_stops_when_told() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = dir.path().join("16.flac");
     Clip { rate: RATE, bytes: 2 }.flac(&path, &saw(16)).expect("the clip written");
-    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let captures = Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let told = Mutex::new(Vec::new());
     let note = |written: Count<Sample, u64>| {
         told.lock().expect("one thread").push(written.get());

@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use sw_api_types::eventfull_core::{CallOwned, ProjectRef, ProjectState, Revert};
 use sw_api_types::{EntryRef, RunId, TapeId};
 use sw_capture::eventfull_store::{CallMadeError, StoreError};
-use sw_capture::{CaptureError, RunPlace, is_taken_off};
+use sw_capture::{CaptureError, is_taken_off};
+use sw_session_clock::RunPlace;
 
 /// What a tape's item lists: the runs of `shown` that `stays` takes, then those of `off`, the newest first, as many as an
 /// item holds.

@@ -3,12 +3,13 @@
 use crate::{LATER, read_all, texts};
 use std::sync::Arc;
 use sw_capture::eventfull_store::SeriesWriter;
-use sw_capture::{Capture, Captures, DEVICE_DIMENSION, RunId, SeriesTrack, SessionClock, Tick, TrackHints, TrackId};
+use sw_capture::{Capture, Captures, DEVICE_DIMENSION, RunId, SeriesTrack, Tick, TrackHints, TrackId};
 use sw_decode::{
     ANSWER_MAX, DecodeError, Host, Pass, Place, Recipe, Source, Wire, WireError, check_wires, find_inputs, lines_behind, ports_for,
 };
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, ItemType, Line, Output, Port, no_params};
 use sw_lines::{Clean, Filter, LINES, LinesDecoder, OverLines, PaceOf, Reading, Setup};
+use sw_session_clock::SessionClock;
 use ww_si::{Count, Index, Magnitude, Nanos};
 use ww_tape::Element;
 

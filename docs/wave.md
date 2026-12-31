@@ -299,7 +299,7 @@ in `tests/it` of its UI crate and named as its module. Mockups are pages of
 | 12 | Firmware update | DEV-4 | `sw_dfu`, `sw_devices_ui/src/firmware.rs` | `device` |
 | 13 | Device log | LOG-1 | `sw_log`, `sw_log_ui` | `device` |
 | 14 | Button, switch, hub and SWD events | TL-2 | `P/inputs.rs`, `U/inputs.rs` | `small`, `device` |
-| 15 | Clock drift, recording on after a reconnect | DEV-6, TL-4 | `sw_clock`, `sw_devices/src/clock.rs`, `sw_capture/src/record.rs`, `sw_capture/src/clocks.rs`, `sw_commands/src/record.rs` | none |
+| 15 | Clock drift, recording on after a reconnect | DEV-6, TL-4 | `sw_clock`, `sw_devices/src/clock.rs`, `sw_capture/src/record.rs`, `sw_session_clock/src/lib.rs`, `sw_commands/src/record.rs` | none |
 | 16 | Asking before dangerous calls | DEV-34 | `sw_device_panels`, `sw_portwright_ui/tests/it/asking.rs` | `farm` (a button for many) |
 
 What each reads and asks, and what the mock serves of it:

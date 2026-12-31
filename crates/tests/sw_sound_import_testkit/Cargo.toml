@@ -30,6 +30,7 @@ eventfull_time = { workspace = true, features = ["std"] }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
+sw_session_clock = { workspace = true }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }

@@ -30,8 +30,9 @@ pub(crate) use pin::{Places, show as show_pin};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{ActorKind, EntryRef, MarkerKind, TrackId};
-use sw_capture::{Captures, Placement, Tick, TickSpan};
+use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::MarkerShown;
+use sw_session_clock::Placement;
 use ve_theme::icons::ph;
 
 /// The id of the markers' lane among the view lanes: a layout names it to size, hide or unpin it.

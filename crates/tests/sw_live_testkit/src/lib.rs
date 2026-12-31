@@ -3,9 +3,10 @@
 
 use std::sync::Arc;
 use sw_capture::eventfull_store::{EventsWriter, LaneTrack};
-use sw_capture::{Capture, Captures, DeviceSource, SessionClock, Tick, TrackId, bundle_hash};
+use sw_capture::{Capture, Captures, DeviceSource, Tick, TrackId, bundle_hash};
 use sw_devices::device_streams;
 use sw_fake_device::FakeMeter;
+use sw_session_clock::SessionClock;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, encode};
 use ww_si::Fixed;

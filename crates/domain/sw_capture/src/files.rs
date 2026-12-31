@@ -5,12 +5,12 @@
 //! run's bytes stay as written and every track, layer and result on its clock moves with it. A copy of the run
 //! written anew (FILE-10) counts on the same clock, so it stands where the run stood.
 
-use crate::clocks::{self, WALL_CLOCK};
-use crate::{Capture, CaptureError, Captures, PRODUCER, record};
+use crate::{Capture, CaptureError, Captures, record};
 use eventfull_core::{CallOwned, DropMapSegment, TypedItemOwned};
 use eventfull_store::StoreError;
 use eventfull_time::{Clock, ClockKey, ClockMap, ClockOrigin, Tick};
 use std::sync::{Arc, PoisonError};
+use sw_session_clock::{PRODUCER, WALL_CLOCK};
 use ww_tape::Segment;
 
 /// Where the segment of a file clock starts: 2^62 ns, about 146 years, before the file's first sample. Every file
@@ -33,7 +33,8 @@ impl Captures {
     ///
     /// [CaptureError::Clock] when no such clock can be made.
     pub fn clock_of_file(clock: ClockKey) -> Result<Clock, CaptureError> {
-        Clock::with_tick_resolution(clock, ClockOrigin::MediaStart, clocks::nanoseconds(), "file".into()).map_err(CaptureError::Clock)
+        Clock::with_tick_resolution(clock, ClockOrigin::MediaStart, sw_session_clock::nanoseconds(), "file".into())
+            .map_err(CaptureError::Clock)
     }
 
     /// Begins the run of a file, told from the session's other runs by `nonce`, its samples counted on `clock`, a clock
@@ -65,7 +66,7 @@ impl Captures {
         let wall = at.0.checked_add(self.session.wall_zero().0);
         let from = wall.and_then(|wall| wall.checked_add(SEGMENT_FROM.0));
         let from = from.ok_or(CaptureError::Unplaced(clock))?;
-        clocks::put_anchor(&self.store, &ClockMap::offset(clock, WALL_CLOCK, SEGMENT_FROM, Tick(from)))?;
+        sw_session_clock::put_anchor(&self.store, &ClockMap::offset(clock, WALL_CLOCK, SEGMENT_FROM, Tick(from)))?;
         self.replace_placement()
     }
 
@@ -99,7 +100,7 @@ impl Captures {
 
     /// Reads again where the clocks of the project's runs sit on the session's.
     fn replace_placement(&self) -> Result<(), CaptureError> {
-        let placement = clocks::placement(&self.store.clock_graph()?, self.session.key());
+        let placement = sw_session_clock::placement(&self.store.clock_graph()?, self.session.key());
         *self.placement.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(placement);
         Ok(())
     }

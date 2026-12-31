@@ -48,6 +48,7 @@ ww_version = { workspace = true, features = ["std"] }
 sw_items = { workspace = true, features = ["std"] }
 # the store and the run the tests' input is written in
 sw_capture = { workspace = true }
+sw_session_clock = { workspace = true }
 
 [lints]
 workspace = true

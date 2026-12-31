@@ -107,7 +107,7 @@ impl Bench {
             .flat_map(|k| (0..usize::from(channels)).map(move |channel| tones[channel % 2][k % 8]))
             .collect();
         Clip { rate: RATE, bytes: 2 }.wav_channels(&path, channels, &samples).expect("the clip written");
-        let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
+        let captures = Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
         let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("tones.wav", START)).expect("the clip on a track");
         let (run, track) = (clip.run, clip.track);
         Self { captures, track: TrackRef { run, track }, dir }

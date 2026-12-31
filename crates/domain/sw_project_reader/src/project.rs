@@ -10,9 +10,10 @@ use eventfull_store::{ReadMode, RunReader};
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use sw_api_types::RunId;
-use sw_capture::{Captures, Placement, StoreNote, Tick, is_estimated};
+use sw_capture::{Captures, StoreNote, Tick};
 use sw_describe::Describers;
 use sw_session::Tapes;
+use sw_session_clock::{Placement, is_estimated};
 use ww_si::Nanos;
 #[cfg(not(target_arch = "wasm32"))]
 use ww_tape::piece::ChainEnd;
@@ -103,7 +104,7 @@ impl Project {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(path: &std::path::Path) -> Result<Self, ProjectError> {
         // a clock whose tick 0 is that of UTC, so the time of a run is the time of the day too
-        let clock = sw_capture::SessionClock::new([0; 16], Tick(0));
+        let clock = sw_session_clock::SessionClock::new([0; 16], Tick(0));
         let captures = Captures::open_still(path, clock)?;
         let mut project = Self::of(&Tapes::stored(captures, [0; 16])?)?;
         project.notes.extend(cut_off(path)?);

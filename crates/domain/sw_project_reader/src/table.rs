@@ -7,7 +7,8 @@ use core::ops::ControlFlow;
 use eventfull_dataset::{ColumnIndex, ColumnKind, Condition, OpenDataset, StoredRows, TableSource, TableState, Values as Cells, scan};
 use eventfull_store::Store;
 use std::sync::Arc;
-use sw_capture::{Placement, Ticks};
+use sw_capture::Ticks;
+use sw_session_clock::Placement;
 
 /// Most cells one read of a table gives.
 pub const TABLE_CELLS_MAX: u64 = 1 << 28;

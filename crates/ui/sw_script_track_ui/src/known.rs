@@ -4,11 +4,11 @@ use crate::stage::Stage;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
-use sw_capture::Placement;
 use sw_panels::{Changes, Failed, Started};
 use sw_script_api::{
     ChecksOwned, EntriesReportOwned, EntriesSwitch, EntryListOwned, EntryRuns, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptId,
 };
+use sw_session_clock::Placement;
 use ve_basics::calls::Trigger as _;
 use ww_si::Millis;
 

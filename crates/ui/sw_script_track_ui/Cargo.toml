@@ -28,6 +28,7 @@ sw_script_api = { workspace = true, features = ["std"] }
 sw_script_track = { workspace = true }
 # the list of what a script does, and a new script
 sw_script_ui = { workspace = true }
+sw_session_clock = { workspace = true }
 sw_view_api = { workspace = true, features = ["std"] }
 # what a panel reads again when the session tells of a change
 ve_basics = { workspace = true }
