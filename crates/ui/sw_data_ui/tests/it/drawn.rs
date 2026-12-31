@@ -522,6 +522,7 @@ fn what_was_drawn_on_an_axis_of_another_unit_is_not_drawn_here() {
     assert!(says(&h, "Numbers are not converted"));
     assert!(!has_handle(&h, "Region 1"));
     assert!(is_off(&h, "Add region"));
+    press(&mut h, "Regions: 1 of 8");
     press(&mut h, "Remove all");
     assert!(h.state().on.value.is_empty());
     press(&mut h, "Add region");
@@ -648,7 +649,7 @@ fn names(h: &Window, count: usize) -> [Rect; 2] {
 }
 
 #[test]
-fn a_curve_that_is_added_moves_nothing_a_person_draws_with() {
+fn a_curve_that_is_added_moves_neither_the_plot_nor_what_a_person_draws_with() {
     let mut h = window(band(4.0, 1.0, None), 8);
     give_found(&mut h, 1);
     h.run_steps(4);
@@ -659,22 +660,24 @@ fn a_curve_that_is_added_moves_nothing_a_person_draws_with() {
         let field = |label| h.get_by_role_and_label(Role::SpinButton, label).rect();
         [
             button("Add band"),
-            button("Remove all"),
+            button("Bands: 1 of 8"),
             field("Middle of the band"),
             field("Width of the band"),
+            area(h),
         ]
     };
     let before = places(&h);
-    assert!(names(&h, 1)[0].top() > before[3].bottom(), "the names stand below the fields");
+    assert!(before[2].top() > before[4].bottom(), "the fields stand under the chart");
+    assert!(names(&h, 1).iter().all(|name| before[4].contains_rect(*name)), "the names lie in the chart");
     give_found(&mut h, 6);
     h.run_steps(4);
     let [first, last] = names(&h, 6);
-    assert!(last.top() > first.bottom(), "the names take another line");
+    assert!(last.top() > first.bottom(), "a line each");
     assert_eq!(places(&h), before);
 }
 
 #[test]
-fn a_curve_that_comes_during_a_drag_moves_the_plot_only_once_it_is_let_go() {
+fn a_curve_that_comes_during_a_drag_moves_nothing() {
     let mut h = window(regions(&[(2.0, 4.0)]), 8);
     give_found(&mut h, 1);
     h.run_steps(4);
@@ -684,12 +687,10 @@ fn a_curve_that_comes_during_a_drag_moves_the_plot_only_once_it_is_let_go() {
     pull(&mut h, from, to);
     give_found(&mut h, 6);
     h.run_steps(4);
-    let during = area(&h);
-    assert_eq!((during.top(), during.bottom()), (before.top(), before.bottom()));
+    assert_eq!(area(&h), before);
     mouse(&mut h, to, PointerButton::Primary, false);
     near_ends(&h, &[(5.0, 7.0)]);
     h.run_steps(4);
-    let [first, last] = names(&h, 6);
-    assert!(last.top() > first.bottom() && area(&h).top() > last.bottom(), "then the names get their room");
+    assert_eq!(area(&h), before);
     near_ends(&h, &[(5.0, 7.0)]);
 }

@@ -2,7 +2,8 @@
 //!
 //! The values stand apart from the drawing: [item] is one of them, [place] says where they lie and what a move makes of
 //! them, [history] is their undo, and [state] holds them for a plot. [hands] takes the pointer and the keyboard, [bar]
-//! has the buttons and the fields, which [fields] shows without a plot, and [paint] alone draws.
+//! has the buttons of the bar over the plot and the fields of the line under it, which [fields] shows without a plot, and
+//! [paint] alone draws.
 //!
 //! Which gesture is whose: the handles lie along the upper edge of the area, and the height of the chosen band has one
 //! at its middle. A press on a handle is the handle's. Everywhere else, also on the lines and the shades, the plot has
@@ -92,11 +93,23 @@ impl PlotView {
         }
     }
 
-    /// The rows over the plot with the buttons and the fields, before all that a new curve makes longer. The axes are those of the last frame until
-    /// [Self::draw_hands] has new ones.
-    pub(super) fn draw_bar(&mut self, ui: &mut Ui) {
+    /// The line under the plot with the numbers of the one that is chosen.
+    pub(super) fn drawn_line(&mut self, ui: &mut Ui) {
         if let Some(drawing) = &mut self.drawing {
-            drawing.bar(ui);
+            drawing.fields_line(ui);
+        }
+    }
+
+    /// How many lines [Self::drawn_line] takes.
+    pub(super) const fn drawn_lines(&self) -> usize {
+        if self.drawing.is_some() { 1 } else { 0 }
+    }
+
+    /// Begins a frame of what is drawn, after the bar over the plot: Escape gives back what a gesture changed, and the axes
+    /// of the last frame go until [Self::draw_hands] has new ones.
+    pub(super) fn begin_drawing(&mut self, ui: &Ui) {
+        if let Some(drawing) = &mut self.drawing {
+            drawing.escape(ui);
             drawing.forget_axes();
         }
     }

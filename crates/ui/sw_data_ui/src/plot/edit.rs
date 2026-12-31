@@ -92,6 +92,8 @@ pub(super) enum Change {
     Beside(Edit),
     /// A menu of the tables of the project is open; the plot stays as it is.
     Listing,
+    /// The table at the place of a family was ticked, or its tick taken off: whoever shows the family changes the plot.
+    Tick(usize),
 }
 
 /// Makes `change` in `spec`. A curve that is not there changes nothing.
@@ -111,7 +113,7 @@ pub(super) fn apply(spec: &mut PlotSpec, change: Change) {
         Change::Scale(axis, scale) => rescale(axis.look_mut(spec), scale),
         Change::Range(axis, range) => axis.look_mut(spec).range = range,
         Change::FitAll => fit_all(spec),
-        Change::Beside(_) | Change::Listing => {}
+        Change::Beside(_) | Change::Listing | Change::Tick(_) => {}
     }
     sane(spec);
 }

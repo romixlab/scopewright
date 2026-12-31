@@ -56,37 +56,41 @@ fn standing(spec: &PlotSpec, columns: &Columns, axis: AxisName) -> Option<String
     (!titles.is_empty()).then(|| sw_panels::shown_name(&titles.join(", ")))
 }
 
-/// The button of `axis`, which says what stands on it and opens its menu.
-pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisName, changes: &mut Vec<Change>, more: MoreUi<'_>) {
+/// What the menu of `axis` is called: `Left: gain (dB)`.
+pub(super) fn axis_name(spec: &PlotSpec, columns: &Columns, axis: AxisName) -> String {
     let name = match axis {
         AxisName::Left => "Left",
         AxisName::Right => "Right",
         AxisName::Bottom => "Across",
     };
-    let text = format!("{name}: {}", standing(spec, columns, axis).as_deref().unwrap_or("no curve"));
-    let button = ui.menu_button(text, |ui| {
-        ui.set_min_width(WIDTH);
-        if let Some(side) = axis.side() {
-            curves_of(ui, spec, columns, side, changes, more);
-        } else if choice(
-            ui,
-            spec.across == Across::Rows,
-            "Rows in order",
-            None,
-            "Lays the rows side by side, one place each.",
-        ) {
-            changes.push(Change::Across(Across::Rows));
-        }
-        columns_of(ui, spec, columns, axis, changes);
-        if let Some(side) = axis.side() {
-            more(ui, More::Table(side), changes);
-        }
-        ui.separator();
-        scale_of(ui, spec, axis, changes);
-    });
-    Tip::new(axis.title())
-        .text("Opens its columns, its scale and its fit. A column's head can be dragged onto the axis too.")
-        .show(button.response);
+    format!("{name}: {}", standing(spec, columns, axis).as_deref().unwrap_or("no curve"))
+}
+
+/// What a click on the name of `axis` does.
+pub(super) fn axis_tip(axis: AxisName) -> Tip<'static> {
+    Tip::new(axis.title()).text("Opens its columns, its scale and its fit. A column's head can be dragged onto the axis too.")
+}
+
+/// What the menu of `axis` holds.
+pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisName, changes: &mut Vec<Change>, more: MoreUi<'_>) {
+    ui.set_min_width(WIDTH);
+    if let Some(side) = axis.side() {
+        curves_of(ui, spec, columns, side, changes, more);
+    } else if choice(
+        ui,
+        spec.across == Across::Rows,
+        "Rows in order",
+        None,
+        "Lays the rows side by side, one place each.",
+    ) {
+        changes.push(Change::Across(Across::Rows));
+    }
+    columns_of(ui, spec, columns, axis, changes);
+    if let Some(side) = axis.side() {
+        more(ui, More::Table(side), changes);
+    }
+    ui.separator();
+    scale_of(ui, spec, axis, changes);
 }
 
 /// A line of a menu; whether it was clicked. One with a reason `off` is disabled and says it.

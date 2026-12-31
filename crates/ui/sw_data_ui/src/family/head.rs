@@ -1,16 +1,17 @@
-//! What stands over the plot of a family: what it shows, a tick for each table, and what a person has to know of them.
+//! What a family adds to its plot: the buttons that compare its tables, a tick for each, and what a person has to know of
+//! them.
 
 use super::reads::METHOD;
 use super::{FamilyView, Member, Mode};
-use egui::{Button, ComboBox, Role, ScrollArea, Ui, WidgetInfo};
+use crate::controls::{Act, Fold, Group, Item, Level, Tool, picture};
+use crate::plot::{Rest, Tick, Ticks};
+use egui::{Button, Role, ScrollArea, Ui, WidgetInfo};
 use eventfull_dataset::RowCount;
-use ve_theme::props::{Checkbox, Segmented, notice};
-use ve_theme::{ActionButton, Tip, Tone};
+use ve_theme::props::{Checkbox, notice};
+use ve_theme::{Tip, Tone};
 
 /// The most of the tile's height that the head takes; a longer one scrolls.
 const HEIGHT_MAX_POINTS: f32 = 160.0;
-/// The width of a list to choose from.
-const CHOICE_WIDTH_POINTS: f32 = 140.0;
 
 /// What a person asked for in the head.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,7 +28,61 @@ pub(super) enum Change {
     ReadAgain,
 }
 
-/// Draws the head of `view`; what was asked for in it.
+/// The groups of the bar that only a family has: what stands above the plot, and what is compared.
+pub(super) fn groups(view: &FamilyView) -> Vec<Group> {
+    let kind = Item::new((Tool::Kind, Act::Menu), picture::CHART, "Chart", crate::kind::ABOUT).text(crate::kind::title(None));
+    let kind = kind.off_because(Some("a family of tables shows as a plot. Open one of its tables for another chart."));
+    let shows = |mode| Act::Choice(view.mode == mode);
+    let overlay = Item::new(
+        (Tool::Overlay, shows(Mode::Overlay)),
+        picture::OVERLAY,
+        "Overlay",
+        "The ticked tables, one over the other.",
+    );
+    let does = "Each ticked table less the reference. Between two of its rows the reference is read from the straight line through them.";
+    let difference = Item::new((Tool::Difference, shows(Mode::Difference)), picture::DIFFERENCE, "Difference", does);
+    let off = (view.mode == Mode::Overlay).then_some("the plot shows the tables themselves. Choose Difference first.");
+    let reference = view.members.get(view.reference).map_or("", |member| member.legend.as_str());
+    let does = "The table that the others are compared to.";
+    let reference = Item::new((Tool::Reference, Act::Menu), picture::REFERENCE, "Reference", does).text(reference);
+    let compared = view.comparable.iter().find(|column| Some(&column.name) == view.column.as_ref());
+    let compared = compared.or(view.comparable.first()).map_or("", |column| column.title.as_str());
+    let column =
+        Item::new((Tool::Column, Act::Menu), picture::COLUMN, "Column", "The column that the tables are compared in.").text(compared);
+    let again = Item::new(
+        (Tool::ReadAgain, Act::Press),
+        picture::READ_AGAIN,
+        "Read again",
+        "Reads the tables of this family again.",
+    );
+    let items = vec![
+        overlay,
+        difference.off_because(no_difference(view)),
+        reference.off_because(off),
+        column.off_because(off),
+        again.off_because(nothing_to_read(view)),
+    ];
+    let fold = Fold {
+        name: "Tables compared",
+        picture: picture::DIFFERENCE,
+        about: "Opens Overlay and Difference, the reference, the column, and Read again.",
+        from: Level::Case,
+    };
+    vec![Group::new("chart", vec![kind]), Group::new("family", items).folds(fold)]
+}
+
+/// What the button of `tool` asks for, if it is one of [groups].
+pub(super) const fn asked(tool: Tool) -> Option<Change> {
+    match tool {
+        Tool::Overlay => Some(Change::Show(Mode::Overlay)),
+        Tool::Difference => Some(Change::Show(Mode::Difference)),
+        Tool::ReadAgain => Some(Change::ReadAgain),
+        _ => None,
+    }
+}
+
+/// What a person has to know of the family, under the bar. While no plot has a legend, the ticks of the tables stand here;
+/// what was asked for with them.
 pub(super) fn ui(view: &FamilyView, ui: &mut Ui) -> Option<Change> {
     let mut change = None;
     ScrollArea::vertical()
@@ -35,99 +90,74 @@ pub(super) fn ui(view: &FamilyView, ui: &mut Ui) -> Option<Change> {
         .max_height(HEIGHT_MAX_POINTS)
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                mode(view, ui, &mut change);
-                difference(view, ui, &mut change);
-                read_again(view, ui, &mut change);
-            });
-            ui.horizontal_wrapped(|ui| {
-                for (at, member) in view.members.iter().enumerate() {
-                    tick(view, ui, (at, member), &mut change);
-                }
-            });
-            rest(view, ui);
+            if view.drawn.is_none() {
+                ui.horizontal_wrapped(|ui| {
+                    for (at, member) in view.members.iter().enumerate() {
+                        let mut is_on = member.is_ticked;
+                        let tick = Checkbox::new(&mut is_on, member.legend.as_str()).tooltip(tick_about(member));
+                        if ui.add(tick.disabled_because(tick_off(view, at))).changed() {
+                            change = Some(Change::Tick(at));
+                        }
+                    }
+                });
+                rest_fold(view, ui);
+            }
+            if view.mode == Mode::Difference {
+                let about = "The rows of two tables seldom stand at the same values. Between two of its rows the reference is \
+                             taken from the straight line through them. Beyond its ends there is no difference.";
+                Tip::new("Method").text(about).show(ui.weak(format!("Reference read {METHOD}")));
+            }
             remarks(view, ui);
         });
     change
 }
 
-/// The tables or their differences.
-fn mode(view: &FamilyView, ui: &mut Ui, change: &mut Option<Change>) {
+/// Why the tables cannot be compared.
+fn no_difference(view: &FamilyView) -> Option<&'static str> {
     let columns = view.members.get(view.reference).map(|member| member.table.source.columns());
-    let off = if columns.is_none_or(|columns| columns.independent().is_none()) {
-        Some("no column of numbers is marked as set, so there is nothing to compare along")
+    if columns.is_none_or(|columns| columns.independent().is_none()) {
+        Some("no column of numbers is marked as set, so there is nothing to compare along.")
     } else if view.comparable.is_empty() {
-        Some("the tables have no measured column of numbers to compare")
+        Some("the tables have no measured column of numbers to compare.")
     } else {
         None
-    };
-    let mut mode = view.mode;
-    let choice = Segmented::new(&mut mode)
-        .id_salt("sw_data_ui.family.mode")
-        .item(Mode::Overlay, "Overlay", "The ticked tables, one over the other")
-        .item_if(Mode::Difference, "Difference", "Each ticked table less the reference", off)
-        .show(ui);
-    if choice.changed() {
-        *change = Some(Change::Show(mode));
     }
 }
 
-/// What the difference is to, in which column, and how it is read.
-fn difference(view: &FamilyView, ui: &mut Ui, change: &mut Option<Change>) {
-    let off = (view.mode == Mode::Overlay).then_some("the plot shows the tables themselves. Choose Difference first");
-    let reference = view.members.get(view.reference).map_or("", |member| member.legend.as_str());
-    choice(ui, ("Reference", "The table that the others are compared to"), (reference, off), |ui| {
-        for (at, member) in view.members.iter().enumerate() {
-            let is_it = at == view.reference;
-            let option = ui.add(Button::selectable(is_it, member.legend.as_str()));
-            // The plot's legend has a button of the same text: a person who hears the names tells them apart.
-            let heard = format!("Compare to {}", member.legend);
-            option.widget_info(|| WidgetInfo::selected(Role::Button, true, is_it, &heard));
-            if option.clicked() {
-                *change = Some(Change::Reference(at));
-            }
-            let about = "A click compares the other tables to this one";
-            Tip::new(member.legend.as_str()).text(about).show(option);
+/// The tables that the others can be compared to; the one chosen.
+pub(super) fn references(view: &FamilyView, ui: &mut Ui) -> Option<Change> {
+    let mut change = None;
+    for (at, member) in view.members.iter().enumerate() {
+        let is_it = at == view.reference;
+        let option = ui.add(Button::selectable(is_it, member.legend.as_str()));
+        // The legend of the plot has the same text: a person who hears the names tells them apart.
+        let heard = format!("Compare to {}", member.legend);
+        option.widget_info(|| WidgetInfo::selected(Role::Button, true, is_it, &heard));
+        if option.clicked() {
+            change = Some(Change::Reference(at));
         }
-    });
-    let compared = view.comparable.iter().find(|column| Some(&column.name) == view.column.as_ref());
-    let compared = compared.or(view.comparable.first()).map_or("", |column| column.title.as_str());
-    choice(ui, ("Column", "The column that the tables are compared in"), (compared, off), |ui| {
-        for column in &view.comparable {
-            let is_it = Some(&column.name) == view.column.as_ref();
-            let option = ui.add(Button::selectable(is_it, column.title.as_str()));
-            if option.clicked() {
-                *change = Some(Change::Column(column.name.clone()));
-            }
-            let about = "A click compares the tables in this column";
-            Tip::new(column.title.as_str()).text(about).show(option);
-        }
-    });
-    if view.mode == Mode::Difference {
-        let about = "The rows of two tables seldom stand at the same values. Between two of its rows the reference is \
-                     taken from the straight line through them. Beyond its ends there is no difference.";
-        Tip::new("Method").text(about).show(ui.weak(format!("Reference read {METHOD}")));
+        let about = "A click compares the other tables to this one.";
+        Tip::new(member.legend.as_str()).text(about).show(option);
     }
+    change
 }
 
-/// A list called `label` that stands at `selected`; off with a reason while `off` holds one.
-fn choice(ui: &mut Ui, (label, about): (&str, &str), (selected, off): (&str, Option<&str>), options: impl FnOnce(&mut Ui)) {
-    let list = ui.add_enabled_ui(off.is_none(), |ui| {
-        ui.weak(label);
-        let list = ComboBox::from_id_salt(("sw_data_ui.family", label))
-            .width(CHOICE_WIDTH_POINTS)
-            .truncate()
-            .selected_text(selected)
-            .show_ui(ui, options)
-            .response;
-        list.widget_info(|| WidgetInfo::labeled(Role::ComboBox, list.enabled(), label));
-        list
-    });
-    Tip::new(label).value(selected).text(about).off_because(off).show(list.inner);
+/// The columns that tables can be compared in; the one chosen.
+pub(super) fn columns(view: &FamilyView, ui: &mut Ui) -> Option<Change> {
+    let mut change = None;
+    for column in &view.comparable {
+        let is_it = Some(&column.name) == view.column.as_ref();
+        let option = ui.add(Button::selectable(is_it, column.title.as_str()));
+        if option.clicked() {
+            change = Some(Change::Column(column.name.clone()));
+        }
+        Tip::new(column.title.as_str()).text("A click compares the tables in this column.").show(option);
+    }
+    change
 }
 
-/// Reads again what failed, and what grew since it was compared.
-fn read_again(view: &FamilyView, ui: &mut Ui, change: &mut Option<Change>) {
+/// Why nothing is to be read again: nothing failed, and nothing grew since it was compared.
+fn nothing_to_read(view: &FamilyView) -> Option<&'static str> {
     let has_failed = match view.mode {
         Mode::Overlay => view.members.iter().any(|member| member.failed.is_some()),
         Mode::Difference => {
@@ -138,30 +168,74 @@ fn read_again(view: &FamilyView, ui: &mut Ui, change: &mut Option<Change>) {
         }
     };
     let is_on = has_failed || view.failed.is_some();
-    let off = (!is_on).then_some("every table was read, and none has new rows that its difference lacks");
-    let button = ActionButton::new("Read again", "Reads the tables of this family again");
-    if ui.add(button.disabled_because(off)).clicked() {
-        *change = Some(Change::ReadAgain);
+    (!is_on).then_some("every table was read, and none has new rows that its difference lacks.")
+}
+
+/// The tables as the legend of the plot has them.
+pub(super) fn ticks(view: &FamilyView) -> Ticks {
+    let tick = |(at, member): (usize, &Member)| Tick {
+        legend: member.legend.clone(),
+        about: tick_about(member),
+        is_on: member.is_ticked,
+        off: tick_off(view, at).map(str::to_owned),
+        drawn: view.legends().iter().position(|legend| *legend == member.legend),
+    };
+    let further = further(view);
+    let rest = (further > 0).then(|| Rest {
+        name: if further == 1 {
+            "1 further table".to_owned()
+        } else {
+            format!("{further} further tables")
+        },
+        about: rest_about(view),
+        lines: rest_lines(view),
+    });
+    Ticks {
+        tables: view.members.iter().enumerate().map(tick).collect(),
+        rest,
     }
 }
 
-/// The tick of the member `at`.
-fn tick(view: &FamilyView, ui: &mut Ui, (at, member): (usize, &Member), change: &mut Option<Change>) {
-    let mut is_on = member.is_ticked;
+/// Why the tick of the member `at` can't be changed.
+fn tick_off(view: &FamilyView, at: usize) -> Option<&'static str> {
     let is_reference = view.mode == Mode::Difference && at == view.reference;
-    let off = is_reference.then_some("the others are compared to it. Choose another reference first");
-    let does = if is_on { "takes it off the plot" } else { "draws it in the plot" };
-    let about = format!("The table {}. A click {does}.", member.table.name());
-    let tick = Checkbox::new(&mut is_on, member.legend.as_str()).tooltip(about).disabled_because(off);
-    if ui.add(tick).changed() {
-        *change = Some(Change::Tick(at));
-    }
+    is_reference.then_some("the others are compared to it. Choose another reference first.")
+}
+
+/// What a click on the tick of `member` does.
+fn tick_about(member: &Member) -> String {
+    let does = if member.is_ticked {
+        "takes it off the plot"
+    } else {
+        "draws it in the plot"
+    };
+    format!("The table {}. A click {does}.", member.table.name())
+}
+
+/// How many tables of the family the plot cannot hold.
+fn further(view: &FamilyView) -> u64 {
+    view.rest.len() as u64 + view.unseen.get()
+}
+
+fn rest_about(view: &FamilyView) -> String {
+    let drawn = view.members.len();
+    format!("The plot holds {drawn} tables at most. A click shows what the others are called.")
+}
+
+/// What the tables beside the plot are called.
+fn rest_lines(view: &FamilyView) -> Vec<String> {
+    let unseen = view.unseen.get();
+    let most = super::found::CANDIDATES_MAX;
+    let nameless = (unseen > 0).then(|| {
+        let why = format!("a family is made of {most} tables at most, and of fewer where they have many conditions");
+        format!("{unseen} of them have no name here: {why}.")
+    });
+    view.rest.iter().cloned().chain(nameless).collect()
 }
 
 /// The tables of the family that are not drawn, under a fold.
-fn rest(view: &FamilyView, ui: &mut Ui) {
-    let unseen = view.unseen.get();
-    let count = view.rest.len() as u64 + unseen;
+fn rest_fold(view: &FamilyView, ui: &mut Ui) {
+    let count = further(view);
     if count == 0 {
         return;
     }
@@ -171,19 +245,11 @@ fn rest(view: &FamilyView, ui: &mut Ui) {
         format!("{count} further tables of this family are not drawn")
     };
     let (fold, _) = ve_basics::fold_rest(ui, "sw_data_ui.family.rest", header, |ui| {
-        for legend in &view.rest {
-            ui.label(legend);
-        }
-        if unseen > 0 {
-            let most = super::found::CANDIDATES_MAX;
-            let why = format!("a family is made of {most} tables at most, and of fewer where they have many conditions");
-            ui.weak(format!("{unseen} of them have no name here: {why}."));
+        for line in rest_lines(view) {
+            ui.label(line);
         }
     });
-    let drawn = view.members.len();
-    Tip::new("The rest of the family")
-        .text(format!("The plot holds {drawn} tables at most. A click shows what the others are called"))
-        .show(fold);
+    Tip::new("The rest of the family").text(rest_about(view)).show(fold);
 }
 
 /// What a person has to know of what is shown.

@@ -318,13 +318,17 @@ fn scale_of(made: &Made, axis: AxisName) -> ve_chart::Scale {
     scale(at.and_then(|at| made.scales.get(at)).copied().unwrap_or_default())
 }
 
-/// The axis of a side: named after its curve, where it is one; the legend names several.
+/// The axis of a side, named after its curves.
 fn side_axis(made: &Made, side: Side) -> Axis {
-    let mut here = made.curves.iter().filter(|curve| curve.side == side);
-    let title = match (here.next(), here.next()) {
-        (Some(only), None) => words::tick(&only.column),
-        _ => String::new(),
-    };
+    let here = made.curves.iter().filter(|curve| curve.side == side);
+    let mut names: Vec<String> = Vec::new();
+    for name in here.map(|curve| words::tick(&curve.column)) {
+        // curves of several tables may share a column
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let title = names.join(", ");
     let name = if side == Side::Left { AxisName::Left } else { AxisName::Right };
     Axis::new(title, unit(made.data.unit(side))).scale(scale_of(made, name))
 }
