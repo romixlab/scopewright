@@ -430,6 +430,7 @@ sw_decode_net = { path = "crates/decoders/sw_decode_net" }
 sw_logic = { path = "crates/domain/sw_logic" }
 sw_logic_commands = { path = "crates/domain/sw_logic_commands" }
 sw_fake_logic = { path = "crates/tests/sw_fake_logic" }
+sw_fake_streams = { path = "crates/tests/sw_fake_streams" }
 sw_decode_spi = { path = "crates/decoders/sw_decode_spi" }
 sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
 sw_audio_in = { path = "crates/domain/sw_audio_in" }

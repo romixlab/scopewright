@@ -108,10 +108,7 @@ sw_fake_can_bus = { workspace = true }
 # an analyzer, its lanes and the SPI on them (LA-1, SPI-1)
 sw_fake_logic = { workspace = true }
 sw_decode_spi = { workspace = true }
-sw_describe = { workspace = true }
-sw_describers = { workspace = true }
 ww_logic_analyzer = { workspace = true, features = ["std"] }
-ww_spi = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 sw_firmware_api = { workspace = true, features = ["local"] }
 sw_hub_testkit = { workspace = true }
