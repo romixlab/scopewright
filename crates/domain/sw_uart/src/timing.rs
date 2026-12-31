@@ -49,16 +49,16 @@ impl ChunkTimes {
     /// When byte `nth` arrived (the end of its stop bit); `None` past the chunk or past the clock.
     #[must_use]
     pub fn of(&self, nth: Index<Byte, u32>) -> Option<Tick> {
-        let nth = nth.get();
-        if nth >= self.len.get() {
+        // from the first byte to the last
+        let gaps = self.len.checked_sub(Count::new(1))?;
+        if nth.offset() > gaps {
             return None;
         }
+        let nth = i64::from(nth.get());
         let offset = match self.step {
-            Step::Spread(spread) if self.len.get() > 1 => {
-                spread.get().checked_mul(i64::from(nth))?.checked_div(i64::from(self.len.get() - 1))?
-            }
-            Step::Spread(_) => 0,
-            Step::Char(each) => each.get().checked_mul(i64::from(nth))?,
+            Step::Spread(_) if gaps.get() == 0 => 0,
+            Step::Spread(spread) => spread.get().checked_mul(nth)?.checked_div(i64::from(gaps.get()))?,
+            Step::Char(each) => each.get().checked_mul(nth)?,
         };
         Some(Tick(self.first.0.checked_add(offset)?))
     }

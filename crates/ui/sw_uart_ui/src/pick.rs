@@ -73,7 +73,7 @@ impl Picker {
                     picked.clone_from(&row.pick);
                 }
             }
-            below(ui, offer, rows.len());
+            below(ui, offer, rows.iter().any(|row| row.kept_as != SHELL));
         });
         picked
     }
@@ -104,13 +104,13 @@ fn above(ui: &mut Ui, offer: &Offer<'_>) -> Option<Pick> {
     picked
 }
 
-/// What is said under the rows, of which there are `count`.
-fn below(ui: &mut Ui, offer: &Offer<'_>, count: usize) {
+/// What is said under the rows; `has_ports` where one of them is more than the shell.
+fn below(ui: &mut Ui, offer: &Offer<'_>, has_ports: bool) {
     if let Some(why) = offer.list.trouble() {
         ve_theme::props::notice(ui, Tone::Warn, format!("The serial ports were not read: {why}"));
     } else if !offer.list.is_read() {
         ui.muted_label("Looking for serial ports…");
-    } else if count <= usize::from(offer.role.is_empty()) {
+    } else if !has_ports {
         let text = if offer.role.is_empty() {
             "No serial port is there. Plug in an adapter or a device with a UART, and it is listed here"
         } else {
