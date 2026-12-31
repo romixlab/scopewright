@@ -135,7 +135,9 @@ pub fn format_of(head: &[u8]) -> Option<LogFormat> {
     if first.starts_with(b"(") {
         return matches!(Candump.line(first), Ok(Some(_))).then_some(LogFormat::Candump);
     }
-    first.starts_with(b"date ").then_some(LogFormat::Asc)
+    // a table may have a column called so
+    let is_asc = first.starts_with(b"date ") && lines.next().is_some_and(|line| line.starts_with(b"base "));
+    is_asc.then_some(LogFormat::Asc)
 }
 
 /// What reads a log of `format`.

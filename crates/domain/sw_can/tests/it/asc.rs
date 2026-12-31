@@ -1,5 +1,7 @@
 //! Vector's ASC, line by line, and what the app exports read back.
 
+#![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
+
 use crate::{frame, read};
 use sw_can::log::{Asc, BusFault, Candump, Event, LineFault, LogLines as _, UNSPECIFIC};
 use ww_can_bus::{BusError, CanId, Direction, FrameKind, Phase, ProtocolError};

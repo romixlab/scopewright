@@ -1,5 +1,7 @@
 //! The lines of a file that comes in pieces, and what is told of those that do not read.
 
+#![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
+
 use sw_can::log::{LineCutter, LineFault, LostLines};
 use ww_si::Index;
 

@@ -81,4 +81,5 @@ fn a_log_is_known_by_its_first_lines() {
     );
     assert_eq!(format_of(b"(0.1) can0 20000040#0000000000000000\n"), Some(LogFormat::Candump), "an error frame");
     assert_eq!(format_of(b"(a remark)"), None);
+    assert_eq!(format_of(b"date time;volts\n2026-12-30 10:00;5\n"), None, "a table");
 }
