@@ -24,7 +24,7 @@ use ww_si::Count;
 use ww_si::units::Item;
 
 /// Most small pictures kept of one robot; the one drawn longest ago that no lane shows goes first.
-pub const PICTURES_MAX: Count<Item, usize> = Count::new(256);
+pub const PICTURES_MAX: Count<Item, u32> = Count::new(256);
 /// The size of a small picture, in pixels.
 const PICTURE: [u16; 2] = [160, 120];
 /// How long the thread rests while a read or the GPU has no answer yet.
@@ -87,7 +87,7 @@ impl Held {
 
     /// Makes room for one more picture; whether there is.
     fn make_room(&mut self) -> bool {
-        if self.shots.len() < PICTURES_MAX.get() {
+        if self.shots.len() < PICTURES_MAX.get() as usize {
             return true;
         }
         let unseen = self.shots.iter().filter(|(at, _)| !self.is_wanted(**at));
@@ -102,10 +102,9 @@ impl Held {
         }
         let wanted: Vec<SessionTime> = self.wanted.values().flatten().copied().collect();
         let missing = wanted.iter().find(|at| !self.shots.contains_key(at)).copied();
-        let stale = || wanted.iter().find(|at| self.shots.get(at).is_some_and(|shot| shot.of != self.tracks)).copied();
         let at = match missing {
             Some(at) if self.make_room() => at,
-            _ => stale()?,
+            _ => *wanted.iter().find(|at| self.shots.get(at).is_some_and(|shot| shot.of != self.tracks))?,
         };
         Some(Next { at, files: self.files, tracks: self.tracks })
     }
@@ -222,7 +221,7 @@ impl RowViewer {
     /// [PICTURES_MAX]. The window draws again when one is there.
     pub fn want(&self, mut all: Vec<SessionTime>, ctx: &egui::Context) {
         let theme = ctx.theme();
-        all.truncate(PICTURES_MAX.get());
+        all.truncate(PICTURES_MAX.get() as usize);
         let mut held = locked(&self.shared.held);
         let is_recoloured = held.theme.replace(theme).is_some_and(|had| had != theme);
         if is_recoloured {
@@ -248,8 +247,8 @@ impl RowViewer {
     }
 
     /// How many pictures are kept.
-    pub fn kept(&self) -> Count<Item, usize> {
-        Count::new(locked(&self.shared.held).shots.len())
+    pub fn kept(&self) -> Count<Item, u32> {
+        Count::new(u32::try_from(locked(&self.shared.held).shots.len()).unwrap_or(u32::MAX))
     }
 }
 
@@ -452,14 +451,14 @@ mod tests {
     #[test]
     fn no_more_are_kept_than_the_limit_and_none_that_shows_goes() {
         let mut held = Held::default();
-        let most = i64::try_from(PICTURES_MAX.get()).expect("small");
+        let most = i64::from(PICTURES_MAX.get());
         held.wanted.insert(1, (0..most).map(at).collect());
-        assert_eq!(draw(&mut held).len(), PICTURES_MAX.get());
+        assert_eq!(draw(&mut held).len(), PICTURES_MAX.get() as usize);
         held.wanted.insert(2, vec![at(most)]);
         assert_eq!(draw(&mut held), [0_i64; 0], "all of them show: there is no room for one more");
         held.wanted.insert(1, (10..most).map(at).collect());
         assert_eq!(draw(&mut held), [most]);
-        assert_eq!(held.shots.len(), PICTURES_MAX.get());
+        assert_eq!(held.shots.len(), PICTURES_MAX.get() as usize);
         assert!(!held.shots.contains_key(&at(0)), "the one drawn first is gone");
         assert!(held.shots.contains_key(&at(1)));
     }

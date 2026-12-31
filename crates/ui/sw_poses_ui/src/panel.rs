@@ -195,7 +195,7 @@ impl RobotPanel {
         let off = Some("The web app draws no small pictures: use the app on a computer");
         let button = ui.add_enabled(off.is_none(), egui::Button::selectable(*is_row_shown && off.is_none(), "Row"));
         let about = "Shows the robot on the timeline as a row of small pictures, one at as many moments as fit, or takes it away";
-        if Tip::new("Row on the timeline").text(off.unwrap_or(about)).show(button).clicked() {
+        if Tip::new("Row on the timeline").text(about).off_because(off).show(button).clicked() {
             *is_row_shown = !*is_row_shown;
         }
     }

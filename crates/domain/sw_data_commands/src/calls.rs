@@ -30,7 +30,6 @@ use sw_api_types::{DataRefOwned, RoleOwned, TimeRange, TrackRef};
 use sw_data_api::{EntryKindOwned, ModuleCallAnswerOwned, ModuleCallErrorOwned, ModuleClickedOwned, NewModuleCallOwned};
 use sw_data_jobs::Stands;
 use sw_module_entries::clicked;
-use sw_scripts::ScriptedSession;
 use sw_session_api::JobId;
 use sw_step_tries::said;
 use wire_weaver::CallContext;

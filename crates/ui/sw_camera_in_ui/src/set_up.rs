@@ -5,16 +5,16 @@ use egui::{ComboBox, DragValue, Ui};
 use sw_api::sw_camera_api::{CameraInputOwned, CameraSetUp, CameraSize};
 use ve_theme::props::{Checkbox, PropertyRow};
 use ve_theme::{ActionButton, Tip, UiExt as _};
-use ww_si::{Millis, Nanos};
+use ww_si::{Micros, Nanos};
 
 /// A millisecond, in which an exposure is typed.
-const TYPED_IN: Nanos<f64> = Nanos::new(1e6);
+const TYPED_IN: Nanos<u32> = Nanos::new(1_000_000);
 /// The exposure a fixed one starts at: sharp for what moves at a walk, in the light of a room.
 const FIRST: Nanos<u64> = Nanos::new(10_000_000);
 /// The shortest exposure that can be typed; the camera has bounds of its own, and says them.
-const TYPED_MIN: Millis<f64> = Millis::new(0.05);
+const TYPED_MIN: Micros<u32> = Micros::new(50);
 /// The longest one.
-const TYPED_MAX: Millis<f64> = Millis::new(1_000.0);
+const TYPED_MAX: Micros<u32> = Micros::new(1_000_000);
 
 /// Why a control waits for the camera's answer.
 const NOT_ASKED: &str = "The camera was not asked yet: Ask for its sizes opens it for a moment";
@@ -115,6 +115,11 @@ fn rate(ui: &mut Ui, camera: &CameraInputOwned, chosen: &mut CameraSetUp, off: O
         });
 }
 
+/// `time` as an exposure is typed.
+fn as_typed(time: Micros<u32>) -> f64 {
+    f64::from(time.get()) / 1e3
+}
+
 /// The switch of a fixed exposure and its time, which counts once its field is left.
 fn exposure(ui: &mut Ui, (camera, off): (&CameraInputOwned, Option<&str>), chosen: &mut CameraSetUp, typed: &mut Typed) {
     let off = off.or(match camera.takes_exposure {
@@ -133,10 +138,10 @@ fn exposure(ui: &mut Ui, (camera, off): (&CameraInputOwned, Option<&str>), chose
         let Some(now) = camera.set_up.exposure.filter(|_| is_fixed) else {
             return;
         };
-        let mut ms = typed.unwrap_or(now.get() as f64 / TYPED_IN.get());
+        let mut ms = typed.unwrap_or(now.get() as f64 / f64::from(TYPED_IN.get()));
         let field = ui.add_enabled(
             off.is_none(),
-            DragValue::new(&mut ms).range(TYPED_MIN.get()..=TYPED_MAX.get()).speed(0.1).suffix(" ms"),
+            DragValue::new(&mut ms).range(as_typed(TYPED_MIN)..=as_typed(TYPED_MAX)).speed(0.1).suffix(" ms"),
         );
         if field.changed() {
             *typed = Some(ms);
@@ -145,7 +150,7 @@ fn exposure(ui: &mut Ui, (camera, off): (&CameraInputOwned, Option<&str>), chose
             && let Some(ms) = typed.take()
         {
             // TYPED_MAX bounds it well within u64
-            chosen.exposure = Some(Nanos::new((ms * TYPED_IN.get()).round() as u64));
+            chosen.exposure = Some(Nanos::new((ms * f64::from(TYPED_IN.get())).round() as u64));
         }
         Tip::new("Exposure")
             .text("How long each picture collects light, in milliseconds. The camera takes its nearest step.")

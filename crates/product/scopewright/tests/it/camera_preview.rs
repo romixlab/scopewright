@@ -11,7 +11,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::sw_api_types::{AnswerOwned, BlankedWhy, TileNumber, cut_list, cut_text};
 use sw_api::sw_picture_api::video::{ClipId, Videos as _};
-use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, Subject};
+use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, SubjectOwned};
 use sw_api::sw_report_api::{ReportDraftOwned, Reports as _};
 use sw_camera_in::Counted;
 use ve_report_ui::PICTURE;
@@ -160,8 +160,8 @@ fn a_picture_of_the_window_has_no_preview_for_an_agent_with_a_leave_or_without()
 fn a_picture_of_a_tile_has_no_preview_that_moves_in_it() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
-    let tile = Subject::Tile(open(&mut h, &session, Box::new(LivePreview::default())));
-    let (_, pink) = taken(&mut h, &session, (&CallContext::local(), tile));
+    let tile = SubjectOwned::Tile(open(&mut h, &session, Box::new(LivePreview::default())));
+    let (_, pink) = taken(&mut h, &session, (&CallContext::local(), tile.clone()));
     assert!(pink > 0.0, "the person sees it");
     let agent = agent(&session);
     for (leave, has_leave) in LEAVES {
@@ -169,7 +169,7 @@ fn a_picture_of_a_tile_has_no_preview_that_moves_in_it() {
             allowed(&session, &agent);
         }
         for _ in 0..8 {
-            let (picture, pink) = taken(&mut h, &session, (&agent, tile));
+            let (picture, pink) = taken(&mut h, &session, (&agent, tile.clone()));
             assert_eq!(pink, 0.0, "{leave}, no pixel of it");
             assert!(is_blanked(&picture), "{leave}, the agent is told why: {:?}", picture.about.blanked);
         }
@@ -185,7 +185,7 @@ fn a_lane_drawn_off_screen_has_nothing_of_a_preview() {
     open(&mut h, &session, Box::new(LivePreview::default()));
     let agent = agent(&session);
     allowed(&session, &agent);
-    let lane = Subject::Lane(LanePicture { track: track.track, span: None, width: 800, height: 240 });
+    let lane = SubjectOwned::Lane(LanePicture { track: track.track, span: None, width: 800, height: 240 });
     let (picture, pink) = taken(&mut h, &session, (&agent, lane));
     assert_eq!(pink, 0.0);
     assert!(!is_blanked(&picture), "{:?}", picture.about.blanked);
@@ -197,7 +197,7 @@ fn a_film_of_an_agent_has_no_preview_with_a_leave_or_without() {
     let session = on_files(folder.path());
     let mut h = app_on(session.clone());
     let tile: TileNumber = open(&mut h, &session, Box::new(LivePreview::default()));
-    let seen = film_as(&mut h, &session, &CallContext::local(), (Subject::Tile(tile), HOW));
+    let seen = film_as(&mut h, &session, &CallContext::local(), (SubjectOwned::Tile(tile), HOW));
     go_on(&mut h, &session, seen, 2);
     stop(&mut h, &session, seen);
     assert!(pictures(&session, seen).iter().any(|frame| part(frame, PINK) > EDGE_MAX), "the person films it");
@@ -207,7 +207,7 @@ fn a_film_of_an_agent_has_no_preview_with_a_leave_or_without() {
         if has_leave {
             allowed(&session, &agent);
         }
-        let of_tile = film_as(&mut h, &session, &agent, (Subject::Tile(tile), HOW));
+        let of_tile = film_as(&mut h, &session, &agent, (SubjectOwned::Tile(tile), HOW));
         let served = session.served();
         let begun = permitted(&mut h, &session, async { served.picture().video().start_window(&agent, HOW).await });
         let of_window = begun.expect("the person allows it");
@@ -236,7 +236,7 @@ fn an_area_over_a_preview_is_blank_for_its_agent_and_in_the_report_it_makes() {
     let its = CallContext::local().with_connection(ConnectionId(AGENT));
     allowed(&session, &its);
     let served = session.served();
-    let picture = while_drawn(&mut h, served.picture().take(&its, Subject::Area(area.id), Percent::new(100))).expect("its own");
+    let picture = while_drawn(&mut h, served.picture().take(&its, SubjectOwned::Area(area.id), Percent::new(100))).expect("its own");
     let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
     assert_eq!(part_of(&image.rgba, LIT), 0.0, "nor with the leave for its project");
     assert!(is_blanked(&picture), "{:?}", picture.about.blanked);

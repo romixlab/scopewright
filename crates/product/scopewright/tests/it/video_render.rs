@@ -357,7 +357,7 @@ fn a_second_film_waits_for_the_first_and_one_cancelled_as_it_waits_is_never_draw
     };
     let short = SceneOwned::Lane { picture, follows: None };
     let first = bench.long();
-    let [given_up, second] = [(); 2].map(|()| bench.render(short, SLOW));
+    let [given_up, second] = [(); 2].map(|()| bench.render(short.clone(), SLOW));
     bench.draws(first);
     bench.cancel(given_up);
     assert_eq!(why(&bench.settled(given_up)), "It was cancelled", "while the first is drawn");

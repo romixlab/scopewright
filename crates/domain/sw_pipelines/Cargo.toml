@@ -33,7 +33,6 @@ futures-lite = { workspace = true }
 sw_reader = { workspace = true }
 sw_session = { workspace = true }
 sw_analyses_api = { workspace = true }
-sw_session_api = { workspace = true, features = ["std"] }
 # the runtime a job of a program needs, on a thread of its own
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 ww_si = { workspace = true, features = ["std"] }

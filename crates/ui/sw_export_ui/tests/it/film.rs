@@ -42,7 +42,7 @@ impl Drawing {
     fn asked(&self) -> Option<(SceneOwned, Rendering, bool)> {
         let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(held.len() <= 1, "one click asks for one film");
-        held.first().map(|(wanted, _)| (wanted.scene, wanted.how, wanted.stop.asked()))
+        held.first().map(|(wanted, _)| (wanted.scene.clone(), wanted.how, wanted.stop.asked()))
     }
 }
 

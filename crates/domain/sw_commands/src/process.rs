@@ -166,7 +166,7 @@ pub struct Process {
 }
 
 /// The desk of the data commands: a browser opens no files and has no disk.
-fn data_desk() -> sw_data_commands::Desk {
+fn data_desk() -> sw_data_commands::Desk<Session> {
     #[cfg(not(target_arch = "wasm32"))]
     return sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available));
     #[cfg(target_arch = "wasm32")]

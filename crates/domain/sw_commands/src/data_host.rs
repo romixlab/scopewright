@@ -29,6 +29,7 @@ use sw_session_host::lock::locked;
 use sw_session_host::{Clock, ProjectSettings};
 use sw_sound_commands::sound;
 use wire_weaver::CallContext;
+use wire_weaver::by_path::ByPath as _;
 #[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::call::CallError;
 use wire_weaver::call::Error;

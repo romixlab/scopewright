@@ -1640,6 +1640,47 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
+name = "drm"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a41816e58f47f49acfd956651055ddcf137c4882c2098c30c448817af21183a"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "bytemuck_derive",
+ "drm-ffi",
+ "drm-fourcc",
+ "libc",
+ "rustix 1.1.6",
+]
+
+[[package]]
+name = "drm-ffi"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51a91c9b32ac4e8105dec255e849e0d66e27d7c34d184364fb93e469db08f690"
+dependencies = [
+ "drm-sys",
+ "rustix 1.1.6",
+]
+
+[[package]]
+name = "drm-fourcc"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0aafbcdb8afc29c1a7ee5fbe53b5d62f4565b35a042a662ca9fecd0b54dae6f4"
+
+[[package]]
+name = "drm-sys"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ecc8e1361066d91f5ffccff060a3c3be9c3ecde15be2959c1937595f7a82a9f8"
+dependencies = [
+ "libc",
+ "linux-raw-sys 0.9.4",
+]
+
+[[package]]
 name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2250,6 +2291,104 @@ dependencies = [
  "ww_api",
  "ww_tape",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_call_api"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_table_api",
+ "eventfull_time",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_call_client"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_call_api",
+ "eventfull_module_api",
+ "eventfull_module_client",
+ "eventfull_module_host",
+ "wire_weaver",
+ "wire_weaver_client",
+]
+
+[[package]]
+name = "eventfull_call_host"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_call_api",
+ "eventfull_call_client",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "eventfull_table_api",
+ "eventfull_time",
+ "futures-lite",
+ "shrink_wrap",
+ "wire_weaver",
+]
+
+[[package]]
+name = "eventfull_call_module"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_call_api",
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_table_api",
+ "eventfull_time",
+ "futures-lite",
+ "shrink_wrap",
+ "wire_weaver",
+]
+
+[[package]]
+name = "eventfull_call_program"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_call_api",
+ "eventfull_call_module",
+ "eventfull_module",
+ "eventfull_module_api",
+ "wire_weaver",
+ "wire_weaver_server",
+ "ww_client_server",
+]
+
+[[package]]
+name = "eventfull_call_trial"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "eventfull_call_api",
+ "eventfull_call_client",
+ "eventfull_call_host",
+ "eventfull_call_module",
+ "eventfull_call_program",
+ "eventfull_module",
+ "eventfull_module_api",
+ "eventfull_module_client",
+ "eventfull_module_host",
+ "eventfull_module_trial",
+ "eventfull_program_testkit",
+ "futures-lite",
+ "shrink_wrap",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
+ "wire_weaver_server",
+ "ww_api",
+ "ww_client_server",
 ]
 
 [[package]]
@@ -2864,6 +3003,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_module_trial"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "drm",
+ "eventfull_core",
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_feed_store",
+ "eventfull_module",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "eventfull_module_trial_api",
+ "eventfull_store",
+ "eventfull_testfork",
+ "eventfull_time",
+ "exact_units",
+ "futures-lite",
+ "nix",
+ "rustix 1.1.6",
+ "shrink_wrap",
+ "tokio",
+ "tokio-util",
+ "toml_edit",
+ "wire_weaver",
+ "wire_weaver_client",
+ "wire_weaver_server",
+ "ww_client_server",
+ "ww_device",
+ "ww_self",
+ "ww_si",
+ "ww_stream",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
 name = "eventfull_module_trial_api"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
@@ -3406,6 +3582,15 @@ dependencies = [
  "ww_api",
  "ww_tape",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_testfork"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#2744be4f41c276a3d2268a6fe9f688a864e0e7ff"
+dependencies = [
+ "libc",
+ "windows",
 ]
 
 [[package]]
@@ -4787,6 +4972,12 @@ name = "linux-raw-sys"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
+
+[[package]]
+name = "linux-raw-sys"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd945864f07fe9f5371a27ad7b52a172b4b499999f1d97574c9fa68373937e12"
 
 [[package]]
 name = "linux-raw-sys"
@@ -8945,6 +9136,8 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
+ "eventfull_call_program",
+ "eventfull_call_trial",
  "eventfull_camera_in",
  "eventfull_core",
  "eventfull_export_module",
@@ -9161,7 +9354,12 @@ dependencies = [
 name = "sw_data_commands"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_call_api",
+ "eventfull_call_host",
  "eventfull_dataset",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "eventfull_time",
  "logweaver_marks",
  "serde_json",
  "sw_actors",
@@ -9199,6 +9397,7 @@ dependencies = [
  "ww_api",
  "ww_self",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -10806,17 +11005,23 @@ dependencies = [
 name = "sw_module_entries"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_call_api",
+ "eventfull_call_host",
+ "eventfull_call_module",
  "eventfull_export_host",
  "eventfull_module_api",
  "eventfull_module_host",
  "eventfull_pipeline_api",
  "eventfull_reader_api",
  "eventfull_step_api",
+ "eventfull_time",
  "sw_capture",
  "sw_data_api",
  "sw_export",
  "sw_modules",
+ "sw_session_clock",
  "sw_step_tries",
+ "tempfile",
  "ww_api",
  "ww_si",
  "ww_tape",
@@ -10848,6 +11053,9 @@ dependencies = [
  "egui_kittest",
  "eventfull_timeline",
  "eventfull_view",
+ "serde_json",
+ "sw_across",
+ "sw_api",
  "sw_capture",
  "sw_commands",
  "sw_data_api",
@@ -10856,7 +11064,10 @@ dependencies = [
  "sw_module_entries",
  "sw_panels",
  "ve_basics",
+ "ve_dash",
  "ve_theme",
+ "wire_weaver",
+ "ww_api",
  "ww_tape",
 ]
 
@@ -10864,7 +11075,10 @@ dependencies = [
 name = "sw_modules"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_call_api",
+ "eventfull_call_host",
  "eventfull_module_api",
+ "eventfull_module_host",
  "eventfull_pipeline_api",
  "eventfull_pipeline_client",
  "eventfull_reader_api",
@@ -11108,6 +11322,7 @@ name = "sw_picture_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
+ "sw_poses_api",
  "sw_session_api",
  "wire_weaver",
  "ww_api",
@@ -11133,6 +11348,7 @@ dependencies = [
  "sw_jobs",
  "sw_paths",
  "sw_picture_api",
+ "sw_poses",
  "sw_session",
  "sw_session_api",
  "sw_session_host",
@@ -11166,7 +11382,6 @@ dependencies = [
  "sw_modules",
  "sw_reader",
  "sw_session",
- "sw_session_api",
  "tokio",
  "wire_weaver",
  "ww_si",
@@ -11351,7 +11566,11 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_export_picture",
+ "eventfull_headless",
  "eventfull_time",
+ "eventfull_timeline",
+ "eventfull_view",
  "futures-lite",
  "inventory",
  "serde",
@@ -11360,6 +11579,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_commands",
+ "sw_export_ui",
  "sw_fields_ui",
  "sw_imports",
  "sw_mesh",
@@ -11369,6 +11589,7 @@ dependencies = [
  "sw_poses_api",
  "sw_robot",
  "sw_session_clock",
+ "sw_session_host",
  "sw_timeline_ui",
  "sw_ui_testkit",
  "typetag",
@@ -11438,6 +11659,9 @@ dependencies = [
 name = "sw_programs"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_call_api",
+ "eventfull_call_host",
+ "eventfull_call_module",
  "eventfull_export_host",
  "eventfull_export_module",
  "eventfull_module_api",
@@ -11826,6 +12050,7 @@ dependencies = [
  "sw_export_ui",
  "sw_layouts",
  "sw_panels",
+ "sw_poses_ui",
  "sw_session_host",
  "sw_timeline_ui",
  "sw_video",

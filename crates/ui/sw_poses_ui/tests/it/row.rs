@@ -53,9 +53,9 @@ fn a_row_over_a_move_changes_from_left_to_right() {
     let pictures: Vec<_> = shots.iter().map(|shot| shot.picture.as_ref().expect("each joint has a value")).collect();
     for pair in pictures.windows(2) {
         let [left, right] = pair else { panic!("two of them") };
-        assert_eq!(left.size, right.size);
-        let differ = left.pixels.iter().zip(&right.pixels).filter(|(left, right)| left != right).count();
-        assert!(differ > left.pixels.len() / 200, "the arm moved: {differ} pixels differ");
+        assert_eq!(left.resolution(), right.resolution());
+        let differ = left.pixels().iter().zip(right.pixels()).filter(|(left, right)| left != right).count();
+        assert!(differ > left.pixels().len() / 200, "the arm moved: {differ} pixels differ");
     }
 }
 
@@ -102,7 +102,7 @@ fn a_row_keeps_no_more_pictures_than_its_limit() {
     let view = Viewed::bound();
     let (_row, viewer) = row(&view);
     // no joint has a value then, so that nothing waits for the GPU
-    let most = i64::try_from(PICTURES_MAX.get()).expect("small");
+    let most = i64::from(PICTURES_MAX.get());
     let all: Vec<SessionTime> = (0..most + 20).map(at).collect();
     viewer.want(all.clone(), &view.h.ctx);
     wait(&viewer, "as many as are kept", |viewer| viewer.kept() == PICTURES_MAX);

@@ -12,6 +12,7 @@ use sw_mesh::{Limits, Triangle, Unit, UpAxis};
 use sw_poses::meshes::{drawn, file_of, read};
 use sw_poses::moment::Moment;
 use sw_robot::{FilePath, Folder, Form, Metres, Place, Placed, Position, Robot, Turn};
+use ve_theme::Tokens;
 use ve_view3d::glam::{Affine3A, Quat, Vec3};
 use ve_view3d::{Bounds, Mark, Mesh, Model, Part, Scene, shapes};
 use ww_si::Count;
@@ -49,6 +50,7 @@ pub(crate) struct Built {
     /// How large a square of the ground is, in words.
     pub(crate) square: String,
     /// The radius of a ball around the root that holds the robot as its file draws it, in metres.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) reach: f32,
 }
 
@@ -149,6 +151,7 @@ pub(crate) fn build(robot: &Robot, folder: &dyn Folder, colours: Colours) -> Bui
         axes,
         said,
         square: square(step),
+        #[cfg(not(target_arch = "wasm32"))]
         reach: reach_of(&bounds),
     }
 }
@@ -256,6 +259,7 @@ fn size_of(all: &Bounds) -> f32 {
 }
 
 /// The radius of the ball around the root that holds the box `all`, in metres.
+#[cfg(not(target_arch = "wasm32"))]
 fn reach_of(all: &Bounds) -> f32 {
     if all.is_empty() {
         return BARE_REACH;

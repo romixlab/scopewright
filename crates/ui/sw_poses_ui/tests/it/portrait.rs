@@ -1,7 +1,7 @@
 //! The robot drawn on no screen (FILE-36): each frame of a film has the pose of its own time, by the angle it was drawn with, and
 //! the lane below it stands at the same time.
 
-use crate::arm::{MILLISECOND, Viewed, Window, name};
+use crate::arm::{MILLISECOND, Viewed, name};
 use egui::vec2;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_export_picture::{Offscreen, PictureSize};
@@ -165,8 +165,7 @@ fn the_view_offers_its_export() {
     view.says(&["30.0°"]);
     view.click("Export…");
     view.h.run_steps(4);
-    let video = |h: &Window| h.query_all_by_label("Video").count();
-    until(&mut view.h, "the kinds of files", |h| video(h) > 0);
+    until(&mut view.h, "the kinds of files", |h| h.query_all_by_label("Video").count() > 0);
     view.h.query_all_by_label("Video").next().expect("it is there").click();
     until(&mut view.h, "a lane can be below the robot", |h| shows(h, "Lane below"));
 }

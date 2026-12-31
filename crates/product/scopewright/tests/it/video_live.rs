@@ -181,7 +181,7 @@ pub(crate) fn arrange(h: &mut App, session: &TestSession, step: TileStepOwned) {
 pub(crate) fn film_as(h: &mut App, session: &TestSession, cx: &CallContext, (what, how): (SubjectOwned, Filming)) -> ClipId {
     let served = session.served();
     let picture = served.picture();
-    let begun = while_drawn(h, picture.video().start(cx, what, how));
+    let begun = while_drawn(h, picture.video().start(cx, what.clone(), how));
     begun.unwrap_or_else(|why| panic!("{what:?}: {why:?}"))
 }
 

@@ -274,10 +274,7 @@ impl Asked {
         let acting = on_hardware && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
         let asks = asks(process, cx, (resource, &path, args));
-        let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
-            Rights::Policy => reaching::harmless(process, cx, (&path, args)).map_or(Rights::Policy, Rights::Settled),
-            rights => rights,
-        };
+        let by_itself = by_itself(process, cx, (&path, args), rights_here(resource, asks != Asks::No, is_on_a_persons_run));
         let on_data = data::asks::ruled(&**process, cx, (&path, args)).map_err(Error::denied)?;
         let shown = data::shown::Shown::of(&**process, cx, (&path, args), (on_data, &instructions));
         let is_for_slot = is_slot && is_for_module(resource);
@@ -537,6 +534,14 @@ fn rights_here(resource: &Resource<'_>, asks: bool, ends_a_persons_run: bool) ->
     match rights(resource) {
         _ if asks => Rights::Asks,
         Rights::TakesAway if ends_a_persons_run => Rights::Policy,
+        rights => rights,
+    }
+}
+
+/// `rights` of the call at `path` with `args`, settled where the policy decides and the call is a harmless one.
+fn by_itself(process: &Arc<Process>, cx: &CallContext, (path, args): (&str, &Args<'_>), rights: Rights) -> Rights {
+    match rights {
+        Rights::Policy => reaching::harmless(process, cx, (path, args)).map_or(Rights::Policy, Rights::Settled),
         rights => rights,
     }
 }

@@ -164,7 +164,7 @@ async fn an_agent_sees_frames_once_the_person_said_yes_and_no_picture_before_sho
     let leaves = || app.wanted().iter().map(|wanted| wanted.cameras).collect::<Vec<_>>();
     assert!(!camera.sees_frames(&agent).await.expect("a read"));
     assert!(camera.sees_frames(&Bench::person()).await.expect("a read"), "a person sees what they record");
-    pictures.take(&agent, tile, full).await.expect("the app takes it");
+    pictures.take(&agent, tile.clone(), full).await.expect("the app takes it");
     assert_eq!(leaves(), [CameraLeave::None], "the app is told to blank the cameras");
 
     for (nth, answer) in [AnswerOwned::Refuse { why: cut_text("not now") }, AnswerOwned::Once].into_iter().enumerate() {
@@ -184,8 +184,8 @@ async fn an_agent_sees_frames_once_the_person_said_yes_and_no_picture_before_sho
     }
     assert!(asks(&bench).await.expect("it ends"), "once a project: nobody is asked again");
 
-    pictures.take(&agent, tile, full).await.expect("the app takes it");
-    pictures.take(&Bench::person(), tile, full).await.expect("the app takes it");
+    pictures.take(&agent, tile.clone(), full).await.expect("the app takes it");
+    pictures.take(&Bench::person(), tile.clone(), full).await.expect("the app takes it");
     let own = CameraLeave::Of(bench.commands.focused());
     assert_eq!(leaves(), [CameraLeave::None, own, CameraLeave::All]);
 }

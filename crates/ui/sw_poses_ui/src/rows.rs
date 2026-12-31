@@ -39,6 +39,7 @@ pub(crate) enum State {
 
 impl State {
     /// Its value with how far it is beyond its limits, or why it has none.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn words(&self) -> String {
         match self {
             Self::Held { value, beyond: None, .. } => words::amount(*value),

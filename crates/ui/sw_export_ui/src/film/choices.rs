@@ -7,6 +7,7 @@ use crate::picture::sides_ui;
 use crate::saving::Last;
 use egui::{ComboBox, Ui};
 use sw_api::sw_picture_api::video::{RENDER_SCALE_MAX, SPEED_MAX, Speed};
+use sw_api_types::TrackId;
 use sw_api_types::ww_si::{Nanos, Percent};
 use ve_theme::props::{PropertyRow, ScalarField, Segmented, hint};
 use ve_theme::{Tip, Tokens};
