@@ -3,8 +3,19 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
+use sw_decode_api::Params;
+use sw_lines::{Filter, PaceOf, Setup};
 use ww_api::prelude::*;
 use ww_si::Nanos;
+
+ww_api::source_bundle!();
+
+/// The line of the clock.
+pub(crate) const SCL: u8 = 0;
+/// The line of the data.
+pub(crate) const SDA: u8 = 1;
+/// The model of the parameters: that one type, so that a form shows it.
+const MODEL: &[u8] = ww_api::type_bundle!(crate::params::I2cParams);
 
 /// Longest parameters in bytes.
 const PARAMS_MAX: usize = 64;
@@ -15,7 +26,7 @@ const SPIKE: Nanos<u64> = Nanos::new(50);
 #[derive_shrink_wrap(borrowed, derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct I2cParams {
     /// The shortest pulse that counts, on either line; 0 for every pulse. A start or stop counts only while SCL was high for
-    /// this long.
+    /// this long, before it and after it.
     pub filter: Nanos<u64>,
 }
 
@@ -63,6 +74,32 @@ impl I2cParams {
         }
         Self::from_ww_bytes(bytes).or(Err(ParamsError::NotParams))
     }
+
+    /// How the lines are read for these parameters.
+    pub(crate) fn setup(&self) -> Setup {
+        let filter = if self.filter.get() == 0 {
+            Filter::Off
+        } else {
+            Filter::Set(self.filter)
+        };
+        Setup {
+            filters: vec![filter; crate::I2C_LINES.len()],
+            pace: PaceOf::Clock { line: SCL, select: None },
+        }
+    }
+}
+
+/// What the decoder says of its parameters.
+pub(crate) fn params() -> Params {
+    let mut hash = [0; 8];
+    for (to, from) in hash.iter_mut().zip(SOURCE_API_HASH.iter()) {
+        *to = *from;
+    }
+    Params {
+        hash,
+        model: MODEL.to_vec(),
+        initial: I2cParams::default().encode(),
+    }
 }
 
 #[cfg(test)]
@@ -74,5 +111,6 @@ mod tests {
         let params = I2cParams { filter: Nanos::new(20) };
         assert_eq!(I2cParams::read(&params.encode()), Ok(params));
         assert_eq!(I2cParams::read(&[]), Ok(I2cParams::default()));
+        assert_eq!(I2cParams::read(&[1]), Err(ParamsError::NotParams));
     }
 }
