@@ -142,7 +142,7 @@ pub(crate) async fn attach(bench: &Bench, wires: &[(&str, u16)], params: I2cPara
 
 /// The items of the decoder's lanes once there are `count` of them, in the order of the lanes: when each begins, in ns, and
 /// its line.
-async fn decoded(bench: &Bench, count: usize) -> Vec<(i64, String)> {
+pub(crate) async fn decoded(bench: &Bench, count: usize) -> Vec<(i64, String)> {
     let mut items = Vec::new();
     for _ in 0..TURNS_MAX {
         items.clear();

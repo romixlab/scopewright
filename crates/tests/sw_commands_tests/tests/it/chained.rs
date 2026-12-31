@@ -38,7 +38,7 @@ use ww_si::{Count, Hertz, Index, Nanos, Second};
 const TEXT: ItemType = ItemType::of(&sw_items::ITEMS, "Text");
 const CONSOLE: &str = "console[0].received";
 /// The name of the decoder of registers, which its tracks have.
-const REGISTERS: &str = "TI BQ76952";
+pub(crate) const REGISTERS: &str = "TI BQ76952";
 /// The address of its chip on the bus.
 const CHIP: u8 = 0x08;
 /// The register of the voltage of the first cell.
@@ -46,7 +46,7 @@ const CELL_1: u8 = 0x14;
 /// What a read of it gives: 3.700 V.
 const VOLTAGE: [u8; 2] = [0x74, 0x0e];
 /// A file whose decoder writes the word it holds for each frame.
-const WORD: &str = "files/can/engine.word";
+pub(crate) const WORD: &str = "files/can/engine.word";
 /// The output of that decoder.
 const WORDS: &str = "words";
 
@@ -128,12 +128,12 @@ impl Decoder for Word {
     fn finish(&mut self, _out: &mut dyn Output) {}
 }
 
-fn role(id: AttachmentId) -> String {
+pub(crate) fn role(id: AttachmentId) -> String {
     format!("decoder-{}", id.0)
 }
 
 /// Attaches the decoder `id` to the output `output` of the decoder with the role `of`.
-async fn attach_to(bench: &Bench, id: &str, (of, output): (&str, &str)) -> Result<Attached, CallError<SessionError>> {
+pub(crate) async fn attach_to(bench: &Bench, id: &str, (of, output): (&str, &str)) -> Result<Attached, CallError<SessionError>> {
     let inputs = MaxLen::new(refs(of, &[output]).into_inner()).expect("one input");
     let params = sw_decode::decoder(id).expect("it is linked").params();
     let params = DecoderParamsOwned {
@@ -144,13 +144,13 @@ async fn attach_to(bench: &Bench, id: &str, (of, output): (&str, &str)) -> Resul
     bench.served.session().sources().attach_decoder(&Bench::person(), id, inputs, params).await
 }
 
-async fn detach(bench: &Bench, id: AttachmentId) {
+pub(crate) async fn detach(bench: &Bench, id: AttachmentId) {
     let sources = bench.served.session();
     sources.sources().detach_decoder(&Bench::person(), id).await.expect("it detaches");
 }
 
 /// The items on the timeline of the decoders called `label`, run by run.
-fn items(bench: &Bench, label: &str) -> Vec<Vec<u8>> {
+pub(crate) fn items(bench: &Bench, label: &str) -> Vec<Vec<u8>> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");
@@ -176,13 +176,13 @@ fn items(bench: &Bench, label: &str) -> Vec<Vec<u8>> {
 }
 
 /// Lets the tasks run for a while: a decoder looks for more every quarter of a second.
-async fn turn() {
+pub(crate) async fn turn() {
     tokio::time::advance(Duration::from_millis(50)).await;
     tokio::task::yield_now().await;
 }
 
 /// Waits until the items of the decoders called `label` are `wanted`.
-async fn until_items(bench: &Bench, label: &str, wanted: &[&[u8]]) {
+pub(crate) async fn until_items(bench: &Bench, label: &str, wanted: &[&[u8]]) {
     for _ in 0..TURNS_MAX {
         if items(bench, label) == wanted {
             return;
@@ -212,7 +212,7 @@ fn told(item: &[u8]) -> (String, String, String) {
     (name.unwrap_or_default(), text.unwrap_or_default(), problem.unwrap_or_default())
 }
 
-async fn jobs(bench: &Bench) -> Vec<JobInfoOwned> {
+pub(crate) async fn jobs(bench: &Bench) -> Vec<JobInfoOwned> {
     let session = bench.served.session();
     session.jobs().list(&Bench::person()).await.expect("the jobs are listed").into_inner()
 }
@@ -230,7 +230,7 @@ async fn until_done(bench: &Bench, count: usize) {
 }
 
 /// Why the newest failed job of `of` failed, once one did.
-async fn until_failed(bench: &Bench, of: AttachmentId) -> String {
+pub(crate) async fn until_failed(bench: &Bench, of: AttachmentId) -> String {
     let led = format!("{}:", role(of));
     for _ in 0..TURNS_MAX {
         for job in jobs(bench).await.into_iter().filter(|job| job.phase.as_str().starts_with(&led)) {
@@ -243,23 +243,24 @@ async fn until_failed(bench: &Bench, of: AttachmentId) -> String {
     panic!("no job of {of:?} failed: {:?}", jobs(bench).await);
 }
 
-/// Attaches the decoder of I2C to the lane of the probe, and that of registers to its calls.
-async fn attach_registers(bench: &Bench) {
+/// Attaches the decoder of I2C to the lane of the probe, and that of registers to its calls; both, in this order.
+pub(crate) async fn attach_registers(bench: &Bench) -> (AttachmentId, AttachmentId) {
     let wires = [("scl", 0), ("sda", 1)];
     let calls = i2c_lines::attach(bench, &wires, I2cParams::default()).await.expect("it attaches");
     let of = role(calls.attachment);
-    attach_to(bench, "bq769x2", (&of, "transactions")).await.expect("it takes the calls");
+    let registers = attach_to(bench, "bq769x2", (&of, "transactions")).await.expect("it takes the calls");
+    (calls.attachment, registers.attachment)
 }
 
 /// Writes the address of the register to the chip.
-fn point(pins: &mut Pins) {
+pub(crate) fn point(pins: &mut Pins) {
     pins.start();
     pins.byte(CHIP << 1, true);
     pins.byte(CELL_1, true);
 }
 
 /// Reads the voltage from the chip, and stops.
-fn read_voltage(pins: &mut Pins) {
+pub(crate) fn read_voltage(pins: &mut Pins) {
     pins.byte(CHIP << 1 | 1, true);
     pins.byte(VOLTAGE[0], true);
     pins.byte(VOLTAGE[1], false);
@@ -336,7 +337,7 @@ async fn a_gap_in_the_levels_joins_no_calls() {
     assert!(problem.contains("is not known"), "{problem}");
 }
 
-async fn attach_word(bench: &Bench) -> AttachmentId {
+pub(crate) async fn attach_word(bench: &Bench) -> AttachmentId {
     let frames = refs("nb0", &[FRAMES]).into_inner().remove(0);
     let lanes = MaxLen::new(Vec::new()).expect("none");
     let session = bench.served.session();
@@ -376,7 +377,7 @@ async fn the_second_starts_anew_with_the_first() {
 }
 
 /// The copier on the console of a recording that ended, with the one item `boot`, and the follower on the copier.
-async fn followed(bench: &Bench) -> (AttachmentId, AttachmentId, Vec<u8>) {
+pub(crate) async fn followed(bench: &Bench) -> (AttachmentId, AttachmentId, Vec<u8>) {
     let tape = record(bench, of_pw0(&[CONSOLE])).await.expect("a tape");
     bench.device.consoles()[0].receive("boot");
     recorded(bench, tape, 1).await;
@@ -393,7 +394,7 @@ async fn followed(bench: &Bench) -> (AttachmentId, AttachmentId, Vec<u8>) {
 }
 
 /// The sources listed with the role of `id`, each with its path and kind.
-async fn of_role(bench: &Bench, id: AttachmentId) -> Vec<(String, SourceKind)> {
+pub(crate) async fn of_role(bench: &Bench, id: AttachmentId) -> Vec<(String, SourceKind)> {
     let own = sources(bench).await.into_iter().filter(|info| info.source.role.0.as_str() == role(id));
     own.map(|info| (info.source.path.as_str().to_owned(), info.kind)).collect()
 }
@@ -438,7 +439,7 @@ async fn a_second_whose_job_was_cancelled_keeps_no_items_of_a_first_that_is_gone
 #[tokio::test(start_paused = true)]
 async fn an_output_saved_with_the_project_is_a_source_when_it_is_opened_again() {
     let bench = Bench::on_files();
-    let (first, _, item) = followed(&bench).await;
+    let (first, second, item) = followed(&bench).await;
     let file = bench.root.path().join("chain.wwt");
     bench
         .served
@@ -452,9 +453,9 @@ async fn an_output_saved_with_the_project_is_a_source_when_it_is_opened_again() 
     let again = Bench::on_files_again(ended(bench), [9; 16], later, Limits::default());
     again.served.session().open(&Bench::person(), at(&file)).await.expect("it opens");
     until_items(&again, "Follower", &[&item]).await;
-    assert_eq!(of_role(&again, first).await, [("copies".to_owned(), SourceKind::Tape)], "nothing is attached");
+    assert_eq!(of_role(&again, first).await, [("copies".to_owned(), SourceKind::Decoded)], "it is attached again");
     let new = attach_to(&again, "follower", (&role(first), "copies")).await.expect("it reads the project");
-    assert!(new.attachment.0 > first.0, "its number is not that of a saved one: {new:?}");
+    assert!(new.attachment.0 > second.0, "its number is not that of a saved one: {new:?}");
     until_items(&again, "Follower", &[&item, &item]).await;
 }
 

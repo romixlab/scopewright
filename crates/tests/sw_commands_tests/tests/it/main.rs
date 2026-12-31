@@ -35,6 +35,7 @@ mod data_shown;
 mod data_steps;
 mod data_tables;
 mod decoders;
+mod decoders_kept;
 mod defined;
 mod delays;
 mod demo;
