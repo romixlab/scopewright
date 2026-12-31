@@ -8,6 +8,7 @@ mod ipv6;
 mod tcp;
 mod told;
 mod udp;
+mod usb;
 mod vlan;
 
 use std::collections::BTreeSet;

@@ -123,9 +123,14 @@ fn one_of_each() -> Vec<Vec<u8>> {
     ]
 }
 
-/// Writes a pcap file of `frames` to `file`, one each millisecond; of each that says so, `kept` bytes.
+/// Writes a pcap file of the Ethernet `frames` to `file`, one each millisecond; of each that says so, `kept` bytes.
 pub(crate) fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
-    let mut all: Vec<u8> = [0xa1b2_c3d4_u32, 0x0004_0002, 0, 0, 65_535, 1]
+    capture_of(file, 1, frames);
+}
+
+/// [capture] of `frames` of the link type `link`.
+fn capture_of(file: &Path, link: u32, frames: &[(Vec<u8>, usize)]) {
+    let mut all: Vec<u8> = [0xa1b2_c3d4_u32, 0x0004_0002, 0, 0, 65_535, link]
         .iter()
         .flat_map(|value| value.to_le_bytes())
         .collect();
@@ -308,6 +313,46 @@ async fn each_protocol_comes_the_whole_way_to_its_track_and_the_filter() {
     let whole = net.packet(&cx, tagged.packet).await.expect("the packet");
     let layers = whole.rows.iter().filter(|row| row.kind == PacketRowKind::Layer).map(|row| row.label.as_str());
     assert_eq!(layers.collect::<Vec<_>>(), ["Frame", "Ethernet", "VLAN tag", "IPv4", "ICMP"]);
+}
+
+/// A USB packet of the corpus of the dissectors, whose first three bytes are its link type and what is cut.
+fn usb(seed: &[u8]) -> (Vec<u8>, usize) {
+    let frame = seed.get(3..).expect("a frame").to_vec();
+    let length = frame.len();
+    (frame, length)
+}
+
+/// USB captured on Linux and on Windows comes to one kind of track, and the same filter finds both.
+#[tokio::test(start_paused = true)]
+async fn usb_packets_of_either_system_come_to_a_track_and_the_filter() {
+    let linux = [
+        usb(include_bytes!("../../../../../fuzz/corpus/dissect/usb_ask")),
+        usb(include_bytes!("../../../../../fuzz/corpus/dissect/usb_answer")),
+    ];
+    let windows = [
+        usb(include_bytes!("../../../../../fuzz/corpus/dissect/usbpcap_ask")),
+        usb(include_bytes!("../../../../../fuzz/corpus/dissect/usbpcap_mouse")),
+    ];
+    let ask = "0 us: 1.5.0 in GET_DESCRIPTOR device, submit,";
+    for (link, frames, second) in [
+        (189, linux, "1000 us: 1.5.0 in control, complete, 4 B"),
+        (249, windows, "1000 us: 1.6.1 in interrupt, complete, 3 B"),
+    ] {
+        let bench = Bench::new();
+        let file = bench.root.path().join("usb.pcap");
+        capture_of(&file, link, &frames);
+        opened(&bench, &file).await;
+        let told = told(&bench, "usb").await;
+        assert!(told.first().is_some_and(|line| line.starts_with(ask)), "{link}: {told:?}");
+        assert_eq!(told.get(1).map(String::as_str), Some(second), "{link}");
+
+        let (net, cx, track) = (bench.served.net(), Bench::agent(), track(&bench, "packets").await);
+        let filter = MaxLen::new(r#"usb.setup.bRequest == 6 and usb.dst == "1.5.0""#.to_owned()).expect("short");
+        let page = net.packets(&cx, track, filter, None, 10).await.expect("a page");
+        let lines: Vec<_> = page.packets.iter().map(|line| (line.number.get(), line.source.as_str())).collect();
+        assert_eq!(lines, [(1, "host")], "{link}");
+        assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
+    }
 }
 
 /// A second file of the same name lies on the same tracks, read by the decoder attached already; one undo takes it off.

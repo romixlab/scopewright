@@ -1,0 +1,2 @@
+# The other way: the group reads the USB buses.
+SUBSYSTEM=="usbmon", GROUP="scopewright-capture", MODE="0640"

@@ -29,6 +29,7 @@ sw_import_labspec = { path = "../crates/domain/sw_import_labspec" }
 sw_items = { path = "../crates/contracts/sw_items" }
 sw_logic = { path = "../crates/domain/sw_logic" }
 sw_net_items = { path = "../crates/contracts/sw_net_items" }
+sw_os_traffic = { path = "../crates/foundation/sw_os_traffic" }
 sw_ogg = { path = "../crates/domain/sw_ogg" }
 sw_lines = { path = "../crates/foundation/sw_lines" }
 sw_link = { path = "../crates/domain/sw_link" }
@@ -92,6 +93,13 @@ bench = false
 [[bin]]
 name = "mcap"
 path = "fuzz_targets/mcap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "capture_request"
+path = "fuzz_targets/capture_request.rs"
 test = false
 doc = false
 bench = false

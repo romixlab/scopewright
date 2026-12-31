@@ -2,7 +2,8 @@
 
 use crate::{Field, Segment, Sink, Value};
 use alloc::vec;
-use sw_net_items::{FrameNumber, IpAddress, Ipv4Address, Ipv6Address, MacAddress, StreamNumber, TroubleKind};
+use core::fmt;
+use sw_net_items::{FrameNumber, IpAddress, Ipv4Address, Ipv6Address, LinkType, MacAddress, StreamNumber, TroubleKind};
 use ww_api::prelude::SerializeShrinkWrap;
 use ww_si::Bytes;
 
@@ -19,8 +20,10 @@ pub struct Stop {
 }
 
 /// What the layers of one frame tell those within them.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub struct Facts {
+    /// What the frame begins with, for a dissector that claims several.
+    pub link: LinkType,
     /// The addresses of the innermost IP packet: from, to.
     pub addresses: Option<(IpAddress, IpAddress)>,
 }
@@ -198,6 +201,11 @@ impl<'b> Layer<'b, '_> {
         if let Ok(bytes) = written {
             self.sink.item(track, bytes);
         }
+    }
+
+    /// Tells what the packet says in a few words, for a protocol whose fields do not say it at a glance.
+    pub fn summary(&mut self, text: fmt::Arguments<'_>) {
+        self.sink.summary(text);
     }
 
     /// Tells a packet of a connection, and gives the connection's number where somebody follows connections.

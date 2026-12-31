@@ -49,6 +49,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.spi.buses` lists the SPI buses of the devices (SPI-2).
 - An SPI decoder reads transfers from logic lines: every mode, words of 1 to 32 bits, missing lines, noise (SPI-1).
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
+- Packets lost while a pcapng file was captured are told: in the comment of the next packet and in the import's notice (NET-2).
+- The program `scopewright-capture` captures network cards and USB buses on Linux; the app does not offer it yet (NET-8).
+- USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).

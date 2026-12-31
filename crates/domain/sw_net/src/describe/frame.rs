@@ -3,12 +3,13 @@
 use super::{Told, WELL, WRONG, described, integer};
 use crate::line::Line;
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{FRAME_PATH, Frame};
+use sw_net_items::{FRAME_PATH, Frame, ITEMS_CRATE};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: FRAME_PATH,
     holds: Holds {
         text: "packets",

@@ -348,6 +348,12 @@ serial2 = { version = "0.2.41", default-features = false }
 nusb = { version = "0.2.9", default-features = false }
 # lists the serial ports of Windows (UART-4)
 windows-registry = { version = "0.6", default-features = false, features = ["std"] }
+# The capture helper (NET-8): packet sockets, the filter on one, and the filter of its own system calls; the versions
+# eventfull and tokio use, pure Rust
+libc = { version = "0.2", default-features = false }
+nix = { version = "0.32", default-features = false }
+seccompiler = { version = "0.5", default-features = false }
+socket2 = { version = "0.6", default-features = false }
 # The version of a Portwright release (DEV-4)
 semver = { version = "1", default-features = false, features = ["std"] }
 # The texts of Codex's settings, given on its command line (AI-26)
@@ -461,6 +467,7 @@ sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
 sw_can_items = { path = "crates/contracts/sw_can_items", default-features = false }
 sw_net_items = { path = "crates/contracts/sw_net_items", default-features = false }
+sw_usb_items = { path = "crates/contracts/sw_usb_items", default-features = false }
 sw_jobs = { path = "crates/domain/sw_jobs" }
 sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
@@ -562,6 +569,8 @@ sw_panels = { path = "crates/ui/sw_panels" }
 sw_device_panels = { path = "crates/ui/sw_device_panels" }
 sw_lane_ui = { path = "crates/ui/sw_lane_ui" }
 sw_own_tracks = { path = "crates/domain/sw_own_tracks" }
+sw_packet_socket = { path = "crates/foundation/sw_packet_socket" }
+sw_os_traffic = { path = "crates/foundation/sw_os_traffic" }
 sw_live = { path = "crates/domain/sw_live" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }

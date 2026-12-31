@@ -1,6 +1,7 @@
 //! A packet in one line: who, whom, what.
 
 use crate::input;
+use core::fmt;
 use sw_dissect::{Dissector, Field, Place, Segment, Sink, Value, dissect};
 use sw_net_items::{Frame, StreamNumber, TroubleKind};
 
@@ -47,7 +48,7 @@ impl Sink for Told {
     }
 
     fn field(&mut self, field: &'static Field, _: Place, value: Value<'_>) {
-        if !matches!(value, Value::Mac(_) | Value::Ipv4(_) | Value::Ipv6(_)) {
+        if !matches!(value, Value::Mac(_) | Value::Ipv4(_) | Value::Ipv6(_) | Value::Text(_)) {
             return;
         }
         if field.name.ends_with(".src") {
@@ -61,6 +62,10 @@ impl Sink for Told {
         let flags = segment.flags.map_or_else(String::new, |flags| format!(" [{flags}]"));
         self.line.info = format!("{} > {}{flags}, {} B", segment.from.port, segment.to.port, segment.length.get());
         None
+    }
+
+    fn summary(&mut self, text: fmt::Arguments<'_>) {
+        self.line.info = text.to_string();
     }
 
     fn trouble(&mut self, layer: &'static str, kind: TroubleKind, _: usize) {
