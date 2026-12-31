@@ -23,4 +23,4 @@ The Meter panel shows the values, follows them live, resets the totals and sets 
 - A chart is empty where nothing was measured yet. Back flow is under the line at zero.
 - The line under the current always says who feeds whom, so it moves nothing; under 10 mA it is noise.
 
-Left: the readings as tracks of the timeline.
+The readings, `meter.reading`, record as a track of the timeline.

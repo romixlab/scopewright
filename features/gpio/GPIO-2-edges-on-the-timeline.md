@@ -19,4 +19,4 @@ agents:
 The timeline and the inspector tell a recorded edge as text: the pin goes high, goes low, or an event of the device's
 own.
 
-Left: the recording that opens a pin's edges.
+A recording that names a pin as a source opens its rising and falling edges (ADC-1).
