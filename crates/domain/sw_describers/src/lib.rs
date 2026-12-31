@@ -9,6 +9,7 @@ use sw_gpio as _;
 use sw_net as _;
 use sw_portwright as _;
 use sw_script as _;
+use sw_waves as _;
 
 /// The describers of the acts of the Who track, the transactions of a bus's I2C track, the chunks a UART received, the
 /// bursts of a bursts track, the frames a CAN bus received, those an SPI monitor saw and what
@@ -50,7 +51,11 @@ mod tests {
     #[test]
     fn items_of_the_crates_that_register_themselves_are_told() {
         let all = super::describers();
-        for (krate, path) in [("ww_gpio", "IoPinEvent"), ("portwright_api", "VbusState")] {
+        for (krate, path) in [
+            ("ww_gpio", "IoPinEvent"),
+            ("portwright_api", "VbusState"),
+            ("sw_items", "wave::WaveLevels"),
+        ] {
             assert!(all.of(krate, path).is_some(), "{krate}::{path} reads as text");
         }
     }

@@ -26,6 +26,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
 - Network captures (pcap, pcapng): packets by a filter, one packet as a tree, headers and connections as tracks. Topic
   `network`; `net`. Live packets of this PC: `traffic`. Cameras: `cameras`; `camera`.
 - MCAP files (`.mcap`, of ROS 2 or Foxglove): numbers, states, logs and CAN frames as tracks, by `session.tapes.open_file`.
+- VCD files (`.vcd`, of a simulation or a logic analyzer): each signal as a track, by `session.tapes.open_file`; some scopes
+  alone by `data.import` with `{"tech.vhrd.scopewright-readers.vcd": {"scopes": ["top.cpu"]}}`.
 - Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV, MCAP, raw IQ and more), as a job. Topic `sound`;
   `session.exports`.
 - Sound: inputs with their level, rate and bits, under `session.inputs`; recorded and played in time with the rest.

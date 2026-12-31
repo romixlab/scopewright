@@ -2,4 +2,5 @@
 
 mod file_window;
 mod many_window;
+mod waves;
 mod window;

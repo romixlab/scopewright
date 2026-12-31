@@ -4,9 +4,12 @@ use super::kept;
 use super::words::{counted, length, sentence};
 use egui::{RadioButton, Ui};
 use eventfull_reader_api::Sure;
+use serde_json::Value;
+use std::collections::BTreeSet;
 use sw_data::import::{Offered, ReadAs, ReaderOffer};
 use sw_module_form::{Groups, ModuleForm, Refused};
 use sw_modules::Kept;
+use sw_waves::{SCOPES_FIELD, SCOPES_GROUP};
 use ve_basics::fold_rest;
 use ve_theme::props::{hint, notice};
 use ve_theme::{Tip, Tone, UiExt as _};
@@ -53,6 +56,8 @@ impl Reader {
         if form.values().is_err() {
             form.set_own(Groups::new());
         }
+        // the scopes picked are those of one file, and the next has others
+        form.set(SCOPES_GROUP, SCOPES_FIELD, None);
     }
 
     fn fill(&mut self) {
@@ -62,7 +67,7 @@ impl Reader {
             for group in &mut groups {
                 group.label = sw_panels::shown_name(&group.label);
             }
-            ModuleForm::new(&groups, &offer.info.settings)
+            ModuleForm::new(&groups, &offer.info.settings).drawn(SCOPES_GROUP, SCOPES_FIELD)
         });
     }
 }
@@ -119,6 +124,22 @@ impl Readers {
     /// What the person set of the reader chosen: only what is not the reader's own.
     pub fn own(&self) -> Option<&Groups> {
         Some(self.chosen()?.form.as_ref()?.own())
+    }
+
+    /// The scopes of a simulation that the reader chosen takes in, by their paths; empty for all.
+    pub fn scopes(&self) -> BTreeSet<String> {
+        let form = self.chosen().and_then(|reader| reader.form.as_ref());
+        let picks = form.and_then(|form| form.value(SCOPES_GROUP, SCOPES_FIELD)?.as_array());
+        picks.into_iter().flatten().filter_map(|path| path.as_str().map(str::to_owned)).collect()
+    }
+
+    /// Has the reader chosen take in the scopes `picks`, or all where there is none.
+    pub fn pick_scopes(&mut self, picks: &BTreeSet<String>) {
+        let reader = self.chosen.and_then(|at| self.all.get_mut(at));
+        if let Some(form) = reader.and_then(|reader| reader.form.as_mut()) {
+            let picks = (!picks.is_empty()).then(|| Value::from_iter(picks.iter().cloned()));
+            form.set(SCOPES_GROUP, SCOPES_FIELD, picks);
+        }
     }
 
     /// The name of the reader chosen.
@@ -216,6 +237,11 @@ impl Readers {
             return false;
         };
         let offer = &reader.offer;
+        // the scopes are picked in the list of what the file has
+        let is_all_drawn = !offer.info.settings.is_empty() && offer.info.settings.iter().all(|group| group == SCOPES_GROUP);
+        if is_all_drawn && refused.is_none() {
+            return false;
+        }
         // the form shows it at its row, or below its group; a group the reader does not have is not in the form
         let is_in_form =
             |refusal: &&Refusal| offer.info.settings.contains(&refusal.group) && offer.groups.iter().any(|group| group.id == refusal.group);

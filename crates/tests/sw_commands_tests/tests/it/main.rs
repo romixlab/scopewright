@@ -159,6 +159,7 @@ mod unasked;
 mod undo_kinds;
 mod undo_saved;
 mod updates;
+mod vcd_files;
 mod videos;
 mod view;
 mod visible_folder;

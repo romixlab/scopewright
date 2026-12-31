@@ -96,6 +96,7 @@ mod tests {
         assert_eq!(kind("dump.PCAPNG"), Some(Kind::Items(ItemsFile::Packets)));
         assert_eq!(kind("candump-2026.log"), Some(Kind::Items(ItemsFile::CanLog)));
         assert_eq!(kind("run_0.mcap"), Some(Kind::Items(ItemsFile::Mcap)));
+        assert_eq!(kind("adder.vcd"), Some(Kind::Items(ItemsFile::Vcd)));
         assert_eq!(kind("notes.txt"), None);
         assert_eq!(kind("wav"), None);
     }
