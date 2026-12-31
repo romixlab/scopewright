@@ -74,6 +74,7 @@ mod report;
 mod report_send;
 mod reveal;
 mod robot;
+mod robot_pictures;
 mod saved;
 mod script_arm;
 mod script_cli;

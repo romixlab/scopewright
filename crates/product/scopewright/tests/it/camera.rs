@@ -66,7 +66,7 @@ fn viewed(h: &mut App, session: &TestSession, track: TrackRef) -> TileNumber {
 }
 
 /// An agent joins `session`; its calls.
-fn agent(session: &TestSession) -> CallContext {
+pub(crate) fn agent(session: &TestSession) -> CallContext {
     let commands = session.commands();
     let joining = Joining {
         name: "claude-code",
@@ -100,7 +100,8 @@ fn allowed(session: &TestSession, cx: &CallContext) {
 /// The picture of `what` for the caller of `cx`, and the part of it that shows the camera.
 fn taken(h: &mut App, session: &TestSession, (cx, what): (&CallContext, SubjectOwned)) -> (PictureOwned, f64) {
     let served = session.served();
-    let picture = while_drawn(h, served.picture().take(cx, what, Percent::new(100))).unwrap_or_else(|why| panic!("{what:?}: {why:?}"));
+    let picture =
+        while_drawn(h, served.picture().take(cx, what.clone(), Percent::new(100))).unwrap_or_else(|why| panic!("{what:?}: {why:?}"));
     let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
     let pink = part_of(&image.rgba, PINK);
     (picture, pink)
@@ -129,10 +130,10 @@ fn a_picture_of_an_agent_has_no_pixel_of_a_camera_until_it_is_allowed() {
     let tile = viewed(&mut h, &session, track);
     let (person, agent) = (CallContext::local(), agent(&session));
     let what = SubjectOwned::Tile(tile);
-    let (_, pink) = taken(&mut h, &session, (&person, what));
+    let (_, pink) = taken(&mut h, &session, (&person, what.clone()));
     assert!(pink > SEEN, "the person sees the camera: {pink}");
 
-    let (picture, pink) = taken(&mut h, &session, (&agent, what));
+    let (picture, pink) = taken(&mut h, &session, (&agent, what.clone()));
     assert_eq!(pink, 0.0, "no pixel of it");
     assert!(is_blanked(&picture), "and the agent is told why: {:?}", picture.about.blanked);
 
@@ -149,7 +150,7 @@ fn the_lane_of_a_camera_is_blank_for_an_agent_too() {
     let mut h = crate::ui::app_drawn(session.clone());
     let agent = agent(&session);
     let lane = SubjectOwned::Lane(LanePicture { track: track.track, span: None, width: 800, height: 240 });
-    let (picture, _) = taken(&mut h, &session, (&agent, lane));
+    let (picture, _) = taken(&mut h, &session, (&agent, lane.clone()));
     assert!(is_blanked(&picture), "{:?}", picture.about.blanked);
     allowed(&session, &agent);
     let (picture, _) = taken(&mut h, &session, (&agent, lane));

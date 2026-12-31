@@ -45,7 +45,7 @@ const HOW: Filming = Filming {
 };
 
 /// Drawn at the speed of the recording, without a sound.
-const DRAWN: Rendering = Rendering {
+pub(crate) const DRAWN: Rendering = Rendering {
     rate: Count::new(30),
     speed: Speed::RECORDED,
     scale: Percent::new(100),
@@ -59,7 +59,7 @@ fn tile(number: u32) -> SubjectOwned {
 /// The bench with its agent in [OWN], and the app that films.
 ///
 /// Its disk has room, so that a save asks nothing.
-fn filmed(bench: &Bench) -> (sw_agent::Shown, Arc<FakeVideographer>) {
+pub(crate) fn filmed(bench: &Bench) -> (sw_agent::Shown, Arc<FakeVideographer>) {
     bench.commands.answer_disk_left(KEPT_FREE);
     let (seat, app) = shown(bench);
     let films = FakeVideographer::new(app);

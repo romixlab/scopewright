@@ -111,7 +111,7 @@ fn brightness(rgba: &[u8]) -> Vec<f64> {
 }
 
 /// How far the brightness of `frame` is from that of `picture`, on average.
-fn loss(frame: &MovieFrame, picture: &PictureOwned) -> f64 {
+pub(crate) fn loss(frame: &MovieFrame, picture: &PictureOwned) -> f64 {
     let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
     assert_eq!(frame.size, [image.width, image.height], "as large as its picture");
     let (film, still) = (brightness(&frame.rgba), brightness(&image.rgba));
@@ -234,7 +234,7 @@ impl Bench {
 }
 
 /// The middle of `frame` of a film at 30 frames a second.
-fn within(frame: u64) -> Duration {
+pub(crate) fn within(frame: u64) -> Duration {
     Duration::from_nanos((2 * frame + 1) * 1_000_000_000 / 60)
 }
 
