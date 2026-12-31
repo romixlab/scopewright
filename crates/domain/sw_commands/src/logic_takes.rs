@@ -2,7 +2,7 @@
 //! triggered. Read from the marks beside its samples; the samples themselves are not read here.
 
 use std::sync::Arc;
-use sw_api_types::eventfull_core::{ItemsOwned, TrackDefOwned};
+use sw_api_types::eventfull_core::ItemsOwned;
 use sw_capture::eventfull_store::Store;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{ClockKey, RunId, Tick, TickSpan, Ticks};
@@ -11,6 +11,7 @@ use sw_reader::{ALL_TIME, ReadError, TrackReader, TrackSource};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_si::Index;
 use ww_si::units::Channel;
+use ww_tape::TrackDefOwned;
 
 /// Most marks read of one capture: it has two.
 const MARKS_MAX: usize = 16;
@@ -67,6 +68,8 @@ pub fn logic_shot(store: &Arc<Store>, run: RunId) -> Result<Option<LogicShot>, R
         match mark.what {
             LogicWhatOwned::Taken(take) => taken = TickSpan::new(item.start, item.end).map(|span| (span, take)),
             LogicWhatOwned::Triggered => triggered = Some(item.start),
+            // a mark of a newer version says nothing this one knows
+            LogicWhatOwned::Unknown(_) => {}
         }
     }
     Ok(taken.map(|(span, take)| shot((clock, span), take, triggered)))
@@ -85,7 +88,8 @@ fn shot((clock, span): (ClockKey, TickSpan), take: LogicTakeOwned, triggered: Op
         .map(|line| LogicRow { channel: line.channel, name: line.name.into_inner() });
     let trigger = match take.way {
         LogicWayOwned::Capture { trigger, .. } => trigger.into_inner(),
-        LogicWayOwned::Stream => String::new(),
+        // a way of a newer version names no trigger this one could tell
+        LogicWayOwned::Stream | LogicWayOwned::Unknown(_) => String::new(),
     };
     LogicShot { clock, span, rows: rows.collect(), triggered, trigger }
 }
