@@ -144,6 +144,13 @@ impl<'a> El<'a> {
         self.refuse(Why::Bad { what, value: told(value) })
     }
 
+    /// Up to `most` numbers of an attribute; none where it is not there.
+    pub(crate) fn list(self, name: &'static str, most: usize) -> Result<Vec<f64>, RobotError> {
+        let value = self.attribute(name).unwrap_or_default();
+        let read = value.split_ascii_whitespace().take(most.saturating_add(1)).map(number).collect::<Option<Vec<_>>>();
+        read.filter(|read| read.len() <= most).ok_or_else(|| self.bad(name, value))
+    }
+
     /// The path `text` that this element names, seen from the folder `file` is in.
     pub(crate) fn beside(self, file: &FilePath, text: &str) -> Result<FilePath, RobotError> {
         let path = self.path(text)?;

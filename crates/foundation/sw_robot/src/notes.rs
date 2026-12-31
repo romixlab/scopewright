@@ -50,6 +50,18 @@ pub enum What {
         /// The joint.
         joint: String,
     },
+    /// A mesh is turned and scaled differently along its axes; the shape is left out.
+    Skewed {
+        /// The path of its file.
+        path: String,
+    },
+    /// Two parts that hold each other: the robot has a closed loop, which stays open here.
+    OpenLoop,
+    /// A setting, or a shape, that is not used; places may differ from those of the program the file is for.
+    Setting {
+        /// What it is.
+        name: &'static str,
+    },
     /// The joint moves in a plane only; here it is free.
     Planar {
         /// The joint.
@@ -63,6 +75,9 @@ impl fmt::Display for What {
             Self::Element { name } => write!(f, "<{name}> is not read"),
             Self::NoMesh { path } => write!(f, "the mesh {path} is not in the folder; its shape is left out"),
             Self::NoLimits { joint } => write!(f, "the joint {joint} has no usable limits; it is shown without any"),
+            Self::Skewed { path } => write!(f, "the mesh {path} is turned and scaled unevenly; its shape is left out"),
+            Self::OpenLoop => f.write_str("parts hold each other in a closed loop, which is shown open"),
+            Self::Setting { name } => write!(f, "{name} is not used"),
             Self::Planar { joint } => write!(f, "the joint {joint} moves in a plane; it is read as a free joint"),
         }
     }

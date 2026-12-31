@@ -1,6 +1,6 @@
 //! Robot files and the poses of a robot (FILE-30).
 //!
-//! [read] takes a URDF file out of a [Folder] and gives the [Robot] and what of the file was not read. A file of a
+//! [read] takes a URDF or MJCF file out of a [Folder] and gives the [Robot] and what of the file was not read. A file of a
 //! robot may come from anyone: it has limits on its size, parts and depth, and names meshes inside its folder only.
 //!
 //! A [Robot] is parts and the joints between them. [`Robot::pose`] says where every part is for the values of the
@@ -33,6 +33,7 @@ mod build;
 mod error;
 mod file_path;
 mod folder;
+mod mjcf;
 mod notes;
 mod place;
 mod pose;

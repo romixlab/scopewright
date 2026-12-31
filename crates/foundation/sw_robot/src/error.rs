@@ -107,7 +107,7 @@ impl fmt::Display for Why {
             Self::NotText(_) => f.write_str("it is no text in UTF-8"),
             Self::Xml(why) => write!(f, "it is no XML that can be read: {why}"),
             Self::TooMany { what, most } => write!(f, "it has more than {most} {what}"),
-            Self::NotARobot => f.write_str("it is no robot: URDF starts with <robot>"),
+            Self::NotARobot => f.write_str("it is no robot: URDF starts with <robot>, and MJCF with <mujoco>"),
             Self::Xacro => f.write_str(
                 "it holds expressions of xacro, which are not run here; expand it with xacro first, \
                  as in \"xacro robot.urdf.xacro > robot.urdf\", and open the result",

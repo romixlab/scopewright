@@ -5,6 +5,7 @@
 mod corpus;
 mod folders;
 mod fuzzed;
+mod mjcf;
 mod paths;
 mod pose;
 mod tree;

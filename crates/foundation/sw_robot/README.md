@@ -13,7 +13,7 @@ assert_eq!(reading.robot.parts().len(), 1);
 assert!(reading.notes.list.is_empty());
 ```
 
-- `read` reads URDF. `Notes` list what of a file is not in the robot, each with its line.
+- `read` reads URDF and MJCF, the format of MuJoCo. `Notes` list what of a file is not in the robot, each with its line.
 
 - `Builder` takes parts and joints in any order and makes a `Robot`, or says why they are no tree.
 - `Robot::pose` takes the values of the joints and gives the place of every part. A value beyond a limit is kept and marked. A joint without a value is told, and what hangs on it is marked as unknown; it is never taken for 0.

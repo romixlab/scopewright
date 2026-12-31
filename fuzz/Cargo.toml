@@ -162,3 +162,10 @@ path = "fuzz_targets/urdf.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mjcf"
+path = "fuzz_targets/mjcf.rs"
+test = false
+doc = false
+bench = false

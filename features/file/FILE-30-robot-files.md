@@ -8,6 +8,7 @@ code:
 tests:
   - crates/foundation/sw_robot/tests/it
   - fuzz/fuzz_targets/urdf.rs
+  - fuzz/fuzz_targets/mjcf.rs
 related: [FILE-1, DATA-2]
 ---
 
@@ -18,7 +19,9 @@ A library so far: no window and no command shows a robot yet.
 - Done: the place of every part follows from the values of the joints. A value beyond a limit is kept and marked. A joint
   without a value is told, and what hangs on it is marked as unknown; it is never taken for 0.
 - Done: URDF files are read. A file with xacro in it is refused with the advice to expand it first.
-- Done: what a file holds and is not read is listed with its line: colours, masses and more.
-- Done: a mesh has to lie in the folder of the robot. `..`, absolute paths and links that lead out
+- Done: MJCF files are read, with their classes and the files they include. Angles are in degrees unless the file says
+  otherwise. A closed loop is shown open, and that is told.
+- Done: what a file holds and is not read is listed with its line: colours, masses, motors, sensors, tendons.
+- Done: a mesh or an included file has to lie in the folder of the robot. `..`, absolute paths and links that lead out
   are refused with the name of the file.
-- A mesh is named with its scale and place and is not opened.
+- A mesh is named with its scale and place and is not opened. One made of numbers in an MJCF file is not shown.

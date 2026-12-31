@@ -3,6 +3,7 @@
 use crate::error::{RobotError, Why};
 use crate::file_path::FilePath;
 use crate::folder::Folder;
+use crate::mjcf::{self, Sources, Texts};
 use crate::notes::Notes;
 use crate::tree::Robot;
 use crate::urdf;
@@ -17,7 +18,7 @@ pub struct Reading {
     pub notes: Notes,
 }
 
-/// Reads the robot in `file` of `folder`: a URDF file.
+/// Reads the robot in `file` of `folder`: a URDF file, or an MJCF file with those it includes.
 ///
 /// Meshes are looked for in `folder` and nowhere else, and are not opened.
 ///
@@ -41,6 +42,16 @@ fn robot(folder: &dyn Folder, file: &FilePath, text: &str, notes: &mut Notes) ->
     let root = El::root(&document, file);
     match root.tag() {
         "robot" => urdf::read(root, folder, notes),
+        "mujoco" => mjcf(folder, root, text, notes),
         _ => Err(root.refuse(Why::NotARobot)),
     }
+}
+
+/// The robot in an MJCF file with these contents.
+fn mjcf(folder: &dyn Folder, root: El<'_>, text: &str, notes: &mut Notes) -> Result<Robot, RobotError> {
+    let texts = Texts::gather(folder, root.file(), text.to_owned())?;
+    let files = texts.parse()?;
+    // the main file is always there
+    let sources = Sources::new(&files).ok_or_else(|| root.refuse(Why::NotARobot))?;
+    mjcf::read(&sources, folder, notes)
 }

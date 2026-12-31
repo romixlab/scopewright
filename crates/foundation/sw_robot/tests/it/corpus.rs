@@ -24,3 +24,15 @@ fn a_seed_of_urdf_is_a_robot() {
     let robot = check(include_bytes!("../../../../../fuzz/corpus/urdf/arm")).expect("a robot");
     assert_eq!((robot.parts().len(), robot.joints().len()), (5, 4));
 }
+
+#[test]
+fn the_corpus_of_mjcf_is_read() {
+    replay("mjcf");
+}
+
+#[test]
+fn a_seed_of_mjcf_is_a_robot() {
+    let robot = check(include_bytes!("../../../../../fuzz/corpus/mjcf/arm")).expect("a robot");
+    // the world, four bodies and one part between two joints of a body
+    assert_eq!((robot.parts().len(), robot.joints().len()), (6, 5));
+}
