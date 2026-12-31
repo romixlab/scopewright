@@ -103,6 +103,8 @@ fn turning(session: &TestSession) {
     };
     let (_, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
     writer.push_samples(&[0.0, 10.0, 20.0, 30.0]).expect("written");
+    // a run closes once no writer is out
+    drop(writer);
     capture.close().expect("closed");
     captures.place_file(clock, Tick(0)).expect("placed");
     let at = Some(SessionTime::new(Nanos::new(2_000_000_000)));
