@@ -32,6 +32,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The baud rate changes and recording starts from a terminal's head; the text shown stays (UART-5).
 - Line settings that worked and terminal options are kept per serial port on this PC (UART-6).
 - Terminals send a chosen line ending, echo what is typed, stamp lines, show hex and wait between lines (UART-6).
+- Packets lost while a pcapng file was captured are told: in the comment of the next packet and in the import's notice (NET-2).
 - USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
