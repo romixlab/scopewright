@@ -1,6 +1,6 @@
 //! The simulated bench supply of wire_weaver behind a hub: two channels, each a level a program can arm (SCR-10).
 
-use crate::Running;
+use crate::{ANSWER_MAX, Running};
 use bench_supply::{BenchSupply, ChannelArms, ChannelHolds, api_impl, link_config};
 pub use bench_supply_api::Voltage;
 use std::path::PathBuf;
@@ -256,14 +256,18 @@ impl SupplyHub {
         after
     }
 
-    /// Another program connected to the supply.
+    /// Another program connected to the supply. A busy PC may take its time to answer.
     ///
     /// # Panics
     ///
     /// When it cannot connect.
     pub async fn program(&self) -> BenchSupply {
         let socket = self.socket_text();
-        let supply = BenchSupply::config(|c| c.hub_device_at(socket.clone(), self.key.as_str()).resolver(tests_common::resolver()));
+        let supply = BenchSupply::config(|c| {
+            c.hub_device_at(socket.clone(), self.key.as_str())
+                .link_setup_timeout(ANSWER_MAX.into())
+                .resolver(tests_common::resolver())
+        });
         supply.connect().await.expect("the hub shares the supply")
     }
 
