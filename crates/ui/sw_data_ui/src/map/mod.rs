@@ -404,6 +404,7 @@ impl MapView {
 
     /// Shows the chart in `rect`, and gives `spec` the part that a person moved it to. Tells where the cells lie.
     fn show(&mut self, ui: &mut Ui, rect: Rect, spec: &mut MapSpec) -> Option<(ChartResponse, Rect)> {
+        self.make_name_room();
         let read = self.read.as_ref()?;
         let theme = if ui.visuals().dark_mode {
             ColourMap::Magma
@@ -427,7 +428,6 @@ impl MapView {
         let keys = input_map(ui.ctx());
         self.view.set_wheel_keys(keys.wheel, keys.strips);
         self.view.set_wheel_moves_up(of.up_range.is_some());
-        self.make_name_room();
 
         let mut child = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("map"));
         let shown =
