@@ -15,6 +15,8 @@ pub use error::*;
 pub use moment::*;
 pub use robot::*;
 
+#[cfg(feature = "std")]
+use sw_api_types::DataPathOwned;
 use sw_api_types::{DataPath, SessionTime};
 use ww_api::prelude::*;
 use ww_si::units::Item;

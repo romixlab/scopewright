@@ -21,7 +21,7 @@ use ww_si::units::Item;
 pub const KEPT_DECODERS_MAX: usize = 32;
 
 /// Most items of decoders looked at in a project: a person never sees more left out by name.
-const ITEMS_READ_MAX: Count<Item, usize> = Count::new(1024);
+const ITEMS_READ_MAX: Count<Item, u32> = Count::new(1024);
 
 /// Why a decoder of a project is left out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,7 +144,7 @@ fn is_kept(payload: &TypedItemOwned) -> bool {
 fn kept_in(state: &ProjectState) -> DecodersKept {
     let mut kept = DecodersKept::default();
     let items = state.items.iter().filter(|(_, item)| is_kept(&item.payload));
-    for (id, item) in items.take(ITEMS_READ_MAX.get()) {
+    for (id, item) in items.take(ITEMS_READ_MAX.get() as usize) {
         let TypedItemOwned { ty, value } = &item.payload;
         let read = attached_decoder::read(&ty.krate.crate_id, &ty.path, value).ok_or(DecoderLeftOut::Unreadable);
         match read.and_then(|decoder| taken(&kept.decoders, decoder)) {

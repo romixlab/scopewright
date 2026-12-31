@@ -2,6 +2,8 @@
 
 use crate::{POSE_FIELD_MAX, ROBOT_NAME_MAX};
 use sw_api_types::SourceRef;
+#[cfg(feature = "std")]
+use sw_api_types::SourceRefOwned;
 use ww_api::prelude::*;
 use ww_si::units::{Channel, Code};
 use ww_si::{Count, Index};

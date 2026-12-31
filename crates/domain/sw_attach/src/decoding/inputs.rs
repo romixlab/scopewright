@@ -10,7 +10,7 @@ use sw_jobs::Busy;
 
 impl Following {
     /// The inputs as they are now in `session`.
-    fn inputs(&self, session: &dyn SessionHost) -> Inputs {
+    pub(super) fn inputs(&self, session: &dyn SessionHost) -> Inputs {
         let links = match self.plan.origin {
             Origin::Attached => self.plan.listed.upgrade().map(|listed| listed.links(session)),
             Origin::Recorded | Origin::Saved => None,
