@@ -121,32 +121,37 @@ fn first_word(layer: &mut Layer<'_, '_>) -> Result<u32, Stop> {
 fn extensions(layer: &mut Layer<'_, '_>, first: u8, item: &mut Ipv6) -> Result<Next, Stop> {
     let mut next = first;
     for nth in 0..CHAIN_MAX {
-        next = match next {
-            HOP_BY_HOP | ROUTING | DESTINATION_OPTIONS => {
-                // hop-by-hop options stand right after the fixed header or not at all
-                if next == HOP_BY_HOP && nth > 0 {
-                    layer.trouble(TroubleKind::Value, layer.at());
-                }
-                extension(layer, next)?
-            }
-            AUTHENTICATION => authentication(layer)?,
-            FRAGMENT => {
-                let (carried, offset) = fragment(layer)?;
-                item.fragment_offset = Some(Bytes::new(offset));
-                // the headers of what a packet carries are in its first fragment alone
-                if offset > 0 {
-                    item.protocol = Some(carried).filter(|number| !is_extension(*number));
-                    return Ok(Next::Done);
-                }
-                carried
-            }
-            protocol => {
-                item.protocol = Some(protocol);
-                return Ok(carries(protocol));
-            }
-        };
+        if !is_extension(next) {
+            item.protocol = Some(next);
+            return Ok(carries(next));
+        }
+        // hop-by-hop options stand right after the fixed header or not at all
+        if next == HOP_BY_HOP && nth > 0 {
+            layer.trouble(TroubleKind::Value, layer.at());
+        }
+        next = extension(layer, next, item)?;
+        // the headers of what a packet carries are in its first fragment alone
+        if item.fragment_offset.is_some_and(|offset| offset.get() > 0) {
+            item.protocol = Some(next).filter(|number| !is_extension(*number));
+            return Ok(Next::Done);
+        }
     }
     Err(layer.stop(TroubleKind::Deep, layer.at()))
+}
+
+/// The extension header of number `number`, whose fragment offset goes into `item`; gives the number of the next.
+fn extension(layer: &mut Layer<'_, '_>, number: u8, item: &mut Ipv6) -> Result<u8, Stop> {
+    match number {
+        HOP_BY_HOP => counted(layer, &HOP_BY_HOP_HEADER),
+        ROUTING => counted(layer, &ROUTING_HEADER),
+        AUTHENTICATION => authentication(layer),
+        FRAGMENT => {
+            let (next, offset) = fragment(layer)?;
+            item.fragment_offset = Some(Bytes::new(offset));
+            Ok(next)
+        }
+        _ => counted(layer, &DESTINATION_HEADER),
+    }
 }
 
 /// What follows the last header, which names `protocol`.
@@ -163,14 +168,9 @@ fn is_extension(number: u8) -> bool {
     matches!(number, HOP_BY_HOP | ROUTING | FRAGMENT | AUTHENTICATION | DESTINATION_OPTIONS)
 }
 
-/// The options or the routing header of number `number`, which count their length in 8 bytes beyond the first 8, told
-/// whole; gives the number of the next.
-fn extension(layer: &mut Layer<'_, '_>, number: u8) -> Result<u8, Stop> {
-    let field = match number {
-        HOP_BY_HOP => &HOP_BY_HOP_HEADER,
-        ROUTING => &ROUTING_HEADER,
-        _ => &DESTINATION_HEADER,
-    };
+/// The options or the routing header, which count their length in 8 bytes beyond the first 8, told whole as `field`;
+/// gives the number of the next.
+fn counted(layer: &mut Layer<'_, '_>, field: &'static Field) -> Result<u8, Stop> {
     let whole = layer.rest();
     let [next, units] = layer.take()?;
     let length = (usize::from(units) + 1) * 8;
