@@ -3,7 +3,7 @@
 use ww_si::Bytes;
 
 /// Longest word that is kept whole. The rest of a longer one is read over.
-const WORD_MAX: Bytes<usize> = Bytes::new(8 << 10);
+const WORD_MAX: Bytes<u32> = Bytes::new(8 << 10);
 
 /// A word of the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,7 @@ impl Words {
         let rest = rest.get(blank..).unwrap_or_default();
         let end = rest.iter().position(|byte| is_blank(*byte));
         let more = rest.get(..end.unwrap_or(rest.len())).unwrap_or_default();
-        let room = WORD_MAX.get().saturating_sub(self.word.len());
+        let room = (WORD_MAX.get() as usize).saturating_sub(self.word.len());
         self.word.extend_from_slice(more.get(..room).unwrap_or(more));
         self.is_long |= more.len() > room;
         self.at += blank + more.len();
@@ -116,7 +116,7 @@ mod tests {
         for place in 0..100 {
             words.feed(vec![b'1'; 1000], place == 99);
             if let Some(word) = words.next() {
-                assert_eq!((word.bytes.len(), word.is_long, place), (WORD_MAX.get(), true, 99));
+                assert_eq!((word.bytes.len(), word.is_long, place), (WORD_MAX.get() as usize, true, 99));
             }
         }
         assert!(words.next().is_none(), "it comes once");

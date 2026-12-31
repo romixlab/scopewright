@@ -13,9 +13,9 @@ const DEPTH_MAX: usize = 64;
 /// Longest name of a scope or a signal, in bytes.
 pub(super) const NAME_MAX: usize = 256;
 /// Most bytes of the paths that are listed: what a reader says of a file has at most 64 KiB.
-const LIST_MAX: Bytes<usize> = Bytes::new(48 << 10);
+const LIST_MAX: Bytes<u32> = Bytes::new(48 << 10);
 /// The bytes of a scope in the list beside its path, at most.
-const LISTED: Bytes<usize> = Bytes::new(16);
+const LISTED: Bytes<u32> = Bytes::new(16);
 
 /// A scope.
 #[derive(Debug)]
@@ -190,11 +190,11 @@ impl Scopes {
     /// The scopes of `order` that lie in at most `depth` others, and whether there was room for all.
     fn down_to(&self, depth: u8, (order, totals): (&[usize], &[u64])) -> (Vec<WaveScopeOwned>, bool) {
         let mut listed = Vec::new();
-        let mut room = LIST_MAX.get();
+        let mut room = LIST_MAX.get() as usize;
         let near = |place: &&usize| self.all.get(**place).is_some_and(|scope| scope.depth.get() <= depth);
         for place in order.iter().filter(near) {
             let path = self.path(*place);
-            let taken = path.len() + LISTED.get();
+            let taken = path.len() + LISTED.get() as usize;
             if taken > room || path.len() > WAVE_PATH_MAX || listed.len() >= WAVE_SCOPES_MAX {
                 return (listed, false);
             }

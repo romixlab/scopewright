@@ -12,7 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Robot view shows forces and torques as arrows, with a scale, a legend and their values (FILE-37).
 - The Robot view colours parts by one quantity, such as a temperature, and tells each value as text (FILE-37).
 - The Robot view draws the path of a point, such as the gripper, over the last seconds (FILE-37).
-- A number dropped on a part of a robot binds as a joint, an arrow or a colour, by its unit (FILE-37).
+- A number dropped on a robot's part binds as a joint, an arrow or a colour, by unit (FILE-37).
 - Commands `poses.bind_arrow`, `poses.bind_colour`, `poses.bind_trace` bind them; `poses.arrows`, `poses.colours`, `poses.trace` read them (FILE-37).
 - `picture.take` and `picture.video.render` draw a robot at recorded times, also with a lane below it (FILE-36).
 - "Export…" in the Robot view writes a picture, a video or the joints' data (FILE-36).

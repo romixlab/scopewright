@@ -67,7 +67,8 @@ pub fn bind_arrow(set: &mut PoseSetOwned, arrow: ArrowBindingOwned) -> Answer<()
 ///
 /// [PoseErrorOwned::NotBound] where there is none.
 pub fn unbind_arrow(set: &mut PoseSetOwned, (place, shows): (&ArrowPlaceOwned, ArrowShows)) -> Answer<()> {
-    set.arrows.remove(arrow_at(set, (place, shows)).ok_or(PoseErrorOwned::NotBound)?);
+    let at = arrow_at(set, (place, shows)).ok_or(PoseErrorOwned::NotBound)?;
+    set.arrows.remove(at);
     Ok(())
 }
 

@@ -157,7 +157,7 @@ impl Commands {
         let session = self.shown();
         let asked = Asked::default();
         let stop = Arc::clone(&asked.stop);
-        let place = session.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
+        let place = session.pose_searches.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
         let tasks = Arc::clone(&session.tasks);
         let work = move || {
             let _place = place;
@@ -381,7 +381,7 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn worst(&self, cx: &CallContext, search: WorstSearchOwned) -> Reply<WorstMomentsOwned> {
-        let place = self.process.session(cx)?.worst_searches.place(WORST_SEARCHES_MAX);
+        let place = self.process.session(cx)?.pose_searches.worst.place(WORST_SEARCHES_MAX);
         let place = place.ok_or_else(|| Error::unavailable("2 such searches run already: wait for one of them".to_owned()))?;
         // dropped with this call: a caller that leaves stops the search
         let asked = Asked::default();
@@ -413,7 +413,7 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn trace(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<TraceAtOwned> {
-        let place = self.process.session(cx)?.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
+        let place = self.process.session(cx)?.pose_searches.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
         // dropped with this call: a caller that leaves stops the read
         let asked = Asked::default();
         let stop = Arc::clone(&asked.stop);
