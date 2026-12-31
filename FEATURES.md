@@ -239,14 +239,13 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-11 Comment threads](features/tl/TL-11-comment-threads.md): Comments are threads on any number of targets, with replies, resolve and reopen, shown in the commentary lane under the ruler.
 - ✅ [TL-12 Comments on drawn shapes](features/tl/TL-12-comments-on-drawn-shapes.md): A comment on a shape drawn on the timeline keeps its outline (eventfull's drawings).
 - ✅ [TL-13 Spectrograms across a reopen](features/tl/TL-13-spectrograms-across-a-reopen.md): A saved project lists its spectrograms again, so their lanes keep their settings and Remove.
-- 🐛 [TL-14 A spectrogram past the session's memory loses its first steps](features/tl/TL-14-a-spectrogram-past-the.md): The session's store in memory (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents.
+- ✅ [TL-14 A spectrogram past the session's memory loses its first steps](features/tl/TL-14-a-spectrogram-past-the.md): A session's store in memory dropped its oldest pieces past 256 MiB, so a long spectrogram lost its first steps.
 - ✅ [TL-15 Bursts lane](features/tl/TL-15-bursts-lane.md): A bursts lane under any series track marks each burst as a span with its peak, rise, energy and centroid.
-- 📋 [TL-16 Bursts follow a recording](features/tl/TL-16-bursts-follow-a-recording.md): The bursts of a series that still grows are found as it grows.
 - ✅ [TL-17 Rate lane](features/tl/TL-17-rate-lane.md): A rate lane under any events track counts the events that start in each window, of those whose field passes a filter.
 - ✅ [TL-18 Event table](features/tl/TL-18-event-table.md): An event table lists any events track's events, a row each with its decoder's fields, linked to the timeline.
 - ✅ [TL-19 Histogram](features/tl/TL-19-histogram.md): A histogram shows the distribution of a number, duration or gap of any events track's events, with log-log axes and a power-law fit.
 - ✅ [TL-20 Widgets on a track](features/tl/TL-20-widgets-on-a-track.md): A layout widget binds to a session track, as a device's widget binds to its source, such as an events track's table or histogram.
-- 🐛 [TL-229 A reopened recording has no lane](features/tl/TL-229-a-reopened-recording-has.md): The timeline gives a lane to the tracks of a put and of a run being written.
+- ✅ [TL-229 A reopened recording has no lane](features/tl/TL-229-a-reopened-recording-has.md): A project saved with a recording and opened again drew no lane for it.
 - ✅ [TL-230 Derived tracks saved by setting](features/tl/TL-230-derived-tracks-saved-by.md): A derived track keeps its recipe in the project, and a setting per analysis kind says whether its data is saved too.
 - ✅ [TL-231 An idle session followed its clock](features/tl/TL-231-an-idle-session-followed.md): A fresh session's timeline opened in Follow, so the ruler scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
 - ✅ [TL-233 Only timeline's bar in the app bar](features/tl/TL-233-only-timeline-s-bar.md): With one timeline shown, its readout, selection tools and view width sit in the app's bottom bar, and its own bar hides.
@@ -261,7 +260,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-247 A 3D mouse steers the timeline and the charts](features/tl/TL-247-a-3d-mouse-steers.md): With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms. A chart used last moves the same way.
 - ✅ [TL-248 A lane's info window has a compact header](features/tl/TL-248-a-lane-s-info.md): The i button on a lane opened a window with a large title.
 - ✅ [TL-249 A track takes an analysis several times](features/tl/TL-249-a-track-takes-an.md): Running a spectrogram, bursts or rate again on a track adds a result lane with its own settings, so results compare side by side.
-- 🚧 [TL-252 Spectrogram FFT up to 8M points](features/tl/TL-252-spectrogram-fft-up-to.md): A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
+- ✅ [TL-252 Spectrogram FFT up to 8M points](features/tl/TL-252-spectrogram-fft-up-to.md): A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
 - ✅ [TL-253 Spectrogram corner tile](features/tl/TL-253-spectrogram-corner-tile.md): At some zoom levels a heat-map lane drew a block of another run's cells in one corner.
 - ✅ [TL-254 A hidden run is dropped](features/tl/TL-254-a-hidden-run-is.md): A run that a later run hid over its track could not be dropped: the store refused it as still shown.
 - ✅ [TL-255 Analyse a span](features/tl/TL-255-analyse-a-span.md): A right-click on a selection offers Analyse span with the analyses a track offers.
@@ -292,7 +291,6 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 - ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.
 - ✅ [TL-300 Analyses follow a recording](features/tl/TL-300-analyses-follow-live.md): An analysis of a track still recorded follows it until the recording ends, after a settings change too.
-- 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
 - ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): Spectrograms start their colours at the noise floor of their data; a setting or a lane's menu picks other levels.
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 - ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
@@ -449,5 +447,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - ❌ [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets. Superseded by DATA-1.
 - ❌ [DEV-20 Audio input panel](features/dev/DEV-20-audio-input-panel.md): The audio input panel shows one sound card's phase, notices, probe, recording settings and levels, and records from it. Superseded by REC-21.
+- ❌ [TL-16 Bursts follow a recording](features/tl/TL-16-bursts-follow-a-recording.md): The bursts of a series that still grows are found as it grows. Superseded by TL-300.
 - ❌ [TL-245 A waiting lane shows stale](features/tl/TL-245-a-waiting-lane-shows.md): While a run on an analysed lane waits for its part (TL-244), the result lane's status light shows stale. Superseded by TL-330.
 - ❌ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The Record panel's level bars follow the signal at the screen's frame rate while the card records. Superseded by REC-2.
+- ❌ [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them. Superseded by AI-36.

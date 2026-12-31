@@ -11,12 +11,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/rate.rs
   - crates/product/scopewright/tests/it/analysis.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
-related: [TL-16]
+related: [TL-300]
 ---
 
 Rate lane of any events track (bursts, decoded frames, edges, log lines), from eventfull's rate producer (its AX-23), as
 a series lane: the events that start in each window, of those whose field passes a filter. A recording that runs is
-counted as far as it is sealed when the rate begins, as bursts are (TL-16).
+counted as far as it is sealed when the rate begins (TL-300).
 
 - Done: `session.analyses.start` counts them as a job, its run shown over its series track from the first window; the
   window, the step and a filter on a numeric field (a burst's peak over 0.25) are its settings, and new ones are a
