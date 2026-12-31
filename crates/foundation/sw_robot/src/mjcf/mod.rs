@@ -10,7 +10,7 @@ mod mesh;
 mod shape;
 mod turn;
 
-pub(crate) use files::{Sources, Texts};
+pub(crate) use files::{Sources, gather};
 
 use crate::build::{Builder, SHAPES_MAX, TreeError};
 use crate::error::{RobotError, Why};

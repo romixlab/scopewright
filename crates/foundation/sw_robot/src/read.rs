@@ -3,7 +3,7 @@
 use crate::error::{RobotError, Why};
 use crate::file_path::FilePath;
 use crate::folder::Folder;
-use crate::mjcf::{self, Sources, Texts};
+use crate::mjcf::{self, Sources};
 use crate::notes::Notes;
 use crate::tree::Robot;
 use crate::urdf;
@@ -49,7 +49,7 @@ fn robot(folder: &dyn Folder, file: &FilePath, text: &str, notes: &mut Notes) ->
 
 /// The robot in an MJCF file with these contents.
 fn mjcf(folder: &dyn Folder, root: El<'_>, text: &str, notes: &mut Notes) -> Result<Robot, RobotError> {
-    let texts = Texts::gather(folder, root.file(), text.to_owned())?;
+    let texts = mjcf::gather(folder, root.file(), text)?;
     let files = texts.parse()?;
     // the main file is always there
     let sources = Sources::new(&files).ok_or_else(|| root.refuse(Why::NotARobot))?;
