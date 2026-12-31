@@ -29,6 +29,7 @@ use wire_weaver::CallContext;
 #[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::call::CallError;
 use wire_weaver::call::Error;
+use ww_self::ApiBundleOwned;
 use ww_si::Bytes;
 
 /// A session whose project keeps data.
@@ -104,6 +105,9 @@ pub trait DataHost: ScriptHost<Session: DataSession> {
     /// The app's folders; `None` for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
     fn folders(&self) -> Option<Folders>;
+
+    /// What the device connected under `role` tells of its API; `None` where none is, or it tells nothing.
+    fn device_api(&self, role: &str) -> Option<Arc<ApiBundleOwned>>;
 
     /// Notes that `what` changed, in every session.
     fn tell_all(&self, what: ChangeKind);

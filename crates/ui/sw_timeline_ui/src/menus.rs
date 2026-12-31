@@ -5,10 +5,15 @@ use crate::drawn::Chosen;
 use crate::drawn::{Drawn, Now};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::{
-    FOLLOW_REPAINT, analyse::Analyses, ask, copy_link, exporting, head::Heads, lane_asks, lane_entries, lanes_picture::Lanes, toasts,
+    FOLLOW_REPAINT, analyse::Analyses, ask, calling, copy_link, exporting, head::Heads, lane_asks, lane_entries, lanes_picture::Lanes,
+    toasts,
 };
 #[cfg(not(target_arch = "wasm32"))]
+use eventfull_timeline::widget::LaneActionChosen;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_capture::TickSpan;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_commands::Commands;
 #[cfg(not(target_arch = "wasm32"))]
@@ -54,8 +59,7 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
             Err(error) => sw_panels::notice::raise(ctx, "Not exported", error),
         }
     } else if let Some(entry) = &chosen.0
-        && !lane_entries::chosen_again(ctx, commands, entry)
-        && !copy_link::chosen_on_lane(ctx, commands, entry)
+        && !took_on_lane(ctx, commands, entry)
     {
         match lane_asks::chosen_on_lane(commands, entry) {
             Some(asked) => ask::tell(ctx, asked),
@@ -65,13 +69,27 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
     if let Some(unsaved) = &chosen.1 {
         analyses.unsaved(unsaved);
     }
-    if let Some((id, range)) = chosen.2.as_ref().filter(|(id, _)| sw_module_menus::span_export(id).is_none()) {
+    if let Some((id, range)) = chosen.2.as_ref().filter(|(id, range)| !is_elsewhere(ctx, commands, (id, *range))) {
         analyses.choose_span(commands, (id, *range), store);
     }
     // The store says nothing to the panel while a spectrogram grows.
     if analyses.computing() {
         ctx.request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
     }
+}
+
+/// Runs the entry `chosen` in a lane's menu where another part than the analyses has it; whether one does.
+#[cfg(not(target_arch = "wasm32"))]
+fn took_on_lane(ctx: &egui::Context, commands: &Commands, chosen: &LaneActionChosen) -> bool {
+    lane_entries::chosen_again(ctx, commands, chosen)
+        || copy_link::chosen_on_lane(ctx, commands, chosen)
+        || calling::chosen_on_lane(ctx, commands, chosen)
+}
+
+/// Whether the entry `id` chosen over a span is of another part than the analyses: an export, or a call, which is handed on.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_elsewhere(ctx: &egui::Context, commands: &Commands, (id, range): (&str, TickSpan)) -> bool {
+    sw_module_menus::span_export(id).is_some() || calling::chosen_over_span(ctx, commands, (id, range))
 }
 
 /// The web build puts no entries in the menus: nothing of them is `chosen`.

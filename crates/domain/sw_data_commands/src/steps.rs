@@ -37,8 +37,8 @@ fn answer(stands: Stands<Tried>) -> Reply<TryAnswerOwned> {
         Stands::Working(job, done) => Ok(TryAnswerOwned::Working { job, done }),
         Stands::Came(Tried::Step(outcome)) => outcome.map(TryAnswerOwned::Made).map_err(CallError::Api),
         Stands::Came(Tried::BrokeOff) => broke_off().map(TryAnswerOwned::Made).map_err(CallError::Api),
-        // `data.recipes.tried` answers that one
-        Stands::Came(Tried::Recipe(_)) => Err(CallError::Api(StepsErrorOwned::UnknownTry)),
+        // `data.recipes.tried` and `data.module_called` answer those
+        Stands::Came(Tried::Recipe(_) | Tried::Called(_)) => Err(CallError::Api(StepsErrorOwned::UnknownTry)),
     }
 }
 

@@ -2,6 +2,7 @@
 //!
 //! What each command counts as is [sw_actors::asks]'s to say. Here are the arguments it needs, read from the call.
 
+use crate::calls;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::goes::Goes;
 use crate::host::DataHost;
@@ -32,6 +33,8 @@ pub enum OnData {
     AsAny,
     /// It asks the person first.
     Asks(DataReason),
+    /// It asks the person each time, whoever calls, a person too.
+    AsksAnyone,
     /// The setting asks nothing, and stands in for the built-in policy.
     Settled,
 }
@@ -41,6 +44,7 @@ impl OnData {
     pub fn rights(self, by_itself: Rights) -> Rights {
         match (self, by_itself) {
             (Self::Asks(_), Rights::Policy) => Rights::Asks,
+            (Self::AsksAnyone, _) => Rights::AsksAnyone,
             (Self::Settled, Rights::Policy) => Rights::Settled(Effects::PERSIST),
             _ => by_itself,
         }
@@ -72,6 +76,9 @@ pub fn ruled(process: &impl DataHost, cx: &CallContext, (path, args): (&str, &Ar
     };
     // An unknown caller is refused by the actors.
     let kind = process.actors().me(connection(cx)).map_or(ActorKind::Person, |me| me.kind);
+    if path == calls::CALLING {
+        return Ok(calls::ruled(process, args, kind == ActorKind::Person));
+    }
     if kind == ActorKind::Person {
         return Ok(OnData::AsAny);
     }

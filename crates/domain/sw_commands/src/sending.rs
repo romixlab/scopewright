@@ -8,6 +8,7 @@ use crate::program_starts;
 use std::borrow::Cow;
 use sw_api_types::Effects;
 pub(crate) use sw_calls::{SENDS_NOW, carried};
+use sw_data_commands::calls::{self, CALLING};
 use sw_data_commands::steps::{self as data_steps, TRYING};
 use sw_export_programs::Export;
 use sw_session_host::lock::locked;
@@ -28,11 +29,13 @@ pub(crate) fn mark(path: &str, effects: Effects) -> &'static [u8] {
     carried(is_checked(path) && effects.contains(Effects::OUTBOUND))
 }
 
-/// What the call at `path` starts by its arguments as text, `args`: the module of a try, the format of an export, the
+/// What the call at `path` starts by its arguments as text, `args`: the module of a try or a call, the format of an export, the
 /// program of an analysis. `None` for any other call.
 pub(crate) fn named<'a>(path: &str, args: impl FnOnce() -> Option<Cow<'a, str>>) -> Option<String> {
     if path == TRYING {
         args().and_then(|args| data_steps::named(&args))
+    } else if path == CALLING {
+        args().and_then(|args| calls::named(&args))
     } else if program_starts::is_one(path) {
         args().and_then(|args| program_starts::named(&args))
     } else if sw_export_programs::starts_programs(path) {

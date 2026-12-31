@@ -416,6 +416,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off or Scopewright withdraws it.
 - 🚧 [DATA-24 Modules on PATH](features/data/DATA-24-modules-on-path.md): Programs named scopewright-NAME in the folders of PATH are listed as modules, and none is started by being found.
 - 🚧 [DATA-25 Menu entries of modules](features/data/DATA-25-module-menu-entries.md): Entries that a module in use names stand in the app's menus of lanes, selections, tables, devices and modules.
+- 🚧 [DATA-26 Menu entries that call their module](features/data/DATA-26-menu-entries-that-call-their-module.md): A menu entry can call its module about what was clicked. A call that may send or lose something asks each time.
 
 ## Network (`NET`)
 

@@ -86,7 +86,7 @@ pub(crate) struct Kept {
     pub(crate) shown: Mutex<ProgramList>,
     /// Why the last change of the person was not made, or not whole, until they do something else.
     failed: Mutex<Option<String>>,
-    /// Those in use for steps, readers or pipelines.
+    /// Those in use for steps, readers, pipelines or calls.
     usable: Mutex<Vec<Usable>>,
     /// The programs on PATH.
     pub(crate) path: Search,
@@ -123,7 +123,7 @@ fn connects(file: &ModuleFile, grants: &Grants) -> bool {
     stays_open(&confinement).iter().any(is_network)
 }
 
-/// What is in use of the program of `one` for steps, readers or pipelines, which stands as `row` says.
+/// What is in use of the program of `one` for steps, readers, pipelines or calls, which stands as `row` says.
 fn usable(one: &One, row: &ProgramRow) -> Vec<Usable> {
     let Ok((file, Standing::Allowed(grants))) = &row.module else {
         return Vec::new();
@@ -325,8 +325,12 @@ impl Programs {
         }
         in_use.waiting = count(&rows, ProgramRow::waits);
         in_use.waiting_pipelines = count(&rows, ProgramRow::waits_with_pipelines);
+        in_use.waiting_calls = count(&rows, ProgramRow::waits_with_calls);
         in_use.waiting_readers = found.iter().zip(&rows).filter_map(|(one, row)| waiting_readers(one, row)).collect();
-        let waiting = |modules: &InUse| (modules.waiting, modules.waiting_pipelines, modules.waiting_readers.clone());
+        let waiting = |modules: &InUse| {
+            let counts = (modules.waiting, modules.waiting_pipelines, modules.waiting_calls);
+            (counts, modules.waiting_readers.clone())
+        };
         let was_waiting = waiting(&core::mem::replace(&mut *locked(&self.in_use), in_use.clone()));
         let before = core::mem::replace(&mut *locked(&self.kept.usable), now.clone());
         *locked(&self.kept.shown) = ProgramList {

@@ -70,6 +70,9 @@ pub enum Rights {
     /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
     /// the policy allows it, and each time: no grant covers it.
     Asks,
+    /// It sends something out or loses it, by a program that is not the app's (DATA-26): it asks as [Self::Asks] does, and a person's
+    /// asks too. Where the question of a person's would show nowhere, the call is refused: it never runs unasked.
+    AsksAnyone,
     /// A setting of the person says when it asks, and it does not ask now, or it is a harmless one: where a rule of the
     /// built-in policy asks before it for these effects alone, it runs. A rule a person wrote holds, and so does a refusal
     /// and a question for any other effect or for a file of instructions. A script's call is ruled as under [Self::Policy].
@@ -81,7 +84,7 @@ pub enum Rights {
 impl Call<'_> {
     /// Whether it asks each time, so no grant covers it.
     pub(crate) fn asks_each_time(&self) -> bool {
-        self.rights == Rights::Asks || !self.instructions.is_empty()
+        matches!(self.rights, Rights::Asks | Rights::AsksAnyone) || !self.instructions.is_empty()
     }
 
     /// What an approval shows of the file it `reads`, and how many bytes it leaves out where that is no text or too long.

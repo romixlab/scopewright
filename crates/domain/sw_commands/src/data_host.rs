@@ -32,6 +32,7 @@ use wire_weaver::CallContext;
 #[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::call::CallError;
 use wire_weaver::call::Error;
+use ww_self::ApiBundleOwned;
 use ww_si::Bytes;
 
 impl DataSession for Session {
@@ -116,6 +117,11 @@ impl DataHost for Process {
     #[cfg(not(target_arch = "wasm32"))]
     fn folders(&self) -> Option<Folders> {
         locked(&self.folders).clone()
+    }
+
+    fn device_api(&self, role: &str) -> Option<Arc<ApiBundleOwned>> {
+        let mounted = self.devices.mounted().into_iter().find(|(of, _)| of == role);
+        mounted.and_then(|(_, cell)| cell.api())
     }
 
     fn tell_all(&self, what: ChangeKind) {

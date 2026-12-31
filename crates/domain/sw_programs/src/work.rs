@@ -1,6 +1,7 @@
 //! The contracts whose modules Scopewright uses, and what a program says it does for each.
 
 use crate::takes::takes;
+use eventfull_call_api::Calls;
 use eventfull_module_api::{Contract, ServedOwned, Shape, ShapeOwned};
 use eventfull_module_host::GroupModel;
 use eventfull_pipeline_api::{PipelineInfoOwned, Pipelines, PipelinesOwned};
@@ -19,11 +20,13 @@ pub enum Work {
     Step,
     /// It makes tracks of tracks: a decoder, an analysis.
     Pipeline,
+    /// It does what its own menu entries say (DATA-26).
+    Call,
 }
 
 impl Work {
     /// All of them, as they are listed.
-    pub const ALL: [Self; 4] = [Self::Export, Self::Read, Self::Step, Self::Pipeline];
+    pub const ALL: [Self; 5] = [Self::Export, Self::Read, Self::Step, Self::Pipeline, Self::Call];
 
     /// Those that the module of `shape` serves. A contract this version does not know is not among them.
     pub fn of(shape: &ShapeOwned) -> Vec<Self> {
@@ -38,6 +41,7 @@ impl Work {
             Self::Read => &eventfull_reader_api::CONTRACT,
             Self::Step => &eventfull_step_api::CONTRACT,
             Self::Pipeline => &eventfull_pipeline_api::CONTRACT,
+            Self::Call => &eventfull_call_api::CONTRACT,
         }
     }
 }
@@ -50,6 +54,8 @@ pub(crate) enum Offers {
     Readers(Vec<ReaderInfoOwned>),
     Steps(Vec<StepInfoOwned>),
     Pipelines(Vec<PipelineInfoOwned>),
+    /// Calls: its menu entries name them, and the shape has all there is to know of them.
+    Calls,
 }
 
 impl Offers {
@@ -73,7 +79,7 @@ impl Offers {
     pub(crate) fn takes(&self) -> Vec<String> {
         match self {
             Self::Pipelines(pipelines) => pipelines.iter().map(takes).collect(),
-            Self::Formats | Self::Readers(_) | Self::Steps(_) => Vec::new(),
+            Self::Formats | Self::Readers(_) | Self::Steps(_) | Self::Calls => Vec::new(),
         }
     }
 
@@ -87,6 +93,7 @@ impl Offers {
             Work::Read => Self::Readers(said::<ReadersOwned>(served)?.readers),
             Work::Step => Self::Steps(said::<StepsOwned>(served)?.steps),
             Work::Pipeline => Self::Pipelines(said::<PipelinesOwned>(served)?.pipelines),
+            Work::Call => Self::Calls,
         })
     }
 }
@@ -98,6 +105,7 @@ fn checked(work: Work, shape: &Shape<'_>) -> Result<(), String> {
         Work::Read => Readers::of(shape).map(drop).map_err(|e| format!("its readers are not read: {e}")),
         Work::Step => Steps::of(shape).map(drop).map_err(|e| format!("its steps are not read: {e}")),
         Work::Pipeline => Pipelines::of(shape).map(drop).map_err(|e| format!("its pipelines are not read: {e}")),
+        Work::Call => Calls::of(shape).map(drop).map_err(|e| format!("its calls are not read: {e}")),
     }
 }
 

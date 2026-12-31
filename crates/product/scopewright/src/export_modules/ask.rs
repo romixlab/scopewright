@@ -255,6 +255,7 @@ pub(super) const fn does(work: Work) -> &'static str {
         Work::Read => "Reads files",
         Work::Step => "Works on tables",
         Work::Pipeline => "Decodes and analyses tracks",
+        Work::Call => "Does what its own menu entries say",
     }
 }
 
@@ -266,6 +267,10 @@ pub(super) const fn gets(work: Work) -> &'static str {
         Work::Read => "it gets what is in a file you open, also to tell whether it knows the file",
         Work::Step => "it gets the tables it is run on",
         Work::Pipeline => "it gets the tracks it is started on, and no other",
+        Work::Call => {
+            "it gets the kind of what you clicked, the time you selected and the names and units of a table's columns. It is asked \
+             about each time before it sends something away or loses something, as far as it says so itself"
+        }
     }
 }
 

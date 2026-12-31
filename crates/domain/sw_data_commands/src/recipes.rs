@@ -122,8 +122,8 @@ fn answer(stands: Stands<Tried>) -> Reply<RecipeAnswerOwned> {
             let why = MaxLen::new(BROKE_OFF.to_owned()).expect("a short sentence");
             Err(CallError::Api(RecipesErrorOwned::NotKept { why }))
         }
-        // `data.steps.tried` answers that one
-        Stands::Came(Tried::Step(_)) => Err(CallError::Api(RecipesErrorOwned::UnknownTry)),
+        // `data.steps.tried` and `data.module_called` answer those
+        Stands::Came(Tried::Step(_) | Tried::Called(_)) => Err(CallError::Api(RecipesErrorOwned::UnknownTry)),
     }
 }
 

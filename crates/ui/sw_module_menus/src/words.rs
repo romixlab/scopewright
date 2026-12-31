@@ -1,5 +1,6 @@
 //! What a menu says of an entry of a module.
 
+use sw_data_api::ModuleEffect;
 use sw_module_entries::{Entry, Runs};
 
 /// The name of the module of `entry` with its id: `Bench (org.example.bench)`.
@@ -26,6 +27,7 @@ pub(crate) fn about(entry: &Entry) -> String {
         Some(Runs::Step(_)) => " Opens the view of its step on this table.",
         Some(Runs::Export(_)) => " Opens the export window with its format chosen.",
         Some(Runs::Reader(_)) => " Asks for a file and opens its import window.",
+        Some(Runs::Call(_)) => called(entry.told.effect),
         Some(Runs::Pipeline(_)) | None => "",
     };
     let network = if entry.told.module.has_network {
@@ -34,4 +36,16 @@ pub(crate) fn about(entry: &Entry) -> String {
         ""
     };
     format!("The module {} says: {}{does}{network}", title(entry), entry.told.says_help.as_str())
+}
+
+/// What a call does by the word of its module, `effect`, and whether it asks first.
+const fn called(effect: Option<ModuleEffect>) -> &'static str {
+    match effect {
+        Some(ModuleEffect::Read) => " Calls the module at once. It says that this changes nothing.",
+        Some(ModuleEffect::Edit) => " Calls the module at once. It says that what this changes can be changed back.",
+        Some(ModuleEffect::Outbound) => " Calls the module, which sends something out of this PC. You are asked each time.",
+        Some(ModuleEffect::Destructive | ModuleEffect::Unknown(_)) | None => {
+            " Calls the module, and something may be lost. You are asked each time."
+        }
+    }
 }

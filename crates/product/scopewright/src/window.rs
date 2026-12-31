@@ -10,6 +10,7 @@ mod films;
 mod follow;
 mod inspecting;
 mod links;
+mod module_calls;
 mod recording;
 
 use eframe::egui;
@@ -112,6 +113,8 @@ pub(crate) struct Window {
     importers_of: Option<sw_export_programs::Revision>,
     /// The modules in use when their menu was made, and why no file could be asked for then (DATA-25).
     module_menu_of: Option<(sw_export_programs::Revision, Option<&'static str>)>,
+    /// The calls of modules that the person chose in a menu (DATA-26).
+    module_calls: sw_module_menus::ModuleCalls,
     /// The files taken into the project's data in windows of their own (DATA-6).
     data_imports: DataImports,
     /// The robots and meshes on their way into a project (FILE-32).
@@ -191,6 +194,7 @@ impl Window {
             example_data: PutExampleData::new(caller.clone()),
             importers_of: None,
             module_menu_of: None,
+            module_calls: sw_module_menus::ModuleCalls::new(commands.clone(), calls.clone()),
             data_imports: DataImports::new(choices),
             models: ModelImports::new(caller.clone(), commands.clone()),
             record_pressed: None,
@@ -252,6 +256,7 @@ impl Window {
             recoverer.take_notices()
         });
         self.last_run.poll(ctx);
+        self.poll_module_calls(ctx);
         let linked = self.links.poll(ctx, |id| self.tabs.is_elsewhere(id));
         let notices = self
             .keeper
@@ -394,11 +399,13 @@ impl Window {
         self.files.dialog_ui(ui.ctx());
         self.projects.dialog_ui(ui.ctx());
         asked.extend(self.follow_links(ui.ctx()));
+        self.module_calls.dialog_ui(ui.ctx());
         sw_panels::notice::show(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
         let devices = self.follow_record(ui.ctx());
         self.follow_wish(ui.ctx());
+        self.follow_module_calls(ui.ctx());
         let port = out.palette_picked.as_ref().filter(|picked| picked.group == TERMINALS_GROUP);
         self.note_terminal(ui.ctx(), port.map(|picked| picked.id.as_str()));
         if let Some(page) = picked(&out).or(connect).or(devices) {

@@ -27,6 +27,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
 - Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).
 - `data.module_entries` lists the entries of modules in the app's menus, with the reason where one is off (DATA-25).
+- A menu entry of a module can call it about a lane, selection, table or device; a toast shows its answer (DATA-26).
+- A module's call that may send or lose something asks the person each time, whoever makes it (DATA-26).
+- `data.call_module` calls a module by its menu entry; `data.module_called` answers what came of a longer call (DATA-26).
 - The agents' tool `guide` finds what the app can do by the words of a job or by `area` (AI-31).
 - A project keeps its attached decoders with settings and inputs, and opens with them attached, decoding nothing anew (DEC-12).
 - Undo takes back attaching and detaching a decoder (DEC-12).

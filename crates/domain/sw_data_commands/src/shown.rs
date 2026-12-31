@@ -4,6 +4,7 @@
 //! what changed in between runs on no yes.
 
 use crate::asks::{self, KEEPING_EXPORTS, OnData, REMOVING, TAKING_OUT};
+use crate::calls::{self, CALLING};
 use crate::filled::{Reply, TABLE_TASK};
 use crate::host::{DataHost, DataSession};
 use serde_json::Value;
@@ -89,6 +90,9 @@ impl Shown {
         (path, args): (&str, &Args<'_>),
         (on_data, instructions): (OnData, &[String]),
     ) -> Self {
+        if path == CALLING {
+            return calls::shown(process, args, process.is_person(connection(cx)));
+        }
         let setting = (path == KEEPING_EXPORTS).then_some("set_setting");
         let Some(command) = path.strip_prefix("data.").or(setting) else {
             return Self::default();
@@ -122,7 +126,7 @@ impl Shown {
 
     /// Whether the command at `path` looks for what let it run; also where it is `bound` for another reason.
     pub fn is_bound(&self, path: &str, bound: bool) -> bool {
-        bound || matches!(path, TAKING_OUT | REMOVING | KEEPING_ON_PC) || !self.mark.is_empty()
+        bound || matches!(path, TAKING_OUT | REMOVING | KEEPING_ON_PC | CALLING) || !self.mark.is_empty()
     }
 }
 

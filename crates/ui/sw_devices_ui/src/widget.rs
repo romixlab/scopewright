@@ -51,6 +51,7 @@ impl Widget for DevicesWidget {
             panel.protect(&|| sw_device_panels::PanelApi::of(cx, &self.home));
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DevicesPanel::ui);
+        sw_module_menus::tell_call(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
         tell_record(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
         sw_terminal_ask::tell_terminal(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
     }
