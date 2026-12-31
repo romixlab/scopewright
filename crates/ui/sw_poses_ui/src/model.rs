@@ -15,8 +15,8 @@ use sw_commands::{Commands, Posed};
 use sw_panels::{Api, Changes, Failed, Started};
 use sw_poses::moment::Moment;
 use sw_poses_api::{
-    ArrowBindingOwned, ArrowPlaceOwned, ArrowScale, ArrowShows, ColourBindingOwned, JointBindingOwned, PoseMomentOwned, SetpointOwned,
-    TraceBindingOwned,
+    ArrowBindingOwned, ArrowPlaceOwned, ArrowScale, ArrowShows, ColourBindingOwned, JointBindingOwned, POSE_NAME_MAX, PoseMomentOwned,
+    SetpointOwned, TraceBindingOwned,
 };
 use ve_basics::calls::Trigger as _;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -55,6 +55,13 @@ pub(crate) enum Ask {
     Setpoint(SetpointOwned),
     /// The joint of this name loses its setpoint.
     NoSetpoint(String),
+    /// Something beside the pose.
+    Beside(Beside),
+}
+
+/// A change of what is shown beside the pose.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Beside {
     Arrow(ArrowBindingOwned),
     /// The arrow at this place that shows this goes away.
     NoArrow(ArrowPlaceOwned, ArrowShows),
@@ -69,17 +76,24 @@ pub(crate) enum Ask {
 async fn send(caller: Caller, name: String, change: Ask) -> Result<(), Failed> {
     let name = MaxLen::new(name).map_err(|why| Failed::new(why.to_string()))?;
     let joint = |joint: String| MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()));
-    let (poses, cx) = (caller.poses(), caller.cx());
     let done = match change {
-        Ask::Bind(binding) => poses.bind(&cx, name, binding).await,
-        Ask::Unbind(of) => poses.unbind(&cx, name, joint(of)?).await,
-        Ask::Setpoint(setpoint) => poses.bind_setpoint(&cx, name, setpoint).await,
-        Ask::NoSetpoint(of) => poses.unbind_setpoint(&cx, name, joint(of)?).await,
-        Ask::Arrow(arrow) => poses.bind_arrow(&cx, name, arrow).await,
-        Ask::NoArrow(place, shows) => poses.unbind_arrow(&cx, name, place, shows).await,
-        Ask::ArrowScale(scale) => poses.scale_arrows(&cx, name, scale).await,
-        Ask::Colour(colour) => poses.bind_colour(&cx, name, colour).await,
-        Ask::Trace(trace) => poses.bind_trace(&cx, name, trace).await,
+        Ask::Bind(binding) => caller.poses().bind(&caller.cx(), name, binding).await,
+        Ask::Unbind(of) => caller.poses().unbind(&caller.cx(), name, joint(of)?).await,
+        Ask::Setpoint(setpoint) => caller.poses().bind_setpoint(&caller.cx(), name, setpoint).await,
+        Ask::NoSetpoint(of) => caller.poses().unbind_setpoint(&caller.cx(), name, joint(of)?).await,
+        Ask::Beside(change) => return send_beside(caller, name, change).await,
+    };
+    done.map_err(Failed::from)
+}
+
+/// The same for what is shown beside the pose.
+async fn send_beside(caller: Caller, name: MaxLen<String, POSE_NAME_MAX>, change: Beside) -> Result<(), Failed> {
+    let done = match change {
+        Beside::Arrow(arrow) => caller.poses().bind_arrow(&caller.cx(), name, arrow).await,
+        Beside::NoArrow(place, shows) => caller.poses().unbind_arrow(&caller.cx(), name, place, shows).await,
+        Beside::ArrowScale(scale) => caller.poses().scale_arrows(&caller.cx(), name, scale).await,
+        Beside::Colour(colour) => caller.poses().bind_colour(&caller.cx(), name, colour).await,
+        Beside::Trace(trace) => caller.poses().bind_trace(&caller.cx(), name, trace).await,
     };
     done.map_err(Failed::from)
 }

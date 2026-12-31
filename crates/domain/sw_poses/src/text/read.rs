@@ -55,16 +55,23 @@ fn bindings(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     // read last: a setpoint is of a joint that may stand after it
     let mut ghost = None;
     for child in node.iter_children() {
-        match child.name().value() {
-            "base" => add_base(child, set)?,
-            "joint" => add_joint(child, set)?,
-            "ghost" if ghost.is_some() => return Err(Words::of(child)?.fault("the ghost is there twice")),
-            "ghost" => ghost = Some(child),
-            _ if super::shown::read(child, set)? => {}
-            _ => return Err(unknown(child, "base, joint, ghost, arrow, arrow-scale, colour, trace")),
+        if child.name().value() != "ghost" {
+            bind(child, set)?;
+        } else if ghost.replace(child).is_some() {
+            return Err(Words::of(child)?.fault("the ghost is there twice"));
         }
     }
     ghost.map_or(Ok(()), |ghost| setpoints(ghost, set))
+}
+
+/// Takes what `node` binds into `set`, which is no ghost.
+fn bind(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
+    match node.name().value() {
+        "base" => add_base(node, set),
+        "joint" => add_joint(node, set),
+        _ if super::shown::read(node, set)? => Ok(()),
+        _ => Err(unknown(node, "base, joint, ghost, arrow, arrow-scale, colour, trace")),
+    }
 }
 
 /// Takes the setpoints in the block of `node`, a ghost, into `set`.
