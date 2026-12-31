@@ -121,6 +121,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-41 Agents and modules](features/ai/AI-41-agents-and-modules.md): An agent lists readers and steps and runs those in use. It can never allow a module.
 - ✅ [AI-42 Always on this PC](features/ai/AI-42-always-on-this-pc.md): A person's yes to an agent's question can be kept on this PC, in every project, until taken back.
 - 🚧 [AI-43 Charts by command](features/ai/AI-43-charts-by-command.md): An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
+- ✅ [AI-44 Job runs for agents](features/ai/AI-44-job-runs.md): A program gives an agent 20 jobs on a bench of made-up devices, checks each, and writes the counts into a table.
 - 🐛 [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART ends with one byte too many, its length.
 
 ## Devices (`DEV`)

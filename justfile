@@ -40,6 +40,13 @@ coverage:
 test-py *args:
     uv run --locked --project crates/faces/sw_py pytest crates/faces/sw_py/tests {{ args }}
 
+# Runs jobs with a real agent on made-up devices and writes the table in features/ai/AI-44-job-runs.md. It uses the login of
+# `claude`: about 0.8 million input tokens for six jobs, 8 million with `--full`. Never part of `just test`.
+# Jobs for an agent, counted: `just agent-jobs`, `just agent-jobs --full`
+agent-jobs *flags:
+    cargo build -p scopewright -p sw_worker -p sw_agent_jobs
+    target/debug/sw_agent_jobs {{ flags }}
+
 # Checks only, never edits (`cargo fmt --all` fixes formatting, `spl check --fix` the exact spirit_level fixes)
 lint:
     spl check

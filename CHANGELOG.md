@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).

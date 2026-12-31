@@ -10,6 +10,7 @@ code:
 tests:
   - crates/faces/sw_mcp/tests/it/guide.rs
   - crates/product/scopewright/tests/it/guide.rs
+related: [AI-44]
 ---
 
 - Three levels: the start text (`guide/start.md`, the server's instructions), `guide` with a topic, `describe`.
@@ -36,3 +37,5 @@ device and recording. Before is the start text without the guide.
 
 The jobs: count and link an error in a recording; record 5 s and give the highest current; switch VBUS off for 0.5 s; set a
 UART and send a line; mark a time and open a table beside the tile; show a rate as an analysis. Each run did its job.
+
+The runs since then, with 14 more jobs, are in the table of [AI-44](AI-44-job-runs.md).

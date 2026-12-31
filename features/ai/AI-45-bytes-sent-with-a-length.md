@@ -7,7 +7,7 @@ code:
   - crates/faces/sw_mcp/src/streams.rs
   - crates/domain/sw_script/src/api/mod.rs
   - crates/ui/sw_tree_ui/src/request.rs
-related: [AI-11, SCR-1]
+related: [AI-11, AI-44, SCR-1]
 ---
 
 - Seen: `send` of `68656c6c6f0a` to `devices.pw0.uart[1].tx` puts `hello`, a line feed and `06` on the line. The UART panel is
