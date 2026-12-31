@@ -386,6 +386,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Takes wire_weaver 0.30.0 and ww_stdlib 0.32.0; older projects open as before (DEV-1).
+- A project file with a damaged index opens without loss, and deleting files on the Storage page repairs it (FILE-24).
 - A step gets the columns named as it asks for them, also those it can do without (DATA-16).
 - A request built for another device or firmware is refused before the device sees it (DEV-5, DEV-40).
 - The device view reads the API anew when the firmware changed, and never repeats the refused write by itself (DEV-5).
