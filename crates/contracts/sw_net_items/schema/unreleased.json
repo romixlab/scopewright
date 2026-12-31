@@ -1,0 +1,934 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_net_items",
+  "description": "The frames of a network capture as items on tracks, the headers of their layers, the connections they make up and what is wrong with them.",
+  "wire": "w1.0",
+  "items": {
+    "sw_net_items::Frame": {
+      "description": "One captured frame: an instant item of a capture's frames track, at the time the capture gives it.",
+      "value": {
+        "$ref": "#/$defs/Frame"
+      }
+    },
+    "sw_net_items::Ethernet": {
+      "description": "The header of an Ethernet frame.",
+      "value": {
+        "$ref": "#/$defs/Ethernet"
+      }
+    },
+    "sw_net_items::Vlan": {
+      "description": "One VLAN tag of a frame, which may have several.",
+      "value": {
+        "$ref": "#/$defs/Vlan"
+      }
+    },
+    "sw_net_items::Arp": {
+      "description": "An ARP packet that asks for or tells the MAC address of an IPv4 address.",
+      "value": {
+        "$ref": "#/$defs/Arp"
+      }
+    },
+    "sw_net_items::Ipv4": {
+      "description": "The header of an IPv4 packet.",
+      "value": {
+        "$ref": "#/$defs/Ipv4"
+      }
+    },
+    "sw_net_items::Ipv6": {
+      "description": "The header of an IPv6 packet.",
+      "value": {
+        "$ref": "#/$defs/Ipv6"
+      }
+    },
+    "sw_net_items::Icmp": {
+      "description": "An ICMP message.",
+      "value": {
+        "$ref": "#/$defs/Icmp"
+      }
+    },
+    "sw_net_items::Tcp": {
+      "description": "The header of a TCP segment.",
+      "value": {
+        "$ref": "#/$defs/Tcp"
+      }
+    },
+    "sw_net_items::Udp": {
+      "description": "The header of a UDP datagram.",
+      "value": {
+        "$ref": "#/$defs/Udp"
+      }
+    },
+    "sw_net_items::Connection": {
+      "description": "The traffic between two endpoints: a span item, from its first packet to its last. The endpoints stand in one order whichever way a packet went: a is the lower by address, then by port.",
+      "value": {
+        "$ref": "#/$defs/Connection"
+      }
+    },
+    "sw_net_items::Trouble": {
+      "description": "Something wrong with a frame: an instant item at the frame's time.",
+      "value": {
+        "$ref": "#/$defs/Trouble"
+      }
+    }
+  },
+  "$defs": {
+    "MacAddress": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 6,
+      "maxItems": 6,
+      "description": "A MAC address: 02:00:5e:10:00:01.",
+      "title": "MacAddress"
+    },
+    "Ipv4Address": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "An IPv4 address: 192.0.2.1.",
+      "title": "Ipv4Address"
+    },
+    "Ipv6Address": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 16,
+      "maxItems": 16,
+      "description": "An IPv6 address, written in its short form: 2001:db8::1.",
+      "title": "Ipv6Address"
+    },
+    "IpAddress": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "V4": {
+              "$ref": "#/$defs/Ipv4Address"
+            }
+          },
+          "required": [
+            "V4"
+          ],
+          "additionalProperties": false,
+          "description": "Of version 4."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "V6": {
+              "$ref": "#/$defs/Ipv6Address"
+            }
+          },
+          "required": [
+            "V6"
+          ],
+          "additionalProperties": false,
+          "description": "Of version 6."
+        }
+      ],
+      "description": "An address of either version of IP.",
+      "title": "IpAddress"
+    },
+    "Arp": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "operation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "What it does: 1 asks, 2 answers."
+        },
+        "sender_mac": {
+          "$ref": "#/$defs/MacAddress",
+          "description": "The MAC address of who sent it."
+        },
+        "sender_ip": {
+          "$ref": "#/$defs/Ipv4Address",
+          "description": "The IPv4 address of who sent it."
+        },
+        "target_mac": {
+          "$ref": "#/$defs/MacAddress",
+          "description": "The MAC address asked for; zeros in a question."
+        },
+        "target_ip": {
+          "$ref": "#/$defs/Ipv4Address",
+          "description": "The IPv4 address asked for."
+        }
+      },
+      "required": [
+        "frame",
+        "operation",
+        "sender_mac",
+        "sender_ip",
+        "target_mac",
+        "target_ip"
+      ],
+      "additionalProperties": false,
+      "description": "An ARP packet that asks for or tells the MAC address of an IPv4 address.",
+      "title": "Arp"
+    },
+    "FlowProtocol": {
+      "oneOf": [
+        {
+          "const": "Tcp",
+          "description": "TCP."
+        },
+        {
+          "const": "Udp",
+          "description": "UDP."
+        }
+      ],
+      "description": "A protocol that has connections.",
+      "title": "FlowProtocol"
+    },
+    "Endpoint": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "$ref": "#/$defs/IpAddress",
+          "description": "Its address."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its port."
+        }
+      },
+      "required": [
+        "address",
+        "port"
+      ],
+      "additionalProperties": false,
+      "description": "An end of a connection.",
+      "title": "Endpoint"
+    },
+    "Side": {
+      "oneOf": [
+        {
+          "const": "A",
+          "description": "The end a."
+        },
+        {
+          "const": "B",
+          "description": "The end b."
+        }
+      ],
+      "description": "One of the two ends of a connection.",
+      "title": "Side"
+    },
+    "Traffic": {
+      "type": "object",
+      "properties": {
+        "packets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615,
+          "description": "Its packets."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615,
+          "description": "The data in them, without any header."
+        }
+      },
+      "required": [
+        "packets",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "What one end of a connection sent.",
+      "title": "Traffic"
+    },
+    "ConnectionState": {
+      "oneOf": [
+        {
+          "const": "Stateless",
+          "description": "The protocol has no states, as UDP."
+        },
+        {
+          "const": "Opening",
+          "description": "One end asked to open it and got no answer."
+        },
+        {
+          "const": "Open",
+          "description": "It is open: the capture saw it open, or began in the middle of it."
+        },
+        {
+          "const": "Closing",
+          "description": "One end sends no more."
+        },
+        {
+          "const": "Closed",
+          "description": "Both ends ended it."
+        },
+        {
+          "const": "Reset",
+          "description": "An end broke it off."
+        }
+      ],
+      "description": "How far a connection got in what was captured.",
+      "title": "ConnectionState"
+    },
+    "Connection": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/FlowProtocol",
+          "description": "The protocol."
+        },
+        "stream": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number among those of its protocol."
+        },
+        "a": {
+          "$ref": "#/$defs/Endpoint",
+          "description": "The lower endpoint."
+        },
+        "b": {
+          "$ref": "#/$defs/Endpoint",
+          "description": "The other endpoint."
+        },
+        "opened_by": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Side"
+            }
+          ],
+          "description": "Who opened it: for TCP who sent the first SYN, for UDP who sent the first packet; none where the capture began in the middle of it."
+        },
+        "from_a": {
+          "$ref": "#/$defs/Traffic",
+          "description": "What a sent."
+        },
+        "from_b": {
+          "$ref": "#/$defs/Traffic",
+          "description": "What b sent."
+        },
+        "state": {
+          "$ref": "#/$defs/ConnectionState",
+          "description": "How far it got."
+        }
+      },
+      "required": [
+        "protocol",
+        "stream",
+        "a",
+        "b",
+        "opened_by",
+        "from_a",
+        "from_b",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "The traffic between two endpoints: a span item, from its first packet to its last. The endpoints stand in one order whichever way a packet went: a is the lower by address, then by port.",
+      "title": "Connection"
+    },
+    "Ethernet": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "destination": {
+          "$ref": "#/$defs/MacAddress",
+          "description": "Whom the frame is for."
+        },
+        "source": {
+          "$ref": "#/$defs/MacAddress",
+          "description": "Who sent it."
+        },
+        "ether_type": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          ],
+          "description": "What follows, by its EtherType; none in a frame that says its length there (IEEE 802.3)."
+        }
+      },
+      "required": [
+        "frame",
+        "destination",
+        "source",
+        "ether_type"
+      ],
+      "additionalProperties": false,
+      "description": "The header of an Ethernet frame.",
+      "title": "Ethernet"
+    },
+    "Vlan": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The VLAN, 0 to 4095."
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The priority, 0 to 7."
+        },
+        "drop_eligible": {
+          "type": "boolean",
+          "description": "Whether the frame may be dropped first when there is no room."
+        },
+        "ether_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "What follows, by its EtherType."
+        }
+      },
+      "required": [
+        "frame",
+        "id",
+        "priority",
+        "drop_eligible",
+        "ether_type"
+      ],
+      "additionalProperties": false,
+      "description": "One VLAN tag of a frame, which may have several.",
+      "title": "Vlan"
+    },
+    "LinkType": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "What a frame begins with, by the number the registry of link types gives it (tcpdump.org/linktypes.html).",
+      "title": "LinkType"
+    },
+    "Frame": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "Its number."
+        },
+        "link": {
+          "$ref": "#/$defs/LinkType",
+          "description": "What its bytes begin with."
+        },
+        "interface": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The interface it was captured on, as the file counts them from 0."
+        },
+        "timed": {
+          "type": "boolean",
+          "description": "Whether the capture says when it came. One without a time stands where the frame before it does."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How long it was on the wire; more than data holds where the capture cut it."
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 262144,
+          "description": "Its bytes as captured."
+        }
+      },
+      "required": [
+        "number",
+        "link",
+        "interface",
+        "timed",
+        "length",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "One captured frame: an instant item of a capture's frames track, at the time the capture gives it.",
+      "title": "Frame"
+    },
+    "IpVersion": {
+      "oneOf": [
+        {
+          "const": "V4",
+          "description": "Version 4."
+        },
+        {
+          "const": "V6",
+          "description": "Version 6."
+        }
+      ],
+      "description": "A version of IP.",
+      "title": "IpVersion"
+    },
+    "IcmpEcho": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The number of who asks."
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The number of the request."
+        }
+      },
+      "required": [
+        "id",
+        "sequence"
+      ],
+      "additionalProperties": false,
+      "description": "What an echo request and its reply share.",
+      "title": "IcmpEcho"
+    },
+    "Icmp": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "version": {
+          "$ref": "#/$defs/IpVersion",
+          "description": "The version of IP it belongs to: the types and codes of the two differ."
+        },
+        "message_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "What it is."
+        },
+        "code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "What it is more closely."
+        },
+        "echo": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IcmpEcho"
+            }
+          ],
+          "description": "The numbers of an echo request or reply; none for any other."
+        }
+      },
+      "required": [
+        "frame",
+        "version",
+        "message_type",
+        "code",
+        "echo"
+      ],
+      "additionalProperties": false,
+      "description": "An ICMP message.",
+      "title": "Icmp"
+    },
+    "Ipv4": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "source": {
+          "$ref": "#/$defs/Ipv4Address",
+          "description": "Who sent it."
+        },
+        "destination": {
+          "$ref": "#/$defs/Ipv4Address",
+          "description": "Whom it is for."
+        },
+        "protocol": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "What it carries, by the number of the protocol."
+        },
+        "ttl": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The routers it may still pass."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "How long it says it is, header included."
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The number its fragments share."
+        },
+        "dont_fragment": {
+          "type": "boolean",
+          "description": "Whether it must not be cut into fragments."
+        },
+        "more_fragments": {
+          "type": "boolean",
+          "description": "Whether more fragments follow it."
+        },
+        "fragment_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Where this fragment begins in the whole packet; 0 for a packet that is whole."
+        }
+      },
+      "required": [
+        "frame",
+        "source",
+        "destination",
+        "protocol",
+        "ttl",
+        "length",
+        "id",
+        "dont_fragment",
+        "more_fragments",
+        "fragment_offset"
+      ],
+      "additionalProperties": false,
+      "description": "The header of an IPv4 packet.",
+      "title": "Ipv4"
+    },
+    "Ipv6": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "source": {
+          "$ref": "#/$defs/Ipv6Address",
+          "description": "Who sent it."
+        },
+        "destination": {
+          "$ref": "#/$defs/Ipv6Address",
+          "description": "Whom it is for."
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          ],
+          "description": "What it carries after its extension headers, by the number of the protocol; none where they do not read."
+        },
+        "hop_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The routers it may still pass."
+        },
+        "payload_length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "How long it says all is that follows its header of 40 bytes."
+        },
+        "flow_label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The number that packets handled alike share; 0 for none."
+        },
+        "fragment_offset": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          ],
+          "description": "Where this fragment begins in the whole packet; none for a packet without a fragment header."
+        }
+      },
+      "required": [
+        "frame",
+        "source",
+        "destination",
+        "protocol",
+        "hop_limit",
+        "payload_length",
+        "flow_label",
+        "fragment_offset"
+      ],
+      "additionalProperties": false,
+      "description": "The header of an IPv6 packet.",
+      "title": "Ipv6"
+    },
+    "TcpFlags": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "The flags of a TCP segment, as the low 8 bits of its header hold them: tcp.flags.",
+      "title": "TcpFlags"
+    },
+    "Tcp": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "stream": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "The connection it belongs to; none for one past the most the decoder follows."
+        },
+        "source_port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The port of who sent it."
+        },
+        "destination_port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The port of whom it is for."
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The number of its first byte of data, as on the wire."
+        },
+        "acknowledgement": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The next byte its sender waits for, as on the wire; it counts with ACK."
+        },
+        "flags": {
+          "$ref": "#/$defs/TcpFlags",
+          "description": "Its flags."
+        },
+        "window": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The window as on the wire, not scaled."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its data, without the header."
+        }
+      },
+      "required": [
+        "frame",
+        "stream",
+        "source_port",
+        "destination_port",
+        "sequence",
+        "acknowledgement",
+        "flags",
+        "window",
+        "length"
+      ],
+      "additionalProperties": false,
+      "description": "The header of a TCP segment.",
+      "title": "Tcp"
+    },
+    "Udp": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "stream": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "The connection it belongs to; none for one past the most the decoder follows."
+        },
+        "source_port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The port of who sent it."
+        },
+        "destination_port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The port of whom it is for."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "How long it says it is, its header of 8 bytes included."
+        }
+      },
+      "required": [
+        "frame",
+        "stream",
+        "source_port",
+        "destination_port",
+        "length"
+      ],
+      "additionalProperties": false,
+      "description": "The header of a UDP datagram.",
+      "title": "Udp"
+    },
+    "TroubleKind": {
+      "oneOf": [
+        {
+          "const": "Cut",
+          "description": "The capture kept fewer bytes than the frame had, and the layer needs one that is gone."
+        },
+        {
+          "const": "Short",
+          "description": "The frame itself ends within the layer."
+        },
+        {
+          "const": "Length",
+          "description": "A length in the header cannot be: shorter than the header, or longer than what holds it."
+        },
+        {
+          "const": "Checksum",
+          "description": "A checksum does not match the bytes."
+        },
+        {
+          "const": "Value",
+          "description": "A field holds a value its standard does not allow."
+        },
+        {
+          "const": "Deep",
+          "description": "More layers lie in one another than are read."
+        },
+        {
+          "const": "Untracked",
+          "description": "The packet belongs to a connection past the most that are followed."
+        }
+      ],
+      "description": "What is wrong with a part of a frame.",
+      "title": "TroubleKind"
+    },
+    "Trouble": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame."
+        },
+        "layer": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The layer it is in, by its name in filters: tcp."
+        },
+        "kind": {
+          "$ref": "#/$defs/TroubleKind",
+          "description": "What is wrong."
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Where in the frame, from its first byte."
+        }
+      },
+      "required": [
+        "frame",
+        "layer",
+        "kind",
+        "at"
+      ],
+      "additionalProperties": false,
+      "description": "Something wrong with a frame: an instant item at the frame's time.",
+      "title": "Trouble"
+    }
+  }
+}

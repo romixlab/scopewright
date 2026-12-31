@@ -20,7 +20,7 @@ tests:
 related: [TL-345]
 ---
 
-- Every run the app begins carries the bundle of `sw_items`, made from its source when the crate compiles
+- Every run the app begins carries the bundle of its item crate, `sw_items`, made from its source when the crate compiles
   (`ww_api::source_bundle!`), and its tracks and items name it by hash. An analysis' run carries its units' (eventfull
   AX-41).
 - The run of a decoder carries the definitions of every crate its outputs name: an output port brings the crate's version,

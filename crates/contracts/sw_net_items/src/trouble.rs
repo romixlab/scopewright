@@ -6,7 +6,7 @@ use ww_api::prelude::*;
 use ww_si::Bytes;
 
 /// The path of a trouble's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const TROUBLE_PATH: &str = "net::Trouble";
+pub const TROUBLE_PATH: &str = "Trouble";
 /// Longest name of a layer, in bytes.
 pub const LAYER_NAME_MAX: usize = 32;
 

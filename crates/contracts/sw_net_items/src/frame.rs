@@ -6,7 +6,7 @@ use ww_si::units::Item;
 use ww_si::{Bytes, IndexFrom1};
 
 /// The path of a frame's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const FRAME_PATH: &str = "net::Frame";
+pub const FRAME_PATH: &str = "Frame";
 /// The label of the frames track of a capture.
 pub const FRAMES_LABEL: &str = "Packets";
 /// Most bytes kept of one frame: the longest snapshot capture programs take by default. A longer one is cut to it, as a

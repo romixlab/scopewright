@@ -6,7 +6,7 @@ summary: A DBC file of the project turns the frames of a bus into messages and s
 code:
   - crates/foundation/sw_dbc
   - crates/decoders/sw_decode_dbc
-  - crates/contracts/sw_items/src/can.rs
+  - crates/contracts/sw_can_items
   - crates/domain/sw_can/src/signals.rs
   - crates/domain/sw_commands/src/session/dbc.rs
   - crates/domain/sw_commands/src/session/can_open.rs

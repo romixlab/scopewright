@@ -7,7 +7,7 @@ use ww_si::units::Item;
 use ww_si::{Bytes, Count, Index};
 
 /// The path of a connection's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const CONNECTION_PATH: &str = "net::Connection";
+pub const CONNECTION_PATH: &str = "Connection";
 
 /// The number of a connection among those of its protocol in a capture, from 0: `tcp.stream`, `udp.stream`.
 pub type StreamNumber = Index<Item, u32>;

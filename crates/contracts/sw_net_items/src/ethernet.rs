@@ -4,9 +4,9 @@ use super::{FrameNumber, MacAddress};
 use ww_api::prelude::*;
 
 /// The path of an Ethernet header's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const ETHERNET_PATH: &str = "net::Ethernet";
+pub const ETHERNET_PATH: &str = "Ethernet";
 /// The path of a VLAN tag's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const VLAN_PATH: &str = "net::Vlan";
+pub const VLAN_PATH: &str = "Vlan";
 
 /// The header of an Ethernet frame.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]

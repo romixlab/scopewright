@@ -4,7 +4,7 @@ use super::{FrameNumber, Ipv4Address, MacAddress};
 use ww_api::prelude::*;
 
 /// The path of an ARP packet's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const ARP_PATH: &str = "net::Arp";
+pub const ARP_PATH: &str = "Arp";
 
 /// An ARP packet that asks for or tells the MAC address of an IPv4 address.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]

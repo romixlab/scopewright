@@ -4,7 +4,7 @@ use super::FrameNumber;
 use ww_api::prelude::*;
 
 /// The path of an ICMP message's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const ICMP_PATH: &str = "net::Icmp";
+pub const ICMP_PATH: &str = "Icmp";
 
 /// A version of IP.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
