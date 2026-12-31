@@ -307,6 +307,9 @@ impl Widget for TerminalWidget {
             && let Some(desk) = &mut self.desk
         {
             self.is_chosen = true;
+            if !self.role.is_empty() {
+                desk.connecting.want();
+            }
             match &mut desk.live {
                 Some(live) => live.take_keys(),
                 None => desk.picker.begin(),

@@ -36,6 +36,7 @@ use crate::record_panel::RecordTool;
 use crate::settings;
 use crate::starts::Starts;
 use crate::storage_page::StoragePage;
+use crate::terminals::{TERMINALS_GROUP, Terminals};
 use crate::tiler::Tiler;
 use crate::undo::UndoMenu;
 use sw_scene_ui::scene;
@@ -50,7 +51,7 @@ const TIMELINE_TOOLS: &str = "timeline.tools";
 const WINDOW_TOOLS: &str = "window.tools";
 
 /// What a window's frame asks of the app, beyond the window itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Asked {
     /// Move the session of a main window's tab to an OS window of its own.
     MoveOut(SessionId),
@@ -64,6 +65,8 @@ pub(crate) enum Asked {
     Close(SessionId),
     /// Go on in an agent's tile that the window showing the session, where the person clicked, does not have.
     GoOn(SessionId, StartAsk),
+    /// Bring the terminal of a port to the front, or open it where the session is shown (UART-5).
+    Terminal(SessionId, sw_panels::TerminalAsk),
 }
 
 /// The parts of one window: its shell and the panels over its caller.
@@ -100,6 +103,8 @@ pub(crate) struct Window {
     record_pressed: Option<u64>,
     /// The connected devices, for the start page.
     starts: Starts,
+    /// The serial ports a terminal opens on.
+    pub(crate) terminals: Terminals,
     /// The arrangements of the tiles an agent asked for (AI-28).
     pub(crate) tiler: Tiler,
     /// The tiles on the screen as it was drawn last, until they are told.
@@ -164,6 +169,7 @@ impl Window {
             data_imports: DataImports::new(choices),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
+            terminals: Terminals::new(caller.clone()),
             tiler: Tiler::new(caller.clone()),
             commands: commands.clone(),
             starter: Starter::new(commands, caller.clone()),
@@ -212,6 +218,7 @@ impl Window {
         for why in self.starts.poll(ctx) {
             self.warn(why);
         }
+        self.terminals.poll(ctx);
         let tabbed = self.tabs.poll(ctx);
         let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
             recoverer.poll(ctx);
@@ -329,7 +336,8 @@ impl Window {
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
         self.tabs.set_demos(self.commands.tour_demos());
-        let goes_on = self.follow_starter(ui.ctx());
+        let goes_on = self.follow_starter(ui.ctx()).into_iter().chain(self.follow_terminal(ui.ctx()));
+        let goes_on: Vec<Asked> = goes_on.collect();
         let out = self.show(ui, settings, waits);
         sw_timeline_ui::settle_app_bar(ui.ctx());
         self.drawn = scene::drawn(ui.ctx(), &self.commands, &self.shell);
@@ -356,6 +364,8 @@ impl Window {
         let connect = self.follow_start(ui.ctx());
         let devices = self.follow_record(ui.ctx());
         self.follow_wish(ui.ctx());
+        let port = out.palette_picked.as_ref().filter(|picked| picked.group == TERMINALS_GROUP);
+        self.note_terminal(ui.ctx(), port.map(|picked| picked.id.as_str()));
         if let Some(page) = picked(&out).or(connect).or(devices) {
             self.show_page(page);
             // This frame's centre still shows the page left.
@@ -433,7 +443,8 @@ impl Window {
                 project_settings.declare(s, settings.values());
                 storage_page.declare(s);
             })
-            .palette_group(PAGES_GROUP, '@', pages::palette());
+            .palette_group(PAGES_GROUP, '@', pages::palette())
+            .palette_group(TERMINALS_GROUP, '$', self.terminals.palette());
         // the first of the bar's left, on every page
         let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, record_open));
         let slots = slots

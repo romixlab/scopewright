@@ -69,7 +69,7 @@ impl Widget for DeviceApiWidget {
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+    fn ui(&mut self, ui: &mut Ui, cx: &Context, _id: Id) {
         sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         if self.role.is_empty() {
             ve_theme::props::notice(ui, Tone::Crit, "This view names no device: open it from a device's card.");
@@ -77,6 +77,7 @@ impl Widget for DeviceApiWidget {
         }
         let Self { settings, panel, .. } = self;
         sw_panels::show(panel.as_mut(), ui, |panel, ui| panel.ui(ui, settings));
+        sw_panels::tell_terminal(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
     }
 
     fn frame_spec(&self) -> FrameSpec {

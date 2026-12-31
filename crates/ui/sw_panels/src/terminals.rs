@@ -13,6 +13,16 @@ pub const TERMINAL: &str = "terminal";
 /// The name the terminal tile is saved by.
 pub const TERMINAL_WIDGET: &str = "TerminalWidget";
 
+/// Whether the trait `name` of the API crate `krate` is a serial port, which a terminal opens on.
+pub fn is_serial_port(krate: &str, name: &str) -> bool {
+    krate == "ww_uart" && name == "Uart"
+}
+
+/// Why no control opens a terminal; `None` in an app with that tile.
+pub fn why_no_terminal() -> Option<&'static str> {
+    crate::widget_kind(TERMINAL).is_none().then_some("This build has no terminal tile")
+}
+
 /// The terminal a person asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalAsk {

@@ -173,7 +173,7 @@ pub(crate) fn tools() -> Vec<Tab> {
             .summary("Every input with its level: what to record, how, and Record and Stop")
             .off_rail(),
         Tab::new(AGENT_TOOL, ph::ROBOT, sw_agent_ui::AGENT_INFO.base_title)
-            .summary("Start Claude, Codex, Gemini or a shell in a tile, on this project"),
+            .summary("Start Claude, Codex, Gemini or a shell in a tile, on this project, or open a terminal on a serial port"),
     ]
 }
 

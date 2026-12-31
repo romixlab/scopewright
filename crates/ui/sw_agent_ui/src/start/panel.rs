@@ -159,7 +159,7 @@ fn whole(kept: &KeptHere) -> String {
     kept.remote.as_ref().map(line_of).or_else(folder).unwrap_or_default()
 }
 
-sw_panels::inventory::submit!(sw_panels::ShellTile { spawn: new_shell });
+inventory::submit!(sw_panels::ShellTile { spawn: new_shell });
 
 /// A tile whose shell starts on this PC once it is drawn, for the terminal tile's list (UART-5).
 fn new_shell(ctx: &egui::Context) -> Result<Box<dyn ve_widget::Widget>, String> {
@@ -196,8 +196,7 @@ impl StartPage {
                     asked = Some(StartAsk(What::Settings));
                 }
                 let does = "Opens a terminal: pick a serial port of this PC or of a device, or a shell";
-                let missing = sw_panels::widget_kind(sw_panels::TERMINAL).is_none();
-                let terminal = ActionButton::new("Terminal", does).disabled_because(missing.then_some("This build has no terminal tile"));
+                let terminal = ActionButton::new("Terminal", does).disabled_because(sw_panels::why_no_terminal());
                 if ui.add(terminal).clicked() {
                     asked = Some(StartAsk(What::Terminal));
                 }

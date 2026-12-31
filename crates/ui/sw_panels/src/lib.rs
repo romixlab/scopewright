@@ -56,7 +56,7 @@ pub use started::Started;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
 pub use terminals::{
     ShellTile, TERMINAL, TERMINAL_WIDGET, TerminalAsk, ask_for_terminal, has_shell, new_shell, on_port, take_terminal, tell_terminal,
-    was_asked,
+    is_serial_port, was_asked, why_no_terminal,
 };
 pub use typing::put_cursor;
 pub use unknown::unknown_parts;
