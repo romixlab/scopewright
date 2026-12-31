@@ -1,8 +1,8 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
 use crate::{
-    Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DecodeRate, DecoderParams, MISSING_MAX, MissingSources, SOURCES_MAX,
-    SessionError, SourceInfo, TakeLayout,
+    Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DELAYS_MAX, DecodeRate, DecoderParams, MISSING_MAX, MissingSources,
+    SOURCES_MAX, SessionError, SourceDelay, SourceInfo, TakeLayout,
 };
 use sw_api_types::SourceRef;
 use ww_api::prelude::*;
@@ -43,6 +43,11 @@ pub trait SourcesApi {
     /// How fast attached decoder `attachment` decodes, over the last second (DEC-6).
     #[effect(read)]
     fn decoder_rate(attachment: AttachmentId) -> Result<DecodeRate, SessionError>;
+
+    /// How far what is drawn of each source is behind, with its parts, over the last 10 s (REC-26): of those that record
+    /// and those an open panel shows live, at most [DELAYS_MAX]. A source of which nothing came lately is not among them.
+    #[effect(read)]
+    fn delays() -> Result<MaxLen<RefVec<'i, SourceDelay<'i>>, DELAYS_MAX>, SessionError>;
 }
 
 #[cfg(feature = "local")]

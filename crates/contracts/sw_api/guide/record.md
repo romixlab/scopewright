@@ -41,6 +41,13 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"batch","arguments":{"calls":[{"path":"capture.state"},{"path":"capture.recorded"}]}}
 ```
 
+   How far each source is behind what the app draws, and in which part of the way. `grows` says that the PC does not keep
+   up. `track` is a source of its own: record it to keep the delay beside the recording. It ends with its source.
+
+```json
+{"tool":"query","arguments":{"path":"session.sources.delays"}}
+```
+
 5. Wait for something while it runs. `capture.live` says how tracks grow; the tracks can be read meanwhile.
 
 ```json

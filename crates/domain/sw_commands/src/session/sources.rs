@@ -9,8 +9,8 @@ use sw_api_types::{LimitError, SourceRefOwned};
 use sw_attach::{Asked, At, Decoded, SessionHost, Texts};
 use sw_recording::sources::{SOUND_SOURCE, keep_within, listed, sound_of, streaming};
 use sw_session_api::{
-    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
-    SourceInfoOwned, TakeLayoutOwned,
+    Attached, AttachmentId, ChangeKind, DELAYS_MAX, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX,
+    SessionError, SourceDelayOwned, SourceInfoOwned, TakeLayoutOwned,
 };
 use sw_session_host::host::blocking;
 use sw_session_host::recorders::source_ref;
@@ -129,6 +129,11 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
         sw_attach::rate(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
+    }
+
+    async fn delays(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceDelayOwned>, DELAYS_MAX>> {
+        let delays = super::delays::delays(&self.area.session(cx)?);
+        Ok(MaxLen::new(delays).expect("cut to DELAYS_MAX"))
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {

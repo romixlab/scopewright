@@ -34,6 +34,7 @@ mod data_steps;
 mod data_tables;
 mod decoders;
 mod defined;
+mod delays;
 mod demo;
 mod demo_tour;
 mod derived;

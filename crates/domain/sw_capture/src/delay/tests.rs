@@ -207,7 +207,7 @@ fn a_source_is_told_as_long_as_it_is_written() {
 
 #[test]
 fn a_track_of_a_delay_is_told_from_a_source() {
-    assert_eq!(track_name("plug.current"), "plug.current delay");
+    assert_eq!(track_name("plug.current"), "plug.current (how far behind)");
     assert!(is_track(&track_name("uart[0].received")));
-    assert!(!is_track("delay"), "a device may call a property so");
+    assert!(!is_track("i2c[0].0x08.SCD Delay"), "a register may be called so");
 }

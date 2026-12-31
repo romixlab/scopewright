@@ -35,8 +35,9 @@ const GROWTH_MIN: Ticks = Ticks(20_000_000);
 /// went back to it, and the time until then is no delay.
 const OTHER_VIEW_MAX: Ticks = Ticks(100_000_000);
 
-/// What the name of a delay's own track ends with after that of its source. No name in a device's API has a space.
-const TRACK_SUFFIX: &str = " delay";
+/// What the name of a delay's own track ends with after that of its source: words no property of a device and no register is
+/// called.
+const TRACK_SUFFIX: &str = " (how far behind)";
 
 /// The name of the track that records the delay of the source `name`.
 #[must_use]
