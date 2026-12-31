@@ -24,12 +24,14 @@ const SHORT: u32 = 3;
 
 /// Where each definition is in [api].
 mod at {
-    pub(crate) const MODE: u32 = 0;
-    pub(crate) const DRIVE: u32 = 1;
-    pub(crate) const TROUBLE: u32 = 2;
-    pub(crate) const INNER: u32 = 3;
-    pub(crate) const OUTER: u32 = 4;
-    pub(crate) const STATUS: u32 = 5;
+    use shrink_wrap::UNib32;
+
+    pub(crate) const MODE: UNib32 = UNib32(0);
+    pub(crate) const DRIVE: UNib32 = UNib32(1);
+    pub(crate) const TROUBLE: UNib32 = UNib32(2);
+    pub(crate) const INNER: UNib32 = UNib32(3);
+    pub(crate) const OUTER: UNib32 = UNib32(4);
+    pub(crate) const STATUS: UNib32 = UNib32(5);
 }
 
 /// What the plain enum says.

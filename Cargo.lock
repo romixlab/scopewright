@@ -9944,8 +9944,10 @@ dependencies = [
  "eventfull_view",
  "shrink_wrap",
  "sw_own_types_testkit",
+ "sw_reader",
  "ww_quantity",
  "ww_self",
+ "ww_si",
  "ww_tape",
 ]
 

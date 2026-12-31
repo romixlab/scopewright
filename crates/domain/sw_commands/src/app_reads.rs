@@ -384,13 +384,13 @@ impl Commands {
         crate::session::lane_decoders(&self.process, &self.shown())
     }
 
-    /// How many choices of the lanes of split tracks were made so far, in any session (TL-381).
+    /// Another number after each choice of the lanes of a split track, in any session (TL-381).
     pub fn splits_made(&self) -> u64 {
-        self.process.splits.count()
+        self.process.splits.revision()
     }
 
-    /// The lanes chosen for split tracks of the session shown after the first `seen` of [Self::splits_made], for a timeline to
-    /// take into its layout, and how many were made by now.
+    /// The lanes chosen for split tracks of the session shown after `seen`, an earlier [Self::splits_made], for a timeline to
+    /// take into its layout, and that number now.
     pub fn splits_since(&self, seen: u64) -> (u64, Vec<(TrackId, sw_lane_split::Choice)>) {
         self.process.splits.since(self.focused(), seen)
     }

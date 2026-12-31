@@ -48,15 +48,15 @@ pub struct Made<K> {
 
 #[derive(Debug)]
 struct Inner<K> {
-    /// How many choices were made.
-    count: u64,
-    /// The last of each track, with the count it made.
+    /// One more with each choice.
+    revision: u64,
+    /// The last choice for each track, with the revision it made.
     last: HashMap<(K, TrackId), (u64, Choice)>,
 }
 
 impl<K> Default for Made<K> {
     fn default() -> Self {
-        Self { inner: Mutex::new(Inner { count: 0, last: HashMap::new() }) }
+        Self { inner: Mutex::new(Inner { revision: 0, last: HashMap::new() }) }
     }
 }
 
@@ -64,26 +64,26 @@ impl<K: Eq + Hash + Copy> Made<K> {
     /// Tells that `choice` was made for `track` of `project`.
     pub fn tell(&self, project: K, track: TrackId, choice: Choice) {
         let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        inner.count = inner.count.saturating_add(1);
-        let count = inner.count;
-        inner.last.insert((project, track), (count, choice));
+        inner.revision = inner.revision.saturating_add(1);
+        let revision = inner.revision;
+        inner.last.insert((project, track), (revision, choice));
     }
 
-    /// How many choices were made so far.
-    pub fn count(&self) -> u64 {
-        self.inner.lock().unwrap_or_else(PoisonError::into_inner).count
+    /// Another number after each choice, in any project.
+    pub fn revision(&self) -> u64 {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner).revision
     }
 
-    /// The choices made in `project` after the first `seen`, in the order they were made, and how many were made by now.
+    /// The choices made in `project` after the revision `seen`, in the order they were made, and the revision now.
     pub fn since(&self, project: K, seen: u64) -> (u64, Vec<(TrackId, Choice)>) {
         let inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        if inner.count == seen {
+        if inner.revision == seen {
             return (seen, Vec::new());
         }
-        let new = inner.last.iter().filter(|((of, _), (count, _))| *of == project && *count > seen);
-        let mut new: Vec<_> = new.map(|((_, track), (count, choice))| (*count, *track, choice.clone())).collect();
-        new.sort_by_key(|(count, ..)| *count);
-        (inner.count, new.into_iter().map(|(_, track, choice)| (track, choice)).collect())
+        let new = inner.last.iter().filter(|((of, _), (made, _))| *of == project && *made > seen);
+        let mut new: Vec<_> = new.map(|((_, track), (made, choice))| (*made, *track, choice.clone())).collect();
+        new.sort_by_key(|(made, ..)| *made);
+        (inner.revision, new.into_iter().map(|(_, track, choice)| (track, choice)).collect())
     }
 
     /// Forgets the choices of `project`, which closed.
@@ -113,7 +113,7 @@ mod tests {
         let made = Made::<u8>::default();
         let [one, two] = [TrackId(1), TrackId(2)];
         made.tell(1, one, Choice::All);
-        let seen = made.count();
+        let seen = made.revision();
         assert_eq!(made.since(1, seen), (seen, Vec::new()), "nothing new");
         made.tell(1, one, Choice::Items);
         made.tell(1, one, Choice::All);

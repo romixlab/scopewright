@@ -12,9 +12,9 @@ pub(crate) fn num(base: NumericBaseType) -> TypeOwned {
     TypeOwned::NumericAny(NumericAnyTypeOwned::Base(base))
 }
 
-/// The definition at `index` of the bundle.
-pub(crate) fn def(index: u32) -> TypeOwned {
-    TypeOwned::OutOfLine { type_idx: UNib32(index) }
+/// The definition at `place` of the bundle.
+pub(crate) fn def(place: UNib32) -> TypeOwned {
+    TypeOwned::OutOfLine { type_idx: place }
 }
 
 pub(crate) fn array(places: u32, ty: TypeOwned) -> TypeOwned {

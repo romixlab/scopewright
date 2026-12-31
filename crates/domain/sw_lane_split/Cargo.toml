@@ -19,8 +19,11 @@ eventfull_time = { workspace = true }
 eventfull_view = { workspace = true }
 # the bytes of a saved layout
 shrink_wrap = { workspace = true, features = ["std"] }
+# the way from an item's value to one of its parts
+sw_reader = { workspace = true }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["counting"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

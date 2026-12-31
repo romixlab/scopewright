@@ -2,9 +2,11 @@
 
 use eventfull_time::Tick;
 use std::sync::Arc;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most items read that start within one point of the screen; what is past them is told as crowded.
-pub const CROWD_MAX: usize = 4;
+pub const CROWD_MAX: Count<Item, u64> = Count::new(4);
 
 /// The items of a lane, by their place in it.
 pub trait Items {
@@ -112,43 +114,73 @@ pub fn bands<I: Items>(
     hold: Hold,
     mut told: impl FnMut(u64) -> Result<Told, I::Error>,
 ) -> Result<Bands, I::Error> {
-    let mut out = Bands::default();
     let (Some(first_edge), Some(last_edge)) = (edges.first(), edges.last()) else {
-        return Ok(out);
+        return Ok(Bands::default());
     };
     let (first, end) = items.places();
     // the item before the window may hold into it
     let mut place = items.at_or_after(*first_edge)?.saturating_sub(1).max(first);
-    let mut crowd = Crowd { edges, point: 0, items: 0 };
+    let crowd = Crowd { edges, point: 0, items: Count::new(0) };
+    let mut pass = Pass {
+        items,
+        hold,
+        end,
+        last_edge: *last_edge,
+        crowd,
+        out: Bands::default(),
+    };
     while place < end {
-        let next = place.saturating_add(1);
-        let Some(from) = items.start(place)? else {
-            place = next;
-            continue;
-        };
-        if from >= *last_edge {
-            break;
-        }
-        let to = match hold {
-            Hold::Next => ends(items, (place, from), (next < end).then_some(next))?.unwrap_or(*last_edge),
-            Hold::Moment => from,
-        };
-        if let Some(edge) = crowd.past(from).filter(|edge| to < *edge) {
-            let after = items.at_or_after(edge)?;
-            out.push(Band { from, to: edge, shown: Shown::Crowded }, Hold::Next);
-            // the last item of the crowd holds past it
-            let last = if hold == Hold::Next { after.saturating_sub(1) } else { after };
-            place = last.max(next);
-            continue;
-        }
-        match told(place)? {
-            Told::Word(word) => out.push(Band { from, to: to.min(*last_edge), shown: Shown::Word(word) }, hold),
-            Told::Nothing => {}
-            Told::Later => out.pending = true,
-        }
+        let Some(next) = pass.item(place, &mut told)? else { break };
         place = next;
     }
-    Ok(out)
+    Ok(pass.out)
+}
+
+/// One pass over the items of a window.
+struct Pass<'a, I> {
+    items: &'a I,
+    hold: Hold,
+    /// The place past the last item.
+    end: u64,
+    /// Where the window ends.
+    last_edge: Tick,
+    crowd: Crowd<'a>,
+    out: Bands,
+}
+
+impl<I: Items> Pass<'_, I> {
+    /// Adds what the item at `place` shows. The place to go on at; `None` past the window.
+    fn item(&mut self, place: u64, told: &mut impl FnMut(u64) -> Result<Told, I::Error>) -> Result<Option<u64>, I::Error> {
+        let next = place.saturating_add(1);
+        let Some(from) = self.items.start(place)? else {
+            return Ok(Some(next));
+        };
+        if from >= self.last_edge {
+            return Ok(None);
+        }
+        let to = match self.hold {
+            Hold::Next => ends(self.items, (place, from), (next < self.end).then_some(next))?.unwrap_or(self.last_edge),
+            Hold::Moment => from,
+        };
+        if let Some(edge) = self.crowd.past(from).filter(|edge| to < *edge) {
+            return self.crowded(from, edge, next).map(Some);
+        }
+        match told(place)? {
+            Told::Word(word) => self.out.push(Band { from, to: to.min(self.last_edge), shown: Shown::Word(word) }, self.hold),
+            Told::Nothing => {}
+            Told::Later => self.out.pending = true,
+        }
+        Ok(Some(next))
+    }
+
+    /// Adds the crowd from `from` to `edge`, the end of its point. The place to go on at, `next` or later.
+    fn crowded(&mut self, from: Tick, edge: Tick, next: u64) -> Result<u64, I::Error> {
+        let after = self.items.at_or_after(edge)?;
+        self.out.push(Band { from, to: edge, shown: Shown::Crowded }, Hold::Next);
+        // the last item of the crowd holds past it
+        let last = if self.hold == Hold::Next { after.saturating_sub(1) } else { after };
+        Ok(last.max(next))
+    }
 }
 
 /// Where the value of the item at `place`, which starts at `from`, ends: at the next item, or where it is no longer known.
@@ -169,7 +201,7 @@ struct Crowd<'a> {
     edges: &'a [Tick],
     /// The edge past the point.
     point: usize,
-    items: usize,
+    items: Count<Item, u64>,
 }
 
 impl Crowd<'_> {
@@ -177,9 +209,9 @@ impl Crowd<'_> {
     fn past(&mut self, from: Tick) -> Option<Tick> {
         let point = self.edges.partition_point(|edge| *edge <= from);
         if point != self.point {
-            (self.point, self.items) = (point, 0);
+            (self.point, self.items) = (point, Count::new(0));
         }
-        self.items = self.items.saturating_add(1);
+        self.items = Count::new(self.items.get().saturating_add(1));
         (self.items > CROWD_MAX).then(|| self.edges.get(point).copied()).flatten()
     }
 }
@@ -194,7 +226,7 @@ mod tests {
     struct Made {
         starts: Vec<i64>,
         known: Option<i64>,
-        read: Cell<usize>,
+        read: Cell<u64>,
     }
 
     impl Made {
@@ -292,7 +324,7 @@ mod tests {
         for hold in [Hold::Next, Hold::Moment] {
             made.read.set(0);
             let bands = made.bands(&edges, hold);
-            assert!(made.read.get() <= 100 * (CROWD_MAX + 1), "{} items were read", made.read.get());
+            assert!(made.read.get() <= 100 * (CROWD_MAX.get() + 1), "{} items were read", made.read.get());
             assert!(bands.iter().any(|(_, _, shown)| shown == "crowded"), "it says that not every item was read");
         }
     }
