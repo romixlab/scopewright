@@ -2515,6 +2515,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_export_testkit"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_export_client",
+ "eventfull_export_host",
+ "eventfull_export_module",
+ "eventfull_feed_store",
+ "eventfull_program_testkit",
+ "eventfull_store",
+ "eventfull_time",
+ "futures-lite",
+ "shrink_wrap",
+ "tokio",
+ "wire_weaver",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
 name = "eventfull_export_text"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
@@ -4789,6 +4810,9 @@ name = "lz4_flex"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ecbdfe44b1bd960b68170b417450a628c43f7cf56bb3c5317e61cb230ee7f226"
+dependencies = [
+ "twox-hash",
+]
 
 [[package]]
 name = "mach2"
@@ -6938,6 +6962,12 @@ dependencies = [
  "unicode-properties",
  "unicode-script",
 ]
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "rvariant"
@@ -9182,6 +9212,7 @@ dependencies = [
  "sw_i2c",
  "sw_items",
  "sw_jobs",
+ "sw_mcap",
  "sw_project_reader",
  "sw_py_testkit",
  "sw_reader",
@@ -9902,6 +9933,32 @@ dependencies = [
  "sw_session_host",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_mcap"
+version = "0.37.0-beta.2"
+dependencies = [
+ "crc32fast",
+ "eventfull_export_module",
+ "eventfull_export_testkit",
+ "eventfull_reader_module",
+ "eventfull_table_host",
+ "eventfull_table_testkit",
+ "eventfull_time",
+ "lz4_flex",
+ "ruzstd",
+ "serde_json",
+ "sw_api_types",
+ "sw_can",
+ "sw_can_items",
+ "sw_dbc",
+ "sw_items",
+ "sw_pcap",
+ "ww_api",
+ "ww_can_bus",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -12433,6 +12490,12 @@ dependencies = [
  "sha1",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "type-map"

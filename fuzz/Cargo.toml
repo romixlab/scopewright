@@ -29,6 +29,7 @@ sw_items = { path = "../crates/contracts/sw_items" }
 sw_net_items = { path = "../crates/contracts/sw_net_items" }
 sw_ogg = { path = "../crates/domain/sw_ogg" }
 sw_link = { path = "../crates/domain/sw_link" }
+sw_mcap = { path = "../crates/domain/sw_mcap" }
 sw_net = { path = "../crates/domain/sw_net" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
@@ -67,6 +68,13 @@ bench = false
 [[bin]]
 name = "pcap"
 path = "fuzz_targets/pcap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mcap"
+path = "fuzz_targets/mcap.rs"
 test = false
 doc = false
 bench = false

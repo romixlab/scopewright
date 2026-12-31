@@ -200,6 +200,7 @@ eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-featu
 # Exports (FILE-15): the host that gives a module the data and puts its files in place, the kit of the module that is part
 # of the app, that module's formats, and what any module says about itself with its settings merged over their layers
 eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_testkit = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -302,6 +303,10 @@ web-sys = { version = "0.3", default-features = false, features = ["std"] }
 wasm-bindgen-cli-support = { version = "0.2", default-features = false }
 brotli = { version = "9", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# The chunks of MCAP files (FILE-27): LZ4 written and read, Zstandard read, their checksums. All in Rust without C
+crc32fast = { version = "1", default-features = false, features = ["std"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode", "frame", "checked-decode"] }
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 sha2 = { version = "0.11", default-features = false }
 web-time = { version = "1", default-features = false }
 # The waker of the window that watches the waiting calls, set and woken without a lock
@@ -492,6 +497,7 @@ sw_describe = { path = "crates/foundation/sw_describe" }
 sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
+sw_mcap = { path = "crates/domain/sw_mcap" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
