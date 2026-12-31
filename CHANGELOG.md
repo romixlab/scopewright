@@ -417,6 +417,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
 - Stop also holds for an input that is still opening; it no longer starts a recording of its own (REC-21).
 - Packets between 96 KiB and 256 KiB are decoded instead of showing as a gap (NET-2).
