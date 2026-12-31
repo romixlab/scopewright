@@ -1,0 +1,21 @@
+[package]
+name = "sw_own_types_testkit"
+description = "A made item type with an enum, an option, a result, arrays and nested structs, and items of it, for the tests of what splits a track into lanes"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the sizes of the made types, as a program that sends them describes them
+shrink_wrap = { workspace = true, features = ["std"] }
+sw_items = { workspace = true, features = ["std"] }
+ww_numeric = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_version = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
