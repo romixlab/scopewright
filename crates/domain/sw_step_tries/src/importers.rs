@@ -201,7 +201,7 @@ fn chosen(modules: &InUse, named: &StepRefOwned, (settings, is_page): (&str, boo
         ImporterState::Ready => {}
         ImporterState::WindowOnly => return Err(ImporterError::WindowOnly),
         ImporterState::Waits => return Err(ImporterError::Waits),
-        ImporterState::NotHere => return Err(ImporterError::NotHere),
+        ImporterState::NotHere | ImporterState::Unknown(_) => return Err(ImporterError::NotHere),
     }
     if entry.makes == ImporterMakes::File {
         let Ok(counted) = options::chosen(&[], settings) else {

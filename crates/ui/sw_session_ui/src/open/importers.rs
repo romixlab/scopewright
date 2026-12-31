@@ -79,6 +79,7 @@ impl Row {
             ImporterMakes::Tables => "It makes tables of the project",
             ImporterMakes::Both => "It makes tracks and tables",
             ImporterMakes::File => "The project keeps the file as it is",
+            ImporterMakes::Unknown(_) => "What it makes is not known to this version",
         };
         let about = entry.says_about.as_str();
         let (name, help) = match &entry.module {
@@ -96,7 +97,7 @@ impl Row {
         let off = match entry.state {
             ImporterState::Ready | ImporterState::WindowOnly => None,
             ImporterState::Waits => Some(WAITS),
-            ImporterState::NotHere => Some(NOT_HERE),
+            ImporterState::NotHere | ImporterState::Unknown(_) => Some(NOT_HERE),
         };
         Self { title: format!("{name}…"), entry, key, name, help, off }
     }
@@ -162,6 +163,7 @@ impl Row {
             (true, ImporterMakes::Tables) => "tables",
             (true, ImporterMakes::Both) => "tracks, tables",
             (true, ImporterMakes::File) => "kept",
+            (true, ImporterMakes::Unknown(_)) => "",
         };
         let entry = DynamicEntry::new(&*self.key, &*self.title).mark(badge).tooltip(&*self.help);
         match self.off.or(blocked) {

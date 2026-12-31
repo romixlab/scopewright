@@ -17,7 +17,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A file that only an importer reads opens its import window when dropped on the timeline (FILE-26).
 - `data.importers` lists the importers, `data.import` takes a file in with one by its id (FILE-26).
 - File, Import has Picture…, Note… and Text…, which keep a file in the project as it is (FILE-26).
-- "Signals of a DBC file…" in the menu of a lane of CAN frames opens the CAN panel there, without a device (CAN-6).
+- "Signals of a DBC file…" in the menu of a CAN lane opens the CAN panel without a device (CAN-6).
 - The CAN panel shows the frames of an imported log; sending and timers say why they are off (CAN-5).
 - A DBC file dropped or picked together with a CAN log is offered for its buses (CAN-8).
 - A DBC file dropped on a lane of CAN frames names its signals; elsewhere it goes into the project (CAN-6).
@@ -401,9 +401,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- Samples outside the range of a plot show as arrowheads at its edge, no longer as part of the curve (DATA-5).
+- Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
-- The details of an entry picked on the Data page show in the Inspector, and the page is wider (DATA-1, PLAT-2).
+- The details of an entry picked on the Data page show in the Inspector; the page is wider (DATA-1).
 - Takes wire_weaver 0.30.0 and ww_stdlib 0.32.0; older projects open as before (DEV-1).
 - A project file with a damaged index opens without loss, and deleting files on the Storage page repairs it (FILE-24).
 - A step gets the columns named as it asks for them, also those it can do without (DATA-16).
