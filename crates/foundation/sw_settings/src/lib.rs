@@ -204,6 +204,7 @@ mod tests {
             "timeline.marker_key",
             "exports.groups",
             "exports.answer_max",
+            "exports.path_programs",
             "record.default_rate",
             "record.level_from",
             "record.level_to",

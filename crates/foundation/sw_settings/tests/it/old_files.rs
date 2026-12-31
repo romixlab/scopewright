@@ -178,6 +178,7 @@ fn of_0_37_0_beta_2() -> Settings {
     settings.exports = ExportsSettings {
         groups: [("eventfull.csv".to_owned(), serde_json::json!({ "separator": "semicolon" }))].into(),
         answer_max: Secs::new(30),
+        ..ExportsSettings::default()
     };
     settings
 }

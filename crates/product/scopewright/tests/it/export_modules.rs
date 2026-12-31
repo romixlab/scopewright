@@ -1,6 +1,7 @@
 //! The Settings window's page of module programs (DATA-14, FILE-15): it lists them, starts none, and only a click on the
 //! question's button allows one, with what the person switched on.
 
+mod on_path;
 mod signed;
 
 use crate::keep::until;
