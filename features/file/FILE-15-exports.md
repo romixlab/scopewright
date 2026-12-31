@@ -35,6 +35,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/pictures.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_export.rs
 related: [DATA-4, DATA-20, TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, FILE-25, FILE-27, CAN-3, GPIO-3]
+agents:
+  area: project
+  can: Write samples, events, CAN frames, logic levels, spectra or tables to files such as CSV, Excel, JSON, WAV or VCD.
+  reach: [session.exports]
+  words: [export, FLAC, NPY, candump, pcapng, GTKWave, clipboard]
 ---
 
 One contract for every export. A format belongs to an export module, which speaks `eventfull_export_api` (CORE-222

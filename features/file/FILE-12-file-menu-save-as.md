@@ -12,6 +12,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/recover.rs
   - crates/product/scopewright/tests/it/projects.rs
 related: [PLAT-20]
+agents:
+  area: project
+  can: List the recent projects to open again, and show the projects folder in the file manager.
+  reach: [session.recent, session.open_projects_folder]
+  lacks: An agent's list leaves out projects opened from other folders.
+  words: [history, last opened]
 ---
 
 File, Save as… shows the system's save dialog (name and folder, filled with the suggested free name in the projects

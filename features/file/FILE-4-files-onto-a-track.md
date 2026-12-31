@@ -18,6 +18,12 @@ tests:
   - crates/tests/sw_sound_import_testkit/tests/it
   - crates/product/scopewright/tests/it/onto.rs
 related: [FILE-10]
+agents:
+  area: sound
+  can: Place a sound file on the lane of an earlier one, at its end, a time or its date.
+  reach: [session.tapes.open_file_onto, session.tapes.onto_tracks, session.tapes.file_time, session.tapes.remove_file_run]
+  lacks: The files need the same number of channels.
+  words: [append, join, same lane]
 ---
 
 A sound file goes onto the track of an earlier one, so recordings of several experiments lie on one lane: after its end,

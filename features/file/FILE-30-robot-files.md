@@ -10,6 +10,8 @@ tests:
   - fuzz/fuzz_targets/urdf.rs
   - fuzz/fuzz_targets/mjcf.rs
 related: [FILE-1, DATA-2]
+agents:
+  inside: a library for robots that nothing in the app shows yet
 ---
 
 A library so far: no window and no command shows a robot yet.

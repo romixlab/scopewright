@@ -11,6 +11,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/sound.rs
   - crates/ui/sw_timeline_ui/tests/it/sound.rs
 related: [TL-249]
+agents:
+  inside: what the info of a sound track says of its file
 ---
 
 - Done: reading a sound file keeps its rate, channels, sample format, bits a sample, length, container, codec and

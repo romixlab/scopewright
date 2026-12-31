@@ -12,6 +12,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/onto.rs
   - crates/product/scopewright/tests/it/onto.rs
 related: [FILE-4]
+agents:
+  inside: what the import window asks, told by FILE-4
 ---
 
 - Done: `session.tapes.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today),

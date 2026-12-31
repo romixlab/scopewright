@@ -12,6 +12,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/onto.rs
   - crates/tests/sw_commands_tests/tests/it/lanes.rs
   - crates/product/scopewright/tests/it/onto.rs
+agents:
+  inside: how a track takes samples of another type, told by FILE-4
 ---
 
 Its spectrogram showed in pieces. Now the file and the track go to the narrowest type that holds both without loss: 16

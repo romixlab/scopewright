@@ -9,6 +9,8 @@ code:
   - crates/product/scopewright/src/app.rs
 tests:
   - crates/product/scopewright/tests/it/open.rs
+agents:
+  inside: in which folder a dialog opens
 ---
 
 File, Open and File, Import open their dialog in the folder the last pick of their kind came from, projects and sound
