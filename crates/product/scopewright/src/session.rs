@@ -274,6 +274,8 @@ impl Session {
     /// When the threads the port to the hub runs on could not start.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn find_devices(&self) -> std::io::Result<()> {
+        // listed alone: a click on Preview or Record opens one
+        self.commands.use_cameras();
         use sw_devices::{HubAt, LanStart, WwHub};
         use sw_serial::{SerialPorts, ThisPc};
         let lan = if cfg!(windows) { LanStart::OnDiscover } else { LanStart::AtStart };
@@ -294,6 +296,8 @@ impl Session {
     /// Never: the web's port starts no thread.
     #[cfg(target_arch = "wasm32")]
     pub fn find_devices(&self) -> std::io::Result<()> {
+        // listed alone: a click on Preview or Record opens one
+        self.commands.use_cameras();
         self.commands.use_hub(self.with_sound(Arc::new(sw_devices::NoDevices)));
         Ok(())
     }

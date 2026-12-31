@@ -33,6 +33,7 @@ pub use words::NO_ROOM;
 use crate::run::{Opened, Recording, Runner};
 use crate::seats::{Seat, Seats, Wants};
 use eventfull_camera_in::{Access, ListedOwned};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use sw_api_types::{RoleOwned, SourceRefOwned};
@@ -60,7 +61,7 @@ pub struct Leave(());
 impl Leave {
     /// The leave of a person who clicked, or who said yes to this one call of somebody else.
     ///
-    /// Only the gate's side of the commands calls this, in one place: a call that did not ask gets none.
+    /// `sw_commands` calls this in one place, its `camera_leave`: a call that did not ask gets none.
     pub fn of_a_person() -> Self {
         Self(())
     }
@@ -70,11 +71,17 @@ impl Leave {
 pub struct Cameras {
     pc: Mutex<Arc<dyn Pc>>,
     seats: Arc<Seats>,
+    /// The names of the cameras listed last, by their role.
+    names: Mutex<BTreeMap<String, String>>,
 }
 
+/// Why a program that did not say [Cameras::use_this_pc] has none.
+const NOT_USED: &str = "This program uses no cameras.";
+
 impl Default for Cameras {
+    /// No camera, until [Self::use_this_pc]: a test that says nothing never sees a real one.
     fn default() -> Self {
-        Self { pc: Mutex::new(Arc::new(pc::this_pc())), seats: Arc::default() }
+        Self { pc: Mutex::new(Arc::new(Without(NOT_USED))), seats: Arc::default(), names: Mutex::default() }
     }
 }
 
@@ -100,6 +107,17 @@ impl Cameras {
     /// The PC whose cameras these are.
     fn pc(&self) -> Arc<dyn Pc> {
         Arc::clone(&self.pc.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Has the cameras of this PC from now on. It opens none.
+    pub fn use_this_pc(&self) {
+        *self.pc.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(pc::this_pc());
+    }
+
+    /// The name of the camera under `role`, once it was listed. It asks nobody.
+    pub fn name_of(&self, role: &str) -> Option<String> {
+        let names = self.names.lock().unwrap_or_else(PoisonError::into_inner);
+        names.get(role).cloned()
     }
 
     /// Has the cameras of `pc` in the place of this PC's, for a test.
@@ -136,6 +154,8 @@ impl Cameras {
             cameras.push(self.told((SourceRefOwned { role: RoleOwned(cut(&role)), path: cut(CAMERA_PATH) }, set_up), None));
         }
         cameras.truncate(CAMERAS_MAX);
+        let named = cameras.iter().map(|camera| (camera.source.role.0.to_string(), camera.name.to_string()));
+        *self.names.lock().unwrap_or_else(PoisonError::into_inner) = named.collect();
         CameraInputsOwned {
             off: off.as_deref().map(cut),
             cameras: MaxLen::new(cameras).expect("cut to CAMERAS_MAX"),
