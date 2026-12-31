@@ -1,12 +1,10 @@
 //! The parts of a record, written.
 
-use super::HEAD_BYTES;
-
 /// Adds the record of `kind` whose content `fill` adds.
 pub(super) fn record(out: &mut Vec<u8>, kind: u8, fill: impl FnOnce(&mut Vec<u8>)) {
     out.push(kind);
     let length_at = out.len();
-    out.extend([0; HEAD_BYTES - 1]);
+    u64(out, 0);
     let start = out.len();
     fill(out);
     let length = out.len() - start;

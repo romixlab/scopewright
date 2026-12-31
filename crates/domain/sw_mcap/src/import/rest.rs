@@ -53,7 +53,7 @@ pub(super) fn rest(file: &Reader, board: &Board) -> RestOwned {
     }
 }
 
-/// The note that `text` holds for `items`, unless there are none.
+/// Tells how many `items` there are of what `text` says, unless there are none.
 fn note(items: Count<Item, u64>, text: &str) -> Option<NoteOwned> {
     (items.get() > 0).then(|| NoteOwned {
         level: NoteLevel::Doubtful,

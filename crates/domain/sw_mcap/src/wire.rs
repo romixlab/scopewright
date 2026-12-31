@@ -43,20 +43,27 @@ impl<'b> Fields<'b> {
     fn field(&mut self) -> Option<(u32, Value<'b>)> {
         let key = varint(&mut self.0)?;
         let number = u32::try_from(key >> 3).ok().filter(|number| *number > 0)?;
-        let value = match key & 7 {
-            0 => Value::Varint(varint(&mut self.0)?),
-            1 => Value::Fixed64(u64::from_le_bytes(fixed(&mut self.0)?)),
-            2 => {
-                let length = usize::try_from(varint(&mut self.0)?).ok()?;
-                let (value, rest) = self.0.split_at_checked(length)?;
-                self.0 = rest;
-                Value::Bytes(value)
-            }
-            5 => Value::Fixed32(u32::from_le_bytes(fixed(&mut self.0)?)),
+        Some((number, self.value(key & 7)?))
+    }
+
+    /// The value of a field written as `kind` says.
+    fn value(&mut self, kind: u64) -> Option<Value<'b>> {
+        match kind {
+            0 => varint(&mut self.0).map(Value::Varint),
+            1 => fixed(&mut self.0).map(|bytes| Value::Fixed64(u64::from_le_bytes(bytes))),
+            2 => self.bytes().map(Value::Bytes),
+            5 => fixed(&mut self.0).map(|bytes| Value::Fixed32(u32::from_le_bytes(bytes))),
             // groups, which no writer has made for many years
-            _ => return None,
-        };
-        Some((number, value))
+            _ => None,
+        }
+    }
+
+    /// Bytes behind their length.
+    fn bytes(&mut self) -> Option<&'b [u8]> {
+        let length = usize::try_from(varint(&mut self.0)?).ok()?;
+        let (value, rest) = self.0.split_at_checked(length)?;
+        self.0 = rest;
+        Some(value)
     }
 }
 

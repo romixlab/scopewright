@@ -11,7 +11,7 @@ use eventfull_reader_module::EventItems;
 use eventfull_reader_module::tables::name;
 use std::collections::{BTreeMap, BTreeSet};
 use ww_si::units::Item;
-use ww_si::{Count, Nanos};
+use ww_si::{Bytes, Count, Nanos};
 use ww_tape::TrackNum;
 
 /// What a topic holds.
@@ -93,7 +93,7 @@ pub(super) struct Board {
     /// Messages of channels that the file does not define.
     pub(super) homeless: Count<Item, u64>,
     /// The bytes of the messages whose items wait.
-    waiting: usize,
+    waiting: Bytes<u64>,
 }
 
 impl Board {
@@ -214,7 +214,7 @@ impl Board {
             Holds::Nothing(_) => Ok(()),
         };
         note(broken, read);
-        self.waiting += message.data.len();
+        self.waiting += Bytes::new(message.data.len() as u64);
     }
 
     /// Ends the states that last still, where the file does.
@@ -226,16 +226,15 @@ impl Board {
         }
     }
 
-    pub(super) fn waiting(&self) -> usize {
+    pub(super) fn waiting(&self) -> Bytes<u64> {
         self.waiting
     }
 
     /// Takes the items of each track that has at least `bytes_min` of them.
-    // spirit-level: allow(exact-units-plain-number) the length of a buffer, compared with that of others
-    pub(super) fn take(&mut self, bytes_min: usize) -> Vec<(TrackNum, EventItems)> {
+    pub(super) fn take(&mut self, bytes_min: Bytes<u64>) -> Vec<(TrackNum, EventItems)> {
         let lanes = self.topics.iter_mut().flat_map(Topic::lanes_mut);
         let due = lanes.filter(|lane| lane.waiting() >= bytes_min).map(|lane| (lane.number, lane.take())).collect();
-        self.waiting = 0;
+        self.waiting = Bytes::new(0);
         due
     }
 }

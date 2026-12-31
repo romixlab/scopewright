@@ -3,6 +3,7 @@
 
 use crate::container::Schema;
 use std::collections::BTreeMap;
+use ww_si::Bytes;
 
 /// Most types of a schema.
 const TYPES_MAX: usize = 4_096;
@@ -13,14 +14,9 @@ const FIELDS_MAX: usize = 2_048;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Bool,
-    I8,
-    U8,
-    I16,
-    U16,
-    I32,
-    U32,
-    I64,
-    U64,
+    /// A whole number of so many bytes with a sign.
+    Signed(Bytes<u8>),
+    Unsigned(Bytes<u8>),
     F32,
     F64,
     Text,
@@ -29,6 +25,40 @@ pub(super) enum Kind {
     /// The place of its type.
     Type(usize),
 }
+
+impl Kind {
+    /// A byte. A list of them is told as bytes.
+    pub(super) const BYTE: Self = Self::Unsigned(Bytes::new(1));
+
+    /// The bytes of a number or a flag; none for what is made of several values.
+    pub(super) const fn size(self) -> Option<Bytes<u8>> {
+        match self {
+            Self::Bool => Some(Bytes::new(1)),
+            Self::Signed(size) | Self::Unsigned(size) => Some(size),
+            Self::F32 => Some(Bytes::new(4)),
+            Self::F64 => Some(Bytes::new(8)),
+            Self::Text | Self::Moment | Self::Lasts | Self::Type(_) => None,
+        }
+    }
+}
+
+/// The types that every message may use, by their names.
+const PLAIN: [(&str, Kind); 14] = [
+    ("bool", Kind::Bool),
+    ("int8", Kind::Signed(Bytes::new(1))),
+    ("uint8", Kind::BYTE),
+    ("byte", Kind::BYTE),
+    ("char", Kind::BYTE),
+    ("int16", Kind::Signed(Bytes::new(2))),
+    ("uint16", Kind::Unsigned(Bytes::new(2))),
+    ("int32", Kind::Signed(Bytes::new(4))),
+    ("uint32", Kind::Unsigned(Bytes::new(4))),
+    ("int64", Kind::Signed(Bytes::new(8))),
+    ("uint64", Kind::Unsigned(Bytes::new(8))),
+    ("float32", Kind::F32),
+    ("float64", Kind::F64),
+    ("string", Kind::Text),
+];
 
 /// How many values a field holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,27 +166,17 @@ fn many(kind: &str) -> Option<(&str, Many)> {
 fn kind_of(kind: &str, package: &str, places: &BTreeMap<(&str, &str), usize>) -> Option<Kind> {
     // the most characters a text may have say nothing of how it is written
     let kind = kind.split("<=").next().unwrap_or(kind);
-    Some(match kind {
-        "bool" => Kind::Bool,
-        "int8" => Kind::I8,
-        "uint8" | "byte" | "char" => Kind::U8,
-        "int16" => Kind::I16,
-        "uint16" => Kind::U16,
-        "int32" => Kind::I32,
-        "uint32" => Kind::U32,
-        "int64" => Kind::I64,
-        "uint64" => Kind::U64,
-        "float32" => Kind::F32,
-        "float64" => Kind::F64,
-        "string" => Kind::Text,
-        "Header" => Kind::Type(*places.get(&("std_msgs", "Header"))?),
-        _ => {
-            let (other, name) = parts(kind);
-            match (if other.is_empty() { package } else { other }, name) {
-                ("builtin_interfaces", "Time") => Kind::Moment,
-                ("builtin_interfaces", "Duration") => Kind::Lasts,
-                place => Kind::Type(*places.get(&place)?),
-            }
-        }
-    })
+    if let Some((_, plain)) = PLAIN.iter().find(|(name, _)| *name == kind) {
+        return Some(*plain);
+    }
+    let place = match parts(kind) {
+        ("", "Header") => ("std_msgs", "Header"),
+        ("", name) => (package, name),
+        place => place,
+    };
+    match place {
+        ("builtin_interfaces", "Time") => Some(Kind::Moment),
+        ("builtin_interfaces", "Duration") => Some(Kind::Lasts),
+        place => places.get(&place).copied().map(Kind::Type),
+    }
 }

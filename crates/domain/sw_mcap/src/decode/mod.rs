@@ -6,8 +6,8 @@ mod proto;
 mod ros;
 
 use crate::container::Schema;
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Nanos};
 
 /// Most values of a list that are told one by one. A longer list is no set of graphs: an image, the points of a scan.
 pub(crate) const ELEMENTS_MAX: usize = 16;
@@ -28,8 +28,8 @@ pub(crate) enum Leaf<'a> {
     Bytes(&'a [u8]),
     /// A moment, which is no number to draw.
     Moment,
-    /// How long something lasts, in seconds.
-    Lasts(f64),
+    /// How long something lasts.
+    Lasts(Nanos<i64>),
 }
 
 /// Who takes the values of a message.
@@ -37,8 +37,13 @@ pub(crate) trait Sink {
     /// Takes the value at `path`: `pose.position.x`, `ranges[3]`; empty for a message that is one value.
     fn leaf(&mut self, path: &str, leaf: Leaf<'_>);
 
-    /// Is told that `path` is a list of `items` values, more than [ELEMENTS_MAX], which are not told.
-    fn long(&mut self, path: &str, items: usize);
+    /// Is told that `path` is a [long](is_long) list of `length` values, which are not told.
+    fn long(&mut self, path: &str, length: Count<Item, u64>);
+}
+
+/// Whether a list of `length` values is not told value by value.
+pub(crate) fn is_long(length: Count<Item, u64>) -> bool {
+    length.get() > ELEMENTS_MAX as u64
 }
 
 /// Why a message does not read.
@@ -103,9 +108,9 @@ impl Walk<'_> {
         self.sink.leaf(&self.path, leaf);
     }
 
-    /// Says that the path is a long list.
-    fn long(&mut self, items: usize) {
-        self.sink.long(&self.path, items);
+    /// Says that the path is a long list of `length` values.
+    fn long(&mut self, length: Count<Item, u64>) {
+        self.sink.long(&self.path, length);
     }
 
     /// Counts a value.
@@ -156,8 +161,8 @@ impl Sink for Counting {
         self.0 += 1;
     }
 
-    fn long(&mut self, _path: &str, items: usize) {
-        assert!(items > ELEMENTS_MAX, "a list of {items} is told value by value");
+    fn long(&mut self, _path: &str, length: Count<Item, u64>) {
+        assert!(is_long(length), "a list of {length} is told value by value");
     }
 }
 
@@ -172,6 +177,8 @@ pub(crate) fn values_of(schema: &Schema, encoding: &str, data: &[u8]) -> Option<
 #[cfg(test)]
 pub(crate) mod seen {
     use super::{Decoder, Leaf, Sink};
+    use ww_si::Count;
+    use ww_si::units::Item;
 
     #[derive(Debug, Default)]
     pub(crate) struct Seen(pub(crate) Vec<String>);
@@ -181,8 +188,8 @@ pub(crate) mod seen {
             self.0.push(format!("{path} {leaf:?}"));
         }
 
-        fn long(&mut self, path: &str, items: usize) {
-            self.0.push(format!("{path} has {items}"));
+        fn long(&mut self, path: &str, length: Count<Item, u64>) {
+            self.0.push(format!("{path} has {}", length.get()));
         }
     }
 

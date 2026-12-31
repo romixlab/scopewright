@@ -2,7 +2,9 @@
 //! behind the four bytes that say the byte order.
 
 use super::ros::{Field, Kind, Many, Types};
-use super::{ELEMENTS_MAX, Fault, Leaf, Walk};
+use super::{Fault, Leaf, Walk, is_long};
+use ww_si::units::Item;
+use ww_si::{Bytes, Count, Nanos, Secs, prefix};
 
 /// The bytes before the values.
 const HEAD_BYTES: usize = 4;
@@ -43,13 +45,14 @@ fn tell(types: &Types, field: &Field, values: &mut Values<'_>, walk: &mut Walk<'
         Many::Fixed(count) => count,
         Many::Counted => values.u32().ok_or(CUT)?,
     };
+    let length = Count::new(count.into());
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    if field.kind == Kind::U8 {
+    if field.kind == Kind::BYTE {
         walk.leaf(Leaf::Bytes(values.bytes(count).ok_or(CUT)?));
         return Ok(());
     }
-    if count > ELEMENTS_MAX {
-        walk.long(count);
+    if is_long(length) {
+        walk.long(length);
         return pass(types, (field.kind, count), values, walk);
     }
     for index in 0..count {
@@ -63,47 +66,31 @@ fn value(types: &Types, kind: Kind, values: &mut Values<'_>, walk: &mut Walk<'_>
     walk.spend()?;
     let leaf = match kind {
         Kind::Type(place) => return walk.deeper(|walk| message(types, place, values, walk)),
-        Kind::Bool => values.array().map(|[byte]: [u8; 1]| Leaf::Flag(byte != 0)),
-        Kind::I8 => values.array().map(|bytes| Leaf::Whole(i8::from_ne_bytes(bytes).into())),
-        Kind::U8 => values.array().map(|[byte]: [u8; 1]| Leaf::Whole(byte.into())),
-        Kind::I16 => values.array().map(|bytes| Leaf::Whole(i16::from_le_bytes(bytes).into())),
-        Kind::U16 => values.array().map(|bytes| Leaf::Whole(u16::from_le_bytes(bytes).into())),
-        Kind::I32 => values.array().map(|bytes| Leaf::Whole(i32::from_le_bytes(bytes).into())),
-        Kind::U32 => values.u32().map(|number| Leaf::Whole(number.into())),
-        Kind::I64 => values.array().map(|bytes| Leaf::Whole(i64::from_le_bytes(bytes).into())),
-        Kind::U64 => values.array().map(|bytes| Leaf::Whole(u64::from_le_bytes(bytes).into())),
-        Kind::F32 => values.array().map(|bytes| Leaf::Number(f32::from_le_bytes(bytes).into())),
-        Kind::F64 => values.array().map(|bytes| Leaf::Number(f64::from_le_bytes(bytes))),
-        Kind::Text => Some(Leaf::Text(values.text()?)),
-        Kind::Moment => values.time().map(|_| Leaf::Moment),
-        Kind::Lasts => values.time().map(|(seconds, nanos)| Leaf::Lasts(f64::from(seconds) + f64::from(nanos) / 1e9)),
+        Kind::Text => Leaf::Text(values.text()?),
+        Kind::Moment => values.time().map(|_| Leaf::Moment).ok_or(CUT)?,
+        Kind::Lasts => values.time().map(Leaf::Lasts).ok_or(CUT)?,
+        plain => values.plain(plain).ok_or(CUT)?,
     };
-    walk.leaf(leaf.ok_or(CUT)?);
+    walk.leaf(leaf);
     Ok(())
 }
 
 /// Passes over `count` values of `kind` without telling them.
 fn pass(types: &Types, (kind, count): (Kind, usize), values: &mut Values<'_>, walk: &mut Walk<'_>) -> Result<(), Fault> {
-    let size = match kind {
-        Kind::Bool | Kind::I8 | Kind::U8 => 1,
-        Kind::I16 | Kind::U16 => 2,
-        Kind::I32 | Kind::U32 | Kind::F32 => 4,
-        Kind::I64 | Kind::U64 | Kind::F64 => 8,
-        Kind::Text | Kind::Moment | Kind::Lasts | Kind::Type(_) => {
-            // the walk counts them, so a count that lies ends it
-            let mut silent = Walk {
-                path: String::new(),
-                depth: walk.depth,
-                left: walk.left,
-                sink: &mut Silent,
-            };
-            let done = (0..count).try_for_each(|_| value(types, kind, values, &mut silent));
-            walk.left = silent.left;
-            return done;
-        }
+    let Some(size) = kind.size() else {
+        // the walk counts them, so a count that lies ends it
+        let mut silent = Walk {
+            path: String::new(),
+            depth: walk.depth,
+            left: walk.left,
+            sink: &mut Silent,
+        };
+        let done = (0..count).try_for_each(|_| value(types, kind, values, &mut silent));
+        walk.left = silent.left;
+        return done;
     };
     values.align(size);
-    let length = count.checked_mul(size).ok_or(CUT)?;
+    let length = count.checked_mul(size.get().into()).ok_or(CUT)?;
     values.bytes(length).map(|_| ()).ok_or(CUT)
 }
 
@@ -113,13 +100,13 @@ struct Silent;
 impl super::Sink for Silent {
     fn leaf(&mut self, _path: &str, _leaf: Leaf<'_>) {}
 
-    fn long(&mut self, _path: &str, _items: usize) {}
+    fn long(&mut self, _path: &str, _length: Count<Item, u64>) {}
 }
 
 impl<'b> Values<'b> {
     /// Goes to the next place that `size` divides.
-    fn align(&mut self, size: usize) {
-        self.at = self.at.next_multiple_of(size);
+    fn align(&mut self, size: Bytes<u8>) {
+        self.at = self.at.next_multiple_of(size.get().into());
     }
 
     /// The next `count` bytes.
@@ -131,24 +118,43 @@ impl<'b> Values<'b> {
         Some(bytes)
     }
 
-    /// The bytes of the next number, the lowest first.
-    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
-        self.align(N);
-        let mut bytes: [u8; N] = self.bytes(N)?.try_into().ok()?;
-        if !self.is_little {
-            bytes.reverse();
-        }
-        Some(bytes)
+    /// The next number or flag, which is of `kind`; none where the message is cut, and for what is made of several values.
+    fn plain(&mut self, kind: Kind) -> Option<Leaf<'b>> {
+        let size = kind.size()?;
+        let word = self.word(size)?;
+        Some(match kind {
+            Kind::Bool => Leaf::Flag(word != 0),
+            Kind::Signed(_) => {
+                // up to the top and back, which copies the sign
+                let above = u64::BITS - u32::from(size.get()) * u8::BITS;
+                Leaf::Whole(((word << above).cast_signed() >> above).into())
+            }
+            Kind::F32 => Leaf::Number(f32::from_bits(word as u32).into()),
+            Kind::F64 => Leaf::Number(f64::from_bits(word)),
+            _ => Leaf::Whole(word.into()),
+        })
+    }
+
+    /// The next `size` bytes as a number without a sign, in the byte order of the message.
+    fn word(&mut self, size: Bytes<u8>) -> Option<u64> {
+        self.align(size);
+        let bytes = self.bytes(size.get().into())?;
+        let add = |word: u64, byte: &u8| word << 8 | u64::from(*byte);
+        Some(if self.is_little {
+            bytes.iter().rev().fold(0, add)
+        } else {
+            bytes.iter().fold(0, add)
+        })
     }
 
     fn u32(&mut self) -> Option<u32> {
-        self.array().map(u32::from_le_bytes)
+        self.word(Bytes::new(4)).map(|word| word as u32)
     }
 
-    /// Seconds and nanoseconds.
-    fn time(&mut self) -> Option<(i32, u32)> {
-        let seconds = i32::from_le_bytes(self.array()?);
-        Some((seconds, self.u32()?))
+    /// Seconds with a sign, then nanoseconds.
+    fn time(&mut self) -> Option<Nanos<i64>> {
+        let whole = Secs::new(self.u32()?.cast_signed()).to::<prefix::Nano, i64>()?;
+        whole.checked_add(Nanos::new(self.u32()?.into()))
     }
 
     /// A text, whose length counts the zero at its end.

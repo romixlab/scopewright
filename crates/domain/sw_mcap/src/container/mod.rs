@@ -30,7 +30,7 @@ pub const CHANNELS_MAX: usize = 4_096;
 /// Most faults that are told one by one.
 pub const FAULTS_MAX: usize = 32;
 
-/// The kinds of records.
+/// The kinds of records, named as the specification names them.
 pub(crate) mod op {
     pub(crate) const HEADER: u8 = 0x01;
     pub(crate) const FOOTER: u8 = 0x02;
@@ -38,17 +38,20 @@ pub(crate) mod op {
     pub(crate) const CHANNEL: u8 = 0x04;
     pub(crate) const MESSAGE: u8 = 0x05;
     pub(crate) const CHUNK: u8 = 0x06;
+    // spirit-level: allow(exact-units-plain-number) a kind of record, no position
     pub(crate) const MESSAGE_INDEX: u8 = 0x07;
+    // spirit-level: allow(exact-units-plain-number) a kind of record, no position
     pub(crate) const CHUNK_INDEX: u8 = 0x08;
     pub(crate) const ATTACHMENT: u8 = 0x09;
     pub(crate) const STATISTICS: u8 = 0x0b;
     pub(crate) const METADATA: u8 = 0x0c;
+    // spirit-level: allow(exact-units-plain-number) a kind of record, no position
     pub(crate) const METADATA_INDEX: u8 = 0x0d;
     pub(crate) const SUMMARY_OFFSET: u8 = 0x0e;
     pub(crate) const DATA_END: u8 = 0x0f;
 }
 
 /// The bytes before a record's content: its kind and its length.
-pub(crate) const HEAD_BYTES: usize = 9;
+pub(crate) const HEAD_LENGTH: Bytes<u64> = Bytes::new(9);
 /// The bytes of a message before its data.
 pub(crate) const MESSAGE_HEAD_BYTES: usize = 22;
