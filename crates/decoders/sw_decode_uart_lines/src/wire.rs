@@ -1,6 +1,6 @@
 //! The line read as characters: where one starts, and what each of its bits is.
 
-use crate::UART_LINES;
+use crate::RX_NAME;
 use crate::character::{Character, Frame};
 use crate::params::UartParams;
 use sw_decode_api::{Output, Span};
@@ -10,7 +10,7 @@ use ww_api::prelude::*;
 use ww_si::Count;
 use ww_si::units::Item;
 
-/// The line, by its place in [UART_LINES].
+/// The line, by its place in [`UART_LINES`](crate::UART_LINES).
 const RX: u8 = 0;
 /// A bit is cut into so many parts.
 const PARTS: u32 = 16;
@@ -169,7 +169,7 @@ impl Wire {
         let first = self.first.unwrap_or(self.last);
         let (start, end) = (base.at(first), base.at(self.last.max(first)));
         let what = LineNoteWhat::NotRead {
-            line: MaxLen::new_unchecked(UART_LINES[usize::from(RX)].name),
+            line: MaxLen::new_unchecked(RX_NAME),
             words: self.not_read,
         };
         let mut buffer = [0; NOTE_MAX];

@@ -22,9 +22,12 @@ use alloc::string::ToString as _;
 use sw_decode_api::{About, BadParams, DecoderKind, Line, Port};
 use sw_lines::{LINES, NOTES, OverLines};
 
+/// The name of its line.
+pub(crate) const RX_NAME: &str = "rx";
+
 /// The line it reads. A link has one for each direction, and a decoder reads one of them.
 pub static UART_LINES: [Line; 1] = [Line {
-    name: "rx",
+    name: RX_NAME,
     description: "The data, in the direction to read.",
     needed: true,
 }];

@@ -16,10 +16,10 @@ pub struct UartItems<'i> {
     pub character: RxChunk<'i>,
 }
 
-/// The wire version ww_uart declares in its `Cargo.toml`, which it exports nowhere.
+/// The wire version `ww_uart` declares in its `Cargo.toml`, which it exports nowhere.
 const UART_WIRE: WireVersion = WireVersion::new(2, 0);
 
-/// ww_uart, as a track and a run name it.
+/// `ww_uart`, as a track and a run name it.
 const UART_ITEMS: ItemCrate = ItemCrate {
     version: UART_FULL_GID,
     wire: UART_WIRE,
