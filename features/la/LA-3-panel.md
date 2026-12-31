@@ -3,6 +3,8 @@ id: LA-3
 title: Logic analyzer panel
 status: planned
 summary: Channels, rate, depth, trigger and Capture in one panel, with the state of the capture.
+code:
+  - crates/ui/sw_logic_ui/src
 related: [LA-1, LA-2]
 ---
 

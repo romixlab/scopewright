@@ -10,9 +10,11 @@ mod compare;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod logic;
 pub mod looks;
 pub mod project;
 pub mod sources;
+pub mod spi;
 pub mod tapes;
 pub mod threads;
 
@@ -22,9 +24,11 @@ pub use compare::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use logic::*;
 pub use looks::*;
 pub use project::*;
 pub use sources::*;
+pub use spi::*;
 pub use tapes::*;
 pub use threads::*;
 
@@ -862,6 +866,12 @@ pub trait SessionApi {
 
     /// The CAN buses: frames sent on them, and the files that name their signals.
     ww_impl!(can: CanApi);
+
+    /// The logic analyzers: what each can do, and captures of its channels as digital lanes.
+    ww_impl!(logic: LogicApi);
+
+    /// The SPI buses: watched, without taking part.
+    ww_impl!(spi: SpiApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

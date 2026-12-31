@@ -3,6 +3,9 @@ id: DEC-9
 title: UART and I2C from logic lines
 status: planned
 summary: Decoders on digital lanes that read UART bytes and I2C transactions.
+code:
+  - crates/decoders/sw_decode_uart_lines/src
+  - crates/decoders/sw_decode_i2c_lines/src
 related: [DEC-8, UART-1, I2C-2]
 ---
 

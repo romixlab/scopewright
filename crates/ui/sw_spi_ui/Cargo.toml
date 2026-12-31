@@ -1,0 +1,18 @@
+[package]
+name = "sw_spi_ui"
+description = "The panel of an SPI bus: its transfers, and one to send"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api = { workspace = true, features = ["local"] }
+sw_panels = { workspace = true }
+sw_spi = { workspace = true }
+
+[lints]
+workspace = true

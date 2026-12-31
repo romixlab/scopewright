@@ -3,6 +3,8 @@ id: LA-2
 title: Streaming logic lines
 status: planned
 summary: The channels of an analyzer recorded without an end, until stopped.
+code:
+  - crates/domain/sw_logic_commands/src/stream.rs
 related: [LA-1]
 ---
 

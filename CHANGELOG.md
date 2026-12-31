@@ -32,7 +32,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The baud rate changes and recording starts from a terminal's head; the text shown stays (UART-5).
 - Line settings that worked and terminal options are kept per serial port on this PC (UART-6).
 - Terminals send a chosen line ending, echo what is typed, stamp lines, show hex and wait between lines (UART-6).
+- `session.logic` captures channels of a logic analyzer as a job: rate, depth and trigger, then digital lanes (LA-1).
 - `session.sources.attach_lines` puts a decoder on chosen channels of digital lanes, of one source or several (DEC-8).
+- `session.spi.buses` lists the SPI buses of the devices (SPI-2).
 - An SPI decoder reads transfers from logic lines: every mode, words of 1 to 32 bits, missing lines, noise (SPI-1).
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).

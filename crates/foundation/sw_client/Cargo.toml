@@ -9,12 +9,12 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
-# only the generated code of the command API names it: the frame session.can.send takes
+# only the generated code of the command API names them: the frame session.can.send takes, the settings of a capture, a transfer of SPI
 [package.metadata.cargo-shear]
-ignored = ["ww_can_bus"]
+ignored = ["ww_can_bus", "ww_logic_analyzer", "ww_spi"]
 
 [package.metadata.cargo-machete]
-ignored = ["ww_can_bus"]
+ignored = ["ww_can_bus", "ww_logic_analyzer", "ww_spi"]
 
 [dependencies]
 # The command API, as the app's panels call it; here and not below: wire_weaver's codegen reads the API crates from this table alone
@@ -23,6 +23,9 @@ wire_weaver = { workspace = true, features = ["std"] }
 # Named by the generated client
 # the generated calls name the crate of the frame session.can.send takes (CAN-7)
 ww_can_bus = { workspace = true, features = ["std"] }
+# session.logic and session.spi take the types of the device traits (LA-1, SPI-3)
+ww_logic_analyzer = { workspace = true, features = ["std"] }
+ww_spi = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 

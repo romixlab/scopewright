@@ -14,12 +14,53 @@ const SCHEMA_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 const TYPES_DESCRIPTION: &str =
     "Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors";
 
+/// The name `def` has in `defs`: its own, or with a number where a type of another crate has that one already, as
+/// `Condition` and `Condition_2`.
+fn free_name(name: &str, def: &Value, defs: &BTreeMap<String, Value>) -> String {
+    let numbered = (2..).map(|nth| format!("{name}_{nth}"));
+    let mut names = core::iter::once(name.to_owned()).chain(numbered);
+    names.find(|name| defs.get(name).is_none_or(|known| known == def)).expect("the numbers do not end")
+}
+
+/// Points each `$ref` of `schema` to the new name of its definition.
+fn rename(schema: &mut Value, names: &BTreeMap<String, String>) {
+    match schema {
+        Value::Object(object) => {
+            if let Some(Value::String(at)) = object.get_mut("$ref")
+                && let Some(new) = at.strip_prefix("#/$defs/").and_then(|name| names.get(name))
+            {
+                *at = format!("#/$defs/{new}");
+            }
+            object.values_mut().for_each(|part| rename(part, names));
+        }
+        Value::Array(parts) => parts.iter_mut().for_each(|part| rename(part, names)),
+        _ => {}
+    }
+}
+
 /// Moves a schema's `$defs` into `defs`, which the whole document shares; a name never stands for two schemas.
 fn hoist(mut schema: Value, defs: &mut BTreeMap<String, Value>) -> Value {
+    let own = schema.get("$defs").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut names = BTreeMap::new();
+    // a definition is compared with its references renamed, which can give it a name of its own again
+    for _turn in 0..=own.len() {
+        let named = own.iter().map(|(name, def)| {
+            let mut def = def.clone();
+            rename(&mut def, &names);
+            (name.clone(), free_name(name, &def, defs))
+        });
+        let next: BTreeMap<String, String> = named.filter(|(name, new)| name != new).collect();
+        if next == names {
+            break;
+        }
+        names = next;
+    }
+    rename(&mut schema, &names);
     let object = schema.as_object_mut().expect("a schema is an object");
     object.remove("$schema");
     if let Some(Value::Object(own)) = object.remove("$defs") {
         for (name, def) in own {
+            let name = names.get(&name).cloned().unwrap_or(name);
             if let Some(known) = defs.get(&name) {
                 assert_eq!(known, &def, "two schemas named {name}");
             }

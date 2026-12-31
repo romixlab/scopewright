@@ -7,8 +7,10 @@ code:
   - crates/contracts/sw_items/src/spi.rs
   - crates/contracts/sw_items/src/spi_text.rs
   - crates/decoders/sw_decode_spi/src
+  - crates/domain/sw_spi/src/transfer.rs
 tests:
   - crates/decoders/sw_decode_spi/tests/it/main.rs
+  - crates/tests/sw_commands_tests/tests/it/logic.rs
   - fuzz/fuzz_targets/spi_lines.rs
 related: [DEC-8, LA-1, SPI-2]
 ---
