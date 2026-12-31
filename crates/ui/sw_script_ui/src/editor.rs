@@ -8,7 +8,7 @@ use crate::editor::message::message;
 use crate::editor::spot::Spot;
 use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
-use egui::text::{CCursor, CCursorRange, CharIndex, LayoutJob, TextFormat};
+use egui::text::{CCursor, CharIndex, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Margin, Modifiers, Order, Pos2, Rect, Response};
 use egui::{RichText, Role, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
@@ -230,7 +230,7 @@ impl Editor {
         written = drawn.inner.or(written);
         if let Some(offer) = written.and_then(|chosen| offers.list.get(chosen)) {
             let at = write(view, (offers.from, offers.at), &offer.name);
-            put_cursor(ui.ctx(), text.id, at);
+            sw_panels::put_cursor(ui.ctx(), text.id, at);
             self.offers = None;
         } else if text.cursor != Some(offers.at) && !drawn.response.contains_pointer() {
             self.offers = None;
@@ -307,14 +307,6 @@ fn write(view: &mut ScriptView, (from, at): (CharIndex, CharIndex), name: &str) 
     view.text_mut().replace_range(bytes, name);
     view.accept();
     from + name.chars().count()
-}
-
-/// Puts the cursor of the text `id` before the character `at`, and the keyboard on the text.
-fn put_cursor(ctx: &Context, id: Id, at: CharIndex) {
-    let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
-    state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
-    state.store(ctx, id);
-    ctx.memory_mut(|memory| memory.request_focus(id));
 }
 
 /// Shows the docs of the command under the pointer.
