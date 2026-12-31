@@ -377,6 +377,37 @@ fn what_would_take_long_together_has_a_limit() {
 }
 
 #[test]
+fn a_long_text_that_many_shapes_share_is_not_read_for_ever() {
+    let geoms = "<geom/>".repeat(5_000);
+    let blanks = " ".repeat(1 << 20);
+    let in_a_class = format!("<default><geom size='{blanks}1'/></default><worldbody>{geoms}</worldbody>");
+    let name = "a".repeat(1 << 20);
+    let as_a_name = format!(
+        "<default><default class='{name}'><geom size='1'/></default></default><worldbody><body childclass='{name}'>{geoms}</body></worldbody>"
+    );
+    for text in [in_a_class, as_a_name] {
+        let why = refused(&text);
+        assert!(matches!(why, Why::TooMany { what: "bytes in the classes of its elements", .. }), "{why}");
+    }
+}
+
+#[test]
+fn what_makes_more_bodies_is_refused_with_its_name() {
+    for tag in ["replicate", "composite", "flexcomp", "attach"] {
+        let error = world(&format!("<body>\n<{tag}/></body>")).expect_err(tag);
+        assert!(matches!(error.why, Why::Needs { .. }), "{error}");
+        assert!(error.to_string().contains(&format!("<{tag}>")), "{error}");
+        assert_eq!(error.line, Some(2));
+    }
+}
+
+#[test]
+fn a_setting_that_is_not_used_is_told() {
+    let reading = mjcf("<mujoco><compiler fusestatic='true' discardvisual='false'/></mujoco>").expect("a robot");
+    assert_eq!(told(&reading), ["fusestatic is not used"]);
+}
+
+#[test]
 fn an_empty_world_is_one_part() {
     let reading = world("").expect("a robot");
     assert_eq!((reading.robot.parts().len(), reading.robot.joints().len()), (1, 0));

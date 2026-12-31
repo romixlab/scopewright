@@ -36,3 +36,15 @@ fn a_seed_of_mjcf_is_a_robot() {
     // the world, four bodies and one part between two joints of a body
     assert_eq!((robot.parts().len(), robot.joints().len()), (6, 5));
 }
+
+#[test]
+fn the_corpus_of_sdf_is_read() {
+    replay("sdf");
+}
+
+#[test]
+fn a_seed_of_sdf_is_a_robot() {
+    let robot = check(include_bytes!("../../../../../fuzz/corpus/sdf/arm")).expect("a robot");
+    // the world, five links and one part between the two joints of a universal one; the screw is two joints as well
+    assert_eq!((robot.parts().len(), robot.joints().len()), (8, 7));
+}

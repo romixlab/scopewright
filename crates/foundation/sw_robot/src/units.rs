@@ -29,6 +29,11 @@ pub(crate) fn radians(number: f64) -> Radians {
     Fixed::try_new(number).unwrap_or(Radians::bounded(f64::INFINITY))
 }
 
+/// The number in the unit asked for; `None` where it is none.
+pub(crate) fn quantity<U>(number: f64) -> Option<Fixed<U, One, f64>> {
+    Fixed::try_new(number).ok()
+}
+
 /// The largest number a robot may have, in metres, radians or without a unit. Places along the deepest tree stay finite
 /// with it.
 pub(crate) const NUMBER_MAX: f64 = 1e9;

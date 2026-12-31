@@ -62,6 +62,11 @@ pub enum What {
         /// What it is.
         name: &'static str,
     },
+    /// Another model of the file; only one is read.
+    Model {
+        /// Its name.
+        name: String,
+    },
     /// The joint moves in a plane only; here it is free.
     Planar {
         /// The joint.
@@ -78,6 +83,7 @@ impl fmt::Display for What {
             Self::Skewed { path } => write!(f, "the mesh {path} is turned and scaled unevenly; its shape is left out"),
             Self::OpenLoop => f.write_str("parts hold each other in a closed loop, which is shown open"),
             Self::Setting { name } => write!(f, "{name} is not used"),
+            Self::Model { name } => write!(f, "the model {name} is not read; the file has several, and one is read"),
             Self::Planar { joint } => write!(f, "the joint {joint} moves in a plane; it is read as a free joint"),
         }
     }

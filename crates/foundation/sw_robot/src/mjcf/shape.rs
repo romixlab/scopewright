@@ -3,10 +3,10 @@
 use super::compiler::Compiler;
 use super::defaults::Styled;
 use super::mesh::{Found, Mesh, Meshes};
-use super::{from_z, turn};
+use super::turn;
 use crate::error::{RobotError, Why};
 use crate::notes::{Notes, What};
-use crate::place::{Axis, Place, Position};
+use crate::place::{Axis, Place, Position, from_z};
 use crate::tree::{Form, Role, Shape};
 use crate::units::{Metres, metres};
 

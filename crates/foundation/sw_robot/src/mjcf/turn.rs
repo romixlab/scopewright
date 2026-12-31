@@ -2,9 +2,8 @@
 
 use super::compiler::{Compiler, Follows};
 use super::defaults::Styled;
-use super::from_z;
 use crate::error::RobotError;
-use crate::place::{Axis, Turn, cross, dot};
+use crate::place::{Axis, Turn, cross, dot, from_z};
 use crate::units::radians;
 use crate::xml::El;
 

@@ -1,9 +1,11 @@
 //! Any bytes as a robot, for the fuzz targets and the replay of their corpora.
 
-use sw_robot::{FilePath, Form, Kind, MemoryFolder, Placed, Position, Radians, Robot, Turn, read};
+use sw_robot::{FilePath, Folder, Form, Kind, MemoryFolder, Placed, Position, Radians, Robot, Turn, read};
 use sw_robot::{Joint, JointValue, Metres};
 
 /// Reads bytes as a robot file and, after each byte 0, another file of the folder: `1.xml`, `2.xml` and so on.
+///
+/// Each of them is there a second time as a model that SDF includes: `m1/model.sdf` is `model://m1`.
 ///
 /// # Panics
 ///
@@ -14,18 +16,20 @@ pub fn check(data: &[u8]) -> Option<Robot> {
     folder.put(path("meshes/a.stl"), Vec::new());
     for (number, file) in data.split(|byte| *byte == 0).enumerate() {
         folder.put(path(&format!("{number}.xml")), file.to_vec());
+        folder.put(path(&format!("m{number}/model.sdf")), file.to_vec());
     }
     let reading = match read(&folder, &path("0.xml")) {
         Ok(reading) => reading,
         Err(error) => {
-            assert!(error.to_string().len() < 1_000, "an error as long as a file");
+            // it repeats two names at most, each cut to 120 characters of up to ten bytes
+            assert!(error.to_string().len() < 3_000, "an error as long as a file");
             return None;
         }
     };
     let robot = reading.robot;
     for form in robot.parts().iter().flat_map(|part| &part.shapes).map(|shape| &shape.form) {
         let Form::Mesh { path, scale } = form else { continue };
-        assert_eq!(path.as_str(), "meshes/a.stl");
+        assert!(folder.check(path).is_ok(), "a mesh that the folder has not: {path}");
         assert!(scale.iter().all(|scale| scale.is_finite()), "a mesh of no size");
     }
     let values: Vec<_> = (0..)

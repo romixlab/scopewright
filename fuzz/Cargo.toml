@@ -249,6 +249,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "sdf"
+path = "fuzz_targets/sdf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "withdrawn_modules"
 path = "fuzz_targets/withdrawn_modules.rs"
 test = false

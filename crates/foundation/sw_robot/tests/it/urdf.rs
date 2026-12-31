@@ -256,6 +256,20 @@ fn links_that_are_no_tree_are_refused() {
 }
 
 #[test]
+fn an_error_repeats_only_the_start_of_a_long_name() {
+    let name = "n".repeat(100_000);
+    let hangs_on = |parent| format!("<joint name='{parent}' type='fixed'><parent link='{parent}'/><child link='{name}'/></joint>");
+    for inside in [
+        format!("<link name='{name}'/><link name='{name}'/>"),
+        format!("<link name='{name}'/>{}{}", hangs_on("a"), hangs_on("b")),
+    ] {
+        let error = refused(&inside).1.to_string();
+        assert!(error.contains("nnn"), "{error}");
+        assert!(error.len() < 300, "an error of {} bytes", error.len());
+    }
+}
+
+#[test]
 fn a_file_that_is_no_robot_is_refused() {
     let why = |text: &str| urdf(text).expect_err(text).why;
     assert!(matches!(why("<sdf/>"), Why::NotARobot));
@@ -291,6 +305,15 @@ fn a_file_made_to_choke_the_reader_is_refused_at_once() {
         Why::Tree(TreeError::TooMany { what: "parts", .. })
     ));
     assert!(matches!(why(&" ".repeat((16 << 20) + 1)), Why::Folder(FolderError::TooLarge { .. })));
+}
+
+#[test]
+fn a_long_namespace_that_all_elements_share_is_not_searched() {
+    // each of many elements would search it for the name of xacro, which no such long one is
+    let namespace = format!("{}xacro", "a".repeat(1 << 20));
+    let links = many(1_000, |number| format!("<link name='l{number}'/>"));
+    let error = urdf(&format!("<robot name='r' xmlns='{namespace}'>{links}</robot>")).expect_err("links without joints");
+    assert!(matches!(error.why, Why::Tree(TreeError::TwoRoots { .. })), "{error}");
 }
 
 #[test]

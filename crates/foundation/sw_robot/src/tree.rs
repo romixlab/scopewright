@@ -175,7 +175,7 @@ pub enum Kind {
     Free,
 }
 
-/// From the least to the most value of a joint, both included.
+/// From the least to the most value of a joint, both included. One of them is infinite where only the other is a limit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Span<T> {
     /// The least.

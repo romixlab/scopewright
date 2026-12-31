@@ -160,6 +160,13 @@ impl Turn {
     }
 }
 
+/// The turn of a direction from the Z axis to `along`, the shortest way.
+pub(crate) fn from_z(along: Axis) -> Turn {
+    let [x, y, z] = along.direction();
+    // half way between the two directions; straight down it is half a turn, about X as `MuJoCo` has it
+    Turn::from_wxyz([1.0 + z, -y, x, 0.0]).unwrap_or_else(|| Turn::about(Axis::X, radians(std::f64::consts::PI)))
+}
+
 /// Where a frame is and how it is turned, as seen from another frame.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Place {
@@ -177,6 +184,14 @@ impl Place {
             at: self.at.plus(self.turn.apply(next.at)),
             turn: self.turn.then(next.turn),
         }
+    }
+
+    /// The place of the outer frame, seen from this one.
+    #[must_use]
+    pub(crate) fn back(self) -> Self {
+        let turn = self.turn.back();
+        let [x, y, z] = turn.apply(self.at).numbers();
+        Self { at: Position::of([-x, -y, -z]), turn }
     }
 
     /// The place of a point given in this frame.
