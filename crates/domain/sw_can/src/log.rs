@@ -162,10 +162,15 @@ const fn is_too_long(line: &[u8]) -> bool {
 /// `1436509052.249713` seconds; more than nine digits after the point are refused.
 fn seconds(word: &[u8]) -> Option<Nanos<i64>> {
     let (seconds, fraction) = str::from_utf8(word).ok()?.split_once('.')?;
-    let places = u32::try_from(fraction.len()).ok()?;
-    let fraction = decimal(fraction)?.checked_mul(10_i64.checked_pow(9_u32.checked_sub(places)?)?)?;
     let whole = decimal(seconds)?.checked_mul(1_000_000_000)?;
-    Some(Nanos::new(whole.checked_add(fraction)?))
+    Some(Nanos::new(whole.checked_add(fraction_of(fraction)?.get())?))
+}
+
+/// The part of a second that `digits` write behind the point, nine of them at most.
+fn fraction_of(digits: &str) -> Option<Nanos<i64>> {
+    let places = u32::try_from(digits.len()).ok()?;
+    let step = 10_i64.checked_pow(9_u32.checked_sub(places)?)?;
+    decimal(digits)?.checked_mul(step).map(Nanos::new)
 }
 
 /// The number `text` writes in digits alone, without a sign.

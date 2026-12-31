@@ -172,12 +172,7 @@ fn number(word: &[u8], radix: u32) -> Option<u32> {
 
 /// The channel and what is told of it, by the `words` after the time; `None` for an event that is not of a frame.
 fn event_of<'l>(radix: u32, words: &mut impl Iterator<Item = &'l [u8]>) -> Result<Option<(&'l [u8], Event)>, LineFault> {
-    let mut channel = words.next();
-    let is_fd = matches!(channel, Some(b"CANFD"));
-    if is_fd {
-        channel = words.next();
-    }
-    let Some(channel) = channel.filter(|word| is_channel(word)) else {
+    let Some((channel, is_fd)) = channel_of(words) else {
         return Ok(None);
     };
     // the identifier and the direction change places in a line of CAN FD, and either may be an error frame's word
@@ -189,16 +184,29 @@ fn event_of<'l>(radix: u32, words: &mut impl Iterator<Item = &'l [u8]>) -> Resul
     }
     let Some(second) = second else { return Ok(None) };
     let (id, direction) = if is_fd { (second, first) } else { (first, second) };
-    let is_sent = match direction {
-        b"Rx" => false,
-        b"Tx" => true,
-        // `TxRq` asks for a frame that has a line of its own once it is sent
-        _ => return Ok(None),
-    };
+    let Some(is_sent) = is_sent(direction) else { return Ok(None) };
     let id = id_of(id, radix).ok_or(LineFault::Identifier)?;
     let (kind, data) = if is_fd { fd(radix, words) } else { classic(radix, words) }.ok_or(LineFault::Data)?;
     let frame = frame_of(id, kind, data)?;
     Ok(Some((channel, Event::Frame { frame, is_sent })))
+}
+
+/// The channel of a line, by the `words` after the time, and whether the line is one of CAN FD.
+fn channel_of<'l>(words: &mut impl Iterator<Item = &'l [u8]>) -> Option<(&'l [u8], bool)> {
+    let first = words.next()?;
+    let is_fd = first == b"CANFD";
+    let channel = if is_fd { words.next()? } else { first };
+    is_channel(channel).then_some((channel, is_fd))
+}
+
+/// Whether the writer of the log sent the frame of this `direction`; `None` for a line that is of no frame on the bus.
+fn is_sent(direction: &[u8]) -> Option<bool> {
+    match direction {
+        b"Rx" => Some(false),
+        b"Tx" => Some(true),
+        // `TxRq` asks for a frame that has a line of its own once it is sent
+        _ => None,
+    }
 }
 
 /// The identifier that `word` writes, one of 29 bits with an `x` after it.
@@ -216,17 +224,26 @@ fn classic<'a>(radix: u32, words: &mut impl Iterator<Item = &'a [u8]>) -> Option
         b"r" => true,
         _ => return None,
     };
-    let code = match words.next() {
-        // what follows the frame in some versions
-        None | Some(b"Length" | b"BitCount") if is_remote => 0,
-        word => u8::try_from(number(word?, radix)?).ok()?,
-    };
-    let code = U4::new(code)?;
+    let word = words.next();
     if is_remote {
-        return Some((FrameKind::Remote { len: code }, Vec::new()));
+        return Some((FrameKind::Remote { len: remote_length(word, radix)? }, Vec::new()));
     }
-    let (kind, len) = by_code(code);
+    let (kind, len) = by_code(code_of(word?, radix)?);
     Some((kind, bytes(words, len, radix)?))
+}
+
+/// The length a remote frame asks for, by the `word` after its `r`: 0 where the line does not say.
+fn remote_length(word: Option<&[u8]>, radix: u32) -> Option<U4> {
+    match word {
+        // what follows the frame in some versions
+        None | Some(b"Length" | b"BitCount") => U4::new(0),
+        Some(word) => code_of(word, radix),
+    }
+}
+
+/// The length code that `word` writes in base `radix`.
+fn code_of(word: &[u8], radix: u32) -> Option<U4> {
+    U4::new(u8::try_from(number(word, radix)?).ok()?)
 }
 
 /// The kind of a classic frame with data by its length code, and how many bytes it has.
@@ -241,13 +258,8 @@ fn by_code(code: U4) -> (FrameKind, usize) {
 /// The kind and the data of a frame in a line of CAN FD, by the `words` after its identifier: a name or none, whether the
 /// data goes faster, whether the sender is passive, the length code, the length, the data, two numbers, the flags.
 fn fd<'a>(radix: u32, words: &mut impl Iterator<Item = &'a [u8]>) -> Option<(FrameKind, Vec<u8>)> {
-    let first = words.next()?;
-    let brs = match flag(first) {
-        Some(brs) => brs,
-        None => flag(words.next()?)?,
-    };
-    let esi = flag(words.next()?)?;
-    let code = U4::new(u8::try_from(number(words.next()?, 16)?).ok()?)?;
+    let (brs, esi) = switches(words)?;
+    let code = code_of(words.next()?, 16)?;
     let len = usize::try_from(number(words.next()?, 10)?).ok()?;
     let data = bytes(words, len, radix)?;
     // a line that ends with its data has no flags to say it is a classic frame
@@ -260,6 +272,16 @@ fn fd<'a>(radix: u32, words: &mut impl Iterator<Item = &'a [u8]>) -> Option<(Fra
         by_code(code).0
     };
     Some((kind, data))
+}
+
+/// Whether the data of a CAN FD frame goes faster, and whether its sender is passive: two columns, after a name or none.
+fn switches<'a>(words: &mut impl Iterator<Item = &'a [u8]>) -> Option<(bool, bool)> {
+    let first = words.next()?;
+    let brs = match flag(first) {
+        Some(brs) => brs,
+        None => flag(words.next()?)?,
+    };
+    Some((brs, flag(words.next()?)?))
 }
 
 /// A column that is 0 or 1.

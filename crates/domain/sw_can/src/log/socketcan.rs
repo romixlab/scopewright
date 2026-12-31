@@ -23,7 +23,7 @@ const FD_FRAME: u8 = 0x04;
 const CLASSIC_MAX: u8 = 8;
 
 /// Classes of an error frame, by the bits of its identifier.
-const SEND_TIMEOUT: u32 = 0x001;
+const NOT_SENT: u32 = 0x001;
 const CONTROLLER: u32 = 0x004;
 const PROTOCOL: u32 = 0x008;
 const NO_ACK: u32 = 0x020;
@@ -64,13 +64,7 @@ pub fn captured(packet: &[u8]) -> Result<Event, LineFault> {
     if id & ERROR_BIT != 0 {
         return Ok(Event::Fault(bus_fault(id, whole?)));
     }
-    let number = id & ID_BITS;
-    let known = if id & EXTENDED_BIT != 0 {
-        CanId::extended(number)
-    } else {
-        u16::try_from(number).ok().and_then(CanId::standard)
-    };
-    let known = known.ok_or(LineFault::Identifier)?;
+    let known = id_of(id).ok_or(LineFault::Identifier)?;
     let (kind, data) = if id & REMOTE_BIT != 0 {
         // the length it asks for, without data
         (FrameKind::Remote { len: U4::new(*length).ok_or(LineFault::Data)? }, Vec::new())
@@ -79,6 +73,16 @@ pub fn captured(packet: &[u8]) -> Result<Event, LineFault> {
     };
     let frame = frame_of(known, kind, data)?;
     Ok(Event::Frame { frame, is_sent: false })
+}
+
+/// The identifier in `word`, below its flags.
+fn id_of(word: u32) -> Option<CanId> {
+    let number = word & ID_BITS;
+    if word & EXTENDED_BIT != 0 {
+        CanId::extended(number)
+    } else {
+        u16::try_from(number).ok().and_then(CanId::standard)
+    }
 }
 
 /// The kind of a frame with data of `length`.
@@ -113,7 +117,7 @@ pub(super) fn bus_fault(classes: u32, data: &[u8]) -> BusFault {
         return BusFault { error: None, status, is_overrun };
     }
     // the rest, such as a transceiver's fault, has no kind of its own
-    let is_sending = classes & SEND_TIMEOUT != 0 || controller & SEND_OVERFLOW != 0;
+    let is_sending = classes & NOT_SENT != 0 || controller & SEND_OVERFLOW != 0;
     BusFault::error(UNSPECIFIC, if is_sending { Direction::Tx } else { Direction::Rx })
 }
 
