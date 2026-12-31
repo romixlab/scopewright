@@ -5,8 +5,6 @@
 //! supply asked for. The names of the fields and codes are those of the USB PD specification, revision 3.2.
 
 mod kind;
-#[cfg(feature = "std")]
-mod text;
 
 pub use kind::PdClass;
 use ww_api::prelude::*;

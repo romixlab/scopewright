@@ -31,6 +31,8 @@ sw_capture_api = { workspace = true }
 sw_describe = { workspace = true }
 sw_decode = { workspace = true }
 sw_devices = { workspace = true }
+# an act as text
+sw_item_text = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_layouts = { workspace = true }
 sw_session_api = { workspace = true }

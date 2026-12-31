@@ -2,6 +2,7 @@
 
 use sw_decode_api::{Decoded, Input, Span};
 use sw_decode_i2c_lines::{DECODER, I2cParams};
+use sw_item_text::ItemText as _;
 use sw_items::i2c::{I2cCallOwned, I2cOutcomeOwned};
 use sw_items::lines::LineNoteOwned;
 use sw_lines::{Levels, LineStep, TimeBase, encode};

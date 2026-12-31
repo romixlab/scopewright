@@ -17,6 +17,7 @@ use sw_i2c::ChipAddress;
 use sw_i2c::bench::RegisterTimer;
 use sw_i2c::sent::again;
 use sw_i2c::text::bytes_text;
+use sw_item_text::{ItemText as _, i2c_outcome_text};
 use sw_panels::{Changes, Failed, bus_source, clock};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
@@ -280,10 +281,10 @@ fn answer_text(call: &I2cCallOwned) -> (String, String) {
             if !read.is_empty() {
                 return (spelled(&read), bytes_text(&read));
             }
-            call.outcome.said()
+            i2c_outcome_text(&call.outcome)
         }
         I2cOutcomeOwned::Failed { error } => error.as_str().to_owned(),
-        I2cOutcomeOwned::Nack { .. } | I2cOutcomeOwned::Unknown(_) => call.outcome.said(),
+        I2cOutcomeOwned::Nack { .. } | I2cOutcomeOwned::Unknown(_) => i2c_outcome_text(&call.outcome),
     };
     (said.clone(), said)
 }

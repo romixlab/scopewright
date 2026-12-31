@@ -1,7 +1,8 @@
 //! An I2C transaction as text: one line and its facts, its chip and bytes in hex, the same wherever a person or an
 //! agent reads them.
 
-use crate::i2c::{I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
+use crate::ItemText;
+use sw_items::i2c::{I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
 use ww_i2c::I2cAddress;
 
 /// `addr` as `sw_i2c::text::parse_address` reads it back: `0x50`, `0x050`.
@@ -26,55 +27,48 @@ pub fn bytes_text(bytes: &[u8]) -> String {
     text
 }
 
-impl I2cOutcomeOwned {
-    /// How the transaction ended, in a word or a few: `done`, `NACK on the address`.
-    #[must_use]
-    pub fn said(&self) -> String {
-        match self {
-            I2cOutcomeOwned::Done => "done".to_owned(),
-            I2cOutcomeOwned::Nack { byte: Some(0), .. } => "NACK on the address".to_owned(),
-            I2cOutcomeOwned::Nack { part, byte: Some(byte) } => format!("NACK on byte {byte} of part {}", u16::from(*part) + 1),
-            I2cOutcomeOwned::Nack { byte: None, .. } => "NACK".to_owned(),
-            I2cOutcomeOwned::Failed { .. } => "failed".to_owned(),
-            I2cOutcomeOwned::Unknown(_) => "of a later version".to_owned(),
-        }
+/// How a transaction ended, in a word or a few: `done`, `NACK on the address`.
+#[must_use]
+pub fn i2c_outcome_text(outcome: &I2cOutcomeOwned) -> String {
+    match outcome {
+        I2cOutcomeOwned::Done => "done".to_owned(),
+        I2cOutcomeOwned::Nack { byte: Some(0), .. } => "NACK on the address".to_owned(),
+        I2cOutcomeOwned::Nack { part, byte: Some(byte) } => format!("NACK on byte {byte} of part {}", u16::from(*part) + 1),
+        I2cOutcomeOwned::Nack { byte: None, .. } => "NACK".to_owned(),
+        I2cOutcomeOwned::Failed { .. } => "failed".to_owned(),
+        I2cOutcomeOwned::Unknown(_) => "of a later version".to_owned(),
     }
 }
 
-impl I2cPartOwned {
-    /// The part as a bus monitor shows it: `W 10 AB`, `R 71`; a read that returned nothing names how many bytes it
-    /// asked for: `R ×2`; a part of a later version is `?`.
-    #[must_use]
-    pub fn line(&self) -> String {
-        match self {
-            I2cPartOwned::Write { data } => format!("W {}", bytes_text(data)),
-            I2cPartOwned::Read { len, data } if data.is_empty() => format!("R ×{}", len.get()),
-            I2cPartOwned::Read { data, .. } => format!("R {}", bytes_text(data)),
-            I2cPartOwned::Unknown(_) => "?".to_owned(),
-        }
+/// A part as a bus monitor shows it: `W 10 AB`, `R 71`; a read that returned nothing names how many bytes it asked
+/// for: `R ×2`; a part of a later version is `?`.
+fn part_text(part: &I2cPartOwned) -> String {
+    match part {
+        I2cPartOwned::Write { data } => format!("W {}", bytes_text(data)),
+        I2cPartOwned::Read { len, data } if data.is_empty() => format!("R ×{}", len.get()),
+        I2cPartOwned::Read { data, .. } => format!("R {}", bytes_text(data)),
+        I2cPartOwned::Unknown(_) => "?".to_owned(),
     }
 }
 
-impl I2cCallOwned {
+impl ItemText for I2cCallOwned {
     /// The chip and the parts, with the outcome when it was not done: `0x68 W 75 R 71`, `0x50 R ×1: NACK on the
     /// address`.
-    #[must_use]
-    pub fn line(&self) -> String {
+    fn line(&self) -> String {
         let mut line = address_text(self.addr);
         for part in self.parts.iter() {
             line.push(' ');
-            line.push_str(&part.line());
+            line.push_str(&part_text(part));
         }
         match &self.outcome {
             I2cOutcomeOwned::Done => line,
-            outcome => format!("{line}: {}", outcome.said()),
+            outcome => format!("{line}: {}", i2c_outcome_text(outcome)),
         }
     }
 
     /// What the transaction's details show below its line, by name: the chip, the outcome, each part.
-    #[must_use]
-    pub fn facts(&self) -> Vec<(&'static str, String)> {
-        let mut facts = vec![("chip", address_text(self.addr)), ("outcome", self.outcome.said())];
+    fn facts(&self) -> Vec<(&'static str, String)> {
+        let mut facts = vec![("chip", address_text(self.addr)), ("outcome", i2c_outcome_text(&self.outcome))];
         if let I2cOutcomeOwned::Failed { error } = &self.outcome {
             facts.push(("error", error.as_str().to_owned()));
         }
@@ -92,7 +86,9 @@ impl I2cCallOwned {
 
 #[cfg(test)]
 mod tests {
-    use crate::i2c::{I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
+    use super::i2c_outcome_text;
+    use crate::ItemText as _;
+    use sw_items::i2c::{I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
     use ww_api::prelude::MaxLen;
     use ww_i2c::I2cAddress;
     use ww_si::{Bytes, Nanos};
@@ -134,7 +130,7 @@ mod tests {
         let nack = call(vec![read(2, &[])], I2cOutcomeOwned::Nack { part: 0, byte: Some(0) });
         assert_eq!(nack.line(), "0x68 R ×2: NACK on the address");
         let late = I2cOutcomeOwned::Nack { part: 0, byte: Some(2) };
-        assert_eq!(late.said(), "NACK on byte 2 of part 1");
+        assert_eq!(i2c_outcome_text(&late), "NACK on byte 2 of part 1");
     }
 
     #[test]

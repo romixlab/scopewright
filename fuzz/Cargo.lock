@@ -2852,13 +2852,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_item_text"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_items",
+ "ww_i2c",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_items"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_core",
  "ww_api",
  "ww_i2c",
- "ww_self",
  "ww_si",
 ]
 
@@ -3279,6 +3288,7 @@ dependencies = [
  "sw_decode_api",
  "sw_describe",
  "sw_filter",
+ "sw_item_text",
  "sw_items",
  "sw_script_api",
  "tempfile",
@@ -3339,6 +3349,7 @@ dependencies = [
  "sw_delay",
  "sw_describe",
  "sw_devices",
+ "sw_item_text",
  "sw_items",
  "sw_layouts",
  "sw_session_api",

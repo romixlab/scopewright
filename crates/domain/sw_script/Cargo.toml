@@ -37,6 +37,8 @@ sw_decode_api = { workspace = true }
 sw_describe = { workspace = true }
 # the core of a filter over items (TL-380)
 sw_filter = { workspace = true }
+# the bytes of an item and how a transaction ended, as text
+sw_item_text = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script_api = { workspace = true, features = ["std"] }
 wire_weaver = { workspace = true, features = ["std"] }

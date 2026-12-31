@@ -488,6 +488,7 @@ sw_import_labspec = { path = "crates/domain/sw_import_labspec" }
 sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
+sw_item_text = { path = "crates/foundation/sw_item_text" }
 sw_can_items = { path = "crates/contracts/sw_can_items", default-features = false }
 sw_net_items = { path = "crates/contracts/sw_net_items", default-features = false }
 sw_usb_items = { path = "crates/contracts/sw_usb_items", default-features = false }

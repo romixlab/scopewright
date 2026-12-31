@@ -142,6 +142,7 @@ mod tests {
     use super::*;
     use sw_api::sw_api_types::{RunId, TrackId};
     use sw_i2c::sent::call_of_line;
+    use sw_item_text::ItemText as _;
 
     /// A timer that reads register 0x02 of the chip at 0x40 every 100 ms.
     fn timer() -> Timer {

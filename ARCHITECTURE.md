@@ -129,6 +129,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_dissect`](crates/foundation/sw_dissect) | foundation | Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree |
 | [`sw_filter`](crates/foundation/sw_filter) | foundation | The core of every filter of items: tests of the named fields of an item, joined by and, or, not, answered in one walk over it |
 | [`sw_guide`](crates/foundation/sw_guide) | foundation | What an agent is told of Scopewright: the start text, worked calls by topic, what the app can do and the search over it |
+| [`sw_item_text`](crates/foundation/sw_item_text) | foundation | The items of tracks told as text, the same wherever a person or an agent reads them: acts of the Who track, I2C transactions, USB PD messages |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_lines`](crates/foundation/sw_lines) | foundation | Logic lines as a decoder reads them: levels as changes in time, the filter of short pulses before every decoder of lines, and what says how good the input was |
 | [`sw_mesh`](crates/foundation/sw_mesh) | foundation | Meshes out of files: STL, glTF, OBJ, 3MF and COLLADA read in plain Rust within limits, with parts, colours, unit and up axis, and a coarse copy for small pictures |

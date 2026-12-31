@@ -9204,6 +9204,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "sw_decode_api",
  "sw_decode_bq769x2",
+ "sw_item_text",
  "sw_items",
  "sw_lines",
  "ww_api",
@@ -9287,6 +9288,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "portwright_api",
  "sw_decode_api",
+ "sw_item_text",
  "sw_items",
  "ww_api",
  "ww_si",
@@ -9924,6 +9926,7 @@ dependencies = [
  "serde_json",
  "sw_describe",
  "sw_fake_device",
+ "sw_item_text",
  "sw_items",
  "sw_library_api",
  "sw_regmap",
@@ -9955,6 +9958,7 @@ dependencies = [
  "sw_devices",
  "sw_fake_device",
  "sw_i2c",
+ "sw_item_text",
  "sw_panel_testkit",
  "sw_panels",
  "sw_paths",
@@ -10075,6 +10079,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_item_text"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "sw_items",
+ "ww_api",
+ "ww_i2c",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_items"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10082,7 +10098,6 @@ dependencies = [
  "wire_weaver_evolution",
  "ww_api",
  "ww_i2c",
- "ww_self",
  "ww_si",
 ]
 
@@ -11049,6 +11064,7 @@ dependencies = [
  "inventory",
  "portwright_api",
  "sw_describe",
+ "sw_item_text",
  "sw_items",
  "sw_pcb",
  "sw_tree",
@@ -11685,6 +11701,7 @@ dependencies = [
  "sw_decode_api",
  "sw_describe",
  "sw_filter",
+ "sw_item_text",
  "sw_items",
  "sw_script_api",
  "tempfile",
@@ -11969,6 +11986,7 @@ dependencies = [
  "sw_delay",
  "sw_describe",
  "sw_devices",
+ "sw_item_text",
  "sw_items",
  "sw_layouts",
  "sw_session_api",

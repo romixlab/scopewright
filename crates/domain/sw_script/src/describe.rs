@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 use sw_describe::{DECIMALS, Describe, Description, FieldValue as Told, Holds, ItemKind, Tone};
+use sw_item_text::bytes_text;
 use sw_items::ITEMS_CRATE;
-use sw_items::i2c::bytes_text;
 use sw_items::script::{FieldValueOwned, SCRIPT_ITEM_PATH, ScriptItemOwned, Verdict};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 

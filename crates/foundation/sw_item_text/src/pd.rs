@@ -1,10 +1,10 @@
 //! A USB PD message as text: one line and its facts, the same wherever a person or an agent reads them.
 
-use super::{
+use crate::{ItemText, bytes_text};
+use sw_items::pd::{
     PdAbility, PdAsked, PdBodyOwned, PdCurrent, PdDataRole, PdDirection, PdHeader, PdMessageOwned, PdPacket, PdPort, PdPowerRole,
     PdReceipt, PdRevision, PdSender, PdStep, PdSupply, PdTaken, PdTrouble, PdVendor, PdWish,
 };
-use crate::i2c::bytes_text;
 use ww_si::{Bytes, Rounding, prefix};
 
 /// The ID under which the specification defines its own commands.
@@ -19,12 +19,11 @@ const COMMANDS: [&str; 6] = [
     "Attention",
 ];
 
-impl PdMessageOwned {
+impl ItemText for PdMessageOwned {
     /// The message with what matters most of it: `Request: takes offer 1, 5 V, with 0.50 A`.
-    #[must_use]
-    pub fn line(&self) -> String {
+    fn line(&self) -> String {
         let mut line = self.kind.name().to_owned();
-        let said = self.body.said();
+        let said = body_text(&self.body);
         if !said.is_empty() {
             line.push_str(": ");
             line.push_str(&said);
@@ -38,8 +37,7 @@ impl PdMessageOwned {
     }
 
     /// What the message's details show below its line, by name: the way it went, its sender, what it says, its bytes.
-    #[must_use]
-    pub fn facts(&self) -> Vec<(&'static str, String)> {
+    fn facts(&self) -> Vec<(&'static str, String)> {
         let mut facts = vec![("way", way(self.direction, self.port).to_owned())];
         if let Some(packet) = self.packet {
             facts.push(("with", receiver(packet).to_owned()));
@@ -50,7 +48,7 @@ impl PdMessageOwned {
         if let Some(receipt) = receipt(self.receipt) {
             facts.push(("receipt", receipt));
         }
-        facts.extend(self.body.facts());
+        facts.extend(body_facts(&self.body));
         if !self.bytes.is_empty() {
             facts.push(("bytes", bytes_text(&self.bytes)));
         }
@@ -58,47 +56,46 @@ impl PdMessageOwned {
     }
 }
 
-impl PdBodyOwned {
-    /// The body in a few words; empty when the kind says it all.
-    fn said(&self) -> String {
-        match self {
-            Self::Nothing => String::new(),
-            Self::Offer { supplies, .. } | Self::Need { supplies, .. } => {
-                let supplies: Vec<String> = supplies.iter().filter(|supply| **supply != PdSupply::Empty).map(supply_text).collect();
-                supplies.join(", ")
-            }
-            Self::Take { place, offer, asked, .. } => take_text(*place, *offer, *asked),
-            Self::Vendor { vendor, .. } => vendor_text(*vendor),
-            Self::Objects { objects } => objects_text(objects),
-            Self::Data { data } => Bytes::new(data.len() as u64).to_string(),
-            Self::Part { part, size } => format!("part {} of {size}", u16::from(*part) + 1),
-            Self::PartAsked { part } => format!("asks for part {}", u16::from(*part) + 1),
-            Self::Unreadable { trouble } => trouble_text(*trouble).to_owned(),
-            Self::Unknown(_) => "of a later version".to_owned(),
+/// The body in a few words; empty when the kind says it all.
+fn body_text(body: &PdBodyOwned) -> String {
+    match body {
+        PdBodyOwned::Nothing => String::new(),
+        PdBodyOwned::Offer { supplies, .. } | PdBodyOwned::Need { supplies, .. } => {
+            let supplies: Vec<String> = supplies.iter().filter(|supply| **supply != PdSupply::Empty).map(supply_text).collect();
+            supplies.join(", ")
         }
+        PdBodyOwned::Take { place, offer, asked, .. } => take_text(*place, *offer, *asked),
+        PdBodyOwned::Vendor { vendor, .. } => vendor_text(*vendor),
+        PdBodyOwned::Objects { objects } => objects_text(objects),
+        PdBodyOwned::Data { data } => Bytes::new(data.len() as u64).to_string(),
+        PdBodyOwned::Part { part, size } => format!("part {} of {size}", u16::from(*part) + 1),
+        PdBodyOwned::PartAsked { part } => format!("asks for part {}", u16::from(*part) + 1),
+        PdBodyOwned::Unreadable { trouble } => trouble_text(*trouble).to_owned(),
+        PdBodyOwned::Unknown(_) => "of a later version".to_owned(),
     }
+}
 
-    fn facts(&self) -> Vec<(&'static str, String)> {
-        match self {
-            Self::Offer { supplies, abilities } => list_facts("offer", supplies, abilities),
-            Self::Need { supplies, abilities } => list_facts("need", supplies, abilities),
-            Self::Take { place, offer, asked, wishes } => {
-                let mut facts = vec![("takes", take_text(*place, *offer, *asked))];
-                facts.extend(limit_text(*asked, wishes.contains(&PdWish::CanGiveBack)));
-                facts.extend(wishes.iter().map(|wish| ("says", wish_text(*wish).to_owned())));
-                facts
-            }
-            Self::Vendor { vendor, objects } => {
-                let mut facts = vec![("command", vendor_text(*vendor))];
-                if !objects.is_empty() {
-                    facts.push(("objects", objects_text(objects)));
-                }
-                facts
-            }
-            Self::Data { data } => vec![("data", bytes_text(data))],
-            Self::Unreadable { trouble } => vec![("trouble", trouble_text(*trouble).to_owned())],
-            _ => Vec::new(),
+/// What the body shows below the line of its message, by name.
+fn body_facts(body: &PdBodyOwned) -> Vec<(&'static str, String)> {
+    match body {
+        PdBodyOwned::Offer { supplies, abilities } => list_facts("offer", supplies, abilities),
+        PdBodyOwned::Need { supplies, abilities } => list_facts("need", supplies, abilities),
+        PdBodyOwned::Take { place, offer, asked, wishes } => {
+            let mut facts = vec![("takes", take_text(*place, *offer, *asked))];
+            facts.extend(limit_text(*asked, wishes.contains(&PdWish::CanGiveBack)));
+            facts.extend(wishes.iter().map(|wish| ("says", wish_text(*wish).to_owned())));
+            facts
         }
+        PdBodyOwned::Vendor { vendor, objects } => {
+            let mut facts = vec![("command", vendor_text(*vendor))];
+            if !objects.is_empty() {
+                facts.push(("objects", objects_text(objects)));
+            }
+            facts
+        }
+        PdBodyOwned::Data { data } => vec![("data", bytes_text(data))],
+        PdBodyOwned::Unreadable { trouble } => vec![("trouble", trouble_text(*trouble).to_owned())],
+        _ => Vec::new(),
     }
 }
 
@@ -312,8 +309,8 @@ fn trouble_text(trouble: PdTrouble) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PdKind, PdVoltage};
     use super::*;
+    use sw_items::pd::{PdKind, PdVoltage};
     use ww_api::prelude::MaxLen;
     use ww_si::Nanos;
 
