@@ -1,9 +1,10 @@
 //! The rows of a table tile.
 
 use crate::tiles::{at, shown, sweep, table};
-use egui::{DragAndDrop, Event, Key, Modifiers, OutputCommand, Pos2, Vec2, vec2};
+use egui::accesskit::Role as Does;
+use egui::{DragAndDrop, Event, Key, Modifiers, OutputCommand, Pos2, Rect, Vec2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{
     Cell, Column, ColumnIndex, ColumnKind, Columns, Conditions, DatasetError, Date, MemoryTable, Page, Role, RowCount, RowIndex,
     TableSource, TableState, Values,
@@ -475,18 +476,78 @@ fn the_split_is_dragged_and_either_side_folds_away() {
     let after = h.get_by_label("row 1").rect();
     assert!((before.top() - after.top() - 100.0).abs() < 2.0, "{before} {after}");
 
-    h.get_by_label("Fold the plot").click();
+    for (side, has_chart, has_rows) in [
+        ("Rows alone", false, true),
+        ("Chart alone", true, false),
+        ("Chart and rows", true, true),
+    ] {
+        h.get_by_role_and_label(Does::RadioButton, side).click();
+        h.run_steps(4);
+        assert_eq!(h.query_by_label("Plot of sweep").is_some(), has_chart, "{side}");
+        assert_eq!(h.query_by_label("row 1").is_some(), has_rows, "{side}");
+    }
+    assert!((h.get_by_label("row 1").rect().top() - after.top()).abs() < 2.0, "the line stands where it was");
+}
+
+/// Where the button `name` of the bar over the tile stands.
+fn button(h: &Harness<'_, TableTile>, role: Does, name: &str) -> Rect {
+    h.get_by_role_and_label(role, name).rect()
+}
+
+#[test]
+fn no_button_of_the_bar_moves_or_goes_when_a_side_is_folded() {
+    let mut h = shown(|reader| TableTile::new(reader, sweep()), TableTile::ui);
     h.run_steps(4);
-    assert!(h.get_by_label("row 1").rect().top() < after.top());
-    h.get_by_label("Fold the rows").click();
+    let names = [
+        (Does::Button, "Chart"),
+        (Does::Button, "Steps"),
+        (Does::Button, "Add a curve of another table"),
+        (Does::Button, "Same height"),
+        (Does::Button, "Fit all"),
+        (Does::CheckBox, "Fine lines"),
+        (Does::RadioButton, "Rows alone"),
+        (Does::Button, "Export\u{2026}"),
+    ];
+    let places = |h: &Harness<'_, TableTile>| names.map(|(role, name)| button(h, role, name));
+    let before = places(&h);
+    for side in ["Rows alone", "Chart alone", "Chart and rows"] {
+        h.get_by_role_and_label(Does::RadioButton, side).click();
+        h.run_steps(4);
+        assert_eq!(places(&h), before, "{side}");
+    }
+    h.get_by_role_and_label(Does::RadioButton, "Rows alone").click();
     h.run_steps(4);
-    h.get_by_label("row 1");
-    h.get_by_label("Show the plot").click();
+    assert!(h.get_by_label("Fine lines").accesskit_node().is_disabled());
+    h.get_by_label("Fine lines").hover();
+    h.run_steps(8);
+    assert!(h.query_all_by_label_contains("the chart is folded. Show it first").next().is_some());
+}
+
+#[test]
+fn a_narrow_tile_folds_groups_into_menus_and_keeps_every_button_in_reach() {
+    let mut h = shown(|reader| TableTile::new(reader, sweep()), TableTile::ui);
+    h.set_size(vec2(260.0, 600.0));
+    h.run_steps(6);
+    assert!(h.query_by_label("Same height").is_none(), "it is in the menu of its group");
+    h.get_by_role_and_label(Does::Button, "Heights").click();
     h.run_steps(4);
-    h.get_by_label("Fold the rows").click();
+    h.get_by_role_and_label(Does::Button, "Same height");
+    h.key_press(Key::Escape);
+    h.run_steps(4);
+    h.get_by_role_and_label(Does::Button, "Chart or rows").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Does::Button, "Chart alone").click();
     h.run_steps(4);
     assert!(h.query_by_label("row 1").is_none());
-    h.get_by_label("Show the rows").click();
+}
+
+#[test]
+fn a_button_of_the_bar_is_pressed_by_the_keyboard() {
+    let mut h = shown(|reader| TableTile::new(reader, sweep()), TableTile::ui);
     h.run_steps(4);
-    h.get_by_label("row 1");
+    h.get_by_role_and_label(Does::RadioButton, "Chart alone").focus();
+    h.run_steps(2);
+    h.key_press(Key::Space);
+    h.run_steps(4);
+    assert!(h.query_by_label("row 1").is_none());
 }

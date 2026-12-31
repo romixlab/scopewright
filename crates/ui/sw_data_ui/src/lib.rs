@@ -6,6 +6,7 @@
 
 mod acts;
 mod bar;
+mod controls;
 mod detail;
 mod edit;
 mod empty;

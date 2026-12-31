@@ -189,7 +189,7 @@ fn a_table_is_shown_as_it_grows_is_replaced_and_goes() {
     let project = Project::new();
     let mut writer = project.begin("gain", 3);
     let mut h = project.tile(GAIN);
-    h.get_by_label("Fold the rows");
+    h.get_by_label("Chart and rows");
     assert!(counts(&h, "3 rows"));
     writer.append(rows(3, 2)).expect("rows");
     writer.finish().expect("whole");
@@ -530,7 +530,7 @@ fn the_menu_of_a_table_offers_the_steps_of_every_module_in_use() {
     let board = Arc::new(Board::default().beside());
     let mut h = project.tile_as(GAIN, &board, |panel| panel.with_steps(menu));
     let open = |h: &mut Harness<'static, EntryPanel>, choose: &str| {
-        h.get_by_label_contains("Steps ").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Steps").click();
         h.run_steps(4);
         assert!(h.query_by_label("Lab filters").is_some() && h.query_by_label("a program").is_some());
         h.get_by_label(choose).click();
@@ -543,5 +543,5 @@ fn the_menu_of_a_table_offers_the_steps_of_every_module_in_use() {
     assert_eq!((path, chosen.module.as_str(), chosen.step), (at(GAIN).path, "org.example.filters", step));
     assert_eq!(open(&mut h, "Several steps, as a recipe"), Some(DataWish::Recipe(at(GAIN).path)));
     assert_eq!(h.state_mut().take_wish(), None, "asked once");
-    assert!(project.tile(GAIN).query_by_label_contains("Steps ").is_none(), "none where nothing runs on it");
+    assert!(is_off(&project.tile(GAIN), "Steps"), "off where nothing runs on it");
 }

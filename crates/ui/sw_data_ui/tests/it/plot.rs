@@ -1018,10 +1018,10 @@ fn another_table_takes_the_place_of_the_one_before_once_it_is_read() {
     assert_eq!(spec(&h), single(), "2 to 6 V is not 2 to 6 mV");
 }
 
-/// The names of the curves go on in the next line, so the axes, the marks and the buttons stay in a narrow tile.
+/// The names lie in the chart where they have room, and behind one button in a narrow tile, whose bar folds too.
 #[test]
 fn a_plot_with_many_curves_stays_inside_a_narrow_tile() {
-    const WIDE: f32 = 460.0;
+    const WIDE: f32 = 260.0;
     let names: Vec<String> = (1..=6).map(|scan| format!("counts of the scan {scan}")).collect();
     let cells = |up: f64| (0..10).map(|row| f64::from(row) + up).collect::<Vec<_>>();
     let mut columns = vec![("supply", "V", Role::Independent, cells(0.0))];
@@ -1033,15 +1033,79 @@ fn a_plot_with_many_curves_stays_inside_a_narrow_tile() {
     );
     let curves = names.iter().map(|name| curve(name, Side::Left, Drawn::Line)).collect();
     let mut h = window(table("scans", numbers(columns)), Some(along("supply", curves)));
-    let tops = |h: &Harness<'_, PlotView>| -> Vec<f32> { names.iter().map(|name| h.get_by_label(name).rect().top()).collect() };
+    h.run_steps(4);
+    let tops: Vec<f32> = names.iter().map(|name| h.get_by_label(name).rect().top()).collect();
+    assert!(tops.is_sorted() && tops.first() < tops.last(), "a line for each curve");
     h.set_size(vec2(WIDE, 600.0));
     h.run_steps(4);
-    for label in names.iter().map(String::as_str).chain(["Plot of scans", "Fine lines"]) {
+    for label in ["6 curves", "Plot of scans", "Fine lines"] {
         let rect = h.get_by_label(label).rect();
         assert!(rect.left() >= 0.0 && rect.right() <= WIDE, "{label} lies at {rect:?}");
     }
-    let tops = tops(&h);
-    assert!(tops.first() < tops.last(), "the names take several lines");
+    press(&mut h, "6 curves");
+    for name in &names {
+        let rect = h.get_by_label(name).rect();
+        assert!(rect.left() >= 0.0 && rect.right() <= WIDE, "{name} lies at {rect:?}");
+    }
+    press(&mut h, &names[1]);
+    press(&mut h, "Points");
+    assert_eq!(spec(&h).curves[1].drawn, Drawn::Points);
+}
+
+#[test]
+fn the_legend_lies_in_the_chart_where_no_curve_runs_and_stays_there() {
+    let two = vec![curve("current", Side::Left, Drawn::Line), curve("bias", Side::Left, Drawn::Line)];
+    let mut h = window(table("ten", ten()), Some(along("supply", two)));
+    let names = |h: &Harness<'_, PlotView>| ["current", "bias"].map(|name| h.get_by_label(name).rect());
+    let (before, chart) = (names(&h), area(&h, "ten"));
+    for name in before {
+        assert!(chart.contains_rect(name), "{name} in {chart}");
+        for (line, _) in lines(&h) {
+            assert!(!line.iter().any(|at| name.contains(*at)), "no corner of a curve is under {name}");
+        }
+    }
+    turn(&mut h, chart.center(), vec2(0.0, 120.0), Modifiers::COMMAND);
+    assert_eq!(names(&h), before, "a zoom does not move it");
+}
+
+#[test]
+fn one_curve_needs_no_legend_and_a_free_right_axis_is_offered() {
+    let mut h = window(table("ten", ten()), Some(single()));
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, "current").is_none());
+    let chart = area(&h, "ten");
+    let right = h.get_by_label("Right: no curve").rect();
+    assert!(!chart.shrink(1.0).intersects(right), "{right} covers no curve");
+    press(&mut h, "Right: no curve");
+    press(&mut h, "offset (V)");
+    assert_eq!(spec(&h).curves.last(), Some(&curve("offset", Side::Right, Drawn::Line)));
+}
+
+/// The chart cuts a name that its axis has no room for, and the button over it hides the chart's own tooltip.
+#[test]
+fn the_tooltip_of_an_axis_has_the_whole_of_a_name_that_is_cut() {
+    let long = "output voltage of the amplifier behind the first filter";
+    let columns = vec![
+        ("supply", "V", Role::Independent, vec![0.0, 1.0]),
+        (long, "V", Role::Measured, vec![2.0, 3.0]),
+    ];
+    let spec = along("supply", vec![curve(long, Side::Left, Drawn::Line)]);
+    let mut h = window(table("long", numbers(columns)), Some(spec));
+    h.set_size(vec2(300.0, 300.0));
+    h.run_steps(4);
+    h.get_by_label(&format!("Left: {long} (V)")).hover();
+    h.run_steps(8);
+    let said = format!("{long} (V)\nOpens its columns");
+    assert!(h.query_all_by_label_contains(&said).next().is_some(), "the tooltip has all of it");
+}
+
+#[test]
+fn the_menu_of_an_axis_opens_by_the_keyboard() {
+    let mut h = window(table("ten", ten()), Some(single()));
+    h.get_by_label("Across: supply (V)").focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    h.get_by_label("Rows in order");
 }
 
 /// What is pointed at takes one line in a narrow tile too, so nothing in the tile moves with the pointer.

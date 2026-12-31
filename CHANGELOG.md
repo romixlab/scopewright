@@ -473,6 +473,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
 - An agent or program refused for moving the view is told where the person switches "Follow" on (AI-5).
+- One slim bar of pictures stands over every plot, map and chart; what is off says why (DATA-5).
+- The name of an axis opens its menu, and "+ Right axis" adds a second one (DATA-5).
+- The legend lies in the chart where no curve runs, or becomes one button (DATA-5).
+- Three buttons show the chart and the rows, the chart alone or the rows alone (DATA-4).
+- The tables of a family are ticked in the legend of their plot (DATA-10).
+- The menus of a map stand at its axes and its colour bar, the sliders under it (DATA-10).
+- The numbers of a band or a region stand under the chart, and Remove all in the list (DATA-18).
 - Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
 - The details of an entry picked on the Data page show in the Inspector; the page is wider (DATA-1).

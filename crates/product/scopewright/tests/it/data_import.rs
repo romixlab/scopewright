@@ -99,7 +99,7 @@ fn a_text_picked_in_the_file_menu_becomes_a_table_of_the_project() {
     crate::ui::open_inspector(&mut h);
     until(&mut h, "it is picked", |h| !is_off(h, "Open"));
     h.get_by_label("Open").click();
-    until(&mut h, "it opens beside the list", |h| h.query_by_label("Fold the rows").is_some());
+    until(&mut h, "it opens beside the list", |h| h.query_by_label("Chart and rows").is_some());
     h.get_by_label("run, 2 rows");
 }
 

@@ -7,6 +7,7 @@
 mod chart;
 mod controls;
 mod cut;
+mod menus;
 mod words;
 
 pub(crate) use controls::{opens, opens_to};
@@ -14,6 +15,8 @@ pub(crate) use controls::{opens, opens_to};
 pub(crate) use words::number;
 
 use self::cut::{CutPlot, Line};
+use crate::controls::spot::Lies;
+use crate::controls::{Tool, bar};
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};
 use egui::{Label, Pos2, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo};
@@ -245,8 +248,15 @@ impl MapView {
             let _clicked = EmptyState::new("No map").text(self.no_map()).show(ui).clicked;
             return;
         };
-        let merged = self.read.as_ref().is_some_and(|read| read.merged);
-        controls::ui(ui, &*self.grid.source, &mut spec, &mut self.choices, merged);
+        let groups = controls::groups(ui.ctx(), &spec, &self.choices);
+        let clicked = bar(ui, "map", &groups, &mut |ui, tool| {
+            if tool == Tool::CutAlong {
+                controls::cut_menu(ui, &spec, &mut self.choices);
+            }
+        });
+        if let Some(tool) = clicked {
+            controls::pick(tool, &mut spec, &mut self.choices);
+        }
         self.map(ui, width, &mut spec);
         if self.spec.as_ref() != Some(&spec) {
             // what changed below the controls shows in the next frame
@@ -313,6 +323,16 @@ impl MapView {
         self.reading.ask(move || Read::of(&*source, asked));
     }
 
+    /// The size of the map in a tile `width` wide, over its sliders, its lines and its cut; `None` where that is too small.
+    fn room(&self, ui: &Ui, width: f32, has_places: bool) -> Option<Vec2> {
+        let room = vec2(width, ui.available_height()).max(Vec2::ZERO);
+        let (between, line) = (ui.spacing().item_spacing.y, ui.text_style_height(&egui::TextStyle::Body));
+        let sliders = if has_places { ui.spacing().interact_size.y + between } else { 0.0 };
+        let cut = if self.choices.cut.is_some() { room.y * CUT_SHARE } else { 0.0 };
+        let size = vec2(room.x, (room.y - sliders - 2.0 * (line + between) - cut).max(0.0));
+        (size.x >= LEAST.x && size.y >= LEAST.y).then_some(size)
+    }
+
     /// The map, the lines beneath it and the cut.
     /// It is `width` wide, the room before the controls: a control wider than the tile does not widen the map.
     fn map(&mut self, ui: &mut Ui, width: f32, spec: &mut MapSpec) {
@@ -320,14 +340,12 @@ impl MapView {
             notice(ui, Tone::Crit, "The range of this map or of its colours is no range of numbers.");
             return;
         }
-        let room = vec2(width, ui.available_height()).max(Vec2::ZERO);
-        let lines = 2.0 * (ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y);
-        let cut = if self.choices.cut.is_some() { room.y * CUT_SHARE } else { 0.0 };
-        let size = vec2(room.x, (room.y - lines - cut).max(0.0));
-        if !(size.x >= LEAST.x && size.y >= LEAST.y) {
+        let has_places = controls::has_places(&*self.grid.source, &self.choices);
+        let Some(size) = self.room(ui, width, has_places) else {
             ui.label("The map needs more room.");
+            self.menus_row(ui, spec);
             return;
-        }
+        };
         let marks = self.marks.unwrap_or(size - BESIDE);
         let pixels_per_point = ui.ctx().pixels_per_point();
         let pixels = |side: f32| ((side * pixels_per_point).round() as usize).max(1);
@@ -335,6 +353,7 @@ impl MapView {
         match self.now(spec, marks) {
             None => {
                 ui.muted_label("Reading the grid…");
+                self.menus_row(ui, spec);
                 return;
             }
             Some(Err(why)) => {
@@ -342,6 +361,7 @@ impl MapView {
                 if ui.add(read_again()).clicked() {
                     self.asked = None;
                 }
+                self.menus_row(ui, spec);
                 return;
             }
             Some(Ok(_)) => {}
@@ -360,6 +380,11 @@ impl MapView {
             return;
         };
         self.over(ui, spec, &now, (&shown, area));
+        let lies = Lies { origin: shown.response.rect.min.to_vec2(), room: rect, area };
+        self.menus(ui, &lies, spec);
+        if has_places {
+            controls::places_line(ui, &*self.grid.source, spec, &mut self.choices);
+        }
         self.lines(ui, &now, (&shown, area));
         self.pointed(ui, spec, &now, (&shown, area));
         if let Some(line) = self.line(spec) {
@@ -379,6 +404,7 @@ impl MapView {
 
     /// Shows the chart in `rect`, and gives `spec` the part that a person moved it to. Tells where the cells lie.
     fn show(&mut self, ui: &mut Ui, rect: Rect, spec: &mut MapSpec) -> Option<(ChartResponse, Rect)> {
+        self.make_name_room();
         let read = self.read.as_ref()?;
         let theme = if ui.visuals().dark_mode {
             ColourMap::Magma
