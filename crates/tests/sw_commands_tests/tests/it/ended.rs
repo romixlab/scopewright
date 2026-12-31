@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, Joining, Tile};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, MarkerKind, SessionId};
-use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_capture_api::{Capture as _, CaptureError, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::FakePortwright;
 use sw_script_api::{ScriptRunEventOwned, ScriptRunOn, ScriptRunSpec, Scripts as _};
 use sw_session_api::{History as _, Project as _, Session as _};
@@ -27,7 +27,7 @@ use sw_settings::ScriptsSettings;
 use sw_view_api::View as _;
 use tokio::sync::Notify;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
-use wire_weaver::call::{BoxFuture, Error, ItemStream};
+use wire_weaver::call::{BoxFuture, CallError, Error, ItemStream};
 use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use wire_weaver::{CallContext, ConnectionId};
@@ -173,6 +173,31 @@ struct Slow {
     go: Notify,
 }
 
+impl Slow {
+    /// One whose streams open at once until it holds them.
+    fn new() -> Self {
+        Self {
+            inner: FakePortwright::new(),
+            is_held: AtomicBool::new(false),
+            go: Notify::new(),
+        }
+    }
+
+    /// Streams open from now on, those asked for already too.
+    fn let_go(&self) {
+        self.is_held.store(false, Ordering::Release);
+        self.go.notify_waiters();
+    }
+}
+
+/// A recording of the stream of `pw1` at `path`.
+fn of_pw1(path: &str) -> RecordSpecOwned {
+    RecordSpecOwned {
+        sources: Some(sources("pw1", &[path])),
+        onto: RecordOntoOwned::Gathering,
+    }
+}
+
 impl ByPath for Slow {
     fn api(&self) -> Option<Arc<ApiBundleOwned>> {
         self.inner.api()
@@ -201,26 +226,38 @@ impl MountBackend for Slow {
 #[tokio::test(start_paused = true)]
 async fn a_recording_does_not_start_in_the_next_project() {
     let bench = Bench::new();
-    let slow = Arc::new(Slow {
-        inner: FakePortwright::new(),
-        is_held: AtomicBool::new(false),
-        go: Notify::new(),
-    });
+    let slow = Arc::new(Slow::new());
     bench.commands.mount("pw1", slow.clone()).expect("pw1 is a role");
-    let spec = |path: &str| RecordSpecOwned {
-        sources: Some(sources("pw1", &[path])),
-        onto: RecordOntoOwned::Gathering,
-    };
-    record(&bench, spec("console[0].received")).await.expect("it records while nothing is held");
+    record(&bench, of_pw1("console[0].received")).await.expect("it records while nothing is held");
     bench.served.capture().stop(&Bench::person(), None).await.expect("stopped");
     slow.is_held.store(true, Ordering::Release);
     // another stream: the first one can be open still, and is shared then
-    let began = overtaken(&bench, record(&bench, spec("console[1].received")), || {
-        slow.is_held.store(false, Ordering::Release);
-        slow.go.notify_waiters();
-    });
+    let began = overtaken(&bench, record(&bench, of_pw1("console[1].received")), || slow.let_go());
     assert_closed(began.await);
     assert!(bench.served.capture().stop(&Bench::person(), None).await.is_err(), "nothing records");
+}
+
+/// A Stop that ends the run also stands for a source that still opens to join it: it begins no run of its own.
+#[tokio::test(start_paused = true)]
+async fn a_stop_holds_for_a_source_that_is_still_opening() {
+    let bench = Bench::new();
+    let slow = Arc::new(Slow::new());
+    bench.commands.mount("pw1", slow.clone()).expect("pw1 is a role");
+    record(&bench, of_pw1("console[0].received")).await.expect("it records while nothing is held");
+    slow.is_held.store(true, Ordering::Release);
+    let mut joining = pin!(record(&bench, of_pw1("console[1].received")));
+    assert!(poll_once(joining.as_mut()).await.is_none(), "it waits for the device");
+
+    let (capture, person) = (bench.served.capture(), Bench::person());
+    let stopped = capture.stop(&person, None).await.expect("it records");
+    assert!(stopped.ended, "nothing else records yet");
+    slow.let_go();
+    let joined = joining.await;
+    let is_over = matches!(joined, Err(CallError::Api(CaptureError::NotRecording)));
+    assert!(is_over, "the run it was to join is over: {joined:?}");
+    assert!(capture.stop(&person, None).await.is_err(), "nothing records");
+
+    record(&bench, of_pw1("console[1].received")).await.expect("asked for again, it records");
 }
 
 /// Tasks that close the project before the first work of a name, once told to.

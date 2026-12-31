@@ -413,6 +413,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Stop also holds for an input that is still opening; it no longer starts a recording of its own (REC-21).
 - Packets between 96 KiB and 256 KiB are decoded instead of showing as a gap (NET-2).
 - The import of a capture says when packets or texts were cut, left out or stand late (NET-2).
 - A call approved for one device and refused since another took its place shows on the Who track (AI-4).

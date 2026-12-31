@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TimeRange};
-use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned};
+use sw_api::sw_capture_api::{CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState, HubError, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{
     ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputMode, InputState, MissingSourcesOwned, RecordBlock, SourceInfoOwned,
@@ -361,6 +361,8 @@ async fn record(api: &Caller, inputs: Vec<SourceRefOwned>) -> Answer {
     match api.capture().record(&api.cx(), spec).await {
         Ok(started) if started.refused.is_empty() => Answer::Done,
         Ok(started) => Answer::Part { asked, refused: started.refused.into_inner() },
+        // the recording they were to join was stopped while they opened
+        Err(CallError::Api(RecordErrorOwned::Capture { error: CaptureError::NotRecording })) => Answer::Done,
         Err(CallError::Api(RecordErrorOwned::NoneOpened { refused })) => Answer::NoneOpened(refused.into_inner()),
         Err(error) => Answer::Failed(error.to_string()),
     }

@@ -32,7 +32,6 @@ use sw_capture_api::{
     CaptureError, RECORD_SOURCES_MAX, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned, RecordStartedOwned, RefusedSourceOwned,
 };
 use sw_devices::{DeviceStream, Feed};
-use sw_jobs::Host as _;
 use sw_session::{Joins, Stopped, TapeError, Tapes};
 use sw_session_api::{ChangeKind, WhenBack};
 use sw_session_host::calls::{connection, invalid};
@@ -51,6 +50,27 @@ const RECORDER: &str = "sw-recorder";
 struct Picked<'a> {
     device: &'a Streaming,
     stream: &'a DeviceStream,
+}
+
+/// What a caller asked to record, as things stood when it asked.
+pub struct Asked {
+    spec: RecordSpecOwned,
+    /// Sound cards that did not connect, with why.
+    closed: Vec<RefusedSourceOwned>,
+    /// The run that recorded then. Sources that open while a Stop ends it do not begin another one.
+    joins: Option<TapeRun>,
+}
+
+impl Asked {
+    /// `spec`, asked of `session` now.
+    pub fn of<S: RecordedSession>(session: &S, spec: RecordSpecOwned) -> Self {
+        Self { spec, closed: Vec::new(), joins: running(session) }
+    }
+}
+
+/// The run `session` records now.
+fn running<S: RecordedSession>(session: &S) -> Option<TapeRun> {
+    session.tapes().recording().map(|(at, _)| at)
 }
 
 /// The streams a session claimed to record; they are let go unless they started.
@@ -86,37 +106,40 @@ fn claim<'a, H: RecordHost>(
     Ok(Claimed { process, id, started: false })
 }
 
-/// Records what `spec` asks for in `of`, the caller's project and its session. A source that does not open is logged
-/// and left out, and named in the answer, as are those `closed` holds: sound cards that did not connect. It is an error
-/// when none opens. While a run records, the sources join it; those it records already are left as they are.
+/// Records what was asked for in `of`, the caller's project and its session. A source that does not open is logged
+/// and left out, and named in the answer, as are sound cards that did not connect. It is an error when none opens. While
+/// a run records, the sources join it; those it records already are left as they are. It is an error too when that run
+/// is stopped before they open.
 pub async fn record<H: RecordHost>(
     process: &Arc<H>,
     cx: &CallContext,
     of: &(ProjectKey, Arc<H::Session>),
-    (mut spec, closed): (RecordSpecOwned, Vec<RefusedSourceOwned>),
+    asked: Asked,
 ) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
+    let Asked { mut spec, closed, joins } = asked;
     let mut refused = Refused::from(closed);
     if let Some(sources) = &mut spec.sources {
         let left = sources.iter().filter(|source| !refused.has(source)).cloned().collect();
         *sources = MaxLen::new(left).expect("no more than were asked for");
     }
-    let begun = opened_only(process, cx, of, spec, &mut refused).await;
+    let begun = opened_only(process, cx, of, (spec, joins), &mut refused).await;
     match begun.map_err(|error| error.map_api(RecordErrorOwned::from))? {
         Some(TapeRun { tape, run }) => Ok(RecordStartedOwned { tape, run, refused: refused.listed() }),
         None => Err(CallError::Api(RecordErrorOwned::NoneOpened { refused: refused.listed() })),
     }
 }
 
-/// Connects the sound cards `spec` names that are found but closed; those that do not connect, with why.
-pub async fn connect<H: RecordHost>(process: &Arc<H>, cx: &CallContext, spec: &RecordSpecOwned) -> Vec<RefusedSourceOwned> {
+/// Connects the sound cards `asked` names that are found but closed, and keeps those that do not connect, with why.
+pub async fn connect<H: RecordHost>(process: &Arc<H>, cx: &CallContext, mut asked: Asked) -> Asked {
     let mut closed = Vec::new();
-    for source in spec.sources.iter().flat_map(|sources| sources.as_slice()) {
+    for source in asked.spec.sources.iter().flat_map(|sources| sources.as_slice()) {
         let is_told = closed.iter().any(|refused: &RefusedSourceOwned| refused.source == *source);
         if !is_told && let Err(error) = connect_closed(process, cx, &source.role).await {
             closed.push(refused::not_connected(source.clone(), &error));
         }
     }
-    closed
+    asked.closed = closed;
+    asked
 }
 
 /// [record]s those that open and adds the others to `refused`; the run, or `None` when none opened and none of those
@@ -125,7 +148,7 @@ async fn opened_only<H: RecordHost>(
     process: &Arc<H>,
     cx: &CallContext,
     of: &(ProjectKey, Arc<H::Session>),
-    spec: RecordSpecOwned,
+    (spec, joined): (RecordSpecOwned, Option<TapeRun>),
     refused: &mut Refused,
 ) -> Result<Option<TapeRun>, CallError<CaptureError>> {
     let session = &of.1;
@@ -146,9 +169,8 @@ async fn opened_only<H: RecordHost>(
     let sounds = open_sounds(process, sounds, refused);
     let mut clocks = clocks(&**session, cx, &picked).await;
     let streams = open_all((process, session, claimed.id), cx, picked, &clocks, refused).await;
-    let Some(tape) = start_with_takes(of, joins, streams, sounds, refused)? else {
-        let running = session.tapes().recording().map(|(at, _)| at);
-        return Ok(running.filter(|_| records_some));
+    let Some(tape) = start_with_takes(of, (joins, joined), streams, sounds, refused)? else {
+        return Ok(running(&**session).filter(|_| records_some));
     };
     locked(process.recorders()).let_go(session.id(), &refused.sources());
     claimed.started = true;
@@ -213,7 +235,7 @@ fn left_to_record<S: RecordedSession>(session: &S, joins: &Joins, picked: &mut V
 /// them; a take that does not begin goes to `refused`. `None` when nothing is left to record, and nothing runs then.
 fn start_with_takes<H: RecordHost>(
     of: &(ProjectKey, Arc<H::Session>),
-    joins: Joins,
+    joins: (Joins, Option<TapeRun>),
     streams: Vec<OpenStream>,
     sounds: Sounds<H>,
     refused: &mut Refused,
@@ -315,10 +337,11 @@ impl Started {
 }
 
 /// Starts writing `streams` on a run of `session` on the tape `joins` names, or on the run that records: only
-/// [Joins::Gathering] joins it. Refused once the project closed: its session holds another one then.
+/// [Joins::Gathering] joins it. Refused once the project closed: its session holds another one then. Refused too when
+/// `joined`, the run that recorded when they were asked for, records no more: a Stop meant them as well.
 fn start<S: RecordedSession>(
     (key, session): &(ProjectKey, Arc<S>),
-    joins: Joins,
+    (joins, joined): (Joins, Option<TapeRun>),
     streams: Vec<OpenStream>,
 ) -> Result<(TapeRun, Started), CallError<CaptureError>> {
     let clock = session.clock().clone();
@@ -327,6 +350,9 @@ fn start<S: RecordedSession>(
     session.change_tapes(|tapes| {
         // a project ends before its tapes go, so it stays open while these are held
         session.still_holds(*key)?;
+        if joined.is_some() && tapes.recording().map(|(at, _)| at) != joined {
+            return Err(CallError::Api(CaptureError::NotRecording));
+        }
         let at = session.clock().now();
         let (tape, work, started) = match (tapes.recording(), joins) {
             (Some(_), Joins::Gathering) => {

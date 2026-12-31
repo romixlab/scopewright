@@ -4,7 +4,7 @@
 //! recorded: whatever ends the recording ends it.
 
 use crate::host::RecordHost;
-use crate::record::record;
+use crate::record::{self, record};
 use crate::stop::stop_source;
 use crate::timers::{Starting, Timer, forget_ended};
 use std::sync::Arc;
@@ -75,7 +75,7 @@ pub(crate) async fn watch<H: RecordHost>(
         sources: Some(MaxLen::new(vec![source.clone()]).expect("one source")),
         onto: RecordOntoOwned::Gathering,
     };
-    record(process, cx, of, (spec, Vec::new())).await.map_err(not_recorded)?;
+    record(process, cx, of, record::Asked::of(&*of.1, spec)).await.map_err(not_recorded)?;
     if !starting.began() {
         stop_source(&**process, &*of.1, source, Stopped::Asked);
         return Err(wrong_state("the timer was stopped while it started"));
