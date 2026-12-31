@@ -1,4 +1,4 @@
-//! The updates of the app (PLAT-48): the badge of the main window and the `updates` commands, over one source.
+//! What an installed release brings: the skill for agents (AI-47), and the updates of the app (PLAT-48): the badge of the main window and the `updates` commands, over one source.
 
 use eframe::egui;
 use std::sync::Arc;
@@ -6,6 +6,15 @@ use std::sync::Arc;
 use super::App;
 
 impl App {
+    /// Offers the person to put `skill`, the one of the release that runs, into the folders of their agents, on the Settings
+    /// window and on the start page of an agent's tile; or says why there is none to install (AI-47). It writes nothing by
+    /// itself.
+    pub fn use_skill(&self, ctx: &egui::Context, skill: Result<sw_agent_skill::Skill, String>) {
+        let commands = self.session.commands().clone();
+        let api = commands.caller().promises(self.host.calls.clone());
+        sw_agent_ui::SkillPanel::keep(ctx, skill, (commands, api));
+    }
+
     /// Shows the updates over `source` in the top bar's badge, Restart planning into `relaunch`, and answers the `updates` commands
     /// from it (PLAT-48); a restart closes `ctx`'s window.
     pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {

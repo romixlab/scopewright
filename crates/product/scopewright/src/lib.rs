@@ -46,6 +46,7 @@ pub mod runtime;
 pub mod session;
 pub mod settings;
 mod shells;
+mod skill_page;
 mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 mod start_keeper;

@@ -19,11 +19,15 @@ mod question;
 #[cfg(not(target_arch = "wasm32"))]
 mod running;
 mod sign;
+#[cfg(not(target_arch = "wasm32"))]
+mod skill;
 mod start;
 mod strip;
 mod title;
 mod widget;
 
 pub use question::{EndAnswer, EndQuestion};
+#[cfg(not(target_arch = "wasm32"))]
+pub use skill::SkillPanel;
 pub use start::{StartAsk, StartPanel};
 pub use widget::{AGENT, AGENT_INFO, AGENT_WIDGET, AgentWidget, is_agent, kept_of, tile_of};

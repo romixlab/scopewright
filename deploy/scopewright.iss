@@ -92,6 +92,8 @@ Type: filesandordirs; Name: "{app}\releases"
 Type: filesandordirs; Name: "{app}\downloads"
 Type: files; Name: "{app}\state.toml"
 Type: files; Name: "{app}\state.lock"
+Type: files; Name: "{app}\skill.toml"
+Type: files; Name: "{app}\skill.lock"
 ; half-written files, and launchers an update replaced while they ran (Scopewright.exe.oldN.tmp)
 Type: files; Name: "{app}\*.tmp"
 Type: dirifempty; Name: "{app}"

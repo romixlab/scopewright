@@ -171,6 +171,7 @@ jobs:
         run: |
           mkdir pkg
           cp "target/deploy/scopewright$EXE" "target/deploy/scopewright-launch$EXE" "target/deploy/sw_worker$EXE" deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE pkg/
+          cp -r skills pkg/
       - name: Add the desktop entry
         if: runner.os == 'Linux'
         run: cp deploy/scopewright.desktop pkg/

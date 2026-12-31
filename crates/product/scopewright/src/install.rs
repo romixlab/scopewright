@@ -13,6 +13,8 @@ use std::time::SystemTime;
 use std::{error, fmt, fs};
 
 use crate::cli::{Root, SelfCommand};
+use crate::self_skill;
+use sw_agent_skill::SkillError;
 use ve_basics::BuildInfo;
 use ve_launch::{Launched, LaunchedError};
 use ve_release::layout::{Layout, LayoutError, LocalBuild, RELEASE_TOML, ReleaseId, ReleaseInfo, Source, State, StateError};
@@ -55,6 +57,12 @@ pub enum SelfError {
     Place(ve_release::install::InstallError),
     /// The variable that names the person's folders is not set.
     NoHome(&'static str),
+    /// The skill for coding agents could not be looked for or changed.
+    Skill(SkillError),
+    /// Not done, for this reason.
+    Refused(String),
+    /// The console could not be read or written.
+    Console(io::Error),
     /// This system has no install of its own.
     #[cfg(not(any(windows, target_os = "linux")))]
     Unsupported,
@@ -73,6 +81,9 @@ impl fmt::Display for SelfError {
             #[cfg(target_os = "linux")]
             Self::Place(e) => write!(f, "{e}"),
             Self::NoHome(var) => write!(f, "{var} is not set, so the install folder is unknown"),
+            Self::Skill(e) => write!(f, "{e}"),
+            Self::Refused(why) => f.write_str(why),
+            Self::Console(e) => write!(f, "the console: {e}"),
             #[cfg(not(any(windows, target_os = "linux")))]
             Self::Unsupported => f.write_str("this system has no install of its own; Linux and Windows have"),
         }
@@ -82,12 +93,13 @@ impl fmt::Display for SelfError {
 impl error::Error for SelfError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
-            Self::OwnPath(e) | Self::Folder { source: e, .. } => Some(e),
+            Self::OwnPath(e) | Self::Folder { source: e, .. } | Self::Console(e) => Some(e),
+            Self::Skill(e) => Some(e),
             Self::Layout(e) => Some(e),
             Self::Launched(e) => Some(e),
             #[cfg(target_os = "linux")]
             Self::Place(e) => Some(e),
-            Self::Incomplete { .. } | Self::NoHome(_) => None,
+            Self::Incomplete { .. } | Self::NoHome(_) | Self::Refused(_) => None,
             #[cfg(not(any(windows, target_os = "linux")))]
             Self::Unsupported => None,
         }
@@ -97,6 +109,12 @@ impl error::Error for SelfError {
 impl From<LayoutError> for SelfError {
     fn from(e: LayoutError) -> Self {
         Self::Layout(e)
+    }
+}
+
+impl From<SkillError> for SelfError {
+    fn from(e: SkillError) -> Self {
+        Self::Skill(e)
     }
 }
 
@@ -123,6 +141,7 @@ pub fn run(command: &SelfCommand, build: &BuildInfo, out: &mut dyn Write) -> Res
         SelfCommand::Install { local, root } => install(&Place::of(root)?, build, *local, out),
         SelfCommand::Releases { root } => write_releases(&Place::of(root)?.layout(), out),
         SelfCommand::Switch { id, root } => switch(&Place::of(root)?, id, out),
+        SelfCommand::Skill(args) => self_skill::run(args, &Place::of(&args.root)?.layout(), out),
         #[cfg(target_os = "linux")]
         SelfCommand::Uninstall => uninstall(&Place::of(&Root::default())?, out),
     }
@@ -132,6 +151,8 @@ pub fn run(command: &SelfCommand, build: &BuildInfo, out: &mut dyn Write) -> Res
 /// Settings, logs and projects live elsewhere and stay.
 #[cfg(target_os = "linux")]
 fn uninstall(place: &Place, out: &mut dyn Write) -> Result<(), SelfError> {
+    // its links would lead nowhere
+    self_skill::leave(&place.layout(), out)?;
     let removed = ve_release::install::uninstall(&place.home, &LINUX)?.removed;
     if removed.is_empty() {
         say(out, format_args!("nothing to remove: no install in this home folder"))?;
@@ -149,6 +170,7 @@ fn install(place: &Place, build: &BuildInfo, local: bool, out: &mut dyn Write) -
     let layout = place.layout();
     let id = add_release(&layout, &from, build, local, SystemTime::now())?;
     place.placed(&id, out)?;
+    self_skill::follow(&layout, out)?;
     let how = if local { "on trial until its window has come up" } else { "good" };
     say(out, format_args!("installed release {id} in {}, {how}", layout.root().display()))
 }
@@ -159,6 +181,7 @@ fn switch(place: &Place, id: &str, out: &mut dyn Write) -> Result<(), SelfError>
     let id = ReleaseId::new(id).map_err(LayoutError::BadId)?;
     layout.switch(&id)?;
     place.placed(&id, out)?;
+    self_skill::follow(&layout, out)?;
     let how = if layout.state()?.trial.is_some() {
         "on trial"
     } else {
@@ -178,6 +201,8 @@ fn add_release(layout: &Layout, from: &Path, build: &BuildInfo, local: bool, now
     if local {
         let files = top_files(from)?;
         let id = layout.add_local_build(&LocalBuild { files: &files, version: build.version, commit, now })?;
+        // the files at the top alone are kept so far
+        sw_agent_skill::carry(from, &layout.release_dir(&id))?;
         layout.switch(&id)?;
         return Ok(id);
     }
@@ -390,6 +415,9 @@ mod tests {
         for file in [PROGRAM, sw_launch::LAUNCHER_FILE, sw_decode::WORKER_FILE, "scopewright.svg"] {
             fs::write(dir.join(file), file).expect("a package file");
         }
+        let skill = dir.join(sw_agent_skill::SKILL_FOLDER);
+        fs::create_dir_all(&skill).expect("the skill's folder");
+        fs::write(skill.join("SKILL.md"), "the skill").expect("the skill");
     }
 
     #[test]
@@ -420,6 +448,7 @@ mod tests {
         let first = add_release(&layout, &pkg, &b, false, SystemTime::now()).expect("installed");
         let local = add_release(&layout, &pkg, &b, true, SystemTime::now()).expect("a local build");
         assert_eq!(local.as_str(), format!("{first}-local1"));
+        assert!(layout.release_dir(&local).join(sw_agent_skill::SKILL_FOLDER).join("SKILL.md").is_file(), "with the skill");
         let state = layout.state().expect("a state");
         assert_eq!(state.current.as_ref(), Some(&local), "the local build runs next");
         assert_eq!(state.trial.as_ref(), Some(&local), "on trial");
