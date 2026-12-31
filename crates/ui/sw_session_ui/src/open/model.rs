@@ -16,6 +16,7 @@ use sw_api::sw_session_api::{
     FileOpened, FilePathOwned, FileTime, JobId, JobInfoOwned, MOVE_RUNS_MAX, OntoStart, OntoTrackOwned, PROJECT_PATH_MAX, Spill,
 };
 use ww_api::prelude::MaxLen;
+use ww_si::Bytes;
 
 /// Where the path of an open comes from.
 pub(crate) enum Pick {
