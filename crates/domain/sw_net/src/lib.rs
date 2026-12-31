@@ -15,7 +15,7 @@ mod streams;
 mod tree;
 
 pub use fields::fields;
-pub use filter::{Filter, FilterError};
+pub use filter::{Filter, FilterError, PacketNames};
 pub use line::Line;
 pub use panels::{Asked, Panels};
 pub use places::{item_of, place_of, same_packet};

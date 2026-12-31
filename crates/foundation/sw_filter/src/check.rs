@@ -1,29 +1,33 @@
-//! What a filter asks of single names, and what one walk over a frame answers.
+//! What a filter asks of single names, and what one walk over an item answers.
 
-use super::value::{Compare, Literal, Span, bytes_of};
-use sw_dissect::{Dissector, Field, Place, Sink, Value};
+use crate::value::{Compare, Literal, Span, Value, bytes_of};
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use ww_si::Index;
 use ww_si::units::Item;
 
 /// What a filter asks of one name.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Check {
+pub(crate) struct Check {
     /// The layer, the field, or the name several fields share.
     pub name: String,
+    /// The field holds whole numbers alone.
+    pub is_whole: bool,
     /// What it has to be.
     pub asks: Asks,
 }
 
 /// What the layer or the fields of a name have to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Asks {
+pub enum Asks {
     /// There; a flag also set.
     There,
     /// So compared with a value.
     Is(Compare, Literal),
     /// In one of these spans.
     In(Vec<Span>),
-    /// Bytes with these in a row.
+    /// Bytes with these in a row, or a text with this one in it.
     Contains(Vec<u8>),
 }
 
@@ -42,8 +46,11 @@ impl Asks {
     }
 }
 
-/// What a frame has of the names the checks ask for: the listener of the one walk over it.
-pub(super) struct Found<'f> {
+/// What an item has of the names a filter asks for: it takes the fields of the item in one walk.
+///
+/// [Self::clear] readies it for the next item, so a walk over many takes no memory for each.
+#[derive(Debug)]
+pub struct Found<'f> {
     checks: &'f [Check],
     /// One for each check.
     states: Vec<State>,
@@ -59,17 +66,19 @@ struct State {
 }
 
 impl<'f> Found<'f> {
-    /// What every frame has for `checks` before it is read: the layer `frame`.
-    pub(super) fn new(checks: &'f [Check]) -> Self {
-        let mut found = Self { checks, states: vec![State::default(); checks.len()] };
-        found.layer("frame");
-        found
+    /// Nothing of an item yet for `checks`.
+    pub(crate) fn new(checks: &'f [Check]) -> Self {
+        Self { checks, states: vec![State::default(); checks.len()] }
     }
 
-    /// Whether the frame passes the check `nth`.
-    pub(super) fn passes(&self, nth: Index<Item, u16>) -> bool {
-        let nth = usize::from(nth.get());
-        let (Some(check), Some(state)) = (self.checks.get(nth), self.states.get(nth)) else {
+    /// Forgets the item: the next one is told from here on.
+    pub fn clear(&mut self) {
+        self.states.fill(State::default());
+    }
+
+    /// Whether the item passes the check `nth`.
+    pub(crate) fn passes(&self, nth: Index<Item, usize>) -> bool {
+        let (Some(check), Some(state)) = (self.checks.get(nth.get()), self.states.get(nth.get())) else {
             return false;
         };
         match check.asks {
@@ -79,25 +88,25 @@ impl<'f> Found<'f> {
         }
     }
 
-    /// The frame has the layer `name`.
-    fn layer(&mut self, name: &str) {
+    /// The item has the layer `name`.
+    pub fn layer(&mut self, name: &str) {
         for (check, state) in self.checks.iter().zip(&mut self.states) {
             state.is_found |= check.asks == Asks::There && check.name == name;
         }
     }
-}
 
-impl Sink for Found<'_> {
-    fn enter(&mut self, dissector: &'static Dissector, _: usize) {
-        self.layer(dissector.name);
-    }
-
-    fn field(&mut self, field: &'static Field, _: Place, value: Value<'_>) {
+    /// The item has a field of `value`, which `is_called` knows by each of its names.
+    pub fn field(&mut self, is_called: impl Fn(&str) -> bool, value: &Value<'_>) {
         for (check, state) in self.checks.iter().zip(&mut self.states) {
-            if field.is_called(&check.name) {
+            if is_called(&check.name) {
                 state.is_there = true;
-                state.is_found = state.is_found || check.asks.finds(&value);
+                state.is_found = state.is_found || check.asks.finds(value);
             }
         }
+    }
+
+    /// The item has the field `name` of `value`.
+    pub fn named(&mut self, name: &str, value: &Value<'_>) {
+        self.field(|asked| asked == name, value);
     }
 }

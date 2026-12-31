@@ -9316,6 +9316,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_filter"
+version = "0.37.0-beta.2"
+dependencies = [
+ "ww_si",
+]
+
+[[package]]
 name = "sw_firmware_api"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -9971,6 +9978,7 @@ dependencies = [
  "sw_capture_api",
  "sw_describe",
  "sw_dissect",
+ "sw_filter",
  "sw_net_api",
  "sw_net_items",
  "sw_reader",
@@ -10786,6 +10794,7 @@ dependencies = [
  "sw_api_types",
  "sw_decode_api",
  "sw_describe",
+ "sw_filter",
  "sw_items",
  "sw_script_api",
  "tempfile",
@@ -10824,6 +10833,7 @@ dependencies = [
  "eventfull_show_api",
  "sw_api_types",
  "sw_decode_api",
+ "sw_filter",
  "sw_items",
  "sw_link",
  "sw_process",
@@ -10852,8 +10862,10 @@ dependencies = [
  "sw_decode",
  "sw_decode_api",
  "sw_demo",
+ "sw_filter",
  "sw_items",
  "sw_mock_portwright",
+ "sw_net",
  "sw_paths",
  "sw_script",
  "sw_script_api",
