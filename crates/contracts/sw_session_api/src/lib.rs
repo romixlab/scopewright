@@ -847,6 +847,11 @@ pub trait SessionApi {
 
     /// The CAN buses: frames sent on them, and the files that name their signals.
     ww_impl!(can: CanApi);
+
+    /// The time of the caller's session now, as `now()` of a script tells it: the time a value taken now has on a track.
+    /// A program outside the app reads it once and counts on from there with a clock of its own.
+    #[effect(read)]
+    fn now() -> Result<SessionTime, SessionError>;
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

@@ -5237,6 +5237,50 @@
         ]
       }
     },
+    "session.now": {
+      "description": "The time of the caller's session now, as `now()` of a script tells it: the time a value taken now has on a track. A program outside the app reads it once and counts on from there with a clock of its own.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.record": {
       "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are. A source that does not open is left out and named in the answer; it is an error when none does.",
       "effects": [

@@ -31,7 +31,7 @@ use crate::process::Process;
 use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
-use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
+use sw_api_types::{LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
@@ -273,6 +273,10 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn current(&self, cx: &CallContext) -> Reply<SessionInfoOwned> {
         Ok(self.process.told_of(&*self.session(cx)?))
+    }
+
+    async fn now(&self, cx: &CallContext) -> Reply<SessionTime> {
+        Ok(self.session(cx)?.clock.now())
     }
 
     async fn similar(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SessionId>, SESSIONS_MAX>> {

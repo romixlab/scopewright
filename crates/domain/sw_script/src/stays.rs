@@ -128,6 +128,7 @@ pub const STAYS: &[&str] = &[
     "session.jobs.one",
     "session.list",
     "session.new",
+    "session.now",
     "session.project.close",
     "session.project.delete_off_timeline",
     "session.project.discard_and_close",
