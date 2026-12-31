@@ -411,6 +411,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
 - Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
 - The details of an entry picked on the Data page show in the Inspector; the page is wider (DATA-1).
