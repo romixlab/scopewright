@@ -221,6 +221,77 @@ fn the_head_times_of_a_stream_opened_again_start_over() {
     assert_eq!(bench.gaps(), [(1_000_001, 3_000_000)]);
 }
 
+/// The session `session` of a stream resumed by its client after session 1 ended.
+fn resumed(session: u32) -> Session {
+    Session { ended: Some(1), ..Session::new(session, 0) }
+}
+
+#[test]
+fn a_stream_resumed_in_another_session_has_a_gap() {
+    let (mut send, items) = stream();
+    let mut bench = Bench::new(Items::Positioned(items), None);
+    send.try_send(Ok(Positioned::Session(Session::new(1, 0)))).expect("it is recorded");
+    send.try_send(Ok(taken(Second::micro(100_u32), 1))).expect("it is recorded");
+    bench.turn(1_000_000);
+    send.try_send(Ok(Positioned::Disconnected)).expect("the link went down");
+    send.try_send(Ok(Positioned::Session(Session::new(1, 1)))).expect("the same session goes on");
+    send.try_send(Ok(taken(Second::micro(600_u32), 2))).expect("it is recorded");
+    bench.turn(1_500_000);
+    assert!(bench.gaps().is_empty(), "neither the first session nor the same one again lost anything");
+
+    send.try_send(Ok(Positioned::Disconnected)).expect("the link went down");
+    send.try_send(Ok(Positioned::Session(resumed(2)))).expect("the device started anew");
+    bench.turn(2_000_000);
+    send.try_send(Ok(taken(Second::micro(5_u32), 3))).expect("it is recorded");
+    bench.turn(3_000_000);
+    assert_eq!(bench.items(), [(1_000_000, vec![1]), (1_500_000, vec![2]), (3_000_000, vec![3])]);
+    assert_eq!(
+        bench.gaps(),
+        [(1_500_001, 3_000_000)],
+        "from just after the last item to the first of the new session"
+    );
+}
+
+#[test]
+fn a_state_is_unknown_from_another_session_to_its_next_value() {
+    let (mut send, items) = stream();
+    let mut bench = Bench::state(Items::Positioned(items));
+    send.try_send(Ok(Positioned::Session(Session::new(1, 0)))).expect("it is recorded");
+    send.try_send(Ok(taken(Second::micro(100_u32), 1))).expect("it is recorded");
+    bench.turn(1_000_000);
+    send.try_send(Ok(Positioned::Session(resumed(2)))).expect("the device started anew");
+    bench.turn(2_000_000);
+    assert_eq!(bench.open_gap(), Some(2_000_000), "nobody knows the value of the new session yet");
+    send.try_send(Ok(taken(Second::micro(5_u32), 1))).expect("it is recorded");
+    bench.turn(3_000_000);
+    assert_eq!((bench.open_gap(), bench.gaps()), (None, vec![(2_000_000, 3_000_000)]));
+}
+
+#[test]
+fn the_backfill_of_another_session_is_recorded_whole() {
+    let (mut send, items) = stream();
+    let mut bench = Bench::new(Items::Positioned(items), None);
+    send.try_send(Ok(Positioned::Session(Session::new(1, 0)))).expect("it is recorded");
+    send.try_send(Ok(taken(Second::micro(100_u32), 1))).expect("it is recorded");
+    bench.turn(1_000_000);
+    let kept = Session { live_from: 1, resume_from: Some(0), ..resumed(2) };
+    send.try_send(Ok(Positioned::Session(kept))).expect("the device kept items of its new session");
+    send.try_send(Ok(taken(Second::micro(50_u32), 3))).expect("the newest comes first");
+    let earlier = Positioned::Item {
+        pos: 0,
+        units: 1,
+        t: Some(Second::micro(10_u32)),
+        clock_epoch: None,
+        run: Delivered::Backfill,
+        value: vec![2],
+    };
+    send.try_send(Ok(earlier)).expect("then those before it");
+    assert!(!bench.turn(3_000_000), "the lane goes on");
+    let mut items = bench.items();
+    items.sort();
+    assert_eq!(items, [(1_000_000, vec![1]), (2_960_000, vec![2]), (3_000_000, vec![3])]);
+}
+
 #[test]
 fn a_stream_that_never_opens_again_ends_the_recorder() {
     let (mut before, first) = stream();
