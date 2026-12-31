@@ -7215,6 +7215,7 @@ dependencies = [
  "typetag",
  "vc_complete",
  "vc_settings",
+ "vc_skill",
  "vc_ui",
  "ve_app",
  "ve_basics",
@@ -13447,8 +13448,8 @@ dependencies = [
 
 [[package]]
 name = "vc_complete"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#cc52e4381a9e1c3bc5349136b933f965e9cf1d31"
+version = "0.3.6"
+source = "git+https://github.com/vhrdtech/vhrd_cli#62cd460a23b98f87fed710dec607d1981e169604"
 dependencies = [
  "clap",
  "clap_complete",
@@ -13456,8 +13457,8 @@ dependencies = [
 
 [[package]]
 name = "vc_settings"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#cc52e4381a9e1c3bc5349136b933f965e9cf1d31"
+version = "0.3.6"
+source = "git+https://github.com/vhrdtech/vhrd_cli#62cd460a23b98f87fed710dec607d1981e169604"
 dependencies = [
  "schemars",
  "serde",
@@ -13468,9 +13469,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "vc_skill"
+version = "0.3.6"
+source = "git+https://github.com/vhrdtech/vhrd_cli#62cd460a23b98f87fed710dec607d1981e169604"
+dependencies = [
+ "clap",
+]
+
+[[package]]
 name = "vc_ui"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#cc52e4381a9e1c3bc5349136b933f965e9cf1d31"
+version = "0.3.6"
+source = "git+https://github.com/vhrdtech/vhrd_cli#62cd460a23b98f87fed710dec607d1981e169604"
 dependencies = [
  "anstyle",
  "clap",

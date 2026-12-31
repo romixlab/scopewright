@@ -14,6 +14,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Outputs of decoders saved with a project are sources for decoders once it is opened again (DEC-11).
 - The agents' tool `guide` finds what the app can do by a job's words, `find`, or by `area` (AI-31).
 - `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
+- `skills/scopewright` is a skill for agents: which command, script or package to use for a job (AI-46).
+- `examples/` has a script that tests a supply, and Python programs that read a project and log values (AI-46).
 - The agents' guide has topics on CAN, the other buses, power, projects and modules (AI-31).
 - Drag a field onto a lane of its unit, or past the last lane for a new one (TL-383).
 - Drag a field, also a value of a device, onto the X or Y axis of an XY view (TL-383).

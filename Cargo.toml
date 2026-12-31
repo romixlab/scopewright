@@ -42,6 +42,8 @@ clap = { version = "4.6", default-features = false, features = [
 ] }
 clap_complete = { version = "4.6", default-features = false, features = ["unstable-dynamic"] }
 vc_complete = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
+# the examples shown in the texts of skills/, and their sizes (AI-46)
+vc_skill = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
 vc_ui = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
 # Settings in layers with the origin of each value (PLAT-18), and the JSON Schema that declares them
 vc_settings = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }

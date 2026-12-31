@@ -222,6 +222,8 @@ rustix = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
+# the examples shown in the texts of skills/, and their sizes (AI-46)
+vc_skill = { workspace = true }
 # the charts the demo's lanes offer (TL-375)
 sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)
