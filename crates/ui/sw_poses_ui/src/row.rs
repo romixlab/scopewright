@@ -6,7 +6,7 @@ mod shown;
 
 use crate::portrait::RobotPortrait;
 use egui::{ColorImage, Theme, vec2};
-use eventfull_export_picture::{Offscreen, PictureSize};
+use eventfull_export_picture::{Offscreen, Painted, PictureSize, Readback};
 use lane::RowLane;
 pub(crate) use shown::{ShownRow, follow, why_not};
 use std::collections::BTreeMap;
@@ -312,18 +312,9 @@ impl Artist {
 
     /// The picture of `next`: `had` where its pose is still the same.
     fn draw(&mut self, next: &Next, had: Option<Shot>) -> Result<Shot, String> {
-        if self.read.0 != next.files {
-            self.portrait = RobotPortrait::small(&self.ctx, &self.commands, &self.set);
-            self.offscreen = None;
-        } else if self.read.1 != next.tracks {
-            self.portrait.forget();
-        }
-        self.read = (next.files, next.tracks);
+        self.follow(next);
         let since = Instant::now();
-        self.portrait.go_to(next.at)?;
-        while !self.portrait.read_on()? {
-            rest(since)?;
-        }
+        self.read(next.at, since)?;
         let pose = self.portrait.pose().ok_or("The robot has no pose")?;
         if let Some(had) = had
             && *had.told == pose.told
@@ -336,6 +327,26 @@ impl Artist {
         Ok(Shot { told, picture: picture.map(Arc::new), joints, of: 0, nth: 0 })
     }
 
+    /// Forgets what was read before the changes that `next` comes after.
+    fn follow(&mut self, next: &Next) {
+        if self.read.0 != next.files {
+            self.portrait = RobotPortrait::small(&self.ctx, &self.commands, &self.set);
+            self.offscreen = None;
+        } else if self.read.1 != next.tracks {
+            self.portrait.forget();
+        }
+        self.read = (next.files, next.tracks);
+    }
+
+    /// Waits for the robot, its meshes and its pose `at` a time, for a picture begun `since` then.
+    fn read(&mut self, at: SessionTime, since: Instant) -> Result<(), String> {
+        self.portrait.go_to(at)?;
+        while !self.portrait.read_on()? {
+            rest(since)?;
+        }
+        Ok(())
+    }
+
     /// The robot in the pose just read, on the GPU and back.
     fn picture(&mut self, since: Instant) -> Result<ColorImage, String> {
         let offscreen = match &mut self.offscreen {
@@ -345,26 +356,34 @@ impl Artist {
             }
             none => none.insert(offscreen(&self.ctx, &self.state)?),
         };
-        let portrait = &mut self.portrait;
-        let painted = loop {
-            let painted = offscreen
-                .layout(since.elapsed(), &mut |ui, state| portrait.draw(ui, state))
-                .map_err(|why| why.to_string())?;
-            if let Some(why) = portrait.failed() {
-                return Err(why);
-            }
-            if let Some(painted) = painted {
-                break painted;
-            }
-            rest(since)?;
-        };
-        let mut readback = offscreen.render(painted.shapes, painted.ground);
-        loop {
-            if let Some(pixels) = readback.poll().map_err(|why| why.to_string())? {
-                return Ok(pixels.image());
-            }
-            rest(since)?;
+        let painted = laid_out(offscreen, &mut self.portrait, since)?;
+        read_back(offscreen.render(painted.shapes, painted.ground), since)
+    }
+}
+
+/// Lays `portrait` out on `offscreen`, over as many passes as it takes, for a picture begun `since` then.
+fn laid_out(offscreen: &mut Offscreen, portrait: &mut RobotPortrait, since: Instant) -> Result<Painted, String> {
+    loop {
+        let painted = offscreen
+            .layout(since.elapsed(), &mut |ui, state| portrait.draw(ui, state))
+            .map_err(|why| why.to_string())?;
+        if let Some(why) = portrait.failed() {
+            return Err(why);
         }
+        if let Some(painted) = painted {
+            return Ok(painted);
+        }
+        rest(since)?;
+    }
+}
+
+/// Waits for the picture that the GPU draws, begun `since` then.
+fn read_back(mut readback: Readback, since: Instant) -> Result<ColorImage, String> {
+    loop {
+        if let Some(pixels) = readback.poll().map_err(|why| why.to_string())? {
+            return Ok(pixels.image());
+        }
+        rest(since)?;
     }
 }
 
