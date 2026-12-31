@@ -1,7 +1,7 @@
 # spirit_level configuration: https://github.com/romixlab/spirit_level (book: configuration)
 # The big tier with the agent add-on and both units sets; crates.toml adds the ui and egui tiers per crate. Scopewright started from an empty workspace,
 # so lints that only warn in the shipped tiers deny here: there is no backlog to work off.
-extends = ["big", "ai", "units-strict", "units-paranoid", "agent-abilities"]
+extends = ["big", "ai", "units-strict", "units-paranoid", "agent-abilities", "skills"]
 # The crate map: layers, each crate's layer, allowed edges and tiers. The crates that draw add ui and egui there.
 map-file = "crates.toml"
 

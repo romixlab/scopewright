@@ -84,6 +84,7 @@ mod script_track;
 mod scripts_run;
 mod settings;
 mod settled;
+mod skill_cli;
 #[cfg(windows)]
 mod sound_card;
 #[cfg(unix)]

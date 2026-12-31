@@ -3768,8 +3768,8 @@ checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "vc_settings"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#cc52e4381a9e1c3bc5349136b933f965e9cf1d31"
+version = "0.3.6"
+source = "git+https://github.com/vhrdtech/vhrd_cli#62cd460a23b98f87fed710dec607d1981e169604"
 dependencies = [
  "schemars",
  "serde",

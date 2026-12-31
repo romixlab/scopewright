@@ -227,6 +227,8 @@ signal-hook = { workspace = true }
 [dev-dependencies]
 # made modules with entries for the menus (DATA-25)
 sw_module_menus = { workspace = true, features = ["test-support"] }
+# the examples shown in the texts of skills/, and their sizes (AI-46)
+vc_skill = { workspace = true }
 # the charts the demo's lanes offer (TL-375)
 sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)

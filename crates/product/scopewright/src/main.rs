@@ -25,6 +25,8 @@ mod install;
 mod link_cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_cli;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod skill;
 
 /// The key lines of `deploy/release-keys/{release,backup}.pub`, when the build had both (`build.rs`), and of
 /// `nightly.pub` beside them, when it is there: the binary reads them once and hands them to the updater. The first two also
