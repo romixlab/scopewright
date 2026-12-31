@@ -23,7 +23,7 @@ use sw_api_types::ww_si::Secs;
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::{LaneTrack, Store};
-use sw_capture::{Tick, TickSpan};
+use sw_capture::{Tick, TickSpan, delay};
 use sw_commands::{Commands, RunsExtent};
 use ve_theme::Tokens;
 
@@ -325,8 +325,8 @@ impl Drawn {
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);
         drawing.end(ui.ctx());
-        let picked = response.selection_action;
-        let picked = crate::selected::follow(ui, commands, self, picked);
+        self.tell_drawn(now.at, commands);
+        let picked = crate::selected::follow(ui, commands, self, response.selection_action);
         let session = crate::marks::Session { commands, captures: &self.captures };
         let on_lane = response.lane_action.or(switched);
         #[cfg(not(target_arch = "wasm32"))]
@@ -334,6 +334,14 @@ impl Drawn {
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))
+    }
+
+    /// Tells the store that a frame begun at `begun` drew it, for the measure of how far its sources are behind (REC-26).
+    fn tell_drawn(&self, begun: Tick, commands: &Commands) {
+        // a window past its clock's range shows no time to tell
+        let Ok(span) = self.view.window().visible(self.view.clock()) else { return };
+        let frame = delay::Frame { begun, done: Tick(commands.now().raw()), span };
+        self.captures.delays().drawn(frame, |track| !self.layout.lane(track).is_some_and(|lane| lane.hidden));
     }
 
     /// Shows the lanes by the looks chosen now (SCR-12), where a choice, a script or what may run changed.
