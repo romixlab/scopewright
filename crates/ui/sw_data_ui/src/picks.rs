@@ -31,7 +31,7 @@ impl Way {
 /// What is picked. Transient: it is never saved.
 #[derive(Default)]
 pub(crate) struct Picks {
-    /// The entry the Inspector's place tells of.
+    /// The entry the Inspector tells of.
     main: Option<DataPathOwned>,
     /// The others, by path.
     further: BTreeMap<String, DataPathOwned>,

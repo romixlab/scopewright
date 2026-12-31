@@ -8,6 +8,7 @@
 mod desks;
 mod films;
 mod follow;
+mod inspecting;
 mod recording;
 
 use eframe::egui;
@@ -332,6 +333,7 @@ impl Window {
         let goes_on = self.follow_starter(ui.ctx());
         let out = self.show(ui, settings, waits);
         sw_timeline_ui::settle_app_bar(ui.ctx());
+        self.settle_inspector(ui.ctx());
         self.drawn = scene::drawn(ui.ctx(), &self.commands, &self.shell);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
@@ -416,6 +418,7 @@ impl Window {
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
         sw_areas_ui::tools::tell(ui.ctx(), self.shell.actions_mut(), sw_timeline_ui::has_timeline(ui.ctx()));
         let ctx = ui.ctx().clone();
+        let details = sw_panels::inspected::begin(&ctx, self.shell.chrome().scope());
         let slots = Slots::new()
             .documents(self.tabs.strip(ui))
             .nav(PAGES_TITLE, places, pages::empty)
@@ -427,7 +430,7 @@ impl Window {
                     starter.ui(ui);
                 }
             })
-            .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
+            .right(sw_inspector_ui::INSPECTOR_TITLE, |ui| inspecting::ui(ui, details.as_ref()))
             .settings(|s| {
                 settings.shared().declare(&ctx, s);
                 project_settings.declare(s, settings.values());

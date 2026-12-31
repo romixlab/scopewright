@@ -1,4 +1,10 @@
-//! The page as a panel and as a widget of the app's tiles: the bar, the list, the middle and the Inspector's place.
+//! The page as a panel and as a widget of the app's tiles: the bar, the list, the middle and the details of the entry picked.
+
+mod details;
+mod parts;
+mod widget;
+
+pub use widget::{DATA_INFO, DATA_TITLE, DataWidget, is_data};
 
 use crate::acts::Act;
 use crate::edit::{Copy, Editor, Show};
@@ -9,90 +15,24 @@ use crate::picks::Picks;
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::settings::Said;
 use crate::ways::{Came, Pasting};
-use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
+use crate::wish::{DataWish, TimelineWish};
 use crate::{bar, detail, empty};
-use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use details::{Drawn, Tells, list_id};
+use egui::{Rect, ScrollArea, Ui, UiBuilder};
+use parts::{Parts, lines};
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, PlaceInfoOwned};
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::{Api, Changes, Failed};
+use sw_panels::{Api, Changes, Failed, inspected};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::{ActionButton, Tone, UiExt as _};
-use ve_widget::context::Context;
-use ve_widget::{FrameSpec, Widget, WidgetInfo};
 use ww_si::Millis;
-
-/// The list's title, also its tab's name.
-pub const DATA_TITLE: &str = "Data";
-
-/// The menu's entry of the page.
-pub const DATA_INFO: WidgetInfo = WidgetInfo {
-    base_title: DATA_TITLE,
-    group_path: "",
-    tags: &["data", "files", "tables", "scripts", "pictures", "notes"],
-    spawn_fn: || Box::new(DataWidget::default()),
-};
-inventory::submit!(DATA_INFO);
 
 /// How long after a read that failed the list reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 /// Most entries the list reads at first, and with each "Show more".
 const LISTED_MAX: usize = 50 * ENTRIES_PAGE_MAX;
-/// The width of the list beside the middle.
-const LIST_POINTS: f32 = 264.0;
-/// The width of the Inspector's place.
-const INSPECTOR_POINTS: f32 = 284.0;
-/// The least width of the middle; a narrower page gives it up, since the tiles beside the page are the middle then.
-const MIDDLE_POINTS_MIN: f32 = 300.0;
-/// The share of a narrow page's height that the list takes.
-const NARROW_LIST_SHARE: f32 = 0.6;
-
-/// Whether `widget` is the list of the Data page.
-pub fn is_data(widget: &dyn Widget) -> bool {
-    widget.base_title() == DATA_INFO.base_title
-}
-
-/// Where the parts of the page stand.
-struct Parts {
-    list: Rect,
-    /// `None` where the page is too narrow for it.
-    middle: Option<Rect>,
-    inspector: Rect,
-}
-
-impl Parts {
-    /// The parts of `area`, which the bar is over. It says nothing of what they hold, so nothing moves as entries come.
-    fn of(area: Rect) -> Self {
-        let from = pos2(area.left() + LIST_POINTS, area.top());
-        if area.width() < LIST_POINTS + MIDDLE_POINTS_MIN {
-            let split = area.top() + area.height() * NARROW_LIST_SHARE;
-            return Self {
-                list: area.with_max_y(split),
-                middle: None,
-                inspector: area.with_min_y(split),
-            };
-        }
-        let list = area.with_max_x(from.x);
-        if area.width() < LIST_POINTS + MIDDLE_POINTS_MIN + INSPECTOR_POINTS {
-            let split = area.top() + area.height() * NARROW_LIST_SHARE;
-            let right = area.with_min_x(from.x);
-            return Self {
-                list,
-                middle: Some(right.with_max_y(split)),
-                inspector: right.with_min_y(split),
-            };
-        }
-        let to = area.right() - INSPECTOR_POINTS;
-        Self {
-            list,
-            middle: Some(Rect::from_min_max(from, pos2(to, area.bottom()))),
-            inspector: area.with_min_x(to),
-        }
-    }
-}
 
 /// The Data page.
 pub struct DataPanel {
@@ -116,6 +56,8 @@ pub struct DataPanel {
     awaited: Option<DataPathOwned>,
     inspector: Inspector,
     editor: Editor,
+    /// Transient: where the details stand and what they wait for.
+    details: Drawn,
     pasting: Pasting,
     wish: Option<DataWish>,
 }
@@ -133,6 +75,7 @@ impl DataPanel {
             places_feed: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data)),
             inspector: Inspector::new(api.clone(), read_detail),
             editor: Editor::new(api.clone()),
+            details: Drawn::default(),
             pasting: Pasting::default(),
             api,
             read_entries,
@@ -155,7 +98,7 @@ impl DataPanel {
         self.shown.as_ref().map_or(0, |shown| shown.entries.len())
     }
 
-    /// The path of the entry picked in the list; of several, the one the Inspector's place tells of.
+    /// The path of the entry picked in the list; of several, the one the Inspector tells of.
     pub fn picked(&self) -> Option<&str> {
         self.picks.main().map(|path| path.0.as_str())
     }
@@ -183,6 +126,7 @@ impl DataPanel {
             self.ask_again();
         }
         self.picks.set(path.clone());
+        self.tell(Tells::Picked);
         self.awaited = Some(path);
         self.reveal_awaited();
     }
@@ -213,6 +157,7 @@ impl DataPanel {
             Some(Show::Place(place)) => self.show_place(place),
             Some(Show::OnPc(path)) => {
                 self.picks.set(path.clone());
+                self.tell(Tells::Picked);
                 self.awaited = Some(path);
                 self.show_place(Place::Pc);
             }
@@ -220,45 +165,36 @@ impl DataPanel {
         }
     }
 
-    /// A frame of the page: reads when something changed, and draws; never blocks.
+    /// A frame of the page: reads when something changed, and draws; never blocks. In a window with an Inspector the details of
+    /// the entry picked are drawn there.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll(ui.ctx());
         self.edited(ui.ctx());
-        if let Some(came) = self.pasting.poll(ui.ctx(), has_keys(ui)) {
+        if let Some(came) = self.pasting.poll(ui.ctx(), self.has_keys(ui)) {
             self.wish = Some(DataWish::Paste(match came {
                 Came::Text(text) => Some(text),
                 Came::NoText => None,
             }));
         }
-        let mut act = bar::ui(ui);
+        let clicked = self.take_clicked();
+        let mut act = bar::ui(ui).or(clicked);
         let gap = ui.tokens().space.xs;
         ui.add_space(gap);
         let area = ui.available_rect_before_wrap();
-        let parts = Parts::of(area);
+        let parts = if inspected::is_here(ui.ctx()) {
+            Parts::beside_inspector(area, self.is_empty_project())
+        } else {
+            Parts::of(area)
+        };
         act = act.or(within(ui, "data.list", parts.list, |ui| self.list_ui(ui)));
-        let is_empty = self.is_empty_project();
         if let Some(middle) = parts.middle {
             act = act.or(within(ui, "data.middle", middle, |ui| self.middle_ui(ui)));
         }
-        let picked = self.entry_picked().cloned();
-        let (none, here) = (Said::default(), Place::default());
-        let (said, place) = self.shown.as_ref().map_or((&none, &here), |shown| (&shown.settings, &shown.place));
-        let all: Vec<&EntryInfoOwned> = self.shown.as_ref().map(|shown| shown.picked(&self.picks)).unwrap_or_default();
-        let asked = place.asked();
-        self.inspector.poll(ui.ctx(), picked.as_ref().map(|entry| (entry, &asked)));
-        act = act.or(within(ui, "data.inspector", parts.inspector, |ui| {
-            // a narrow page has no middle: the starts stand here until there is an entry to look at
-            if parts.middle.is_none() && is_empty && !self.editor.is_open() {
-                empty::ui(ui)
-            } else {
-                detail::ui(
-                    ui,
-                    &mut self.editor,
-                    &mut self.inspector,
-                    picked.as_ref().map(|entry| detail::Of { entry, all: &all, place, said }),
-                )
-            }
-        }));
+        self.poll_picked(ui.ctx());
+        if let Some(details) = parts.details {
+            let has_middle = parts.middle.is_some();
+            act = act.or(within(ui, "data.inspector", details, |ui| self.place_ui(ui, has_middle)));
+        }
         if let Some(made) = self.inspector.take_recipe() {
             self.wish = Some(DataWish::Recipe(made));
         }
@@ -267,6 +203,7 @@ impl DataPanel {
         if let Some(act) = act {
             self.follow(ui.ctx(), act);
         }
+        self.tell_needs();
     }
 
     /// Does `act` of the entry picked, where it is on for it.
@@ -324,11 +261,17 @@ impl DataPanel {
             ve_theme::props::notice(ui, Tone::Crit, format!("The data could not be read: {why}"));
         }
         let keyed = self.keys(ui, did.enters_list);
+        let (shown, picks) = (&self.shown, &self.picks);
+        let off = |act: Act, path: &DataPathOwned| match shown {
+            Some(shown) => shown.off(act, path, picks),
+            None => act.off_for_all(&[], &Place::default()),
+        };
         let draw = list::Draw {
             picks: &self.picks,
             reveals: std::mem::take(&mut self.reveals),
             old: self.shown.as_ref().map(|shown| shown.old).unwrap_or_default(),
             says: self.says(),
+            off: &off,
         };
         let (groups, folds) = (&self.groups, &mut self.look.folds);
         let left_out = self.shown.as_ref().map_or(0, |shown| shown.left_out.get());
@@ -350,7 +293,8 @@ impl DataPanel {
         }
         if let Some((path, way)) = listed.picked {
             self.picks.click(way, path, &open_paths(&self.groups, &self.look));
-            ui.memory_mut(|memory| memory.request_focus(keys_id()));
+            ui.memory_mut(|memory| memory.request_focus(list_id()));
+            self.tell(Tells::Picked);
         }
         did.act.or(keyed).or(listed.act)
     }
@@ -366,31 +310,11 @@ impl DataPanel {
         }
     }
 
-    /// Moves the pick by the keyboard while the list has it: the arrows, Home and End; Enter opens.
-    fn keys(&mut self, ui: &Ui, is_entered: bool) -> Option<Act> {
-        let id = keys_id();
-        ui.interact(ui.available_rect_before_wrap(), id, Sense::focusable_noninteractive());
-        if is_entered {
-            ui.memory_mut(|memory| memory.request_focus(id));
-        } else if !ui.memory(|memory| memory.has_focus(id)) {
-            return None;
-        }
-        let filter = EventFilter { vertical_arrows: true, ..EventFilter::default() };
-        ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
-        let key = [Key::ArrowDown, Key::ArrowUp, Key::Home, Key::End, Key::Enter]
-            .into_iter()
-            .find(|&key| ui.input(|input| input.key_pressed(key)))?;
-        if key == Key::Enter {
-            return self.picks.main().is_some().then_some(Act::Open);
-        }
-        self.picks.step(key, &open_paths(&self.groups, &self.look));
-        self.reveals = true;
-        None
-    }
-
     /// Does `act`, or keeps it as a wish for the app.
     fn follow(&mut self, ctx: &egui::Context, act: Act) {
-        if !self.edit(ctx, act) {
+        if act == Act::Details {
+            self.enter_details();
+        } else if !self.edit(ctx, act) {
             self.wish = self.wish_of(act).or(self.wish.take());
         }
     }
@@ -499,16 +423,6 @@ fn following(api: &Api) -> Feed<Shown, Failed, Changes> {
     sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data | ChangeKind::Scripts))
 }
 
-/// What holds the keyboard while the list has it.
-fn keys_id() -> Id {
-    Id::unique("sw_data_ui.list.keys")
-}
-
-/// Whether a paste by the keyboard is the page's: no window asks something, and no field or tile has the keyboard.
-fn has_keys(ui: &Ui) -> bool {
-    ui.memory(|memory| memory.top_modal_layer().is_none() && memory.focused().is_none_or(|id| id == keys_id()))
-}
-
 /// Draws a part of the page in `rect` with a margin, cut to it.
 fn within<R>(ui: &mut Ui, id: &'static str, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
     let inside = rect.shrink(ui.tokens().space.s);
@@ -517,81 +431,4 @@ fn within<R>(ui: &mut Ui, id: &'static str, rect: Rect, add: impl FnOnce(&mut Ui
         add(ui)
     })
     .inner
-}
-
-/// The lines between the parts.
-fn lines(ui: &Ui, area: Rect, parts: &Parts) {
-    let tokens = ve_theme::Tokens::of_ui(ui);
-    let line = Stroke::new(tokens.stroke.thin, tokens.colors.line);
-    ui.painter().hline(area.x_range(), area.top(), line);
-    if parts.middle.is_some() {
-        ui.painter().vline(parts.list.right(), area.y_range(), line);
-    }
-    if parts.inspector.top() > area.top() {
-        ui.painter().hline(parts.inspector.x_range(), parts.inspector.top(), line);
-    } else {
-        ui.painter().vline(parts.inspector.left(), area.y_range(), line);
-    }
-}
-
-/// The page in a tile. Its place, grouping, order and folds are saved; what it lists is read again at each start.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DataWidget {
-    look: Look,
-    #[serde(skip)]
-    panel: Option<DataPanel>,
-    #[serde(skip)]
-    in_front: Option<SessionInFront>,
-    #[serde(skip)]
-    home: sw_panels::Home,
-}
-
-#[typetag::serde]
-impl Widget for DataWidget {
-    fn init(&mut self, cx: &Context) {
-        self.home = sw_panels::Home::of(cx);
-        self.panel = sw_panels::api(cx, &self.home).map(|api| {
-            let mut panel = DataPanel::new(api);
-            if let Some(commands) = sw_panels::commands(cx) {
-                panel = panel.making_again(Arc::new(move |path| commands.derived_again(path)));
-            }
-            panel.look = self.look.clone();
-            panel.arrange();
-            panel
-        });
-        self.in_front = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as SessionInFront);
-    }
-
-    fn moved(&mut self, ctx: &egui::Context) {
-        self.home.moved(ctx);
-    }
-
-    fn base_title(&self) -> &'static str {
-        DATA_INFO.base_title
-    }
-
-    fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        if let (Some(panel), Some(in_front)) = (&mut self.panel, &self.in_front)
-            && let Some(made) = wish::take_made(ui.ctx(), in_front())
-        {
-            panel.show_entry(made);
-        }
-        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DataPanel::ui);
-        let Some(panel) = &mut self.panel else { return };
-        if self.look != panel.look {
-            self.look = panel.look.clone();
-        }
-        if let (Some(wish), Some(in_front)) = (panel.take_wish(), &self.in_front) {
-            wish::tell(ui.ctx(), in_front(), wish);
-        }
-    }
-
-    fn frame_spec(&self) -> FrameSpec {
-        FrameSpec {
-            about: "What the project keeps beside its recordings: tables, pictures, files, scripts, notes and settings.".to_owned(),
-            stats: self.panel.iter().map(|panel| ("entries".to_owned(), panel.entries().to_string())).collect(),
-            ..FrameSpec::default()
-        }
-    }
 }

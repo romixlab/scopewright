@@ -14,7 +14,7 @@ use ve_widget::WidgetInfo;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
-/// What the Inspector's place says while nothing is picked.
+/// What the details say while nothing is picked.
 const PICK: &str = "Pick an entry to see where it came from";
 const GROUPS: [&str; 6] = ["Tables", "Pictures", "Files", "Scripts", "Notes", "Settings"];
 

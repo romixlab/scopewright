@@ -1,6 +1,6 @@
 //! What a person changes of an entry at the page: its path, its note, whether it is there; and a note or a table typed in (DATA-1).
 //!
-//! A form stands over what the Inspector's place tells, never in a window over the work. It stays until it is saved or
+//! A form stands over the details of the entry picked, never in a window over the work. It stays until it is saved or
 //! cancelled, also while another entry is picked.
 
 mod places;
@@ -101,6 +101,8 @@ pub(crate) struct Editor {
     says: Option<&'static str>,
     /// Transient: what the next frame brings into sight, for a click further down.
     reveal: Option<Reveal>,
+    /// Transient: something is asked or said here since the page asked last, for a person who may have it out of sight.
+    is_needed: bool,
 }
 
 impl Editor {
@@ -114,7 +116,18 @@ impl Editor {
             copying: None,
             says: None,
             reveal: None,
+            is_needed: false,
         }
+    }
+
+    /// Whether a form opened, a copy began, or something was refused since the last call.
+    pub(crate) fn take_need(&mut self) -> bool {
+        core::mem::take(&mut self.is_needed)
+    }
+
+    /// Whether anything is asked or said here.
+    pub(crate) fn has_to_say(&self) -> bool {
+        self.is_open() || self.refused.is_some() || self.copying.is_some() || self.says.is_some()
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -153,12 +166,12 @@ impl Editor {
             return;
         }
         (self.form, self.refused, self.says) = (Some(form), None, None);
-        self.reveal = Some(Reveal::Opened);
+        (self.reveal, self.is_needed) = (Some(Reveal::Opened), true);
     }
 
     /// Says `why` a click did nothing, where the person sees it.
     fn refuse(&mut self, why: &str) {
-        (self.refused, self.reveal) = (Some(why.to_owned()), Some(Reveal::Refused));
+        (self.refused, self.reveal, self.is_needed) = (Some(why.to_owned()), Some(Reveal::Refused), true);
     }
 
     fn close(&mut self) {
@@ -261,7 +274,7 @@ impl Editor {
             Ended::Taken(path) => return Some(Show::Entry(path)),
             Ended::Made(says) => self.says = Some(says),
             Ended::Stopped => self.says = Some("The copy was stopped"),
-            Ended::Failed(why) => self.refused = Some(why),
+            Ended::Failed(why) => (self.refused, self.is_needed) = (Some(why), true),
         }
         None
     }
@@ -276,7 +289,7 @@ impl Editor {
         match answer? {
             Ok(done) => self.finish(done),
             Err(error) => {
-                self.refused = Some(error.to_string());
+                (self.refused, self.is_needed) = (Some(error.to_string()), true);
                 None
             }
         }
@@ -306,7 +319,7 @@ impl Editor {
                 if matches!(self.form, Some(Form::Replace(_))) {
                     self.close();
                 }
-                self.copying = Some(Copying::new(copy, job));
+                (self.copying, self.is_needed) = (Some(Copying::new(copy, job)), true);
                 None
             }
             Done::IsThere(copy) => {

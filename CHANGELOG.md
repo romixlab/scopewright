@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
+- A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).
@@ -390,6 +391,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Samples outside the range of a plot show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
+- The details of an entry picked on the Data page show in the Inspector, and the page is wider (DATA-1, PLAT-2).
 - Takes wire_weaver 0.30.0 and ww_stdlib 0.32.0; older projects open as before (DEV-1).
 - A project file with a damaged index opens without loss, and deleting files on the Storage page repairs it (FILE-24).
 - A step gets the columns named as it asks for them, also those it can do without (DATA-16).

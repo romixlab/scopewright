@@ -1,4 +1,4 @@
-//! What a click further down the Inspector's place opens or refuses comes into sight at its top (DATA-1).
+//! What a click further down the details opens or refuses comes into sight at its top (DATA-1).
 
 use egui::text_edit::TextEditState;
 use egui::{Align, Id, Pos2, Rect, Ui};

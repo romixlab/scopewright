@@ -35,6 +35,7 @@ mod first_device;
 mod guide;
 mod headless;
 mod import;
+mod inspector;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;

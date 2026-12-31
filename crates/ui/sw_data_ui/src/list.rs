@@ -8,7 +8,7 @@ use crate::settings::{self, Said};
 use egui::{Color32, Ui};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use sw_api::sw_api_types::DataRoot;
+use sw_api::sw_api_types::{DataPathOwned, DataRoot};
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned, OldItems};
 use sw_api::sw_script_api::ScriptUse;
 use ve_basics::trim::bytes_text;
@@ -262,7 +262,7 @@ pub(crate) fn arranged(entries: &[EntryInfoOwned], said: &Said, by: By) -> Vec<G
 #[derive(Default)]
 pub(crate) struct Did {
     /// The line clicked, and how it picks.
-    pub(crate) picked: Option<(sw_api::sw_api_types::DataPathOwned, Way)>,
+    pub(crate) picked: Option<(DataPathOwned, Way)>,
     pub(crate) act: Option<Act>,
 }
 
@@ -276,6 +276,8 @@ pub(crate) struct Draw<'a> {
     pub(crate) old: OldItems,
     /// What an empty group says in place of what goes there.
     pub(crate) says: Option<&'static str>,
+    /// Why an action is off for the entry at a path, together with those picked where it is one of them.
+    pub(crate) off: &'a dyn Fn(Act, &DataPathOwned) -> Option<&'static str>,
 }
 
 /// Says what of an older version the project keeps unused, with the button that brings it in; nothing where there is none.
@@ -323,8 +325,8 @@ pub(crate) fn ui(ui: &mut Ui, groups: &[Group], folds: &mut Folds, draw: &Draw<'
             continue;
         }
         if let Some(line) = row::lines(ui, &group.lines, draw) {
-            did.act = did.act.or(line.is_opened.then_some(Act::Open));
-            did.picked = Some((line.path, line.way));
+            did.act = did.act.or(line.act);
+            did.picked = line.pick.or(did.picked);
         }
         if let (true, Some(kind)) = (group.lines.is_empty(), group.kind) {
             row::faint(ui, draw.says.unwrap_or_else(|| kind.hint()));

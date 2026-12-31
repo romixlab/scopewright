@@ -1,4 +1,4 @@
-//! The Inspector's place at the right of the page: the entry picked, its headings and what can be done with it.
+//! The details of the entry picked, in the Inspector or in a place at the page: its headings and what can be done with it.
 
 use crate::acts::Act;
 use crate::edit::Editor;
@@ -6,13 +6,13 @@ use crate::finder::Place;
 use crate::inspect::Inspector;
 use crate::list::{self, Kind};
 use crate::settings::Said;
-use egui::{ScrollArea, Ui};
+use egui::{ScrollArea, TextWrapMode, Ui};
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned};
 use ve_basics::trim::bytes_text;
 use ve_theme::props::Facts;
 use ve_theme::{ActionButton, Tip, UiExt as _};
 
-/// What the place says while no entry is picked.
+/// What the details say while no entry is picked.
 pub(crate) const PICK: &str = "Pick an entry to see where it came from";
 
 /// The entry picked.
@@ -27,10 +27,11 @@ pub(crate) struct Of<'a> {
     pub(crate) said: &'a Said,
 }
 
-/// Draws the place for `picked`, of which `inspector` tells the rest, under the form of `editor`; what was clicked.
+/// Draws the details of `picked`, of which `inspector` tells the rest, under the form of `editor`; what was clicked. Each entry
+/// keeps the place it was scrolled to.
 pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, picked: Option<Of<'_>>) -> Option<Act> {
     ScrollArea::vertical()
-        .id_salt("data.inspector")
+        .id_salt(("data.inspector", picked.map(|of| of.entry.path.0.as_str())))
         .auto_shrink(false)
         .show(ui, |ui| {
             editor.ui(ui);
@@ -68,7 +69,10 @@ fn several(ui: &mut Ui, of: Of<'_>) {
 
 /// What the list knows of `entry`; `said` is what the settings say.
 fn about(ui: &mut Ui, entry: &EntryInfoOwned, said: &Said) {
-    ui.section_header(list::name(entry), "The entry picked in the list");
+    let name = list::name(entry);
+    let wrap = ui.style_mut().wrap_mode.replace(TextWrapMode::Truncate);
+    ui.section_header(name.as_str(), format!("{name}\nThe entry picked in the list"));
+    ui.style_mut().wrap_mode = wrap;
     Facts::new("data.entry").show(ui, |facts| {
         facts.fact("Group", Kind::of(entry).title(), "The group it stands in by kind");
         let holds = said.fact(entry).unwrap_or_else(|| list::fact(entry));
