@@ -196,7 +196,7 @@ impl PlotView {
             under: None,
         };
         let mut child = ui.new_child(UiBuilder::new().max_rect(inner).id_salt("chart"));
-        let shown = self.view.show_dressed(&mut child, &chart.chart, &mut dress);
+        let shown = sw_panels::puck::chart(&mut child, &mut self.view, |ui, view| view.show_dressed(ui, &chart.chart, &mut dress));
         let under = dress.under;
 
         let mut marks = shown.response;

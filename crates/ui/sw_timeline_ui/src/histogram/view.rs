@@ -153,7 +153,7 @@ impl View {
                 bar_card(card, (bins, hit.row.unwrap_or_default()), values);
             }
         };
-        let shown = self.chart.show_with(ui, &drawn.chart, fill);
+        let shown = sw_panels::puck::chart(ui, &mut self.chart, |ui, view| view.show_with(ui, &drawn.chart, fill));
         let min = shown.response.rect.min.ceil();
         self.plot_rect = self
             .chart

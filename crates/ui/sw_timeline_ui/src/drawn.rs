@@ -317,6 +317,7 @@ impl Drawn {
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
+        self.seat(ui, rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.lanes_area = lanes_area;
         self.show_marks(ui, (&theme, ruler), commands)?;

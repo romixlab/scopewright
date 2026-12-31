@@ -35,6 +35,8 @@ sw_across = { workspace = true }
 sw_commands = { workspace = true }
 # the feed a panel's reads and commands run in, and its waker
 ve_basics = { workspace = true }
+# the charts that a 3D mouse moves
+ve_chart_ui = { workspace = true }
 # the GPU of the window a widget arrives in
 ve_native = { workspace = true, features = ["wgpu"] }
 # where a tile is, for a picture of it

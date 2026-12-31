@@ -130,7 +130,7 @@ impl Plot<'_> {
         self.view.set_wheel_keys(keys.wheel, keys.strips);
         let shift = ui.input(|input| input.modifiers.shift);
         let fill = |hit: &Hit, card: &mut Card| fill(of, (drawn, self.look), hit, (shift, card));
-        let shown = self.view.show_with(ui, &drawn.chart, fill);
+        let shown = sw_panels::puck::chart(ui, self.view, |ui, view| view.show_with(ui, &drawn.chart, fill));
         let at = self.pointer(&shown);
         frequency::point(ui.ctx(), on, at.map(|at| at[0]));
         self.pointed[1] = shown

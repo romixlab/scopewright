@@ -18,6 +18,7 @@ pub mod dialog;
 pub mod every;
 pub mod inspected;
 pub mod notice;
+pub mod puck;
 pub mod tile;
 
 mod changes;

@@ -9,6 +9,9 @@ Each OS window has a thread and an egui context of its own. `Home` is the window
 `Widget::init`, points it at the new window in `Widget::moved`, and takes its wakes and the GPU from it. `sw_across::Across`
 holds what the windows show alike.
 
+`puck` says which timeline or chart a 3D mouse moves: the one used last in the window with the focus. A panel shows a
+chart through `puck::chart`.
+
 A panel calls the command API through `Commands::served`, so every call passes the gate. A panel's reads and commands
 run from its frames without blocking in `ve_basics::calls::Feed`: on a timer, or, through `following` and its `Changes`
 trigger, after `session.history.changes` tells of a change it shows. `show` draws a panel in its widget.
