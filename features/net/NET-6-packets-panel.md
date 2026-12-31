@@ -12,5 +12,6 @@ related: [NET-1, NET-5]
 
 The widget kind `packets`, opened on the frames track of a capture.
 
-- Done: the filter, a list that grows by a button, the tree and the bytes of the selected packet.
+- Done: the filter with its error marked and names completed, a list that reads on as it is scrolled, the arrow keys,
+  the tree and the bytes linked with each other, a field copied as a filter.
 - Open: an entry in the menu of the frames lane, columns that sort and resize, a link with the timeline's selection.

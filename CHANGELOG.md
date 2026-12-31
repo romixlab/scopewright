@@ -13,6 +13,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - TCP headers are read into fields and a track of their own, with flags, options and data length (NET-3).
 - TCP connections show who opened them and whether they are opening, open, closing, closed or reset (NET-4).
 - Packet filters take `and`, `or`, `not`, parentheses, addresses, networks, bytes and sets (NET-5).
+- The Packets panel reads on while scrolling, completes filter names and copies a field as a filter (NET-6).
+- The fields of a packet and its bytes mark each other in the Packets panel (NET-6).
 - DBC files: extended multiplexing, float signals, comments, cycle times and value tables are read (CAN-6).
 - A CAN signal turns unknown when its message misses three cycles or sends a float that is no number (CAN-6).
 - A CAN bus shows the signals its project keeps by themselves once it is recorded (CAN-6).

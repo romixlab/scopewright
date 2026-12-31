@@ -1,5 +1,7 @@
 //! The Packets panel over a capture opened in a session, through the command API.
 
+mod panel;
+
 use egui::{Key, vec2};
 use egui_kittest::kittest::Queryable as _;
 use sw_api::Scopewright as _;
@@ -14,11 +16,11 @@ use ww_api::prelude::MaxLen;
 /// Most looks at the job that reads the file.
 const LOOKS_MAX: usize = 2_000;
 
-/// A pcap file of two datagrams, to the ports 53 and 80.
-fn capture() -> Vec<u8> {
+/// A pcap file of datagrams of four bytes from the port 5000, one to each of `ports`, a microsecond apart.
+fn capture(ports: impl Iterator<Item = u8>) -> Vec<u8> {
     let head = [0xa1b2_c3d4_u32, 0x0004_0002, 0, 0, 65_535, 1];
     let mut file: Vec<u8> = head.iter().flat_map(|value| value.to_le_bytes()).collect();
-    for (nth, port) in (0..).zip([53, 80]) {
+    for (nth, port) in (0..).zip(ports) {
         file.extend([1_797_513_900_u32, nth, 46, 46].iter().flat_map(|value| value.to_le_bytes()));
         file.extend([2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 8, 0, 0x45, 0, 0, 32, 0, 0, 0, 0, 64, 17, 0, 0]);
         file.extend([192, 0, 2, 1, 192, 0, 2, 2, 0x13, 0x88, 0, port, 0, 12, 0, 0, b'p', b'i', b'n', b'g']);
@@ -26,11 +28,11 @@ fn capture() -> Vec<u8> {
     file
 }
 
-/// Opens the capture in the session of `bench`; the track of its frames.
-fn opened(bench: &Bench) -> TrackRef {
+/// Opens the pcap file `bytes` in the session of `bench`; the track of its frames.
+fn opened(bench: &Bench, bytes: &[u8]) -> TrackRef {
     let folder = tempfile::tempdir().expect("a folder");
     let file = folder.path().join("dump.pcap");
-    std::fs::write(&file, capture()).expect("written");
+    std::fs::write(&file, bytes).expect("written");
     let (served, cx) = (bench.commands.clone().served(), CallContext::local());
     let session = served.session();
     let path = FilePathOwned(MaxLen::new(file.to_str().expect("text").to_owned()).expect("short"));
@@ -55,7 +57,7 @@ fn a_click_on_a_packet_shows_its_fields_and_a_filter_leaves_the_others_out() {
     let bench = Bench::start();
     // no worker lies beside a test
     bench.commands.use_importer(sw_data::import::Importer::in_place());
-    let source = WidgetSourceOwned::Track(opened(&bench));
+    let source = WidgetSourceOwned::Track(opened(&bench, &capture([53, 80].into_iter())));
     let kind = sw_panels::widget_kind(PACKETS_VIEW).expect("the kind is linked");
     let mut h = bench.show((kind.spawn)(Some(&source)), vec2(760.0, 700.0));
     until(&mut h, "the packets", |h| shows(h, "5000 > 53, 4 B") && shows(h, "5000 > 80, 4 B"));

@@ -9,7 +9,11 @@ Layer `ui`. The panel is a widget of the kind `packets`, opened on the frames tr
 |---|---|
 | `widget` | The panel in a tile: its kind, what a layout saves |
 | `panel` | What is asked and shown, a frame of the panel |
-| `model` | One read of the session: the packets asked for and the one selected |
-| `list` | The packets, a row each |
-| `tree` | The fields of the selected packet |
-| `bytes` | Its bytes, those of the selected field marked |
+| `filter` | The line of the filter: what is wrong in it marked, names offered |
+| `complete` | The names that fit at the cursor |
+| `fields` | The names of the fields, and the filter a field makes |
+| `model` | The packets of one filter, read page by page |
+| `list` | The packets, a row each, only those in sight laid out |
+| `selected` | The selected packet and the field chosen in it |
+| `tree` | Its fields, as layers that fold |
+| `bytes` | Its bytes, linked with the fields |
