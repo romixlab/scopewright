@@ -24,6 +24,7 @@ mod levels;
 mod linked;
 mod live;
 mod live_light;
+mod logic_rows;
 mod looks;
 mod marks;
 mod marks_by_hand;
