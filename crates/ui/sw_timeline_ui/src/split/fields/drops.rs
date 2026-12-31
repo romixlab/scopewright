@@ -23,6 +23,9 @@ const SAMPLES: &str = "The lane shows samples of a series, which no field is dra
 /// Why a lane of states takes no field.
 const WORDS: &str = "The lane shows states or text: only numbers go over each other.";
 
+/// Why a state or a text does not go over a lane.
+const ALONE: &str = "It is a state or a text, which has a lane of its own. Drop it past the last lane.";
+
 /// What a lane shows, as a drop on it needs it.
 enum Under {
     /// The lane of fields of this item, with its first field.
@@ -72,16 +75,21 @@ fn takes(field: &DraggedField, under: &Under, unit: Option<&str>) -> Result<(), 
     if let Some(why) = field.off_lane() {
         return Err(why.to_owned());
     }
-    let (FieldKind::Number(own), Some(unit)) = (&field.kind, unit) else {
+    let FieldKind::Number(own) = &field.kind else {
+        return Err(ALONE.to_owned());
+    };
+    let Some(unit) = unit else {
         return Err(WORDS.to_owned());
     };
     if own != unit {
-        let told = |unit: &str| if unit.is_empty() { "without a unit".to_owned() } else { format!("in {unit}") };
-        return Err(format!(
-            "It is a number {}, the lane shows numbers {}. Lanes draw one unit.",
-            told(own),
-            told(unit)
-        ));
+        let told = |unit: &str| {
+            if unit.is_empty() {
+                "without a unit".to_owned()
+            } else {
+                format!("in {unit}")
+            }
+        };
+        return Err(format!("It is a number {}, the lane shows numbers {}. Lanes draw one unit.", told(own), told(unit)));
     }
     let is_same = |(track, path): (&TrackId, &String)| matches!(&field.field, FieldRefOwned::Track { track: own, path: at } if own == track && at.as_str() == path);
     let is_there = match under {
@@ -230,6 +238,13 @@ mod tests {
         assert!(takes(&number("volts", "V"), &graph, Some("V")).is_err(), "it is there already");
         assert_eq!(takes(&number("sag", "V"), &graph, None), Err(WORDS.to_owned()));
         assert_eq!(takes(&number("sag", "V"), &Under::Other(ITEMS), None), Err(ITEMS.to_owned()));
+    }
+
+    #[test]
+    fn a_state_over_a_graph_is_told_that_it_has_a_lane_of_its_own() {
+        let graph = Under::Graph(TRACK, "volts".to_owned());
+        let state = DraggedField { kind: FieldKind::Words, ..number("mode", "") };
+        assert_eq!(takes(&state, &graph, Some("V")), Err(ALONE.to_owned()));
     }
 
     #[test]
