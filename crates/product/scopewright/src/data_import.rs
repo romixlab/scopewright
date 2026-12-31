@@ -554,7 +554,8 @@ impl OfText {
         let begun = match &new.becomes {
             ImportAsOwned::Table(choices) => self.picked.take_in_text(choices.clone(), new),
             ImportAsOwned::File => self.picked.keep(new),
-            ImportAsOwned::Unknown(_) => return Err("This version cannot make that of a file".to_owned()),
+            // the window has readers of its own choosing, and asks for none by its id
+            ImportAsOwned::By { .. } | ImportAsOwned::Unknown(_) => return Err("This version cannot make that of a file".to_owned()),
         };
         keep(&mut self.import, begun)
     }

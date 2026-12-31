@@ -54,8 +54,8 @@ pub trait ImportHost: Send + Sync + 'static {
     /// Counts what was listed at `path` as an unsaved change of the project, and tells who follows its data.
     fn listed(&self, path: &str);
 
-    /// Starts the job that reads a sound onto a track of its own in the session, for `actor`, as `sound` says. It may wait for
-    /// the disk, not for the file.
+    /// Starts the job that reads the recording in a file onto the timeline of the session, for `actor`, as `sound` says: a sound
+    /// onto a track of its own, a capture of packets or a CAN log onto theirs. It may wait for the disk, not for the file.
     ///
     /// # Errors
     ///

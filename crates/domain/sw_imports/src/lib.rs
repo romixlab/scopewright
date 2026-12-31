@@ -4,6 +4,7 @@
 //! - [SourceFile]: what is taken in, a file of this PC or bytes in memory. What was looked at is what is read.
 //! - [preview_text] and [import_text]: a text read as a table by the app's own reader, for any caller.
 //! - [import_file]: a file taken in as it is, for any caller.
+//! - [import_tables] and [import_recording]: a file read by an importer that a call names by its id.
 //! - [Imports] and [Picked]: a file the person picked, for any reader they allowed. A program with the network that reads a
 //!   file can send it away, so no one but the app's own windows gets an [Imports].
 //! - [Many]: many files or the files of a folder, looked at and taken in together, as one job and one step of undo.
@@ -12,6 +13,7 @@
 //!
 //! Who may call, and which path a caller may name, is checked before anything here is called.
 
+mod by_id;
 #[cfg(not(target_arch = "wasm32"))]
 mod folder;
 mod host;
@@ -26,6 +28,7 @@ mod source;
 mod text;
 mod told;
 
+pub use by_id::{NewTables, ReadBy, import_recording, import_tables};
 #[cfg(not(target_arch = "wasm32"))]
 pub use folder::FOLDER_ENTRIES_MAX;
 pub use host::{FoundFile, ImportHost, NotBegun};

@@ -19,4 +19,6 @@ pub mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 pub use host::Undecoded;
 pub use host::{Room, SoundHost, SoundSession};
+#[cfg(not(target_arch = "wasm32"))]
+pub use items_file::take_in as take_items_in;
 pub use reading::{Readers, TASK as READ_TASK};

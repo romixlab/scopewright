@@ -142,6 +142,8 @@ pub enum ImporterError {
     Settings,
     /// It makes tracks, and only a file on this PC becomes one.
     NeedsFile,
+    /// It does not take the file: of another kind, damaged, or too large for the session.
+    Unread,
 }
 
 /// Why a command on data failed.

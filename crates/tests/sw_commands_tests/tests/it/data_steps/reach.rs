@@ -10,7 +10,8 @@ use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned, Effects};
 
 /// The commands whose name or arguments speak of a module, each with what it does with one. A new one belongs here only when it neither allows a module, nor adds one, nor takes the path of one: the person alone does
 /// that, in the Settings window.
-const ON_MODULES: [(&str, &str); 7] = [
+const ON_MODULES: [(&str, &str); 8] = [
+    ("data.import", "names an importer in use"),
     ("data.recipes.put", "keeps the names of steps in use"),
     ("data.recipes.run", "names steps in use"),
     ("data.recipes.run_each", "names steps in use"),
@@ -76,7 +77,7 @@ fn no_command_can_allow_a_module() {
         .collect();
     assert_eq!(
         writes,
-        ["data.recipes.put", "data.recipes.run", "data.recipes.run_each"],
+        ["data.import", "data.recipes.put", "data.recipes.run", "data.recipes.run_each"],
         "these write to the project's data alone"
     );
 
