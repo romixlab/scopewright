@@ -80,7 +80,9 @@ fn leave(caller: Option<Uid>) -> rustix::io::Result<()> {
     }
     // the ambient set goes with these
     let none = CapabilitySet::empty();
-    set_capabilities(None, CapabilitySets { effective: none, permitted: none, inheritable: none })
+    set_capabilities(None, CapabilitySets { effective: none, permitted: none, inheritable: none })?;
+    // with a new user the kernel forgets what `hide` said
+    set_dumpable_behavior(DumpableBehavior::NotDumpable)
 }
 
 /// Empties the set of what this process and what it starts could ever have.
