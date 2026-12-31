@@ -4,7 +4,7 @@
 //! takes its turn. Nothing here configures a bus.
 
 use crate::host::RecordHost;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use sw_api_types::{LookupError, SourceRefOwned};
 use sw_can::BusItem;
 use sw_session_api::SessionError;
@@ -12,7 +12,7 @@ use sw_session_host::calls::{invalid, wrong_state};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
 use wire_weaver::call::{CallError, Error, item_source};
-use wire_weaver::slot::MountCell;
+use wire_weaver::slot::{MountBackend, MountCell};
 use ww_can_bus::FrameOwned;
 
 /// What a frame whose device is away is refused with.
@@ -21,6 +21,8 @@ const AWAY: &str = "the device of this bus is not connected";
 /// Where a frame goes, and its bytes: found and checked once, sent as often as wanted.
 pub(crate) struct Sending {
     mount: Arc<MountCell>,
+    /// The device the bus was found on. Weak, so that it closes; a frame never goes to the next one in its slot.
+    device: Weak<dyn MountBackend>,
     /// The path of the bus's `tx` sink.
     sink: Vec<u32>,
     /// The item of the sink.
@@ -38,25 +40,38 @@ impl Sending {
         let slots = process.devices().mounted();
         let slot = slots.into_iter().find(|(role, _)| role == bus.role.0.as_str());
         let (_, mount) = slot.ok_or_else(|| unknown(LookupError::UnknownRole))?;
-        let api = mount.backend().and_then(|backend| backend.api()).ok_or_else(|| wrong_state(AWAY))?;
+        let device = mount.backend().ok_or_else(|| wrong_state(AWAY))?;
+        let api = device.api().ok_or_else(|| wrong_state(AWAY))?;
         let at = sw_tree::Path::parse(bus.path.as_str(), &api).ok();
         let sink = at.and_then(|at| sw_can::item_path(&api, &at.wire(), BusItem::Tx));
         let item = sw_can::tx_item(frame).map_err(|error| Error::internal(error.to_string()))?;
         Ok(Self {
             mount,
+            device: Arc::downgrade(&device),
             sink: sink.ok_or_else(|| unknown(LookupError::UnknownSource))?,
             item,
         })
+    }
+
+    /// The device of the bus while it is still in its slot; `None` once it left, also when it or another came since.
+    pub(crate) fn device(&self) -> Option<Arc<dyn MountBackend>> {
+        self.mount.backend().filter(|now| Weak::ptr_eq(&Arc::downgrade(now), &self.device))
+    }
+
+    /// Whether it goes on the same bus as `other`.
+    pub(crate) fn shares_bus(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.mount, &other.mount) && self.sink == other.sink
     }
 
     /// Sends the frame once for the caller of `cx`; ready when the device took it.
     ///
     /// # Errors
     ///
-    /// Those of the device.
+    /// Those of the device, and [ErrorKind::Unavailable](wire_weaver::call::ErrorKind::Unavailable) once it left.
     pub(crate) async fn send(&self, cx: &CallContext) -> Result<(), Error> {
         let op = PathOp::Sink(item_source(futures_lite::stream::iter([self.item.clone()])));
-        self.mount.request(cx, &self.sink, op).await.map(drop)
+        let device = self.device().ok_or_else(|| Error::unavailable(AWAY))?;
+        device.request(cx, &self.sink, op).await.map(drop)
     }
 }
 
