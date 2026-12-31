@@ -48,6 +48,9 @@ pub struct Process {
     pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
+    /// What tells the space left on the disk of a project (REC-1).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) free_space: Arc<crate::disk::FreeSpace>,
     /// What `session.data` keeps for the process (DATA-1).
     pub(crate) desk: sw_data_commands::Desk<Session>,
     /// The charts being made (AI-43).
@@ -178,6 +181,8 @@ impl Process {
             data_rules: Mutex::default(),
             export_modules: common.export_modules.clone(),
             #[cfg(not(target_arch = "wasm32"))]
+            free_space: common.free_space.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
             desk: sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available)),
             #[cfg(target_arch = "wasm32")]
             desk: sw_data_commands::Desk::new(),
@@ -252,6 +257,8 @@ impl Process {
             snapshots: self.snapshots.clone(),
             scripts: self.scripts.clone(),
             export_modules: self.export_modules.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space: self.free_space.clone(),
         }
     }
 

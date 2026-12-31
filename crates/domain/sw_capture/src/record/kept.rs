@@ -1,7 +1,7 @@
 //! A lane that goes on after its stream ended: the stream is opened again once its device is back, and the device's
 //! clock is followed.
 
-use super::{Items, Lane, Taken, Turn, Untimed, not_written};
+use super::{Backfill, Items, Lane, Taken, Turn, Untimed, not_written};
 use crate::Tick;
 use crate::head::HeadClock;
 use core::task::{Context, Poll};
@@ -84,6 +84,7 @@ impl Lane {
         kept.opening = Some((kept.again)());
         self.head.restart();
         self.session = None;
+        self.backfill = Backfill::Done;
         self.epoch = None;
         let slot = self.slot.clone();
         let mut slot = crate::locked(&slot);
