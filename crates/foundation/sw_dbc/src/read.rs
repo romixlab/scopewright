@@ -4,7 +4,7 @@
 use crate::details::{Details, Tables};
 use crate::identifier::{id_of, is_no_message, is_unmarked};
 use crate::model::{Database, LABELS_MAX, MESSAGES_MAX, Message, Signal};
-use crate::problem::{Fault, LineNumber, Problems, Unmarked};
+use crate::problem::{Fault, LineNumber, Problems, SignalFault, Unmarked};
 use crate::signal_line;
 use crate::text::{name_of, text_of};
 use crate::token::{Kind, Tokens, is_keyword};
@@ -104,14 +104,11 @@ impl Reader<'_> {
         let id = id_of(number)?;
         let name = name_of(self.tokens.word("the name of a message")?);
         self.tokens.mark(':', "a colon")?;
-        let length: u8 = self.tokens.number("the length of a message")?;
-        if u16::from(length) > MAX_DATA_LEN.get() {
-            return Err(Fault::Expected("a length of at most 64 bytes"));
-        }
+        let length = self.length()?;
         let sender = self.tokens.word("the sender of a message").map(name_of).unwrap_or_default();
         let message = Message {
             name: self.new_name(id, name)?,
-            length: Bytes::new(length),
+            length,
             // the name DBC files give a node that is not known
             sender: if sender == "Vector__XXX" { String::new() } else { sender },
             signals: Vec::new(),
@@ -120,14 +117,24 @@ impl Reader<'_> {
         };
         self.database.messages.insert(id, message);
         self.current = Current::Message(id);
-        if is_unmarked(number) {
-            self.note_unmarked(line);
-        }
+        self.note_unmarked(line, number);
         Ok(())
     }
 
-    /// Notes that the message in `line` has an identifier of 29 bits without the mark of one.
-    fn note_unmarked(&mut self, line: u32) {
+    /// The length of a message: at most that of the longest frame.
+    fn length(&mut self) -> Result<Bytes<u8>, Fault> {
+        let length: u8 = self.tokens.number("the length of a message")?;
+        if u16::from(length) > MAX_DATA_LEN.get() {
+            return Err(Fault::Expected("a length of at most 64 bytes"));
+        }
+        Ok(Bytes::new(length))
+    }
+
+    /// Notes the message in `line` where its `number` is an identifier of 29 bits without the mark of one.
+    fn note_unmarked(&mut self, line: u32, number: u32) {
+        if !is_unmarked(number) {
+            return;
+        }
         let Ok(line) = LineNumber::try_new(line) else { return };
         let noted = self.database.unmarked.get_or_insert(Unmarked { line, messages: Count::new(0) });
         noted.messages = noted.messages.saturating_add(Count::new(1));
@@ -189,18 +196,18 @@ fn put(message: &mut Message, mut signal: Signal) -> Result<(), Fault> {
     let length = Count::new(u16::from(message.length.get()));
     let longest = if length <= CLASSIC_MAX { CLASSIC_MAX } else { MAX_FRAME };
     let Some(needs) = signal.layout.needs().filter(|needs| *needs <= longest) else {
-        return Err(Fault::Layout(signal.name));
+        return Err(Fault::Signal(signal.name, SignalFault::Layout));
     };
     let mut told = Ok(());
     if needs > length {
-        told = Err(Fault::PastEnd(signal.name.clone()));
+        told = Err(Fault::Signal(signal.name.clone(), SignalFault::PastEnd));
     }
     if let Some(first) = message.signals.iter().find(|other| other.name == signal.name) {
         if (first.layout, first.number) == (signal.layout, signal.number) {
             return Err(Fault::Twice(signal.name));
         }
         let now = free_name(message, &signal.name);
-        told = Err(Fault::Renamed { name: core::mem::replace(&mut signal.name, now.clone()), now });
+        told = Err(Fault::Signal(core::mem::replace(&mut signal.name, now.clone()), SignalFault::Renamed(now)));
     }
     message.signals.push(signal);
     told

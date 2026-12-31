@@ -10,7 +10,7 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_can::bench::BusFile;
 use sw_can::table::{Came, FrameTable};
 use sw_capture::Captures;
-use sw_capture::eventfull_store::{EventReads, StoreError};
+use sw_capture::eventfull_store::{EventReads, Store, StoreError};
 use sw_commands::Commands;
 use sw_decode::Source;
 use sw_panels::{Api, Changes, Failed};
@@ -95,36 +95,33 @@ struct Step {
 
 /// Reads the next step of `track` in the store of `captures` from where `cursor` stands.
 fn step(captures: &Captures, track: TrackRef, cursor: &Mutex<Cursor>) -> Result<Step, String> {
-    let store = captures.store();
     let text = |error: StoreError| error.to_string();
-    if !sw_jobs::can::is_frames(store, track).map_err(text)? {
+    if !sw_jobs::can::is_frames(captures.store(), track).map_err(text)? {
         return Err("the track holds no CAN frames".to_owned());
     }
     let source = sw_decode::source_of_track(captures, track.run, track.track).map_err(|error| error.to_string())?;
     let mut cursor = cursor.lock().unwrap_or_else(PoisonError::into_inner);
-    let live = store.snapshot().map_err(text)?.runs.remove(&track.run);
-    let is_end = match live {
-        // items still open may take another place: they are read once they are final
-        Some(live) => match live.tracks.get(&track.track) {
-            Some(live) => {
-                let reads = live.reads(store.cache().clone()).map_err(text)?;
-                cursor.take(&reads, live.stable_items())
-            }
-            None => Ok(true),
-        },
-        None => {
-            let held = store.read_run(track.run).map_err(text)?;
-            let chain = held.chain_of(track.track);
-            let reads = chain.event_reads(track.track).map_err(text)?;
-            let end = reads.end_ordinal();
-            cursor.take(&reads, end)
-        }
-    };
     Ok(Step {
-        is_end: is_end.map_err(text)?,
+        is_end: read_on(captures.store(), track, &mut cursor).map_err(text)?,
         table: Arc::clone(&cursor.shown),
         source,
     })
+}
+
+/// Moves `cursor` a step on in `track` of `store`. True when it has all that the track holds.
+fn read_on(store: &Store, track: TrackRef, cursor: &mut Cursor) -> Result<bool, StoreError> {
+    if let Some(live) = store.snapshot()?.runs.remove(&track.run) {
+        let Some(live) = live.tracks.get(&track.track) else {
+            return Ok(true);
+        };
+        // items still open may take another place: they are read once they are final
+        return cursor.take(&live.reads(store.cache().clone())?, live.stable_items());
+    }
+    let held = store.read_run(track.run)?;
+    let chain = held.chain_of(track.track);
+    let reads = chain.event_reads(track.track)?;
+    let end = reads.end_ordinal();
+    cursor.take(&reads, end)
 }
 
 /// The frames of a recorded track, and what the track is.
