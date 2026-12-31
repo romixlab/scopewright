@@ -47,10 +47,10 @@ ve_picture = { workspace = true }
 sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)
 sw_layouts = { workspace = true }
-# the fields put into lanes and on axes, as the project keeps them (TL-383)
+# the version of the project's items, for a compared project
 sw_items = { workspace = true, features = ["std"] }
-# which lanes a value of any type splits into (TL-381)
-sw_lane_split = { workspace = true }
+# the lanes a track splits into, lanes of dragged fields and the paths of an XY view (TL-381, TL-383)
+sw_field_views_ui = { workspace = true }
 # which lanes are cameras, for what an agent may see of them (CAM-3)
 sw_camera = { workspace = true }
 # the packets of a connection, opened in their panel (NET-6)

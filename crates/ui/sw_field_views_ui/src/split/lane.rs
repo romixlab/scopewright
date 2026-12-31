@@ -3,7 +3,6 @@
 use super::graph::Graph;
 use super::place::Place;
 use super::{Reads, SplitTrack};
-use crate::marks::along_axis;
 use egui::{Align2, Color32, FontId, Painter, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo};
 use eventfull_time::Rounding;
 use eventfull_timeline::card::Card;
@@ -221,6 +220,14 @@ pub(super) fn hue(theme: &Theme, name: &str) -> Color32 {
     theme
         .colors
         .hue(name.bytes().fold(0, |sum: usize, byte| sum.wrapping_mul(31).wrapping_add(usize::from(byte))))
+}
+
+/// Points along the axis of `cx` from the start to the end of `span`, held to it; `None` when it is off the axis.
+pub fn along_axis(cx: &ViewCx<'_>, view: &ViewState, span: TickSpan) -> Option<(f64, f64)> {
+    let start = cx.axis.offset_of(view.clock(), span.start())?;
+    let end = cx.axis.offset_of(view.clock(), span.end())?;
+    let is_off = end.get() < cx.axis.start().get() || start.get() > cx.axis.end().get();
+    (!is_off).then(|| (cx.axis.along_clamped(start), cx.axis.along_clamped(end)))
 }
 
 /// The ticks at the edges of the points of the screen along the axis of `cx`, in order, each once.

@@ -1,8 +1,8 @@
 //! Which lanes a track splits into, in the menu of the lane of its items and of each of its graphs (TL-381).
 
 use super::{SplitTrack, Tracked, tracked};
-use crate::analysis_calls::{Call, Done};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
+use std::pin::Pin;
 use sw_api::Caller;
 use sw_api::sw_session_api::{SplitChoiceOwned, Splits as _, TrackSplitInfoOwned};
 use sw_api_types::TrackId;
@@ -24,6 +24,9 @@ const ITEMS: &str = "items";
 const PART: &str = "part.";
 /// The id of an entry that is never chosen.
 const NONE: &str = "split-none";
+
+/// The call of an entry of the menu; it ends in why the choice was not taken.
+pub type Choosing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
 /// What an entry asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,15 +128,9 @@ fn read_id(id: &str) -> Option<(TrackId, Asked)> {
 }
 
 /// The command of the entry `chosen`, said in words, as a call to send; `None` for an entry of another submenu.
-pub(crate) fn command(api: Caller, chosen: &LaneActionChosen) -> Option<(String, Call)> {
+pub fn command(api: Caller, chosen: &LaneActionChosen) -> Option<(String, Choosing)> {
     let (track, asked) = read_id(&chosen.id)?;
-    let what = SPLIT.to_owned();
-    Some((what.clone(), Box::pin(sent(api, track, asked, what))))
-}
-
-async fn sent(api: Caller, track: TrackId, asked: Asked, what: String) -> Done {
-    let result = choose(&api, track, asked).await;
-    Done::Sent { what, result }
+    Some((SPLIT.to_owned(), Box::pin(async move { choose(&api, track, asked).await })))
 }
 
 async fn choose(api: &Caller, track: TrackId, asked: Asked) -> Result<(), String> {

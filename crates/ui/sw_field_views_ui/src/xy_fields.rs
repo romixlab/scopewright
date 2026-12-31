@@ -7,6 +7,8 @@ use eventfull_timeline::xy::XyLayer;
 use eventfull_view::xy::XyPath;
 use std::collections::VecDeque;
 use std::sync::Arc;
+use sw_api_types::ww_si::Count;
+use sw_api_types::ww_si::units::Item;
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
 use sw_capture::eventfull_store::{LaneTrack, TrackShape};
 use sw_capture::{Captures, Tick};
@@ -15,11 +17,11 @@ use sw_lane_split::{Field, Fields, Numbers, RunEnds, with_lane};
 use sw_settings::XySamplesMax;
 
 /// The most items of a track that a frame reads for a side.
-const STEP_ITEMS_MAX: u64 = 1 << 13;
+const STEP_ITEMS_MAX: Count<Item, u64> = Count::new(1 << 13);
 
 /// What an axis shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Shows {
+pub enum Shows {
     /// A channel of a series.
     Channel(SeriesChannel),
     /// The field at the path in the items of the track.
@@ -28,7 +30,7 @@ pub(crate) enum Shows {
 
 /// What the axes of the views bound to `bound` show, the one across first, for a view that draws `pair`: its channels, or the
 /// fields the project puts in their place.
-pub(crate) fn on_axes(captures: &Captures, bound: TrackPair, pair: TrackPair) -> [Shows; 2] {
+pub fn on_axes(captures: &Captures, bound: TrackPair, pair: TrackPair) -> [Shows; 2] {
     let axes = sw_commands::fields_shown(captures).axes;
     let is_of = |stored: &sw_items::field_view::BoundChannel, channel: SeriesChannel| {
         (stored.run, stored.track, stored.channel) == (channel.run, channel.track, channel.channel)
@@ -58,7 +60,7 @@ fn found(captures: &Captures, (track, path): (TrackId, &str), run: RunId) -> Sho
 }
 
 /// The pair of channels that `shows` is; `None` where an axis shows a field.
-pub(crate) fn pair_of(shows: &[Shows; 2]) -> Option<TrackPair> {
+pub fn pair_of(shows: &[Shows; 2]) -> Option<TrackPair> {
     match shows {
         [Shows::Channel(x), Shows::Channel(y)] => Some(TrackPair { x: *x, y: *y }),
         _ => None,
@@ -66,7 +68,7 @@ pub(crate) fn pair_of(shows: &[Shows; 2]) -> Option<TrackPair> {
 }
 
 /// The runs that `shows` grows with.
-pub(crate) fn runs_of(captures: &Captures, shows: &[Shows; 2]) -> Vec<RunId> {
+pub fn runs_of(captures: &Captures, shows: &[Shows; 2]) -> Vec<RunId> {
     let newest = |track: TrackId| Some(captures.lanes().ok()?.get(LaneTrack::of(track))?.run);
     let run = |shows: &Shows| match shows {
         Shows::Channel(channel) => Some(channel.run),
@@ -76,7 +78,7 @@ pub(crate) fn runs_of(captures: &Captures, shows: &[Shows; 2]) -> Vec<RunId> {
 }
 
 /// What an axis is called.
-pub(crate) fn label(captures: &Captures, shows: &Shows) -> String {
+pub fn label(captures: &Captures, shows: &Shows) -> String {
     match shows {
         Shows::Channel(channel) => sw_jobs::xy::channel_label(captures, *channel),
         Shows::Field(track, path) => {
@@ -153,7 +155,7 @@ struct Side {
 }
 
 /// The path of an XY view with a field on an axis, read on while its runs are written.
-pub(crate) struct FieldPath {
+pub struct FieldPath {
     sides: [Side; 2],
     /// The last point is joined by the next one.
     is_joined: bool,
@@ -196,7 +198,7 @@ impl Items {
                 return Ok(None);
             }
             // the last item again: only now is it told until when it held
-            fields.read(lane, field, (taken.next.saturating_sub(1), STEP_ITEMS_MAX)).map(Some)
+            fields.read(lane, field, (taken.next.saturating_sub(1), STEP_ITEMS_MAX.get())).map(Some)
         })?;
         let Some(read) = read else { return Ok(false) };
         taken.take(read, changes, grows);
@@ -304,7 +306,7 @@ impl FieldPath {
     /// # Errors
     ///
     /// The store does not read, a field is gone, or a channel is no series of real numbers.
-    pub(crate) fn begin(
+    pub fn begin(
         from: (&Commands, &Captures),
         shows: &[Shows; 2],
         (grows, max): (bool, XySamplesMax),
@@ -323,11 +325,11 @@ impl FieldPath {
     /// # Errors
     ///
     /// As [Self::begin]; the path is then read from its start again.
-    pub(crate) fn read_on(&mut self, captures: &Captures, path: &mut XyPath, (grows, max): (bool, XySamplesMax)) -> Result<(), XyFailure> {
+    pub fn read_on(&mut self, captures: &Captures, path: &mut XyPath, (grows, max): (bool, XySamplesMax)) -> Result<(), XyFailure> {
         let is_full = path.len() as u64 >= u64::from(max.samples().get());
         for side in &mut self.sides {
             // a full path takes no more, and what waits for it is not to grow
-            if !is_full && side.changes.ahead.len() as u64 <= 2 * STEP_ITEMS_MAX {
+            if !is_full && side.changes.ahead.len() as u64 <= 2 * STEP_ITEMS_MAX.get() {
                 self.moved |= !side.read(captures, (grows, max))?;
             }
         }
@@ -360,12 +362,12 @@ impl FieldPath {
     }
 
     /// Whether a lane is of other runs than when the read began: the path is then read from its start again.
-    pub(crate) fn moved(&self) -> bool {
+    pub fn moved(&self) -> bool {
         self.moved
     }
 
     /// How much of the path is read, 0 to 1, until it has all it takes of what there is.
-    pub(crate) fn done(&self) -> Option<f32> {
+    pub fn done(&self) -> Option<f32> {
         if self.limit().is_some() || !self.sides.iter().any(Side::goes_on) {
             return None;
         }
@@ -377,12 +379,12 @@ impl FieldPath {
     }
 
     /// Whether more frames read on, though no run grows.
-    pub(crate) fn goes_on(&self) -> bool {
+    pub fn goes_on(&self) -> bool {
         self.sides.iter().any(Side::goes_on) || self.limit().is_some()
     }
 
     /// What the view says once the path has the most points it takes.
-    pub(crate) fn limit(&self) -> Option<String> {
+    pub fn limit(&self) -> Option<String> {
         (self.has as u64 >= self.max && self.max > 0).then(|| {
             format!(
                 "This view draws the first {} points: more would pass the limit of the setting timeline.xy_samples_max. Raise it in \

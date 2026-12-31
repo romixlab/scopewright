@@ -111,7 +111,6 @@ mod sounds;
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
-mod split;
 mod spotlight;
 mod stage;
 mod stage_panel;
@@ -128,9 +127,7 @@ mod transport;
 mod ways;
 mod xy;
 mod xy_axes;
-mod xy_fields;
 mod xy_look;
-mod xy_read;
 
 use comments::Sending;
 use drawn::{Chosen, Drawn, Now};
@@ -197,6 +194,7 @@ pub use live::Growth;
 pub use logic_rows::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET, ROW_RENAME, TRIGGER_LABEL};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
+pub use sw_field_views_ui::give_xy_samples_max;
 pub use sw_jobs::xy::XY_VIEW;
 pub use sw_panels::puck::{Puck, give as give_puck};
 pub use table::{EVENT_TABLE, EventTableWidget};
@@ -204,7 +202,6 @@ pub use transport::now::{PlayingNow, playing_now};
 pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar, transport};
 pub use ways::{StartDevice, give_start_devices, keep_to_page_device};
 pub use xy::{XyWidget, is_xy};
-pub use xy_read::give_xy_samples_max;
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {
@@ -536,14 +533,7 @@ impl Widget for TimelinePanel {
             self.api.as_ref(),
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
-        #[cfg(not(target_arch = "wasm32"))]
-        dbc_onto::frame(ui, (&drawn.timeline, drawn.captures.store()));
-        ask::dragged(ui, &commands, drawn);
-        let area = (drawn.lanes_area, drawn.layout.arrangement.orientation);
-        let what = (&commands, &**drawn.captures.store(), self.api.as_ref());
-        drawn.splits.drops(ui, what, &drawn.timeline, area);
-        lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads()));
-        frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), drawn.layout.arrangement.orientation);
+        on_lanes::pointed(ui, (&commands, self.api.as_ref()), drawn);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);
         let names = drawn.captures.store().clock_names();

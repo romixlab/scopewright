@@ -82,7 +82,7 @@ pub(crate) struct Drawn {
     /// [Commands::looks_revision] as of the decoders the timeline has.
     looks: u64,
     /// The lanes that a value of any type splits into (TL-381).
-    pub(crate) splits: crate::split::Splits,
+    pub(crate) splits: sw_field_views_ui::Splits,
     /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
@@ -169,7 +169,7 @@ impl Drawn {
         let looks = commands.looks_revision();
         timeline.set_decoders(Arc::new(commands.lane_decoders()));
         let marks = crate::marks::Marks::default();
-        let splits = crate::split::Splits::new(commands);
+        let splits = sw_field_views_ui::Splits::new(commands);
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| splits.on_lanes(commands.clone(), rest));
         #[cfg(not(target_arch = "wasm32"))]

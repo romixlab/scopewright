@@ -1,7 +1,6 @@
 //! The path of an XY view (TL-262) read from two series channels: a step a frame, so a long run keeps no frame waiting,
 //! and at most as many samples as the setting `timeline.xy_samples_max` says (TL-367).
 
-use crate::linked;
 use eventfull_time::ClockKey;
 use eventfull_timeline::xy::XyLayer;
 use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyRuns, XyTracks};
@@ -19,7 +18,7 @@ const STEP: Count<Sample, u64> = Count::new(1 << 15);
 
 /// Why the path of a pair could not be read.
 #[derive(Debug)]
-pub(crate) enum XyFailure {
+pub enum XyFailure {
     /// The store failed, a channel is no series of real numbers, or the two count different clocks.
     Read(XyError),
     /// The field of an axis, by its name, is no longer in the project, or no longer a number (TL-383).
@@ -59,9 +58,22 @@ impl From<StoreError> for XyFailure {
     }
 }
 
+/// The ticks to add to a tick of clock `counts` to place it on the session's clock of `captures`: none on the session's
+/// own, a file's start on a file's (FILE-13); `None` for another clock or none.
+///
+/// # Errors
+///
+/// [StoreError] when the project's clocks cannot be read.
+pub fn shift_of(captures: &Captures, counts: Option<ClockKey>) -> Result<Option<Ticks>, StoreError> {
+    Ok(match counts {
+        Some(key) if key == captures.clock().key() || captures.is_file_clock(key)? => captures.placement().shift(key),
+        _ => None,
+    })
+}
+
 /// A pair's path read on while its run is written: each read takes only the samples past those read before (eventfull's
-/// TL-271), at most [STEP] a channel, so a live path costs what it grew by and no frame waits for a long one.
-pub(crate) struct PairRead {
+/// TL-271), at most `STEP` a channel, so a live path costs what it grew by and no frame waits for a long one.
+pub struct PairRead {
     pair: TrackPair,
     /// The run of the channel across.
     held: HeldRun,
@@ -97,7 +109,7 @@ impl PairRead {
     ///
     /// [XyFailure] when the store fails, a channel is no series of real numbers, or the two count different clocks
     /// or a clock the session cannot place.
-    pub(crate) fn begin(captures: &Captures, pair: TrackPair, (grows, max): (bool, XySamplesMax)) -> Result<(Self, XyLayer), XyFailure> {
+    pub fn begin(captures: &Captures, pair: TrackPair, (grows, max): (bool, XySamplesMax)) -> Result<(Self, XyLayer), XyFailure> {
         let store = captures.store();
         let described = store.described(pair.x.run)?;
         let def = described.track_by_id(pair.x.track).ok_or(XyError::NotSeries(pair.x.track))?;
@@ -106,7 +118,7 @@ impl PairRead {
             .get(&def.clock.get())
             .map(|clock| store.clock_names().name(pair.x.run, clock.key()));
         let other = XyError::OtherClock { track: pair.x.track, clock: counts };
-        let (Some(clock), Some(shift)) = (counts, linked::shift_of(captures, counts)?) else {
+        let (Some(clock), Some(shift)) = (counts, shift_of(captures, counts)?) else {
             return Err(other.into());
         };
         let channel = |c: SeriesChannel| XyChannel { track: c.track, channel: c.channel };
@@ -138,7 +150,7 @@ impl PairRead {
     /// # Errors
     ///
     /// As [Self::begin]; the path is then read from its start again.
-    pub(crate) fn read_on(&mut self, captures: &Captures, path: &mut XyPath, (grows, max): (bool, XySamplesMax)) -> Result<(), XyFailure> {
+    pub fn read_on(&mut self, captures: &Captures, path: &mut XyPath, (grows, max): (bool, XySamplesMax)) -> Result<(), XyFailure> {
         for held in core::iter::once(&mut self.held).chain(&mut self.up) {
             if let Some(e) = captures.store().refresh_held(held).failed {
                 return Err(e.into());
@@ -149,26 +161,26 @@ impl PairRead {
 
     /// Whether the session's clock stands elsewhere on the pair's clock than when the read began, such as a file's
     /// recording moved in time: the path is then read from its start again.
-    pub(crate) fn moved(&self, captures: &Captures) -> bool {
+    pub fn moved(&self, captures: &Captures) -> bool {
         self.placed
             .as_ref()
             .is_some_and(|placed| captures.placement().shift(placed.clock) != Some(placed.shift))
     }
 
     /// How much of the path is read, 0 to 1, until it has all it takes of what there is.
-    pub(crate) fn done(&self) -> Option<f32> {
+    pub fn done(&self) -> Option<f32> {
         let whole = self.samples.get().min(self.max);
         (self.left > 0 && self.has < self.max && whole > 0).then(|| (self.has as f64 / whole as f64).min(1.0) as f32)
     }
 
     /// Whether more frames read on, though the run no longer grows: there are samples left, or it reached the limit,
     /// which may be raised.
-    pub(crate) fn goes_on(&self) -> bool {
+    pub fn goes_on(&self) -> bool {
         self.done().is_some() || self.limit().is_some()
     }
 
     /// What the view says once the path has the most samples it takes and there are more.
-    pub(crate) fn limit(&self) -> Option<String> {
+    pub fn limit(&self) -> Option<String> {
         (self.has >= self.max && self.samples.get() > self.has).then(|| {
             format!(
                 "This view draws the first {} of {} samples: more would pass the limit of the setting \
@@ -210,7 +222,7 @@ pub fn give_xy_samples_max(ctx: &egui::Context, settings: TimelineSettings) {
 }
 
 /// The most samples a view draws, as last given; the default until then.
-pub(crate) fn samples_max(ctx: &egui::Context) -> XySamplesMax {
+pub fn samples_max(ctx: &egui::Context) -> XySamplesMax {
     Across::of(ctx).show(ctx, |max: &mut XySamplesMax| *max)
 }
 

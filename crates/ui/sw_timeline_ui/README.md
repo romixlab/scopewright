@@ -30,5 +30,6 @@ path puts the timeline's cursor at that sample's time. Its tube and grid are cho
 
 A field that is dragged by its name (`sw_panels::field`) goes over the numbers of a lane, past the last lane into a new
 one, or onto an axis of an XY view. The names in a pinned card and the heads of the event table are places to drag from.
+The lanes, the drops on them and the reading of an XY path are in `sw_field_views_ui`.
 
 A series lane of several channels offers Operators ▸ Split channels: a lane per channel under it, saved with the project.

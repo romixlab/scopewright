@@ -3,9 +3,10 @@
 
 use crate::item::item;
 use crate::items::{Editor, ItemError, edit_call, new_item};
+use crate::one_each::{self, deleted, items_read};
 use crate::tapes::Tapes;
 use sw_api_types::LookupError;
-use sw_api_types::eventfull_core::{CallOwned, DeleteItem, EntryRef, ItemEditOwned, ProjectState, TypedItemOwned};
+use sw_api_types::eventfull_core::{EntryRef, ItemEditOwned, ProjectState, TypedItemOwned};
 use sw_capture::Captures;
 use sw_items::field_view::{self, BoundChannel, FIELD_LANE_PATH, FIELD_ON_AXIS_PATH, FieldLaneOwned, FieldOnAxisOwned};
 use ww_api::prelude::SerializeShrinkWrapOwned as _;
@@ -85,16 +86,7 @@ impl Tapes {
     pub fn put_on_axis(&mut self, by: Editor<'_>, on: &FieldOnAxisOwned) -> Result<EntryRef, ItemError> {
         let value = on.to_ww_bytes_owned().map_err(ItemError::Encode)?;
         let payload = TypedItemOwned { ty: sw_items::type_ref_owned(FIELD_ON_AXIS_PATH), value };
-        self.edit(by, |model, at| {
-            let mut had = items_on(&model.state, axis_of(on));
-            match had.pop() {
-                None => new_item(at, Vec::new(), None, payload),
-                Some(id) => {
-                    let put = ItemEditOwned::Put(item(id, payload));
-                    edit_call(core::iter::once(put).chain(had.into_iter().map(deleted)).collect())
-                }
-            }
-        })
+        self.edit(by, |model, at| one_each::put(at, items_on(&model.state, axis_of(on)), payload))
     }
 
     /// Takes the field off the axis `of`.
@@ -103,23 +95,13 @@ impl Tapes {
     ///
     /// [LookupError::UnknownEntry] when it has none, and whatever the store refuses the entry for.
     pub fn clear_axis(&mut self, by: Editor<'_>, of: AxisOf) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _at| -> Result<CallOwned, ItemError> {
-            let had = items_on(&model.state, of);
-            if had.is_empty() {
-                return Err(ItemError::Lookup(LookupError::UnknownEntry));
-            }
-            edit_call(had.into_iter().map(deleted).collect())
-        })
+        self.edit(by, |model, _at| one_each::clear(items_on(&model.state, of)))
     }
 }
 
 fn lane_payload(lane: &FieldLaneOwned) -> Result<TypedItemOwned, ItemError> {
     let value = lane.to_ww_bytes_owned().map_err(ItemError::Encode)?;
     Ok(TypedItemOwned { ty: sw_items::type_ref_owned(FIELD_LANE_PATH), value })
-}
-
-fn deleted(id: EntryRef) -> ItemEditOwned {
-    ItemEditOwned::Delete(DeleteItem { id })
 }
 
 fn is_lane(state: &ProjectState, id: EntryRef) -> Result<(), ItemError> {
@@ -129,19 +111,12 @@ fn is_lane(state: &ProjectState, id: EntryRef) -> Result<(), ItemError> {
 
 /// The lanes the project of `state` holds with their items, the oldest first.
 fn lanes(state: &ProjectState) -> impl Iterator<Item = (EntryRef, FieldLaneOwned)> {
-    state.items.iter().filter_map(|(id, item)| {
-        let TypedItemOwned { ty, value } = &item.payload;
-        let lane = field_view::read_lane(&ty.krate.crate_id, &ty.path, value)?;
-        (!lane.fields.is_empty()).then_some((*id, lane))
-    })
+    items_read(state, field_view::read_lane).filter(|(_, lane)| !lane.fields.is_empty())
 }
 
 /// The axes the project of `state` holds with their items, the oldest first.
 fn axes(state: &ProjectState) -> impl Iterator<Item = (EntryRef, FieldOnAxisOwned)> {
-    state.items.iter().filter_map(|(id, item)| {
-        let TypedItemOwned { ty, value } = &item.payload;
-        field_view::read_axis(&ty.krate.crate_id, &ty.path, value).map(|on| (*id, on))
-    })
+    items_read(state, field_view::read_axis)
 }
 
 /// The items of the axis `of`, the oldest first.

@@ -11,6 +11,7 @@ use eventfull_timeline::theme::Theme;
 use eventfull_view::{Orientation, ViewState};
 use std::sync::Arc;
 use sw_capture::TickSpan;
+use sw_field_views_ui::along_axis;
 use ve_theme::Tokens;
 use ve_theme::icons::{Icon, IconImage};
 
@@ -78,7 +79,7 @@ impl MarksLane {
 
     /// The markers whose time is on the axis, each with how far along it starts.
     fn places(&self, cx: &ViewCx<'_>, view: &ViewState) -> Vec<(usize, f32)> {
-        let on_axis = |(n, mark): (usize, &Mark)| Some((n, along(cx, view, mark.hull)?.0 as f32));
+        let on_axis = |(n, mark): (usize, &Mark)| Some((n, along_axis(cx, view, mark.hull)?.0 as f32));
         self.all.iter().enumerate().filter_map(on_axis).collect()
     }
 
@@ -141,7 +142,9 @@ impl MarksLane {
         for mark in self.all.iter() {
             let line = Stroke::new(cx.theme.sizes.hairline_px, look::colour(cx.theme, mark.kind).gamma_multiply(0.7));
             for (span, on) in &mark.spots {
-                let Some((start, end)) = along(cx, view, *span) else { continue };
+                let Some((start, end)) = along_axis(cx, view, *span) else {
+                    continue;
+                };
                 let (from, to) = (view.visible().map(|v| span.start() >= v.start()), view.visible().map(|v| span.end() <= v.end()));
                 let lanes = if on.is_some() { bodies.as_slice() } else { &whole };
                 for (_, body) in lanes.iter().filter(|(track, _)| track == on) {
@@ -165,14 +168,6 @@ impl MarksLane {
             }
         }
     }
-}
-
-/// Points along the axis of `cx` from the start to the end of `span`, held to it; `None` when it is off the axis.
-pub(crate) fn along(cx: &ViewCx<'_>, view: &ViewState, span: TickSpan) -> Option<(f64, f64)> {
-    let start = cx.axis.offset_of(view.clock(), span.start())?;
-    let end = cx.axis.offset_of(view.clock(), span.end())?;
-    let is_off = end.get() < cx.axis.start().get() || start.get() > cx.axis.end().get();
-    (!is_off).then(|| (cx.axis.along_clamped(start), cx.axis.along_clamped(end)))
 }
 
 impl LaneView for MarksLane {

@@ -9625,6 +9625,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_field_views_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "eventfull_time",
+ "eventfull_timeline",
+ "eventfull_view",
+ "sw_across",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_chart_tracks",
+ "sw_commands",
+ "sw_items",
+ "sw_jobs",
+ "sw_lane_split",
+ "sw_own_types_testkit",
+ "sw_panels",
+ "sw_settings",
+ "ve_theme",
+ "ww_api",
+]
+
+[[package]]
 name = "sw_firmware_api"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -12050,10 +12074,10 @@ dependencies = [
  "sw_devices_api",
  "sw_export_ui",
  "sw_fake_device",
+ "sw_field_views_ui",
  "sw_i2c",
  "sw_items",
  "sw_jobs",
- "sw_lane_split",
  "sw_layouts",
  "sw_mcp",
  "sw_net",

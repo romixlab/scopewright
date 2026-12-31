@@ -1,12 +1,12 @@
 //! Which script shows the items of a track (SCR-12): a user item of the project per track that has one. A choice is an entry
 //! of the actor who made it, and undoes like one.
 
-use crate::item::item;
-use crate::items::{Editor, ItemError, edit_call, new_item};
+use crate::items::{Editor, ItemError};
+use crate::one_each::{self, items_read};
 use crate::tapes::Tapes;
 use std::collections::BTreeMap;
-use sw_api_types::eventfull_core::{CallOwned, DeleteItem, EntryRef, ItemEditOwned, ProjectState, TypedItemOwned};
-use sw_api_types::{LookupError, TrackId};
+use sw_api_types::TrackId;
+use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypedItemOwned};
 use sw_items::track_look::{self, TRACK_LOOK_PATH, TrackLook};
 use ww_api::prelude::SerializeShrinkWrapOwned as _;
 
@@ -26,44 +26,23 @@ impl Tapes {
     pub fn choose_look(&mut self, by: Editor<'_>, track: TrackId, script: u32) -> Result<EntryRef, ItemError> {
         let value = TrackLook { track, script }.to_ww_bytes_owned().map_err(ItemError::Encode)?;
         let payload = TypedItemOwned { ty: sw_items::type_ref_owned(TRACK_LOOK_PATH), value };
-        self.edit(by, |model, at| {
-            let mut had = items_of(&model.state, track);
-            match had.pop() {
-                None => new_item(at, Vec::new(), None, payload),
-                Some(id) => {
-                    let put = ItemEditOwned::Put(item(id, payload));
-                    edit_call(core::iter::once(put).chain(had.into_iter().map(deleted)).collect())
-                }
-            }
-        })
+        self.edit(by, |model, at| one_each::put(at, items_of(&model.state, track), payload))
     }
 
     /// Shows the items of `track` by their plain fields again.
     ///
     /// # Errors
     ///
-    /// [LookupError::UnknownEntry] when no script is chosen for it, and whatever the store refuses the entry for.
+    /// [UnknownEntry](sw_api_types::LookupError::UnknownEntry) when no script is chosen for it, and whatever the store refuses
+    /// the entry for.
     pub fn clear_look(&mut self, by: Editor<'_>, track: TrackId) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _at| -> Result<CallOwned, ItemError> {
-            let had = items_of(&model.state, track);
-            if had.is_empty() {
-                return Err(ItemError::Lookup(LookupError::UnknownEntry));
-            }
-            edit_call(had.into_iter().map(deleted).collect())
-        })
+        self.edit(by, |model, _at| one_each::clear(items_of(&model.state, track)))
     }
-}
-
-fn deleted(id: EntryRef) -> ItemEditOwned {
-    ItemEditOwned::Delete(DeleteItem { id })
 }
 
 /// The choices the project of `state` holds with their items, the oldest first.
 fn choices(state: &ProjectState) -> impl Iterator<Item = (EntryRef, TrackLook)> {
-    state.items.iter().filter_map(|(id, item)| {
-        let TypedItemOwned { ty, value } = &item.payload;
-        track_look::read(&ty.krate.crate_id, &ty.path, value).map(|look| (*id, look))
-    })
+    items_read(state, track_look::read)
 }
 
 /// The items that hold a choice for `track`, the oldest first.
@@ -76,7 +55,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{at, clock, doer};
     use std::path::Path;
-    use sw_api_types::ActorId;
+    use sw_api_types::{ActorId, LookupError};
     use sw_capture::Captures;
 
     const ANNA: ActorId = ActorId(1);

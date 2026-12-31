@@ -19,6 +19,7 @@ use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::{Commands, Holding};
+use sw_field_views_ui::shift_of;
 use sw_panels::Home;
 use ve_theme::Tokens;
 use ve_widget::Owner;
@@ -311,19 +312,6 @@ impl Reading {
     pub(crate) fn context(&self, ctx: &egui::Context) -> ViewContext {
         view_context(ctx, self.clock.key())
     }
-}
-
-/// The ticks to add to a tick of clock `counts` to place it on the session's clock of `captures`: none on the session's
-/// own, a file's start on a file's (FILE-13); `None` for another clock or none.
-///
-/// # Errors
-///
-/// [StoreError] when the project's clocks cannot be read.
-pub(crate) fn shift_of(captures: &Captures, counts: Option<ClockKey>) -> Result<Option<Ticks>, StoreError> {
-    Ok(match counts {
-        Some(key) if key == captures.clock().key() || captures.is_file_clock(key)? => captures.placement().shift(key),
-        _ => None,
-    })
 }
 
 /// Why a table or histogram could not be read: the error of its build, or the one `failed` finds in what it shows.
