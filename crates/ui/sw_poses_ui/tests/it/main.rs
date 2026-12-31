@@ -6,5 +6,6 @@ mod joints;
 mod picking;
 mod portrait;
 mod row;
+mod shown;
 mod tile;
 mod wizard;

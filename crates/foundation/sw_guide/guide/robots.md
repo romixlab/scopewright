@@ -57,4 +57,18 @@ In the window the same is the button "Find it by a move" at a joint of the Robot
 
    `poses.part` tells where a part is. `poses.text` and `poses.write` give and take the whole set as text.
 
-6. The kind `robot` of `layouts.open_widget` shows it to the person, on the `Data` source `files/poses/NAME.kdl`.
+## Forces, colours and a path
+
+6. `poses.bind_arrow` shows one to three tracks as a force at a part, or one as a torque about the axis of a joint. The unit of the
+   track holds; `unit` is for a track without one.
+
+```json
+{"tool":"execute","arguments":{"path":"poses.bind_arrow","args":{"name":"arm","arrow":{"place":{"Part":"upper"},"shows":"Force","lanes":[{"axis":"X","source":{"role":"arm","path":"fx"},"number":"Whole","sense":"With"}],"unit":"N"}}}}
+```
+
+   `poses.arrows` tells each value and both ends of its arrow, `poses.scale_arrows` sets how long 1 N and 1 Nm are.
+
+7. `poses.bind_colour` colours parts by one quantity between two ends, `poses.colours` tells the values. `poses.bind_trace` sets a
+   point of a part and a span, `poses.trace` tells its path. A missing value says why and is never 0.
+
+8. The kind `robot` of `layouts.open_widget` shows it to the person, on the `Data` source `files/poses/NAME.kdl`.

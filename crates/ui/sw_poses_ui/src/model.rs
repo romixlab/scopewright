@@ -14,7 +14,10 @@ use sw_api_types::{SessionId, SessionTime, SourceRefOwned, TrackRef};
 use sw_commands::{Commands, Posed};
 use sw_panels::{Api, Changes, Failed, Started};
 use sw_poses::moment::Moment;
-use sw_poses_api::{JointBindingOwned, PoseMomentOwned, SetpointOwned};
+use sw_poses_api::{
+    ArrowBindingOwned, ArrowPlaceOwned, ArrowScale, ArrowShows, ColourBindingOwned, JointBindingOwned, PoseMomentOwned, SetpointOwned,
+    TraceBindingOwned,
+};
 use ve_basics::calls::Trigger as _;
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ww_api::prelude::MaxLen;
@@ -52,6 +55,33 @@ pub(crate) enum Ask {
     Setpoint(SetpointOwned),
     /// The joint of this name loses its setpoint.
     NoSetpoint(String),
+    Arrow(ArrowBindingOwned),
+    /// The arrow at this place that shows this goes away.
+    NoArrow(ArrowPlaceOwned, ArrowShows),
+    ArrowScale(ArrowScale),
+    /// What colours the parts; `None` for the colours of the robot file.
+    Colour(Option<ColourBindingOwned>),
+    /// The point whose path is drawn; `None` for no path.
+    Trace(Option<TraceBindingOwned>),
+}
+
+/// Has the pose set `name` changed as `change` says.
+async fn send(caller: Caller, name: String, change: Ask) -> Result<(), Failed> {
+    let name = MaxLen::new(name).map_err(|why| Failed::new(why.to_string()))?;
+    let joint = |joint: String| MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()));
+    let (poses, cx) = (caller.poses(), caller.cx());
+    let done = match change {
+        Ask::Bind(binding) => poses.bind(&cx, name, binding).await,
+        Ask::Unbind(of) => poses.unbind(&cx, name, joint(of)?).await,
+        Ask::Setpoint(setpoint) => poses.bind_setpoint(&cx, name, setpoint).await,
+        Ask::NoSetpoint(of) => poses.unbind_setpoint(&cx, name, joint(of)?).await,
+        Ask::Arrow(arrow) => poses.bind_arrow(&cx, name, arrow).await,
+        Ask::NoArrow(place, shows) => poses.unbind_arrow(&cx, name, place, shows).await,
+        Ask::ArrowScale(scale) => poses.scale_arrows(&cx, name, scale).await,
+        Ask::Colour(colour) => poses.bind_colour(&cx, name, colour).await,
+        Ask::Trace(trace) => poses.bind_trace(&cx, name, trace).await,
+    };
+    done.map_err(Failed::from)
 }
 
 /// One pose set as the view knows it.
@@ -318,24 +348,7 @@ impl Model {
     /// Asks for `change`.
     pub(crate) fn ask(&mut self, change: Ask) {
         let (api, name) = (&self.api, self.name.clone());
-        let started = self.asked.start(|| {
-            sw_panels::spawn(api, "poses.bind", move |caller| async move {
-                let name = MaxLen::new(name).map_err(|why| Failed::new(why.to_string()))?;
-                let done = match change {
-                    Ask::Bind(binding) => caller.poses().bind(&caller.cx(), name, binding).await,
-                    Ask::Unbind(joint) => {
-                        let joint = MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()))?;
-                        caller.poses().unbind(&caller.cx(), name, joint).await
-                    }
-                    Ask::Setpoint(setpoint) => caller.poses().bind_setpoint(&caller.cx(), name, setpoint).await,
-                    Ask::NoSetpoint(joint) => {
-                        let joint = MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()))?;
-                        caller.poses().unbind_setpoint(&caller.cx(), name, joint).await
-                    }
-                };
-                done.map_err(Failed::from)
-            })
-        });
+        let started = self.asked.start(|| sw_panels::spawn(api, "poses.bind", move |caller| send(caller, name, change)));
         if let Err(why) = started {
             self.refused = Some(why.to_string());
         }
@@ -384,7 +397,6 @@ impl Model {
     }
 
     /// How often the files of the project changed, and its tracks.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) const fn changes(&self) -> (u64, u64) {
         self.changes
     }
@@ -402,6 +414,12 @@ impl Model {
         let posed = self.posed.as_ref()?;
         let read = self.read.as_ref().filter(|read| read.of.reading.robot == posed.reading.robot)?;
         Some(&read.moment)
+    }
+
+    /// The same with the pose set it was read of, which may be an earlier one than [Self::posed] for a moment.
+    pub(crate) fn stood(&self) -> Option<(&Posed, &Moment)> {
+        let moment = self.moment()?;
+        Some((&*self.read.as_ref()?.of, moment))
     }
 
     pub(crate) fn rows(&self) -> &[Row] {

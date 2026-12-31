@@ -7,6 +7,7 @@ use crate::model::{Ask, Model};
 use crate::picking::Picking;
 use crate::rows::{Foot, row_of_part};
 use crate::scene::{Built, colours_of, marks, tints_of};
+use crate::shown::Extras;
 use crate::wizard::{Done, Reads, Wizard};
 use crate::words;
 use egui::{Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
@@ -59,6 +60,8 @@ pub(crate) struct RobotPanel {
     pointer: LanePointer,
     picking: Picking,
     ghosts: Ghosts,
+    /// The arrows, the colours and the path.
+    extras: Extras,
     /// The rows whose joints are selected, and why the selection does not read.
     selected: (Vec<usize>, Option<String>),
     /// The row that was pointed at in the last frame, in the list, by its part, by its lane or in another view.
@@ -83,6 +86,7 @@ impl RobotPanel {
         Self {
             picking: Picking::new(api.clone(), commands.focused()),
             ghosts: Ghosts::new((api.clone(), commands.clone())),
+            extras: Extras::default(),
             selected: (Vec::new(), None),
             model: Model::new((api, commands.clone()), name),
             commands,
@@ -128,6 +132,7 @@ impl RobotPanel {
         let unread = self.picking.follow(ui.ctx(), self.model.project(), self.model.rows());
         self.selected = (self.picking.of(self.model.rows()), unread);
         self.ghosts.follow(ui.ctx(), (&self.model, head), *is_setpoint_shown);
+        self.extras.follow((&self.model, &self.commands), head, &tokens);
         self.head(ui, (is_list_shut, is_row_shown), head);
         #[cfg(not(target_arch = "wasm32"))]
         self.follow_row(*is_row_shown);
@@ -157,8 +162,13 @@ impl RobotPanel {
                 head,
             };
             *is_setpoint_shown = self.ghosts.legend(ui, around);
+            let asked = self.extras.legend(ui, &self.model);
             self.under(ui, head);
+            asked
         });
+        if let Some(asked) = foot.inner {
+            self.model.ask(asked);
+        }
         let foot = foot.response.rect.height();
         if (foot - self.foot).abs() > 0.5 {
             self.foot = foot;
@@ -251,13 +261,35 @@ impl RobotPanel {
         #[cfg(not(target_arch = "wasm32"))]
         crate::portrait::tell_camera(ui.ctx(), (self.model.project(), self.model.name()), self.view.camera);
         seat.drawn(ui, shown.response.rect);
+        self.take_drop(ui, shown.response.rect);
         let row_of = |pick: Pick| row_of_part(&posed.reading.robot, self.model.rows(), pick.part()?);
         if let Some(row) = shown.clicked.and_then(row_of).and_then(|row| self.model.rows().get(row)) {
             self.picking.pick(ui.ctx(), row);
         }
+        if let Some(said) = shown.hovered.and_then(|pick| self.extras.hover(pick.part()?)) {
+            shown.response.clone().on_hover_ui_at_pointer(|ui| {
+                ui.label(said);
+            });
+        }
         let row = shown.hovered.and_then(row_of)?;
         ve_basics::hover_link(ui, link(self.model.name(), self.model.rows().get(row)?), &shown.response);
         Some(row)
+    }
+
+    /// Takes a number that is dropped on a part of the robot, which was drawn in `room`.
+    fn take_drop(&mut self, ui: &Ui, room: Rect) {
+        if sw_fields_ui::dragged(ui.ctx()).is_none() {
+            return;
+        }
+        // the view tells no part as hovered while something else is dragged
+        let at = ui.ctx().pointer_latest_pos().filter(|at| room.contains(*at));
+        let part = at.and_then(|at| {
+            let ray = self.view.projector(room).ray(at);
+            self.view.picker().ray_parts(self.view.scene(), self.view.parts.as_deref()?, &ray)?.part
+        });
+        if let Some(asked) = self.extras.aim(ui, (room, part), (&self.model, &self.commands)) {
+            self.model.ask(asked);
+        }
     }
 
     /// Puts the parts of the robot where the pose has them, those of the ghosts beside them, and the words at them.
@@ -271,6 +303,10 @@ impl RobotPanel {
         let robot = &posed.reading.robot;
         let mut parts: Vec<Part> = built.parts(robot, self.model.moment(), rows, tints);
         self.view.marks = marks(&parts, rows, &self.selected.0, tints);
+        self.extras.tint(&mut parts, tints);
+        let (arrows, values) = self.extras.drawn(built, &self.model, tokens);
+        self.view.marks.extend(values);
+        parts.extend(arrows);
         parts.extend(self.wizard_ghost(built, robot, tokens));
         let (ghost, named) = self.ghosts.drawn(built, &self.model, tokens.colors.accent_alt);
         parts.extend(ghost);
@@ -343,9 +379,11 @@ impl RobotPanel {
         if self.wizard.is_some() {
             return Did { asked: self.wizard_ui(ui), ..Did::default() };
         }
-        if self.joints.is_open() {
+        if self.joints.is_open() || self.extras.is_open() {
             self.model.read_offers();
         }
+        // the forms below change the rest of what they are part of
+        let heats = self.extras.heats.clone();
         let shown = Shown {
             commands: &self.commands,
             set: self.model.name(),
@@ -353,9 +391,16 @@ impl RobotPanel {
             lit: self.lit,
             selected: &self.selected.0,
             offers: self.model.offers(),
+            heats: &heats,
         };
         let area = ScrollArea::vertical().id_salt("robot.joints").auto_shrink([false, false]);
-        area.show(ui, |ui| self.joints.ui(ui, &shown)).inner
+        let (joints, extras) = (&mut self.joints, &mut self.extras);
+        let done = area.show(ui, |ui| {
+            let did = joints.ui(ui, &shown);
+            (did, extras.forms(ui, (&self.model, &self.commands)))
+        });
+        let (did, asked) = done.inner;
+        Did { asked: did.asked.or(asked), ..did }
     }
 
     /// Lights the row `pointed` at here, its part and its lanes; else the one pointed at elsewhere: `linked` by another view of the

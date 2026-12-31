@@ -3,6 +3,7 @@
 //! The part of the view with the number of a robot's part is that part, also where it has no shape. The ground and the axes come
 //! after them.
 
+use crate::guides::Guides;
 use crate::rows::{Row, State};
 use crate::wizard::Ghost;
 use egui::Color32;
@@ -45,6 +46,8 @@ pub(crate) struct Built {
     pub(crate) meshes: Vec<Option<usize>>,
     /// The mesh of the axes.
     axes: usize,
+    /// The meshes of the arrows and of the path.
+    pub(crate) guides: Guides,
     /// What is drawn other than its file has it, a line each.
     pub(crate) said: Vec<String>,
     /// How large a square of the ground is, in words.
@@ -145,10 +148,12 @@ pub(crate) fn build(robot: &Robot, folder: &dyn Folder, colours: Colours) -> Bui
     scene.lines.push(shapes::grid(step * SQUARES, step, colours.ground));
     let axes = scene.meshes.len();
     scene.meshes.push(shapes::axes(Vec3::splat(step), step * 0.04));
+    let guides = Guides::add(&mut scene, step);
     Built {
         model: Model::new(scene),
         meshes,
         axes,
+        guides,
         said,
         square: square(step),
         #[cfg(not(target_arch = "wasm32"))]
@@ -287,7 +292,7 @@ fn step_for(size: f32) -> f32 {
 }
 
 /// How large a square with a side of `step` metres is, in words.
-fn square(step: f32) -> String {
+pub(crate) fn square(step: f32) -> String {
     let step = f64::from(step);
     // the steps are 1, 2 or 5 of a power of ten, so three digits write each
     let told = |number: f64| {

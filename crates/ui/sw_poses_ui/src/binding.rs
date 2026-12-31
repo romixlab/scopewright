@@ -149,9 +149,7 @@ pub(crate) fn list(ui: &mut Ui, search: &mut String, offers: Option<&Offers>) ->
     area.show_rows(ui, height, found.len(), |ui, seen| {
         for offer in found.get(seen).unwrap_or_default() {
             let entry = ui.add(egui::Button::selectable(false, offer.name.as_str()).truncate());
-            let entry = Tip::new(offer.name.as_str())
-                .text("Binds the joint to this number. Undo takes it back.")
-                .show(entry);
+            let entry = Tip::new(offer.name.as_str()).text("Takes this number. Undo takes it back.").show(entry);
             if entry.clicked() {
                 chosen = Some((*offer).clone());
             }
@@ -216,7 +214,7 @@ pub(crate) fn numbers(ui: &mut Ui, binding: &mut JointBindingOwned, moves: Moves
 }
 
 /// Whether the person has hold of `field`.
-fn is_held(field: &Response) -> bool {
+pub(crate) fn is_held(field: &Response) -> bool {
     field.dragged() || field.has_focus()
 }
 

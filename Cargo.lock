@@ -11630,6 +11630,8 @@ dependencies = [
  "sw_ui_testkit",
  "typetag",
  "ve_basics",
+ "ve_chart",
+ "ve_chart_ui",
  "ve_spacemouse",
  "ve_theme",
  "ve_view3d",

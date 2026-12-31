@@ -12,6 +12,7 @@ mod ghost;
 mod moment;
 mod robot;
 mod setpoint;
+mod shown;
 
 pub use binding::*;
 pub use error::*;
@@ -20,6 +21,7 @@ pub use ghost::*;
 pub use moment::*;
 pub use robot::*;
 pub use setpoint::*;
+pub use shown::*;
 
 #[cfg(feature = "std")]
 use sw_api_types::DataPathOwned;
@@ -89,6 +91,27 @@ pub trait PosesApi {
     #[effect(edit)]
     fn bind_base(name: MaxLen<&'i str, POSE_NAME_MAX>, base: Option<BaseBinding<'i>>) -> Result<(), PoseError<'i>>;
 
+    /// Binds an arrow of force or torque to one to three lanes, in place of the one of that kind at that joint or part.
+    #[effect(edit)]
+    fn bind_arrow(name: MaxLen<&'i str, POSE_NAME_MAX>, arrow: ArrowBinding<'i>) -> Result<(), PoseError<'i>>;
+
+    /// Takes the arrow at `place` that shows `shows` away.
+    #[effect(edit)]
+    fn unbind_arrow(name: MaxLen<&'i str, POSE_NAME_MAX>, place: ArrowPlace<'i>, shows: ArrowShows) -> Result<(), PoseError<'i>>;
+
+    /// Sets how long the arrows of 1 N and of 1 N·m are drawn.
+    #[effect(edit)]
+    fn scale_arrows(name: MaxLen<&'i str, POSE_NAME_MAX>, scale: ArrowScale) -> Result<(), PoseError<'i>>;
+
+    /// Colours parts by one quantity, such as the temperature of their motors, in place of the one before; `None` takes the
+    /// colours away.
+    #[effect(edit)]
+    fn bind_colour(name: MaxLen<&'i str, POSE_NAME_MAX>, colour: Option<ColourBinding<'i>>) -> Result<(), PoseError<'i>>;
+
+    /// Names the point of the robot whose path is drawn, and how far back; `None` takes the path away.
+    #[effect(edit)]
+    fn bind_trace(name: MaxLen<&'i str, POSE_NAME_MAX>, trace: Option<TraceBinding<'i>>) -> Result<(), PoseError<'i>>;
+
     /// Removes the pose set `name`. Its robot stays in the project.
     #[effect(edit)]
     fn remove(name: MaxLen<&'i str, POSE_NAME_MAX>) -> Result<(), PoseError<'i>>;
@@ -134,6 +157,20 @@ pub trait PosesApi {
     /// 2,000,000 samples; ask for a shorter range or fewer joints where there are more. A caller that leaves stops it.
     #[effect(read)]
     fn worst(search: WorstSearch<'i>) -> Result<WorstMoments<'i>, PoseError<'i>>;
+
+    /// The arrows of the pose set `name` `at` a time, or at the playhead without one: each with its value, its ends and its age.
+    /// One without a value says why, and is never told as 0.
+    #[effect(read)]
+    fn arrows(name: MaxLen<&'i str, POSE_NAME_MAX>, at: Option<SessionTime>) -> Result<ArrowsAt<'i>, PoseError<'i>>;
+
+    /// The quantity that colours the parts `at` a time, or at the playhead without one, a number for each part.
+    #[effect(read)]
+    fn colours(name: MaxLen<&'i str, POSE_NAME_MAX>, at: Option<SessionTime>) -> Result<ColoursAt<'i>, PoseError<'i>>;
+
+    /// The path of the traced point up to `at` a time, or up to the playhead without one. It has at most 1,000 points and is
+    /// broken where a joint has no value. It reads at most 1,000,000 samples; bind a shorter path where there are more.
+    #[effect(read)]
+    fn trace(name: MaxLen<&'i str, POSE_NAME_MAX>, at: Option<SessionTime>) -> Result<TraceAt<'i>, PoseError<'i>>;
 }
 
 /// The pose sets of a project.
@@ -165,6 +202,14 @@ pub struct PoseSet<'i> {
     pub joints: MaxLen<RefVec<'i, JointBinding<'i>>, POSE_JOINTS_MAX>,
     /// Where bound joints are told to go, each joint at most once.
     pub setpoints: MaxLen<RefVec<'i, Setpoint<'i>>, POSE_JOINTS_MAX>,
+    /// Its arrows of force and torque, in the order of the text.
+    pub arrows: MaxLen<RefVec<'i, ArrowBinding<'i>>, POSE_ARROWS_MAX>,
+    /// How long they are drawn.
+    pub arrow_scale: ArrowScale,
+    /// What colours its parts; `None` for the colours of the robot file.
+    pub colour: Option<ColourBinding<'i>>,
+    /// The point whose path is drawn.
+    pub trace: Option<TraceBinding<'i>>,
 }
 
 /// `Poses`, the area as an async trait that `sw_commands` implements.

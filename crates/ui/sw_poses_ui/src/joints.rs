@@ -4,6 +4,7 @@ use crate::binding::{Draft, bound_to};
 use crate::model::Ask;
 use crate::offers::{self, Offers};
 use crate::rows::{Moves, Row, State, beyond_text, source_text};
+use crate::shown::heat::Heat;
 use crate::{setpoint, words};
 use egui::{Id, RichText, Sense, Ui};
 use sw_api_types::TrackId;
@@ -32,6 +33,8 @@ pub(crate) struct Shown<'a> {
     /// The rows whose joints are selected.
     pub(crate) selected: &'a [usize],
     pub(crate) offers: Option<&'a Offers>,
+    /// The quantity that colours the parts, at the playhead.
+    pub(crate) heats: &'a [Heat],
 }
 
 /// What came of a frame of the list.
@@ -123,6 +126,9 @@ impl Joints {
                     .value(limits.as_str())
                     .text("What the robot file lets this joint reach")
                     .show(ui.muted_label(limits));
+            }
+            if let Some(heat) = row.part.and_then(|part| shown.heats.iter().find(|heat| heat.part == Some(part))) {
+                heat.label(ui);
             }
         });
     }

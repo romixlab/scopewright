@@ -40,7 +40,7 @@ fn run_text(run: &PoseRunOwned) -> String {
 }
 
 /// A square of `colour`, with `name` beside it.
-fn swatch(ui: &mut Ui, (colour, name): (Color32, &str), about: &str) {
+pub(crate) fn swatch(ui: &mut Ui, (colour, name): (Color32, &str), about: &str) {
     let (at, _) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), Sense::hover());
     ui.painter().rect_filled(at, 2.0, colour);
     Tip::new(name).text(about).show(ui.label(name));
