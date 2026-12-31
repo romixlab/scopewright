@@ -41,7 +41,8 @@ network gets data only by a call that asks.
 You need a shell on the PC of the app and a Rust toolchain. A module speaks its contract over standard input and output.
 
 1. Take the crate for the kind of work from the repository `vhrdtech/eventfull`: `eventfull_step_module`,
-   `eventfull_reader_module`, `eventfull_export_module` or `eventfull_pipeline_program`. Each README has a small example.
+   `eventfull_reader_module`, `eventfull_export_module` or `eventfull_pipeline_program`. Its `docs/modules.md` builds a
+   module from an empty crate, and `crates/fixtures/eventfull_example_*` holds finished ones.
 2. Build it. Put the program into a folder of its own in `modules`, in the person's Scopewright folder, by default
    `~/Scopewright/modules/NAME/`. A program named `scopewright-NAME` in a folder of `PATH` counts too.
 3. Run it once with `--shape`. That writes the file `PROGRAM.shape` beside it, which says what the module does. Do it
