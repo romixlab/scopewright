@@ -175,7 +175,7 @@ pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
 pub use sw_script_track::{StartKeeper, Tried};
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
-pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, RunsExtent, SoundsChosen, markers};
+pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, PlayheadPut, RunsExtent, SoundsChosen, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};

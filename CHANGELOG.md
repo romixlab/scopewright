@@ -408,9 +408,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The card tells apart a program without a ping in time, a lost one, and one a person disarmed (DEV-38).
 - A step before the safe values that failed or took too long asks for a look on the card (DEV-38).
 - Before a script switches anything on, its output names each safe value its device would not set by itself (SCR-10).
+- `view.following` tells whom the person follows, `view.pause_follow` pauses it as a hand on the timeline does (AI-5).
 
 ### Changed
 
+- An agent or program refused for moving the view is told where the person switches "Follow" on (AI-5).
 - Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
 - The details of an entry picked on the Data page show in the Inspector; the page is wider (DATA-1).

@@ -16,11 +16,11 @@ use sw_data::files::Elsewhere;
 use sw_data_api::DataError;
 use sw_describe::Describers;
 use sw_layout_commands::layouts::Arranger;
-use sw_session::SoundsChosen;
+use sw_session::{PlayheadPut, SoundsChosen};
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks, host};
-use sw_view_api::{ActivityOwned, ViewError};
+use sw_view_api::{ActivityOwned, Following, ViewError};
 
 impl Commands {
     /// The actors the gate asks.
@@ -73,6 +73,19 @@ impl Commands {
     /// The playhead of the shown session, as its timeline last left it or a command set it; `None` while it is nowhere.
     pub fn playhead(&self) -> Option<SessionTime> {
         self.shown().view().get().cursors.playhead
+    }
+
+    /// Where the agent or program that the person follows put the playhead of the shown session, once: the timeline that leads
+    /// takes it each frame.
+    pub fn take_playhead(&self) -> Option<PlayheadPut> {
+        self.shown().view().take_playhead()
+    }
+
+    /// Whom the view of the shown session follows, with their name; `None` for nobody.
+    pub fn following(&self) -> Option<(Following, String)> {
+        let now = self.shown().view().following()?;
+        let name = self.process.actors.get(now.actor)?.name.as_str().to_owned();
+        Some((now, name))
     }
 
     /// The tracks of the shown session that are muted and soloed as the timeline plays (`view.silence`, `view.solo`).

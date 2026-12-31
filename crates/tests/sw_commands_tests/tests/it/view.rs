@@ -1,16 +1,16 @@
 //! The shared view through the gate: the person moves it, an agent reads it and points, and moves it only while
 //! the person follows it.
 
-use crate::Bench;
+use crate::{AGENT, Bench};
 use futures_lite::StreamExt;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, CursorId, MarkerKind, RunId, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackId, TrackRef};
-use sw_commands::{PlayAsk, SoundsChosen};
+use sw_commands::{PlayAsk, PlayheadPut, SoundsChosen};
 use sw_session_api::{History as _, Project as _, Session as _};
 use sw_view_api::{StretchJump, View as _, ViewError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::{Millis, Nanos};
 
 fn at(nanos: i64) -> SessionTime {
     SessionTime::new(Nanos::new(nanos))
@@ -65,6 +65,64 @@ async fn the_person_alone_chooses_whom_the_view_follows() {
     assert!(matches!(moved, Err(CallError::Api(ViewError::NotFollowed))), "{moved:?}");
     let seen = view.get(&person).await.expect("readable");
     assert_eq!(seen.cursors.playhead, Some(at(7)), "the one move while it was followed");
+}
+
+/// Whom the person follows, and whether that is paused, as an agent reads it.
+async fn following(bench: &Bench) -> Option<(ActorId, bool)> {
+    let now = bench.served.view().following(&Bench::agent()).await.expect("readable");
+    now.map(|now| (now.actor, now.is_paused))
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_hand_of_the_person_pauses_following_until_they_go_on() {
+    let bench = Bench::new();
+    let (view, person, agent) = (bench.served.view(), Bench::person(), Bench::agent());
+    let range = TimeRange::new(at(0), at(5_000)).expect("a range");
+    assert_eq!(following(&bench).await, None, "off at first");
+    for how in ["told", "a jump", "a glide", "a hand on the view"] {
+        view.follow(&person, Bench::agent_id(), true).await.expect("the agent is there");
+        view.set_cursor(&agent, CursorId::Playhead, Some(at(7))).await.expect("followed");
+        assert_eq!(bench.commands.take_playhead(), Some(PlayheadPut(Some(at(7)))), "the timeline goes there");
+        match how {
+            "told" => view.pause_follow(&person).await,
+            "a jump" => view.jump_stretch(&person, StretchJump::Start).await,
+            "a glide" => view.glide(&person, range, Millis::new(0)).await,
+            _ => view.take_over(&person).await,
+        }
+        .expect("the person's");
+        assert_eq!(following(&bench).await, Some((Bench::agent_id(), true)), "{how}");
+        let moved = view.set_cursor(&agent, CursorId::Playhead, Some(at(8))).await;
+        assert!(matches!(moved, Err(CallError::Api(ViewError::NotFollowed))), "{how}: {moved:?}");
+    }
+    let text = ViewError::NotFollowed.to_string();
+    assert!(text.contains("\"Follow\"") && text.contains("Edit, Agents"), "it says where the switch is: {text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_neither_pauses_nor_switches_following() {
+    let bench = Bench::new();
+    let (view, person, agent) = (bench.served.view(), Bench::person(), Bench::agent());
+    let refused = view.pause_follow(&agent).await;
+    assert!(matches!(refused, Err(CallError::Denied(_))), "{refused:?}");
+    view.follow(&person, Bench::agent_id(), true).await.expect("the agent is there");
+    view.pause_follow(&person).await.expect("the person's");
+    let itself = view.follow(&agent, Bench::agent_id(), true).await;
+    assert!(matches!(itself, Err(CallError::Denied(_))), "it does not go on by itself: {itself:?}");
+    assert_eq!(following(&bench).await, Some((Bench::agent_id(), true)));
+    let a_person = view.follow(&person, Bench::person_id(), true).await;
+    assert!(matches!(a_person, Err(CallError::Common(_))), "a person needs no switch: {a_person:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn following_ends_as_the_agent_leaves() {
+    let bench = Bench::new();
+    let (view, person) = (bench.served.view(), Bench::person());
+    view.follow(&person, Bench::agent_id(), true).await.expect("the agent is there");
+    assert_eq!(bench.commands.following().map(|(_, name)| name), Some("claude-code#1".to_owned()));
+    bench.commands.actors().leave(AGENT);
+    let now = view.following(&person).await.expect("readable");
+    assert_eq!(now, None, "its connection closed");
+    assert_eq!(bench.commands.following(), None);
 }
 
 #[tokio::test(start_paused = true)]

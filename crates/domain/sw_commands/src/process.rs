@@ -300,8 +300,14 @@ impl Process {
     fn follow_presence(&self) {
         for session in self.sessions() {
             let connected: Vec<_> = self.actors.list().iter().map(|actor| actor.id).collect();
-            let moved = session.view().keep_present(&connected);
-            if moved {
+            let (moved, is_left) = {
+                let mut view = session.view();
+                let before = view.following();
+                (view.keep_present(&connected), before != view.following())
+            };
+            if is_left {
+                sw_layout_commands::tour::follow_changed(&*session);
+            } else if moved {
                 session.publish_presence();
             }
             crate::made::end_left(&session);
