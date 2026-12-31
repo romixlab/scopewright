@@ -3,8 +3,8 @@
 
 use crate::packet::{FileClock, Interface, on_the_wire};
 use crate::source::{Order, Source, Stop, Values};
-use crate::{BLOCK_MAX, INTERFACES_MAX, NAME_MAX, Packet, PcapError};
-use sw_items::net::LinkType;
+use crate::{BLOCK_MAX, COMMENT_MAX, INTERFACES_MAX, NAME_MAX, Packet, PcapError, Text};
+use sw_net_items::LinkType;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Secs};
 
@@ -23,8 +23,11 @@ const SECTION_HEAD: usize = 16;
 /// Bytes of a block beside its body: its type, and its length before and after.
 const FRAME: u32 = 12;
 
+/// The option of any block that is a comment.
+const OPTION_COMMENT: u16 = 1;
 /// Options of an interface's block.
 const OPTION_NAME: u16 = 2;
+const OPTION_DESCRIPTION: u16 = 3;
 const OPTION_RESOLUTION: u16 = 9;
 const OPTION_OFFSET: u16 = 14;
 
@@ -51,6 +54,8 @@ struct Found {
     from: usize,
     /// Bytes the file keeps of it.
     kept: usize,
+    /// Options may follow its bytes.
+    has_options: bool,
 }
 
 /// A packet's block as its first bytes say it, by either type.
@@ -81,8 +86,8 @@ impl Ng {
     }
 
     /// The next packet. The interfaces told before it join `interfaces`.
-    pub(crate) fn next<'s>(&mut self, source: &'s mut Source, interfaces: &mut Vec<Interface>) -> Result<Packet<'s>, Stop> {
-        let (Found { link, interface, time, length, from, kept }, body) = loop {
+    pub(crate) fn next<'s>(&mut self, source: &'s mut Source, interfaces: &'s mut Vec<Interface>) -> Result<Packet<'s>, Stop> {
+        let (found, body) = loop {
             let at = source.begin()?;
             if source.front(SECTION.len(), at)? == SECTION {
                 self.section(source, (at, interfaces.len()))?;
@@ -91,8 +96,19 @@ impl Ng {
             }
         };
         // the bytes of a packet lie between the first ones of its body and the second length of its block
-        let data = source.behind(body - from, 4).get(..kept).unwrap_or_default();
-        Ok(Packet { link, interface, time, length, data })
+        let Found { link, interface, time, length, from, kept, has_options } = found;
+        let block = source.behind(body - from, 4);
+        let options = block.get(kept.next_multiple_of(4)..).filter(|_| has_options).unwrap_or_default();
+        let of = interfaces.get(interface as usize);
+        Ok(Packet {
+            link,
+            interface,
+            time,
+            length,
+            data: block.get(..kept).unwrap_or_default(),
+            interface_name: of.and_then(|of| of.name.as_ref()).map(|name| name.kept.as_str()),
+            comment: comment(Values { left: options, order: self.order }),
+        })
     }
 
     /// Reads a section's block, which begins at `at`; the file has `before` interfaces so far.
@@ -183,6 +199,7 @@ impl Ng {
             length: on_the_wire(head.length, head.kept),
             from: 20,
             kept,
+            has_options: true,
         })
     }
 
@@ -199,6 +216,7 @@ impl Ng {
             length: Bytes::new(length),
             from: 4,
             kept,
+            has_options: false,
         })
     }
 
@@ -243,24 +261,44 @@ fn head(values: &mut Values<'_>, kind: u32) -> Option<Head> {
 fn interface(mut values: Values<'_>) -> Option<Interface> {
     let link = LinkType(values.u16()?);
     values.u16()?;
-    let snap = values.u32()?;
-    let snap = (snap != 0).then_some(Bytes::new(snap));
-    let mut interface = Interface { link, name: None, snap, clock: FileClock::MICROS };
-    // the options end with one of type 0, or with the block
-    while let Some((kind, len)) = values.u16().zip(values.u16()).filter(|(kind, _)| *kind != 0) {
-        let len = usize::from(len);
-        let value = Values { left: values.bytes(len)?, order: values.order };
-        values.bytes(len.next_multiple_of(4) - len)?;
+    let mut interface = Interface::new(link, Bytes::new(values.u32()?), FileClock::MICROS);
+    while let Some((kind, value)) = option(&mut values).ok()? {
         interface.option(kind, value)?;
     }
     Some(interface)
+}
+
+/// The next option of a block, its type and its value: none after the last, which one of type 0 or the block ends. One
+/// longer than the block is an error.
+fn option<'b>(values: &mut Values<'b>) -> Result<Option<(u16, Values<'b>)>, &'static str> {
+    let Some((kind, len)) = values.u16().zip(values.u16()).filter(|(kind, _)| *kind != 0) else {
+        return Ok(None);
+    };
+    let too_long = "an option longer than its block";
+    let len = usize::from(len);
+    let value = Values { left: values.bytes(len).ok_or(too_long)?, order: values.order };
+    values.bytes(len.next_multiple_of(4) - len).ok_or(too_long)?;
+    Ok(Some((kind, value)))
+}
+
+/// The comments among the `options` of a packet. One that does not read ends them: the packet before it is whole.
+fn comment(mut options: Values<'_>) -> Option<Text> {
+    let mut comment = None;
+    while let Ok(Some((kind, value))) = option(&mut options) {
+        if kind == OPTION_COMMENT {
+            Text::add::<COMMENT_MAX>(&mut comment, value.left);
+        }
+    }
+    comment
 }
 
 impl Interface {
     /// Takes in the option of type `kind`; `None` for one that does not read.
     fn option(&mut self, kind: u16, mut value: Values<'_>) -> Option<()> {
         match (kind, value.left) {
-            (OPTION_NAME, text) => self.name = Some(name(text)),
+            (OPTION_COMMENT, text) => Text::add::<COMMENT_MAX>(&mut self.comment, text),
+            (OPTION_NAME, text) => self.name = Text::read::<NAME_MAX>(text),
+            (OPTION_DESCRIPTION, text) => self.description = Text::read::<COMMENT_MAX>(text),
             (OPTION_RESOLUTION, [resolution, ..]) => {
                 self.clock = FileClock {
                     offset: self.clock.offset,
@@ -272,11 +310,4 @@ impl Interface {
         }
         Some(())
     }
-}
-
-/// The name `text` holds: up to its first zero byte, which ends a string where a writer put one, cut to [NAME_MAX] bytes.
-fn name(text: &[u8]) -> String {
-    let text = text.split(|byte| *byte == 0).next().unwrap_or_default();
-    let name = String::from_utf8_lossy(text);
-    name.get(..name.floor_char_boundary(NAME_MAX)).unwrap_or_default().to_owned()
 }

@@ -3,7 +3,7 @@
 use super::{Told, WELL, WRONG, described, integer};
 use crate::line::Line;
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_items::net::{FRAME_PATH, Frame};
+use sw_net_items::{FRAME_PATH, Frame};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
@@ -23,6 +23,8 @@ const TOLD: Told = Told {
         FieldDef::integer("captured", "B"),
         FieldDef::text("link"),
         FieldDef::integer("interface", ""),
+        FieldDef::text("interface_name"),
+        FieldDef::text("comment"),
     ],
     about: &[
         ("number", "Its number in the capture, from 1."),
@@ -33,6 +35,8 @@ const TOLD: Told = Told {
         ("captured", "How much of it the capture kept."),
         ("link", "What its bytes begin with."),
         ("interface", "The interface it was captured on, as the file counts them from 0."),
+        ("interface_name", "The name of that interface, where the file says it."),
+        ("comment", "What people noted on it."),
     ],
     tell,
     row: None,
@@ -56,6 +60,11 @@ fn tell(payload: &[u8]) -> Option<Description> {
     fields.push(("captured", integer(frame.data.len() as u64, "B")));
     fields.push(("link", FieldValue::Text(frame.link.to_string())));
     fields.push(("interface", integer(frame.interface.into(), "")));
+    let texts = [
+        ("interface_name", frame.interface_name.as_ref().map(|name| name.to_string())),
+        ("comment", frame.comment.as_ref().map(|comment| comment.to_string())),
+    ];
+    fields.extend(texts.into_iter().filter_map(|(name, text)| Some((name, FieldValue::Text(text?)))));
     let told = format!("{} {}", line.protocol, line.info);
     Some(described((told.trim_end().to_owned(), line.protocol, class), "Packet", fields))
 }

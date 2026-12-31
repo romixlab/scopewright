@@ -1,10 +1,10 @@
 //! The reader of captures behind the contract a reader module has: the worker runs it, so a damaged file ends no session.
 //!
-//! A capture is one recording with one track of [Frame](sw_items::net::Frame)s, in the order of their times. It starts at its
-//! first packet and counts nanoseconds from there.
+//! A capture is one recording with a track of [Frame](sw_net_items::Frame)s, in the order of their times. It starts at its
+//! first packet and counts nanoseconds from there. A pcapng file has a second track, its [Interface]s, all at the start.
 
 use crate::queue::{Due, Queue};
-use crate::{EXTENSIONS, PcapError, Reader};
+use crate::{COMMENT_MAX, EXTENSIONS, Interface, PcapError, Reader, Text};
 use eventfull_reader_module::api::{
     FileHeadOwned, FoundClockOwned, FoundOwned, FoundTrackOwned, LeftOutOwned, ReaderInfoOwned, RecordingOwned, RequestOwned, RestOwned,
     SignatureOwned, StartOwned, Sure,
@@ -12,11 +12,12 @@ use eventfull_reader_module::api::{
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, name, sentence};
 use eventfull_reader_module::{BundleOwned, Desk, EventItems, Module, Reader as FileReader, Result as ReadResult, Work, unfit};
 use eventfull_time::{ClockDefOwned, ClockKey, ClockOrigin, Rate, Tick};
-use sw_items::definitions::{SOURCE_API_HASH, SOURCE_BUNDLE};
-use sw_items::net::{FRAME_PATH, FRAMES_LABEL};
 use sw_items::tape::{FILE_DIMENSION, is_date};
-use sw_items::{ITEMS_VERSION, WIRE};
-use ww_si::{Bytes, Nanos, Ppm};
+use sw_net_items::definitions::{SOURCE_API_HASH, SOURCE_BUNDLE};
+use sw_net_items::{FRAME_BYTES_MAX, FRAME_PATH, FRAMES_LABEL, INTERFACE_NAME_MAX, INTERFACE_PATH, INTERFACES_LABEL, ITEMS_VERSION, WIRE};
+use ww_api::prelude::{MaxLen, SerializeShrinkWrap as _};
+use ww_si::units::Item;
+use ww_si::{Bytes, Count, Nanos, Ppm};
 use ww_tape::{
     ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, Magnitude, MagnitudeOf, Segment, TrackDefOwned, TrackKindOwned, TrackNum,
     TrackRepeat, TypeRefOwned, track_key,
@@ -27,11 +28,15 @@ pub const PACKETS: &str = "packets";
 
 /// The track of the frames.
 const FRAMES: TrackNum = TrackNum::new(1);
+/// The track of the interfaces.
+const INTERFACES: TrackNum = TrackNum::new(2);
 /// The clock of the capture.
 const CLOCK: ClockNum = ClockNum::new(1);
 /// The root of the keys of a session's tracks, as `sw_capture` has it: the track gets the key it has in a session.
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
-/// Bytes of frames that are written at once.
+/// Most bytes of an interface's item.
+const INTERFACE_MAX: usize = INTERFACE_NAME_MAX + 2 * COMMENT_MAX + 64;
+/// Bytes of items that are written at once.
 const PIECE: usize = 256 << 10;
 /// What a file begins with: a section of pcapng, or the magic of pcap in either byte order and resolution.
 const SIGNATURES: [[u8; 4]; 5] = [
@@ -97,8 +102,18 @@ fn no_packets(queue: &Queue) -> String {
     }
 }
 
-/// Writes the packets of `queue`, the first of which stands at `start`, on `out`.
+/// Writes what `queue` reads of the file, whose first packet stands at `start`, on `out`.
 async fn write(mut out: eventfull_reader_module::Recording<'_>, (mut queue, start): (Queue, Nanos<i64>)) -> ReadResult<RestOwned> {
+    write_packets(&mut out, &mut queue, start).await?;
+    if queue.reader().tells_interfaces() {
+        write_interfaces(&mut out, queue.reader().interfaces()).await?;
+    }
+    out.finish().await?;
+    Ok(rest(&queue))
+}
+
+/// Writes the packets of `queue`, the first of which stands at `start`, on `out`.
+async fn write_packets(out: &mut eventfull_reader_module::Recording<'_>, queue: &mut Queue, start: Nanos<i64>) -> ReadResult<()> {
     let mut piece = EventItems::default();
     loop {
         while let Some(part) = queue.lacks() {
@@ -114,21 +129,53 @@ async fn write(mut out: eventfull_reader_module::Recording<'_>, (mut queue, star
             out.rest(Some(share_read(queue.read()))).await;
         }
         if is_last {
-            break;
+            return Ok(());
         }
     }
-    out.finish().await?;
-    Ok(rest(&queue))
+}
+
+/// Writes `interfaces` on `out`, all at the start of the recording. They are written last, as a file may tell of one
+/// between its packets.
+async fn write_interfaces(out: &mut eventfull_reader_module::Recording<'_>, interfaces: &[Interface]) -> ReadResult<()> {
+    let mut piece = EventItems::default();
+    for (number, interface) in (0..).zip(interfaces) {
+        push(&mut piece, 0, &item(number, interface));
+        if piece.payload.len() >= PIECE {
+            out.item_columns(INTERFACES, core::mem::take(&mut piece)).await?;
+        }
+    }
+    out.item_columns(INTERFACES, piece).await
+}
+
+/// `interface`, the file's `number`, as an item of the interfaces track.
+fn item(number: u32, interface: &Interface) -> Vec<u8> {
+    /// What is kept of `text`, which the reader cuts to `MAX` bytes.
+    fn kept<const MAX: usize>(text: Option<&Text>) -> Option<MaxLen<&str, MAX>> {
+        text.map(|text| MaxLen::new(text.kept.as_str()).expect("the reader cuts it to MAX"))
+    }
+    let item = sw_net_items::Interface {
+        number,
+        link: interface.link,
+        name: kept(interface.name.as_ref()),
+        description: kept(interface.description.as_ref()),
+        comment: kept(interface.comment.as_ref()),
+    };
+    let mut buffer = [0; INTERFACE_MAX];
+    item.to_ww_bytes(&mut buffer).expect("INTERFACE_MAX holds the longest texts").to_vec()
 }
 
 /// Adds the packet `due` to `piece`, on a clock whose 0 is at `start`.
 fn put(piece: &mut EventItems, due: &Due, start: Nanos<i64>) {
-    let tick = due.at.get().saturating_sub(start.get());
+    push(piece, due.at.get().saturating_sub(start.get()), &due.item);
+}
+
+/// Adds the instant `item` at `tick` to `piece`.
+fn push(piece: &mut EventItems, tick: i64, item: &[u8]) {
     piece.starts.push(tick);
     piece.ends.push(tick);
     piece.flags.push(0);
-    piece.lengths.push(u32::try_from(due.item.len()).expect("a frame is cut to far less"));
-    piece.payload.extend_from_slice(&due.item);
+    piece.lengths.push(u32::try_from(item.len()).expect("an item is cut to far less"));
+    piece.payload.extend_from_slice(item);
 }
 
 /// How much of a file of `size` is read, of which `read` is.
@@ -139,11 +186,19 @@ pub fn share_read((read, size): (Bytes<u64>, Bytes<u64>)) -> Ppm<u32> {
 
 /// What only the reading of the whole file showed.
 fn rest(queue: &Queue) -> RestOwned {
-    let late = queue.late().get();
-    let late = (late > 0).then(|| NoteOwned {
-        level: NoteLevel::Doubtful,
-        place: Place::All,
-        text: format!("{late} packets lie far behind later ones in the file, and stand later than they came."),
+    let late = note(queue.late(), |late| {
+        format!("{late} packets lie far behind later ones in the file, and stand later than they came.")
+    });
+    let kept = queue.cut();
+    let frames = note(kept.frames, |frames| {
+        format!("{frames} packets are longer than {FRAME_BYTES_MAX} bytes and are cut to that.")
+    });
+    let comments = note(kept.comments, |comments| {
+        format!("The comments of {comments} packets are longer than {COMMENT_MAX} bytes and are cut.")
+    });
+    let interfaces = queue.reader().interfaces().iter().filter(|interface| interface.is_cut()).count();
+    let interfaces = note(Count::new(interfaces as u64), |interfaces| {
+        format!("The names or comments of {interfaces} interfaces are too long and are cut.")
     });
     let cut = queue.error().map(|error| LeftOutOwned { text: told(&error), at: None });
     let unknown = queue.reader().unknown_sections().get();
@@ -152,10 +207,19 @@ fn rest(queue: &Queue) -> RestOwned {
         at: None,
     });
     RestOwned {
-        notes: late.into_iter().collect(),
+        notes: [late, frames, comments, interfaces].into_iter().flatten().collect(),
         left_out: cut.into_iter().chain(unknown).collect(),
         ..RestOwned::default()
     }
+}
+
+/// The note `text` makes of `count`, unless that is 0.
+fn note(count: Count<Item, u64>, text: impl FnOnce(u64) -> String) -> Option<NoteOwned> {
+    (count.get() > 0).then(|| NoteOwned {
+        level: NoteLevel::Doubtful,
+        place: Place::All,
+        text: text(count.get()),
+    })
 }
 
 /// `error` as a sentence.
@@ -171,14 +235,18 @@ fn found(file_name: &str, (start, reader): (Nanos<i64>, &Reader)) -> FoundOwned 
     let file_name = name(file_name);
     // a capture of a board that has no calendar counts from 1970
     let start = is_date(&start).then(|| StartOwned::Utc { at: Tick(start.get()), known_to: resolution(reader) });
+    let mut tracks = vec![track(&file_name, (FRAMES, FRAMES_LABEL, FRAME_PATH))];
+    if reader.tells_interfaces() {
+        tracks.push(track(&file_name, (INTERFACES, INTERFACES_LABEL, INTERFACE_PATH)));
+    }
     let recording = RecordingOwned {
-        name: file_name.clone(),
+        name: file_name,
         conditions: vec![],
         start,
         about: None,
         clocks: vec![FoundClockOwned { number: CLOCK, clock: clock() }],
         bundles: vec![BundleOwned { hash: SOURCE_API_HASH.to_vec(), bytes: SOURCE_BUNDLE.to_vec() }],
-        tracks: vec![FoundTrackOwned { def: track(file_name), amount: None }],
+        tracks: tracks.into_iter().map(|def| FoundTrackOwned { def, amount: None }).collect(),
     };
     FoundOwned { recordings: vec![recording], ..FoundOwned::default() }
 }
@@ -201,20 +269,20 @@ fn clock() -> ClockDefOwned {
     }
 }
 
-/// The frames track of the capture called `file_name`, as a session has it.
-fn track(file_name: String) -> TrackDefOwned {
+/// The track `number` of the capture called `file_name`, as a session has it: its `label`, and the `path` of its items' type.
+fn track(file_name: &str, (number, label, path): (TrackNum, &str, &str)) -> TrackDefOwned {
     TrackDefOwned {
-        number: FRAMES,
-        key: track_key(TRACK_KEY_ROOT, &[Segment::Name(FRAMES_LABEL), Segment::Name(&file_name)]),
+        number,
+        key: track_key(TRACK_KEY_ROOT, &[Segment::Name(label), Segment::Name(file_name)]),
         clock: CLOCK,
-        dimensions: vec![DimensionOwned { name: FILE_DIMENSION.to_owned(), value: file_name }],
+        dimensions: vec![DimensionOwned { name: FILE_DIMENSION.to_owned(), value: file_name.to_owned() }],
         items: ItemsOwned::ShrinkWrap(TypeRefOwned {
             bundle: SOURCE_API_HASH.to_vec(),
             krate: ITEMS_VERSION.make_owned(),
-            path: FRAME_PATH.to_owned(),
+            path: path.to_owned(),
             wire: Some(WIRE),
         }),
-        label: FRAMES_LABEL.to_owned(),
+        label: label.to_owned(),
         repeat: TrackRepeat::Stream,
         kind: TrackKindOwned::Events(EventsDef { ends: Ends::Instants, flags: false }),
         owner: [0; 32],
@@ -251,6 +319,33 @@ mod tests {
         assert_eq!(no_packets(&queue), "The capture is of a version of pcapng that is not known.");
         let texts: Vec<_> = rest(&queue).left_out.into_iter().map(|left| left.text).collect();
         assert_eq!(texts, ["Not read: 2 sections of a version of pcapng that is not known."]);
+    }
+
+    /// `words` as a block of a pcapng file.
+    fn block(words: &[u32]) -> Vec<u8> {
+        words.iter().flat_map(|word| word.to_be_bytes()).collect()
+    }
+
+    #[test]
+    fn what_is_cut_of_packets_and_interfaces_is_told() {
+        // a name of 68 bytes, of which 64 are kept
+        let mut interface = vec![1, 92, 0x0001_0000, 0, 0x0002_0044];
+        interface.extend([0x6161_6161; 17]);
+        interface.push(92);
+        // a comment of 1028 bytes, of which 1024 are kept
+        let mut packet = vec![6, 1_064, 0, 0, 0, 0, 0, 0x0001_0404];
+        packet.extend([0x6161_6161; 257]);
+        packet.push(1_064);
+        let file = [section(0), block(&interface), block(&packet)].concat();
+        let mut queue = Queue::new(Bytes::new(file.len() as u64));
+        while let Some(part) = queue.lacks() {
+            queue.feed(file.get(part.start as usize..part.end as usize).expect("within the file"));
+        }
+        assert!(queue.take().is_some(), "a packet");
+        assert_eq!(queue.error(), None);
+        let texts: Vec<_> = rest(&queue).notes.into_iter().map(|note| note.text).collect();
+        let comments = "The comments of 1 packets are longer than 1024 bytes and are cut.";
+        assert_eq!(texts, [comments, "The names or comments of 1 interfaces are too long and are cut."]);
     }
 
     #[test]

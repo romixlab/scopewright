@@ -14,9 +14,8 @@
 //! what a project sets for all who open it (DATA-11), and a [track_look] is the script that shows the items of a track
 //! (SCR-12). A [script_entry] ties a script to a place of the timeline (SCR-13), its child [check_source] says what
 //! makes the lane of an analysis that a check reads, and a [sound_choice] says which sound tracks are muted and soloed
-//! (FILE-19). What a signal file makes of the frames of a CAN bus is a [can] message or a signal's value (CAN-6).
-//! (FILE-19). The frames of a network capture, the headers in them and the connections they make up are in [net]
-//! (NET-1).
+//! (FILE-19). The items of network captures and of CAN signals have crates of their own, `sw_net_items` and
+//! `sw_can_items`; how such a crate is named is an [ItemCrate].
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -28,7 +27,6 @@ pub mod act;
 #[cfg(feature = "std")]
 mod act_text;
 pub mod area_note;
-pub mod can;
 pub mod check_source;
 pub mod colour;
 pub mod definitions;
@@ -40,8 +38,8 @@ pub mod i2c;
 mod i2c_text;
 #[cfg(feature = "std")]
 mod item;
+mod item_crate;
 pub mod layout;
-pub mod net;
 pub mod pd;
 pub mod project_script;
 pub mod project_setting;
@@ -60,6 +58,7 @@ use ww_api::ww_version::{FullVersion, WireVersion};
 
 #[cfg(feature = "std")]
 pub use definitions::type_ref_owned;
+pub use item_crate::ItemCrate;
 
 /// The crate that names every item type here: the first half of an eventfull item type.
 pub const ITEMS_CRATE: &str = "sw_items";
@@ -69,6 +68,14 @@ pub const ITEMS_VERSION: FullVersion<'static> = ww_api::full_version!();
 
 /// The wire version of every item type here, as `[package.metadata.wire_weaver]` in `Cargo.toml` declares it.
 pub const WIRE: WireVersion = ww_api::wire_version!();
+
+/// This crate, as a track and a run name it.
+pub const ITEMS: ItemCrate = ItemCrate {
+    version: ITEMS_VERSION,
+    wire: WIRE,
+    hash: &definitions::SOURCE_API_HASH,
+    bundle: definitions::SOURCE_BUNDLE,
+};
 
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
 pub const VERSION: u32 = 15;

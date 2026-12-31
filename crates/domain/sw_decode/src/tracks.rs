@@ -2,11 +2,11 @@
 
 use crate::pass::DecodeError;
 use eventfull_core::ItemsOwned;
+use sw_can_items::{CAN_BUS_DIMENSION, CAN_LABEL};
 use sw_capture::eventfull_store::TrackSnapshot;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
 use sw_decode_api::{ItemType, Port};
-use sw_items::can::{CAN_BUS_DIMENSION, CAN_LABEL};
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
 use sw_items::tape::FILE_DIMENSION;
 use ww_si::Count;

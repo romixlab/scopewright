@@ -25,18 +25,18 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
+use sw_can_items::CAN_MESSAGE_PATH;
 use sw_dbc::Database;
 use sw_decode_api::{
     About, BadFile, BadParams, DecodeFile, Decoder, DecoderKind, FileDecoder, ItemType, MakeDecoder, Params, Port, no_params,
 };
-use sw_items::can::CAN_MESSAGE_PATH;
 use ww_si::Count;
 use ww_si::units::Item;
 
 /// The input: the frames a bus received.
 pub const FRAMES: Port = Port::linked("frames", ItemType::linked("ww_can_bus", "RxFrame"));
 /// The output with one item per frame the file describes.
-pub const MESSAGES: Port = Port::linked("messages", ItemType::linked(sw_items::ITEMS_CRATE, CAN_MESSAGE_PATH));
+pub const MESSAGES: Port = Port::linked("messages", ItemType::of(&sw_can_items::ITEMS, CAN_MESSAGE_PATH));
 
 /// Most signals shown as lanes of their own.
 pub const LANES_MAX: Count<Item, u16> = Count::new(64);

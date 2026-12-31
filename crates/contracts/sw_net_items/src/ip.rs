@@ -5,9 +5,9 @@ use ww_api::prelude::*;
 use ww_si::Bytes;
 
 /// The path of an IPv4 header's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const IPV4_PATH: &str = "net::Ipv4";
+pub const IPV4_PATH: &str = "Ipv4";
 /// The path of an IPv6 header's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const IPV6_PATH: &str = "net::Ipv6";
+pub const IPV6_PATH: &str = "Ipv6";
 
 /// The header of an IPv4 packet.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]

@@ -10,7 +10,7 @@ use crate::text::{name_of, text_of};
 use crate::token::{Kind, Tokens, is_keyword};
 use alloc::string::String;
 use alloc::vec::Vec;
-use sw_items::can::CAN_SIGNALS_MAX;
+use sw_can_items::CAN_SIGNALS_MAX;
 use ww_can_bus::{CanId, MAX_DATA_LEN};
 use ww_si::Bytes;
 

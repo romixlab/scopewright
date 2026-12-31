@@ -6,7 +6,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::RangeInclusive;
-use sw_items::can::RawNumber;
+use sw_can_items::RawNumber;
 use ww_can_bus::CanId;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Millis};

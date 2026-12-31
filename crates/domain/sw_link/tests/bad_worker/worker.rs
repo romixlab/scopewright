@@ -6,7 +6,7 @@ use sw_link::PUTS_MAX;
 use ww_si::Count;
 use ww_si::units::Item;
 
-const TEXT: ItemType = ItemType::linked("sw_items", "Text");
+const TEXT: ItemType = ItemType::of(&sw_items::ITEMS, "Text");
 
 /// Crashes on `crash`, hangs on `hang`, fills its memory on `fill`, writes more than a message holds on `flood`; other items it gives back.
 struct Bad;

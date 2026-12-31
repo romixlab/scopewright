@@ -11,7 +11,7 @@ publish = false
 
 [dependencies]
 # a signal's raw number, as the items hold it
-sw_items = { workspace = true }
+sw_can_items = { workspace = true }
 # the identifier of a frame
 ww_can_bus = { workspace = true }
 # bits, bytes and lines, and the units a file can name

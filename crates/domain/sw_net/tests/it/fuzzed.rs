@@ -2,8 +2,8 @@
 //!
 //! The first line is the filter, the rest an Ethernet frame.
 
-use sw_items::net::{Frame, FrameNumber, LinkType};
 use sw_net::{Filter, FilterError};
+use sw_net_items::{Frame, FrameNumber, LinkType};
 use ww_api::prelude::{MaxLen, RefVec};
 use ww_si::Bytes;
 
@@ -30,6 +30,8 @@ pub fn check(data: &[u8]) -> Option<bool> {
         timed: true,
         length: Bytes::new(frame.len() as u32),
         data: MaxLen::new(RefVec::new_bytes(frame)).ok()?,
+        interface_name: Some(MaxLen::new("eth0").expect("short")),
+        comment: None,
     };
     let passes = filter.passes(&frame, &[]);
     // an empty filter has no opposite, and one near a limit is past it with one more

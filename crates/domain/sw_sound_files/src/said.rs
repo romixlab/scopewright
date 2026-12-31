@@ -2,8 +2,11 @@
 
 use crate::head::joined;
 
-/// What a sentence holds, and the same in a few words that go on "read, but", the gravest first.
-const WORDS: [(&[&str], &str); 7] = [
+/// What a sentence holds, any one of these, and the same in a few words that go on "read, but".
+pub type FewWords = (&'static [&'static str], &'static str);
+
+/// The words of sound files, the gravest first.
+const WORDS: [FewWords; 7] = [
     (
         &[
             "are damaged or no sound",
@@ -23,8 +26,13 @@ const WORDS: [(&[&str], &str); 7] = [
 /// What `sentences` say in all, in a few words that go on "read, but": at most 54 bytes, so the gravest things only. None
 /// where they say nothing of the sound that is there.
 pub fn in_few_words(sentences: &[&str]) -> Option<String> {
+    in_words_of(&WORDS, sentences)
+}
+
+/// [in_few_words] for a file of another kind, with its own `words`, the gravest first.
+pub fn in_words_of(words: &[FewWords], sentences: &[&str]) -> Option<String> {
     let is_said = |marks: &[&str]| sentences.iter().any(|sentence| marks.iter().any(|mark| sentence.contains(mark)));
-    joined(WORDS.iter().filter_map(|(marks, words)| is_said(marks).then_some(*words)))
+    joined(words.iter().filter_map(|(marks, words)| is_said(marks).then_some(*words)))
 }
 
 #[cfg(test)]

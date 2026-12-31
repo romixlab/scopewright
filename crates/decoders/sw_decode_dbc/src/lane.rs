@@ -4,10 +4,10 @@ use alloc::borrow::{Cow, ToOwned as _};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use sw_can_items::ITEMS;
+use sw_can_items::{RawNumber, SIGNAL_NUMBER_PATH, SIGNAL_QUANTITY_PATH, SIGNAL_STATE_PATH, SignalNumber, SignalQuantity, SignalState};
 use sw_dbc::{Database, KnownUnit, Signal, known_unit};
 use sw_decode_api::{ItemType, Output, Port, Span};
-use sw_items::ITEMS_CRATE;
-use sw_items::can::{RawNumber, SIGNAL_NUMBER_PATH, SIGNAL_QUANTITY_PATH, SIGNAL_STATE_PATH, SignalNumber, SignalQuantity, SignalState};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrap as _};
 use ww_api::shrink_wrap::Error;
 use ww_can_bus::CanId;
@@ -92,7 +92,7 @@ impl Lane {
             LaneKind::Quantity(_) => SIGNAL_QUANTITY_PATH,
             LaneKind::Number => SIGNAL_NUMBER_PATH,
         };
-        Port::held(self.port.clone(), ItemType::linked(ITEMS_CRATE, path))
+        Port::held(self.port.clone(), ItemType::of(&ITEMS, path))
     }
 
     /// Notes a frame of its message at `at`, whichever signals it carries: the wait for the next begins anew.

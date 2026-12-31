@@ -3,7 +3,7 @@
 //! The first two bytes are the link type, the third says how many bytes the capture cut; the rest is the frame.
 
 use sw_dissect::{Dissector, Field, Input, LAYERS_MAX, Place, Segment, Sink, Value, ValueKind, dissect};
-use sw_items::net::{FrameNumber, LinkType, StreamNumber, TroubleKind};
+use sw_net_items::{FrameNumber, LinkType, StreamNumber, TroubleKind};
 use ww_si::{Bytes, Index};
 
 /// Checks each thing it hears against the frame.

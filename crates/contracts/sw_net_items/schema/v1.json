@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_net_items",
+  "description": "The frames of a network capture as items on tracks, the headers of their layers, the connections they make up and what is wrong with them.",
+  "version": 1,
+  "$defs": {}
+}

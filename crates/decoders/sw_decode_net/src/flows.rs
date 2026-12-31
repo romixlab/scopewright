@@ -4,7 +4,7 @@ use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use sw_decode_api::Span;
 use sw_dissect::Segment;
-use sw_items::net::{Connection, ConnectionState, Endpoint, FlowProtocol, Side, StreamNumber, TcpFlags, Traffic};
+use sw_net_items::{Connection, ConnectionState, Endpoint, FlowProtocol, Side, StreamNumber, TcpFlags, Traffic};
 use ww_si::{Bytes, Count, Index};
 
 /// Most connections followed in one capture. The packets of any past them have no stream number.

@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_items::net::{TCP_PATH, Tcp, TcpFlags};
+use sw_net_items::{TCP_PATH, Tcp, TcpFlags};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
@@ -57,7 +57,7 @@ fn tell(payload: &[u8]) -> Option<Description> {
 #[cfg(test)]
 mod tests {
     use super::{TOLD, integer};
-    use sw_items::net::{FrameNumber, Tcp, TcpFlags};
+    use sw_net_items::{FrameNumber, Tcp, TcpFlags};
     use ww_api::prelude::SerializeShrinkWrap as _;
     use ww_si::{Bytes, Index};
 

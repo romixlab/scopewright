@@ -7,6 +7,7 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
+use sw_items::ItemCrate;
 use ww_si::Count;
 use ww_si::units::Item;
 
@@ -17,12 +18,28 @@ pub struct ItemType {
     pub krate: Cow<'static, str>,
     /// The type's path in the crate: `I2cCall`.
     pub path: Cow<'static, str>,
+    /// The crate itself, which the type of every output needs: its track names the crate's version and wire line, and its
+    /// run carries the definitions. An input is found by the names alone.
+    pub defined: Option<&'static ItemCrate>,
 }
 
 impl ItemType {
-    /// The type at `path` in crate `krate`, both fixed at build time.
+    /// The type at `path` in a crate called `krate`, both fixed at build time: for an input.
     pub const fn linked(krate: &'static str, path: &'static str) -> Self {
-        Self { krate: Cow::Borrowed(krate), path: Cow::Borrowed(path) }
+        Self {
+            krate: Cow::Borrowed(krate),
+            path: Cow::Borrowed(path),
+            defined: None,
+        }
+    }
+
+    /// The type at `path` in `krate`, which a decoder may write.
+    pub const fn of(krate: &'static ItemCrate, path: &'static str) -> Self {
+        Self {
+            krate: Cow::Borrowed(krate.version.crate_id),
+            path: Cow::Borrowed(path),
+            defined: Some(krate),
+        }
     }
 }
 

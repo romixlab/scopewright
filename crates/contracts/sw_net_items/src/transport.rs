@@ -5,9 +5,9 @@ use ww_api::prelude::*;
 use ww_si::Bytes;
 
 /// The path of a TCP header's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const TCP_PATH: &str = "net::Tcp";
+pub const TCP_PATH: &str = "Tcp";
 /// The path of a UDP header's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const UDP_PATH: &str = "net::Udp";
+pub const UDP_PATH: &str = "Udp";
 
 /// The flags of a TCP segment, as the low 8 bits of its header hold them: `tcp.flags`.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]

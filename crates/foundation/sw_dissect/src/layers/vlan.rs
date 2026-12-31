@@ -2,11 +2,11 @@
 
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, Value, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS_CRATE;
-use sw_items::net::{VLAN_PATH, Vlan};
+use sw_net_items::ITEMS;
+use sw_net_items::{VLAN_PATH, Vlan};
 
 /// The track of its headers.
-pub(crate) const PORT: Port = Port::linked("vlan", ItemType::linked(ITEMS_CRATE, VLAN_PATH));
+pub(crate) const PORT: Port = Port::linked("vlan", ItemType::of(&ITEMS, VLAN_PATH));
 
 /// A number below this in the place of the EtherType is the length of the frame's data (IEEE 802.3, clause 3.2.6).
 const TYPES_FROM: u16 = 0x0600;

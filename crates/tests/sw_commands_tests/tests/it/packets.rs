@@ -11,7 +11,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_net_api::{Net as _, NetErrorOwned, PacketRowKind};
 use sw_session_api::{
-    FileOpened, FileTimeSource, JobStateOwned, Jobs as _, RunDate, Session as _, SessionError, SourceKind, Spill, Tapes as _,
+    FileOpened, FileTimeSource, JobStateOwned, Jobs as _, OpenedFile, RunDate, Session as _, SessionError, SourceKind, Spill, Tapes as _,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -139,6 +139,11 @@ pub(crate) fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
 
 /// Opens `file` and lets it be read and decoded; what dates its run.
 pub(crate) async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
+    opened_file(bench, file).await.1
+}
+
+/// [opened], with the file as the command answers it.
+pub(crate) async fn opened_file(bench: &Bench, file: &Path) -> (OpenedFile, Option<RunDate>) {
     let session = bench.served.session();
     let text = file.to_str().expect("text");
     let reply = session.tapes().open_file(&Bench::person(), path(text), None, Spill::Ask).await;
@@ -150,7 +155,7 @@ pub(crate) async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
         let jobs = session.jobs().list(&Bench::person()).await.expect("the jobs are listed");
         if jobs.iter().all(|job| job.state != JobStateOwned::Running) && jobs.len() > 1 {
             assert!(jobs.iter().all(|job| job.state == JobStateOwned::Done), "{jobs:?}");
-            return crate::onto::listed(bench, run).await.dated;
+            return (opened, crate::onto::listed(bench, run).await.dated);
         }
         tokio::time::advance(Duration::from_millis(100)).await;
         tokio::task::yield_now().await;
@@ -201,6 +206,7 @@ async fn a_capture_opens_as_packets_headers_and_connections() {
         told(&bench, "troubles").await,
         ["2000 us: frame 3, udp: the capture kept too few bytes of the frame"]
     );
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test(start_paused = true)]

@@ -37,7 +37,7 @@ impl Compare {
 pub(super) enum Literal {
     /// A number; a flag is 1 or 0.
     Number(u64),
-    /// Bytes, or an address of any kind.
+    /// Bytes, an address of any kind, or the bytes of a text.
     Bytes(Vec<u8>),
     /// The addresses that begin alike.
     Network {
@@ -49,7 +49,7 @@ pub(super) enum Literal {
 }
 
 impl Literal {
-    /// Reads `text` as the value of a field of kind `kind`.
+    /// Reads `text` as the value of a field of kind `kind`; the parser reads a text itself, for its quotes.
     pub(super) fn read(text: &str, kind: ValueKind) -> Option<Self> {
         match kind {
             ValueKind::Number | ValueKind::Hex => number(text).map(Self::Number),
@@ -58,7 +58,7 @@ impl Literal {
             ValueKind::Ipv4 => address(text, |text| Some(text.parse::<Ipv4Addr>().ok()?.octets().to_vec())),
             ValueKind::Ipv6 => address(text, |text| Some(text.parse::<Ipv6Addr>().ok()?.octets().to_vec())),
             ValueKind::Bytes => bytes(text).map(Self::Bytes),
-            ValueKind::Group => None,
+            ValueKind::Text | ValueKind::Group => None,
         }
     }
 
@@ -96,13 +96,14 @@ impl Span {
     }
 }
 
-/// The bytes of `value`, of an address as it is on the wire; `None` for a value that is no bytes.
+/// The bytes of `value`, of an address as it is on the wire, of a text in UTF-8; `None` for a value that is no bytes.
 pub(super) fn bytes_of<'v>(value: &'v Value<'_>) -> Option<&'v [u8]> {
     match value {
         Value::Mac(address) => Some(&address.0),
         Value::Ipv4(address) => Some(&address.0),
         Value::Ipv6(address) => Some(&address.0),
         Value::Bytes(bytes) => Some(bytes),
+        Value::Text(text) => Some(text.as_bytes()),
         Value::Number(_) | Value::Flag(_) | Value::Group => None,
     }
 }
@@ -116,6 +117,7 @@ pub(super) fn expected(kind: ValueKind) -> &'static str {
         ValueKind::Ipv4 => "an IPv4 address or network is expected, as 192.0.2.1 or 192.0.2.0/24",
         ValueKind::Ipv6 => "an IPv6 address or network is expected, as 2001:db8::1 or 2001:db8::/32",
         ValueKind::Bytes => "bytes are expected, two hex digits each, as 02:04",
+        ValueKind::Text => "a text in quotes is expected, as \"eth0\"",
         ValueKind::Group => "a group of fields has no value",
     }
 }

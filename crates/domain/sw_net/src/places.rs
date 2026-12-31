@@ -6,7 +6,7 @@ use sw_api_types::{ItemRef, SessionTime, TrackRef};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{CaptureError, Captures, Tick};
 use sw_capture_api::ItemPlace;
-use sw_items::net::{Frame, FrameNumber};
+use sw_net_items::{Frame, FrameNumber};
 use sw_track_reads::{tick, time};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 use ww_si::Index;

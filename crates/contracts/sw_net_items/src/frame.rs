@@ -1,12 +1,13 @@
 //! A captured frame.
 
+use crate::interface::{COMMENT_MAX, INTERFACE_NAME_MAX};
 use core::fmt;
 use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Bytes, IndexFrom1};
 
 /// The path of a frame's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const FRAME_PATH: &str = "net::Frame";
+pub const FRAME_PATH: &str = "Frame";
 /// The label of the frames track of a capture.
 pub const FRAMES_LABEL: &str = "Packets";
 /// Most bytes kept of one frame: the longest snapshot capture programs take by default. A longer one is cut to it, as a
@@ -68,4 +69,8 @@ pub struct Frame<'i> {
     pub length: Bytes<u32>,
     /// Its bytes as captured.
     pub data: MaxLen<RefVec<'i, u8>, FRAME_BYTES_MAX>,
+    /// The name of its interface, such as `eth0`, where the file says it.
+    pub interface_name: Option<MaxLen<&'i str, INTERFACE_NAME_MAX>>,
+    /// What people noted on it; several comments are a line each.
+    pub comment: Option<MaxLen<&'i str, COMMENT_MAX>>,
 }

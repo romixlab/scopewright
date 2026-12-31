@@ -4,6 +4,7 @@
 use crate::data::path;
 use crate::data_files::{part, put};
 use crate::project::at;
+use crate::reads::{everything, listed, page, query, unfiltered};
 use crate::record::{TURNS_MAX, record, recorded, sources};
 use crate::{Bench, WALL_ZERO};
 use std::borrow::Cow;
@@ -12,10 +13,11 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, NewPartOwned};
-use sw_api_types::TapeRun;
+use sw_api_types::{SessionTime, TapeRun, TimeRange};
+use sw_can_items::CanMessageOwned;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{RunId, Tick};
-use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_capture_api::{Capture as _, ItemFilterOwned, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::Limits;
 use sw_decode::OUTPUT_DIMENSION;
 use sw_decode_api::{
@@ -23,12 +25,11 @@ use sw_decode_api::{
     Port, no_params,
 };
 use sw_fake_can_bus::FakeCanBus;
-use sw_items::can::CanMessageOwned;
 use sw_session_api::{AttachmentId, Can as _, JobStateOwned, Jobs as _, Project as _, Session as _, SourceKind, Sources as _, Tapes as _};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_can_bus::{CanId, FrameKind, FrameOwned};
 use ww_si::units::Item;
-use ww_si::{Count, Second};
+use ww_si::{Count, Nanos, Second};
 
 const ENGINE: &str = "files/can/engine.dbc";
 const DBC: &str = r#"VERSION ""
@@ -67,7 +68,7 @@ fn brittle(file: &DecodeFile<'_>) -> Result<DecoderKind, BadFile> {
         name: Cow::Owned(file.name.to_owned()),
         description: Cow::Borrowed("Gives each frame back."),
         inputs: Cow::Owned(vec![Port::linked("frames", ItemType::linked("ww_can_bus", "RxFrame"))]),
-        outputs: Cow::Owned(vec![Port::linked(SIGNALS[0], ItemType::linked("sw_items", "Text"))]),
+        outputs: Cow::Owned(vec![Port::linked(SIGNALS[0], ItemType::of(&sw_items::ITEMS, "Text"))]),
     };
     Ok(DecoderKind::made(about, Arc::new(Brittle { is_broken: file.bytes == b"broken" })))
 }
@@ -328,6 +329,40 @@ async fn started_again(bench: Bench, file: &Path, saved: RunId) -> (Bench, Arc<F
     assert_eq!(messages_shown(&again), [(saved, 1)], "saved with the project");
     let device = adapter(&again);
     (again, device)
+}
+
+/// The items of the track `name` whose line holds `text`, as an agent reads them.
+async fn lines(bench: &Bench, name: &str, text: &str) -> Vec<String> {
+    let tracks = listed(bench, everything()).await;
+    let named = tracks.iter().find(|info| info.name.as_str().contains(name));
+    let track = named.unwrap_or_else(|| panic!("no track {name}: {tracks:?}")).track;
+    let all = TimeRange::new(SessionTime::new(Nanos::new(i64::MIN)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
+    let text = MaxLen::new(text.to_owned()).expect("short");
+    let filter = ItemFilterOwned { text: Some(text), ..unfiltered() };
+    let mut query = query(track, all);
+    query.filter = filter;
+    page(bench, query).await.items.iter().map(|item| item.line.as_str().to_owned()).collect()
+}
+
+/// The items of both crates come back with their definitions, their text and their filters.
+#[tokio::test(start_paused = true)]
+async fn a_message_a_signal_and_a_packet_open_again_with_the_project() {
+    let (bench, device) = with_bus_file(Some(DBC)).await;
+    let capture = bench.root.path().join("dump.pcapng");
+    crate::capture_texts::commented(&capture);
+    crate::capture_texts::open_commented(&bench, &capture).await;
+    let (file, saved) = saved_with_signals(&bench, &device).await;
+
+    let (again, _device) = started_again(bench, &file, saved).await;
+    let opened = again.served.session().current(&Bench::person()).await.expect("one is open");
+    again.served.session().attach(&Bench::agent(), opened.id).await.expect("the agent may");
+    crate::capture_texts::assert_commented(&again).await;
+    for name in ["messages", "Engine.Speed"] {
+        let shown = lines(&again, name, "800").await;
+        assert!(matches!(shown.as_slice(), [line] if line.contains("800")), "{name}: {shown:?}");
+        assert_eq!(lines(&again, name, "801").await, [""; 0], "{name}");
+    }
+    assert_eq!(crate::defined::undefined(&again), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test(start_paused = true)]

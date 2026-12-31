@@ -38,7 +38,7 @@ const RECEIVED: ItemType = ItemType::linked("sw_fake_device", "Received");
 const FILL_BYTES: usize = 65_536;
 /// What each of them begins with.
 const FULL: &str = "FULL";
-const TEXT: ItemType = ItemType::linked("sw_items", "Text");
+const TEXT: ItemType = ItemType::of(&sw_items::ITEMS, "Text");
 
 type GoOn = Arc<dyn Fn() -> Go + Send + Sync>;
 

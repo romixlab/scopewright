@@ -3,7 +3,7 @@
 use crate::layer::Facts;
 use crate::layers::DISSECTORS;
 use crate::{Claim, Dissector, Layer, Next, Sink};
-use sw_items::net::{FrameNumber, LinkType, TroubleKind};
+use sw_net_items::{FrameNumber, LinkType, TroubleKind};
 use ww_si::Bytes;
 
 /// Most layers read in one another: a frame made to hold more is no traffic.

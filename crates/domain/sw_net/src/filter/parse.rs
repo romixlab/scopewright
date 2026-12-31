@@ -179,8 +179,9 @@ impl Parser<'_> {
             Operator::Contains if matches!(kind, ValueKind::Bytes | ValueKind::Mac) => {
                 self.value(bytes, expected(ValueKind::Bytes)).map(Asks::Contains)
             }
+            Operator::Contains if kind == ValueKind::Text => self.quoted().map(Asks::Contains),
             Operator::Contains | Operator::Matches => {
-                Err(wrong(at, format!("contains looks in bytes and MAC addresses, which {name} is not")))
+                Err(wrong(at, format!("contains looks in texts, bytes and MAC addresses, which {name} is not")))
             }
         }
     }
@@ -228,7 +229,30 @@ impl Parser<'_> {
 
     /// A value of `kind`.
     fn literal(&mut self, kind: ValueKind) -> Result<Literal, FilterError> {
+        if kind == ValueKind::Text {
+            return self.quoted().map(Literal::Bytes);
+        }
         self.value(|text| Literal::read(text, kind), expected(kind))
+    }
+
+    /// The text in quotes that is next, in UTF-8. After a backslash an `n` ends a line, and any other letter is itself.
+    fn quoted(&mut self) -> Result<Vec<u8>, FilterError> {
+        let at = self.here();
+        self.count(at)?;
+        let inside = self.rest.strip_prefix('"').ok_or_else(|| wrong(at, expected(ValueKind::Text)))?;
+        let mut text = String::new();
+        let mut letters = inside.chars();
+        while let Some(letter) = letters.next() {
+            match letter {
+                '"' => {
+                    self.rest = letters.as_str().trim_start();
+                    return Ok(text.into_bytes());
+                }
+                '\\' => text.extend(letters.next().map(|letter| if letter == 'n' { '\n' } else { letter })),
+                letter => text.push(letter),
+            }
+        }
+        Err(wrong(at, "this quote is never closed"))
     }
 
     /// The value `read` makes of the next word; `why` says what is expected where it makes none.

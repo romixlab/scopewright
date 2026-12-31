@@ -51,12 +51,16 @@ impl Outputs {
         let mut capture = captures.begin_from(nonce, read)?;
         let mut writers = Vec::new();
         for output in recipe.kind.about.outputs.iter() {
+            let Some(items) = output.item.defined else {
+                return Err(DecodeError::ForeignItems { port: output.name.clone().into_owned() });
+            };
+            capture.carry(items)?;
             let shape = EventsTrack {
                 label: &recipe.kind.about.name,
                 dimensions: &[(DECODER_DIMENSION, &recipe.name), (OUTPUT_DIMENSION, &output.name)],
-                item_crate: sw_items::ITEMS_VERSION,
+                item_crate: items.version,
                 item_path: &output.item.path,
-                item_wire: sw_items::WIRE,
+                item_wire: items.wire,
                 spans: true,
             };
             let (track, events) = match output.shape {

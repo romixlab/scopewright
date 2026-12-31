@@ -1,0 +1,237 @@
+// sw_can_items 0.37.0 traits and types, saved by `ww api save`.
+// Do not edit, bump the crate version and save a new snapshot instead.
+// shrink_wrap sha256: eb37309725e07c81590391277fa3ef9bfa9bd0a1e7c9d29c4a2317cb8dcd779c
+(magic: 2837124336, ww_self_version: (major: 0, minor: 19, patch: 0), root: (docs: [
+    "What a signal file makes of the frames of a CAN bus (CAN-6): a [CanMessage] per frame with its signals, and the value of",
+    "one signal, held until the next.",
+    "",
+    "Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes only as",
+    "wire_weaver\'s evolution rules allow (its docs, `evolution/versions.md`). A writer names the crate by [ITEMS].",
+], crate_idx: 0, trait_name: "sw_can_items", items: [], compact_id: None, meta: None), types: [
+    SkippedFullVersion(crate_idx: 1, type_name: "Fixed", signature: [
+        223,
+        197,
+        254,
+        246,
+        200,
+        72,
+        219,
+        255,
+        57,
+        191,
+        136,
+        69,
+        91,
+        13,
+        152,
+        171,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "Unbounded", signature: [
+        231,
+        21,
+        225,
+        237,
+        67,
+        14,
+        89,
+        241,
+        222,
+        63,
+        201,
+        74,
+        234,
+        249,
+        90,
+        148,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "prefix::One", signature: [
+        3,
+        215,
+        251,
+        47,
+        111,
+        152,
+        131,
+        52,
+        101,
+        190,
+        109,
+        192,
+        225,
+        204,
+        220,
+        190,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "units::Byte", signature: [
+        60,
+        253,
+        22,
+        8,
+        79,
+        242,
+        180,
+        95,
+        53,
+        166,
+        124,
+        229,
+        95,
+        60,
+        215,
+        79,
+    ]),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "A frame that a message of the file describes, decoded.",
+    ], ident: "CanMessage", generics: [], fields: Named([
+        (ident: Some("id"), default: None, since: None, ty: OutOfLine(type_idx: 5), docs: [
+            "The frame\'s identifier.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(128), ty: String), docs: [
+            "The message\'s name in the file: `EngineData`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("signals"), default: None, since: None, ty: MaxLen(max_len: Fixed(512), ty: Vec(OutOfLine(type_idx: 6))), docs: [
+            "The signals the frame carries, in the file\'s order: of a multiplexed message, those its selector picks.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("problem"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 7)), docs: [
+            "Why signals are missing; `None` when the frame is as the file describes it.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    SkippedFullVersion(crate_idx: 2, type_name: "CanId", signature: [
+        54,
+        232,
+        117,
+        186,
+        72,
+        87,
+        188,
+        132,
+        164,
+        202,
+        22,
+        63,
+        112,
+        172,
+        195,
+        68,
+    ]),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One signal of a [CanMessage].",
+    ], ident: "CanSignal", generics: [], fields: Named([
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(128), ty: String), docs: [
+            "Its name in the file: `EngineSpeed`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("raw"), default: None, since: None, ty: OutOfLine(type_idx: 8), docs: [
+            "Its number as the bus carried it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("value"), default: None, since: None, ty: NumericAny(Base(F64)), docs: [
+            "The number times the file\'s factor, plus its offset.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("unit"), default: None, since: None, ty: MaxLen(max_len: Fixed(32), ty: String), docs: [
+            "The unit of the value, as the file writes it; empty for none.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("label"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(128), ty: String)), docs: [
+            "The name the file gives the raw number: `Reverse`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("outside"), default: None, since: None, ty: Bool, docs: [
+            "Whether the value lies outside the limits of the file.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Why a [CanMessage] lacks signals the file gives it.",
+    ], ident: "CanProblem", generics: [], variants: [
+        (docs: [
+            "The frame is shorter than the message: the signals past its end are left out.",
+        ], ident: "Short", fields: Named([
+            (ident: Some("wanted"), default: None, since: None, ty: Instance(type_idx: 0, args: [
+                Type(OutOfLine(type_idx: 3)),
+                Type(OutOfLine(type_idx: 2)),
+                Type(NumericAny(Base(U8))),
+                Type(OutOfLine(type_idx: 1)),
+            ]), docs: [
+                "The length the file gives.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("got"), default: None, since: None, ty: Instance(type_idx: 0, args: [
+                Type(OutOfLine(type_idx: 3)),
+                Type(OutOfLine(type_idx: 2)),
+                Type(NumericAny(Base(U8))),
+                Type(OutOfLine(type_idx: 1)),
+            ]), docs: [
+                "The length of the frame.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "The signals together are longer than an item may be: all are left out.",
+        ], ident: "TooLong", fields: Unit, discriminant: 1, since: None),
+    ], path: None, instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "The number of a signal as the bus carries it, before factor and offset.",
+    ], ident: "RawNumber", generics: [], variants: [
+        (docs: [
+            "An unsigned whole number.",
+        ], ident: "Unsigned", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: NumericAny(Base(U64)), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "A signed whole number.",
+        ], ident: "Signed", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: NumericAny(Base(I64)), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "An IEEE 754 number of 32 or 64 bits.",
+        ], ident: "Float", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: NumericAny(Base(F64)), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+    ], path: None, instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The value of a signal without a known unit, until the next. The name of its lane says the unit\'s text.",
+    ], ident: "SignalNumber", generics: [], fields: Named([
+        (ident: Some("value"), default: None, since: None, ty: NumericAny(Base(F64)), docs: [
+            "The scaled value.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The value of a signal whose unit is known, until the next.",
+    ], ident: "SignalQuantity", generics: [], fields: Named([
+        (ident: Some("value"), default: None, since: None, ty: OutOfLine(type_idx: 11), docs: [
+            "The scaled value with its unit.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    SkippedFullVersion(crate_idx: 3, type_name: "AnyQuantity", signature: [
+        20,
+        31,
+        91,
+        82,
+        205,
+        50,
+        196,
+        141,
+        217,
+        110,
+        215,
+        251,
+        127,
+        52,
+        160,
+        152,
+    ]),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The state a signal with named values is in, until the next.",
+    ], ident: "SignalState", generics: [], fields: Named([
+        (ident: Some("raw"), default: None, since: None, ty: OutOfLine(type_idx: 8), docs: [
+            "Its number as the bus carried it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("label"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(128), ty: String)), docs: [
+            "The name of the state; `None` for a number the file does not name.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+], traits: [], ext_crates: [
+    (crate_id: "sw_can_items", version: (major: 0, minor: 37, patch: 0, pre: None, build: None)),
+    (crate_id: "exact_units", version: (major: 0, minor: 3, patch: 1, pre: None, build: None)),
+    (crate_id: "ww_can_bus", version: (major: 0, minor: 3, patch: 1, pre: None, build: None)),
+    (crate_id: "ww_si", version: (major: 0, minor: 5, patch: 0, pre: None, build: None)),
+], root_omitted: None, wire: Some((line: 1, revision: 0)), ext_wire: Some([
+    Some((line: 1, revision: 0)),
+    None,
+    Some((line: 3, revision: 1)),
+    Some((line: 5, revision: 0)),
+]), settings: None, moved_types: None, detail: None, short_name: None, bus: None)

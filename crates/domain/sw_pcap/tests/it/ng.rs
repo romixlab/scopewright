@@ -4,7 +4,7 @@ use crate::captures::{self, Capture};
 use crate::fuzzed::read;
 use crate::made::Order;
 use crate::packet;
-use sw_pcap::{BLOCK_MAX, Interface, NAME_MAX, PcapError, Reader, Step};
+use sw_pcap::{BLOCK_MAX, COMMENT_MAX, Interface, NAME_MAX, PcapError, Reader, Step, Text};
 
 /// Reads `capture` and compares it with what is in it.
 fn check(capture: Capture) {
@@ -34,7 +34,7 @@ fn time(options: &[(u16, &[u8])], steps: u64) -> Option<i64> {
 }
 
 /// The name of an interface whose block says `text`.
-fn name(text: &[u8]) -> Option<String> {
+fn name(text: &[u8]) -> Option<Text> {
     let order = Order::LITTLE;
     let reader = read_whole(&[order.section(), order.interface(1, 0, &[(2, text)])].concat());
     let [Interface { name, .. }] = reader.interfaces() else {
@@ -138,13 +138,78 @@ fn a_section_of_an_unknown_version_is_passed_over_and_counted() {
 
 #[test]
 fn a_name_ends_at_a_zero_byte_and_is_cut_between_letters() {
-    assert_eq!(name(b"eth0\0\0rest").as_deref(), Some("eth0"));
-    assert_eq!(name(b"").as_deref(), Some(""));
-    assert_eq!(name(b"\xff0").as_deref(), Some("\u{fffd}0"), "bytes that are no text");
+    let whole = |kept: &str| Some(Text { kept: kept.to_owned(), is_cut: false });
+    assert_eq!(name(b"eth0\0\0rest"), whole("eth0"));
+    assert_eq!(name(b""), None, "an empty name is none");
+    assert_eq!(name(b"\xff0"), whole("\u{fffd}0"), "bytes that are no text");
     let long = format!("a{}", "\u{e9}".repeat(NAME_MAX));
-    let kept = name(long.as_bytes()).expect("a name");
+    let Text { kept, is_cut } = name(long.as_bytes()).expect("a name");
+    assert!(is_cut, "it says so");
     assert_eq!(kept.len(), NAME_MAX - 1, "a letter of 2 bytes has no room in the last one");
     assert!(long.starts_with(&kept), "{kept}");
+}
+
+/// The texts of the first packet of `file`: the name of its interface and its comment.
+fn texts(file: &[u8]) -> (Option<String>, Option<Text>) {
+    let mut reader = Reader::default();
+    reader.feed(file);
+    let Ok(Step::Packet(packet)) = reader.step() else {
+        panic!("a packet")
+    };
+    (packet.interface_name.map(str::to_owned), packet.comment)
+}
+
+/// A packet's block of type `kind` with `options` behind its 5 bytes.
+fn with_options(order: Order, kind: u32, options: &[(u16, &[u8])]) -> Vec<u8> {
+    let mut body = [order.all(&[0, 0, 1, 5, 5]).as_slice(), b"hello\0\0\0"].concat();
+    for (option, value) in options {
+        body.extend([order.u16(*option), order.u16(value.len() as u16)].concat());
+        body.extend(*value);
+        body.resize(body.len().next_multiple_of(4), 0);
+    }
+    order.block(kind, &body)
+}
+
+#[test]
+fn a_packet_has_the_name_of_its_interface_and_its_comments_a_line_each() {
+    let whole = |kept: &str| Some(Text { kept: kept.to_owned(), is_cut: false });
+    for order in [Order::BIG, Order::LITTLE] {
+        let head = [
+            order.section(),
+            order.interface(1, 0, &[(1, b"noted"), (2, b"eth0"), (3, b"a port")]),
+        ]
+        .concat();
+        // option 2 of a packet is its flags; both types of a packet's block have options
+        let options: [(u16, &[u8]); 4] = [(1, b"first"), (2, &[0; 4]), (1, b""), (1, b"second")];
+        for kind in [2, 6] {
+            let file = [head.clone(), with_options(order, kind, &options)].concat();
+            assert_eq!(texts(&file), (Some("eth0".to_owned()), whole("first\nsecond")), "block {kind}");
+        }
+        let reader = read_whole(&head);
+        let [interface] = reader.interfaces() else {
+            panic!("one interface")
+        };
+        assert_eq!((&interface.description, &interface.comment), (&whole("a port"), &whole("noted")));
+
+        let long = "\u{e9}".repeat(COMMENT_MAX);
+        let file = [head.clone(), with_options(order, 6, &[(1, b"a"), (1, long.as_bytes()), (1, b"b")])].concat();
+        let comment = texts(&file).1.expect("a comment");
+        assert_eq!((comment.kept.len(), comment.is_cut), (COMMENT_MAX, true), "between two letters");
+
+        // what follows a packet's bytes in a simple block is no option
+        let simple = [order.u32(5).as_slice(), b"hello\0\0\0"].concat();
+        assert_eq!(texts(&[head, order.block(3, &simple)].concat()), (Some("eth0".to_owned()), None));
+    }
+}
+
+#[test]
+fn an_option_longer_than_the_block_of_its_packet_leaves_the_packet() {
+    let order = Order::LITTLE;
+    let mut body = [order.all(&[0, 0, 1, 4, 4]).as_slice(), b"abcd"].concat();
+    body.extend([order.u16(1), order.u16(400)].concat());
+    let file = [order.section(), order.interface(1, 0, &[]), order.block(6, &body)].concat();
+    assert_eq!(read(&file), (vec![packet(0, Some(1_000), b"abcd")], None));
+    assert_eq!(texts(&file), (None, None));
 }
 
 #[test]

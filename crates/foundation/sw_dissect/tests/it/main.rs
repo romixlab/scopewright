@@ -39,9 +39,10 @@ fn no_two_dissectors_claim_the_same() {
 
 #[test]
 fn every_track_holds_a_type_a_run_carries() {
-    let items = ww_self::snapshot::decode(sw_items::definitions::SOURCE_BUNDLE).expect("the bundle decodes");
-    let krate = sw_items::ITEMS_VERSION.make_owned();
     for port in TRACKS {
+        let krate = port.item.defined.expect("the crate defines it");
+        let items = ww_self::snapshot::decode(krate.bundle).expect("the bundle decodes");
+        let krate = krate.version.make_owned();
         assert!(ww_self::inline::find_type(&items, &krate, &port.item.path).is_some(), "{}", port.item.path);
     }
 }

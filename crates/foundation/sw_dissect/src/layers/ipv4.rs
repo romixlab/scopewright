@@ -2,12 +2,12 @@
 
 use crate::{Checksum, Claim, Dissector, Field, Layer, Next, Stop, Value, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS_CRATE;
-use sw_items::net::{IPV4_PATH, IpAddress, Ipv4, TroubleKind};
+use sw_net_items::ITEMS;
+use sw_net_items::{IPV4_PATH, IpAddress, Ipv4, TroubleKind};
 use ww_si::Bytes;
 
 /// The track of its headers.
-pub(crate) const PORT: Port = Port::linked("ipv4", ItemType::linked(ITEMS_CRATE, IPV4_PATH));
+pub(crate) const PORT: Port = Port::linked("ipv4", ItemType::of(&ITEMS, IPV4_PATH));
 
 /// Bytes of a header without options.
 const HEADER_MIN: usize = 20;

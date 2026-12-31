@@ -91,7 +91,11 @@ fn an_interface_keeps_its_name() {
     let mut reader = Reader::default();
     reader.feed(&file);
     assert_eq!(reader.step(), Ok(Step::Hungry), "no packet");
-    let names: Vec<_> = reader.interfaces().iter().map(|interface| interface.name.as_deref()).collect();
+    let names: Vec<_> = reader
+        .interfaces()
+        .iter()
+        .map(|interface| interface.name.as_ref().map(|name| name.kept.as_str()))
+        .collect();
     assert_eq!(names, [Some("eth0")]);
 }
 

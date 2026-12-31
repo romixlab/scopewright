@@ -13,13 +13,13 @@ use ww_si::AnyQuantityOwned;
 use ww_si::{AnyQuantity, Bytes};
 
 /// The path of a message's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
-pub const CAN_MESSAGE_PATH: &str = "can::CanMessage";
+pub const CAN_MESSAGE_PATH: &str = "CanMessage";
 /// The path of the type of a signal with a known unit.
-pub const SIGNAL_QUANTITY_PATH: &str = "can::SignalQuantity";
+pub const SIGNAL_QUANTITY_PATH: &str = "SignalQuantity";
 /// The path of the type of a signal without a known unit.
-pub const SIGNAL_NUMBER_PATH: &str = "can::SignalNumber";
+pub const SIGNAL_NUMBER_PATH: &str = "SignalNumber";
 /// The path of the type of a signal with named values.
-pub const SIGNAL_STATE_PATH: &str = "can::SignalState";
+pub const SIGNAL_STATE_PATH: &str = "SignalState";
 
 /// The label of a bus's track of frames that the app or a log makes; a device's own is called by its stream's path.
 pub const CAN_LABEL: &str = "CAN";

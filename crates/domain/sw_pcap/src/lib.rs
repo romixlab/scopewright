@@ -20,12 +20,14 @@ mod packet;
 mod queue;
 mod reader;
 mod source;
+mod text;
 
 pub use error::PcapError;
 pub use module::{PACKETS, add, share_read};
 pub use packet::{Interface, Packet};
 pub use reader::{Reader, Step};
-pub use sw_items::net::LinkType;
+pub use sw_net_items::{COMMENT_MAX, LinkType};
+pub use text::Text;
 
 /// The extensions of the files it reads, in lower case.
 pub const EXTENSIONS: &[&str] = &["pcap", "pcapng", "cap"];
@@ -34,4 +36,4 @@ pub const BLOCK_MAX: usize = 16 * 1_024 * 1_024;
 /// Most interfaces of a file, over all of its sections.
 pub const INTERFACES_MAX: usize = 4_096;
 /// Longest name kept of an interface, in bytes.
-pub const NAME_MAX: usize = 256;
+pub const NAME_MAX: usize = sw_net_items::INTERFACE_NAME_MAX;

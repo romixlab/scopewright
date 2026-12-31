@@ -109,6 +109,8 @@ sw_hub_testkit = { workspace = true }
 sw_i2c = { workspace = true }
 # a CAN frame as a test feeds and reads it
 ww_can_bus = { workspace = true, features = ["std"] }
+sw_can_items = { workspace = true, features = ["std"] }
+sw_net_items = { workspace = true, features = ["std"] }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 sw_layouts = { workspace = true }

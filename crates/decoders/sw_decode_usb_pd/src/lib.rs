@@ -24,7 +24,7 @@ use sw_items::pd::PD_MESSAGE_PATH;
 /// The input: the frames of the CC wire, as Portwright logs them.
 pub const FRAMES: Port = Port::linked("frames", ItemType::linked("portwright_api", "PdRecord"));
 /// The output: one item per message.
-pub const MESSAGES: Port = Port::linked("messages", ItemType::linked(sw_items::ITEMS_CRATE, PD_MESSAGE_PATH));
+pub const MESSAGES: Port = Port::linked("messages", ItemType::of(&sw_items::ITEMS, PD_MESSAGE_PATH));
 
 static INPUTS: [Port; 1] = [FRAMES];
 static OUTPUTS: [Port; 1] = [MESSAGES];

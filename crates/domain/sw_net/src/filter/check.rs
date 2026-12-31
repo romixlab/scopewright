@@ -34,7 +34,10 @@ impl Asks {
             Self::There => *value != Value::Flag(false),
             Self::Is(compare, literal) => literal.stands(value).is_some_and(|order| compare.finds(order)),
             Self::In(spans) => spans.iter().any(|span| span.holds(value)),
-            Self::Contains(part) => bytes_of(value).is_some_and(|all| all.windows(part.len().max(1)).any(|window| window == part)),
+            // every text has the empty one in it
+            Self::Contains(part) => {
+                bytes_of(value).is_some_and(|all| part.is_empty() || all.windows(part.len()).any(|window| window == part))
+            }
         }
     }
 }

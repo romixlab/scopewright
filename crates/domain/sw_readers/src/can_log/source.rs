@@ -197,7 +197,7 @@ impl Capture {
     /// The name of the bus on `interface`: its own, or its number where the capture names none.
     fn bus(&self, interface: u32) -> String {
         let place = usize::try_from(interface).ok();
-        let named = place.and_then(|place| self.packets.interfaces().get(place)?.name.clone());
-        named.unwrap_or_else(|| format!("interface-{interface}"))
+        let named = place.and_then(|place| self.packets.interfaces().get(place)?.name.as_ref());
+        named.map_or_else(|| format!("interface-{interface}"), |name| name.kept.clone())
     }
 }

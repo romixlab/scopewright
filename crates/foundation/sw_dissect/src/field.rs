@@ -2,7 +2,7 @@
 
 use alloc::string::String;
 use core::fmt;
-use sw_items::net::{Ipv4Address, Ipv6Address, MacAddress};
+use sw_net_items::{Ipv4Address, Ipv6Address, MacAddress};
 
 /// A field a dissector can tell, declared once in its module.
 #[derive(Debug, PartialEq, Eq)]
@@ -52,6 +52,8 @@ pub enum ValueKind {
     Ipv6,
     /// Plain bytes.
     Bytes,
+    /// Text a person wrote.
+    Text,
     /// No value of its own: a group of the fields in it.
     Group,
 }
@@ -71,6 +73,8 @@ pub enum Value<'b> {
     Ipv6(Ipv6Address),
     /// Of a [ValueKind::Bytes].
     Bytes(&'b [u8]),
+    /// Of a [ValueKind::Text].
+    Text(&'b str),
     /// Of a [ValueKind::Group].
     Group,
 }
@@ -88,6 +92,7 @@ impl Value<'_> {
             Self::Ipv4(address) => address.to_string(),
             Self::Ipv6(address) => address.to_string(),
             Self::Bytes(bytes) => Hex(bytes).to_string(),
+            Self::Text(text) => String::from(*text),
             Self::Group => String::new(),
         }
     }

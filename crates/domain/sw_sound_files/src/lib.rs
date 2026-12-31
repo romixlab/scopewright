@@ -76,6 +76,6 @@ pub use error::SoundFileError;
 pub use file::{EXTENSIONS, Opening, SoundFile};
 pub use head::{Damage, Encoding, Ends, Head};
 pub use pcm::{ByteOrder, Number, RawLayout};
-pub use said::in_few_words;
+pub use said::{FewWords, in_few_words, in_words_of};
 pub use sample::SampleValue;
 pub use told::{Sign, Told, told};

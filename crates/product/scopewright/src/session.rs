@@ -415,6 +415,8 @@ mod tests {
             ("exact_units", "units::Decibel", None),
             ("ww_onewire", "RomId", None),
             ("sw_items", sw_items::act::ACT_PATH, earlier),
+            ("sw_net_items", sw_net_items::FRAME_PATH, earlier),
+            ("sw_can_items", sw_can_items::CAN_MESSAGE_PATH, earlier),
         ] {
             let ty = TypeRefOwned {
                 bundle: Vec::new(),

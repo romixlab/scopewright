@@ -19,6 +19,8 @@ pub const PACKET_FILTER_MAX: usize = 1024;
 pub const PACKETS_PAGE_MAX: usize = 200;
 /// Longest text in a column of a packet, in bytes.
 pub const PACKET_TEXT_MAX: usize = 128;
+/// Longest value in a row of a packet's tree, in bytes.
+pub const PACKET_VALUE_MAX: usize = 1024;
 /// Most rows of the tree of one packet. A packet with more says so with `is_whole`.
 pub const PACKET_ROWS_MAX: usize = 512;
 /// Most bytes of a packet given with its tree.
@@ -154,7 +156,7 @@ pub struct PacketRow<'i> {
     /// What a person reads: `Source port`.
     pub label: MaxLen<&'i str, PACKET_TEXT_MAX>,
     /// Its value as text; empty for a layer. A long one is cut, its bytes are in the packet.
-    pub value: MaxLen<&'i str, PACKET_TEXT_MAX>,
+    pub value: MaxLen<&'i str, PACKET_VALUE_MAX>,
     /// Where it begins in the packet, from the first byte.
     pub at: Bytes<u32>,
     /// How many bytes it takes; 0 for a trouble.
@@ -178,6 +180,8 @@ pub enum PacketFieldKind {
     Bytes,
     /// A group of fields, which passes where the packet has it.
     Group,
+    /// Text in quotes, as `"eth0"`.
+    Text,
 }
 
 /// A field a filter can name.

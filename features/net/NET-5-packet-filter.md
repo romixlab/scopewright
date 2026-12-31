@@ -12,6 +12,7 @@ code:
 tests:
   - crates/domain/sw_net/tests/it
   - crates/tests/sw_commands_tests/tests/it/packets.rs
+  - crates/tests/sw_commands_tests/tests/it/capture_texts.rs
 related: [NET-1, NET-7]
 ---
 
@@ -20,6 +21,7 @@ names.
 
 - Done: comparisons of numbers, flags, addresses, networks and bytes, sets with ranges, `contains`, `and`, `or`, `not` and
   parentheses.
+- A text stands in quotes: `frame.interface_name == "eth0"`, `frame.comment contains "retry"`.
 - Done: `tcp.stream` and `udp.stream`, the number of the connection, from the header tracks of the decoder that read the
   capture (`sw_net/src/streams.rs`). Without one the filter is refused with that reason.
 - A missing field passes no comparison, not even `!=`.

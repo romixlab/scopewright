@@ -23,7 +23,7 @@ use sw_decode_api::{About, BadParams, DecoderKind, ItemType, Port, no_params};
 /// The input: the transactions of one I2C bus.
 pub const TRANSACTIONS: Port = Port::linked("transactions", ItemType::linked("sw_items", "I2cCall"));
 /// The output: one item per register read or written.
-pub const ACCESSES: Port = Port::linked("accesses", ItemType::linked("sw_items", "registers::RegisterAccess"));
+pub const ACCESSES: Port = Port::linked("accesses", ItemType::of(&sw_items::ITEMS, "registers::RegisterAccess"));
 
 static INPUTS: [Port; 1] = [TRANSACTIONS];
 static OUTPUTS: [Port; 1] = [ACCESSES];

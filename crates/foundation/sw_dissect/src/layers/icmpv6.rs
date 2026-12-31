@@ -2,7 +2,7 @@
 
 use super::icmp::Message;
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, ValueKind};
-use sw_items::net::IpVersion;
+use sw_net_items::IpVersion;
 
 static MESSAGE_TYPE: Field = Field::new("icmpv6.type", "Type", ValueKind::Number);
 static CODE: Field = Field::new("icmpv6.code", "Code", ValueKind::Number);

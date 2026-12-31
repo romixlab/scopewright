@@ -14,14 +14,14 @@ mod packets;
 use crate::packets::Packets;
 use alloc::boxed::Box;
 use sw_decode_api::{About, BadParams, DecoderKind, ItemType, Port, no_params};
-use sw_items::net::FRAME_PATH;
+use sw_net_items::FRAME_PATH;
 
 pub use flows::CONNECTIONS_MAX;
 
 /// The id of the decoder, kept in projects.
 pub const ID: &str = "net";
 /// The input: the frames of a capture.
-pub const FRAMES: Port = Port::linked("frames", ItemType::linked(sw_items::ITEMS_CRATE, FRAME_PATH));
+pub const FRAMES: Port = Port::linked("frames", ItemType::linked(sw_net_items::ITEMS_CRATE, FRAME_PATH));
 
 static INPUTS: [Port; 1] = [FRAMES];
 

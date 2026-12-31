@@ -8,10 +8,12 @@ use ww_si::{Count, Nanos};
 pub const DECODER_MAX: usize = 64;
 /// Longest serialized parameters of a decoder.
 pub const PARAMS_MAX: usize = 4_096;
-/// Longest item, in bytes.
-pub const ITEM_MAX: usize = 98_304;
+/// Longest item, in bytes: a frame of a network capture with the most bytes one keeps (NET-2), and its texts.
+pub const ITEM_MAX: usize = 270_336;
 /// Most work of one request.
 pub const BATCH_MAX: usize = 256;
+/// Bytes of items after which a request takes no more work: with one more item it is well within a message.
+pub const BATCH_BYTES_MAX: usize = 8 * 1_024 * 1_024;
 /// Most items a decoder may write for one request; a script puts at most 10,000 for one item of its input.
 pub const PUTS_MAX: usize = 65_536;
 /// Longest reason of a refusal, in bytes.

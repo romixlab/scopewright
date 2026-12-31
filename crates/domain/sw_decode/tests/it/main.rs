@@ -13,7 +13,7 @@ use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, Not
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
-const TEXT: ItemType = ItemType::linked("sw_items", "Text");
+const TEXT: ItemType = ItemType::of(&sw_items::ITEMS, "Text");
 
 /// The session time long after every item here.
 const LATER: Nanos<i64> = Nanos::new(10_000_000_000);

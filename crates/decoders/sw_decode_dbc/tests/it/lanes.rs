@@ -1,9 +1,9 @@
 //! Signals with a lane of their own.
 
 use crate::{feed, kind, kind_of, messages, of, unknowns};
+use sw_can_items::{RawNumber, SignalNumber, SignalQuantityOwned, SignalStateOwned};
 use sw_decode_api::Shape;
 use sw_decode_dbc::FRAMES;
-use sw_items::can::{RawNumber, SignalNumber, SignalQuantityOwned, SignalStateOwned};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
 #[test]

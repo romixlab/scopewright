@@ -23,7 +23,7 @@ pub struct Reader {
 }
 
 /// What a [step](Reader::step) came to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step<'r> {
     /// The next packet in the order of the file.
     Packet(Packet<'r>),
@@ -70,7 +70,7 @@ impl Reader {
         }
     }
 
-    fn read<'s>(source: &'s mut Source, format: &mut Option<Format>, interfaces: &mut Vec<Interface>) -> Result<Packet<'s>, Stop> {
+    fn read<'s>(source: &'s mut Source, format: &mut Option<Format>, interfaces: &'s mut Vec<Interface>) -> Result<Packet<'s>, Stop> {
         let format = match format {
             Some(format) => format,
             None => format.insert(Self::begin(source, interfaces)?),
@@ -105,6 +105,11 @@ impl Reader {
     /// The interfaces told so far, those of every section one after another.
     pub fn interfaces(&self) -> &[Interface] {
         &self.interfaces
+    }
+
+    /// Whether the file is of the format that tells of its interfaces, pcapng; false until its first bytes came.
+    pub(crate) fn tells_interfaces(&self) -> bool {
+        matches!(self.format, Some(Format::Ng(_)))
     }
 
     /// The sections of a pcapng file passed over so far, as they are of a version nobody knows here: their packets are not

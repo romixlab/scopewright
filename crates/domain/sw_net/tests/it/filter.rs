@@ -3,6 +3,8 @@
 use crate::{DATAGRAM, frame, fuzzed};
 use std::path::Path;
 use sw_net::{Filter, FilterError};
+use sw_net_items::Frame;
+use ww_api::prelude::MaxLen;
 
 /// A datagram with the IP options 01 01 01 00, an echo request over IPv6 and a TCP SYN with a segment size, each after
 /// the three bytes the target `dissect` takes first.
@@ -35,6 +37,32 @@ fn wrong(text: &str) -> (u32, String) {
         Err(FilterError::Wrong { at, why }) => (at.get(), why),
         other => panic!("{text}: {other:?}"),
     }
+}
+
+#[test]
+fn a_text_is_compared_in_quotes() {
+    let noted = Frame {
+        interface_name: Some(MaxLen::new("eth0").expect("short")),
+        comment: Some(MaxLen::new("a \"b\" \\\nnext").expect("short")),
+        ..frame(&DATAGRAM)
+    };
+    let passes = |text: &str| Filter::parse(text).unwrap_or_else(|error| panic!("{text}: {error}")).passes(&noted, &[]);
+    for text in [
+        r#"frame.interface_name == "eth0""#,
+        r#"frame.interface_name != "eth1" and udp"#,
+        r#"frame.interface_name in {"en0", "eth0"}"#,
+        r#"frame.interface_name contains "th""#,
+        r#"(frame.comment=="a \"b\" \\\nnext")"#,
+        r#"frame.comment contains """#,
+    ] {
+        assert!(passes(text), "{text} passes");
+    }
+    for text in [r#"frame.interface_name == "ETH0""#, r#"frame.comment contains "c""#] {
+        assert!(!passes(text), "{text} does not pass");
+    }
+    check(&["not frame.comment"], &["frame.interface_name", r#"frame.interface_name != "eth0""#]);
+    assert_eq!(wrong("frame.interface_name == eth0"), (24, "a text in quotes is expected, as \"eth0\"".to_owned()));
+    assert_eq!(wrong(r#"frame.comment == "a\""#), (17, "this quote is never closed".to_owned()));
 }
 
 #[test]
@@ -274,7 +302,7 @@ fn a_value_of_another_kind_is_refused_with_what_is_expected() {
         ("eth.src == 02:00", 11, "a MAC address"),
         ("tcp.options contains 2", 21, "bytes"),
         ("tcp.options contains 02:4", 21, "bytes"),
-        ("udp.port contains 35", 9, "contains looks in bytes"),
+        ("udp.port contains 35", 9, "contains looks in texts, bytes"),
         ("ip.src in {192.0.2.1, 53}", 22, "an IPv4 address"),
     ] {
         let (at, why) = wrong(text);

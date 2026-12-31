@@ -107,6 +107,8 @@ impl RecordingSink for ItemsImport {
 }
 
 /// Writes the tracks of a file on the run's own clock instead of the reader's, and keeps how far they reach.
+///
+/// The run gets the definitions the reader brings, whatever crate they are of; one it carries already stays as it is.
 pub struct ItemsWriter {
     out: StoreOutput,
     /// The clock of the run.
@@ -127,8 +129,6 @@ impl WriteItems for ItemsWriter {
             DescribeOwned::Clock(clock) => {
                 self.out.define(&DescribeOwned::Clock(ClockDefOwned { number: clock.number, ..self.clock.clone() }))
             }
-            // the run carries the app's own already
-            DescribeOwned::Bundle { .. } => Ok(()),
             other => self.out.define(other),
         }
     }

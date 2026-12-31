@@ -2,11 +2,11 @@
 
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS_CRATE;
-use sw_items::net::{ARP_PATH, Arp};
+use sw_net_items::ITEMS;
+use sw_net_items::{ARP_PATH, Arp};
 
 /// The track of its headers.
-pub(crate) const PORT: Port = Port::linked("arp", ItemType::linked(ITEMS_CRATE, ARP_PATH));
+pub(crate) const PORT: Port = Port::linked("arp", ItemType::of(&ITEMS, ARP_PATH));
 
 /// The hardware type, protocol type and address sizes of IPv4 over Ethernet.
 const IPV4_OVER_ETHERNET: (u16, u16, u8, u8) = (1, 0x0800, 6, 4);

@@ -30,14 +30,18 @@ pub use layers::{CONNECTIONS, DISSECTORS, TRACKS, TROUBLES};
 pub use run::{Input, LAYERS_MAX, dissect, of_claim};
 pub use sink::{Place, Segment, Sink};
 
-/// The fields every frame has, whatever it holds: a filter reads them from the frame's item, no dissector tells them.
-pub static FRAME_FIELDS: [&Field; 3] = [&FRAME_NUMBER, &FRAME_LENGTH, &FRAME_KEPT];
+/// The fields of a frame itself, whatever it holds: they are read from the frame's item, no dissector tells them.
+pub static FRAME_FIELDS: [&Field; 5] = [&FRAME_NUMBER, &FRAME_LENGTH, &FRAME_KEPT, &FRAME_INTERFACE_NAME, &FRAME_COMMENT];
 /// The number of the frame in its capture, from 1.
 pub static FRAME_NUMBER: Field = Field::new("frame.number", "Number", ValueKind::Number);
 /// How long the frame was on the wire, in bytes.
 pub static FRAME_LENGTH: Field = Field::new("frame.len", "Length", ValueKind::Number);
 /// How many bytes of the frame the capture kept.
 pub static FRAME_KEPT: Field = Field::new("frame.cap_len", "Captured length", ValueKind::Number);
+/// The name of the interface the frame was captured on, where the capture says it.
+pub static FRAME_INTERFACE_NAME: Field = Field::new("frame.interface_name", "Interface", ValueKind::Text);
+/// What people noted on the frame, where they did.
+pub static FRAME_COMMENT: Field = Field::new("frame.comment", "Comment", ValueKind::Text);
 
 /// Every field a frame may have, in the order of the layers.
 pub fn fields() -> impl Iterator<Item = &'static Field> {

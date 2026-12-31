@@ -2,7 +2,7 @@
 
 use crate::input;
 use sw_dissect::{Dissector, Field, Place, Segment, Sink, Value, dissect};
-use sw_items::net::{Frame, StreamNumber, TroubleKind};
+use sw_net_items::{Frame, StreamNumber, TroubleKind};
 
 /// A packet in one line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

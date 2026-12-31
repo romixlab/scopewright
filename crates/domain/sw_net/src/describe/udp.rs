@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, Holds, Linked};
-use sw_items::net::{UDP_PATH, Udp};
+use sw_net_items::{UDP_PATH, Udp};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// Bytes of the header itself.

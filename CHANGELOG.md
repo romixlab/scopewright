@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
+- Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).
 - IPv6 with its extension headers, ICMP and ICMPv6 of a capture are read into fields and tracks (NET-3).
 - TCP headers are read into fields and a track of their own, with flags, options and data length (NET-3).
@@ -409,6 +411,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Packets between 96 KiB and 256 KiB are decoded instead of showing as a gap (NET-2).
+- The import of a capture says when packets or texts were cut, left out or stand late (NET-2).
 - A call approved for one device and refused since another took its place shows on the Who track (AI-4).
 - `capture.tracks` tells which tracks a decoder's track was computed from; hovering its lane points there (DEC-1).
 - Closing one of two equal panels closes that one alone (PLAT-9).

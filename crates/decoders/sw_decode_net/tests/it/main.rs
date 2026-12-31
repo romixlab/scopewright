@@ -4,7 +4,7 @@ mod tcp;
 
 use sw_decode_api::{Decoded, Input, NotAnItem, Span};
 use sw_decode_net::{DECODER, FRAMES};
-use sw_items::net::{Connection, Ethernet, Frame, FrameNumber, LinkType, Side, TroubleOwned, Udp};
+use sw_net_items::{Connection, Ethernet, Frame, FrameNumber, LinkType, Side, TroubleOwned, Udp};
 use ww_api::prelude::{DeserializeShrinkWrap as _, DeserializeShrinkWrapOwned as _, MaxLen, RefVec, SerializeShrinkWrap as _};
 use ww_si::{Bytes, Nanos};
 
@@ -34,6 +34,8 @@ fn decode(frames: &[Vec<u8>]) -> Vec<Decoded> {
             timed: true,
             length: Bytes::new(data.len() as u32),
             data: MaxLen::new(RefVec::new_bytes(data)).expect("a short frame"),
+            interface_name: None,
+            comment: None,
         };
         let mut buffer = [0; 256];
         let item = frame.to_ww_bytes(&mut buffer).expect("a frame");
