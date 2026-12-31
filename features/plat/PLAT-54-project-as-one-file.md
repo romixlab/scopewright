@@ -12,6 +12,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/joining.rs
   - crates/tests/sw_commands_tests/tests/it/big.rs
 related: [PLAT-46]
+agents:
+  inside: how a project lies on the disk
 ---
 
 Save, save as, spill, recovery, rename, copy, Recent and the start's move of projects (PLAT-46) treat the two as one

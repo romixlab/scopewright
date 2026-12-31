@@ -6,6 +6,8 @@ summary: Calls held for a person, device calls and MCP tool calls each run as a 
 code:
   - crates/domain/sw_commands/src/acting.rs
   - crates/faces/sw_mcp/src/server.rs
+agents:
+  inside: how the app's own log records calls
 ---
 
 A call held for a person, a device call and an MCP tool call each run as a logweaver async span, held across its

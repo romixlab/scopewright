@@ -14,6 +14,12 @@ tests:
   - crates/domain/sw_export/tests/it/mcap.rs
   - crates/tests/sw_commands_tests/tests/it/exports.rs
 related: [FILE-15, FILE-20, FILE-28, CAN-3]
+agents:
+  area: project
+  can: Write a track or table as an MCAP file for Foxglove, Rerun or ROS 2 tools.
+  reach: [session.exports.start, scopewright export]
+  lacks: A file holds one track, or the buses of one CAN log.
+  words: [robotics, rosbag]
 ---
 
 An open container of messages, each with a time and a schema. The messages are protobuf and their descriptor lies in the

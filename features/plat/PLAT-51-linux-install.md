@@ -9,6 +9,8 @@ code:
 tests:
   - crates/product/scopewright/tests/it/install.rs
 related: [PLAT-52]
+agents:
+  inside: how the app gets onto a Linux PC, told by PLAT-52
 ---
 
 The release workflow stamps its version into the script, which fetches that release's package. The script picks the

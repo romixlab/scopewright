@@ -13,6 +13,8 @@ tests:
   - crates/domain/sw_demo/tests/it/main.rs
   - crates/ui/sw_timeline_ui/tests/it/demo.rs
   - crates/product/scopewright/tests/it/demo_loop.rs
+agents:
+  inside: the pictures that play on the empty timeline
 ---
 
 Their signals draw the word SCOPEWRIGHT, from an in-memory store of their own; the start card stays whole below the

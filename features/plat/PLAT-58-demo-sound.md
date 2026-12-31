@@ -8,6 +8,8 @@ code:
   - crates/domain/sw_demo/src/wordmark.rs
   - crates/domain/sw_demo/src/scene/sound.rs
 related: [TL-10]
+agents:
+  inside: a scene of the demo, told by PLAT-60
 ---
 
 Then its spectrogram (TL-10), computed as the app computes one, paints the wordmark in 2 s. The sound is an inverse STFT

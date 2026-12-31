@@ -10,6 +10,12 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/memory.rs
   - crates/product/scopewright/tests/it/keep.rs
+agents:
+  area: project
+  can: Tell how full the memory of a project is, and move its data to disk while it records.
+  reach: [session.project.storage, session.project.spill]
+  lacks: Whether a recording stops or drops its oldest data at the limit is a setting of the person.
+  words: [RAM, limit, spill]
 ---
 
 Dropped stretches read as evicted holes and stay holes in a spill and a save; a spilled session keeps every piece. A

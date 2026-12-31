@@ -5,6 +5,8 @@ status: done
 summary: A tag `vX.Y.Z` on a commit with passed CI, or `vX.Y.Z-beta.N` with none needed, builds the packages in `.github/workflows/release.yml`.
 code:
   - crates/product/sw_launch
+agents:
+  inside: how releases of the app are built
 ---
 
 x86_64 and aarch64 Linux build on Ubuntu 22.04, x86_64 Windows on windows-latest, all with `--profile deploy --locked`.

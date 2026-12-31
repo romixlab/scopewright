@@ -8,6 +8,8 @@ code:
   - crates/domain/sw_devices/src/clock.rs
   - crates/domain/sw_session_host/src/device_clock.rs
 related: [REC-26]
+agents:
+  inside: how recordings of several devices line up in time
 ---
 
 - A recording reads each device's clock at its start, then every 10 s while a stream of the device is recorded: the

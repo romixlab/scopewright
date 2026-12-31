@@ -12,6 +12,11 @@ tests:
   - crates/ui/sw_devices_ui/tests/it/list.rs
   - crates/product/scopewright/tests/it/devices.rs
 related: [DEV-8, DEV-12]
+agents:
+  area: devices
+  can: List the devices found, connect or disconnect one, name its role, pin it, and blink it on the bench.
+  reach: [hub.devices, hub.roles, hub.connect, hub.disconnect, hub.bind, hub.pin, hub.label, hub.identify]
+  words: [USB, dongle, serial number, LED]
 ---
 
 Devices found through the WireWeaver hub and directly (DEV-8), with role, label, serial number, firmware, state and

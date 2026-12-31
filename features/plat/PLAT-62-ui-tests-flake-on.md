@@ -6,6 +6,8 @@ summary: "`keep::save_in_the_ask_saves_to_the_suggested_path_then_closes` (CI 50
 tests:
   - crates/product/scopewright/tests/it/settled.rs
 related: [PLAT-53]
+agents:
+  inside: a fault of tests
 ---
 
 Since PLAT-53 a save, a spill, a file's read, an analysis and the disk work run on threads, while the tests counted

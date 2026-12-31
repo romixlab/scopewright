@@ -31,6 +31,12 @@ tests:
 media:
   - crates/ui/sw_timeline_ui/tests/snapshots/three_days_folded.png
 related: [FILE-10]
+agents:
+  area: project
+  can: Move opened files along the timeline as one group that keeps its distances.
+  reach: [session.tapes.move_runs]
+  lacks: A recording of a device cannot be moved.
+  words: [shift, date, offset]
 ---
 
 Zero is not a time, so an undated run never lands decades away from dated ones.

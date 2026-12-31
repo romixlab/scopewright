@@ -21,6 +21,11 @@ code:
 tests:
   - crates/ui/sw_tree_ui/tests/it/requests.rs
   - crates/tests/sw_commands_tests/tests/it/tags.rs
+agents:
+  area: devices
+  can: Call any method, read or write any property and watch any stream by the device's own commands.
+  reach: [hub.connect, layouts.open_widget#device-api]
+  words: [API, register, generic, tree]
 ---
 
 - Open API on a device's card opens it as a tab of kind `device-api` through `layouts.open_widget`

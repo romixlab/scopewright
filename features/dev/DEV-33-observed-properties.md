@@ -14,6 +14,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/observed.rs
   - crates/ui/sw_tree_ui/tests/it/requests.rs
 related: [DEV-5, DEV-30, PWR-2]
+agents:
+  area: record
+  can: Record a property that a device reports at each change, such as a voltage or a state, as a track.
+  reach: [session.sources.list, capture.record]
+  lacks: A recording that names no sources leaves such properties out.
+  words: [observe, value, log]
 ---
 
 - A property marked `+observe` is a source beside the streams. `capture.record` takes it only by name; without sources

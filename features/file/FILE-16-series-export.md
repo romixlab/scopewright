@@ -9,6 +9,8 @@ code:
 tests:
   - crates/domain/sw_export/tests/it/series.rs
 related: [FILE-15, FILE-8, FILE-25]
+agents:
+  inside: the export of samples, told by FILE-15
 ---
 
 A column of time and one per channel, with every sample as it was recorded.

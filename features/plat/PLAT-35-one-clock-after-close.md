@@ -7,6 +7,8 @@ code:
   - crates/domain/sw_commands/src/project.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/compare.rs
+agents:
+  inside: a fault that is fixed
 ---
 
 The comparison refused them (`CompareError::SharedClock`).

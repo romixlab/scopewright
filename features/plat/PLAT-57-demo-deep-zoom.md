@@ -8,6 +8,8 @@ code:
   - crates/ui/sw_timeline_ui/src/demo.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/demo.rs
+agents:
+  inside: a scene of the demo, told by PLAT-60
 ---
 
 The column it dives into is marked as scene 1 ends. The director moves the demo's own view on the loop's time, so the

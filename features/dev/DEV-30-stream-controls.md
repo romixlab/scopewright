@@ -8,6 +8,8 @@ code:
   - crates/ui/sw_tree_ui/src/stream.rs
 tests:
   - crates/ui/sw_tree_ui/tests/it/requests.rs
+agents:
+  inside: how the device view shows a stream, told by DEV-5
 ---
 
 A watched stream shows its rate over the last 2 s and the items lost when the view fell behind; Pause holds the items

@@ -15,6 +15,8 @@ tests:
 media:
   - crates/product/scopewright/tests/snapshots/timeline_empty.png
 related: [PLAT-21, DATA-1, TL-382]
+agents:
+  inside: the pages and side panels of the window, told by PLAT-9
 ---
 
 On vhrd_egui's `ve_app`. Four pages: Timeline (the default), Data (DATA-1), Devices and Captures, each with tiles of its own.

@@ -16,6 +16,8 @@ tests:
   - crates/ui/sw_uart_ui/tests/it/main.rs
   - crates/ui/sw_tree_ui/tests/it/requests.rs
 related: [REC-2, REC-11]
+agents:
+  inside: how hover cards and live numbers look
 ---
 
 - The card is vhrd_egui's `ve_theme::Tip`: the control's name, its key or value, what a click does, and while

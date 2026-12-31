@@ -28,6 +28,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/view.rs
   - crates/tests/sw_commands_tests/tests/it/lane_sounds.rs
 related: [FILE-7, TL-376, TL-286, AI-1, PLAT-82]
+agents:
+  area: sound
+  can: Play all sound tracks together, and mute some or hear some alone.
+  reach: [view.play, view.silence, view.solo, view.silenced, view.soloed]
+  words: [mixer, solo, listen, playback]
 ---
 
 - Every sound track plays wherever the playhead is, each at its own time, rate and channels. Between its runs a track is

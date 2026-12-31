@@ -6,6 +6,8 @@ summary: A contract crate keeps its working schema in `schema/unreleased.json`, 
 tests:
   - crates/contracts/sw_api/tests/it/release.rs
   - crates/contracts/sw_api/tests/it/schema.rs
+agents:
+  inside: how releases of the app number its contracts
 ---
 
 `just release-files`, which `perch release` runs after its bump, numbers each changed one: `VERSION` + 1 and

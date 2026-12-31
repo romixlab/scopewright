@@ -11,6 +11,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/clocks.rs
   - crates/tests/sw_commands_tests/tests/fixtures/project-0.22.wwt
   - crates/domain/sw_capture/tests/it/main.rs
+agents:
+  inside: how an opened project places recordings of earlier days
 ---
 
 Each session records on a clock of its own, keyed by the session's record, and anchors its tick 0 to UTC: every run

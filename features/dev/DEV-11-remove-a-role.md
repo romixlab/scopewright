@@ -9,6 +9,11 @@ tests:
   - crates/domain/sw_devices/tests/it/main.rs
   - crates/tests/sw_commands_tests/tests/it/hub.rs
   - crates/ui/sw_devices_ui/tests/it/list.rs
+agents:
+  area: devices
+  can: Take a role out of the project.
+  reach: [hub.remove]
+  words: [forget, delete device]
 ---
 
 A role a person gave stays without a device when the device gets another name, until removed.

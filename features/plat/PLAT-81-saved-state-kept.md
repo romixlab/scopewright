@@ -3,6 +3,8 @@ id: PLAT-81
 title: Saved state kept across versions
 status: done
 summary: What a person set up survives an update; a saved part that does not read costs only itself, and its old value is kept.
+agents:
+  inside: how the state of the window survives an update
 ---
 
 - A widget that does not read keeps its place and its saved data. Its tile says so and offers to start it afresh.

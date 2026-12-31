@@ -19,6 +19,12 @@ tests:
   - crates/ui/sw_devices_ui/tests/it/armed.rs
   - crates/ui/sw_devices_ui/tests/it/guard.rs
 related: [DEV-1, DEV-34, SCR-10, AI-3]
+agents:
+  area: devices
+  can: Tell what a device did last to protect itself, and set how long it waits for a program.
+  reach: [hub.connect]
+  lacks: Only the person lets an output go on without a program.
+  words: [watchdog, safe state, arming, ping, lifecycle]
 ---
 
 - The mark of a connected device comes from its API: `can protect itself`, `partly protected`,

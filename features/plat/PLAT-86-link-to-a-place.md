@@ -27,6 +27,12 @@ tests:
   - crates/product/scopewright/tests/it/open_link.rs
   - crates/product/scopewright/tests/it/install.rs
   - crates/product/sw_launch/tests/it/installer.rs
+agents:
+  area: project
+  can: Copy a link to a track, time and zoom of a saved project, and open it there later.
+  reach: [window, scopewright LINK]
+  lacks: No command makes such a link, and those of `view.link` end with the session.
+  words: [share, bookmark, URL]
 ---
 
 `scopewright:place?v=1&project=…&name=…&track=I2C1&at=12.4..13.1&view=12..14` is a link to a place in a recording. The docs
