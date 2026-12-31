@@ -41,7 +41,7 @@ pub(crate) struct Colours {
 pub(crate) struct Built {
     pub(crate) model: Model,
     /// The mesh of each part of the robot; `None` for one without a shape.
-    meshes: Vec<Option<usize>>,
+    pub(crate) meshes: Vec<Option<usize>>,
     /// The mesh of the axes.
     axes: usize,
     /// What is drawn other than its file has it, a line each.
@@ -223,7 +223,7 @@ fn of_file(mesh: &sw_mesh::Mesh, colour: Color32, is_mirrored: bool) -> Mesh {
 }
 
 /// Where `place` is, and how it is turned.
-fn placed(place: Place) -> (Vec3, Quat) {
+pub(crate) fn placed(place: Place) -> (Vec3, Quat) {
     let [w, x, y, z] = place.turn.wxyz().map(|part| part as f32);
     (Vec3::new(short(place.at.x), short(place.at.y), short(place.at.z)), Quat::from_xyzw(x, y, z, w))
 }
@@ -247,7 +247,7 @@ fn size_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> f32 {
 }
 
 /// Where a part is drawn, and whether that is known.
-fn drawn_at(place: Placed) -> (Place, bool) {
+pub(crate) fn drawn_at(place: Placed) -> (Place, bool) {
     match place {
         Placed::Known(place) => (place, true),
         Placed::Unknown { drawn, .. } => (drawn, false),
@@ -358,16 +358,23 @@ fn moved_by(robot: &Robot, name: &str) -> Vec<bool> {
     moved
 }
 
-/// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the name of the one `lit`.
-pub(crate) fn marks(parts: &[Part], (rows, lit): (&[Row], Option<usize>), tints: Tints) -> Vec<Mark> {
+/// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the names of the one `lit` and of
+/// those `selected`.
+pub(crate) fn marks(parts: &[Part], (rows, lit): (&[Row], Option<usize>), selected: &[usize], tints: Tints) -> Vec<Mark> {
     let told = rows.iter().enumerate().filter_map(|(nth, row)| {
         let at = parts.get(row.part?)?.position;
+        let is_selected = selected.contains(&nth);
+        let name = if is_selected {
+            format!("{} (selected)", row.name)
+        } else {
+            row.name.clone()
+        };
         match &row.state {
             State::Held { beyond: Some(beyond), .. } => {
-                let text = format!("{} {}", row.name, crate::rows::beyond_text(*beyond));
+                let text = format!("{name} {}", crate::rows::beyond_text(*beyond));
                 Some(Mark::point(at, text).color(tints.beyond))
             }
-            _ if Some(nth) == lit => Some(Mark::point(at, row.name.clone()).color(tints.lit)),
+            _ if is_selected || Some(nth) == lit => Some(Mark::point(at, name).color(tints.lit)),
             _ => None,
         }
     });

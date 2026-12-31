@@ -5,8 +5,8 @@ use crate::units::{Sort, amount, sort_of};
 use crate::{Answer, unfit};
 use sw_api_types::{DataPathOwned, SourceRefOwned, role_is_valid};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, Mounting, NumberPickOwned, POSE_JOINTS_MAX, PoseAmount, PoseErrorOwned, PoseSetOwned, PoseUnit,
-    Sense, TurnAxis, TurnDirection, TurnNumbersOwned, TurnOrder, WorldUp,
+    BaseBindingOwned, JointBindingOwned, JointScale, Mounting, NumberPickOwned, POSE_JOINTS_MAX, PoseAmount, PoseErrorOwned, PoseSetOwned,
+    PoseUnit, ROBOT_NAME_MAX, Sense, SetpointOwned, TurnAxis, TurnDirection, TurnNumbersOwned, TurnOrder, WorldUp,
 };
 use ww_api::prelude::MaxLen;
 
@@ -16,7 +16,12 @@ const LATER: &str = "it is from a later version";
 /// A pose set for the robot file `robot` that binds nothing yet.
 #[must_use]
 pub fn empty(robot: DataPathOwned) -> PoseSetOwned {
-    PoseSetOwned { robot, base: None, joints: MaxLen::default() }
+    PoseSetOwned {
+        robot,
+        base: None,
+        joints: MaxLen::default(),
+        setpoints: MaxLen::default(),
+    }
 }
 
 /// Binds a joint in `set`, in place of what it was bound to.
@@ -37,7 +42,7 @@ pub fn bind(set: &mut PoseSetOwned, binding: JointBindingOwned) -> Answer<()> {
     Ok(())
 }
 
-/// Takes the binding of `joint` away from `set`.
+/// Takes the binding of `joint` away from `set`, and its setpoint.
 ///
 /// # Errors
 ///
@@ -45,7 +50,68 @@ pub fn bind(set: &mut PoseSetOwned, binding: JointBindingOwned) -> Answer<()> {
 pub fn unbind(set: &mut PoseSetOwned, joint: &str) -> Answer<()> {
     let bound = set.joints.iter().position(|bound| bound.joint.as_str() == joint);
     set.joints.remove(bound.ok_or(PoseErrorOwned::NotBound)?);
+    set.setpoints.retain(|setpoint| setpoint.joint.as_str() != joint);
     Ok(())
+}
+
+/// Names the setpoint of a joint `set` binds, in place of the one it had.
+///
+/// # Errors
+///
+/// [PoseErrorOwned::NotBound] for a joint without a binding, [PoseErrorOwned::BadBinding] for a setpoint that means nothing.
+pub fn bind_setpoint(set: &mut PoseSetOwned, setpoint: SetpointOwned) -> Answer<()> {
+    check_joint(&as_binding(set, &setpoint).ok_or(PoseErrorOwned::NotBound)?).map_err(unfit)?;
+    if let Some(named) = set.setpoints.iter_mut().find(|named| named.joint == setpoint.joint) {
+        *named = setpoint;
+        return Ok(());
+    }
+    // each belongs to a bound joint, so there are never more than a set has room for
+    set.setpoints.push(setpoint);
+    Ok(())
+}
+
+/// Takes the setpoint of `joint` away from `set`.
+///
+/// # Errors
+///
+/// [PoseErrorOwned::NotBound] where it has none.
+pub fn unbind_setpoint(set: &mut PoseSetOwned, joint: &str) -> Answer<()> {
+    let named = set.setpoints.iter().position(|setpoint| setpoint.joint.as_str() == joint);
+    set.setpoints.remove(named.ok_or(PoseErrorOwned::NotBound)?);
+    Ok(())
+}
+
+/// The binding that moves a joint by its `setpoint`: what of it is not said is as the measured one of `set` has it. `None` where
+/// `set` does not bind the joint.
+#[must_use]
+pub fn as_binding(set: &PoseSetOwned, setpoint: &SetpointOwned) -> Option<JointBindingOwned> {
+    let measured = set.joints.iter().find(|bound| bound.joint == setpoint.joint)?;
+    let scale = setpoint.scale.unwrap_or_else(|| scale_of(measured));
+    let (joint, source, number) = (setpoint.joint.clone(), setpoint.source.clone(), setpoint.number.clone());
+    Some(scaled((joint, source, number), scale))
+}
+
+/// How the number of `binding` becomes the value of its joint.
+#[must_use]
+pub fn scale_of(binding: &JointBindingOwned) -> JointScale {
+    JointScale {
+        unit: binding.unit,
+        counts_per_turn: binding.counts_per_turn,
+        ratio: binding.ratio,
+        sense: binding.sense,
+        zero: binding.zero,
+    }
+}
+
+/// The name of a joint.
+type JointNamed = MaxLen<String, ROBOT_NAME_MAX>;
+
+/// A joint bound to a number of a source, which becomes its value as `scale` says.
+pub(crate) fn scaled(
+    (joint, source, number): (JointNamed, SourceRefOwned, NumberPickOwned),
+    JointScale { unit, counts_per_turn, ratio, sense, zero }: JointScale,
+) -> JointBindingOwned {
+    JointBindingOwned { joint, source, number, unit, counts_per_turn, ratio, sense, zero }
 }
 
 /// Binds the base in `set`, or takes its binding away.

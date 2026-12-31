@@ -8,14 +8,18 @@
 mod binding;
 mod error;
 mod find;
+mod ghost;
 mod moment;
 mod robot;
+mod setpoint;
 
 pub use binding::*;
 pub use error::*;
 pub use find::*;
+pub use ghost::*;
 pub use moment::*;
 pub use robot::*;
+pub use setpoint::*;
 
 #[cfg(feature = "std")]
 use sw_api_types::DataPathOwned;
@@ -69,9 +73,17 @@ pub trait PosesApi {
     #[effect(edit)]
     fn bind(name: MaxLen<&'i str, POSE_NAME_MAX>, binding: JointBinding<'i>) -> Result<(), PoseError<'i>>;
 
-    /// Takes the binding of `joint` away.
+    /// Takes the binding of `joint` away, and its setpoint with it.
     #[effect(edit)]
     fn unbind(name: MaxLen<&'i str, POSE_NAME_MAX>, joint: MaxLen<&'i str, ROBOT_NAME_MAX>) -> Result<(), PoseError<'i>>;
+
+    /// Names the track that tells where a bound joint is meant to be, in place of the one it had.
+    #[effect(edit)]
+    fn bind_setpoint(name: MaxLen<&'i str, POSE_NAME_MAX>, setpoint: Setpoint<'i>) -> Result<(), PoseError<'i>>;
+
+    /// Takes the setpoint of `joint` away.
+    #[effect(edit)]
+    fn unbind_setpoint(name: MaxLen<&'i str, POSE_NAME_MAX>, joint: MaxLen<&'i str, ROBOT_NAME_MAX>) -> Result<(), PoseError<'i>>;
 
     /// Binds how the base of the robot is turned to a track of an orientation; `None` takes that away.
     #[effect(edit)]
@@ -108,6 +120,20 @@ pub trait PosesApi {
     /// proposal as it is.
     #[effect(read)]
     fn find(name: MaxLen<&'i str, POSE_NAME_MAX>, wanted: MoveWanted<'i>) -> Result<MoveFound<'i>, PoseError<'i>>;
+
+    /// The recordings that hold tracks of the pose set `name`, by their start: what `ghost` and `worst` take as a run.
+    #[effect(read)]
+    fn runs(name: MaxLen<&'i str, POSE_NAME_MAX>) -> Result<PoseRuns<'i>, PoseError<'i>>;
+
+    /// The pose of the setpoints, or of another recording at the same time after its start, `at` a time or at the playhead, and
+    /// how far each measured joint is from it.
+    #[effect(read)]
+    fn ghost(name: MaxLen<&'i str, POSE_NAME_MAX>, of: GhostOf, at: Option<SessionTime>) -> Result<GhostMoment<'i>, PoseError<'i>>;
+
+    /// Searches for the moments at which a joint is furthest from its setpoint, or from another recording. It reads at most
+    /// 2,000,000 samples; ask for a shorter range or fewer joints where there are more. A caller that leaves stops it.
+    #[effect(read)]
+    fn worst(search: WorstSearch<'i>) -> Result<WorstMoments<'i>, PoseError<'i>>;
 }
 
 /// The pose sets of a project.
@@ -137,6 +163,8 @@ pub struct PoseSet<'i> {
     pub base: Option<BaseBinding<'i>>,
     /// The bound joints, in the order of the text.
     pub joints: MaxLen<RefVec<'i, JointBinding<'i>>, POSE_JOINTS_MAX>,
+    /// Where bound joints are told to go, each joint at most once.
+    pub setpoints: MaxLen<RefVec<'i, Setpoint<'i>>, POSE_JOINTS_MAX>,
 }
 
 /// `Poses`, the area as an async trait that `sw_commands` implements.

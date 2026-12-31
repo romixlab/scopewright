@@ -386,6 +386,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-31 Joints bound to tracks](features/file/FILE-31-pose-sets.md): A pose set says which track moves which joint of a robot, and commands tell how the robot stands at any time.
 - 🚧 [FILE-32 Robot view](features/file/FILE-32-robot-view.md): A robot in the pose of the playhead, its joints bound to tracks in a list, and the import of a robot or a mesh.
 - 🚧 [FILE-33 Joint found by a move](features/file/FILE-33-joint-wizard.md): A move of one joint by hand tells which track moves it, with sign, ratio, zero and how sure that is.
+- ✅ [FILE-34 Pick between a robot and its lanes](features/file/FILE-34-pick-parts-and-lanes.md): A part of a robot and the lanes that move its joint light up together, and a click on one selects the other, in all windows.
+- ✅ [FILE-35 Setpoint and second recording as a ghost](features/file/FILE-35-ghosts-and-worst-moment.md): A robot shows see-through beside its setpoints or another recording, and a button goes to the largest error.
 
 ## Data of a project (`DATA`)
 

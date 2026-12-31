@@ -41,6 +41,8 @@ pub struct RobotWidget {
     bound: Option<String>,
     /// Visual: the list of the joints is folded away.
     is_list_shut: bool,
+    /// Visual: the robot is shown beside its setpoints.
+    is_setpoint_shown: bool,
     #[serde(skip)]
     panel: Option<RobotPanel>,
     #[serde(skip)]
@@ -80,15 +82,15 @@ impl Widget for RobotWidget {
             ve_theme::props::notice(ui, Tone::Crit, text);
             return;
         }
-        let is_list_shut = &mut self.is_list_shut;
-        sw_panels::show(self.panel.as_mut(), ui, |panel, ui| panel.ui(ui, is_list_shut));
+        let saved = (&mut self.is_list_shut, &mut self.is_setpoint_shown);
+        sw_panels::show(self.panel.as_mut(), ui, |panel, ui| panel.ui(ui, saved));
     }
 
     fn frame_spec(&self) -> FrameSpec {
         let stats = self.panel.as_ref().map(RobotPanel::stats).unwrap_or_default();
         FrameSpec {
             about: "A robot in the pose of the playhead. Each joint holds the last value its track had. Drag to turn the view, with \
-                    the middle button to move it; the wheel zooms. A part drawn grey has no known place."
+                    the middle button to move it; the wheel zooms. A part drawn grey has no known place. A see-through robot shows its setpoints or another recording."
                 .to_owned(),
             stats,
             ..FrameSpec::default()

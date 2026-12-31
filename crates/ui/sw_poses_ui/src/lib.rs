@@ -4,17 +4,22 @@
 //! an agent does the same. [ModelImports] is the window that shows a robot or a mesh of this computer before it is taken in.
 
 mod binding;
+mod ghosts;
 mod import;
 mod joints;
+mod legend;
 mod model;
 mod offers;
 mod panel;
+mod picking;
 mod putting;
 mod rows;
 mod scene;
+mod setpoint;
 mod widget;
 mod wizard;
 mod words;
+mod worst;
 
 pub use import::ModelImports;
 pub use sw_poses::import::{ROBOT_ENDINGS, is_model};

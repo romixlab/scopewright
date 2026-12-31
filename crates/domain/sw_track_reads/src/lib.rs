@@ -14,8 +14,10 @@ mod live;
 pub mod marks;
 mod numbers;
 mod over;
+mod runs;
 mod samples;
 mod stats;
+mod steps;
 mod values;
 mod wait;
 
@@ -39,10 +41,12 @@ use held::Found;
 pub use held::{Held, Placed};
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
-pub use numbers::{HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, WANTED_MAX, numbers_at};
+pub use numbers::{HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, WANTED_MAX, numbers_at, numbers_in};
 pub use over::{NumberSeries, NumbersOver, SAMPLES_MAX, SERIES_MAX, numbers_over};
+pub use runs::{SourceRun, runs_of};
 pub use samples::samples;
 pub use stats::{measure, summary};
+pub use steps::{Step, Within, steps_of};
 pub use values::values_at;
 pub use wait::wait_item;
 

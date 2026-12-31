@@ -7,8 +7,9 @@ use super::clocks::Clocks;
 use super::held::{Found, HeldRun, PlacedRun};
 use super::values::{Missing, in_effect};
 use super::{Held, Reply, TrackHost, marks, tick, time, too_many};
+use core::cell::OnceCell;
 use std::collections::HashMap;
-use sw_api_types::{SessionTime, SourceRefOwned};
+use sw_api_types::{RunId, SessionTime, SourceRefOwned};
 use sw_capture::Tick;
 use sw_reader::{FieldCell, ItemColumns, ItemDecoder, ItemValue};
 use wire_weaver::call::CallError;
@@ -109,6 +110,20 @@ impl HeldNumbers {
 /// More than [WANTED_MAX] sources; an internal error when the store does not read. A track that does not read says so in its
 /// place.
 pub fn numbers_at(session: &impl TrackHost, at: SessionTime, wanted: &[NumbersWanted]) -> Reply<Vec<NumbersAt>> {
+    read(session, at, (wanted, None))
+}
+
+/// As [numbers_at], read from the recording `run` alone.
+///
+/// # Errors
+///
+/// As [numbers_at].
+pub fn numbers_in(session: &impl TrackHost, run: RunId, (at, wanted): (SessionTime, &[NumbersWanted])) -> Reply<Vec<NumbersAt>> {
+    read(session, at, (wanted, Some(run)))
+}
+
+/// What the sources `wanted` say at `at`, of the recording `of` alone where there is one.
+fn read(session: &impl TrackHost, at: SessionTime, (wanted, of): (&[NumbersWanted], Option<RunId>)) -> Reply<Vec<NumbersAt>> {
     if wanted.len() > WANTED_MAX {
         return Err(CallError::Api(too_many(WANTED_MAX)));
     }
@@ -123,7 +138,8 @@ pub fn numbers_at(session: &impl TrackHost, at: SessionTime, wanted: &[NumbersWa
     for (index, wanted) in wanted.iter().enumerate() {
         read.by_source.entry(&wanted.source).or_default().push(index);
     }
-    for run in held.runs_from(None)? {
+    let runs = held.runs_from(None)?;
+    for run in runs.into_iter().filter(|run| of.is_none_or(|of| run.id == of)) {
         read.run(session, &held, run);
     }
     Ok(read.said)
@@ -187,7 +203,8 @@ impl Read<'_> {
         let own = held.shift(found).map(|shift| Tick(item.start.0.saturating_sub(shift.0)));
         let clock_error = own.ok().and_then(|own| self.clocks.error(found, (own, item.start)));
         let value = opened.decoder.decode(&item);
-        let mut fields = Fields { decoder: opened.decoder, value: &value, cells: None };
+        let columns = OnceCell::new();
+        let mut fields = Fields::of(opened.decoder, &columns, &value);
         for index in wants {
             let Some(wanted) = self.wanted.get(index) else { continue };
             let numbers = wanted.picks.iter().map(|pick| fields.number(pick)).collect();
@@ -217,15 +234,22 @@ impl From<Missing> for NoNumbers {
 }
 
 /// The numbers of one item. Its fields are taken apart once, and only when one is asked for.
-struct Fields<'a> {
+pub(super) struct Fields<'a> {
     decoder: &'a ItemDecoder,
+    /// What the fields of its track are: the same for every item of it.
+    columns: &'a OnceCell<ItemColumns>,
     value: &'a ItemValue<'a>,
-    cells: Option<(ItemColumns, Vec<FieldCell>)>,
+    cells: Option<Vec<FieldCell>>,
 }
 
-impl Fields<'_> {
+impl<'a> Fields<'a> {
+    /// Those of `value`, an item `decoder` told, whose track has the fields `columns`: empty until one is asked for.
+    pub(super) fn of(decoder: &'a ItemDecoder, columns: &'a OnceCell<ItemColumns>, value: &'a ItemValue<'a>) -> Self {
+        Self { decoder, columns, value, cells: None }
+    }
+
     /// The number `pick` names; `None` where the item has none there, or an infinite one.
-    fn number(&mut self, pick: &NumberPick) -> Option<HeldNumber> {
+    pub(super) fn number(&mut self, pick: &NumberPick) -> Option<HeldNumber> {
         let number = match pick {
             NumberPick::Whole => self.value.whole_number().map(told)?,
             NumberPick::Channel(channel) => self.value.channel(*channel).map(told)?,
@@ -236,11 +260,8 @@ impl Fields<'_> {
 
     /// The number of the field `name`: one its type declares, else one the item tells of itself.
     fn field(&mut self, name: &str) -> Option<HeldNumber> {
-        let (columns, cells) = self.cells.get_or_insert_with(|| {
-            let columns = self.decoder.fields();
-            let cells = columns.cells(self.value);
-            (columns, cells)
-        });
+        let columns = self.columns.get_or_init(|| self.decoder.fields());
+        let cells = self.cells.get_or_insert_with(|| columns.cells(self.value));
         let mut declared = columns.columns().iter().zip(cells);
         let declared = declared.find(|(column, _)| column.name == name);
         if let Some((number, column)) = declared.and_then(|(column, cell)| Some((number_of(cell)?, column))) {

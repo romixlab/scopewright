@@ -16,6 +16,11 @@ process, read off the window's thread. Drawing, camera and picking are `ve_view3
 | `rows` | What is said of each joint |
 | `joints` | The list of the joints |
 | `binding` | The form that binds a joint to a track |
+| `picking` | What of the project is selected, and the clicks that select it |
+| `setpoint` | The form that gives a joint its setpoint |
+| `ghosts` | The second robot: what the measured one is compared with, its pose, its parts |
+| `legend` | Which robot is which, the worst joint, the buttons to the largest error |
+| `worst` | The search for the largest error |
 | `offers` | The tracks a joint can be bound to |
 | `wizard` | The wizard that finds the track, sign, ratio and zero of a joint from a move, with its ghost |
 | `words` | Values, ages and reasons in words |

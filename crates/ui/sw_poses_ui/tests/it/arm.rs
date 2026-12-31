@@ -58,7 +58,7 @@ fn ramp(step: f64) -> Vec<f64> {
 }
 
 /// Puts `text` into the project at `path`.
-fn put(bench: &Bench, path: &str, text: &str) {
+pub(crate) fn put(bench: &Bench, path: &str, text: &str) {
     let part = NewPartOwned {
         path: DataPathOwned(MaxLen::new(path.to_owned()).expect("a short path")),
         at: Bytes::new(0),
@@ -123,7 +123,7 @@ impl Viewed {
         Self::on(bench)
     }
 
-    fn on(bench: Bench) -> Self {
+    pub(crate) fn on(bench: Bench) -> Self {
         let path = DataPathOwned(MaxLen::new("files/poses/crane.kdl".to_owned()).expect("a short path"));
         let source = WidgetSourceOwned::Data(DataRefOwned { place: DataPlaceOwned::Project, path });
         let kind = sw_panels::widget_kind(ROBOT_VIEW).expect("the kind is linked");
@@ -163,6 +163,6 @@ impl Viewed {
     }
 }
 
-fn name<const MAX: usize>() -> MaxLen<String, MAX> {
+pub(crate) fn name<const MAX: usize>() -> MaxLen<String, MAX> {
     MaxLen::new("crane".to_owned()).expect("short")
 }

@@ -10,6 +10,7 @@ memory for the tests of what reads them.
 
 `numbers_at` reads the numbers that many sources say at one time, each with its unit, when it began and how far its clock may be
 off. `sw_poses` takes the values of a robot's joints from it. `numbers_over` reads every number of every device over a range, a
-track with many items in even steps, for a look at which of them moved (FILE-33).
+track with many items in even steps, for a look at which of them moved (FILE-33). `numbers_in` reads them of one recording alone,
+`runs_of` lists the recordings that hold such sources, and `steps_of` gives every value they took in a range, up to a limit.
 
 `sw_commands` answers the reads of `capture` with this crate.

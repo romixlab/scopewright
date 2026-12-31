@@ -7,8 +7,8 @@ use crate::process::Process;
 use crate::project;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{EntryRef, FieldRefOwned, LookupError, SeriesChannel, TrackId, TrackPair};
-use sw_capture::eventfull_store::{LaneTrack, TrackShape};
+use sw_api_types::{EntryRef, FieldRefOwned, LookupError, SeriesChannel, TrackId, TrackPair, TrackRef};
+use sw_capture::eventfull_store::{LaneTrack, TrackFacts, TrackShape};
 use sw_items::field_view::{BoundChannel, FieldLaneOwned, FieldOnAxisOwned, TrackFieldOwned};
 use sw_lane_split::{Field, Fields};
 use sw_session_api::{
@@ -104,13 +104,26 @@ impl Commands {
     /// called; `None` where it does not. Of several, as after an update of the device, the one still written.
     pub fn recorded_from(&self, role: &str, path: &str) -> Option<(TrackId, String)> {
         let tracks = self.shown().tapes().captures().lanes().ok()?;
-        let is_of = |name: &str, value: &str| name == sw_capture::DEVICE_DIMENSION && value == role;
-        let own = tracks
-            .facts()
-            .filter(|facts| facts.project.is_none() && facts.label == path)
-            .filter(|facts| facts.dimensions.iter().any(|(name, value)| is_of(name, value)));
+        let own = tracks.facts().filter(|facts| is_recorded_from(facts, role, path));
         own.max_by_key(|facts| facts.live).map(|facts| (facts.id, facts.display.clone()))
     }
+
+    /// All tracks that the project shown records the item at `path` of the device under `role` on, each in its newest run: one
+    /// for each take of a device, the one of [Self::recorded_from] first.
+    pub fn recordings_of(&self, role: &str, path: &str) -> Vec<TrackRef> {
+        let Ok(tracks) = self.shown().tapes().captures().lanes() else {
+            return Vec::new();
+        };
+        let mut own: Vec<_> = tracks.facts().filter(|facts| is_recorded_from(facts, role, path)).collect();
+        own.sort_by_key(|facts| facts.live);
+        own.iter().rev().map(|facts| TrackRef { run: facts.run, track: facts.id }).collect()
+    }
+}
+
+/// Whether a track of the project itself holds the item at `path` of the device under `role`.
+fn is_recorded_from(facts: &TrackFacts, role: &str, path: &str) -> bool {
+    let is_of = |(name, value): &(String, String)| name == sw_capture::DEVICE_DIMENSION && value == role;
+    facts.project.is_none() && facts.label == path && facts.dimensions.iter().any(is_of)
 }
 
 /// The number of channels of the series `track` on the clock of `session`; `None` for a track of another shape.

@@ -17,6 +17,9 @@ the project and binds its joints and its base to numbers of tracks.
   known, and why a joint has no value. It never tells 0 for a value that is not there.
 - `find` works out which number moves a joint, with sign, ratio, zero and how sure that is, from the numbers over a move there
   and back (FILE-33). It is pure: it takes the numbers and reads nothing itself.
+- `ghost` gives a second pose beside the measured one, the setpoints or another recording at the same time after its start, and
+  how far each joint is off (FILE-35).
+- `worst` searches a range for the largest error, with a limit of samples and a flag that stops it.
 
 ```kdl
 pose-set model="files/models/arm/arm.urdf" {
@@ -25,6 +28,9 @@ pose-set model="files/models/arm/arm.urdf" {
     }
     joint "shoulder" track="arm/motor1.position" unit=rev ratio=9.0 sign=-1 zero=(deg)12.4
     joint "elbow" track="arm/motor2.state" field="msg.angle"
+    ghost setpoint {
+        joint "elbow" track="arm/motor2.command" field="msg.angle"
+    }
 }
 ```
 
