@@ -6,7 +6,6 @@
 
 mod table;
 
-use egui::vec2;
 use egui::{Key, Modifiers, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
