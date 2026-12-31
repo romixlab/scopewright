@@ -137,35 +137,44 @@ pub(crate) enum Way {
 impl Change {
     /// Changes the list in `places`; what the person has to know where that is not all.
     fn write(self, places: &Places) -> Result<(), String> {
-        let not_written = |e: io::Error| format!("Nothing changed, the list of allowed programs is not written: {e}");
         let turn = lock_list(places, TURN_MAX);
         let (turn, notice) = match (turn, self.way) {
             (Ok(turn), _) => (Some(turn), None),
-            (Err(error), Way::Gives) => return Err(not_written(error)),
+            (Err(error), Way::Gives) => return Err(not_written(&error)),
             (Err(error), Way::Takes) => (None, Some(format!("Taken back, but look again whether it stays so: {error}"))),
         };
         if turn.is_some() {
-            put_aside(places).map_err(not_written)?;
+            put_aside(places).map_err(|e| not_written(&e))?;
         }
+        self.write_files(places)?;
+        drop(turn);
+        notice.map_or(Ok(()), Err)
+    }
+
+    /// Changes the files in `places`: first what the person turned, then the list.
+    fn write_files(self, places: &Places) -> Result<(), String> {
         // the file as it is now: another Scopewright may have changed it
         let KeptList { mut list, .. } = read_list(places)?;
         (self.make)(&mut list)?;
         if let Some((module, turn)) = &self.turned {
             let mut switched = read_switched(places)?;
             switched.turn(module, *turn);
-            write_switched(places, &switched).map_err(not_written)?;
+            write_switched(places, &switched).map_err(|e| not_written(&e))?;
         }
         let is_turned = self.turned.is_some();
         write_list(places, &list).map_err(|e| {
             if is_turned {
                 format!("It is turned, but what you answered about it before is still in the list: {e}")
             } else {
-                not_written(e)
+                not_written(&e)
             }
-        })?;
-        drop(turn);
-        notice.map_or(Ok(()), Err)
+        })
     }
+}
+
+/// What the person reads where a change is not made because of `error`.
+fn not_written(error: &io::Error) -> String {
+    format!("Nothing changed, the list of allowed programs is not written: {error}")
 }
 
 impl From<Found> for One {

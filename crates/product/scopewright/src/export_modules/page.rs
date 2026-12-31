@@ -59,20 +59,24 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
             }
         });
     }
-    if act.is_some() {
-        commands.module_programs().acted();
+    if let Some(act) = act {
+        clicked(&commands, act, &mut asking_now);
+        Across::of(ctx).wake_all();
     }
+}
+
+/// Does what a click asked for. A question goes to `asking_now`, and nothing is allowed before its answer.
+fn clicked(commands: &Commands, act: Act, asking_now: &mut Option<Asking>) {
+    commands.module_programs().acted();
     match act {
-        Some(Act::Look) => commands.module_programs().look_again(),
-        Some(Act::Ask(asking)) => *asking_now = Some(asking),
-        Some(Act::TakeBack(module, grant)) => commands.module_programs().take_back(module, grant),
-        Some(Act::Forget(module)) => commands.module_programs().forget(module),
-        Some(Act::ForgetOthers(file)) => commands.module_programs().forget_others(*file),
-        Some(Act::TurnOff(module)) => commands.module_programs().turn_off(module),
-        Some(Act::TurnOn(module)) => turn_on(&commands, module),
-        None => return,
+        Act::Look => commands.module_programs().look_again(),
+        Act::Ask(asking) => *asking_now = Some(asking),
+        Act::TakeBack(module, grant) => commands.module_programs().take_back(module, grant),
+        Act::Forget(module) => commands.module_programs().forget(module),
+        Act::ForgetOthers(file) => commands.module_programs().forget_others(*file),
+        Act::TurnOff(module) => commands.module_programs().turn_off(module),
+        Act::TurnOn(module) => turn_on(commands, module),
     }
-    Across::of(ctx).wake_all();
 }
 
 /// What there is to say of `shown` above the list: its notice, and why the list is empty.

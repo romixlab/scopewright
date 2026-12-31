@@ -138,18 +138,20 @@ pub(crate) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File>
 /// turn.
 pub(crate) fn put_aside(places: &Places) -> io::Result<bool> {
     // both are judged before one is written, which makes the folder private
-    let is_list = is_of_others(&places.list())?;
-    let is_switched = is_of_others(&places.switched())?;
-    if is_switched {
-        std::fs::rename(places.switched(), places.own.join(SWITCHED_ASIDE))?;
+    let mut of_others = Vec::new();
+    for (file, aside) in [(places.list(), ASIDE), (places.switched(), SWITCHED_ASIDE)] {
+        if is_of_others(&file)? {
+            of_others.push((file, aside));
+        }
     }
-    if is_list {
-        std::fs::rename(places.list(), places.own.join(ASIDE))?;
+    if of_others.is_empty() {
+        return Ok(false);
     }
-    if is_list || is_switched {
-        write_switched(places, &Switched::every_off())?;
+    for (file, aside) in of_others.into_iter().rev() {
+        std::fs::rename(file, places.own.join(aside))?;
     }
-    Ok(is_list || is_switched)
+    write_switched(places, &Switched::every_off())?;
+    Ok(true)
 }
 
 /// Whether other users may have written `file`, which is there.
