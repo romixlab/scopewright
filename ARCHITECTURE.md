@@ -114,6 +114,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_net_api`](crates/contracts/sw_net_api) | contracts | Network commands: the packets of a capture by a display filter, one packet in full, and the fields a filter names |
 | [`sw_net_items`](crates/contracts/sw_net_items) | contracts | The frames of a network capture as items on tracks, the headers of their layers, the connections they make up and what is wrong with them |
 | [`sw_picture_api`](crates/contracts/sw_picture_api) | contracts | Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and an area the person drew, each told in text; films of what the app shows and of recorded time |
+| [`sw_poses_api`](crates/contracts/sw_poses_api) | contracts | Pose set commands: which track moves which joint of a robot kept in the project, and the pose at a time |
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
@@ -201,6 +202,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
 | [`sw_portwright_farm`](crates/domain/sw_portwright_farm) | domain | Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several |
 | [`sw_portwright_update`](crates/domain/sw_portwright_update) | domain | Updates the firmware of a Portwright over USB with Portwright's own update code; empty on the web |
+| [`sw_poses`](crates/domain/sw_poses) | domain | Pose sets: the joints of a robot of the project bound to tracks, their text, and the pose at a time |
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_programs`](crates/domain/sw_programs) | domain | The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one |
 | [`sw_project_reader`](crates/domain/sw_project_reader) | domain | A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written |

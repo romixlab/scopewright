@@ -100,6 +100,11 @@ impl sw_api::Scopewright for Commands {
         crate::camera::CameraArea::new(&self.process)
     }
 
+    type Poses<'a> = crate::poses::PosesArea<'a>;
+    fn poses(&self) -> Self::Poses<'_> {
+        crate::poses::PosesArea::new(&self.process)
+    }
+
     fn charts(&self) -> Self::Charts<'_> {
         sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
     }

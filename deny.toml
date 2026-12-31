@@ -88,6 +88,9 @@ skip = [
     { crate = "read-fonts@0.39.2", reason = "skrifa 0.42 and write-fonts 0.48 (svg2pdf 0.13) require it; goes with svg2pdf's next release" },
     { crate = "font-types@0.11.3", reason = "read-fonts 0.39 (svg2pdf 0.13) requires it; goes with svg2pdf's next release" },
     { crate = "roxmltree@0.20.0", reason = "usvg 0.45 (resvg, ve_theme's icons) requires it beside fontconfig-parser's 0.21; goes with resvg's next release" },
+    # the text of pose sets (FILE-31): kdl 6.7, its newest, parses with an older winnow and tells errors through miette
+    { crate = "winnow@0.7.15", reason = "kdl 6.7 requires it beside toml's 1.0; goes with kdl's next release" },
+    { crate = "unicode-width@0.1.14", reason = "miette 7.6 (kdl 6.7) requires it beside 0.2; goes with miette's next release" },
     # macOS only: nusb's IOKit bindings and cpal's CoreAudio take different mach2 releases
     { crate = "mach2@0.5.0", reason = "io-kit-sys 0.5 (nusb, the newest) requires it beside cpal 0.18's 0.6; goes with io-kit-sys's next release" },
 ]

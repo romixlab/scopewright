@@ -161,7 +161,7 @@ dependencies = [
  "rustix 1.1.6",
  "rustix-openpty",
  "signal-hook",
- "unicode-width",
+ "unicode-width 0.2.3",
  "vte",
  "windows-sys 0.59.0",
 ]
@@ -1159,7 +1159,7 @@ checksum = "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
 dependencies = [
  "serde",
  "termcolor",
- "unicode-width",
+ "unicode-width 0.2.3",
 ]
 
 [[package]]
@@ -3817,7 +3817,7 @@ version = "0.2.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfe4fbac503b8d1f88e6676011885f34b7174f46e59956bba534ba83abded4df"
 dependencies = [
- "unicode-width",
+ "unicode-width 0.2.3",
 ]
 
 [[package]]
@@ -4587,6 +4587,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kdl"
+version = "6.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "082ddf81b2acd76fe04412655d17befedfff1837db772f8e74c38050d25ed670"
+dependencies = [
+ "miette",
+ "num-traits",
+ "winnow 0.7.15",
+]
+
+[[package]]
 name = "khronos-egl"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4924,6 +4935,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "miette"
+version = "7.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f98efec8807c63c752b5bd61f862c165c115b0a35685bdcfd9238c7aeb592b7"
+dependencies = [
+ "cfg-if",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
@@ -8007,6 +8028,7 @@ dependencies = [
  "sw_net_api",
  "sw_net_items",
  "sw_picture_api",
+ "sw_poses_api",
  "sw_report_api",
  "sw_script_api",
  "sw_session_api",
@@ -8659,6 +8681,8 @@ dependencies = [
  "sw_picture_api",
  "sw_pictures",
  "sw_pipelines",
+ "sw_poses",
+ "sw_poses_api",
  "sw_questions",
  "sw_reader",
  "sw_recording",
@@ -8720,6 +8744,7 @@ dependencies = [
  "eventfull_step_module",
  "eventfull_table_program",
  "eventfull_table_testkit",
+ "eventfull_time",
  "eventfull_view",
  "futures-channel",
  "futures-lite",
@@ -8789,6 +8814,8 @@ dependencies = [
  "sw_own_types_testkit",
  "sw_paths",
  "sw_picture_api",
+ "sw_poses",
+ "sw_poses_api",
  "sw_program_testkit",
  "sw_questions",
  "sw_reader",
@@ -8800,6 +8827,7 @@ dependencies = [
  "sw_serial",
  "sw_session",
  "sw_session_api",
+ "sw_session_clock",
  "sw_session_host",
  "sw_settings",
  "sw_sound",
@@ -11029,6 +11057,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_poses"
+version = "0.37.0-beta.2"
+dependencies = [
+ "kdl",
+ "sw_actors",
+ "sw_api_types",
+ "sw_capture",
+ "sw_data",
+ "sw_data_api",
+ "sw_poses",
+ "sw_poses_api",
+ "sw_robot",
+ "sw_track_reads",
+ "tempfile",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_poses_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_process"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -13070,7 +13127,7 @@ dependencies = [
  "toml_datetime",
  "toml_parser",
  "toml_writer",
- "winnow",
+ "winnow 1.0.5",
 ]
 
 [[package]]
@@ -13092,7 +13149,7 @@ dependencies = [
  "toml_datetime",
  "toml_parser",
  "toml_writer",
- "winnow",
+ "winnow 1.0.5",
 ]
 
 [[package]]
@@ -13101,7 +13158,7 @@ version = "1.1.7+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
- "winnow",
+ "winnow 1.0.5",
 ]
 
 [[package]]
@@ -13378,6 +13435,12 @@ checksum = "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94"
 
 [[package]]
 name = "unicode-width"
+version = "0.1.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
+
+[[package]]
+name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
@@ -13541,7 +13604,7 @@ dependencies = [
  "anstyle",
  "clap",
  "libc",
- "unicode-width",
+ "unicode-width 0.2.3",
 ]
 
 [[package]]
@@ -14885,6 +14948,15 @@ dependencies = [
 
 [[package]]
 name = "winnow"
+version = "0.7.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "winnow"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
@@ -15868,7 +15940,7 @@ dependencies = [
  "uds_windows",
  "uuid",
  "windows-sys 0.61.2",
- "winnow",
+ "winnow 1.0.5",
  "zbus_macros 5.19.2",
  "zbus_names",
  "zvariant",
@@ -15892,7 +15964,7 @@ dependencies = [
  "uds_windows",
  "uuid",
  "windows-sys 0.101.0",
- "winnow",
+ "winnow 1.0.5",
  "zbus_macros 6.11.0",
  "zbus_utils",
  "zcheapstr",
@@ -15958,7 +16030,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "812a12be4ead7a59e18ea8f047d08add0066b73bc62fc1467066a2472ae088dd"
 dependencies = [
  "serde",
- "winnow",
+ "winnow 1.0.5",
  "zvariant",
 ]
 
@@ -15972,7 +16044,7 @@ dependencies = [
  "quote",
  "serde",
  "syn 3.0.10",
- "winnow",
+ "winnow 1.0.5",
 ]
 
 [[package]]
@@ -15982,7 +16054,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1586c021a01ca0a9216dcd874e546382e156a5cbab5fab6cb5f10087e22682a"
 dependencies = [
  "serde",
- "winnow",
+ "winnow 1.0.5",
  "zbus_names",
  "zvariant",
 ]
@@ -16182,7 +16254,7 @@ dependencies = [
  "endi",
  "enumflags2",
  "serde",
- "winnow",
+ "winnow 1.0.5",
  "zcheapstr",
  "zvariant_derive",
  "zvariant_utils",
@@ -16211,5 +16283,5 @@ dependencies = [
  "quote",
  "serde",
  "syn 3.0.10",
- "winnow",
+ "winnow 1.0.5",
 ]

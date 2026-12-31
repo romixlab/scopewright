@@ -378,6 +378,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
 - 🚧 [FILE-29 Meshes from files](features/file/FILE-29-meshes-from-files.md): Read STL, glTF, OBJ, 3MF and COLLADA files of solids, with their parts, colours, unit and size.
 - 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
+- 🚧 [FILE-31 Joints bound to tracks](features/file/FILE-31-pose-sets.md): A pose set says which track moves which joint of a robot, and commands tell how the robot stands at any time.
 
 ## Data of a project (`DATA`)
 

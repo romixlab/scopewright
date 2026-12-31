@@ -1,0 +1,3 @@
+pose-set model="files/a.urdf" {
+  joint a track="arm/m1" untis=deg
+}

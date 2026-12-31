@@ -98,6 +98,7 @@ mod packets;
 mod page_files;
 mod panel_lanes;
 mod pictures;
+mod poses;
 mod project;
 mod quitting;
 mod rate;
