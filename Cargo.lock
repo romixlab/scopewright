@@ -8486,6 +8486,7 @@ dependencies = [
  "sw_api",
  "sw_api_types",
  "sw_areas_api",
+ "sw_can",
  "sw_capture",
  "sw_capture_api",
  "sw_chart_board",

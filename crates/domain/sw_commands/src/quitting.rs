@@ -50,6 +50,7 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
 pub(crate) fn quit(process: &Process) {
     #[cfg(not(target_arch = "wasm32"))]
     let _closing = sw_scripts::at_quit(process);
+    sw_recording::can_timers::stop_all(process);
     for session in process.sessions() {
         // forced: after a panic in the first quit the session has left, and a second one goes on to the next
         session.ended.call_once_force(|_| end_open(&session));

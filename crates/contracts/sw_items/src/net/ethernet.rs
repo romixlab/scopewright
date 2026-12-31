@@ -32,6 +32,6 @@ pub struct Vlan {
     pub priority: u8,
     /// Whether the frame may be dropped first when there is no room.
     pub drop_eligible: bool,
-    /// What follows, by its EtherType.
+    /// What follows, by its EtherType; below 1536 the length of the data instead (IEEE 802.3).
     pub ether_type: u16,
 }

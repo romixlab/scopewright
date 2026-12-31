@@ -20,7 +20,9 @@ still have a `next`: go on until `next` is null.
 ## Filters
 
 A filter names fields as people know them from Wireshark: `udp.port`, `ip.proto`, `frame.len`. A layer alone, `udp`, passes
-where the packet has it. All fields:
+where the packet has it. Join tests with `and`, `or`, `not` and parentheses:
+`ip.addr == 192.0.2.0/24 and not tcp.port in {80, 8000..8010}`. A missing field passes no comparison, not even `!=`.
+All fields:
 
 ```json
 {"tool":"query","arguments":{"path":"net.fields"}}

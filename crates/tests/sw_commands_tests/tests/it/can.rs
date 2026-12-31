@@ -18,7 +18,7 @@ use sw_session_api::{Can as _, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_can_bus::{BusError, CanId, Direction, FrameKind, FrameOwned, Phase, ProtocolError};
-use ww_si::{Count, Millis, Second};
+use ww_si::{Count, Second};
 
 inventory::submit!(sw_decode::LinkedFile(&sw_decode_dbc::DBC));
 
@@ -222,16 +222,6 @@ async fn a_frame_no_bus_carries_or_without_a_bus_is_refused() {
         matches!(away, Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownRole }))),
         "{away:?}"
     );
-    assert!(device.buses()[0].sent().is_empty());
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_periodic_frame_says_that_this_build_sends_none() {
-    let (bench, device) = on_bus();
-    let session = bench.served.session();
-    let asked = session.can().send_every(&Bench::person(), of_nb0("can[0]"), frame(1, &[]), Millis::new(100)).await;
-    assert!(asked.is_err(), "{asked:?}");
-    assert!(session.can().sending(&Bench::person()).await.expect("listed").is_empty());
     assert!(device.buses()[0].sent().is_empty());
 }
 

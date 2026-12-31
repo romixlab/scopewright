@@ -8,6 +8,7 @@
 
 mod analyses;
 mod can;
+mod can_open;
 mod dbc;
 mod history;
 mod jobs;
@@ -19,6 +20,7 @@ mod threads;
 
 pub use analyses::KEEP_TASK;
 pub(crate) use analyses::{drop_lane, known as known_analyses};
+pub(crate) use can_open::HeldBefore;
 pub(crate) use looks::shown_by as looks_of;
 pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;

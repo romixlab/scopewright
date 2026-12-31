@@ -1,8 +1,12 @@
 //! Captures of both formats, read as an import reads them.
 
+mod captures;
+mod classic;
 mod corpus;
 mod fuzzed;
 mod made;
+mod ng;
+mod oracle;
 
 use fuzzed::{Read, read};
 use made::Order;

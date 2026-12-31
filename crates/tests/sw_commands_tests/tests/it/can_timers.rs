@@ -6,7 +6,7 @@ use crate::record::sources;
 use crate::{AGENT, Bench};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_actors::Joining;
+use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, LimitError, OutcomeOwned, SessionTime, SourceRefOwned};
 use sw_fake_can_bus::FakeCanBus;
@@ -245,6 +245,17 @@ async fn an_agent_is_asked_once_and_its_timer_ends_as_it_leaves() {
     };
     let now = SessionTime::new(Nanos::new(100_000_000));
     bench.commands.actors().join(AGENT, &joining, now).expect("another agent joins");
+    assert_over(&bench, &device).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_is_stopped_sends_no_more_and_starts_none_as_it_goes_on() {
+    let (bench, device) = with_bus(Bench::new());
+    start_as_agent(&bench, 7).await;
+    let actors = bench.commands.actors();
+    actors.stop(Connection::LOCAL, Some(Bench::agent_id())).expect("the person stops it");
+    assert_over(&bench, &device).await;
+    actors.resume(Connection::LOCAL, Bench::agent_id()).expect("the person lets it go on");
     assert_over(&bench, &device).await;
 }
 

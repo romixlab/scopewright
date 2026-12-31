@@ -2,7 +2,7 @@
 //!
 //! The app sends each frame by itself and never leaves that to the device, so a frame ends with who asked for it: when
 //! its caller, its project or its device goes, which is looked at before each send and while one waits. Nothing starts
-//! such a frame again. The caller was asked when the timer started; the sends run for the project, on a connection of
+//! such a frame again. Whoever stops an agent or a script stops its frames with it. The caller was asked when the timer started; the sends run for the project, on a connection of
 //! their own, and use nothing of what the caller is allowed.
 //!
 //! While the queue of the bus is full a send waits. The times that pass meanwhile count as missed and are never made up.
@@ -65,7 +65,6 @@ struct Timer {
     from: Arc<Origin>,
     bus: SourceRefOwned,
     frame: FrameOwned,
-    by: ActorId,
     sent: Count<Item, u64>,
     missed: Count<Item, u64>,
     schedule: Schedule,
@@ -90,7 +89,7 @@ impl Timer {
             bus: self.bus.clone(),
             frame: self.frame.clone(),
             every: self.schedule.every(),
-            by: self.by,
+            by: self.from.by,
             sent: self.sent,
             missed: sum(self.missed, waited),
         }
@@ -147,6 +146,8 @@ impl CanTimers {
 struct Origin {
     project: ProjectKey,
     connection: Connection,
+    /// Who asked for it.
+    by: ActorId,
     /// Tells the caller from a later one on a connection of the same number.
     arrival: Arrival,
     /// The frame and the device it goes to.
@@ -154,9 +155,10 @@ struct Origin {
 }
 
 impl Origin {
-    /// Whether the caller, the project and the device are all still there.
+    /// Whether the caller, the project and the device are all still there, and the caller may go on.
     fn is_here<H: RecordHost>(&self, process: &H) -> bool {
         process.actors().arrival(self.connection) == Some(self.arrival)
+            && process.actors().goes_on(self.by)
             && self.sending.device().is_some()
             && process.sessions().iter().any(|session| session.still_holds(self.project).is_ok())
     }
@@ -184,7 +186,7 @@ pub fn start<H: RecordHost>(
     let gone = || Error::denied("the caller left");
     let arrival = process.actors().arrival(caller).ok_or_else(gone)?;
     let by = process.actors().me(caller).map_err(|error| Error::denied(error.to_string()))?.id;
-    let from = Arc::new(Origin { project: of.0, connection: caller, arrival, sending });
+    let from = Arc::new(Origin { project: of.0, connection: caller, by, arrival, sending });
     forget_ended(&**process);
     let timers = &process.inputs().can_timers;
     let (stop, stopped) = oneshot::channel();
@@ -193,7 +195,6 @@ pub fn start<H: RecordHost>(
         from: from.clone(),
         bus,
         frame,
-        by,
         sent: Count::new(0),
         missed: Count::new(0),
         schedule: Schedule::new(every),
@@ -250,8 +251,9 @@ pub fn list<H: RecordHost>(process: &H, project: ProjectKey) -> Vec<CanTimerOwne
         .collect()
 }
 
-/// Ends the timers whose caller, project or device went: their work may only see it at the next send.
-fn forget_ended<H: RecordHost>(process: &H) {
+/// Ends the timers whose caller, project or device went, or whose caller was stopped: their work sees it only at the next
+/// send.
+pub fn forget_ended<H: RecordHost>(process: &H) {
     let timers = &process.inputs().can_timers;
     let all: Vec<_> = locked(&timers.0).all.iter().map(|timer| (timer.id, timer.from.clone())).collect();
     let gone: Vec<CanTimerId> = all.into_iter().filter(|(_, from)| !from.is_here(process)).map(|(id, _)| id).collect();

@@ -1,6 +1,8 @@
 //! The CAN panel, headless through `egui_kittest`, over the real command API behind its gate and the fake adapter in a hub
 //! in memory: the frames of the bus show in the table, and the person sends one by typing and clicking.
 
+mod table;
+
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};

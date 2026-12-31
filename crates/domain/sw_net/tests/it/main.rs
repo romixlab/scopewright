@@ -1,6 +1,7 @@
 //! Lines, trees and filters over frames made of bytes.
 
 mod filter;
+mod fuzzed;
 
 use sw_items::net::{Frame, FrameNumber, LinkType};
 use sw_net::{Line, fields, tree};

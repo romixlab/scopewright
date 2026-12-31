@@ -238,6 +238,16 @@ impl Decoders {
         attached.len() < ATTACHMENTS_MAX
     }
 
+    /// Whether the decoder `id` is attached to `of` in `session`.
+    #[must_use]
+    pub fn is_attached(&self, session: &Arc<dyn SessionHost>, id: &str, of: &SourceRefOwned) -> bool {
+        let of = [source(of)];
+        let attached = locked(&self.attached);
+        attached
+            .iter()
+            .any(|entry| is_of(entry, session) && entry.shared.kind().about.id == id && entry.sources == of)
+    }
+
     /// Notes that `script` of `session` got another text, was run for the first time or is gone: a decoder attached that
     /// is written as it starts over with the new text, waits for a first Run, or is detached.
     pub fn text_changed(&self, session: &Arc<dyn SessionHost>, script: ScriptId) {

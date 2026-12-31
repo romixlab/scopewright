@@ -7,6 +7,7 @@ code:
   - crates/domain/sw_net/src/filter
   - crates/domain/sw_net/src/reads.rs
   - crates/contracts/sw_net_api
+  - fuzz/fuzz_targets/net_filter.rs
 tests:
   - crates/domain/sw_net/tests/it
   - crates/tests/sw_commands_tests/tests/it/packets.rs
@@ -16,5 +17,7 @@ related: [NET-1, NET-7]
 `net.packets` pages through the packets that pass, `net.check_filter` says what is wrong and where, `net.fields` lists the
 names.
 
-- Done: one comparison of a number or a flag, and the name of a layer or a field alone.
-- Open: `and`, `or`, `not`, parentheses, addresses, networks and bytes. `NotYet` names what is missing.
+- Done: comparisons of numbers, flags, addresses, networks and bytes, sets with ranges, `contains`, `and`, `or`, `not` and
+  parentheses.
+- A missing field passes no comparison, not even `!=`.
+- Open: `matches`, which answers `NotYet`.

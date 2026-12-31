@@ -13,5 +13,6 @@ related: [NET-1, NET-7]
 
 The two ends stand in one order whichever way a packet went. The number of a connection is that of `udp.stream`.
 
-- Done: connections of UDP, a row each on the lane of the `connections` track.
-- Open: TCP and its states.
+- A connection of TCP or UDP has a row on the lane of the `connections` track.
+- TCP tells who opened it and whether it is opening, open, closing, closed or reset.
+- A SYN on ends whose connection is over begins the next one.

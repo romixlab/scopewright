@@ -146,8 +146,10 @@ pub(crate) async fn record(
     let of = process.fixed(cx)?;
     // a sound card listed but not open yet is opened for its recording
     let closed = sw_recording::record::connect(process, cx, &spec).await;
+    let held = crate::session::HeldBefore::of(&of.1).await;
     let started = within(&of, sw_recording::record::record(process, cx, &of, (spec, closed))).await?;
     sw_script_track::recording(process, &of.1, connection(cx), true);
+    held.attach_new(process, cx, &of.1).await;
     Ok(started)
 }
 

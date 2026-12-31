@@ -27,6 +27,7 @@ sw_import_labspec = { path = "../crates/domain/sw_import_labspec" }
 sw_items = { path = "../crates/contracts/sw_items" }
 sw_ogg = { path = "../crates/domain/sw_ogg" }
 sw_link = { path = "../crates/domain/sw_link" }
+sw_net = { path = "../crates/domain/sw_net" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
@@ -141,6 +142,13 @@ bench = false
 [[bin]]
 name = "can_log"
 path = "fuzz_targets/can_log.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "net_filter"
+path = "fuzz_targets/net_filter.rs"
 test = false
 doc = false
 bench = false

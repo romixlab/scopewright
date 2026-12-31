@@ -13,5 +13,8 @@ related: [CAN-6, CAN-7]
 
 - The device view opens it on a bus. The bytes that changed since the frame before are underlined.
 - Lost frames stand among the frames that came, and are counted.
-- Missing: the message and signals of a DBC file in each row, sorting and filtering, saved frames, frames on a timer and
-  the state of the bus.
+- The table sorts by its heads, and its filter takes a text and a range of identifiers. A fold opens the signals of a DBC
+  file. A tooltip says what a changed byte was before.
+- Frames as they came hold still while scrolled up; a button goes back to the end.
+- Missing: saved frames, frames on a timer and the state of the bus. Filter, order and open folds last until the app
+  closes.

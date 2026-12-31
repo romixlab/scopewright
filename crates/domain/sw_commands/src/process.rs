@@ -276,6 +276,7 @@ impl Process {
         locked(&self.tabs).follow(&self.actors.connections());
         self.end_scripts();
         self.desk.tries.end_those(|actor| !self.actors.goes_on(actor));
+        sw_recording::can_timers::forget_ended(self);
         self.follow_presence();
         sw_pictures::follow_connections(self);
     }

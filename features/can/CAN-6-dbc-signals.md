@@ -9,10 +9,12 @@ code:
   - crates/contracts/sw_items/src/can.rs
   - crates/domain/sw_can/src/signals.rs
   - crates/domain/sw_commands/src/session/dbc.rs
+  - crates/domain/sw_commands/src/session/can_open.rs
 tests:
   - crates/foundation/sw_dbc/tests/it
   - crates/decoders/sw_decode_dbc/tests/it
   - crates/tests/sw_commands_tests/tests/it/can.rs
+  - crates/tests/sw_commands_tests/tests/it/can_project.rs
 related: [CAN-2, DEC-1]
 ---
 
@@ -22,5 +24,9 @@ related: [CAN-2, DEC-1]
 - A signal keeps its raw number beside the scaled value. A unit that is not known stays text.
 - A chosen signal has a lane whose value holds until it changes. Lost frames leave it unknown until the next one.
 - `session.can.dbc` tells what a file of the project holds; `session.can.attach_dbc` puts its signals on the timeline.
-- Missing: extended multiplexing (`SG_MUL_VAL_`), float signals (`SIG_VALTYPE_`), comments and cycle times. A file with
-  one of the first two says so.
+- Selectors under selectors (`SG_MUL_VAL_`), floats (`SIG_VALTYPE_`), comments, cycle times (`GenMsgCycleTime`) and value
+  tables are read, wherever they stand in the file.
+- A lane is unknown from three cycles after the last frame of its message, where the file tells a cycle, and where a float
+  is no number. On a silent bus the old value stands until the next frame or the end.
+- A bus whose file in the project names a DBC file gets its lanes by itself when its frames begin to be recorded. Lanes
+  taken away stay away until the next recording. A missing or broken file is told once, and the frames record without it.

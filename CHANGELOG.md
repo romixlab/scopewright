@@ -8,6 +8,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).
+- IPv6 with its extension headers, ICMP and ICMPv6 of a capture are read into fields and tracks (NET-3).
+- TCP headers are read into fields and a track of their own, with flags, options and data length (NET-3).
+- TCP connections show who opened them and whether they are opening, open, closing, closed or reset (NET-4).
+- Packet filters take `and`, `or`, `not`, parentheses, addresses, networks, bytes and sets (NET-5).
+- DBC files: extended multiplexing, float signals, comments, cycle times and value tables are read (CAN-6).
+- A CAN signal turns unknown when its message misses three cycles or sends a float that is no number (CAN-6).
+- A CAN bus shows the signals its project keeps by themselves once it is recorded (CAN-6).
+- `session.can.send_every` sends a CAN frame on a timer until stopped, or its caller, project or device goes (CAN-7).
+- The state of a CAN bus and its error counters are recorded, where the device offers them to observers (CAN-9).
+- The CAN table sorts and filters identifiers, and a fold opens the signals of a DBC file (CAN-5).
+- CAN frames as they came hold still while scrolled up, and a button goes back to the end (CAN-5).
+- Capture packets without a time at the start stand at the file's first time (NET-2).
+- Sections of an unknown pcapng version are passed over and told (NET-2).
 - `session.can.attach_dbc` turns a bus's frames into the messages and signals of a DBC file, some as curves (CAN-6).
 - `session.can.dbc` lists the signals of a DBC file of the project and each line with a mistake (CAN-6).
 - `session.can.send` sends one CAN frame; one that no bus carries is refused with the reason (CAN-7).
