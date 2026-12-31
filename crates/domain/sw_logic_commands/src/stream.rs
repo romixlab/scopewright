@@ -499,7 +499,9 @@ impl<S: LogicSession> Streaming<S> {
         let take = self.told(&writer, why.as_deref());
         let (run, closed) = writer.end(take);
         let closed = closed.map_err(|error| error.to_string());
-        let placed = self.place(&run).map_err(|error| error.map_or_else(|| End::Moved.to_string(), |error| error.to_string()));
+        let placed = self
+            .place(&run)
+            .map_err(|error| error.map_or_else(|| End::Moved.to_string(), |error| error.to_string()));
         // the first reason led to the others
         why.or(closed.err()).or(placed.err())
     }
@@ -509,7 +511,12 @@ impl<S: LogicSession> Streaming<S> {
         if !Arc::ptr_eq(self.session.tapes().captures().store(), self.captures.store()) {
             return Err(None);
         }
-        let recorded = Recorded { run: run.run, tracks: &run.tracks, clock: run.clock, span: run.span };
+        let recorded = Recorded {
+            run: run.run,
+            tracks: &run.tracks,
+            clock: run.clock,
+            span: run.span,
+        };
         let placed = self.session.change_tapes(|tapes| tapes.add_recorded(recorded, Joins::Gathering, None));
         // with it on no tape, the recording is offered as one of its own; its open end would hide what is recorded next
         let withdrawn = self.captures.withdraw(run.open, &run.tracks).map_err(TapeError::Capture);

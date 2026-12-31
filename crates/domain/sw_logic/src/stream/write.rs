@@ -212,11 +212,7 @@ impl StreamWriter {
 }
 
 /// Adds the lane and the track of marks to `capture`.
-fn add_tracks(
-    capture: &mut Capture,
-    lane: &Lane<'_>,
-    period: Ratio64,
-) -> Result<(SeriesWriter, EventsWriter, Vec<TrackId>), StreamError> {
+fn add_tracks(capture: &mut Capture, lane: &Lane<'_>, period: Ratio64) -> Result<(SeriesWriter, EventsWriter, Vec<TrackId>), StreamError> {
     capture.carry(&ITEMS)?;
     let (writer, clock) = capture.writer();
     let levels = lane_def(lane, period, (writer.next_track_number()?, clock.get()))?;

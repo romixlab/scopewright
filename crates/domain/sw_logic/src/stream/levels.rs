@@ -456,7 +456,10 @@ mod tests {
         told(&mut stream, &edges(1, true, (0, 4), &[]));
         stream.lost(Count::new(2));
         assert!(told(&mut stream, &edges(0, true, (8, 10), &[])).is_empty());
-        assert!(told(&mut stream, &edges(1, false, (12, 14), &[])).is_empty(), "samples 8 to 11 have one level of two");
+        assert!(
+            told(&mut stream, &edges(1, false, (12, 14), &[])).is_empty(),
+            "samples 8 to 11 have one level of two"
+        );
         assert_eq!(told(&mut stream, &edges(0, false, (10, 14), &[13])), one(12, "0010"));
     }
 

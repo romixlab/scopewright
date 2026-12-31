@@ -117,7 +117,10 @@ fn channels(asked: &[Index<Channel, u8>], channels: usize) -> Result<(), ConfigF
     if let Some(channel) = asked.iter().find(|channel| usize::from(channel.get()) >= channels) {
         return Err(ConfigFault::UnknownChannel { channel: *channel, channels });
     }
-    let twice = asked.iter().enumerate().find(|(at, channel)| asked.iter().take(*at).any(|before| before == *channel));
+    let twice = asked
+        .iter()
+        .enumerate()
+        .find(|(at, channel)| asked.iter().take(*at).any(|before| before == *channel));
     twice.map_or(Ok(()), |(_, channel)| Err(ConfigFault::Twice { channel: *channel }))
 }
 
@@ -184,7 +187,9 @@ mod tests {
         for channels in 1..=MAX_CHANNELS {
             let refusal = sustained(channels, Hertz::giga(1_u32)).expect_err("too fast for any");
             assert!(refusal.to_string().len() <= 64, "{refusal}");
-            let StreamRefusal::NotSustained { rate_max, .. } = refusal else { panic!("{refusal}") };
+            let StreamRefusal::NotSustained { rate_max, .. } = refusal else {
+                panic!("{refusal}")
+            };
             assert_eq!(sustained(channels, rate_max), Ok(()), "{channels} channels at {rate_max:?}");
         }
     }

@@ -113,7 +113,10 @@ pub fn beside(model: &ApiBundleOwned, at: &[u32], wanted: &str) -> Option<Vec<u3
         Some((parent, _)) => parent.get_as_level(model).ok()?,
         None => &model.root,
     };
-    let mut others = level.items.iter().filter(|other| other.is_array() == own.is_array() && serves(model, other, wanted));
+    let mut others = level
+        .items
+        .iter()
+        .filter(|other| other.is_array() == own.is_array() && serves(model, other, wanted));
     let found = others.next().filter(|_| others.next().is_none())?;
     let parent = at.len().checked_sub(1 + usize::from(index.is_some()))?;
     Some(at.iter().copied().take(parent).chain([found.id.0]).chain(*index).collect())
