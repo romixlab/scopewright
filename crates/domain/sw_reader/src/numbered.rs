@@ -58,4 +58,12 @@ impl TrackReader<'_> {
             Ok(NumberedItem { ordinal, start: Tick(start), flags, payload })
         })
     }
+
+    /// When the event of the number `ordinal` starts, on the track's own clock; `None` where none of that number reads.
+    pub fn start_of(&self, ordinal: u64) -> Option<Tick> {
+        match &self.track.main {
+            Some(TrackItems::Events { reads, .. }) => reads.start(ordinal).ok().flatten().map(Tick),
+            Some(TrackItems::Series(_)) | None => None,
+        }
+    }
 }

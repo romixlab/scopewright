@@ -41,5 +41,7 @@ related: [TL-263, TL-265, NET-5, NET-6, CAN-6]
 - `session.lane_filters` lists, sets and clears the filters, and tells what fields a track offers.
 - `sw_benchmarks filters` times a million CAN frames and a million packets.
 
+Items that came late are kept apart from the lane (their backfill run): it does not draw them, so the filter does not count them.
+
 Open: a series of samples takes no filter yet, and its menu entry says so. It will take a condition on its numbers. The web build has
 no lane menus and draws no filters.

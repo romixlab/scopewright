@@ -369,7 +369,8 @@ impl Work {
         self.told = Some(Instant::now());
         let is_final = self.runs.iter().all(|run| run.is_done);
         let is_slow = self.runs.iter().any(|run| run.rule.is_slow());
-        let runs = self.runs.iter().map(|run| (run.id, run.result.snapshot())).collect();
+        let made = self.runs.iter_mut().map(|run| Ok((run.id, run.result.snapshot(&run.open)?)));
+        let runs = made.collect::<Result<Vec<_>, String>>()?;
         let result = of_runs(runs, is_final)?;
         {
             let mut state = locked(&self.shared.state);
@@ -397,67 +398,96 @@ fn range_result(store: &Store, track: TrackRef, (fields, rule): (&Fields, &Rule)
 impl Run {
     fn forget(&mut self, again: &Again) {
         self.is_over = false;
-        if matches!(self.result, RunResult::Range(_)) {
-            // eventfull's judge finds by itself what moved, but keeps the rest: a changed item has the rule judge the run from the start
-            if matches!(again, Again::Items(_)) {
-                self.result = RunResult::own();
-                self.judged = Judged::default();
+        match (again, &self.result) {
+            // eventfull's judge finds by itself what moved
+            (Again::Open, RunResult::Range(_)) => {}
+            // but keeps the rest: with a changed item the rule judges the run from the start. States move all together
+            (Again::Items(_), RunResult::Range(_)) => self.begin_again(),
+            (Again::Open, RunResult::Own(_)) if self.is_state => self.begin_again(),
+            (Again::Open, RunResult::Own(_)) => self.forget_open(0),
+            (Again::Items(ordinals), RunResult::Own(_)) => {
+                self.judged.forget(ordinals);
+                if self.open.first().is_some_and(|first| ordinals.end > first) {
+                    self.forget_open(ordinals.start);
+                }
             }
-            return;
-        }
-        match again {
-            Again::Items(ordinals) => self.judged.forget(ordinals),
-            Again::Open => self.forget_from(self.open.first().unwrap_or_default()),
         }
     }
 
-    fn forget_from(&mut self, ordinal: u64) {
-        self.judged.forget(&(ordinal..u64::MAX));
-        self.open.forget_from(ordinal);
+    /// Forgets all that was judged.
+    fn begin_again(&mut self) {
+        self.result = RunResult::own();
+        self.judged = Judged::default();
+        self.open = Open::default();
     }
 
-    /// Forgets the items judged whose numbers others have since: one came out of order, or a state was put before them.
+    /// Forgets the items from `ordinal` on whose numbers are not final.
+    fn forget_open(&mut self, ordinal: u64) {
+        if let Some(first) = self.open.first() {
+            let from = ordinal.max(first);
+            self.judged.forget(&(from..u64::MAX));
+            self.open.forget_from(from);
+        }
+    }
+
+    /// Forgets the items judged whose numbers others have since: one came out of order, or a state was put before them. Those
+    /// whose numbers are final now go to the result.
     fn keep_numbers(&mut self, opened: &Opened<'_>, numbers: Ordinals) -> Result<(), String> {
-        let read = |ordinals| opened.reader.numbered(ordinals);
-        self.open.settle(numbers.first);
-        // states are never final while they are written, and may be many: the last one tells of all
-        let is_same = self.is_state && self.open.is_last_there(read).map_err(|error| error.to_string())?;
-        if !is_same && let Some(from) = self.open.moved(read).map_err(|error| error.to_string())? {
-            self.forget_from(from);
+        if self.is_state {
+            if !self.result.is_numbered_as(|ordinal| opened.reader.start_of(ordinal)) {
+                self.begin_again();
+            }
+            return Ok(());
         }
-        self.open.settle(numbers.stable);
-        Ok(())
+        // held no more
+        drop(self.open.settle(numbers.first));
+        let moved = self.open.moved(|ordinals| opened.reader.numbered(ordinals));
+        if let Some(from) = moved.map_err(|error| error.to_string())? {
+            self.forget_open(from);
+        }
+        match self.open.settle(numbers.stable) {
+            Some((ordinals, piece)) => self.result.add(ordinals, piece),
+            None => Ok(()),
+        }
     }
 
-    /// Judges the next piece that `look` asks for; `false` once there is none.
-    fn go_on(&mut self, (store, track, opened): (&Store, TrackRef, &Opened<'_>), look: &Look<'_>) -> Result<bool, String> {
-        let Look { turn, numbers, shown, span } = *look;
-        if let RunResult::Range(judge) = &mut self.result {
-            // it takes the shown part first by itself
-            return Ok(turn == Turn::All && step(judge, store, span)?);
-        }
-        let all = numbers.first..numbers.end.max(numbers.first);
+    /// The next piece that `look` asks for: what the window shows before the rest, and items with final numbers before the
+    /// open ones, which are judged in their order.
+    fn next(&self, look: &Look<'_>) -> Option<(Range<u64>, Numbers)> {
+        let Look { turn, numbers, shown, .. } = *look;
+        let end = numbers.end.max(numbers.first);
+        // a state is never final while it is written: when the result is read, their starts tell whether they moved
+        let (kept, kind) = if self.is_state {
+            (end, Numbers::States)
+        } else {
+            (numbers.stable.clamp(numbers.first, end), Numbers::Final)
+        };
+        let all = numbers.first..kept;
+        let is_open_shown = shown.is_some_and(|shown| shown.end > kept);
         let next = match (turn, shown) {
             (Turn::Shown, None) => None,
             (Turn::Shown, Some(shown)) => self.judged.missing(&(shown.start.max(all.start)..shown.end.min(all.end)), PIECE_MAX),
             (Turn::All, _) => self.judged.next(&all, shown, PIECE_MAX),
         };
-        let Some(mut next) = next else { return Ok(false) };
-        let is_open = next.start >= numbers.stable;
-        if !is_open {
-            // a piece holds items of one kind
-            next.end = next.end.min(numbers.stable);
+        next.map(|next| (next, kind)).or_else(|| {
+            let open = (turn == Turn::All || is_open_shown).then(|| self.judged.missing(&(kept..end), PIECE_MAX));
+            open.flatten().map(|next| (next, Numbers::Open))
+        })
+    }
+
+    /// Judges the next piece that `look` asks for; `false` once there is none.
+    fn go_on(&mut self, (store, track, opened): (&Store, TrackRef, &Opened<'_>), look: &Look<'_>) -> Result<bool, String> {
+        if let RunResult::Range(judge) = &mut self.result {
+            // it takes the shown part first by itself
+            return Ok(look.turn == Turn::All && step(judge, store, look.span)?);
         }
-        let kind = match (self.is_state, is_open) {
-            (true, _) => Numbers::States,
-            (false, true) => Numbers::Open,
-            (false, false) => Numbers::Final,
-        };
+        let Some((next, kind)) = self.next(look) else { return Ok(false) };
         let judged = piece((store, track, opened), (&self.fields.of, &self.rule), (next.clone(), kind))?;
-        if is_open {
-            self.open.add(judged.seen.iter().copied());
+        match kind {
+            Numbers::Final => self.result.add(next.clone(), judged)?,
+            Numbers::States => self.result.add_states(next.clone(), judged, |ordinal| opened.reader.start_of(ordinal))?,
+            Numbers::Open => self.open.add(judged),
         }
-        self.result.add((next.clone(), kind), judged)?;
         self.judged.add(next);
         Ok(true)
     }

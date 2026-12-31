@@ -17,7 +17,7 @@ use ww_api::prelude::DeserializeShrinkWrap as _;
 use ww_can_bus::{FrameKind, RxFrame};
 
 /// What the items `ordinals` of `opened` are by `rule`, with their fields read as `of` says, and what they were where `numbers`
-/// are not final. Nothing is held between two
+/// are open. Nothing is held between two
 /// pieces, so a piece is as long as a stop may wait.
 ///
 /// # Errors
@@ -28,7 +28,7 @@ pub(crate) fn piece(
     (of, rule): (&Of, &Rule),
     (ordinals, numbers): (Range<u64>, Numbers),
 ) -> Result<Piece, String> {
-    let ordinals = (ordinals, numbers != Numbers::Final);
+    let ordinals = (ordinals, numbers == Numbers::Open);
     match rule {
         Rule::Packets(filter) => packets((store, track, opened), filter, ordinals),
         Rule::Items(filter) => items(opened, (of, filter), ordinals),
