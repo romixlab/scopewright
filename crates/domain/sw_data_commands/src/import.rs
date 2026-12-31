@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
 use sw_data::disk::Weighs;
-use sw_data::import::{FileBytes as _, ImportError, ReadAs, ReaderId};
+use sw_data::import::{FileBytes as _, ImportError, Importer, ReadAs, ReaderId};
+use sw_data::seen::Mark;
 use sw_data::tables::Maker;
 use sw_data_api::{
     CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, ImporterError, ImporterMakes, NewImportOwned,
@@ -224,12 +225,8 @@ pub(crate) async fn preview(
 
 pub(crate) async fn import(process: &Arc<impl DataHost>, cx: &CallContext, mut new: NewImportOwned) -> Reply<JobId> {
     let (host, me) = host(process, cx)?;
-    let how = match core::mem::replace(&mut new.becomes, ImportAsOwned::Table(None)) {
-        ImportAsOwned::Table(choices) => How::Table(choices),
-        ImportAsOwned::File => How::File,
-        ImportAsOwned::By { importer, settings } => chosen(&**process, (&importer, settings.as_str()), &new.from)?,
-        ImportAsOwned::Unknown(_) => return Err(Error::unimplemented("this version cannot make that of a file").into()),
-    };
+    let becomes = core::mem::replace(&mut new.becomes, ImportAsOwned::Table(None));
+    let how = how(&**process, becomes, &new.from)?;
     let from = core::mem::replace(&mut new.from, ImportFromOwned::Text(MaxLen::default()));
     let is_on_disk = matches!(from, ImportFromOwned::Disk(_));
     let file = source(&**process, cx, &*host, from).await?;
@@ -237,19 +234,31 @@ pub(crate) async fn import(process: &Arc<impl DataHost>, cx: &CallContext, mut n
     let leave = shown::import_leave(&**process, cx, &*host.session, (new.path.0.as_str(), new.replace, size)).await?;
     host.may_fill.store(leave.lets.fills, Ordering::Relaxed);
     let host: Arc<dyn ImportHost> = host;
+    let importer = process.desk().importer();
+    take_in((&host, me), (how, importer), (file, &new, leave.over)).await
+}
+
+/// Begins to take `file` in for `me` as `how` says, to where `new` puts it: in the place of what was `seen` there alone.
+/// `importer` reads a text.
+async fn take_in(
+    (host, me): (&Arc<dyn ImportHost>, ActorId),
+    (how, importer): (How, Importer),
+    (file, new, seen): (SourceFile, &NewImportOwned, Option<Mark>),
+) -> Reply<JobId> {
+    let store = host.store();
     let begun = match how {
         How::File => {
-            let new = NewFile::of(&host.store(), file, &new).map_err(CallError::Api)?.held_to(leave.over);
-            sw_imports::import_file(&host, me, new)
+            let new = NewFile::of(&store, file, new).map_err(CallError::Api)?;
+            sw_imports::import_file(host, me, new.held_to(seen))
         }
         How::Table(choices) => {
-            let new = NewText::of(&host.store(), file, choices, &new).map_err(CallError::Api)?.held_to(leave.over);
-            sw_imports::import_text(&host, me, process.desk().importer(), new)
+            let new = NewText::of(&store, file, choices, new).map_err(CallError::Api)?;
+            sw_imports::import_text(host, me, importer, new.held_to(seen))
         }
-        How::By((ImporterMakes::Tracks, by)) => return recording(&host, me, by, file).await,
-        How::By((_, by)) => {
-            let new = NewTables::of(&host.store(), file, &new).map_err(CallError::Api)?.held_to(leave.over);
-            sw_imports::import_tables(&host, me, by, new)
+        How::Tracks(by) => return recording(host, me, by, file).await,
+        How::Tables(by) => {
+            let new = NewTables::of(&store, file, new).map_err(CallError::Api)?;
+            sw_imports::import_tables(host, me, by, new.held_to(seen))
         }
     };
     begun.map_err(|error| not_begun(&error).into())
@@ -261,8 +270,20 @@ enum How {
     File,
     /// As a table of a text, read with these choices or a guess.
     Table(Option<CsvChoicesOwned>),
-    /// With an importer by its id, which makes this.
-    By((ImporterMakes, ReadBy)),
+    /// Onto the timeline, by an importer.
+    Tracks(ReadBy),
+    /// As the tables an importer finds in it.
+    Tables(ReadBy),
+}
+
+/// How a file `from` there `becomes` what a call asks for.
+fn how(process: &impl DataHost, becomes: ImportAsOwned, from: &ImportFromOwned) -> Reply<How> {
+    match becomes {
+        ImportAsOwned::Table(choices) => Ok(How::Table(choices)),
+        ImportAsOwned::File => Ok(How::File),
+        ImportAsOwned::By { importer, settings } => chosen(process, (&importer, settings.as_str()), from),
+        ImportAsOwned::Unknown(_) => Err(Error::unimplemented("this version cannot make that of a file").into()),
+    }
 }
 
 /// The importer that a call names with `settings` for a file `from` there, as it is in use now.
@@ -284,7 +305,11 @@ fn chosen(process: &impl DataHost, (named, settings): (&StepRefOwned, &str), fro
             settings: chosen.settings,
         },
     };
-    Ok(How::By((chosen.makes, by)))
+    Ok(if chosen.makes == ImporterMakes::Tracks {
+        How::Tracks(by)
+    } else {
+        How::Tables(by)
+    })
 }
 
 /// Has the recording in `file` read onto the timeline for `me`, as `by` says. It waits until the file was looked at, not until
