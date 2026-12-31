@@ -228,6 +228,19 @@ impl ItemValue<'_> {
         Some(ItemNumber { number: number.to_f64(), unit: number.symbol().into() })
     }
 
+    /// The number it is, where it is one number and no more; `None` for one of several channels or fields.
+    pub fn whole_number(&self) -> Option<ItemNumber<'_>> {
+        match &self.decoded {
+            Decoded::Told(told) => {
+                let [field] = told.fields() else { return None };
+                let (number, unit) = field.value.number().filter(|_| field.name == ItemField::WHOLE)?;
+                Some(ItemNumber { number, unit: unit.into() })
+            }
+            Decoded::Numbers(numbers) if !numbers.is_alone() => None,
+            _ => self.channel(Index::new(0)),
+        }
+    }
+
     /// Its number, with the unit of its type: a quantity, or a plain number as a ratio. `None` for anything else.
     pub(crate) fn number(&self) -> Option<DynQuantity> {
         let (api, ty, value) = match &self.decoded {

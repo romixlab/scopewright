@@ -18,12 +18,12 @@ use ww_si::units::{Byte, Item};
 use ww_si::{Count, Index};
 
 /// Most bytes the parts of a reply around its items take as JSON.
-const ENVELOPE_JSON_MAX: usize = 1024;
+pub(super) const ENVELOPE_JSON_MAX: usize = 1024;
 /// Most bytes one item takes as JSON, past which its fields are cut: an item with its payload in hex still fits a
 /// reply.
 const ITEM_JSON_MAX: usize = READ_REPLY_MAX - ENVELOPE_JSON_MAX - 2 * ITEM_DETAIL_MAX;
 /// Bytes of an item as JSON without its texts, at most: its place, its lasting reference, its times, the names of all.
-const ITEM_FRAME_JSON: usize = 640;
+pub(super) const ITEM_FRAME_JSON: usize = 640;
 /// Bytes of a field as JSON without its texts.
 const FIELD_FRAME_JSON: usize = 24;
 
@@ -205,7 +205,7 @@ fn field_view(field: &ItemField) -> FieldOwned {
 }
 
 /// The bytes `text` takes in a JSON string, at most.
-fn json_len(text: &str) -> usize {
+pub(super) fn json_len(text: &str) -> usize {
     let escaped = |byte: u8| match byte {
         b'"' | b'\\' => 2,
         0..0x20 => 6,
