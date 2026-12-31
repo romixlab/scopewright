@@ -7,8 +7,10 @@ use super::{LOOK_EVERY, MODULE, NEVER, allowed, ended, files, row, spectrum, sta
 use crate::Bench;
 use eventfull_module_host::{Grants, PersonsAct, Standing};
 use minisign::KeyPair;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
+use sw_api::Scopewright as _;
 use sw_export_programs::{BySignature, ModuleKeys, Signature, WithdrawnTexts, withdraw};
 use sw_exports_api::ExportWhatOwned;
 use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, Jobs as _, Session as _};
@@ -19,6 +21,7 @@ const NOTHING: Grants = Grants {
     temporary_files: None,
     gpu: false,
     network: false,
+    openers: BTreeSet::new(),
     unprotected: true,
 };
 

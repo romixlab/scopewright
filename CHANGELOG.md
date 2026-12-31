@@ -12,7 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A decoder can read the output of another: I2C calls read off lines feed the decoder of a chip (DEC-11).
 - Lost samples and unreadable items are a gap on a decoder's tracks; the next decoder joins nothing over it (DEC-11).
 - Outputs of decoders saved with a project are sources for decoders once it is opened again (DEC-11).
-- The agents' tool `guide` finds what the app can do by the words of a job, `find`, or by `area` (AI-31).
+- The agents' tool `guide` finds what the app can do by a job's words, `find`, or by `area` (AI-31).
 - `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
 - The agents' guide has topics on CAN, the other buses, power, projects and modules (AI-31).
 - Drag a field onto a lane of its unit, or past the last lane for a new one (TL-383).

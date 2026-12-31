@@ -2,7 +2,8 @@
 //! of `eventfull_timeline`. Their results are made in `sw_lane_filter`.
 
 use super::Lane;
-use eventfull_timeline::widget::{FilterState, MatchCount, Timeline};
+use eventfull_timeline::widget::Timeline;
+use eventfull_view::filter::{FilterState, MatchCount};
 use eventfull_view::{Direction, ViewState};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_capture::eventfull_store::LaneTrack;

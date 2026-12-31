@@ -92,7 +92,7 @@ fn a_row_holds_the_block_as_it_is() {
     );
     assert!(faults("CAN-1", &ability).is_empty());
     let wrong = Ability {
-        area: "cna".to_owned(),
+        area: "nowhere".to_owned(),
         reach: vec!["data".to_owned()],
         ..ability
     };

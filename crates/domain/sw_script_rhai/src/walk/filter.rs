@@ -224,7 +224,7 @@ impl Reader<'_> {
             Expr::BoolConstant(set, _) if matches!(kind, Kind::Flag | Kind::Any) => Some(Literal::Whole((*set).into())),
             Expr::StringConstant(text, _) if matches!(kind, Kind::Text | Kind::Any) => Some(Literal::Bytes(text.as_bytes().to_vec())),
             Expr::StringConstant(text, _) if matches!(kind, Kind::Bytes | Kind::Mac | Kind::Ipv4 | Kind::Ipv6) => Literal::read(text, kind),
-            Expr::IntegerConstant(..) | Expr::FloatConstant(..) | Expr::BoolConstant(..) | Expr::StringConstant(..) => None,
+            Expr::FloatConstant(..) | Expr::BoolConstant(..) | Expr::StringConstant(..) => None,
             Expr::CharConstant(..) => None,
             _ => return Err(self.not_yet(at)),
         };

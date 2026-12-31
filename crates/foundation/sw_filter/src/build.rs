@@ -85,7 +85,7 @@ fn joined(tests: &[Test], ends: bool, each: impl Fn(&Test) -> Option<bool>) -> O
 
 /// The place of what is added next to `list`. A filter ends long before the places do, by [COMPARISONS_MAX].
 fn next_of<T>(list: &[T]) -> Index<Item, u32> {
-    Index::new(u32::try_from(list.len()).unwrap_or(u32::MAX))
+    Index::new(u32::try_from(list.len()).expect("a filter has at most COMPARISONS_MAX parts"))
 }
 
 impl Builder {

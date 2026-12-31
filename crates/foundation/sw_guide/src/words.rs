@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn empty_and_repeated_words_are_left_out() {
-        assert_eq!(stems("the frames of a frame", Can::Verb), ["fram"]);
+        assert_eq!(stems("the links of a link", Can::Verb), ["link"]);
         assert!(stems("  ?! ", Can::Asked).is_empty());
     }
 }

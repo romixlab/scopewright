@@ -4,6 +4,7 @@
 use super::{ExportsApart, MODULE, PROGRAM, ended, install, installed, module_folder, row, spectrum, start};
 use crate::Bench;
 use eventfull_module_host::{Grants, ModuleFile, PersonsAct, Relay, Standing, read_module};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use sw_export_programs::Work;
@@ -19,6 +20,7 @@ const GRANTS: Grants = Grants {
     temporary_files: None,
     gpu: false,
     network: false,
+    openers: BTreeSet::new(),
     unprotected: true,
 };
 

@@ -2,7 +2,7 @@
 id: TL-383
 title: Any field to any view, by drag
 status: wip
-summary: A field is dragged by its name, wherever it stands, onto a lane, past the last lane or onto an axis; menus and commands do the same.
+summary: A field is dragged by its name onto a lane, past the last lane or onto an axis; menus and commands do the same.
 related: [TL-262, TL-381, TL-382, AI-1]
 code:
   - crates/contracts/sw_api_types/src/field.rs

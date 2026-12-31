@@ -8,6 +8,7 @@ use eventfull_reader_module::api::ReaderModuleDyn;
 use eventfull_step_module::api::{InputColumnOwned, InputOwned, RequestOwned, StepModuleDyn};
 use eventfull_step_module::tables::{CellsOwned, ColumnOwned, JobErrorOwned, KindOwned, Role, Stored, ValuesOwned};
 use eventfull_table_testkit::{read_all, run_step};
+use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -33,6 +34,7 @@ pub(super) const GRANTS: Grants = Grants {
     temporary_files: None,
     gpu: false,
     network: false,
+    openers: BTreeSet::new(),
     unprotected: true,
 };
 

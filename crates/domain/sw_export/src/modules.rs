@@ -151,8 +151,8 @@ impl Modules {
             let served = Served::Program {
                 file: Box::new(file.clone()),
                 starts: Arc::clone(starts),
-                grants,
                 has_network: matches!(standing, Standing::Allowed(_)) && connects(&file, &grants),
+                grants,
             };
             let read = Known::new(served, file.shape.clone());
             let formats = read.as_ref().map_or(&[][..], |module| module.formats.as_slice());

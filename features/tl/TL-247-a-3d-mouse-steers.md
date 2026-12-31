@@ -2,7 +2,7 @@
 id: TL-247
 title: A 3D mouse steers the timeline and the charts
 status: done
-summary: With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms. A chart used last moves the same way.
+summary: A SpaceMouse's puck pans along time, scrolls lanes across it, and zooms when pushed or pulled. It moves the chart used last too.
 code:
   - crates/product/scopewright/src/puck.rs
   - crates/ui/sw_panels/src/puck.rs
