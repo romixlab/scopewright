@@ -57,6 +57,8 @@ pub(crate) struct Inspector {
     span: Option<TimeRange>,
     /// The entry whose recipe is to open, until the page takes it.
     recipe: Option<DataPathOwned>,
+    /// Something failed here since the page asked last, for a person who may have it out of sight.
+    is_needed: bool,
 }
 
 impl Inspector {
@@ -74,7 +76,13 @@ impl Inspector {
             is_making: false,
             span: None,
             recipe: None,
+            is_needed: false,
         }
+    }
+
+    /// Whether the entry did not read, or a command failed, since the last call.
+    pub(crate) fn take_need(&mut self) -> bool {
+        core::mem::take(&mut self.is_needed)
     }
 
     /// The same, which makes a table once more as `again` tells.
@@ -94,7 +102,7 @@ impl Inspector {
             self.asked = at.map(|(place, path)| DetailAsked::new(place.clone(), path.clone()));
             self.picked_at = Some(sw_panels::window_time(ctx));
             (self.feed, self.shown, self.failed, self.refused) = (None, None, None, None);
-            self.is_making = false;
+            (self.is_making, self.is_needed) = (false, false);
         }
         let Some(asked) = &self.asked else { return };
         if let Some(at) = self.picked_at {
@@ -125,10 +133,12 @@ impl Inspector {
                 }
                 Ok(Came::WentBack) => self.refused = None,
                 Ok(Came::Making) => (self.refused, self.is_making) = (None, true),
-                Err(error) => self.refused = Some(error.to_string()),
+                Err(error) => (self.refused, self.is_needed) = (Some(error.to_string()), true),
             }
         }
         if let Some(why) = sw_panels::failed_read(feed, ctx, RETRY) {
+            // said once: it is read again and again, and the person may have closed the panel since
+            self.is_needed |= self.failed.is_none();
             self.failed = Some(why);
         }
     }

@@ -387,6 +387,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The details of an entry picked on the Data page show in the Inspector, and the page is wider (DATA-1, PLAT-2).
 - Takes wire_weaver 0.30.0 and ww_stdlib 0.32.0; older projects open as before (DEV-1).
 - A project file with a damaged index opens without loss, and deleting files on the Storage page repairs it (FILE-24).
 - A step gets the columns named as it asks for them, also those it can do without (DATA-16).

@@ -157,7 +157,7 @@ pub(crate) fn lines(ui: &mut Ui, lines: &[Line], draw: &Draw<'_>) -> Option<Clic
 fn menu(response: &Response, path: &DataPathOwned, draw: &Draw<'_>) -> Option<Act> {
     let mut chosen = None;
     response.context_menu(|ui| {
-        for act in Act::ENTRY {
+        for act in Act::ENTRY.into_iter().chain([Act::Details]) {
             let off = (draw.off)(act, path);
             let item = ui.add_enabled(off.is_none(), egui::Button::new(act.label()));
             if Tip::new(act.label()).text(act.help()).off_because(off).show(item).clicked() {

@@ -143,6 +143,7 @@ fn a_script_is_made_and_opened_from_the_data_page() {
     h.get_by_label("Scripts, 0");
     h.get_by_label("New program").click();
     until(&mut h, "the script in the list", |h| h.query_by_label("Scripts, 1").is_some());
+    crate::ui::open_inspector(&mut h);
     let line = h.get_by_label_contains(", program");
     line.click();
     until(&mut h, "Open to turn on for the script picked", |h| {

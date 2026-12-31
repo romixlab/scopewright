@@ -9,7 +9,7 @@ use sw_data_ui::{DataPanel, DataWish};
 use ww_api::prelude::MaxLen;
 
 /// The labels of the menu, from the top down.
-const ITEMS: [&str; 11] = [
+const ITEMS: [&str; 12] = [
     "Open",
     "Rename or move",
     "Write a note",
@@ -21,6 +21,7 @@ const ITEMS: [&str; 11] = [
     "Keep on this PC",
     "Put into the project",
     "Remove",
+    "Show the details",
 ];
 
 fn full() -> Harness<'static, DataPanel> {

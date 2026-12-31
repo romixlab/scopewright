@@ -62,6 +62,8 @@ pub(crate) enum Act {
     Note,
     /// What an older version kept, to where it holds.
     BringInOld,
+    /// What is known of the entry, in the Inspector or in its place at the page.
+    Details,
 }
 
 /// All the page says about one action.
@@ -92,7 +94,7 @@ const _: () = assert!(RECIPE_SERIES_MAX == 256, "the text above says how many");
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
-const WORDS: [Words; 25] = [
+const WORDS: [Words; 26] = [
     Words {
         act: Act::NewTable,
         label: "Table",
@@ -268,6 +270,13 @@ const WORDS: [Words; 25] = [
         help: "Puts them where this version keeps them, so that they hold; one undo takes that back",
         off: None,
     },
+    Words {
+        act: Act::Details,
+        label: "Show the details",
+        icon: ph::PLUS,
+        help: "Shows where the entry came from, its versions and its note, and puts the keyboard there",
+        off: None,
+    },
 ];
 
 const _: () = {
@@ -338,6 +347,9 @@ impl Act {
     /// Why it is off for `entries`, all those picked in `place`: several go into a step together or have a
     /// recipe run on each, and nothing else takes them.
     pub(crate) fn off_for_all(self, entries: &[&EntryInfoOwned], place: &Place) -> Option<&'static str> {
+        if self == Self::Details && !entries.is_empty() {
+            return None;
+        }
         match entries {
             [] => self.off_for(None, place),
             [entry] => self.off_for(Some(entry), place),
@@ -522,7 +534,14 @@ mod tests {
             &Act::BAR,
             &Act::STARTS,
             &Act::ENTRY,
-            &[Act::SetSetting, Act::Attach, Act::Detach, Act::SearchFiles, Act::BringInOld],
+            &[
+                Act::SetSetting,
+                Act::Attach,
+                Act::Detach,
+                Act::SearchFiles,
+                Act::BringInOld,
+                Act::Details,
+            ],
         ];
         for act in all.into_iter().flatten() {
             assert!(!act.help().is_empty(), "{act:?}");

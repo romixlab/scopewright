@@ -23,10 +23,11 @@ tests:
   - crates/ui/sw_data_ui/tests/it/ways.rs
   - crates/product/scopewright/tests/it/data_outside.rs
   - crates/product/scopewright/tests/it/example_data.rs
-related: [PLAT-12]
+  - crates/product/scopewright/tests/it/inspector.rs
+related: [PLAT-12, PLAT-2]
 ---
 
-The page has a bar over a list, a middle and a place for the Inspector. The list shows This project or This PC, with a
+The page has a bar over a list and a middle; the window's Inspector shows the details of the entry picked. The list shows This project or This PC, with a
 search field, in groups: Tables, Pictures, Files, Scripts, Notes and Settings, each with its count and its own "+". It can also
 be grouped by folder or by maker, and sorted by name, time or size. A line names what a person must know of an entry: stale,
 being written, ended early, damaged, from outside. The arrows, Home, End and Enter work in the list. A click with Ctrl or Shift
@@ -50,8 +51,14 @@ them all as they are, import them together, look at each, or leave them out. Ctr
 `data.ask_above`, or leaves less than `data.keep_free`, is asked for with its size and what is left. A browser page takes in
 pasted text and picked files only. A project, a sound or a bug report dropped there opens as on any page.
 
-At the right stand the conditions of the entry picked, its columns with unit and range, where it came from, its versions and its
-note. A version before the current one has Go back, a new change that undo takes back. The ranges are read once: a table that
+The details of the entry picked are its facts and actions, its conditions, its columns with unit and range, where it came from,
+its versions and its note. A version before the current one has Go back, a new change that undo takes back. The ranges are read once: a table that
 grows is read on from where the last look ended. An imported table names its file.
+
+The Inspector shows the details where the window has one (PLAT-2). A page in an OS window of its own keeps a place for them at
+its right, or below where it is narrow. A pick leaves a closed Inspector closed. A form, a copy, a refusal and an entry that does
+not read open it, and so does "Show the details" in the menu of a line. With an entry picked, Tab goes from the list to the
+details and Shift+Tab or Escape back; the arrows, Home, End, Enter and Ctrl+V work there too. Each entry keeps the place it was
+scrolled to.
 
 The page takes the place of the planned Library page.
