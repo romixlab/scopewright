@@ -73,6 +73,8 @@ futures-channel = { workspace = true }
 sw_panels = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
+# the links to places, read from their text (PLAT-86)
+sw_address = { workspace = true }
 sw_decode = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
 sw_decode_dbc = { workspace = true }

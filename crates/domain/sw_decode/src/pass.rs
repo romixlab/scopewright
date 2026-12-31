@@ -95,17 +95,12 @@ impl fmt::Display for DecodeError {
         match self {
             Self::Store(error) => write!(f, "the store failed: {error}"),
             Self::Capture(error) => write!(f, "the decoded track failed: {error}"),
-            Self::Engine(error) => write!(f, "{error}"),
-            #[cfg(not(target_arch = "wasm32"))]
-            Self::Worker(error) => write!(f, "{error}"),
-            #[cfg(not(target_arch = "wasm32"))]
-            Self::App(error) => write!(f, "{error}"),
             Self::WrongItems { port } => write!(f, "{port} takes other items than this source has"),
             Self::ForeignItems { port } => write!(f, "{port} has items the app cannot keep"),
-            Self::Samples(error) => write!(f, "{error}"),
-            Self::Wires(error) => write!(f, "{error}"),
             Self::Full(why) => f.write_str(why),
             Self::Unplaced => f.write_str("the recording has no place on the session's clock"),
+            // the others say all there is to say in the error they hold
+            _ => core::error::Error::source(self).map_or(Ok(()), |error| write!(f, "{error}")),
         }
     }
 }

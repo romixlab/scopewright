@@ -622,6 +622,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_export_api"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
+dependencies = [
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_export_module"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
+dependencies = [
+ "eventfull_export_api",
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_feed"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
@@ -1356,6 +1387,9 @@ name = "lz4_flex"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ecbdfe44b1bd960b68170b417450a628c43f7cf56bb3c5317e61cb230ee7f226"
+dependencies = [
+ "twox-hash",
+]
 
 [[package]]
 name = "mach2"
@@ -1713,6 +1747,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rustc-stable-hash"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1736,6 +1779,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "schemars"
@@ -1777,12 +1826,15 @@ dependencies = [
  "exact_units",
  "libfuzzer-sys",
  "portwright_api",
+ "sw_address",
  "sw_can",
  "sw_can_items",
  "sw_dbc",
  "sw_decode_api",
  "sw_decode_bq769x2",
+ "sw_decode_i2c_lines",
  "sw_decode_spi",
+ "sw_decode_uart_lines",
  "sw_decode_usb_pd",
  "sw_dissect",
  "sw_import_csv",
@@ -1792,12 +1844,15 @@ dependencies = [
  "sw_link",
  "sw_log",
  "sw_logic",
+ "sw_mcap",
  "sw_net",
  "sw_net_items",
  "sw_ogg",
+ "sw_os_traffic",
  "sw_pcap",
  "sw_pcb",
  "sw_regmap",
+ "sw_robot",
  "sw_script_process",
  "sw_sound_files",
  "sw_sound_testkit",
@@ -2102,6 +2157,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_address"
+version = "0.37.0-beta.2"
+dependencies = [
+ "jiff",
+ "sw_api_types",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_api"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2306,6 +2370,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_decode_i2c_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_i2c",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_decode_spi"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2314,6 +2390,18 @@ dependencies = [
  "sw_lines",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_decode_uart_lines"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "sw_lines",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -2376,6 +2464,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "sw_decode_api",
  "sw_net_items",
+ "sw_usb_items",
  "ww_api",
  "ww_si",
 ]
@@ -2527,6 +2616,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_mcap"
+version = "0.37.0-beta.2"
+dependencies = [
+ "crc32fast",
+ "eventfull_export_module",
+ "eventfull_reader_module",
+ "eventfull_time",
+ "lz4_flex",
+ "ruzstd",
+ "serde_json",
+ "shrink_wrap",
+ "sw_api_types",
+ "sw_can",
+ "sw_can_items",
+ "sw_dbc",
+ "sw_items",
+ "sw_pcap",
+ "ww_api",
+ "ww_can_bus",
+ "ww_self",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_net"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2543,6 +2657,7 @@ dependencies = [
  "sw_reader",
  "sw_session_host",
  "sw_track_reads",
+ "sw_usb_items",
  "wire_weaver",
  "ww_api",
  "ww_si",
@@ -2579,6 +2694,14 @@ dependencies = [
  "opuscule",
  "symphonia-codec-vorbis",
  "symphonia-core",
+]
+
+[[package]]
+name = "sw_os_traffic"
+version = "0.37.0-beta.2"
+dependencies = [
+ "rustix",
+ "ww_si",
 ]
 
 [[package]]
@@ -2668,6 +2791,15 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+]
+
+[[package]]
+name = "sw_robot"
+version = "0.37.0-beta.2"
+dependencies = [
+ "exact_units",
+ "libm",
+ "roxmltree",
 ]
 
 [[package]]
@@ -2881,6 +3013,16 @@ name = "sw_updates_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_usb_items"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_items",
+ "sw_net_items",
  "ww_api",
  "ww_si",
 ]
@@ -3191,6 +3333,12 @@ dependencies = [
  "sha1",
  "thiserror",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typeid"

@@ -79,6 +79,27 @@ pub(crate) fn open(captures: &Captures, asked: &SpectrumExportOwned, origin: &Or
     Ok(Opened::of(format!("{label} spectrum"), Box::new(table)))
 }
 
+/// The columns a spectrum of the track called `label` has, without its data: a format that needs a time does not take them.
+pub(crate) fn head(captures: &Captures, label: String) -> TrackOwned {
+    let column = |name: &str, unit: &str| ColumnOwned {
+        name: name.to_owned(),
+        unit: unit.to_owned(),
+        description: String::new(),
+        role: Role::Value,
+        kind: Kind::F64,
+    };
+    TrackOwned {
+        name: label,
+        source: String::new(),
+        clock: about::clock(captures),
+        facts: Vec::new(),
+        shape: ShapeOwned::Table {
+            columns: vec![column("Frequency", "Hz"), column("Level", DBFS)],
+            rows: None,
+        },
+    }
+}
+
 impl SpectrumTable {
     /// The row of bin `bin`: its frequency, and the level of each channel written.
     fn row(&self, bin: usize) -> Vec<Cell<'static>> {

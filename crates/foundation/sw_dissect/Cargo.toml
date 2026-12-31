@@ -17,11 +17,14 @@ ignored-paths = ["src/layers/*.rs"]
 # the ports of the tracks a layer writes
 sw_decode_api = { workspace = true }
 sw_net_items = { workspace = true }
+# the header of a USB packet
+sw_usb_items = { workspace = true }
 ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["counting", "information"] }
 
 [dev-dependencies]
 sw_net_items = { workspace = true, features = ["std"] }
+sw_usb_items = { workspace = true, features = ["std"] }
 # the definitions of the items the tracks hold
 ww_self = { workspace = true, features = ["std"] }
 

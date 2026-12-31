@@ -1,6 +1,6 @@
 [package]
 name = "sw_inspector_ui"
-description = "The inspector of the selection and the item table, driven by the shared view"
+description = "The inspector of the selection, driven by the shared view, and the value of every track at the playhead"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -11,9 +11,21 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-sw_api = { workspace = true }
+# the digits of a number, as its lane writes them
+eventfull_view = { workspace = true }
+# the command API's local traits: the list reads and selects through the gate
+sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
+# the playhead, the session's time and where its runs start
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+# the lanes the list is ordered by, and the one under the pointer
+sw_timeline_ui = { workspace = true }
+ve_basics = { workspace = true }
 ve_theme = { workspace = true }
+# the bounded lists of the calls
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

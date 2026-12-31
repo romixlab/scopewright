@@ -1,0 +1,19 @@
+[package]
+name = "sw_fake_streams"
+description = "The streams of the fake devices: each sends what a test feeds it, plain or with positions and losses"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
+futures-lite = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+
+[lints]
+workspace = true

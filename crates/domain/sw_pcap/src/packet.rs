@@ -2,7 +2,8 @@
 
 use crate::Text;
 use sw_net_items::LinkType;
-use ww_si::{Bytes, Nanos};
+use ww_si::units::Item;
+use ww_si::{Bytes, Count, Nanos};
 
 /// A packet as the file holds it, its bytes borrowed from the reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,8 @@ pub struct Packet<'r> {
     pub interface_name: Option<&'r str>,
     /// Its comments, a line each; cut to [COMMENT_MAX](crate::COMMENT_MAX) bytes.
     pub comment: Option<Text>,
+    /// Packets the capture lost between the one before it on its interface and this one; `None` where the file does not say.
+    pub lost: Option<Count<Item, u64>>,
 }
 
 /// An interface packets were captured on.
@@ -35,6 +38,8 @@ pub struct Interface {
     pub description: Option<Text>,
     /// Its comments, a line each; cut to [COMMENT_MAX](crate::COMMENT_MAX) bytes.
     pub comment: Option<Text>,
+    /// Packets the capture lost on it, as far as the file was read.
+    pub lost: Count<Item, u64>,
     /// Most bytes kept of a packet; none where every byte was.
     pub(crate) snap: Option<Bytes<u32>>,
     pub(crate) clock: FileClock,
@@ -48,6 +53,7 @@ impl Interface {
             name: None,
             description: None,
             comment: None,
+            lost: Count::new(0),
             snap: (snap.get() != 0).then_some(snap),
             clock,
         }

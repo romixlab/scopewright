@@ -7,8 +7,8 @@ use portwright_api::VbusState;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::TapeRun;
-use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
+use sw_api_types::{SessionTime, TapeRun};
+use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned, ValueAtOwned, ValuesQueryOwned};
 use sw_fake_device::{FakeMeter, Supply};
 use sw_mock_portwright::{MockPortwright, WAIT_MAX};
 use sw_session_api::{SOURCES_MAX, SourceKind};
@@ -19,11 +19,11 @@ use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::observe::{Observation, ObserveEnd, ObserveMode, ObserveProperty, ObserveRefusal, ObserveRefused, Observed};
 use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
-use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _, UNib32};
+use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _, UNib32};
 use ww_self::ApiBundleOwned;
 use ww_si::prefix::Milli;
 use ww_si::units::{Ampere, Volt};
-use ww_si::{Fixed, Millis, Second};
+use ww_si::{Fixed, Millis, Nanos, Second};
 
 type MilliAmpere = Fixed<Ampere, Milli, i32>;
 type MilliVolt = Fixed<Volt, Milli, u32>;
@@ -204,6 +204,37 @@ async fn missed_updates_and_a_lost_link_leave_a_gap() {
         );
         send.send(Ok(Observed::Ended(ObserveEnd::DeviceGone))).expect("it is observed");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_value_is_told_while_the_link_was_down() {
+    let (bench, (meter, send)) = (Bench::new(), Scripted::new());
+    bench.commands.mount("m0", meter).expect("m0 is a role");
+    let tape = record(&bench, of_m0(&["rail[0].current"])).await.expect("it records");
+    send.send(sample(Some(Second::micro(100_000_u32)), Fixed::new(1))).expect("it is observed");
+    recorded(&bench, tape, 1).await;
+    tokio::time::advance(Duration::from_millis(50)).await;
+    for lost in [Observed::Disconnected, Observed::Resumed] {
+        send.send(Ok(lost)).expect("it is observed");
+    }
+    send.send(sample(Some(Second::micro(150_000_u32)), Fixed::new(2))).expect("it is observed");
+    recorded(&bench, tape, 2).await;
+
+    let ms = |at: i64| SessionTime::new(Nanos::new(at * 1_000_000));
+    let mut told = Vec::new();
+    for at in [0, 25, 50] {
+        let query = ValuesQueryOwned { tracks: MaxLen::default(), at: ms(at), after: None, limit: 10 };
+        let page = bench.served.capture().values_at(&Bench::agent(), query).await.expect("readable");
+        let [value] = page.values.as_slice() else {
+            panic!("one track: {page:?}")
+        };
+        told.push(match &value.value {
+            ValueAtOwned::Held(held) => held.line.to_string(),
+            ValueAtOwned::Gap { from, to } => format!("nothing from {} to {:?} ns", from.raw(), to.map(SessionTime::raw)),
+            other => panic!("neither a value nor a gap: {other:?}"),
+        });
+    }
+    assert_eq!(told, ["1 mA", "nothing from 1 to Some(50000000) ns", "2 mA"]);
 }
 
 /// The tracks of the run `tape` once they hold `count` items together, which come from the thread of the mock dongle.

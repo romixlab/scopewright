@@ -9,6 +9,7 @@
 //!
 //! [level_bar] and [card_choice] are the panel's level and choice of a card for a voice that is in no recording (PLAT-82).
 
+mod delay;
 mod drawn;
 mod empty;
 mod follow;

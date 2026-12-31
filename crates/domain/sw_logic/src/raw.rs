@@ -55,14 +55,14 @@ pub fn levels(
 }
 
 /// Word number `at` of `data`: words shorter than a byte from its lowest bits on, longer ones with the low byte first.
-fn word(data: &[u8], at: usize, width: usize) -> u32 {
+fn word(data: &[u8], at: usize, wide: usize) -> u32 {
     let byte = |at: usize| u32::from(data.get(at).copied().unwrap_or(0));
-    if width < 8 {
-        let bit = at * width;
-        return (byte(bit / 8) >> (bit % 8)) & ((1 << width) - 1);
+    if wide < 8 {
+        let first = at * wide;
+        return (byte(first / 8) >> (first % 8)) & ((1 << wide) - 1);
     }
-    let bytes = width / 8;
-    (0..bytes).fold(0, |word, nth| word | (byte(at * bytes + nth) << (8 * nth)))
+    let long = wide / 8;
+    (0..long).fold(0, |word, nth| word | (byte(at * long + nth) << (8 * nth)))
 }
 
 #[cfg(test)]

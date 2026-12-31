@@ -215,6 +215,9 @@ impl Shown {
             let went = self.follow(ctx, (commands, session, &read), (&mut drawn.view, holds, is_first));
             applied = applied.and(went);
         }
+        if let Some(track) = crate::lane_list::wanted(ctx, session) {
+            self.bring = lanes::Bring::new(&[track], captures.store());
+        }
         self.scroll(ctx, drawn, lanes);
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
@@ -361,7 +364,7 @@ fn view(api: &Api) -> Promise<ViewStateOwned, Failed> {
 }
 
 /// Whether the person holds a button pressed on `lanes`.
-fn held(ctx: &egui::Context, lanes: egui::Rect) -> bool {
+pub(crate) fn held(ctx: &egui::Context, lanes: egui::Rect) -> bool {
     ctx.input(|input| input.pointer.any_down() && input.pointer.press_origin().is_some_and(|at| lanes.contains(at)))
 }
 

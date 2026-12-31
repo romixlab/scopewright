@@ -1,8 +1,9 @@
 //! The packets of a file in the order of their times.
 
 use crate::packet::Packet;
-use crate::{PcapError, Reader, Step};
+use crate::{COMMENT_MAX, PcapError, Reader, Step};
 use core::ops::Range;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use sw_net_items::{FRAME_BYTES_MAX, Frame, FrameNumber};
 use ww_api::prelude::{MaxLen, RefVec, SerializeShrinkWrap as _};
@@ -181,7 +182,8 @@ impl Queue {
 /// `packet`, the file's `number`, as an item of the frames track.
 fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
     let data = packet.data.get(..FRAME_BYTES_MAX).unwrap_or(packet.data);
-    let (name, comment) = (packet.interface_name, packet.comment.as_ref().map(|comment| comment.kept.as_str()));
+    let comment = comment(packet);
+    let (name, comment) = (packet.interface_name, comment.as_deref());
     let texts = name.map_or(0, str::len) + comment.map_or(0, str::len);
     let frame = Frame {
         number,
@@ -197,6 +199,22 @@ fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
     let written = frame.to_ww_bytes(&mut buffer).expect("a frame takes few bytes beside its data and texts").len();
     buffer.truncate(written);
     buffer
+}
+
+/// The comment of `packet`, with the packets lost before it on a line in front: a gap in the capture shows where it is.
+fn comment<'p>(packet: &'p Packet<'_>) -> Option<Cow<'p, str>> {
+    let own = packet.comment.as_ref().map(|comment| comment.kept.as_str());
+    let Some(lost) = packet.lost.map(Count::get).filter(|lost| *lost > 0) else {
+        return own.map(Cow::Borrowed);
+    };
+    let packets = if lost == 1 { "packet" } else { "packets" };
+    let mut text = format!("The capture lost {lost} {packets} before this one.");
+    if let Some(own) = own {
+        text.push('\n');
+        text.push_str(own);
+        text.truncate(text.floor_char_boundary(COMMENT_MAX));
+    }
+    Some(Cow::Owned(text))
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@ mod lane;
 mod levels;
 mod listed;
 mod losses;
+mod module_error;
 mod modules;
 mod offers;
 mod opened;
@@ -34,7 +35,8 @@ pub use eventfull_export_host::{BlockModule, Cell, ExportError, Output, Progress
 pub use items::fields;
 pub use kinds::{check, open};
 pub use lane::reach;
-pub use modules::{BUILT_IN, Chosen, Installed, ModuleError, Modules, Pace};
+pub use module_error::ModuleError;
+pub use modules::{BUILT_IN, Chosen, Installed, Modules, Pace};
 pub use offers::{offers, table_offers};
 pub use opened::{Opened, Ready, ready};
 pub use origin::Origin;

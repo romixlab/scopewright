@@ -1,0 +1,23 @@
+[package]
+name = "sw_os_traffic"
+description = "Live traffic of this PC: which sources the system has, why one can't be used, and the closed list of what the capture helper is asked for"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "information"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# whether this user may start the helper
+rustix = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

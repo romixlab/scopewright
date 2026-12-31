@@ -9,6 +9,10 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[dependencies]
+# the link to a place in the page's address (PLAT-86)
+sw_address = { workspace = true }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 scopewright = { workspace = true }
 sw_api_types = { workspace = true }
@@ -44,6 +48,12 @@ web-sys = { workspace = true, features = [
     "Location",
     "Navigator",
     "Node",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "RequestInit",
+    "RequestMode",
+    "RequestRedirect",
+    "Response",
     "Storage",
     "Url",
     "UrlSearchParams",

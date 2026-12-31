@@ -7,6 +7,7 @@ use sw_decode_api::Params;
 use sw_items::spi::SPI_WORD_BITS_MAX;
 use sw_lines::{Filter, PaceOf, Setup};
 use ww_api::prelude::*;
+use ww_si::exact_units::Range;
 use ww_si::units::Bit;
 use ww_si::{Count, Nanos};
 
@@ -21,9 +22,6 @@ pub(crate) const MOSI: u8 = 2;
 /// The line of the data from the chip.
 pub(crate) const MISO: u8 = 3;
 
-/// Longest parameters in bytes.
-const PARAMS_MAX: usize = 64;
-
 /// How a bus is read.
 #[derive_shrink_wrap(borrowed, derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct SpiParams {
@@ -34,7 +32,7 @@ pub struct SpiParams {
     /// Chip select is asserted when high.
     pub cs_active_high: bool,
     /// Bits of a word, from 1 to 32.
-    pub word: Count<Bit, u8>,
+    pub word: Count<Bit, u8, Range<1, 32>>,
     /// Which pulses are too short to count.
     pub filter: LineFilter,
     /// Without a chip select, how long the clock rests before a transfer ended; `None` for eight usual half periods.
@@ -78,7 +76,7 @@ impl Default for SpiParams {
             mode: SpiMode::Mode0,
             lsb_first: false,
             cs_active_high: false,
-            word: Count::new(8),
+            word: Count::<_, u8, _>::bounded(8),
             filter: LineFilter::Auto,
             pause: None,
         }
@@ -88,18 +86,13 @@ impl Default for SpiParams {
 /// Why parameters are refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParamsError {
-    /// The bytes are no parameters of an SPI decoder.
+    /// The bytes are no parameters of an SPI decoder, or a word has more bits than one can have.
     NotParams,
-    /// No word has so many bits.
-    Word(Count<Bit, u8>),
 }
 
 impl fmt::Display for ParamsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotParams => f.write_str("the bytes are no parameters of the SPI decoder"),
-            Self::Word(bits) => write!(f, "a word has 1 to {} bits, not {}", SPI_WORD_BITS_MAX.get(), bits.get()),
-        }
+        write!(f, "no parameters of the SPI decoder, whose words have 1 to {} bits", SPI_WORD_BITS_MAX.get())
     }
 }
 
@@ -107,14 +100,9 @@ impl core::error::Error for ParamsError {}
 
 impl SpiParams {
     /// The parameters in shrink_wrap bytes, as the decoder takes them.
-    ///
-    /// # Panics
-    ///
-    /// Never: the buffer holds the longest parameters.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut buffer = vec![0; PARAMS_MAX];
-        self.to_ww_bytes(&mut buffer).expect("the buffer holds the longest parameters").to_vec()
+        sw_lines::encode_params(self)
     }
 
     /// How the lines are read for these parameters.
@@ -140,7 +128,7 @@ pub(crate) fn params() -> Params {
     }
     Params {
         hash,
-        model: SOURCE_BUNDLE.to_vec(),
+        model: ww_api::type_bundle!(crate::params::SpiParams).to_vec(),
         initial: SpiParams::default().encode(),
     }
 }
@@ -153,9 +141,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SpiParams, ParamsError> {
     let params = SpiParams::from_ww_bytes(bytes).or(Err(ParamsError::NotParams))?;
     if matches!(params.mode, SpiMode::Unknown(_)) || matches!(params.filter, LineFilter::Unknown(_)) {
         return Err(ParamsError::NotParams);
-    }
-    if params.word.get() == 0 || params.word > SPI_WORD_BITS_MAX {
-        return Err(ParamsError::Word(params.word));
     }
     Ok(params)
 }
@@ -174,8 +159,11 @@ mod tests {
         };
         assert_eq!(read(&params.encode()), Ok(params));
         assert_eq!(read(&[]), Ok(SpiParams::default()));
-        let long = SpiParams { word: Count::new(33), ..params };
-        assert_eq!(read(&long.encode()), Err(ParamsError::Word(Count::new(33))));
+        let of = |bits: u8| SpiParams { word: Count::<_, u8, _>::bounded(bits), ..params }.encode();
+        let mut long = of(32);
+        let at = long.iter().zip(of(31)).position(|(a, b)| *a != b).expect("the word size is in the bytes");
+        long[at] = 33;
+        assert_eq!(read(&long), Err(ParamsError::NotParams));
         assert_eq!(read(&[0xFF]), Err(ParamsError::NotParams));
     }
 }

@@ -2,9 +2,9 @@
 //! batched streams whose items each carry their own device time.
 
 use crate::TICKS;
-use crate::feed::room;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use sw_fake_streams::room;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemSource, ItemStream, item_stream, next_item};
 use wire_weaver::stream::{Cursor, Positioned, Run, Session, Timed};

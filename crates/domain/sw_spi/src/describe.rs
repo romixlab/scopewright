@@ -5,6 +5,14 @@ use sw_describe::{Decimals, Describe, Description, FieldDef, FieldValue, Holds, 
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_spi::SpiFrameOwned;
 
+/// The fields, and what each means.
+const MEANINGS: [(&str, &str); 4] = [
+    ("out", "The bytes the controller sent, in hex."),
+    ("in", "The bytes the chip sent, in hex."),
+    ("length", "How many bytes the frame holds each way."),
+    ("truncated", "Whether the frame was longer than the device holds, its rest cut."),
+];
+
 /// The crate that defines a frame.
 pub const FRAME_CRATE: &str = "ww_spi";
 /// A frame's type in [FRAME_CRATE].
@@ -74,13 +82,7 @@ impl Describe for FrameDescriber {
     }
 
     fn about(&self, name: &str) -> Option<&str> {
-        match name {
-            "out" => Some("The bytes the controller sent, in hex."),
-            "in" => Some("The bytes the chip sent, in hex."),
-            "length" => Some("How many bytes the frame holds each way."),
-            "truncated" => Some("Whether the frame was longer than the device holds, its rest cut."),
-            _ => None,
-        }
+        sw_describe::meaning(&MEANINGS, name)
     }
 }
 

@@ -15,6 +15,7 @@ pub mod looks;
 pub mod project;
 pub mod sources;
 pub mod spi;
+pub mod splits;
 pub mod tapes;
 pub mod threads;
 
@@ -29,6 +30,7 @@ pub use looks::*;
 pub use project::*;
 pub use sources::*;
 pub use spi::*;
+pub use splits::*;
 pub use tapes::*;
 pub use threads::*;
 
@@ -49,6 +51,7 @@ use ww_si::units::{Byte, Channel, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
+mod delays;
 mod filter;
 mod heat_map;
 mod missing;
@@ -62,6 +65,9 @@ mod spectrogram;
 mod stray;
 mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
+#[cfg(feature = "std")]
+pub use delays::SourceDelayOwned;
+pub use delays::{DELAYS_MAX, DelaySpread, SourceDelay};
 pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
 #[cfg(feature = "std")]
 pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};
@@ -440,6 +446,8 @@ pub enum FileTimeSource {
     Packets,
     /// The times a CAN log gives its frames (CAN-8).
     CanLog,
+    /// The times the messages of an MCAP file have (FILE-28).
+    Mcap,
 }
 
 /// When a sound file says it was made, on the session's clock, and what says so (FILE-4).
@@ -857,6 +865,9 @@ pub trait SessionApi {
 
     /// Which script shows the items of a track.
     ww_impl!(looks: LooksApi);
+
+    /// Which lanes the items of a track split into.
+    ww_impl!(splits: SplitsApi);
 
     /// Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as
     /// scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project

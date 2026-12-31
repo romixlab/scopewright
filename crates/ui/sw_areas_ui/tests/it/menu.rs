@@ -31,6 +31,8 @@ fn offer(agents: &[(u64, &str)]) -> Offer {
         report: Ok(()),
         picture: Ok(()),
         video: Ok(()),
+        link: Ok(()),
+        link_here: Ok(()),
     }
 }
 
@@ -111,6 +113,18 @@ fn several_agents_are_in_a_submenu() {
     h.get_by_label("Codex").click();
     h.run_steps(3);
     assert_eq!(h.state().ends, [MenuEnd::Chosen(Choice::Give(TileId(2)))]);
+}
+
+#[test]
+fn a_link_is_copied_from_its_submenu_and_says_why_it_has_no_path() {
+    let why = "A browser does not tell where a file lies";
+    let mut h = window(Offer { link_here: Err(why.to_owned()), ..offer(&[]) });
+    h.get_by_label("Copy link").click();
+    h.run_steps(4);
+    assert!(h.get_by_label("With the path on this PC").accesskit_node().is_disabled());
+    h.get_by_label("Without the path").click();
+    h.run_steps(3);
+    assert_eq!(h.state().ends, [MenuEnd::Chosen(Choice::CopyLink)]);
 }
 
 #[test]

@@ -26,7 +26,7 @@ pub struct Input<'b> {
 /// Dissects `frame` and tells `sink` all of it. Any bytes will do: what is wrong is told as a trouble, and what was read before
 /// it stands.
 pub fn dissect(frame: Input<'_>, sink: &mut dyn Sink) {
-    let mut facts = Facts::default();
+    let mut facts = Facts { link: frame.link, addresses: None };
     let mut rest = Rest {
         frame: frame.data,
         at: 0,

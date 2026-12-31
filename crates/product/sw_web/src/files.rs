@@ -13,11 +13,16 @@ use sw_commands::{PageFile, PageFiles};
 use sw_session_ui::{Ask, PickKind, Picker, Saves};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Blob, File, HtmlAnchorElement, HtmlInputElement, Url};
+use web_sys::{
+    Blob, File, HtmlAnchorElement, HtmlInputElement, ReadableStreamDefaultReader, RequestInit, RequestMode, RequestRedirect, Response, Url,
+};
 use wire_weaver::call::BoxFuture;
 
 /// Largest file the page reads: WebAssembly's 4 GiB hold its bytes and the store made of them.
 const FILE_BYTES_MAX: f64 = 1_073_741_824.0;
+
+/// The same limit for a project of the page's own server.
+const FETCH_BYTES_MAX: usize = 1 << 30;
 
 /// Why a page asks for no sound file.
 const NO_SOUND: &str = "The web build imports no sound files: the desktop app does";
@@ -208,6 +213,57 @@ impl Picker for Dialog {
             PickKind::Packets => Some(NO_PACKETS),
             _ => None,
         }
+    }
+}
+
+/// A project on the page's own server.
+#[derive(Clone)]
+pub(crate) struct OwnProject {
+    /// Its whole address.
+    pub(crate) address: String,
+    /// Its file name.
+    pub(crate) name: String,
+}
+
+/// Reads `project` from the page's own server into `files`, as if the person had picked it; its path there.
+pub(crate) fn fetched(files: Arc<Files>, project: OwnProject) -> BoxFuture<'static, Result<PathBuf, String>> {
+    let answered = on_page(async move {
+        let OwnProject { address, name } = project;
+        let read = bytes_at(&address).await;
+        let bytes = read.map_err(|error| format!("{name} was not read from the page's server: {}", text_of(&error)))?;
+        let path = PathBuf::from(&name);
+        // its file is the server's: a save asks where
+        files.held().picked.insert(path.clone(), Picked { name, bytes, chosen: None });
+        Ok(path)
+    });
+    Box::pin(async move { answered.await.unwrap_or_else(|| Err("the page ended the read".to_owned())) })
+}
+
+/// The bytes at `address` of the page's own server. A redirect fails: it may lead to another server.
+async fn bytes_at(address: &str) -> Result<Arc<[u8]>, JsValue> {
+    let how = RequestInit::new();
+    how.set_mode(RequestMode::SameOrigin);
+    how.set_redirect(RequestRedirect::Error);
+    let answer: Response = JsFuture::from(window()?.fetch_with_str_and_init(address, &how)).await?.dyn_into()?;
+    if !answer.ok() {
+        return Err(format!("it answered {}", answer.status()).into());
+    }
+    let stream = answer.body().ok_or("it answered nothing")?;
+    let reader: ReadableStreamDefaultReader = stream.get_reader().dyn_into()?;
+    let mut bytes = Vec::new();
+    loop {
+        let part = JsFuture::from(reader.read()).await?;
+        if js_sys::Reflect::get(&part, &"done".into())?.is_truthy() {
+            return Ok(bytes.into());
+        }
+        let part: js_sys::Uint8Array = js_sys::Reflect::get(&part, &"value".into())?.dyn_into()?;
+        let part = part.to_vec();
+        if bytes.len() + part.len() > FETCH_BYTES_MAX {
+            // the rest is not wanted: the browser may end it whenever it likes
+            drop(reader.cancel());
+            return Err("it is larger than the 1 GiB a page reads".into());
+        }
+        bytes.extend_from_slice(&part);
     }
 }
 

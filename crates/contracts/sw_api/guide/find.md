@@ -57,5 +57,11 @@ opened again, of a file, a decoder or an analysis.
 {"tool":"batch","arguments":{"calls":[{"path":"capture.value_at","args":{"track":"SERIES","at":"2 s"}},{"path":"capture.measure","args":{"track":"SERIES","range":{"start":"0 s","end":"3600 s"},"measure":"Max"}}]}}
 ```
 
+   What many tracks say at one time, with the reason where one says nothing. No `tracks` means all; `next` as in 1.
+
+```json
+{"tool":"query","arguments":{"path":"capture.values_at","args":{"query":{"tracks":["TRACK","SERIES"],"at":"2 s","limit":100}}}}
+```
+
 An item has two references. `item` is its place, for `capture.item` and `after`. `lasting` is for links, markers and
 comments. To compare two tracks, read both over the same range: they share the session's time.

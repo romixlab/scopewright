@@ -142,6 +142,10 @@ pub enum SessionError {
     },
     /// The analyzer takes a capture already: cancel its job, or wait until it ends.
     AnalyzerBusy,
+    /// The items of the track do not split into lanes: they are plain numbers or texts, or a look shows them.
+    NotSplit,
+    /// The items have no part with a lane of that path: `session.splits.read` lists them.
+    UnknownPart,
 }
 ww_api::api_error!(SessionError);
 

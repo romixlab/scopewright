@@ -48,6 +48,9 @@ pub struct Process {
     pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
+    /// What tells the space left on the disk of a project (REC-1).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) free_space: Arc<crate::disk::FreeSpace>,
     /// What `session.data` keeps for the process (DATA-1).
     pub(crate) desk: sw_data_commands::Desk<Session>,
     /// The charts being made (AI-43).
@@ -89,6 +92,8 @@ pub struct Process {
     pub(crate) start_desk: sw_script_track::StartDesk,
     /// The scripts that show the items of tracks (SCR-12).
     pub(crate) looks: sw_looks::Looks,
+    /// The lanes chosen for split tracks, for the timelines that are open (TL-381).
+    pub(crate) splits: sw_lane_split::Made<sw_api_types::SessionId>,
     /// What the app takes pictures and makes films with, and the films being made (AI-33, PLAT-82).
     pub(crate) studio: sw_pictures::Studio,
     /// What the person drew around (PLAT-79).
@@ -176,6 +181,8 @@ impl Process {
             data_rules: Mutex::default(),
             export_modules: common.export_modules.clone(),
             #[cfg(not(target_arch = "wasm32"))]
+            free_space: common.free_space.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
             desk: sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available)),
             #[cfg(target_arch = "wasm32")]
             desk: sw_data_commands::Desk::new(),
@@ -201,6 +208,7 @@ impl Process {
             notices: crate::notify::Notices::default(),
             start_desk: sw_script_track::StartDesk::default(),
             looks: sw_looks::Looks::default(),
+            splits: sw_lane_split::Made::default(),
             studio: sw_pictures::Studio::default(),
             areas: Arc::default(),
             report_desk: Mutex::default(),
@@ -249,6 +257,8 @@ impl Process {
             snapshots: self.snapshots.clone(),
             scripts: self.scripts.clone(),
             export_modules: self.export_modules.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space: self.free_space.clone(),
         }
     }
 
@@ -303,8 +313,14 @@ impl Process {
     fn follow_presence(&self) {
         for session in self.sessions() {
             let connected: Vec<_> = self.actors.list().iter().map(|actor| actor.id).collect();
-            let moved = session.view().keep_present(&connected);
-            if moved {
+            let (moved, is_left) = {
+                let mut view = session.view();
+                let before = view.following();
+                (view.keep_present(&connected), before != view.following())
+            };
+            if is_left {
+                sw_layout_commands::tour::follow_changed(&*session);
+            } else if moved {
                 session.publish_presence();
             }
             crate::made::end_left(&session);

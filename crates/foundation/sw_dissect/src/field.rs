@@ -42,6 +42,8 @@ pub enum ValueKind {
     Number,
     /// A whole number, shown in hex.
     Hex,
+    /// A whole number that may be below 0.
+    Signed,
     /// A yes or no.
     Flag,
     /// A MAC address.
@@ -63,6 +65,8 @@ pub enum ValueKind {
 pub enum Value<'b> {
     /// Of a [ValueKind::Number] or [ValueKind::Hex].
     Number(u64),
+    /// Of a [ValueKind::Signed].
+    Signed(i64),
     /// Of a [ValueKind::Flag].
     Flag(bool),
     /// Of a [ValueKind::Mac].
@@ -80,6 +84,7 @@ pub enum Value<'b> {
 }
 
 impl Value<'_> {
+    // spirit-level: allow(function-complexity) one text per kind of value, a split would scatter them
     /// The value as a person reads it in a field of kind `kind`; empty for a group.
     pub fn text(&self, kind: ValueKind) -> String {
         use alloc::format;
@@ -87,6 +92,7 @@ impl Value<'_> {
         match self {
             Self::Number(number) if kind == ValueKind::Hex => format!("0x{number:04x}"),
             Self::Number(number) => number.to_string(),
+            Self::Signed(number) => number.to_string(),
             Self::Flag(set) => if *set { "yes" } else { "no" }.to_string(),
             Self::Mac(address) => address.to_string(),
             Self::Ipv4(address) => address.to_string(),

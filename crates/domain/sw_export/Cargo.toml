@@ -46,6 +46,8 @@ sw_data_api = { workspace = true, features = ["std"] }
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
+# the format for Foxglove and Rerun
+sw_mcap = { workspace = true }
 # the names and starts of runs, as the Python package tells them
 sw_project_reader = { workspace = true }
 # how a table came to be that steps made

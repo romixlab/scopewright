@@ -101,6 +101,14 @@ impl Decoded {
             Self::Made(_) => None,
         }
     }
+
+    /// The one made from a file, if it is one.
+    fn made(self) -> Option<Made> {
+        match self {
+            Self::Made(made) => Some(made),
+            Self::Named(_) => None,
+        }
+    }
 }
 
 /// What `session.sources.attach_decoder`, `attach_lines` and `session.can.attach_dbc` ask for.
@@ -183,10 +191,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     let kind = kind_of(&**session, &asked, (script.as_ref(), &halt)).await?;
     let wires = wires_of(&kind.about, (&asked.inputs, &asked.lines)).map_err(refusal)?;
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
-    let made = match asked.decoder {
-        Decoded::Made(made) => Some(made),
-        Decoded::Named(_) => None,
-    };
+    let made = asked.decoder.made();
     let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
     let runs_in_app = script.is_some() || made.is_some();
     let recipe = Recipe {

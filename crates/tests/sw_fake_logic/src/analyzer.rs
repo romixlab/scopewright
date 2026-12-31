@@ -122,11 +122,7 @@ impl FakeAnalyzer {
             "capabilities" => encode(&capabilities(state.gives_transitions)),
             "capture" => encode(&state.capture(&decode(args)?)?),
             "status" => encode(&state.status()),
-            "read_raw" => encode(&Ok::<_, LaError>(state.read_raw(decode(args)?)?)),
-            "read_transitions" => {
-                let args: TransitionsArgsOwned = decode(args)?;
-                encode(&Ok::<_, LaError>(state.read_transitions(args.channel, args.from)?))
-            }
+            "read_raw" | "read_transitions" => state.read_out(name, args),
             "abort" => {
                 state.capture = None;
                 state.aborts += 1;
@@ -170,6 +166,15 @@ fn refused(arg: u8, reason: &str) -> Error {
 }
 
 impl State {
+    /// The answer of the method `name` that reads samples.
+    fn read_out(&self, name: &str, args: &[u8]) -> Result<Vec<u8>, Error> {
+        if name == "read_raw" {
+            return encode(&Ok::<_, LaError>(self.read_raw(decode(args)?)?));
+        }
+        let args: TransitionsArgsOwned = decode(args)?;
+        encode(&Ok::<_, LaError>(self.read_transitions(args.channel, args.from)?))
+    }
+
     /// The levels of the pins at sample `at` of the signal.
     fn pins(&self, at: usize) -> u32 {
         self.signal.get(at).or(self.signal.last()).copied().unwrap_or(0)

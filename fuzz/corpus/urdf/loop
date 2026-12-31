@@ -1,0 +1,1 @@
+<robot name="l"><link name="a"/><link name="b"/><joint name="1" type="fixed"><parent link="a"/><child link="b"/></joint><joint name="2" type="planar"><parent link="b"/><child link="a"/></joint></robot>

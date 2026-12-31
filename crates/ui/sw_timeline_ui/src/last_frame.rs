@@ -1,6 +1,7 @@
 //! What the timeline panel's last frame drew: where its lanes, heads and marks are on screen, and what the view shows.
 
 use crate::TimelinePanel;
+use eventfull_timeline::surface::Body;
 use eventfull_view::Window;
 use eventfull_view::absence::Absence;
 use eventfull_view::comments::CommentView;
@@ -66,6 +67,14 @@ impl TimelinePanel {
     /// its menu.
     pub fn head_rect(&self, track: TrackId) -> Option<egui::Rect> {
         self.drawn.as_ref()?.timeline.head_rect(track)
+    }
+
+    /// The names of the rows of `track`'s lane in the last frame, from the top; none for a lane that is not digital.
+    pub fn row_names(&self, track: TrackId) -> Vec<String> {
+        match self.drawn.as_ref().and_then(|drawn| drawn.timeline.body(track)) {
+            Some(Body::Series(lane)) if lane.digital => lane.lanes.iter().filter_map(|row| lane.name(row)).map(str::to_owned).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// Where the i button on `track`'s lane name was in the last frame; hovering it shows the lane's relations.

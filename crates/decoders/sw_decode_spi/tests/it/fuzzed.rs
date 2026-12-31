@@ -15,7 +15,7 @@ fn params(byte: u8) -> SpiParams {
         mode: [SpiMode::Mode0, SpiMode::Mode1, SpiMode::Mode2, SpiMode::Mode3][usize::from(byte & 3)],
         lsb_first: byte & 4 != 0,
         cs_active_high: byte & 8 != 0,
-        word: Count::new([1, 8, 12, 32][usize::from((byte >> 4) & 3)]),
+        word: Count::<_, u8, _>::bounded([1, 8, 12, 32][usize::from((byte >> 4) & 3)]),
         filter: if byte & 0x40 == 0 {
             LineFilter::Auto
         } else {
