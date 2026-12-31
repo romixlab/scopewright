@@ -192,6 +192,12 @@ impl Marks {
         self.clicked.map(|clicked| clicked.at)
     }
 
+    /// The first item under the pointer at the last right click on the lanes, and how many there were.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn clicked_items(&self) -> Option<crate::packets::Under> {
+        self.clicked?.items
+    }
+
     /// Sends the changes of markers over `api` and takes their answers.
     pub(crate) fn send(&mut self, ctx: &egui::Context, api: Option<&sw_panels::Api>) {
         self.editing.pump(ctx, api);

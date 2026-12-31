@@ -4,6 +4,7 @@ use crate::panel::{PacketsPanel, Shares};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{RunId, TrackId, TrackRef, WidgetSourceOwned};
+use sw_net::Asked;
 use sw_panels::{Home, WidgetKind};
 use ve_theme::Tone;
 use ve_theme::split::SplitState;
@@ -70,12 +71,18 @@ impl Widget for PacketsWidget {
     fn init(&mut self, cx: &Context) {
         self.home = Home::of(cx);
         let api = sw_panels::api(cx, &self.home);
-        let asked = self.bound.map(|bound| (bound.track(), self.filter.clone()));
+        let commands = sw_panels::commands(cx);
+        let asked = self.bound.zip(commands.as_ref()).map(|(bound, commands)| {
+            let saved = || Asked { filter: self.filter.clone(), asks: false };
+            // what the command that opened it left, for a panel that no layout brings back
+            let left = commands.packet_panels().take(bound.track());
+            (bound.track(), left.unwrap_or_else(saved))
+        });
         let shares = Shares {
             list: SplitState { ratio: self.list_share },
             tree: SplitState { ratio: self.tree_share },
         };
-        self.panel = api.zip(asked).map(|(api, asked)| PacketsPanel::new(api, asked, shares));
+        self.panel = api.zip(commands).zip(asked).map(|(through, asked)| PacketsPanel::new(through, asked, shares));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -102,8 +109,8 @@ impl Widget for PacketsWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             about: "The packets of a network capture. A filter names fields, as udp.port == 53. A click on a packet shows \
-                    its layers and its bytes, and the arrow keys go on to the next one. A right click on a field copies it as a \
-                    filter."
+                    its layers and its bytes and selects it on the timeline, and the arrow keys go on to the next one. A right \
+                    click on a field copies it as a filter. Make a lane puts the packets that pass on a lane of their own."
                 .to_owned(),
             stats: self.panel.iter().map(|panel| ("packets shown".to_owned(), panel.shown().to_string())).collect(),
             ..FrameSpec::default()

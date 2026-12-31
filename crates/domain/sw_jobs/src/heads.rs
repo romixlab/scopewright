@@ -10,13 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_session_api::{
-    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, ProgrammedInfoOwned, RateSettingsOwned,
-    ResultLane, ScriptedSettingsOwned, Thresholds,
+    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, PacketsSettingsOwned, ProgrammedInfoOwned,
+    RateSettingsOwned, ResultLane, ScriptedSettingsOwned, Thresholds,
 };
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
-/// Most letters a head shows of the settings given to a script or a program.
+/// Most letters a head shows of a packet filter or of the settings given to a script or a program.
 const GIVEN_MAX: usize = 60;
 
 /// What the head of a result lane says.
@@ -137,6 +137,8 @@ pub fn of(known: &Known, wall_zero: Option<Tick>) -> Vec<Head> {
     heads.extend(siblings(("filter", wall_zero), lanes));
     let lanes = known.heat_maps.iter().map(|h| (h.input, h.lane, h.output.track, h.span, heat_map(&h.settings)));
     heads.extend(siblings(("heat map", wall_zero), lanes));
+    let lanes = known.packets.iter().map(|p| (p.input, p.lane, p.output.track, p.span, packets(&p.settings)));
+    heads.extend(siblings(("packet lane", wall_zero), lanes));
     let lanes = known.operators.iter().map(|o| (o.input, o.lane, o.output.track, o.span, operator(&o.settings)));
     heads.extend(siblings(("operator", wall_zero), lanes));
     let lanes = known.scripted.iter().map(|s| (s.input, s.lane, s.output.track, s.span, script(known, &s.settings)));
@@ -297,6 +299,12 @@ fn filter(settings: &FieldFilterOwned) -> Said {
     Said { facets: vec![Facet::plain("passes", brief.clone())], brief }
 }
 
+/// A packet lane's settings in words: the filter its packets pass.
+fn packets(settings: &PacketsSettingsOwned) -> Said {
+    let brief = clipped(&settings.filter);
+    Said { facets: vec![Facet::plain("passes", brief.clone())], brief }
+}
+
 /// A heat map's settings in words: its window, its step and its bins.
 fn heat_map(settings: &HeatMapSettingsOwned) -> Said {
     let window = time_words(settings.window);
@@ -337,11 +345,16 @@ fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
 /// The settings `json` given to a script or a program, cut to what a head shows.
 fn given(json: &str) -> Facet {
     let json = if json.is_empty() { "its own" } else { json };
-    let mut words: String = json.chars().take(GIVEN_MAX).collect();
-    if words.len() < json.len() {
+    Facet::new("settings", clipped(json))
+}
+
+/// `text`, cut to what a head shows.
+fn clipped(text: &str) -> String {
+    let mut words: String = text.chars().take(GIVEN_MAX).collect();
+    if words.len() < text.len() {
         words.push('…');
     }
-    Facet::new("settings", words)
+    words
 }
 
 /// A program lane's settings in words: the name of the decoder or analysis, what replaces its own settings, and which

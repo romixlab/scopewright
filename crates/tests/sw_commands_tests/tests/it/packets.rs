@@ -24,7 +24,7 @@ const FIRST: u32 = 1_797_513_900;
 const FIRST_AT: i64 = (13 * 3600 + 25 * 60) * 1_000_000_000;
 
 /// The Ethernet frame of a datagram that says `data`, from the port 5000 of 192.0.2.1 to 53 of 192.0.2.2, or back.
-fn datagram(is_answer: bool, data: &[u8]) -> Vec<u8> {
+pub(crate) fn datagram(is_answer: bool, data: &[u8]) -> Vec<u8> {
     let ends = [([192, 0, 2, 1], 5000_u16), ([192, 0, 2, 2], 53)];
     let [(from, from_port), (to, to_port)] = if is_answer { [ends[1], ends[0]] } else { ends };
     let mut frame = vec![
@@ -65,7 +65,7 @@ fn datagram(is_answer: bool, data: &[u8]) -> Vec<u8> {
 }
 
 /// The Ethernet frame of `ether_type` that carries `data`.
-fn ethernet(ether_type: u16, data: &[u8]) -> Vec<u8> {
+pub(crate) fn ethernet(ether_type: u16, data: &[u8]) -> Vec<u8> {
     let mut frame = vec![2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1];
     frame.extend(ether_type.to_be_bytes());
     frame.extend(data);
@@ -73,7 +73,7 @@ fn ethernet(ether_type: u16, data: &[u8]) -> Vec<u8> {
 }
 
 /// The IPv4 packet of `protocol` that carries `data` from 192.0.2.1 to 192.0.2.2, or back.
-fn ipv4(is_answer: bool, protocol: u8, data: &[u8]) -> Vec<u8> {
+pub(crate) fn ipv4(is_answer: bool, protocol: u8, data: &[u8]) -> Vec<u8> {
     let (from, to) = if is_answer { (2, 1) } else { (1, 2) };
     let mut packet = vec![0x45, 0, 0, 20 + data.len() as u8, 0, 1, 0, 0, 64, protocol, 0, 0];
     packet.extend([192, 0, 2, from, 192, 0, 2, to]);
@@ -82,7 +82,7 @@ fn ipv4(is_answer: bool, protocol: u8, data: &[u8]) -> Vec<u8> {
 }
 
 /// The TCP segment from port `from` to `to` with the numbers `sequence` and `acknowledgement`, `flags` and `data`.
-fn segment((from, to): (u16, u16), (sequence, acknowledgement): (u32, u32), flags: u8, data: &[u8]) -> Vec<u8> {
+pub(crate) fn segment((from, to): (u16, u16), (sequence, acknowledgement): (u32, u32), flags: u8, data: &[u8]) -> Vec<u8> {
     let mut segment = [from.to_be_bytes(), to.to_be_bytes()].concat();
     segment.extend([sequence.to_be_bytes(), acknowledgement.to_be_bytes()].concat());
     // a header of 5 words, a window of 1024 bytes, no checksum and nothing urgent
@@ -124,7 +124,7 @@ fn one_of_each() -> Vec<Vec<u8>> {
 }
 
 /// Writes a pcap file of `frames` to `file`, one each millisecond; of each that says so, `kept` bytes.
-fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
+pub(crate) fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
     let mut all: Vec<u8> = [0xa1b2_c3d4_u32, 0x0004_0002, 0, 0, 65_535, 1]
         .iter()
         .flat_map(|value| value.to_le_bytes())
@@ -138,7 +138,7 @@ fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
 }
 
 /// Opens `file` and lets it be read and decoded; what dates its run.
-async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
+pub(crate) async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
     let session = bench.served.session();
     let text = file.to_str().expect("text");
     let reply = session.tapes().open_file(&Bench::person(), path(text), None, Spill::Ask).await;
@@ -159,7 +159,7 @@ async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
 }
 
 /// The track whose name holds `name`.
-async fn track(bench: &Bench, name: &str) -> TrackRef {
+pub(crate) async fn track(bench: &Bench, name: &str) -> TrackRef {
     let tracks = listed(bench, everything()).await;
     let found = tracks.iter().find(|info| info.name.to_lowercase().contains(name));
     found
@@ -168,7 +168,7 @@ async fn track(bench: &Bench, name: &str) -> TrackRef {
 }
 
 /// The items of the track `name` as an agent reads them, each with its time from the first packet in microseconds.
-async fn told(bench: &Bench, name: &str) -> Vec<String> {
+pub(crate) async fn told(bench: &Bench, name: &str) -> Vec<String> {
     let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
     let page = page(bench, query(track(bench, name).await, all)).await;
     page.items

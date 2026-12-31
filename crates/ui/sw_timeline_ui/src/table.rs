@@ -8,6 +8,7 @@
 use crate::kept::missing_ui;
 use crate::linked::{self, Bound, Follow, Reading};
 use crate::live::{self, Growth};
+use crate::packet_rows::RowMenu;
 use eventfull_table::EventTableView;
 use eventfull_time::Tick;
 use eventfull_view::decode::Cells;
@@ -20,7 +21,7 @@ use sw_api_types::ww_si::units::Item;
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
-use sw_panels::{Home, WidgetKind};
+use sw_panels::{Api, Home, WidgetKind};
 use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
@@ -52,6 +53,9 @@ pub struct EventTableWidget {
     /// Transient: the window it is in.
     #[serde(skip)]
     home: Home,
+    /// Transient: the command API, for the menu of its rows.
+    #[serde(skip)]
+    api: Option<Api>,
     /// Transient: the table, or why it could not be opened; opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Result<Shown, TableError>>,
@@ -66,6 +70,8 @@ struct Shown {
     /// Wakes the window as the track grows.
     growth: Growth,
     view: EventTableView,
+    /// The menu of a row of a connection (NET-6).
+    menu: RowMenu,
     /// The table being read; none while the one shown holds every event.
     building: Option<Building>,
     /// The end of the events the table shown read: an ordinal past its last.
@@ -119,6 +125,7 @@ impl Shown {
             reading,
             growth: Growth::default(),
             view,
+            menu: RowMenu::default(),
             building: None,
             read_to: 0,
             failed: None,
@@ -163,8 +170,8 @@ impl Shown {
         Ok(held_to != end)
     }
 
-    /// Reads a share and shows the table, its track in the store of `captures`.
-    fn ui(&mut self, ui: &mut egui::Ui, captures: &Captures) {
+    /// Reads a share and shows the table, its track in the store of `captures`; its rows' menu sends its commands over `api`.
+    fn ui(&mut self, ui: &mut egui::Ui, captures: &Captures, api: Option<&Api>) {
         let drawing = linked::draws(ui.ctx(), self.reading.clock.key());
         self.growth.follow(ui.ctx(), captures, &[self.reading.track.run]);
         match self.read() {
@@ -180,7 +187,10 @@ impl Shown {
             }
         }
         heading(ui, self);
-        self.view.show(ui);
+        let drawn = self.view.show(ui);
+        if let Some(table) = &drawn.response {
+            self.menu.show(ui, (table, drawn.hovered), (captures, self.reading.track, api));
+        }
         crate::table_context::tell(ui, &self.view, (self.reading.track, &self.reading.label));
         drawing.end(ui.ctx());
     }
@@ -213,9 +223,11 @@ fn heading(ui: &mut egui::Ui, shown: &Shown) {
 
 #[typetag::serde]
 impl Widget for EventTableWidget {
+    // spirit-level: allow(near-duplicate-fns) each widget fills its own fields; the steps they share are functions already
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
         self.home = Home::of(cx);
+        self.api = sw_panels::api(cx, &self.home);
         self.follow.init(cx, &self.home);
         self.logic(cx);
     }
@@ -259,7 +271,7 @@ impl Widget for EventTableWidget {
         }
         let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track()));
         match shown {
-            Ok(shown) => shown.ui(ui, &captures),
+            Ok(shown) => shown.ui(ui, &captures, self.api.as_ref()),
             Err(error) => {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The table could not be read: {error}"));
             }

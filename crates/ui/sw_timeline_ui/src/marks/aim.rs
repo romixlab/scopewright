@@ -33,7 +33,7 @@ pub(super) struct Aim {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Pointed {
     /// The first item under it and how many it stands for there.
-    items: Option<(ItemRef, Count<sw_api_types::ww_si::units::Item, u32>)>,
+    pub(super) items: Option<(ItemRef, Count<sw_api_types::ww_si::units::Item, u32>)>,
     /// The time under it.
     pub(super) at: Tick,
 }

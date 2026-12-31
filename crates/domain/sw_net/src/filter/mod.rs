@@ -10,6 +10,8 @@
 //! - `and`, `or` and `not`, or `&&`, `||` and `!`, join tests. `not` binds most strongly, then `and`, then `or`;
 //!   parentheses group.
 //!
+//! `tcp.stream` and `udp.stream` are the number of the packet's connection, which its [Stream]s tell and not its bytes.
+//!
 //! A field that a packet does not have passes no comparison, not even `!=`; `not tcp.port == 80` does pass a packet without
 //! TCP. A name several fields share, as `udp.port`, passes `!=` where none of them is equal, and any other comparison where
 //! one of them passes it.
@@ -18,10 +20,12 @@ mod check;
 mod parse;
 mod value;
 
+use crate::fields::{TCP_STREAM, UDP_STREAM};
 use crate::input;
+use crate::streams::Stream;
 use check::{Check, Found};
 use sw_dissect::{FRAME_KEPT, FRAME_LENGTH, FRAME_NUMBER, Sink as _, Value, dissect};
-use sw_items::net::Frame;
+use sw_items::net::{FlowProtocol, Frame};
 use ww_si::units::Item;
 use ww_si::{Bytes, Index};
 
@@ -99,8 +103,16 @@ impl Filter {
         parse::filter(text)
     }
 
-    /// Whether `frame` passes.
-    pub fn passes(&self, frame: &Frame<'_>) -> bool {
+    /// Whether it asks for the connection of a packet, so that [Self::passes] needs the packet's.
+    pub fn asks_streams(&self) -> bool {
+        self.checks
+            .iter()
+            .any(|check| [&TCP_STREAM, &UDP_STREAM].iter().any(|field| field.is_called(&check.name)))
+    }
+
+    /// Whether `frame` passes, a packet of the connections `streams`: a filter that does not [ask](Self::asks_streams)
+    /// for them takes none.
+    pub fn passes(&self, frame: &Frame<'_>, streams: &[Stream]) -> bool {
         let Some(test) = &self.test else { return true };
         let mut found = Found::new(&self.checks);
         let of_frame = [
@@ -110,6 +122,14 @@ impl Filter {
         ];
         for (field, value) in of_frame {
             found.field(field, 0..0, Value::Number(value));
+        }
+        for stream in streams {
+            let field = match stream.protocol {
+                FlowProtocol::Tcp => &TCP_STREAM,
+                FlowProtocol::Udp => &UDP_STREAM,
+                FlowProtocol::Unknown(_) => continue,
+            };
+            found.field(field, 0..0, Value::Number(stream.number.get().into()));
         }
         dissect(input(frame), &mut found);
         test.holds(&found)

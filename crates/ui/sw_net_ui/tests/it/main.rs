@@ -1,5 +1,7 @@
 //! The Packets panel over a capture opened in a session, through the command API.
 
+mod lane;
+mod link;
 mod panel;
 
 use egui::{Key, vec2};

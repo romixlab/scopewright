@@ -26,6 +26,7 @@ mod links;
 mod offer;
 pub mod offers;
 pub mod operator;
+pub mod packets;
 pub mod program;
 pub mod programmed;
 pub mod rate;

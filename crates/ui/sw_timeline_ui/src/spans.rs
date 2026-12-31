@@ -69,9 +69,10 @@ async fn spanned(api: Caller, (input, span): (TrackRef, TimeRange), settings: An
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
-/// Whether a toast tells that command `what` was refused: one on a lane that shows its result as before.
+/// Whether a toast tells that command `what` was refused: one on a lane that shows its result as before, or one that opens
+/// a view.
 pub(crate) fn told(what: &str) -> bool {
-    [COMPUTE_AGAIN, WHOLE, SELECTION].contains(&what)
+    [COMPUTE_AGAIN, WHOLE, SELECTION, crate::packet_rows::PACKETS].contains(&what)
 }
 
 /// The call of `entry` of the result lane of `track`, said in words: `covered` is the span it covers alone, `selection`

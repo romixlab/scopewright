@@ -33,3 +33,17 @@ Whether a filter runs; `BadFilter` says what is wrong, `NotYet` what this versio
 ```json
 {"tool":"query","arguments":{"path":"net.check_filter","args":{"filter":"udp.port == 53"}}}
 ```
+
+## One connection, a lane, the panel
+
+`tcp.stream == 3` passes the packets of one connection, `udp.stream` those of UDP. `net.connection` with the place of an item of
+the track `connections` gives the capture and that filter.
+
+A filter as a lane under the capture, saved with the project. An empty or wrong filter is refused:
+
+```json
+{"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"TRACK","settings":{"Packets":{"filter":"tcp.stream == 3"}}}}}
+```
+
+`net.open` shows the person the packets of a track by a filter in the Packets panel. With `asks` the filter line waits for one
+to make a lane of.

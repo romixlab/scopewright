@@ -2,12 +2,20 @@
 
 use crate::process::Process;
 use std::sync::Arc;
-use sw_api_types::TrackRef;
+use sw_api_types::{TrackRef, WidgetSourceOwned};
 use sw_capture_api::ItemPlace;
-use sw_net::Reply;
-use sw_net_api::{PACKET_FIELDS_MAX, PACKET_FILTER_MAX, PacketDetailOwned, PacketFieldOwned, PacketPageOwned};
+use sw_layout_commands::layouts::LayoutsArea;
+use sw_layouts_api::{Layouts as _, OpenedWidgetOwned, WidgetPlace};
+use sw_net::{Asked, Reply, cut};
+use sw_net_api::{
+    NetErrorOwned, PACKET_FIELDS_MAX, PACKET_FILTER_MAX, PacketDetailOwned, PacketFieldOwned, PacketPageOwned, PacketsOfOwned,
+};
 use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+
+/// The kind of the Packets panel among the widgets.
+const PANEL: &str = "packets";
 
 /// The `net` area, as [Commands](crate::Commands) serves it.
 pub struct NetArea<'a> {
@@ -42,5 +50,33 @@ impl sw_net_api::Net for NetArea<'_> {
 
     async fn fields(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<PacketFieldOwned>, PACKET_FIELDS_MAX>> {
         Ok(sw_net::fields())
+    }
+
+    async fn open(
+        &self,
+        cx: &CallContext,
+        track: TrackRef,
+        filter: MaxLen<String, PACKET_FILTER_MAX>,
+        asks: bool,
+        place: Option<WidgetPlace>,
+    ) -> Reply<OpenedWidgetOwned> {
+        sw_net::openable(&*self.process.session(cx)?, track, &filter)?;
+        let asked = Asked { filter: filter.into_inner(), asks };
+        let panels = &self.process.packet_panels;
+        panels.leave(track, asked.clone());
+        let source = Some(WidgetSourceOwned::Track(track));
+        let opened = LayoutsArea::new(self.process).open_widget(cx, cut(PANEL), source, place, None, None).await;
+        opened.map_err(|error| {
+            panels.take_back(track, &asked);
+            match error {
+                CallError::Api(why) => CallError::Api(NetErrorOwned::NotOpened { why: cut(&why.to_string()) }),
+                CallError::Common(common) => CallError::Common(common),
+                other => wire_weaver::call::Error::unavailable(other.to_string()).into(),
+            }
+        })
+    }
+
+    async fn connection(&self, cx: &CallContext, item: ItemPlace) -> Reply<PacketsOfOwned> {
+        sw_net::connection(&*self.process.session(cx)?, item)
     }
 }

@@ -136,6 +136,8 @@ pub(crate) enum Analysis {
     Filter,
     /// The heat map of an events lane (TL-264).
     HeatMap,
+    /// The packets of a capture that pass a filter (NET-7).
+    Packets,
     /// An operator on a series, such as one of its channels (TL-283).
     Operator,
     /// An analysis script of the project (SCR-4).
@@ -160,6 +162,7 @@ impl Analysis {
             Self::Rate => "rate",
             Self::Filter => "filter",
             Self::HeatMap => "heat map",
+            Self::Packets => "packet lane",
             Self::Operator => "operator track",
             Self::Script => "script track",
             Self::Program => "program track",
@@ -174,6 +177,7 @@ impl Analysis {
             Self::Rate => AnalysisKind::Rate,
             Self::Filter => AnalysisKind::Filter,
             Self::HeatMap => AnalysisKind::HeatMap,
+            Self::Packets => AnalysisKind::Packets,
             Self::Operator => AnalysisKind::Operator,
             Self::Script => AnalysisKind::Script,
             Self::Program => AnalysisKind::Program,

@@ -1,5 +1,5 @@
 //! The packets, a row each; only the rows in sight are laid out.
-// TODO(NET-6): columns that sort and resize, and the rows linked with the timeline
+// TODO(NET-6): columns that sort and resize
 
 use crate::model::{Origin, PacketList, Reach};
 use egui::{Align, EventFilter, Id, Key, Label, Layout, Rect, Response, RichText, Role, ScrollArea, Sense, TextStyle, Ui, UiBuilder};
@@ -59,8 +59,8 @@ struct Came {
     origin: Origin,
 }
 
-/// Draws `list`, the packet `selected` marked. The arrow keys move the selection while the list has the keyboard.
-pub(crate) fn draw(ui: &mut Ui, list: &PacketList, selected: Option<ItemPlace>) -> Drawn {
+/// Draws `list`, the packet `selected` marked and the one `revealed` scrolled to. The arrow keys move the selection while the list has the keyboard.
+pub(crate) fn draw(ui: &mut Ui, list: &PacketList, (selected, revealed): (Option<ItemPlace>, Option<ItemPlace>)) -> Drawn {
     if list.lines().is_empty() {
         if list.reach() != Reach::End && list.failed().is_none() {
             ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The packets of the capture"));
@@ -80,6 +80,7 @@ pub(crate) fn draw(ui: &mut Ui, list: &PacketList, selected: Option<ItemPlace>) 
         near_end: false,
     };
     let selected = drawn.picked.or(selected);
+    let to_show = moved.or_else(|| list.row_of(revealed?));
     ScrollArea::horizontal().id_salt("packets across").auto_shrink(false).show(ui, |ui| {
         let places = Places::of(ui, list);
         ui.set_width(places.width().max(ui.available_width()));
@@ -88,7 +89,7 @@ pub(crate) fn draw(ui: &mut Ui, list: &PacketList, selected: Option<ItemPlace>) 
             .id_salt("packets")
             .auto_shrink(false)
             .show_rows(ui, height, list.lines().len(), |ui, seen| {
-                if let Some(row) = moved {
+                if let Some(row) = to_show {
                     reveal(ui, (row, seen.start), height);
                 }
                 drawn.near_end = seen.end.saturating_add(PACKETS_PAGE_MAX / 2) >= list.lines().len();

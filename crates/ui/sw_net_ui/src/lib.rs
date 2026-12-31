@@ -8,6 +8,8 @@ mod bytes;
 mod complete;
 mod fields;
 mod filter;
+mod lane;
+mod link;
 mod list;
 mod model;
 mod panel;

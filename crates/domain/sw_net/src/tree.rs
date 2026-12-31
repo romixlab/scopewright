@@ -53,7 +53,7 @@ impl Tree {
 }
 
 /// `text` cut to `N` bytes.
-pub(crate) fn cut<const N: usize>(text: &str) -> MaxLen<String, N> {
+pub fn cut<const N: usize>(text: &str) -> MaxLen<String, N> {
     let text = text.get(..text.floor_char_boundary(N)).unwrap_or(text);
     MaxLen::new(text.to_owned()).expect("cut to N bytes")
 }

@@ -2,12 +2,17 @@
 
 use crate::fields::Fields;
 use crate::filter::FilterLine;
+use crate::lane::LaneMaker;
+use crate::link::Link;
 use crate::model::{LINES_MAX, PacketList, Reach};
 use crate::selected::Selected;
 use crate::{bytes, list, tree};
 use egui::{Frame, Margin, Ui};
 use sw_api::sw_api_types::TrackRef;
+use sw_api::sw_capture_api::ItemPlace;
 use sw_api::sw_session_api::ChangeKind;
+use sw_commands::Commands;
+use sw_net::Asked;
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Trigger as _;
 use ve_theme::split::{Split, SplitAxis, SplitState};
@@ -35,19 +40,27 @@ pub(crate) struct PacketsPanel {
     fields: Fields,
     list: PacketList,
     selected: Selected,
+    link: Link,
+    lane: LaneMaker,
+    /// The packet selected elsewhere, which the list is to scroll to.
+    reveals: Option<ItemPlace>,
     pub(crate) shares: Shares,
 }
 
 impl PacketsPanel {
-    /// The packets of `track` that pass `filter`, read through `api`.
-    pub(crate) fn new(api: Api, (track, filter): (TrackRef, String), shares: Shares) -> Self {
+    /// The packets of `track` that pass the filter `asked`, read through `api`, and linked with the timeline of `commands`.
+    pub(crate) fn new((api, commands): (Api, Commands), (track, asked): (TrackRef, Asked), shares: Shares) -> Self {
+        let Asked { filter, asks } = asked;
         let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Tapes | ChangeKind::Items { .. });
         Self {
             changes: sw_panels::change_feed(api.clone(), shows),
-            line: FilterLine::new(filter.clone()),
+            line: FilterLine::new(filter.clone(), asks),
             fields: Fields::read(&api),
             list: PacketList::new(track, filter),
             selected: Selected::default(),
+            link: Link::new(commands, track),
+            lane: LaneMaker::default(),
+            reveals: None,
             shares,
             api,
         }
@@ -65,6 +78,7 @@ impl PacketsPanel {
 
     /// A frame: takes what was read, draws it, and asks for what the person chose.
     pub(crate) fn ui(&mut self, ui: &mut Ui) {
+        let drawing = self.link.draws(ui.ctx());
         if self.changes.start(ui.ctx()) {
             self.list.changed();
             self.changes.done(ui.ctx());
@@ -72,7 +86,12 @@ impl PacketsPanel {
         self.list.poll(ui.ctx());
         self.selected.poll();
         self.fields.poll();
-        let entered = self.line.ui(ui, &self.fields);
+        self.lane.poll();
+        if let Some(packet) = self.link.look(ui.ctx()) {
+            self.selected.select(&self.api, packet);
+            self.reveals = Some(packet);
+        }
+        let entered = self.filter_line(ui);
         if let Some(filter) = entered.filter(|filter| filter != self.list.filter()) {
             self.list = PacketList::new(self.list.track(), filter);
         }
@@ -80,8 +99,18 @@ impl PacketsPanel {
         let drawn = self.parts(ui);
         if let Some(packet) = drawn.picked {
             self.selected.select(&self.api, packet);
+            self.link.tell(packet);
         }
         self.list.read_on(&self.api, ui.ctx(), drawn.near_end);
+        drawing.end(ui.ctx());
+    }
+
+    /// The line of the filter with the button for a lane of it; the filter that Enter applies.
+    fn filter_line(&mut self, ui: &mut Ui) -> Option<String> {
+        let Self { api, line, fields, list, lane, .. } = self;
+        let entered = line.ui(ui, fields, |ui, typed| lane.button(ui, api, (list.track(), list.filter(), typed)));
+        lane.failure(ui);
+        entered
     }
 
     /// How many packets pass and how far they were read, or why they are not.
@@ -106,8 +135,10 @@ impl PacketsPanel {
 
     /// The list, and below it the packet selected. The room is shared before one is, so the list never jumps.
     fn parts(&mut self, ui: &mut Ui) -> list::Drawn {
-        let Self { list, selected, fields, shares, .. } = self;
+        let Self { list, selected, fields, shares, reveals, .. } = self;
         let packet = selected.packet();
+        // before the first page there is no row to scroll to
+        let revealed = if list.lines().is_empty() { None } else { reveals.take() };
         let mut drawn = None;
         Split::vertical("packets and packet")
             .names("the list", "the packet")
@@ -115,7 +146,7 @@ impl PacketsPanel {
             .show(
                 ui,
                 &mut shares.list,
-                |ui| drawn = Some(list::draw(ui, list, packet)),
+                |ui| drawn = Some(list::draw(ui, list, (packet, revealed))),
                 |ui| detail(ui, selected, fields, &mut shares.tree),
             );
         drawn.unwrap_or(list::Drawn { picked: None, near_end: false })

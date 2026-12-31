@@ -31,10 +31,10 @@ pub fn check(data: &[u8]) -> Option<bool> {
         length: Bytes::new(frame.len() as u32),
         data: MaxLen::new(RefVec::new_bytes(frame)).ok()?,
     };
-    let passes = filter.passes(&frame);
+    let passes = filter.passes(&frame, &[]);
     // an empty filter has no opposite, and one near a limit is past it with one more
     if let Ok(opposite) = Filter::parse(&format!("not ({text})")) {
-        assert_ne!(opposite.passes(&frame), passes, "{text:?} and its opposite agree");
+        assert_ne!(opposite.passes(&frame, &[]), passes, "{text:?} and its opposite agree");
     }
     Some(passes)
 }

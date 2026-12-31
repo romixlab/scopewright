@@ -111,7 +111,7 @@ pub(crate) fn shared(h: &Harness<'_, State>, commands: &Commands) -> Shared {
 }
 
 /// The middle of the cell that shows row `r`'s start.
-fn row_at(h: &Harness<'_, State>, r: usize) -> Pos2 {
+pub(crate) fn row_at(h: &Harness<'_, State>, r: usize) -> Pos2 {
     let mut start = String::new();
     table(h).table().expect("a table").cell(r, Column::Start, &mut start);
     h.get_by_label(&start).rect().center()
