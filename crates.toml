@@ -411,6 +411,8 @@ logweaver_log = { git = "https://github.com/romixlab/logweaver", role = "product
 logweaver_marks = { git = "https://github.com/romixlab/logweaver", role = "foundation" }
 logweaver_testkit = { git = "https://github.com/romixlab/logweaver", role = "tests" }
 logweaver_tracing = { git = "https://github.com/romixlab/logweaver", role = "product" }
+# reads the feature files in a test of the guide
+sl_features = { git = "https://github.com/romixlab/spirit_level", role = "foundation" }
 exact_units = { git = "https://github.com/romixlab/exact_units", role = "contracts" }
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
 ww_tape_fs = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
