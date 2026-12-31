@@ -10090,6 +10090,7 @@ dependencies = [
  "tempfile",
  "typetag",
  "ve_basics",
+ "ve_chart_ui",
  "ve_native",
  "ve_picture",
  "ve_theme",

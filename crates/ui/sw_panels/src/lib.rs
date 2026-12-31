@@ -16,6 +16,7 @@ pub mod clock;
 pub mod dialog;
 pub mod every;
 pub mod notice;
+pub mod puck;
 pub mod tile;
 
 mod changes;

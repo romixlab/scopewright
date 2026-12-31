@@ -318,7 +318,7 @@ fn drawn(ui: &mut Ui, view: &mut ChartView, (table, made, missing): (&OpenTable,
             view.set_name(format!("{} of {}", kind_title(made.kind), table.name()));
             let keys = input_map(ui.ctx());
             view.set_wheel_keys(keys.wheel, keys.strips);
-            if let Some(error) = view.show(ui, &made.chart).error {
+            if let Some(error) = sw_panels::puck::chart(ui, view, |ui, view| view.show(ui, &made.chart)).error {
                 notice(ui, Tone::Crit, format!("The chart cannot be drawn: {error}"));
             }
         }

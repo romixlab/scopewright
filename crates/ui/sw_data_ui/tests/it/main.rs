@@ -14,6 +14,7 @@ mod map;
 mod page;
 mod places;
 mod plot;
+mod puck;
 mod settings;
 mod table;
 mod tiles;

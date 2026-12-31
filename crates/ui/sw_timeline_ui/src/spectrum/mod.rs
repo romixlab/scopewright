@@ -53,7 +53,7 @@ const TASK: &str = "sw-spectrum";
 const ABOUT: &str = "The level of a series against frequency, averaged over the timeline's selection, or Live of the newest \
                      samples. Click for cursor A, Shift and click for B. Drag a box to zoom, drag with the right or the \
                      middle button to pan, turn the wheel with the timeline's keys or over an axis; a double-click fits \
-                     it all. With the keyboard: arrows walk along the line, N goes to the next peak, Enter sets the \
+                     it all. A 3D mouse moves it while it is the chart or timeline used last. With the keyboard: arrows walk along the line, N goes to the next peak, Enter sets the \
                      cursor, P pins the card, + and - zoom, Home fits it all.";
 
 inventory::submit!(WidgetKind {

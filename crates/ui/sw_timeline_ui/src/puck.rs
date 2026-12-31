@@ -1,54 +1,29 @@
 //! A 3D mouse steers the timeline (TL-247): the app reads the puck and gives each frame what it asks the content to
-//! do ([give_puck]). The active timeline of the window with the focus takes it, as it takes the keys. Along time the puck
-//! pans, across it scrolls the lanes, and a push or pull zooms.
+//! do ([sw_panels::puck]). The active timeline of the window with the focus takes it, as it takes the keys, unless a chart
+//! was used after it. Along time the puck pans, across it scrolls the lanes, and a push or pull zooms.
 
 use eventfull_time::FloatSecs;
 use eventfull_timeline::active;
 use eventfull_timeline::widget::Timeline;
 use eventfull_view::{Orientation, ViewState, Viewport};
-use sw_across::Across;
+use sw_panels::puck::{Puck, Seat};
 
 /// The longest frame a puck's motion counts: a frame after a pause does not jump the view.
 const FRAME_MAX: FloatSecs = FloatSecs::of(0.1);
 
-/// What a 3D mouse asks the content to do now, per second, the device's mapping applied: vhrd_egui ve_spacemouse's
-/// `Nav`, without the turns a timeline has no use for.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Puck {
-    /// The content's motion in screen points per second, x right and y down.
-    pub pan_px_per_s: egui::Vec2,
-    /// The content's growth, log scale per second: positive zooms in.
-    pub zoom_per_s: f32,
-}
-
-/// The puck given for a frame, one for the app's windows: the app gives it only while it has the focus.
-#[derive(Default)]
-struct Given(Option<Puck>);
-
-/// Gives the timelines what the puck asks of this frame, and wakes the window whose timeline takes it. The app calls it
-/// before they draw.
-pub fn give_puck(ctx: &egui::Context, puck: Puck) {
-    Across::of(ctx).change(|Given(given)| *given = Some(puck));
-}
-
-/// Forgets what the app gave and no timeline took. The app calls it before it gives a frame's puck.
-pub fn forget_puck(ctx: &egui::Context) {
-    Across::of(ctx).with(|Given(given)| *given = None);
-}
-
-/// What the app gave for this frame and no timeline took yet.
-pub fn given_puck(ctx: &egui::Context) -> Option<Puck> {
-    Across::of(ctx).with(|Given(given)| *given)
-}
-
 impl crate::drawn::Drawn {
+    /// Says that the timeline is drawn in `rect` of `ui`, for whose turn with the puck it is.
+    pub(crate) fn seat(&self, ui: &egui::Ui, rect: egui::Rect) {
+        Seat::timeline(self.timeline.id()).drawn(ui, rect);
+    }
+
     /// Moves the view and the lanes as this frame's puck asks, about where the lanes were last frame, while the
     /// timeline is the active one of the window with the focus.
     pub(crate) fn steer(&mut self, ctx: &egui::Context) -> Result<(), String> {
         if !active::takes_keys(ctx, self.timeline.id()) {
             return Ok(());
         }
-        let Some(puck) = Across::of(ctx).show(ctx, |Given(given)| given.take()) else {
+        let Some(puck) = Seat::timeline(self.timeline.id()).take(ctx) else {
             return Ok(());
         };
         steer(

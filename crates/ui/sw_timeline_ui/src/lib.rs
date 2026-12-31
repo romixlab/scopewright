@@ -164,7 +164,6 @@ pub use play::give_sound_out;
 #[cfg(not(target_arch = "wasm32"))]
 pub use portrait::Portrait;
 pub use project_look::give_project_timeline;
-pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use seats::{KeptPlay, keep_play};
 pub use selected::{
     AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted,
@@ -186,6 +185,7 @@ pub use live::Growth;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
+pub use sw_panels::puck::{Puck, give as give_puck};
 pub use table::{EVENT_TABLE, EventTableWidget};
 pub use transport::now::{PlayingNow, playing_now};
 pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar, transport};

@@ -43,6 +43,9 @@ const TITLE: &str = "Chart";
 const ABOUT: &str = "A chart of recorded tracks, or of the Touchstone file of a network. A click on a mark \
                      selects its item on the timeline, a span selected there is the span of the chart. \
                      Drag to move, Ctrl and scroll to zoom, a double-click shows it all.";
+/// What it says besides of a chart that moves, and of one that does not.
+const MOVES: &str = "A 3D mouse moves it while it is the chart or timeline used last.";
+const ALWAYS_WHOLE: &str = "This chart is always whole: neither a drag, the wheel nor a 3D mouse moves it.";
 
 inventory::submit!(WidgetKind {
     kind: CHART,
@@ -317,7 +320,9 @@ impl ChartWidget {
         chart_view.link_x(self.link.moment(&figure).filter(|_| is_on_time));
         let marked = self.link.marked(&figure);
         let is_linked = spec.linked;
-        let response = chart_view.show_with(ui, &marked.chart, |hit, card| link::card((&figure, &marked), hit, (card, is_linked)));
+        let response = sw_panels::puck::chart(ui, &mut chart_view, |ui, view| {
+            view.show_with(ui, &marked.chart, |hit, card| link::card((&figure, &marked), hit, (card, is_linked)))
+        });
         self.no_fine_lines = chart_view.view().fine_lines == Some(false);
         self.view = Some(chart_view);
         self.link.point((&figure, &marked), response.reading.as_ref(), is_on_time);
@@ -407,9 +412,11 @@ impl Widget for ChartWidget {
 
     fn frame_spec(&self) -> FrameSpec {
         let waits = self.reader.problem().is_some_and(|problem| problem.is_wait);
+        let is_whole = self.view.as_ref().is_some_and(ChartView::is_always_whole);
+        let moves = if is_whole { ALWAYS_WHOLE } else { MOVES };
         FrameSpec {
             led: self.error().filter(|_| !waits).map(|error| (Status::Crit, error)),
-            about: ABOUT.to_owned(),
+            about: format!("{ABOUT} {moves}"),
             ..FrameSpec::default()
         }
     }
