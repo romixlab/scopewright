@@ -168,10 +168,7 @@ impl Wire {
         }
         let first = self.first.unwrap_or(self.last);
         let (start, end) = (base.at(first), base.at(self.last.max(first)));
-        let what = LineNoteWhat::NotRead {
-            line: MaxLen::new_unchecked(RX_NAME),
-            words: self.not_read,
-        };
+        let what = LineNoteWhat::NotRead { line: MaxLen::new_unchecked(RX_NAME), words: self.not_read };
         let mut buffer = [0; NOTE_MAX];
         let note = LineNote { start, end, what };
         let bytes = note.to_ww_bytes(&mut buffer).expect("the buffer holds the longest note");
