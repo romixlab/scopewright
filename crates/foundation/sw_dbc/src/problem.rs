@@ -74,10 +74,8 @@ pub enum Fault {
     Identifier(u32),
     /// The signal is not in a message.
     NoMessage,
-    /// The file has no message of this identifier.
-    UnknownMessage(u32),
-    /// The message has no signal of this name.
-    UnknownSignal(String),
+    /// The statement is about something that is not there.
+    Unknown(Missing),
     /// Two messages have this identifier, or two signals of a message this name; the first is kept.
     Twice(String),
     /// The signal does not fit into its message.
@@ -86,10 +84,6 @@ pub enum Fault {
     TooMany(&'static str),
     /// The signal is said to be a float and has another length than one; it stays a whole number.
     FloatLength(String),
-    /// The message has no selector of this name.
-    UnknownSelector(String),
-    /// The file has no table of values of this name.
-    UnknownTable(String),
     /// The file is longer than a file may be; its end is left out.
     TooLong,
 }
@@ -100,17 +94,38 @@ impl fmt::Display for Fault {
             Self::Expected(what) => write!(f, "{what} should stand here"),
             Self::Identifier(id) => write!(f, "{id} is no CAN identifier"),
             Self::NoMessage => f.write_str("the signal stands in no message"),
-            Self::UnknownMessage(id) => write!(f, "the file has no message {id}"),
-            Self::UnknownSignal(name) => write!(f, "the message has no signal {name}"),
+            Self::Unknown(what) => fmt::Display::fmt(what, f),
             Self::Twice(name) => write!(f, "{name} is there twice; the first is kept"),
             Self::Layout(name) => write!(f, "{name} does not fit into its message"),
             Self::TooMany(what) => write!(f, "too many {what}; this one is left out"),
             Self::FloatLength(name) => write!(f, "{name} has not the length of a float; it stays a whole number"),
-            Self::UnknownSelector(name) => write!(f, "the message has no selector {name}"),
-            Self::UnknownTable(name) => write!(f, "the file has no table of values {name}"),
             Self::TooLong => f.write_str("the file is too long; its end is left out"),
         }
     }
 }
 
 impl core::error::Error for Fault {}
+
+/// What a statement names and the file does not have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Missing {
+    /// The file has no message of this identifier.
+    Message(u32),
+    /// The message has no signal of this name.
+    Signal(String),
+    /// The message has no selector of this name.
+    Selector(String),
+    /// The file has no table of values of this name.
+    Table(String),
+}
+
+impl fmt::Display for Missing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Message(id) => write!(f, "the file has no message {id}"),
+            Self::Signal(name) => write!(f, "the message has no signal {name}"),
+            Self::Selector(name) => write!(f, "the message has no selector {name}"),
+            Self::Table(name) => write!(f, "the file has no table of values {name}"),
+        }
+    }
+}

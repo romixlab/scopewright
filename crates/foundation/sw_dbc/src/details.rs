@@ -3,7 +3,7 @@
 
 use crate::identifier::{NO_MESSAGE, id_of};
 use crate::model::{LABELS_MAX, Message, NumberKind, RANGES_MAX, Selection, Signal};
-use crate::problem::{Fault, Problems};
+use crate::problem::{Fault, Missing, Problems};
 use crate::text::name_of;
 use crate::token::{Kind, Tokens, is_keyword};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -100,7 +100,7 @@ impl<'t, 'd> Details<'t, 'd> {
         };
         let signal = signal_of(message, self.tokens.word(SIGNAL_NAME)?)?;
         if let Some(name) = self.tokens.peek().and_then(|token| table_name(token.kind)) {
-            let table = self.tables.get(name).ok_or_else(|| Fault::UnknownTable(name_of(name)))?;
+            let table = self.tables.get(name).ok_or_else(|| Fault::Unknown(Missing::Table(name_of(name))))?;
             self.copied = copy_table(table, signal, self.copied)?;
             return Ok(());
         }
@@ -191,7 +191,7 @@ fn message_of(messages: &mut BTreeMap<CanId, Message>, number: u32) -> Result<Op
         return Ok(None);
     }
     let id = id_of(number)?;
-    let message = messages.get_mut(&id).ok_or(Fault::UnknownMessage(number))?;
+    let message = messages.get_mut(&id).ok_or(Fault::Unknown(Missing::Message(number)))?;
     Ok(Some((id, message)))
 }
 
@@ -205,7 +205,7 @@ fn message_at<'m>(tokens: &mut Tokens<'_>, messages: &'m mut BTreeMap<CanId, Mes
 fn signal_of<'m>(message: &'m mut Message, name: &str) -> Result<&'m mut Signal, Fault> {
     let name = name_of(name);
     let signal = message.signals.iter_mut().find(|signal| signal.name == name);
-    signal.ok_or(Fault::UnknownSignal(name))
+    signal.ok_or(Fault::Unknown(Missing::Signal(name)))
 }
 
 /// The signal whose message and name come next; `None` for one of no message.
@@ -243,7 +243,7 @@ fn pick(message: &mut Message, name: &str, selector: String, values: Vec<RangeIn
     let is_there = message.signals.iter().any(|other| other.name == selector && other.multiplex.is_selector);
     let signal = signal_of(message, name)?;
     if !is_there {
-        return Err(Fault::UnknownSelector(selector));
+        return Err(Fault::Unknown(Missing::Selector(selector)));
     }
     if signal.multiplex.by.as_ref().is_some_and(|by| by.selector.is_some()) {
         return Err(Fault::Twice(name_of(name)));
