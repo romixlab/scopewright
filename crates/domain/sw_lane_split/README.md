@@ -10,4 +10,4 @@ gets no lane (a list, a long array, nesting past the limit) is listed with the r
 the type of a track in its run's own file and `with_lane` gives its items as the timeline shows them. `Choice` says which
 parts show, and `apply` writes that into a saved layout.
 
-`sw_timeline_ui` draws the lanes; `sw_commands` serves the choice as a command.
+`sw_field_views_ui` draws the lanes; `sw_commands` serves the choice as a command.

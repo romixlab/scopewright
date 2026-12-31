@@ -34,7 +34,7 @@ pub(crate) enum Done {
 pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
 
 /// `sent`, a call that says how it ended, under the words `what` it is said in, as a call to send.
-pub(crate) fn told((what, sent): (String, crate::split::Choosing)) -> (String, Call) {
+pub(crate) fn told((what, sent): (String, sw_field_views_ui::Choosing)) -> (String, Call) {
     let said = what.clone();
     (what, Box::pin(async move { Done::Sent { what: said, result: sent.await } }))
 }

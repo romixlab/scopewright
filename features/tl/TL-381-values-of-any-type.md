@@ -6,7 +6,7 @@ summary: An enum, a bool, an option, a result, a short array and nested structs 
 related: [TL-378, TL-383, SCR-12, AI-1]
 code:
   - crates/domain/sw_lane_split
-  - crates/ui/sw_timeline_ui/src/split
+  - crates/ui/sw_field_views_ui/src/split
   - crates/contracts/sw_session_api/src/splits.rs
   - crates/domain/sw_commands/src/session/splits.rs
 tests:

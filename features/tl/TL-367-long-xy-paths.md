@@ -6,7 +6,7 @@ related: [TL-262]
 summary: An XY view reads a long run a step a frame and draws at most as many samples as a setting lets it.
 code:
   - crates/foundation/sw_settings/src/timeline.rs
-  - crates/ui/sw_timeline_ui/src/xy_read.rs
+  - crates/ui/sw_field_views_ui/src/xy_read.rs
   - crates/ui/sw_timeline_ui/src/xy.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/xy_long.rs

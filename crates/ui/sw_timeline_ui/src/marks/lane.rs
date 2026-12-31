@@ -2,7 +2,6 @@
 //! hold, and a line at each marker's time over the lanes it is on.
 
 use super::{Go, Mark, Shared, glyph_rect, group_label, lock, look, menu, tooltip};
-use crate::split::along_axis;
 use egui::{Align2, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, vec2};
 use eventfull_timeline::card::Card;
 use eventfull_timeline::cut;
@@ -12,6 +11,7 @@ use eventfull_timeline::theme::Theme;
 use eventfull_view::{Orientation, ViewState};
 use std::sync::Arc;
 use sw_capture::TickSpan;
+use sw_field_views_ui::along_axis;
 use ve_theme::Tokens;
 use ve_theme::icons::{Icon, IconImage};
 

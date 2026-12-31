@@ -5,7 +5,6 @@
 //! leaves it as it was.
 
 use crate::kept::{Kept, REMOVED};
-use crate::xy_read::shift_of;
 use eventfull_time::Clock;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::ViewContext;
@@ -20,6 +19,7 @@ use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::{Commands, Holding};
+use sw_field_views_ui::shift_of;
 use sw_panels::Home;
 use ve_theme::Tokens;
 use ve_widget::Owner;

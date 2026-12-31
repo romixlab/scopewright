@@ -13,10 +13,10 @@ code:
   - crates/domain/sw_lane_split/src/field.rs
   - crates/ui/sw_panels/src/field.rs
   - crates/ui/sw_panels/src/field/recorded.rs
-  - crates/ui/sw_timeline_ui/src/split/fields
+  - crates/ui/sw_field_views_ui/src/split/fields
   - crates/ui/sw_timeline_ui/src/table_heads.rs
   - crates/ui/sw_timeline_ui/src/xy_axes.rs
-  - crates/ui/sw_timeline_ui/src/xy_fields.rs
+  - crates/ui/sw_field_views_ui/src/xy_fields.rs
   - crates/ui/sw_inspector_ui/src/fields.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/fields.rs
