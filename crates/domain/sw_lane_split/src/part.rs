@@ -1,5 +1,6 @@
 //! The parts a type is split into, a lane each.
 
+use sw_reader::Step;
 use ww_self::TypeOwned;
 
 /// One part of an item, a lane of its own.
@@ -73,19 +74,4 @@ impl Why {
             Self::NoLane => "is of a type that no lane shows",
         }
     }
-}
-
-/// A step into a value.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Step {
-    /// Into the field of this name.
-    Named(String),
-    /// Into the field or place at this index.
-    At(usize),
-    /// Stays in an enum that is of this variant.
-    Variant(String),
-    /// Into a result that is good.
-    Ok,
-    /// Into a result that is an error.
-    Err,
 }

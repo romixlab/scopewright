@@ -1,8 +1,9 @@
 //! The walk of a type that finds its parts.
 
 use crate::number;
-use crate::part::{Kind, LeftOut, Part, Step, Why};
+use crate::part::{Kind, LeftOut, Part, Why};
 use eventfull_view::decode::GraphFields;
+use sw_reader::Step;
 use ww_self::{ApiBundleOwned, FieldOwned, FieldsOwned, ItemEnumOwned, Length, TypeOwned};
 
 /// Most places of an array that get a lane each.
@@ -145,16 +146,21 @@ impl Walk<'_> {
                 }
             }
             TypeOwned::Enum(item) => self.variants(place, (ty, item), depth),
-            TypeOwned::Array { len: Length::Fixed(len), ty } => match usize::try_from(len.0) {
-                Ok(places) if places <= ARRAY_PLACES_MAX => {
-                    for at in 0..places {
-                        self.visit(place.part(&at.to_string(), &[], Step::At(at)).apart(), ty, depth);
-                    }
-                }
-                _ => self.long(place.path),
-            },
+            TypeOwned::Array { len: Length::Fixed(len), ty } => self.places(place, (len.0, ty), depth),
             TypeOwned::Vec(_) | TypeOwned::Array { .. } => self.leave(place.path, Why::Long),
             _ => self.leave(place.path, Why::NoLane),
+        }
+    }
+
+    /// Adds the parts of each of the `len` places of an array; none of a long one.
+    fn places(&mut self, place: Place, (len, ty): (u32, &TypeOwned), depth: usize) {
+        match usize::try_from(len) {
+            Ok(len) if len <= ARRAY_PLACES_MAX => {
+                for at in 0..len {
+                    self.visit(place.part(&at.to_string(), &[], Step::At(at)).apart(), ty, depth);
+                }
+            }
+            _ => self.long(place.path),
         }
     }
 

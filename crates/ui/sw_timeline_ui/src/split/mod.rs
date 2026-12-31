@@ -80,7 +80,7 @@ pub(crate) struct Splits {
     placed: Vec<(String, Place)>,
     /// The layout that the menus tick by.
     told: Option<LayoutOwned>,
-    /// How many choices were made when the layout last took them ([Commands::splits_made]).
+    /// [Commands::splits_made] when the layout last took the choices.
     taken: u64,
     /// The choices for tracks the timeline does not list yet.
     waiting: Vec<(TrackId, Choice)>,
@@ -137,21 +137,10 @@ impl Splits {
         }
         let splits = tracked(&self.tracks).clone();
         if is_new || self.told.as_ref() != Some(layout) {
-            for split in &splits {
-                let chosen = sw_lane_split::chosen(layout, split.lane, &split.graphs, &split.source.split);
-                *split.chosen.lock().unwrap_or_else(PoisonError::into_inner) = chosen;
-            }
+            tick(&splits, layout);
             self.told = Some(layout.clone());
         }
-        let mut placed = Vec::new();
-        for split in &splits {
-            split.reads().words.frame();
-            let listed = listed(timeline, layout, split);
-            placed.extend(split.source.split.own().filter_map(|part| {
-                let id = sw_lane_split::view_id(split.lane.track, &part.path);
-                Some((id, place::of(&part.path, &listed)?))
-            }));
-        }
+        let placed = places(&splits, timeline, layout);
         if !is_new && placed == self.placed {
             return;
         }
@@ -226,6 +215,28 @@ fn found(commands: &Commands, store: &Store, (tracks, clock): (&Tracks, ClockKey
         }))
     };
     stored.filter_map(split).collect()
+}
+
+/// Tells each of `splits` which of its lanes `layout` shows.
+fn tick(splits: &[Arc<SplitTrack>], layout: &LayoutOwned) {
+    for split in splits {
+        let chosen = sw_lane_split::chosen(layout, split.lane, &split.graphs, &split.source.split);
+        *split.chosen.lock().unwrap_or_else(PoisonError::into_inner) = chosen;
+    }
+}
+
+/// The lanes that `splits` have in `timeline` with `layout`, in their order, each with its place.
+fn places(splits: &[Arc<SplitTrack>], timeline: &Timeline, layout: &LayoutOwned) -> Vec<(String, Place)> {
+    let mut placed = Vec::new();
+    for split in splits {
+        split.reads().words.frame();
+        let listed = listed(timeline, layout, split);
+        placed.extend(split.source.split.own().filter_map(|part| {
+            let id = sw_lane_split::view_id(split.lane.track, &part.path);
+            Some((id, place::of(&part.path, &listed)?))
+        }));
+    }
+    placed
 }
 
 /// Which lanes of `split` the timeline lists, laid out as `layout` says.

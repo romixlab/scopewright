@@ -1,9 +1,10 @@
 //! What an item holds at a part.
 
 use crate::number;
-use crate::part::{Kind, Part, Step};
+use crate::part::{Kind, Part};
 use std::sync::Arc;
-use ww_self::{ApiBundleOwned, FieldsValueOwned, ValueOwned};
+use sw_reader::held_at;
+use ww_self::{ApiBundleOwned, ValueOwned};
 
 /// Longest word of a lane, in bytes; the card over the item has the rest.
 pub const WORD_BYTES_MAX: usize = 128;
@@ -13,7 +14,7 @@ const ERROR: &str = "error";
 impl Part {
     /// What `item` holds at this part; `None` for an item without it.
     pub(crate) fn held<'v>(&self, item: &'v ValueOwned) -> Option<&'v ValueOwned> {
-        self.steps.iter().try_fold(present(item)?, |value, step| present(step.down(value)?))
+        held_at(&self.steps, item)
     }
 
     /// The number of `item` at this part, a part of a type of `bundle`; `None`, never zero, for an item without it.
@@ -37,34 +38,6 @@ impl Part {
         };
         Some(word.into())
     }
-}
-
-impl Step {
-    /// What `value` holds one step further; `None` for one that does not hold it.
-    fn down<'v>(&self, value: &'v ValueOwned) -> Option<&'v ValueOwned> {
-        match (self, value) {
-            (Self::Named(name), ValueOwned::Struct { fields } | ValueOwned::Enum { fields, .. }) => match fields {
-                FieldsValueOwned::Named(fields) => fields.iter().find(|(own, _)| own == name).map(|(_, value)| value),
-                _ => None,
-            },
-            (Self::At(at), ValueOwned::Struct { fields } | ValueOwned::Enum { fields, .. }) => match fields {
-                FieldsValueOwned::Unnamed(fields) => fields.get(*at),
-                _ => None,
-            },
-            (Self::At(at), ValueOwned::Tuple(items) | ValueOwned::Array(items)) => items.get(*at),
-            (Self::Variant(name), ValueOwned::Enum { variant, .. }) => (variant == name).then_some(value),
-            (Self::Ok, ValueOwned::Result(Ok(value))) | (Self::Err, ValueOwned::Result(Err(value))) => Some(&**value),
-            _ => None,
-        }
-    }
-}
-
-/// `value`, or what an optional one holds.
-fn present(mut value: &ValueOwned) -> Option<&ValueOwned> {
-    while let ValueOwned::Option(held) = value {
-        value = held.as_deref()?;
-    }
-    Some(value)
 }
 
 /// As much of `text` as a lane keeps.

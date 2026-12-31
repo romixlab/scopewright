@@ -2,10 +2,11 @@
 //! down to numbers, texts and bytes. A list, and what has no simpler form, is one text of JSON.
 
 use crate::columns::{ColumnKind, FieldCell, FieldColumn};
+use crate::into_value::{Step, held_at};
 use crate::value::{ItemField, json, text_of, valued};
 use ww_quantity::{DynCount, DynQuantity, coded_of, count_of, fixed_of, is_any_quantity, point_of, unit_of};
 use ww_self::units::storage_of;
-use ww_self::{ApiBundleOwned, FieldOwned, FieldsOwned, FieldsValueOwned, ItemEnumOwned, NumericBaseType, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, FieldOwned, FieldsOwned, ItemEnumOwned, NumericBaseType, TypeOwned, ValueOwned};
 
 /// Most columns of one type; one of more parts is one text.
 const COLUMNS_MAX: usize = 512;
@@ -22,21 +23,6 @@ pub(crate) struct Typed {
     form: Form,
     /// The type of the part.
     ty: TypeOwned,
-}
-
-/// A step into a value.
-#[derive(Clone, Debug)]
-enum Step {
-    /// Into the field of this name.
-    Named(String),
-    /// Into the part at this place.
-    At(usize),
-    /// Stays in an enum that is of this variant.
-    Variant(String),
-    /// Into a result that is good.
-    Ok,
-    /// Into a result that is an error.
-    Err,
 }
 
 /// How a part becomes a cell.
@@ -322,36 +308,8 @@ impl Typed {
 
     /// The part of `item`; `None` for an item without it.
     fn part<'v>(&self, item: &'v ValueOwned) -> Option<&'v ValueOwned> {
-        self.steps.iter().try_fold(present(item)?, |value, step| present(step.down(value)?))
+        held_at(&self.steps, item)
     }
-}
-
-impl Step {
-    /// What `value` holds one step further; `None` for one that does not hold it.
-    fn down<'v>(&self, value: &'v ValueOwned) -> Option<&'v ValueOwned> {
-        match (self, value) {
-            (Self::Named(name), ValueOwned::Struct { fields } | ValueOwned::Enum { fields, .. }) => match fields {
-                FieldsValueOwned::Named(fields) => fields.iter().find(|(own, _)| own == name).map(|(_, value)| value),
-                _ => None,
-            },
-            (Self::At(at), ValueOwned::Struct { fields } | ValueOwned::Enum { fields, .. }) => match fields {
-                FieldsValueOwned::Unnamed(fields) => fields.get(*at),
-                _ => None,
-            },
-            (Self::At(at), ValueOwned::Tuple(items)) => items.get(*at),
-            (Self::Variant(name), ValueOwned::Enum { variant, .. }) => (variant == name).then_some(value),
-            (Self::Ok, ValueOwned::Result(Ok(value))) | (Self::Err, ValueOwned::Result(Err(value))) => Some(&**value),
-            _ => None,
-        }
-    }
-}
-
-/// `value`, or what an optional one holds.
-fn present(mut value: &ValueOwned) -> Option<&ValueOwned> {
-    while let ValueOwned::Option(held) = value {
-        value = held.as_deref()?;
-    }
-    Some(value)
 }
 
 /// `value` as a cell of a column of `kind`; `None` for a value of another kind.
@@ -381,6 +339,7 @@ fn byte(value: &ValueOwned) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ww_self::FieldsValueOwned;
 
     #[test]
     fn a_number_has_the_bounds_of_its_type() {
@@ -401,13 +360,6 @@ mod tests {
         };
         assert_eq!(part("Fast").part(&fast), Some(&ValueOwned::Bool(true)));
         assert_eq!(part("Slow").part(&fast), None);
-    }
-
-    #[test]
-    fn an_optional_part_that_is_not_there_is_none() {
-        let some = ValueOwned::Option(Some(Box::new(ValueOwned::Bool(false))));
-        assert_eq!(present(&some), Some(&ValueOwned::Bool(false)));
-        assert_eq!(present(&ValueOwned::Option(None)), None);
     }
 
     #[test]

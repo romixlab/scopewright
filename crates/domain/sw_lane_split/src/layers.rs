@@ -2,10 +2,11 @@
 
 use crate::bands::Items;
 use eventfull_core::RunId;
-use eventfull_store::{HeldRun, HoleWhy, Store, StoreError, TimelineTrack, TrackFacts};
+use eventfull_store::{EventReads, HeldRun, HoleWhy, Store, StoreError, StoreSnapshot, TimelineTrack, TrackFacts, TrackSnapshot};
 use eventfull_time::{ClockKey, Tick, TickSpan};
 use eventfull_view::events::{EventLayer, EventLayers};
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::sync::Arc;
 
 /// The items of one track over all runs that show, as [with_lane] gives them.
@@ -43,26 +44,9 @@ pub fn with_lane<R>(
 ) -> Result<R, StoreError> {
     let track = store.timeline()?.lane(facts.lane())?;
     let mut stretches = stretches(&track);
-    let written = if facts.live { Some(store.snapshot()?) } else { None };
-    let open = |run: &RunId| written.as_ref().and_then(|all| all.runs.get(run)?.tracks.get(&facts.id));
-    let mut closed: BTreeMap<RunId, HeldRun> = BTreeMap::new();
-    for stretch in stretches.iter_mut().filter(|stretch| open(&stretch.run).is_none()) {
-        let run = stretch.run;
-        if !closed.contains_key(&run) {
-            closed.insert(run, store.read_run(run)?);
-        }
-        let end = match closed.get(&run) {
-            Some(held) => ends.of(held, (run, facts.clock))?,
-            None => None,
-        };
-        // a value holds no longer than its run was recorded, the last tick included
-        let past = end
-            .map(|end| end.0.saturating_add(1))
-            .map(|end| track.place(run).map_or(end, |place| place.bound(end)));
-        stretch.to = match (stretch.to, past.map(Tick)) {
-            (Some(to), Some(past)) => Some(to.min(past)),
-            (to, past) => to.or(past),
-        };
+    let mut runs = Runs::of(store, facts)?;
+    for stretch in &mut stretches {
+        runs.bound(&track, stretch, ends)?;
     }
     let mut lane = Lane {
         layers: Vec::new(),
@@ -72,19 +56,66 @@ pub fn with_lane<R>(
     };
     for stretch in stretches.iter().filter(|stretch| stretch.to.is_none_or(|to| to > stretch.from)) {
         let run = stretch.run;
-        let reads = match (open(&run), closed.get(&run)) {
-            (Some(open), _) => {
-                lane.edge = store.covered_of(run, facts.id, facts.clock);
-                open.reads(Arc::clone(store.cache()))?
-            }
-            (None, Some(held)) => held.chain_of(facts.id).event_reads(facts.id)?,
-            (None, None) => continue,
-        };
+        if runs.open(run).is_some() {
+            lane.edge = store.covered_of(run, facts.id, facts.clock);
+        }
+        let Some(reads) = runs.reads(run)? else { continue };
         lane.layers
             .push(EventLayer::placed(reads, track.place(run), stretch.from.0, stretch.to.map(|to| to.0))?);
         lane.runs.push(run);
     }
     read(&lane)
+}
+
+/// The runs that the items of one track are read from.
+struct Runs<'s> {
+    store: &'s Store,
+    facts: &'s TrackFacts,
+    /// The runs written now, for a track that one of them writes.
+    written: Option<StoreSnapshot>,
+    closed: BTreeMap<RunId, HeldRun>,
+}
+
+impl<'s> Runs<'s> {
+    fn of(store: &'s Store, facts: &'s TrackFacts) -> Result<Self, StoreError> {
+        let written = if facts.live { Some(store.snapshot()?) } else { None };
+        Ok(Self { store, facts, written, closed: BTreeMap::new() })
+    }
+
+    /// The track in `run`, where it is written now.
+    fn open(&self, run: RunId) -> Option<&TrackSnapshot> {
+        self.written.as_ref()?.runs.get(&run)?.tracks.get(&self.facts.id)
+    }
+
+    /// Reads the run of `stretch`, a stretch of `track`, and ends the stretch where that run ends. One written now has no
+    /// end yet.
+    fn bound(&mut self, track: &TimelineTrack, stretch: &mut Stretch, ends: &mut RunEnds) -> Result<(), StoreError> {
+        let run = stretch.run;
+        if self.open(run).is_some() {
+            return Ok(());
+        }
+        let held = match self.closed.entry(run) {
+            Entry::Occupied(held) => held.into_mut(),
+            Entry::Vacant(free) => free.insert(self.store.read_run(run)?),
+        };
+        // a value holds no longer than its run was recorded, the last tick included
+        let past = ends.of(held, (run, self.facts.clock))?.map(|end| end.0.saturating_add(1));
+        let past = past.map(|end| Tick(track.place(run).map_or(end, |place| place.bound(end))));
+        stretch.to = match (stretch.to, past) {
+            (Some(to), Some(past)) => Some(to.min(past)),
+            (to, past) => to.or(past),
+        };
+        Ok(())
+    }
+
+    /// The items of the track in `run`; `None` for a run that was not read.
+    fn reads(&self, run: RunId) -> Result<Option<EventReads<'_>>, StoreError> {
+        if let Some(open) = self.open(run) {
+            return open.reads(Arc::clone(self.store.cache())).map(Some);
+        }
+        let Some(held) = self.closed.get(&run) else { return Ok(None) };
+        held.chain_of(self.facts.id).event_reads(self.facts.id).map(Some)
+    }
 }
 
 /// The stretches that the runs of `track` show over, in order, neighbours of one run joined.
