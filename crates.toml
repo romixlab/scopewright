@@ -222,6 +222,7 @@ sw_pcap = { layer = "domain", wasm = true, desc = "pcap and pcapng files read in
 sw_mcap = { layer = "domain", wasm = true, desc = "MCAP files: the container, the export format and the reader that makes tracks of its messages", deps = ["sw_api_types", "sw_can", "sw_can_items", "sw_dbc", "sw_items", "sw_pcap"] }
 sw_net = { layer = "domain", wasm = true, desc = "Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told", deps = ["sw_api_types", "sw_capture", "sw_capture_api", "sw_describe", "sw_dissect", "sw_net_items", "sw_usb_items", "sw_net_api", "sw_reader", "sw_session_host", "sw_track_reads", "sw_filter"] }
 sw_camera = { layer = "domain", wasm = true, desc = "Recorded cameras: which track is one, the frame at a time and the ones beside it, where frames are missing, how its packets are told", deps = ["sw_api_types", "sw_camera_api", "sw_capture", "sw_capture_api", "sw_describe", "sw_reader", "sw_track_reads", "sw_session_clock"] }
+sw_traffic_source = { layer = "domain", desc = "Live traffic of this PC as the source of a module: packets as the items that a capture file gives, with its settings and its filter", deps = ["sw_net_items", "sw_os_traffic", "sw_pcap"] }
 
 # --- decoders
 sw_decode_net = { layer = "decoders", no_std = true, wasm = true, desc = "Network packets: the headers of each layer, the connections and what is wrong, decoded from captured frames", deps = ["sw_decode_api", "sw_dissect", "sw_net_items"] }
@@ -292,6 +293,7 @@ sw_worker = { layer = "product", desc = "The decoder worker: a process here or o
 sw_labspec_reader = { layer = "product", desc = "The reader of LabSpec files as a module program: the same reader the app has, in a process of its own", deps = ["sw_readers"] }
 sw_raman = { layer = "product", desc = "Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift", deps = ["sw_step_run", "sw_steps"] }
 sw_capture_helper = { layer = "product", desc = "The one program with a right to capture: opens network cards and USB buses, gives the right up and writes their packets one way as pcapng", deps = ["sw_os_traffic", "sw_packet_socket", "sw_pcap", "sw_net_items"] }
+sw_capture_module = { layer = "product", desc = "Live traffic of this PC as a module program: the source of sw_traffic_source, started by the app", deps = ["sw_traffic_source"] }
 
 # --- tests
 sw_fake_agent = { layer = "tests", tiers = ["ui", "egui"], desc = "A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool", deps = ["sw_actors", "sw_agent", "sw_agent_ui", "sw_panels", "sw_ui_testkit", "sw_serve", "sw_commands", "sw_mcp", "sw_api", "sw_settings", "sw_fake_device"] }

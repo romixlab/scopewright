@@ -1,0 +1,17 @@
+[package]
+name = "sw_capture_module"
+description = "Live traffic of this PC as a module program: the source of sw_traffic_source, started by the app"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_pipeline_program = { workspace = true }
+sw_traffic_source = { workspace = true }
+
+[lints]
+workspace = true

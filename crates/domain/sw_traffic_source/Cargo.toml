@@ -1,0 +1,33 @@
+[package]
+name = "sw_traffic_source"
+description = "Live traffic of this PC as the source of a module: packets as the items that a capture file gives, with its settings and its filter"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The settings are wire types: their model goes into the shape of the module
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[dependencies]
+# the frames and interfaces it gives
+sw_net_items = { workspace = true }
+# what a capture can be asked for, and the filter as the kernel runs it
+sw_os_traffic = { workspace = true }
+# the capture as the app hands it over
+sw_pcap = { workspace = true }
+eventfull_module_api = { workspace = true }
+eventfull_pipeline = { workspace = true }
+eventfull_time = { workspace = true }
+# the settings group as a wire type
+shrink_wrap = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "information", "time"] }
+ww_tape = { workspace = true }
+
+[lints]
+workspace = true

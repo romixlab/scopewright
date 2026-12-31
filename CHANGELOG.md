@@ -97,6 +97,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An SPI decoder reads transfers from logic lines: every mode, words of 1 to 32 bits, missing lines, noise (SPI-1).
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
 - Packets a pcapng capture lost are told in the comment of the next packet and in the import's notice (NET-2).
+- The module `sw_capture_module` takes a capture filter as text, such as `tcp port 443` (NET-8).
 - The program `scopewright-capture` captures network cards and USB buses on Linux; the app does not offer it yet (NET-8).
 - `scopewright-capture` records a full gigabit of the smallest packets without loss, through a ring shared with the kernel (NET-10).
 - USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).

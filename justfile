@@ -159,6 +159,16 @@ raman-module modules=(home_directory() / "Scopewright" / "modules"):
     cp target/deploy/sw_raman "{{ modules }}/raman/sw_raman"
     "{{ modules }}/raman/sw_raman" --shape
 
+# It captures nothing by itself: the README of sw_capture_helper says how the program with the rights is installed.
+# Build the module for live traffic and put it into the folder of modules
+[unix]
+traffic-module modules=(home_directory() / "Scopewright" / "modules"):
+    cargo build --profile deploy --locked -p sw_capture_module
+    mkdir -p "{{ modules }}/traffic"
+    rm -f "{{ modules }}/traffic/sw_capture_module" "{{ modules }}/traffic/sw_capture_module.minisig"
+    cp target/deploy/sw_capture_module "{{ modules }}/traffic/sw_capture_module"
+    "{{ modules }}/traffic/sw_capture_module" --shape
+
 # A module program signed so starts in the app without a question (DATA-23). The signature lies beside it, PROGRAM.minisig,
 # and is made over a text that names the module, its version, TARGET and the hashes of the program and its .shape file.
 # TARGET is the system the program is for, such as macos-aarch64. minisign gets the release key from the KeePassXC
