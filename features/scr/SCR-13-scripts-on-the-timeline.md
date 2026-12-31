@@ -64,8 +64,8 @@ tests:
 related: [SCR-1, TL-286, AI-1, PLAT-8, PLAT-56, PLAT-60]
 agents:
   area: scripts
-  can: Start scripts when play or a recording reaches their place, and check lanes of numbers by script.
-  reach: [scripts.entries.put, scripts.entries.list, scripts.entries.verify]
+  can: Start scripts when play or a recording reaches their place, check lanes of numbers, show captions, try a start page.
+  reach: [scripts.entries.put, scripts.entries.list, scripts.entries.verify, scripts.start.get, scripts.start.check, scripts.start.try_out, view.caption, view.captioned, view.wait_next]
   lacks: Only the person agrees that play may start them.
   words: [trigger, limit check, start page, pass or fail]
 ---

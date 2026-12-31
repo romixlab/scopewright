@@ -86,8 +86,8 @@ fn a_name_that_is_not_there_says_what_is() {
     let refused = |ask| Guide::APP.answer(ask, Door::Shell).expect_err("refused").to_string();
     let no_topic = refused(Ask::Topic("cooking"));
     assert!(no_topic.starts_with("no such topic; the topics are\n") && no_topic.contains("find: "), "{no_topic}");
-    let an_area = refused(Ask::Topic("buses"));
-    assert!(an_area.contains("is an area") && an_area.contains("scopewright guide --area buses"), "{an_area}");
+    let an_area = refused(Ask::Topic("read"));
+    assert!(an_area.contains("is an area") && an_area.contains("scopewright guide --area read"), "{an_area}");
     let no_area = refused(Ask::Area("cooking"));
     assert!(no_area.starts_with("no such area; the areas are\n") && no_area.contains("can: "), "{no_area}");
 }

@@ -67,7 +67,7 @@ fn a_filter_of_a_can_bus_is_found_first() {
     assert!(at("`capture.record`, `capture.items`") < at("\nanalyse\n"), "reading by identifier: {told}");
     assert!(at("filters and sorts that table") < at("\nanalyse\n"), "what only a hand does: {told}");
     assert!(at("\nanalyse\n") < at("- Keep the events whose field"), "{told}");
-    assert!(told.contains("Worked calls: topic `analyses`."), "{told}");
+    assert!(told.contains("Worked calls: topics `can`, `analyses`"), "{told}");
     assert!(told.ends_with("All of an area: `{\"area\":\"can\"}`."), "{told}");
     assert!(!told.contains("sound file") && !told.contains("Drag a lane"), "{told}");
 }

@@ -21,7 +21,7 @@ tests:
 agents:
   area: scripts
   can: Put values of a running Python or Rust program on the timeline of the open app.
-  reach: [capture.create_tracks, capture.append, capture.append_samples]
+  reach: [capture.create_tracks, capture.append, capture.append_samples, capture.append_levels, capture.append_frames, session.now]
   lacks: The Python package sends no commands to the app or its devices.
   words: [sw.live, own tracks, logging]
 ---

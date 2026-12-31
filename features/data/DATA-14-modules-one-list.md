@@ -18,7 +18,7 @@ related: [FILE-15, DATA-15, DATA-16, DATA-23, DATA-24]
 agents:
   area: modules
   can: List module programs with the formats, readers and steps they add, and those not yet allowed.
-  reach: [data.importers, data.steps.list, session.exports.modules]
+  reach: [data.importers, data.steps.list, session.exports.modules, data.steps.readers]
   lacks: Only the person can allow a module, in Settings.
   words: [plugin, extension]
 ---

@@ -17,8 +17,8 @@ tests:
 related: [PLAT-8]
 agents:
   area: views
-  can: Read what the person selected and sees, and point at a place for them.
-  reach: [view.get, view.point, view.presence]
+  can: Read what the person selected and sees, select or point at a place for them, and set cursors.
+  reach: [view.get, view.point, view.presence, view.select, view.set_cursor, view.following]
   lacks: An agent moves the view only while the person follows it.
   words: [cursor, playhead, follow]
 ---

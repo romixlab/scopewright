@@ -17,7 +17,7 @@ related: [PLAT-10, SCR-13]
 agents:
   area: project
   can: Open a demo project with recorded bits, sound, PWM and CAN scenes to explore.
-  reach: [session.demo]
+  reach: [session.demo, session.reset_demo]
   words: [example, sample, tour]
 ---
 

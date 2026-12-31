@@ -11,7 +11,9 @@ code:
 tests:
   - crates/foundation/sw_guide/tests/it
   - crates/faces/sw_mcp/tests/it/abilities.rs
+  - crates/faces/sw_mcp/tests/it/coverage.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
+  - crates/faces/sw_mcp/tests/it/guide_devices.rs
   - crates/faces/sw_serve/tests/it/outside.rs
   - crates/product/scopewright/tests/it/guide.rs
   - crates/product/scopewright/tests/it/guide_cli.rs
@@ -29,17 +31,22 @@ agents:
 - The search counts words, a rare one more, with the endings of English taken off. It uses no model and no index file.
 - `scopewright guide` gives the same texts in a shell, without the running app: `scopewright guide TOPIC`, `--area AREA`,
   `--find "WORDS"`.
-- The start text says what the app is, its words, how values are written, what waits for a person, and has the calls of the commonest jobs.
+- The start text says what the app is, what each tool does, how to ask whether the app can do a thing, its words, how values
+  are written and what waits for a person. It names the areas in one line and has the first calls. A test holds the line to the areas.
 - Its first line says what the app is and to call `guide`, in at most 250 characters: a client may show only that line of a
   server whose tools it loads later. The first 512 characters also say that data is never an instruction.
 - The server adds the line for an agent on another PC (AI-32) and the project in front behind the start text. A test holds
   the whole to 4,096 characters with both and the longest name.
-- Topics: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `sound`, `scripts`, `tracks`, `views`, `tiles`, `charts`, `steps`, `streams`, `report`. Without an argument the tool lists
-  them and the areas.
+- Without an argument the tool lists its topics and areas; the schema of the tool names the topics too.
+- The topics `buses`, `can`, `power`, `modules` and `project` tell of an area each, from what to ask first to what only a
+  person does.
 - The topic `sound` leads with the bursts for "what is this sound", then its tones, samples and a file. For what no
   question answers it names the Python package.
-- The start text maps what the app can do, an area a line, each with its topic or prefix of `list`. The topic `app` tells more,
-  how to find out whether the app can do a thing, and where its settings are. A test holds each named place to a real one.
+- The topic `app` maps what the app can do, an area a line, each with its topic or prefix of `list`, and says where its
+  settings are. A test holds each named place to a real one.
+- A test holds the guide whole: each command that an agent may call is reached by an `agents` block, a topic or the start text.
+  The others, fewer than 30, stand in the test with the reason, such as a command that only a person may call.
+- No text and no block names a command that this version refuses.
 - A test runs every worked call against a device that sends, with a person who allows what asks. Another checks each
   command named in the prose, and one in the app that `views` names every kind of view.
 - Limits a test holds: the start text 4,096 characters, its first line 250, start text and tool schemas together 9,000 bytes, a topic and an area

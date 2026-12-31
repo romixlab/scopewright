@@ -28,8 +28,8 @@ tests:
 related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, DATA-18, AI-41]
 agents:
   area: data
-  can: Keep steps as a recipe and run it on one table or many, with a summary of the bands.
-  reach: [data.recipes.put, data.recipes.run, data.recipes.run_each, layouts.open_widget#data-recipe, layouts.open_widget#data-series]
+  can: Keep steps as a recipe, try it, run it on one table or many, and sum up the bands.
+  reach: [data.recipes.put, data.recipes.run, data.recipes.run_each, layouts.open_widget#data-recipe, layouts.open_widget#data-series, data.recipes.get, data.recipes.try_recipe, data.recipes.made]
   words: [batch, pipeline, series, ratio]
 ---
 

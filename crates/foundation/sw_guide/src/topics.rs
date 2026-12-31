@@ -4,7 +4,8 @@
 //! an object with a `tool` and its `arguments`; `sw_mcp`'s tests run every one. A string in capitals, `"TRACK"`, stands
 //! for a value of an earlier answer.
 
-/// What an agent is told when its session opens: what the app is, its words, how values are written, the commonest jobs.
+/// What an agent is told when its session opens: what the app is, its tools and areas, its words, how values
+/// are written, the first calls.
 pub const START: &str = include_str!("../guide/start.md");
 
 /// A topic of the guide.
@@ -44,6 +45,21 @@ pub const TOPICS: &[Topic] = &[
         name: "devices",
         about: "list a device's commands, read and write properties, call methods, send bytes",
         text: include_str!("../guide/devices.md"),
+    },
+    Topic {
+        name: "buses",
+        about: "read and send on UART, I2C, SPI and pins, record a register, capture lines with a logic analyzer and decode them",
+        text: include_str!("../guide/buses.md"),
+    },
+    Topic {
+        name: "can",
+        about: "record a CAN bus, find frames by identifier, keep a range as a lane, signals of a DBC file, send a frame",
+        text: include_str!("../guide/can.md"),
+    },
+    Topic {
+        name: "power",
+        about: "measure current and voltage, switch the supply, the charge that flowed, when it was over a limit, USB PD",
+        text: include_str!("../guide/power.md"),
     },
     Topic {
         name: "analyses",
@@ -119,6 +135,16 @@ pub const TOPICS: &[Topic] = &[
         name: "streams",
         about: "take a stream's items without a loss, feed a sink",
         text: include_str!("../guide/streams.md"),
+    },
+    Topic {
+        name: "modules",
+        about: "which programs add readers, formats, steps and decoders, how to use one, how to write one",
+        text: include_str!("../guide/modules.md"),
+    },
+    Topic {
+        name: "project",
+        about: "what is open, save it, undo, settings of the project, open a second one, close it",
+        text: include_str!("../guide/project.md"),
     },
     Topic {
         name: "report",
