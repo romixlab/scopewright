@@ -17,6 +17,7 @@ sw_can = { workspace = true }
 sw_capture = { workspace = true }
 sw_data = { workspace = true }
 sw_session = { workspace = true }
+sw_session_clock = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_can_bus = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }

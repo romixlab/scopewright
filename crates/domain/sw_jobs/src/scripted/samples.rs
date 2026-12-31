@@ -441,7 +441,8 @@ pub(super) mod tests {
     use super::*;
     use core::cell::Cell;
     use core::num::{NonZeroU16, NonZeroU32};
-    use sw_capture::{SeriesTrack, SessionClock, TrackHints};
+    use sw_capture::{SeriesTrack, TrackHints};
+    use sw_session_clock::SessionClock;
     use ww_tape::{Element, Magnitude};
 
     /// A store with one series of `values` at 1 kHz from the start of the session, and its track.

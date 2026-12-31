@@ -3,12 +3,13 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{Captures, DEVICE_DIMENSION, EventsTrack, RunId, SessionClock, Tick, TrackHints};
+use sw_capture::{Captures, DEVICE_DIMENSION, EventsTrack, RunId, Tick, TrackHints};
 use sw_decode::{ANSWER_MAX, DecodeError, DecoderKind, Host, Pass, Place, Recipe};
 use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned};
 use sw_items::script::{FieldValueOwned, ScriptItemOwned, Verdict};
 use sw_script::{Go, Language, Limits, Steps};
 use sw_script_rhai::Rhai;
+use sw_session_clock::SessionClock;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
 use ww_si::Nanos;
 use ww_uart::RxChunkOwned;

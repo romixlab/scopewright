@@ -356,7 +356,8 @@ impl SeriesCopy {
 mod tests {
     use super::*;
     use std::num::{NonZeroU16, NonZeroU32};
-    use sw_capture::{Captures, EventsTrack, SeriesTrack, SessionClock};
+    use sw_capture::{Captures, EventsTrack, SeriesTrack};
+    use sw_session_clock::SessionClock;
     use ww_tape::Element;
 
     fn captures() -> Captures {

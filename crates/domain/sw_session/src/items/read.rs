@@ -4,8 +4,9 @@ use super::note::Note;
 use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::{AnchorOwned, ClockRef, OnOwned, Place, ProjectRef, UserItemOwned};
 use sw_api_types::{EntryRef, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
-use sw_capture::{Placement, Tick};
+use sw_capture::Tick;
 use sw_session_api::{TARGETS_MAX, USER_ITEMS_PAGE_MAX, UserItemInfoOwned, UserItemKindOwned, UserItemPageOwned};
+use sw_session_clock::Placement;
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};
 

@@ -31,7 +31,8 @@ pub fn carrying_frames(captures: Captures) -> Captures {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_capture::{SessionClock, Tick, TrackHints};
+    use sw_capture::{Tick, TrackHints};
+    use sw_session_clock::SessionClock;
     use ww_api::prelude::{MaxLen, U11};
     use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
     use ww_can_bus::{CanId, FrameKind, FrameOwned, RxFrameOwned};

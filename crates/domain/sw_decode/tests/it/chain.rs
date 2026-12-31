@@ -3,9 +3,10 @@
 
 use crate::{LATER, TEXT, Written, make, push, read_all, recipe, shown_items, texts};
 use std::sync::Arc;
-use sw_capture::{Captures, EventsTrack, RunId, SessionClock, Tick, TickSpan, TrackHints, TrackId};
+use sw_capture::{Captures, EventsTrack, RunId, Tick, TickSpan, TrackHints, TrackId};
 use sw_decode::{DECODER_DIMENSION, DecodeError, OUTPUT_DIMENSION, Pass, Recipe, Source, find_inputs, sources_of};
 use sw_decode_api::{About, DecoderKind, Port, no_params};
+use sw_session_clock::SessionClock;
 use ww_si::Nanos;
 
 static INPUTS: [Port; 1] = [Port::linked("joined", TEXT)];

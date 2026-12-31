@@ -8,8 +8,9 @@ use eventfull_core::{
     VideoParamsOwned,
 };
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture::{Capture, Captures, EventsTrack, SessionClock, Tick, Ticks, TrackHints};
+use sw_capture::{Capture, Captures, EventsTrack, Tick, Ticks, TrackHints};
 use sw_reader::{TrackReader, TrackSource};
+use sw_session_clock::SessionClock;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 
 /// How long a frame of a made-up camera is on: 30 frames a second.

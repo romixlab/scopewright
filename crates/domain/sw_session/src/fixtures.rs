@@ -25,8 +25,8 @@ pub(crate) fn act(actor: u64, at: i64) -> ActViewOwned {
 }
 
 /// The clock of the session of `record`, started at the Unix epoch.
-pub(crate) fn clock(record: [u8; 16]) -> sw_capture::SessionClock {
-    sw_capture::SessionClock::new(record, sw_capture::Tick(0))
+pub(crate) fn clock(record: [u8; 16]) -> sw_session_clock::SessionClock {
+    sw_session_clock::SessionClock::new(record, sw_capture::Tick(0))
 }
 
 /// An agent named `name`.

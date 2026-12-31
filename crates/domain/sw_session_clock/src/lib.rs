@@ -8,7 +8,6 @@
 //! A project saved before has its runs on [HOST_CLOCK] and no anchor. Its anchor is estimated once from the file's
 //! time, which is when its last run ended at the latest ([is_estimated]).
 
-use crate::{CaptureError, Captures, HOST_CLOCK};
 use eventfull_core::{CallOwned, ClockRef, PutMapSegment, RunId};
 use eventfull_store::{ClockGraph, ClockNames, Store, StoreError};
 use eventfull_time::{At, Clock, ClockError, ClockKey, ClockMap, ClockOrigin, MapSegment, Rate, Rounding, Tick, Ticks};
@@ -20,6 +19,12 @@ use ww_tape::Segment;
 /// The key of UTC, the same for every producer: one tick a nanosecond from the Unix epoch.
 pub const WALL_CLOCK: ClockKey = ClockKey(ww_tape::UNIX_CLOCK_KEY.get());
 
+/// The key of the host clock every session counted before each had its own ([SessionClock]): the runs of a project
+/// saved before are on it.
+pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
+/// The producer every run of a session names, and the root of the keys of its clocks.
+pub const PRODUCER: &str = "scopewright";
+
 /// A session's host clock: a key of its own and where its tick 0 is in UTC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SessionClock {
@@ -30,7 +35,7 @@ pub struct SessionClock {
 impl SessionClock {
     /// The clock of the session of `record`, whose tick 0 is `wall_zero` on UTC.
     pub fn new(record: [u8; 16], wall_zero: Tick) -> Self {
-        let root = ww_tape::api_root_id(crate::PRODUCER);
+        let root = ww_tape::api_root_id(PRODUCER);
         let key = ww_tape::clock_key(root, &[Segment::Name("session"), Segment::Key(&record)], 0).get();
         Self { key: ClockKey(key), wall_zero }
     }
@@ -46,7 +51,11 @@ impl SessionClock {
     }
 
     /// The clock as a run describes it: 1 GHz, from the session's start.
-    pub(crate) fn clock(&self) -> Result<Clock, ClockError> {
+    ///
+    /// # Errors
+    ///
+    /// [ClockError] when the clock cannot be made.
+    pub fn clock(&self) -> Result<Clock, ClockError> {
         Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "host".into())
     }
 
@@ -60,17 +69,22 @@ impl SessionClock {
     }
 
     /// Its map onto [WALL_CLOCK], from the Unix epoch on.
-    pub(crate) fn anchor(&self) -> ClockMap {
+    fn anchor(&self) -> ClockMap {
         ClockMap::offset(self.key, WALL_CLOCK, Tick(self.wall_zero.0.saturating_neg()), Tick(0))
     }
 }
 
 /// UTC as a run describes it.
-pub(crate) fn wall() -> Result<Clock, ClockError> {
+///
+/// # Errors
+///
+/// [ClockError] when the clock cannot be made.
+pub fn wall() -> Result<Clock, ClockError> {
     Clock::with_tick_resolution(WALL_CLOCK, ClockOrigin::UnixEpoch, nanoseconds(), "utc".into())
 }
 
-pub(crate) fn nanoseconds() -> Rate {
+/// The rate of a clock that counts nanoseconds.
+pub fn nanoseconds() -> Rate {
     Rate::new(Magnitude::pow10(9))
 }
 
@@ -89,12 +103,12 @@ pub struct Placement {
 
 impl Placement {
     /// Whether it goes by `names`.
-    pub(crate) fn is_named_by(&self, names: &Arc<ClockNames>) -> bool {
+    pub fn is_named_by(&self, names: &Arc<ClockNames>) -> bool {
         Arc::ptr_eq(&self.names, names)
     }
 
     /// The same places by `names`, which know the runs begun since.
-    pub(crate) fn renamed(&self, names: Arc<ClockNames>) -> Self {
+    pub fn renamed(&self, names: Arc<ClockNames>) -> Self {
         let shifts = self.shifts.iter().map(|(clock, shift)| (names.renamed(*clock, &self.names), *shift)).collect();
         Self { shifts, names }
     }
@@ -144,8 +158,8 @@ impl RunPlace {
 ///
 /// # Errors
 ///
-/// [CaptureError::Store] when the graph cannot be read or an anchor cannot be put.
-pub(crate) fn place(store: &Store, session: SessionClock, file_time: Option<Tick>) -> Result<Placement, CaptureError> {
+/// [StoreError] when the graph cannot be read or an anchor cannot be put.
+pub fn place(store: &Store, session: SessionClock, file_time: Option<Tick>) -> Result<Placement, StoreError> {
     let graph = store.clock_graph()?;
     if graph.current(session.key, WALL_CLOCK).is_none() {
         put_anchor(store, &session.anchor())?;
@@ -165,8 +179,11 @@ pub(crate) fn place(store: &Store, session: SessionClock, file_time: Option<Tick
 
 /// [place] for a store opened to read, which takes no anchor: each clock placed through its route to [WALL_CLOCK],
 /// [HOST_CLOCK] without one by the file's last change, as [place] estimates it.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn place_read(store: &Store, session: SessionClock, file_time: Option<Tick>) -> Result<Placement, CaptureError> {
+///
+/// # Errors
+///
+/// [StoreError] when the graph or a run cannot be read.
+pub fn place_read(store: &Store, session: SessionClock, file_time: Option<Tick>) -> Result<Placement, StoreError> {
     let graph = store.clock_graph()?;
     let on_session = |wall: Tick| Ticks(wall.0.saturating_sub(session.wall_zero.0));
     let mut shifts = BTreeMap::from([(session.key, Ticks(0))]);
@@ -184,7 +201,15 @@ pub(crate) fn place_read(store: &Store, session: SessionClock, file_time: Option
 }
 
 /// Puts the one segment of `map` as the project's own.
-pub(crate) fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
+///
+/// # Errors
+///
+/// [StoreError] when the store refuses the segment.
+///
+/// # Panics
+///
+/// When `map` has no segment; a map made by an offset has one.
+pub fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
     let segment: MapSegment = *map.segments().first().expect("an offset map has one segment");
     // the store writes the clocks with their runs
     store.call(CallOwned::PutMapSegment(PutMapSegment {
@@ -213,7 +238,7 @@ fn host_end(store: &Store) -> Result<Option<Tick>, StoreError> {
 }
 
 /// Where each clock of `graph` sits on `session`'s clock.
-pub(crate) fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
+pub fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
     let mut shifts = BTreeMap::from([(session, Ticks(0))]);
     for clock in graph.clocks().filter(|clock| *clock != WALL_CLOCK) {
         if let Ok(on) = graph.convert(At::new(clock, Tick(0)), session, Rounding::NearestEven) {
@@ -221,17 +246,4 @@ pub(crate) fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
         }
     }
     Placement { shifts, names: Arc::clone(graph.names()) }
-}
-
-impl Captures {
-    /// Tick `tick` of clock `clock` in session time of this store, through its clock graph; `None` without a path.
-    ///
-    /// # Errors
-    ///
-    /// [CaptureError::Store] when the graph cannot be read.
-    pub fn on_session(&self, (clock, tick): (ClockKey, Tick)) -> Result<Option<Tick>, CaptureError> {
-        let graph = self.store.clock_graph()?;
-        let on = graph.convert(At::new(clock, tick), self.session.key(), Rounding::NearestEven);
-        Ok(on.ok().map(|on| on.mapped.at.tick))
-    }
 }

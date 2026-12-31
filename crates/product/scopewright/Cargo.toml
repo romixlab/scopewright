@@ -190,6 +190,7 @@ im_promise = { workspace = true, features = ["tokio"] }
 ve_pty = { workspace = true }
 # `scopewright script`: a script checked and tried on the demo without a window (SCR-1)
 sw_script_api = { workspace = true, features = ["local"] }
+sw_session_clock = { workspace = true }
 futures-lite = { workspace = true }
 # the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
 ve_os = { workspace = true }

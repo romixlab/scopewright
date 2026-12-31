@@ -2,7 +2,8 @@
 
 use super::*;
 use core::num::{NonZeroU16, NonZeroU32};
-use sw_capture::{Captures, SeriesTrack, SessionClock, TrackHints};
+use sw_capture::{Captures, SeriesTrack, TrackHints};
+use sw_session_clock::SessionClock;
 use ww_tape::Element;
 
 /// Samples a second: one each millisecond.

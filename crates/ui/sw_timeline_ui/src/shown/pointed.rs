@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn a_target_no_longer_pointed_at_gives_back_what_was_marked_before() {
         let egui = egui::Context::default();
-        let context = ViewContext::new(sw_capture::SessionClock::new([1; 16], Tick(0)).key());
+        let context = ViewContext::new(sw_session_clock::SessionClock::new([1; 16], Tick(0)).key());
         let before = Highlight::new((TRACK.run, TRACK.track), vec![1]);
         context.update(|shared| shared.highlight = Some(before.clone())).expect("no window is set");
         let target = TargetOwned::Items { first: item(4), count: Count::new(2) };
@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn a_mark_of_a_window_that_closed_goes_by_the_clock_of_another() {
         let egui = egui::Context::default();
-        let context = ViewContext::new(sw_capture::SessionClock::new([1; 16], Tick(0)).key());
+        let context = ViewContext::new(sw_session_clock::SessionClock::new([1; 16], Tick(0)).key());
         let mut pointed = Pointed::new((SessionId(1), &TargetOwned::Item(item(4))), &context, None, &egui);
         let other = egui::ViewportId::from_hash_of("another window");
         assert!(!is_left_at(&egui, &mut pointed, (other, 5.0)), "seen for the first time");

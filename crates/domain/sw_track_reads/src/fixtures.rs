@@ -21,7 +21,7 @@ pub fn placed(items: usize) -> Placed {
 ///
 /// When the store in memory does not take them.
 pub fn placed_apart(items: usize, step: Ticks) -> Placed {
-    let captures = Captures::in_memory(sw_capture::SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
+    let captures = Captures::in_memory(sw_session_clock::SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let shape = EventsTrack {
         label: "text",

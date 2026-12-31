@@ -24,6 +24,8 @@ sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_describe = { workspace = true }
 sw_reader = { workspace = true }
+# the made cameras of the tests, here and in other crates
+sw_session_clock = { workspace = true }
 sw_track_reads = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }

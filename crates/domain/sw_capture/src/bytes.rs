@@ -1,10 +1,11 @@
 //! A project file as bytes: what a browser page opens from a file the person picked, and gives back as a download
 //! (PLAT-6).
 
-use crate::{APP, CaptureError, Captures, SessionClock, kept_bound, kept_options};
+use crate::{APP, CaptureError, Captures, kept_bound, kept_options};
 use eventfull_core::Actor;
 use eventfull_store::{Refused, Store, StoreError};
 use std::io::Write;
+use sw_session_clock::SessionClock;
 use ww_si::Count;
 use ww_si::units::Byte;
 

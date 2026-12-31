@@ -13,7 +13,6 @@
 mod batched;
 mod bytes;
 mod carried;
-mod clocks;
 mod device;
 mod events;
 mod files;
@@ -33,11 +32,12 @@ use eventfull_store::{
     CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
     StoreOptions, StoreWriter, describe,
 };
-use eventfull_time::ClockError;
+use eventfull_time::{At, ClockError, Rounding};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 use sw_items::ItemCrate;
+use sw_session_clock::{PRODUCER, Placement, RunPlace, SessionClock, WALL_CLOCK};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
@@ -46,7 +46,6 @@ use ww_tape::TrackRepeat;
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 use carried::Carried;
-pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, MODULE_DIMENSION, TrackShape, bundle_hash};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;
@@ -62,15 +61,10 @@ pub use sw_clock::{ClockFollower, DeviceClock};
 
 /// Most bytes a store of [Captures::in_memory] holds; past it the oldest pieces of every run go.
 pub(crate) const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
-/// The key of the host clock every session counted before each had its own ([SessionClock]): the runs of a project
-/// saved before are on it.
-pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
 /// The actor of the store's own calls: the app, apart from every person and agent.
 pub(crate) const APP: ActorId = ActorId(0);
 /// The root of the keys of the session's own tracks ([Capture::add_events]).
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
-/// The producer every run of a session names.
-const PRODUCER: &str = "scopewright";
 
 /// `mutex` locked: the crate's one way to take a lock.
 pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -311,7 +305,7 @@ impl Captures {
         let changed = file_time(path);
         let options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
         let store = Store::open_read(path, options, follow)?;
-        let placement = clocks::place_read(&store, clock, changed)?;
+        let placement = sw_session_clock::place_read(&store, clock, changed)?;
         Self::placed(store, actor, clock, placement)
     }
 
@@ -362,14 +356,14 @@ impl Captures {
 
     /// `store` on `session`'s clock, its own calls made by `actor`; `changed` is when its file last changed.
     fn on(store: Store, actor: Actor, session: SessionClock, changed: Option<Tick>) -> Result<Self, CaptureError> {
-        let placement = clocks::place(&store, session, changed)?;
+        let placement = sw_session_clock::place(&store, session, changed)?;
         Self::placed(store, actor, session, placement)
     }
 
     /// The captures over `store`, its runs placed on the session's clock by `placement`.
     fn placed(store: Store, actor: Actor, session: SessionClock, placement: Placement) -> Result<Self, CaptureError> {
         let clock = session.clock().map_err(CaptureError::Clock)?;
-        let wall = clocks::wall().map_err(CaptureError::Clock)?;
+        let wall = sw_session_clock::wall().map_err(CaptureError::Clock)?;
         let placement = Arc::new(RwLock::new(Arc::new(placement)));
         Ok(Self {
             lanes: lanes::Lanes::of(&store),
@@ -432,6 +426,17 @@ impl Captures {
             let clock = names.name(run, key);
             Some(RunPlace { clock, shift: placement.shift(clock)? })
         }))
+    }
+
+    /// Tick `tick` of clock `clock` in session time of this store, through its clock graph; `None` without a path.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the graph cannot be read.
+    pub fn on_session(&self, (clock, tick): (ClockKey, Tick)) -> Result<Option<Tick>, CaptureError> {
+        let graph = self.store.clock_graph()?;
+        let on = graph.convert(At::new(clock, tick), self.session.key(), Rounding::NearestEven);
+        Ok(on.ok().map(|on| on.mapped.at.tick))
     }
 
     /// The store, for readers and the timeline.

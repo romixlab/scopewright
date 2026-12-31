@@ -13,9 +13,10 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::EventsWriter;
-use sw_capture::{Capture, Captures, EventsTrack, SessionClock, Tick, TrackHints};
+use sw_capture::{Capture, Captures, EventsTrack, Tick, TrackHints};
 use sw_chart_tracks::{Asked, Figure, Job, NoChart, Progress, Spec};
 use sw_describe::Describers;
+use sw_session_clock::SessionClock;
 use ww_snapshots::Resolver;
 
 /// The definitions of the item types, from the workspace's own dependencies.

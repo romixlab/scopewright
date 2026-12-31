@@ -72,6 +72,7 @@ ww_tape = { workspace = true, features = ["std"] }
 [dev-dependencies]
 # a camera made up in memory, for the menu of its lane
 sw_camera = { workspace = true, features = ["test-support"] }
+sw_session_clock = { workspace = true }
 
 [lints]
 workspace = true

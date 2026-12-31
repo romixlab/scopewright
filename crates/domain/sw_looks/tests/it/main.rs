@@ -10,10 +10,11 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api_types::{SessionId, TrackId};
-use sw_capture::{Capture, Captures, SessionClock, Tick, TrackHints};
+use sw_capture::{Capture, Captures, Tick, TrackHints};
 use sw_looks::{Chosen, Listening, Looks};
 use sw_script::Language;
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRevision, ScriptTextOwned, ScriptUse};
+use sw_session_clock::SessionClock;
 use ww_api::prelude::MaxLen;
 
 const SESSION: SessionId = SessionId(1);

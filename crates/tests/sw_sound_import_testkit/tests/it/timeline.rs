@@ -27,7 +27,7 @@ struct File<'a> {
 
 /// The lanes of a session that holds `files`, each on a track of its own.
 fn lanes(dir: &Path, files: &[File<'_>]) -> Vec<LaneSound> {
-    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
+    let captures = Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
     for (run, file) in (1..).zip(files) {
         let path = dir.join(file.name);
         let frames = usize::try_from(file.rate / 1_000 * file.ms).expect("a short clip");

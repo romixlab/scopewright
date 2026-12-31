@@ -22,7 +22,7 @@ fn two_runs(dir: &std::path::Path, (first, second): (i64, i64)) -> Captures {
 
 /// A store holding a clip of `first` at [START] and, begun later, one of `second` at `at`, on one track.
 fn two_runs_at(dir: &std::path::Path, (first, second): (i64, i64), at: Tick) -> Captures {
-    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
+    let captures = Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
     let mut tracks = Vec::new();
     for (run, name, value, at) in [(1, "first.wav", first, START), (2, "second.wav", second, at)] {
         let path = wav(dir, name, 2, &[value; SAMPLES]);

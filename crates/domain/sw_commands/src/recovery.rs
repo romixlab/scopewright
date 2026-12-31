@@ -15,11 +15,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::time::SystemTime;
 #[cfg(not(target_arch = "wasm32"))]
-use sw_capture::{Captures, SessionClock, Tick, project_file};
+use sw_capture::{Captures, Tick, project_file};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_paths::Folders;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session::Tapes;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_session_clock::SessionClock;
 use sw_settings::Bytes;
 use ww_si::Secs;
 
@@ -187,8 +189,9 @@ mod tests {
     use crate::memory;
     use std::fs::File;
     use std::time::{Duration, SystemTime};
-    use sw_capture::{Captures, SessionClock, Tick};
+    use sw_capture::{Captures, Tick};
     use sw_paths::Folders;
+    use sw_session_clock::SessionClock;
     use ww_si::Secs;
 
     #[test]

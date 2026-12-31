@@ -56,7 +56,7 @@ fn sound_note(store: &Store, (run, dated): (RunId, Option<RunDate>)) -> Option<L
 /// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of
 /// their own (PLAT-19); nothing otherwise.
 fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
-    sw_capture::is_estimated(clock).then(|| LaneNote {
+    sw_session_clock::is_estimated(clock).then(|| LaneNote {
         text: "Place estimated: the project was saved before sessions kept their start in UTC, so this tape is placed \
                by the file's time."
             .to_owned(),
@@ -80,7 +80,8 @@ pub(crate) fn lane_notes(store: Arc<Store>, commands: Commands) -> LaneNotes {
 mod tests {
     use super::{date_text, estimated_note};
     use sw_api::sw_session_api::{FileTimeSource, RunDate};
-    use sw_capture::{HOST_CLOCK, SessionClock, Tick};
+    use sw_capture::Tick;
+    use sw_session_clock::{HOST_CLOCK, SessionClock};
 
     #[test]
     fn only_a_track_of_a_project_saved_before_clocks_says_its_place_is_estimated() {
