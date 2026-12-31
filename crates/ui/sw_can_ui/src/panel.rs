@@ -1,18 +1,44 @@
-//! The panel of one bus: reaches it as the session's devices and roles change, follows its frames, and sends one.
+//! The panel of one bus: reaches it as the session's devices and roles change, follows its frames, and sends some, once or on
+//! a timer. What it started on a timer ends with it.
 
 use crate::draft::Draft;
 use crate::frames::{self, Shown};
 use crate::receiving::Receiving;
-use crate::request::{self, Done, Reach};
-use crate::send;
-use egui::{Context, Ui};
-use sw_api::sw_session_api::ChangeKind;
+use crate::request::{self, Bus, Done, Reach};
+use crate::saved::{Ask, Kept, SavedList};
+use crate::send::{self, Asked};
+use crate::signals::{self, Signals};
+use crate::status::StatusLine;
+use crate::timers::{self, Timers};
+use egui::{Context, ScrollArea, Ui};
+use std::sync::Arc;
+use std::time::Duration;
+use sw_api::Caller;
+use sw_api::sw_api_types::SourceRefOwned;
+use sw_api::sw_session_api::{CanTimerId, ChangeKind};
 use sw_can::table::FrameTable;
 use sw_dbc::Database;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
+
+/// The part of the panel's height that the controls above the table take at most.
+const CONTROLS_SHARE: f32 = 0.6;
+
+/// Where the panel stands with being closed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Closing {
+    /// Nobody asked.
+    #[default]
+    No,
+    /// It says what ends with it, and waits for the person.
+    Asked,
+    /// It stops its timers.
+    Stopping,
+    /// Its timers are stopped.
+    Ready,
+}
 
 /// One CAN bus of the device of one role.
 pub struct CanPanel {
@@ -22,14 +48,24 @@ pub struct CanPanel {
     feed: Feed<Done, Failed, Changes>,
     reached: Option<Result<Reach, String>>,
     receiving: Receiving,
+    status: StatusLine,
     shown: Shown,
     /// The file that names the messages.
-    names: Option<Database>,
+    names: Option<Arc<Database>>,
     draft: Draft,
-    /// Whether a frame waits for its answer.
-    is_sending: bool,
-    /// What the last send came to.
+    timers: Timers,
+    kept: Kept,
+    saved: SavedList,
+    signals: Signals,
+    /// Whether a frame, a timer or the signals wait for their answer.
+    is_asking: bool,
+    /// Whether that is the start of a timer.
+    is_starting: bool,
+    /// What the last request came to.
     last: Option<Result<String, String>>,
+    closing: Closing,
+    /// The window it was in last, in which its calls end when it goes.
+    window: Option<Context>,
 }
 
 impl CanPanel {
@@ -38,17 +74,25 @@ impl CanPanel {
     pub fn new(api: Api, role: String, bus: String, shown: Shown) -> Self {
         let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
         Self {
+            feed,
+            timers: Timers::new(request::source(&role, &bus)),
+            kept: Kept::new(api.clone(), &role, &bus),
             api,
             role,
             bus,
-            feed,
             reached: None,
             receiving: Receiving::default(),
+            status: StatusLine::default(),
             shown,
             names: None,
             draft: Draft::default(),
-            is_sending: false,
+            saved: SavedList::default(),
+            signals: Signals::default(),
+            is_asking: false,
+            is_starting: false,
             last: None,
+            closing: Closing::No,
+            window: None,
         }
     }
 
@@ -57,9 +101,10 @@ impl CanPanel {
         self.shown
     }
 
-    /// Names the messages in the table by `names`, a DBC file; `None` for their identifiers alone.
+    /// Names the messages in the table by `names`, a DBC file; `None` for their identifiers alone. A file chosen in the panel
+    /// takes its place.
     pub fn name_by(&mut self, names: Option<Database>) {
-        self.names = names;
+        self.names = names.map(Arc::new);
     }
 
     /// The frames since the table was cleared.
@@ -67,87 +112,263 @@ impl CanPanel {
         self.receiving.table()
     }
 
+    /// The person closes the panel: true when it still sends frames on a timer. It then says so in [Self::ui] and asks, and
+    /// [Self::may_close] tells once they are stopped.
+    pub fn close_asked(&mut self) -> bool {
+        // a start on its way becomes a timer
+        let is_sending = self.is_starting || !self.timers.mine().ids().is_empty();
+        if is_sending && self.closing == Closing::No {
+            self.closing = Closing::Asked;
+        }
+        is_sending
+    }
+
+    /// Whether the panel stopped its timers after the person said to close it; true once.
+    pub fn may_close(&mut self) -> bool {
+        let is_ready = self.closing == Closing::Ready;
+        if is_ready {
+            self.closing = Closing::No;
+        }
+        is_ready
+    }
+
     /// Takes the answers and the frames that came. Call it before each [Self::ui], and also while the panel is hidden.
     pub fn logic(&mut self, ctx: &Context) {
+        self.window = Some(ctx.clone());
         let (api, role, bus) = (&self.api, self.role.clone(), self.bus.clone());
         let load = move |api| sw_panels::answered(request::load(api, role.clone(), bus.clone()));
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("can.load"), load)) {
-            self.finish(done);
+            self.finish(ctx, done);
         }
         if self.feed.commands_waiting() == 0 {
-            self.is_sending = false;
+            (self.is_asking, self.is_starting) = (false, false);
+            self.go_on_closing();
         }
-        if let Some(Ok(Reach::Up { rx })) = &self.reached
-            && self.receiving.wants_open(ctx)
-        {
-            let (caller, role, rx) = (sw_panels::caller(&self.api), self.role.clone(), rx.clone());
-            let open = move || request::rx(caller.clone(), role.clone(), rx.clone());
-            self.receiving.open(Follow::spawn(self.api.runtime(), "can.rx", open));
+        self.follow(ctx);
+        self.timers.logic(ctx, &self.api);
+        self.signals.logic(&mut self.kept);
+        if self.kept.logic(ctx, &self.api) {
+            self.names = self.kept.naming().database().cloned();
+        }
+    }
+
+    /// Follows the frames and the state of the bus while it is reached.
+    fn follow(&mut self, ctx: &Context) {
+        if let Some(Ok(Reach::Up(bus))) = &self.reached {
+            if self.receiving.wants_open(ctx) {
+                let (caller, role, rx) = (sw_panels::caller(&self.api), self.role.clone(), bus.rx.clone());
+                let open = move || request::rx(caller.clone(), role.clone(), rx.clone());
+                self.receiving.open(Follow::spawn(self.api.runtime(), "can.rx", open));
+            }
+            if self.status.logic(ctx, &self.api, (self.role.as_str(), bus)) {
+                // a bus that was started, stopped or set up anew may run at another bit rate
+                self.feed.read_within(ctx, Duration::ZERO);
+            }
         }
         self.receiving.poll(ctx);
     }
 
-    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
-        match done {
-            Ok(Done::Loaded(reached)) => {
-                if !matches!(reached, Ok(Reach::Up { .. })) || self.reached.as_ref() != Some(&reached) {
-                    self.receiving.close();
+    fn finish(&mut self, ctx: &Context, done: Result<Done, Failure<Failed>>) {
+        let last = match done {
+            Ok(Done::Loaded(reached)) => return self.loaded(reached),
+            Ok(Done::Sent(sent)) => sent.map(|()| "Sent".to_owned()).map_err(|why| format!("Not sent: {why}")),
+            Ok(Done::Started(started)) => {
+                self.timers.changed(ctx);
+                started
+                    .map(|()| "The frame is on a timer".to_owned())
+                    .map_err(|why| format!("Not on a timer: {why}"))
+            }
+            Ok(Done::Stopped(stopped)) => {
+                self.timers.changed(ctx);
+                if stopped.is_err() {
+                    self.closing = Closing::No;
                 }
-                self.reached = Some(reached);
+                stopped.map(|()| "Stopped".to_owned()).map_err(|why| format!("Not stopped: {why}"))
             }
-            Ok(Done::Sent(sent)) => {
-                self.is_sending = false;
-                self.last = Some(sent.map(|()| "Sent".to_owned()).map_err(|why| format!("Not sent: {why}")));
+            Ok(Done::Attached(attached)) => attached
+                .map(|(attached, told)| {
+                    self.signals.attached(attached);
+                    told
+                })
+                .map_err(|why| format!("Not on the timeline: {why}")),
+            Err(failure) => {
+                self.closing = Closing::No;
+                Err(format!("A request failed: {failure}"))
             }
-            Err(failure) => self.last = Some(Err(format!("A request failed: {failure}"))),
-        }
+        };
+        self.last = Some(last);
     }
 
-    /// Draws the bus's state, the send bar and the table, and sends what the person asked for.
-    pub fn ui(&mut self, ui: &mut Ui) {
-        self.state(ui);
-        let busy = match &self.reached {
-            Some(Ok(Reach::Up { .. })) if self.is_sending => Some("A frame waits for its answer"),
-            Some(Ok(Reach::Up { .. })) => None,
-            _ => Some("The bus cannot be reached"),
+    fn loaded(&mut self, reached: Result<Reach, String>) {
+        let paths = |reached: &Result<Reach, String>| match reached {
+            Ok(Reach::Up(bus)) => Some((bus.rx.clone(), bus.status.clone())),
+            Ok(Reach::Absent) | Err(_) => None,
         };
-        if send::bar(ui, &mut self.draft, busy) {
-            self.send();
+        let now = paths(&reached);
+        if now.is_none() || now != self.reached.as_ref().and_then(paths) {
+            self.receiving.close();
+            self.status.close();
         }
-        sw_panels::outcome(ui, self.last.as_ref());
+        self.reached = Some(reached);
+    }
+
+    /// Draws the bus's state, the controls and the table, and does what the person asked for.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        self.closing(ui);
+        self.state(ui);
+        let height_max = ui.available_height() * CONTROLS_SHARE;
+        let area = ScrollArea::vertical().id_salt("can.controls").max_height(height_max).auto_shrink([false, true]);
+        area.show(ui, |ui| self.controls(ui));
         if frames::bar(ui, &mut self.shown, self.receiving.table()) {
             self.receiving.clear();
         }
-        frames::rows(ui, self.shown, self.receiving.table(), self.names.as_ref());
+        frames::rows(ui, self.shown, self.receiving.table(), self.names.as_deref());
     }
 
-    /// Says why no frame can come.
-    fn state(&self, ui: &mut Ui) {
-        let (role, bus) = (&self.role, &self.bus);
-        match (&self.reached, self.receiving.trouble()) {
-            (None, _) => drop(ui.muted_label(format!("Reaching {role} {bus}…"))),
-            (Some(Err(why)), _) => drop(ve_theme::props::notice(ui, Tone::Crit, format!("{role} {bus} cannot be reached: {why}"))),
-            (Some(Ok(Reach::Absent)), _) => drop(ui.label(format!("No device is connected as {role}."))),
-            (Some(Ok(Reach::Up { .. })), Some(why)) => drop(ve_theme::props::notice(ui, Tone::Warn, format!("No frames come: {why}"))),
-            (Some(Ok(Reach::Up { .. })), None) => {}
+    /// Draws the send bar, the timers, the saved frames and the signals.
+    fn controls(&mut self, ui: &mut Ui) {
+        let waits = self.is_asking.then_some("A request waits for its answer");
+        let busy = match &self.reached {
+            Some(Ok(Reach::Up(_))) => waits,
+            _ => Some("The bus cannot be reached"),
+        };
+        match send::bar(ui, &mut self.draft, busy) {
+            Some(Asked::Once) => self.send(&self.draft.clone()),
+            Some(Asked::Every) => self.send_every(),
+            None => {}
+        }
+        sw_panels::outcome(ui, self.last.as_ref());
+        // a timer is stopped also when its bus is gone
+        if let Some(timer) = self.timers.ui(ui, waits) {
+            self.stop(vec![timer]);
+        }
+        self.kept.trouble(ui);
+        match self.saved.ui(ui, &mut self.kept, &self.draft, busy) {
+            Some(Ask::Load(draft)) => self.draft = draft,
+            Some(Ask::Send(draft)) => self.send(&draft),
+            None => {}
+        }
+        if let Some(attach) = self.signals.ui(ui, &self.api, &mut self.kept, busy) {
+            let frames = request::source(&self.role, &format!("{}.rx", self.bus));
+            self.ask("can.attach", frames.map(|frames| move |api| signals::attach(api, frames, attach)));
         }
     }
 
-    fn send(&mut self) {
-        let frame = match self.draft.frame() {
-            Ok(frame) => frame,
-            Err(why) => {
-                self.last = Some(Err(format!("Not sent: {why}")));
-                return;
+    /// Says why no frame can come, or how the bus is.
+    fn state(&self, ui: &mut Ui) {
+        let (role, bus) = (&self.role, &self.bus);
+        let up: &Bus = match &self.reached {
+            None => return drop(ui.muted_label(format!("Reaching {role} {bus}…"))),
+            Some(Err(why)) => {
+                return drop(ve_theme::props::notice(ui, Tone::Crit, format!("{role} {bus} cannot be reached: {why}")));
             }
+            Some(Ok(Reach::Absent)) => return drop(ui.label(format!("No device is connected as {role}."))),
+            Some(Ok(Reach::Up(up))) => up,
         };
-        let (api, role, bus) = (&self.api, self.role.clone(), self.bus.clone());
-        let sent = self
-            .feed
-            .send(|| sw_panels::spawn(api, "can.send", |api| sw_panels::answered(request::send(api, role, bus, frame))));
+        self.status.ui(ui, up);
+        if let Some(why) = self.receiving.trouble() {
+            ve_theme::props::notice(ui, Tone::Warn, format!("No frames come: {why}"));
+        }
+    }
+
+    /// Says what ends with the panel, and asks.
+    fn closing(&mut self, ui: &mut Ui) {
+        if !matches!(self.closing, Closing::Asked | Closing::Stopping) {
+            return;
+        }
+        let count = self.timers.mine().ids().len();
+        let what = if count > 1 {
+            format!("the {count} frames it sends")
+        } else {
+            "the frame it sends".to_owned()
+        };
+        ve_theme::props::notice(ui, Tone::Warn, format!("Closing this panel stops {what} on a timer."));
+        let off = (self.closing == Closing::Stopping).then_some("The timers are being stopped");
+        ui.horizontal_wrapped(|ui| {
+            let stop = ui.add_enabled(off.is_none(), egui::Button::new("Stop and close"));
+            let stop = Tip::new("Stop and close")
+                .text("Stops what this panel sends on a timer, then closes it")
+                .off_because(off)
+                .show(stop);
+            if stop.clicked() {
+                self.closing = Closing::Stopping;
+                ui.ctx().request_repaint();
+            }
+            let keep = ui.add_enabled(off.is_none(), egui::Button::new("Keep open"));
+            if Tip::new("Keep open").text("The frames go on").off_because(off).show(keep).clicked() {
+                self.closing = Closing::No;
+            }
+        });
+    }
+
+    /// Stops the panel's timers once the person said so. Called while no request waits, so none starts after this. Timers that
+    /// ended by themselves keep the panel open no longer.
+    fn go_on_closing(&mut self) {
+        let mine = self.timers.mine().ids();
+        match self.closing {
+            Closing::No | Closing::Ready => {}
+            Closing::Asked | Closing::Stopping if mine.is_empty() => self.closing = Closing::Ready,
+            Closing::Asked => {}
+            Closing::Stopping => self.stop(mine),
+        }
+    }
+
+    fn bus(&self) -> Result<SourceRefOwned, String> {
+        request::source(&self.role, &self.bus)
+    }
+
+    fn send(&mut self, draft: &Draft) {
+        let asked = draft.frame().and_then(|frame| Ok((self.bus()?, frame)));
+        self.ask("can.send", asked.map(|(bus, frame)| move |api| request::send(api, bus, frame)));
+    }
+
+    fn send_every(&mut self) {
+        let asked = self.draft.frame().and_then(|frame| Ok(((self.bus()?, frame), self.draft.every()?)));
+        let mine = self.timers.mine().clone();
+        let start = |(what, every)| move |api| async move { Done::Started(timers::start(api, what, every, mine).await) };
+        self.is_starting = asked.is_ok();
+        self.ask("can.send_every", asked.map(start));
+    }
+
+    fn stop(&mut self, ids: Vec<CanTimerId>) {
+        let mine = self.timers.mine().clone();
+        self.ask("can.stop", Ok(|api| async move { Done::Stopped(timers::stop(api, ids, mine).await) }));
+    }
+
+    /// Makes the request `name`; an error is why it cannot be made.
+    fn ask<F>(&mut self, name: &'static str, request: Result<impl FnOnce(Caller) -> F, String>)
+    where
+        F: Future<Output = Done> + Send + 'static,
+    {
+        let api = &self.api;
+        let sent = request.and_then(|request| {
+            let make = || sw_panels::spawn(api, name, |api| sw_panels::answered(request(api)));
+            self.feed.send(make).map_err(|full| full.to_string())
+        });
         match sent {
-            Ok(()) => self.is_sending = true,
-            Err(full) => self.last = Some(Err(format!("Not sent: {full}"))),
+            Ok(()) => self.is_asking = true,
+            Err(why) => {
+                self.closing = Closing::No;
+                self.last = Some(Err(format!("Not done: {why}")));
+            }
+        }
+    }
+}
+
+/// A panel can also go without being asked: the app closes it, or opens another layout. Its timers stop then too, and what it
+/// was writing is written.
+impl Drop for CanPanel {
+    fn drop(&mut self) {
+        let Some(ctx) = self.window.take() else { return };
+        for command in self.feed.commands_mut() {
+            request::outlive(&ctx, std::mem::take(command));
+        }
+        self.kept.leave(&ctx, &self.api);
+        let mine = self.timers.mine().leave();
+        if !mine.is_empty() {
+            let left = self.timers.mine().clone();
+            let stop = |api| sw_panels::answered(timers::stop(api, mine, left));
+            request::outlive(&ctx, sw_panels::spawn(&self.api, "can.stop", stop));
         }
     }
 }

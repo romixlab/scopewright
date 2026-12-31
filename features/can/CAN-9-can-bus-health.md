@@ -17,4 +17,4 @@ related: [CAN-2, CAN-6]
   with both error counters. A device must offer `status` to observers for it; `sw_can::health::told` gives the reason for
   one that does not.
 - A device that was away leaves a gap in the frames up to the first that comes again, and its state unknown meanwhile.
-- Missing: errors and state in the panel; a mark after the last frame when a recording stops while its device is away.
+- Missing: errors in the panel; a mark after the last frame when a recording stops while its device is away.

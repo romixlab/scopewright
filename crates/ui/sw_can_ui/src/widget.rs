@@ -3,13 +3,16 @@
 
 use crate::frames::Shown;
 use crate::panel::CanPanel;
+use crate::request;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
+use sw_api::sw_api_types::{WidgetRefOwned, WidgetSourceOwned};
 use sw_can::{CAN_CRATE, CAN_TRAIT};
 use sw_panels::{TraitName, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
+use ww_api::prelude::MaxLen;
 
 /// The widget's kind in a layout.
 pub const CAN_BUS: &str = "can-bus";
@@ -19,7 +22,7 @@ const TITLE: &str = "CAN";
 
 inventory::submit!(WidgetKind {
     kind: CAN_BUS,
-    about: "A CAN bus: its frames as they come or a row per identifier, and a frame to send",
+    about: "A CAN bus: its frames as they come or a row per identifier, its signals, and frames to send once or on a timer",
     traits: &[TraitName { krate: CAN_CRATE, name: CAN_TRAIT }],
     spawn: |source| {
         let (role, bus) = sw_panels::device_source(source)
@@ -51,6 +54,17 @@ impl CanWidget {
 
     fn is_blank(&self) -> bool {
         self.role.is_empty() || self.bus.is_empty()
+    }
+
+    /// The panel as the layout names it.
+    fn named(&self) -> Option<WidgetRefOwned> {
+        let source = request::source(&self.role, &self.bus).ok()?;
+        let kind = MaxLen::new(CAN_BUS.to_owned()).ok()?;
+        Some(WidgetRefOwned {
+            kind,
+            source: Some(WidgetSourceOwned::Device(source)),
+            instance: 0,
+        })
     }
 }
 
@@ -85,7 +99,17 @@ impl Widget for CanWidget {
         }
         if let (Some(panel), Some(ctx)) = (&mut self.panel, self.home.ctx()) {
             panel.logic(&ctx);
+            if panel.may_close()
+                && let Some(named) = self.named()
+            {
+                sw_panels::ask_to_close(&ctx, &*self, named);
+            }
         }
+    }
+
+    /// While the panel sends frames on a timer, it says that they stop with it, and asks.
+    fn close_asked(&mut self, _ctx: &egui::Context) -> bool {
+        self.panel.as_mut().is_some_and(CanPanel::close_asked)
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
@@ -104,7 +128,8 @@ impl Widget for CanWidget {
         let identifiers = self.panel.as_ref().map(|panel| panel.table().rows().count());
         FrameSpec {
             about: "One CAN bus: the frames it receives, as they come or a row per identifier with the count, the period and \
-                    the last data, and a frame to send."
+                    the last data, the signals of a DBC file, the bus's state, and frames to send once or on a timer. Closing it stops \
+                    the timers it started."
                 .to_owned(),
             stats: identifiers.into_iter().map(|count| ("identifiers".to_owned(), count.to_string())).collect(),
             ..FrameSpec::default()

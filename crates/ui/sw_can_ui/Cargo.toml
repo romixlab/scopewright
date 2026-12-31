@@ -34,6 +34,10 @@ ww_api = { workspace = true, features = ["std"] }
 ww_can_bus = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the system's dialog for a DBC file
+rfd = { workspace = true }
+
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 sw_actors = { workspace = true }

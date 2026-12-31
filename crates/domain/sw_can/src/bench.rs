@@ -61,6 +61,21 @@ pub struct SavedFrame {
     pub every: Option<Millis<u32>>,
 }
 
+impl SavedFrame {
+    /// Whether its identifier has 29 bits: it is written with eight digits.
+    #[must_use]
+    pub fn is_extended(&self) -> bool {
+        self.digits().len() == 8
+    }
+
+    /// The digits of its identifier, without the `0x` before them.
+    #[must_use]
+    pub fn digits(&self) -> &str {
+        let id = self.id.trim();
+        id.strip_prefix("0x").or_else(|| id.strip_prefix("0X")).unwrap_or(id)
+    }
+}
+
 /// The file as it is written: its format before what it holds.
 #[derive(Serialize, Deserialize)]
 struct Whole {
@@ -179,6 +194,18 @@ mod tests {
         assert!(text.starts_with("format = \"scopewright-can-bus\"\nversion = 1\n"), "{text}");
         assert_eq!(BusFile::parse(&text).expect("it reads"), file);
         assert_eq!(BusFile::path("nb0", "can[0]"), "files/can/nb0/can[0].toml");
+    }
+
+    #[test]
+    fn an_identifier_of_eight_digits_has_29_bits() {
+        let of = |id: &str| SavedFrame { id: id.to_owned(), ..SavedFrame::default() };
+        for (id, digits, is_extended) in [
+            ("0x123", "123", false),
+            ("00000123", "00000123", true),
+            (" 0x18FF0001 ", "18FF0001", true),
+        ] {
+            assert_eq!((of(id).digits(), of(id).is_extended()), (digits, is_extended), "{id}");
+        }
     }
 
     #[test]

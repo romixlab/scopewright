@@ -7,10 +7,13 @@ code:
   - crates/contracts/sw_session_api/src/can.rs
   - crates/domain/sw_recording/src/can_frames.rs
   - crates/domain/sw_recording/src/can_timers.rs
+  - crates/ui/sw_can_ui/src/saved.rs
+  - crates/ui/sw_can_ui/src/timers.rs
   - crates/domain/sw_can/src/port.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/can.rs
   - crates/tests/sw_commands_tests/tests/it/can_timers.rs
+  - crates/ui/sw_can_ui/tests/it
 related: [CAN-5]
 ---
 
@@ -20,4 +23,5 @@ related: [CAN-5]
 - `session.can.send_every` sends a frame at once and then every 1 ms to 1 h, at most 32 on a bus. It ends with its caller,
   project or device, or when its caller is stopped, and never starts again by itself.
 - Times that pass while the queue is full count as missed.
-- Missing: frames on a timer in the panel.
+- The panel lists the timers of its bus, whoever started them. Those it started end with it, and it asks before it closes.
+- Saved frames lie in `files/can/ROLE/BUS.toml`; a write puts the change into the file as it is then.

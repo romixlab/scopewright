@@ -10,6 +10,7 @@ code:
   - crates/domain/sw_can/src/signals.rs
   - crates/domain/sw_commands/src/session/dbc.rs
   - crates/domain/sw_commands/src/session/can_open.rs
+  - crates/ui/sw_can_ui/src/signals.rs
 tests:
   - crates/foundation/sw_dbc/tests/it
   - crates/decoders/sw_decode_dbc/tests/it
@@ -28,5 +29,7 @@ related: [CAN-2, DEC-1]
   tables are read, wherever they stand in the file.
 - A lane is unknown from three cycles after the last frame of its message, where the file tells a cycle, and where a float
   is no number. On a silent bus the old value stands until the next frame or the end.
+- In the panel a DBC file is chosen from the project or brought in; its mistakes show with their lines, and ticked signals
+  get lanes.
 - A bus whose file in the project names a DBC file gets its lanes by itself when its frames begin to be recorded. Lanes
   taken away stay away until the next recording. A missing or broken file is told once, and the frames record without it.

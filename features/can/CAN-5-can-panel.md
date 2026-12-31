@@ -16,5 +16,5 @@ related: [CAN-6, CAN-7]
 - The table sorts by its heads, and its filter takes a text and a range of identifiers. A fold opens the signals of a DBC
   file. A tooltip says what a changed byte was before.
 - Frames as they came hold still while scrolled up; a button goes back to the end.
-- Missing: saved frames, frames on a timer and the state of the bus. Filter, order and open folds last until the app
-  closes.
+- The panel shows the state of the bus, its error counters and its bit rate, read only.
+- Missing: the errors of the bus in the panel. Filter, order and open folds last until the app closes.
