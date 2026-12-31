@@ -77,22 +77,27 @@ impl From<ShrinkWrapError> for WireError {
     }
 }
 
-/// The argument bytes of a `transfer` or a `write` of `data`.
-///
-/// # Errors
-///
-/// [WireError] when the arguments don't serialize, which they always do.
-pub fn data_args(data: MaxLen<Vec<u8>, DATA_MAX>) -> Result<Vec<u8>, WireError> {
-    Ok(DataArgsOwned { data }.to_ww_bytes_owned()?)
+/// The arguments of a call that moves bytes.
+#[derive(Debug, Clone)]
+pub enum Args {
+    /// What a `transfer` or a `write` sends.
+    Data(MaxLen<Vec<u8>, DATA_MAX>),
+    /// The operations of a `transaction`.
+    Ops(MaxLen<Vec<SpiOpOwned>, OPS_MAX>),
 }
 
-/// The argument bytes of a `transaction` of `ops`.
-///
-/// # Errors
-///
-/// [WireError] when the arguments don't serialize, such as an operation of a later version.
-pub fn ops_args(ops: MaxLen<Vec<SpiOpOwned>, OPS_MAX>) -> Result<Vec<u8>, WireError> {
-    Ok(OpsArgsOwned { ops }.to_ww_bytes_owned()?)
+impl Args {
+    /// Their bytes in the call.
+    ///
+    /// # Errors
+    ///
+    /// [WireError] when they don't serialize, such as an operation of a later version.
+    pub fn into_bytes(self) -> Result<Vec<u8>, WireError> {
+        Ok(match self {
+            Self::Data(data) => DataArgsOwned { data }.to_ww_bytes_owned()?,
+            Self::Ops(ops) => OpsArgsOwned { ops }.to_ww_bytes_owned()?,
+        })
+    }
 }
 
 /// What the answer of a `method` call says: the bytes read back (none for a write), or the bus's error.
@@ -118,7 +123,7 @@ pub fn word_of(bytes: &[u8]) -> Option<Count<Bit, u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DataArgsOwned, Method, OpsArgsOwned, answer, data_args, ops_args, word_of};
+    use super::{Args, DataArgsOwned, Method, OpsArgsOwned, answer, word_of};
     use ww_api::prelude::*;
     use ww_si::{Bytes, Count};
     use ww_spi::{BitOrder, CsMode, Fixed, Hertz, SpiConfig, SpiError, SpiMode, SpiOpOwned, SpiRole};
@@ -129,10 +134,10 @@ mod tests {
 
     #[test]
     fn the_arguments_read_back_as_they_were_given() {
-        let args = data_args(data(&[0x9F, 0])).expect("serializes");
+        let args = Args::Data(data(&[0x9F, 0])).into_bytes().expect("serializes");
         assert_eq!(DataArgsOwned::from_ww_bytes_owned(&args).expect("reads").data.as_slice(), [0x9F, 0]);
         let ops = MaxLen::new(vec![SpiOpOwned::Write(data(&[3])), SpiOpOwned::Read(Bytes::new(2))]).expect("short");
-        let args = OpsArgsOwned::from_ww_bytes_owned(&ops_args(ops).expect("serializes")).expect("reads");
+        let args = OpsArgsOwned::from_ww_bytes_owned(&Args::Ops(ops).into_bytes().expect("serializes")).expect("reads");
         let [SpiOpOwned::Write(out), SpiOpOwned::Read(len)] = args.ops.as_slice() else {
             panic!("a write and a read: {:?}", args.ops)
         };

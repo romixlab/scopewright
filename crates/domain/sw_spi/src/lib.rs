@@ -10,7 +10,7 @@ mod describe;
 mod transfer;
 
 pub use bus::{BYTE_WORD, BusCall, Does, bus_call, transcribe};
-pub use call::{DATA_MAX, Method, OPS_MAX, WireError, answer, data_args, ops_args, word_of};
+pub use call::{Args, DATA_MAX, Method, OPS_MAX, WireError, answer, word_of};
 pub use describe::{FRAME_CRATE, FRAME_PATH, FrameDescriber};
 pub use transfer::{NoteDescriber, TransferDescriber};
 

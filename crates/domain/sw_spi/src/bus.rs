@@ -209,7 +209,7 @@ fn failed(error: &str) -> SpiOutcomeOwned {
 #[cfg(test)]
 mod tests {
     use super::{BYTE_WORD, transcribe};
-    use crate::call::{DATA_MAX, Method, data_args, ops_args};
+    use crate::call::{Args, DATA_MAX, Method};
     use sw_items::spi::{SpiOrigin, SpiOutcomeOwned, SpiPart, SpiTransferOwned};
     use ww_api::prelude::*;
     use ww_si::units::Bit;
@@ -228,14 +228,14 @@ mod tests {
 
     /// A transfer of `out` on a bus with words of `word` bits, answered with `back`.
     fn transfer(word: Count<Bit, u8>, out: &[u8], back: &[u8]) -> SpiTransferOwned {
-        let args = data_args(data(out)).expect("serializes");
+        let args = Args::Data(data(out)).into_bytes().expect("serializes");
         let items = transcribe((Method::Transfer, &args), word, Ok(&read(back)), SPAN).expect("a call");
         let [item] = items.try_into().expect("one item");
         item
     }
 
     fn transaction(ops: Vec<SpiOpOwned>, answered: Result<&[u8], &str>) -> Vec<SpiTransferOwned> {
-        let args = ops_args(MaxLen::new(ops).expect("few")).expect("serializes");
+        let args = Args::Ops(MaxLen::new(ops).expect("few")).into_bytes().expect("serializes");
         transcribe((Method::Transaction, &args), BYTE_WORD, answered, SPAN).expect("a call")
     }
 
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn a_failed_call_keeps_what_was_sent_and_the_error() {
-        let args = data_args(data(&[6])).expect("serializes");
+        let args = Args::Data(data(&[6])).into_bytes().expect("serializes");
         let refused = Err::<(), _>(SpiError::BufferTooBig).to_ww_bytes_owned().expect("serializes");
         let long = "é".repeat(100);
         for (answered, told) in [

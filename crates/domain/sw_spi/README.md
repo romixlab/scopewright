@@ -10,6 +10,6 @@ Layer `domain`, builds for wasm32, no egui.
 - `NoteDescriber` tells what the filter before a decoder of lines took out.
 
 - `bus_call` and `transcribe` turn a call of `transfer`, `write` or `transaction` and its answer into the transfers of the
-  bus's track (SPI-3). `data_args` and `ops_args` lay out the arguments of such a call.
+  bus's track (SPI-3). `Args` lays out the arguments of such a call.
 
 A panel is not written yet.
