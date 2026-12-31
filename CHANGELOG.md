@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Robot view finds a joint's track, sign, ratio and zero from a move by hand, shown as a ghost (FILE-33).
+- `poses.find` proposes the bindings that explain a move of a joint, and says how sure each is (FILE-33).
+- The guide has a topic `robots`: joints bound to tracks, found from a move, and the pose (FILE-33).
 - The Robot view draws a robot in the pose of the playhead, with ages, clock error and missing joints (FILE-32).
 - The Robot view binds joints: pick a track or drag a field, then unit, ratio, direction, zero (FILE-32).
 - File, Import, Robot or mesh… and drops take in URDF, SDF, MJCF and mesh files after a look (FILE-32).
