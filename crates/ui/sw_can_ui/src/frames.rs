@@ -66,7 +66,7 @@ pub(crate) fn bar(ui: &mut Ui, shown: &mut Shown, table: &FrameTable) -> bool {
 
 /// Draws the filter and the rows of `table` as `shown` says, each message by the name that `names` gives it.
 pub(crate) fn rows(ui: &mut Ui, shown: Shown, table: &FrameTable, names: Option<&Database>) {
-    let id = ui.id().with("can.table");
+    let id = ui.scope_id().with("can.table");
     // taken out while it is drawn, as the drawing needs the context too
     let mut view = ui.data_mut(|data| core::mem::take(data.get_temp_mut_or_default::<View>(id)));
     ui.horizontal_wrapped(|ui| {

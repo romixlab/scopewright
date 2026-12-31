@@ -1,6 +1,6 @@
 //! The lines below an open row: the data past the first bytes, and the signals a DBC file finds in the frame (CAN-6).
 
-use super::columns::{Grid, LINE_BYTES, Line, bytes, changes, mono};
+use super::columns::{Grid, LINE_BYTES, bytes, changes, mono};
 use super::hex;
 use egui::Ui;
 use sw_can::table::Row;

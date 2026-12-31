@@ -121,7 +121,7 @@ impl ById {
         let whole = format!("{text} {of}, {} frames, {period}, {}", row.count.get(), hex(data));
         let line = grid.line(ui, nth, &whole);
         let why = (Below::new(&row.last.frame, names).lines() == 0).then_some(NOTHING);
-        let fold = ui.id().with(("can.id.fold", id.is_extended(), id.raw()));
+        let fold = ui.scope_id().with(("can.id.fold", id.is_extended(), id.raw()));
         let is_clicked = grid.fold(ui, line, fold, (format!("Fold of {text}").as_str(), self.open.contains(&id), why));
 
         let kind = if id.is_extended() {

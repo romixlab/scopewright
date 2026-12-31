@@ -148,7 +148,7 @@ impl AsCame {
             }
             first
         });
-        let (offset, last) = (shown.state.offset.y, shown.content_size.y - shown.inner_rect.height());
+        let (offset, last) = (shown.state.offset().y, shown.content_size.y - shown.inner_rect.height());
         let at_end = offset >= last - NEAR;
         // a row that opens at the end holds the table, else its lines would leave the view with the next frames
         self.held = if at_end && toggled.is_none() {
@@ -204,7 +204,7 @@ impl AsCame {
         let whole = format!("{at}  {id}  {}  {} {}", data.len(), hex(data), name(names, frame.id));
         let line = grid.line(ui, nth, &whole);
         let why = (Below::new(frame, names).lines() == 0).then_some(NOTHING);
-        let fold = ui.id().with(("can.frame.fold", place));
+        let fold = ui.scope_id().with(("can.frame.fold", place));
         let is_clicked = grid.fold(ui, line, fold, (format!("Fold of {id} at {at}").as_str(), self.open.contains(&place), why));
 
         let time = grid.cell(ui, line, TIME, mono(format!("{at:>14}")));
