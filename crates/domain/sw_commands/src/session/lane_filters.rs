@@ -102,7 +102,8 @@ impl Source for SessionSource {
 /// The filters at work, those of `session` as its project has them now.
 pub(crate) fn followed<'p>(process: &'p Process, session: &Arc<Session>) -> &'p LaneFilters {
     let source = || source_of(process, session) as Arc<dyn Source>;
-    process.lane_filters.follow(session.id, || session.tapes().lane_filters(), source);
+    let version = session.tapes().captures().store().project().version();
+    process.lane_filters.follow((session.id, version), || session.tapes().lane_filters(), source);
     &process.lane_filters
 }
 

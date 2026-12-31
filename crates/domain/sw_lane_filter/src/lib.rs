@@ -63,8 +63,8 @@ pub struct LaneFilters {
     lanes: Mutex<HashMap<(SessionId, TrackId), Worker>>,
     /// Counts what may change the filters of a project.
     revision: AtomicU64,
-    /// The revision that the lanes of a session follow.
-    followed: Mutex<HashMap<SessionId, u64>>,
+    /// The revision, and the version of the project, that the lanes of a session follow.
+    followed: Mutex<HashMap<SessionId, (u64, u64)>>,
     wakes: Arc<Wakes>,
 }
 
@@ -80,10 +80,16 @@ pub struct LaneState {
 }
 
 impl LaneFilters {
-    /// Has the lanes of `session` filtered as `kept` says and no others. A lane whose text is the same goes on. It costs
-    /// nothing while nothing [Self::moved], so a window calls it with every frame.
-    pub fn follow(&self, session: SessionId, kept: impl FnOnce() -> BTreeMap<TrackId, String>, source: impl FnOnce() -> Arc<dyn Source>) {
-        let now = self.revision.load(Ordering::Acquire);
+    /// Has the lanes of `session` filtered as `kept` says and no others. A lane whose text is the same goes on, and looks
+    /// whether what names its fields changed. It costs nothing while the project stays at `version` and nothing
+    /// [Self::moved], so a window calls it with every frame.
+    pub fn follow(
+        &self,
+        (session, version): (SessionId, u64),
+        kept: impl FnOnce() -> BTreeMap<TrackId, String>,
+        source: impl FnOnce() -> Arc<dyn Source>,
+    ) {
+        let now = (self.revision.load(Ordering::Acquire), version);
         if locked(&self.followed).get(&session) == Some(&now) {
             return;
         }
