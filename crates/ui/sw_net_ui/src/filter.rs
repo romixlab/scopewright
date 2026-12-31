@@ -2,7 +2,7 @@
 
 use crate::complete::{Offers, offers, wrong_part};
 use crate::fields::Fields;
-use egui::text::{CCursor, CCursorRange, CharIndex, LayoutJob, TextFormat};
+use egui::text::{CCursor, CharIndex, LayoutJob, TextFormat};
 use egui::{Area, Context, EventFilter, Frame, Id, Key, Modifiers, Order, Pos2, Response, RichText, Role, ScrollArea, Stroke};
 use egui::{TextBuffer, TextEdit, TextStyle, Ui, WidgetInfo};
 use std::ops::Range;
@@ -151,7 +151,8 @@ impl FilterLine {
             let letters = text.get(..at).map_or(0, |before| before.chars().count());
             self.typed = text;
             self.offers = None;
-            put_cursor(ui.ctx(), field.id, CharIndex(letters));
+            sw_panels::put_cursor(ui.ctx(), field.id, CharIndex(letters));
+            ui.ctx().request_repaint();
         } else if field.cursor != self.offered_at && !drawn.response.contains_pointer() {
             self.offers = None;
         }
@@ -221,15 +222,6 @@ fn wrong_range(text: &str) -> Option<Range<usize>> {
 /// The byte of `text` that the letter `at` begins at.
 fn byte_of(text: &str, at: CharIndex) -> usize {
     text.char_indices().nth(at.0).map_or(text.len(), |(byte, _)| byte)
-}
-
-/// Puts the cursor of the field `id` before the letter `at`, and the keyboard on the field.
-fn put_cursor(ctx: &Context, id: Id, at: CharIndex) {
-    let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
-    state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
-    state.store(ctx, id);
-    ctx.memory_mut(|memory| memory.request_focus(id));
-    ctx.request_repaint();
 }
 
 #[cfg(test)]

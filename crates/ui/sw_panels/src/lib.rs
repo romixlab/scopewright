@@ -29,6 +29,7 @@ mod opener;
 mod panel;
 mod started;
 mod take_layout;
+mod typing;
 mod unknown;
 mod whole;
 
@@ -50,6 +51,7 @@ pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show};
 pub use started::Started;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
+pub use typing::put_cursor;
 pub use unknown::unknown_parts;
 pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
 
