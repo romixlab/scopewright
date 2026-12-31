@@ -153,7 +153,7 @@ fn only_the_last_seconds_count_and_the_samples_are_bounded() {
     for at in 0..2_000 {
         meter.take(sample(9_001 + at, None));
     }
-    assert_eq!(locked(&reader.0.seen).len(), SAMPLES_MAX);
+    assert_eq!(locked(&reader.0.seen).len(), usize::from(SAMPLES_MAX.get()));
 }
 
 #[test]
