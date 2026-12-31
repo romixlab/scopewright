@@ -1,4 +1,4 @@
-//! Which device a page is about.
+//! What a page's address names: the device it is about, a place in a recording and a project of the page's own server.
 
 use core::fmt;
 
@@ -55,6 +55,75 @@ fn names_host(url: &str) -> bool {
     rest.is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
 }
 
+/// The bytes of a project's address in a page's own at most.
+pub const PROJECT_ADDRESS_MAX: usize = 2048;
+
+/// The end of a project file's name.
+const PROJECT_END: &str = ".wwt";
+
+/// Why `?project=` names no project that the page reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BadProject {
+    /// Longer than [PROJECT_ADDRESS_MAX].
+    TooLong,
+    /// The browser cannot read it as an address, for this reason.
+    NoAddress(String),
+    /// It lies on another server than the page.
+    OtherServer,
+    /// It does not end with the name of a project file.
+    NoProject,
+}
+
+impl fmt::Display for BadProject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooLong => write!(f, "its address in ?project= is longer than {PROJECT_ADDRESS_MAX} bytes"),
+            Self::NoAddress(why) => write!(f, "its address in ?project= is none: {why}"),
+            Self::OtherServer => {
+                f.write_str("it lies on another server, and a page reads projects only from its own: download the file and open it here")
+            }
+            Self::NoProject => write!(f, "its address in ?project= does not end with a project file ({PROJECT_END})"),
+        }
+    }
+}
+
+impl core::error::Error for BadProject {}
+
+/// A whole address, as the browser takes it apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parts<'a> {
+    /// Its scheme with the colon.
+    pub protocol: &'a str,
+    /// Its scheme, host and port.
+    pub origin: &'a str,
+    /// Its path, decoded.
+    pub path: &'a str,
+}
+
+/// The file name of the project at `asked`, which a page from `origin` may read: it is on the page's own server.
+///
+/// # Errors
+///
+/// [BadProject], why the page does not read it.
+pub fn project(asked: Parts<'_>, origin: &str) -> Result<String, BadProject> {
+    // a blob: or filesystem: address has the page's origin too, and is no file of its server
+    let is_web = matches!(asked.protocol, "http:" | "https:");
+    if !is_web || asked.origin != origin {
+        return Err(BadProject::OtherServer);
+    }
+    let name = asked.path.rsplit(['/', '\\']).next().unwrap_or_default();
+    let stem = name.strip_suffix(PROJECT_END).ok_or(BadProject::NoProject)?;
+    if stem.is_empty() || name.chars().any(char::is_control) {
+        return Err(BadProject::NoProject);
+    }
+    Ok(name.to_owned())
+}
+
+/// The link to a place in the part of a page's address after `#`, which a browser sends to no server (PLAT-86).
+pub fn place(fragment: &str) -> Option<&str> {
+    fragment.strip_prefix('#').filter(|text| sw_address::is_address(text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +147,38 @@ mod tests {
             assert_eq!(device(Some(bad), "h", true), Err(BadAddress::NotWebSocket(bad.to_owned())), "{bad}");
         }
         assert_eq!(device(Some(&format!("ws://{}", "a".repeat(ADDRESS_MAX))), "h", true), Err(BadAddress::TooLong));
+    }
+
+    #[test]
+    fn a_project_is_read_from_the_pages_own_server_alone() {
+        let page = "https://scopewright.example";
+        let at = |protocol, origin, path| project(Parts { protocol, origin, path }, page);
+        assert_eq!(at("https:", page, "/shared/bench 1.wwt"), Ok("bench 1.wwt".to_owned()));
+        for (protocol, origin) in [
+            ("https:", "https://elsewhere.example"),
+            ("https:", "https://scopewright.example:8443"),
+            ("http:", "http://scopewright.example"),
+            ("blob:", page),
+            ("file:", "null"),
+            ("data:", "null"),
+        ] {
+            assert_eq!(at(protocol, origin, "/bench.wwt"), Err(BadProject::OtherServer), "{protocol} {origin}");
+        }
+        for path in ["/", "/bench", "/.wwt", "/bench.wwt/", "/bench.wwt.html", "/a\nb.wwt"] {
+            assert_eq!(at("https:", page, path), Err(BadProject::NoProject), "{path}");
+        }
+        assert_eq!(
+            project(Parts { protocol: "file:", origin: "null", path: "/a.wwt" }, "null"),
+            Err(BadProject::OtherServer)
+        );
+    }
+
+    #[test]
+    fn a_place_stands_after_the_hash() {
+        let link = "scopewright:place?v=1&project=00000000000000000000000000000001";
+        assert_eq!(place(&format!("#{link}")), Some(link));
+        for other in ["", "#", "#chapter-2", link] {
+            assert_eq!(place(other), None, "{other}");
+        }
     }
 }

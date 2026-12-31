@@ -369,6 +369,7 @@ impl Process {
         locked(&self.tiling).forget(key.session);
         locked(&self.areas).forget(key.session);
         self.looks.forget(key.session);
+        self.splits.forget(key.session);
         sw_pictures::end_project(self, session, key);
     }
 }

@@ -1,20 +1,27 @@
 //! The parameters of the decoder.
 
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
+use sw_decode_api::Params;
+use sw_lines::{Filter, PaceOf, Setup};
 use ww_api::prelude::*;
 use ww_si::units::{Baud, Bit};
 use ww_si::{Count, Fixed, Nanos, prefix::One};
 
 /// The bits a character may have.
 const BITS: core::ops::RangeInclusive<u8> = 5..=9;
+/// The bits an item has room for in each character.
+const ROOM: u8 = 8;
+/// The nanoseconds of a second.
+const SECOND: u64 = 1_000_000_000;
 
 /// How a UART line is read.
 #[derive_shrink_wrap(borrowed, derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct UartParams {
     /// The bits a second.
     pub baud: Fixed<Baud, One, u32>,
-    /// Data bits of a character, from 5 to 9.
+    /// Data bits of a character, from 5 to 8. Characters of 9 bits are refused: an item holds bytes.
     pub bits: Count<Bit, u8>, // spirit-level: allow(exact-units-bounds) [UartParams::read] refuses others in words that name the range
     /// The parity bit after them.
     pub parity: Parity,
@@ -68,6 +75,8 @@ pub enum ParamsError {
     Baud,
     /// No character has so many bits.
     Bits(Count<Bit, u8>),
+    /// Characters have so many bits, and an item has no room for them.
+    NoRoom(Count<Bit, u8>),
 }
 
 impl fmt::Display for ParamsError {
@@ -76,6 +85,7 @@ impl fmt::Display for ParamsError {
             Self::NotParams => f.write_str("the bytes are no parameters of the UART decoder"),
             Self::Baud => f.write_str("a line runs at 1 bit a second at least"),
             Self::Bits(bits) => write!(f, "a character has {} to {} bits, not {}", BITS.start(), BITS.end(), bits.get()),
+            Self::NoRoom(bits) => write!(f, "characters of {} bits are not decoded: a received byte holds {ROOM}", bits.get()),
         }
     }
 }
@@ -108,7 +118,28 @@ impl UartParams {
         if !BITS.contains(&params.bits.get()) {
             return Err(ParamsError::Bits(params.bits));
         }
+        if params.bits.get() > ROOM {
+            return Err(ParamsError::NoRoom(params.bits));
+        }
         Ok(params)
+    }
+
+    /// How the line is read for these parameters.
+    pub(crate) fn setup(&self) -> Setup {
+        let bit = SECOND / u64::from(self.baud.get().max(1));
+        Setup {
+            filters: vec![self.filter.map_or(Filter::Auto, Filter::Set); crate::UART_LINES.len()],
+            pace: PaceOf::Bit(Nanos::new(bit)),
+        }
+    }
+}
+
+/// What the decoder says of its parameters.
+pub(crate) fn params() -> Params {
+    Params {
+        hash: crate::items::SOURCE_API_HASH,
+        model: ww_api::type_bundle!(crate::params::UartParams).to_vec(),
+        initial: UartParams::default().encode(),
     }
 }
 
@@ -127,6 +158,8 @@ mod tests {
         assert_eq!(UartParams::read(&[]), Ok(UartParams::default()));
         let long = UartParams { bits: Count::new(10), ..params };
         assert_eq!(UartParams::read(&long.encode()), Err(ParamsError::Bits(Count::new(10))));
+        let wide = UartParams { bits: Count::new(9), ..params };
+        assert_eq!(UartParams::read(&wide.encode()), Err(ParamsError::NoRoom(Count::new(9))));
         let still = UartParams { baud: Fixed::new(0), ..params };
         assert_eq!(UartParams::read(&still.encode()), Err(ParamsError::Baud));
     }

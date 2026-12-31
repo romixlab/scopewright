@@ -16,6 +16,8 @@ const INTERFACE: u32 = 1;
 const OLD_PACKET: u32 = 2;
 /// The type of a block that is a packet without a time.
 const SIMPLE_PACKET: u32 = 3;
+/// The type of a block that counts the packets of an interface.
+const STATISTICS: u32 = 5;
 /// The type of a packet's block.
 const PACKET: u32 = 6;
 /// Bytes of a section's block up to its length: its type, its length, the byte order and the version.
@@ -30,6 +32,11 @@ const OPTION_NAME: u16 = 2;
 const OPTION_DESCRIPTION: u16 = 3;
 const OPTION_RESOLUTION: u16 = 9;
 const OPTION_OFFSET: u16 = 14;
+/// The option of a packet's block that counts the packets lost before it.
+const OPTION_LOST: u16 = 4;
+/// Options of an interface's statistics: the packets it dropped, and those the system dropped.
+const OPTION_DROPPED: u16 = 5;
+const OPTION_DROPPED_BY_SYSTEM: u16 = 7;
 
 /// The blocks of a pcapng file.
 #[derive(Debug, Clone, Copy)]
@@ -56,6 +63,8 @@ struct Found {
     kept: usize,
     /// Options may follow its bytes.
     has_options: bool,
+    /// Packets lost before it, where the head of its block says it.
+    lost: Option<Count<Item, u64>>,
 }
 
 /// A packet's block as its first bytes say it, by either type.
@@ -64,6 +73,7 @@ struct Head {
     steps: u64,
     kept: u32,
     length: u32,
+    lost: Option<Count<Item, u64>>,
 }
 
 impl Ng {
@@ -96,9 +106,14 @@ impl Ng {
             }
         };
         // the bytes of a packet lie between the first ones of its body and the second length of its block
-        let Found { link, interface, time, length, from, kept, has_options } = found;
+        let Found { link, interface, time, length, from, kept, has_options, lost } = found;
         let block = source.behind(body - from, 4);
         let options = block.get(kept.next_multiple_of(4)..).filter(|_| has_options).unwrap_or_default();
+        let (comment, told) = said(Values { left: options, order: self.order });
+        let lost = told.or(lost);
+        if let Some((of, lost)) = interfaces.get_mut(interface as usize).zip(lost) {
+            of.lost = plus(of.lost, lost);
+        }
         let of = interfaces.get(interface as usize);
         Ok(Packet {
             link,
@@ -107,7 +122,8 @@ impl Ng {
             length,
             data: block.get(..kept).unwrap_or_default(),
             interface_name: of.and_then(|of| of.name.as_ref()).map(|name| name.kept.as_str()),
-            comment: comment(Values { left: options, order: self.order }),
+            comment,
+            lost,
         })
     }
 
@@ -143,7 +159,7 @@ impl Ng {
         let (kind, total) = head.u32().zip(head.u32()).ok_or(PcapError::Cut { at })?;
         let body = body_of(total, at)? as usize;
         let whole = Bytes::new(u64::from(total));
-        if !self.is_known || !matches!(kind, INTERFACE | OLD_PACKET | SIMPLE_PACKET | PACKET) {
+        if !self.is_known || !matches!(kind, INTERFACE | OLD_PACKET | SIMPLE_PACKET | STATISTICS | PACKET) {
             source.pass(whole, at);
             return Ok(None);
         }
@@ -161,6 +177,10 @@ impl Ng {
     fn told(&self, kind: u32, values: Values<'_>, at: Bytes<u64>, interfaces: &mut Vec<Interface>) -> Result<Option<Found>, PcapError> {
         if kind == INTERFACE {
             join(interfaces, values, at)?;
+            return Ok(None);
+        }
+        if kind == STATISTICS {
+            count(interfaces.get_mut(self.before..).unwrap_or_default(), values);
             return Ok(None);
         }
         let of_section = interfaces.get(self.before..).unwrap_or_default();
@@ -200,6 +220,7 @@ impl Ng {
             from: 20,
             kept,
             has_options: true,
+            lost: head.lost,
         })
     }
 
@@ -217,6 +238,7 @@ impl Ng {
             from: 4,
             kept,
             has_options: false,
+            lost: None,
         })
     }
 
@@ -244,17 +266,22 @@ fn body_of(total: u32, at: Bytes<u64>) -> Result<u32, PcapError> {
 
 /// The first 20 bytes of a packet's block of type `kind`.
 fn head(values: &mut Values<'_>, kind: u32) -> Option<Head> {
-    let interface = if kind == OLD_PACKET {
-        let interface = values.u16()?;
-        // the packets dropped before it
-        values.u16()?;
-        u32::from(interface)
+    let (interface, lost) = if kind == OLD_PACKET {
+        let (interface, lost) = (values.u16()?, values.u16()?);
+        // the greatest number says that nobody counted
+        (u32::from(interface), (lost != u16::MAX).then(|| Count::new(lost.into())))
     } else {
-        values.u32()?
+        (values.u32()?, None)
     };
     let (high, low) = (values.u32()?, values.u32()?);
     let steps = u64::from(high) << 32 | u64::from(low);
-    Some(Head { interface, steps, kept: values.u32()?, length: values.u32()? })
+    Some(Head {
+        interface,
+        steps,
+        kept: values.u32()?,
+        length: values.u32()?,
+        lost,
+    })
 }
 
 /// The interface of a block; `None` for a block too short for one, or an option longer than the block.
@@ -281,15 +308,39 @@ fn option<'b>(values: &mut Values<'b>) -> Result<Option<(u16, Values<'b>)>, &'st
     Ok(Some((kind, value)))
 }
 
-/// The comments among the `options` of a packet. One that does not read ends them: the packet before it is whole.
-fn comment(mut options: Values<'_>) -> Option<Text> {
-    let mut comment = None;
-    while let Ok(Some((kind, value))) = option(&mut options) {
-        if kind == OPTION_COMMENT {
-            Text::add::<COMMENT_MAX>(&mut comment, value.left);
+/// What the `options` of a packet say: its comments, and the packets lost before it. One that does not read ends them: the
+/// packet before it is whole.
+fn said(mut options: Values<'_>) -> (Option<Text>, Option<Count<Item, u64>>) {
+    let (mut comment, mut lost) = (None, None);
+    while let Ok(Some((kind, mut value))) = option(&mut options) {
+        match kind {
+            OPTION_COMMENT => Text::add::<COMMENT_MAX>(&mut comment, value.left),
+            OPTION_LOST => lost = value.u64().map(Count::new),
+            _ => {}
         }
     }
-    comment
+    (comment, lost)
+}
+
+/// Takes in the statistics `values` of one of the section's `interfaces`: they count all packets lost since the capture began,
+/// so also those that packets told of. Statistics that do not read are passed over, as every packet stands without them.
+fn count(interfaces: &mut [Interface], mut values: Values<'_>) {
+    let of = values.u32().and_then(|interface| interfaces.get_mut(interface as usize));
+    let Some(of) = of.filter(|_| values.u64().is_some()) else {
+        return;
+    };
+    let mut lost = Count::new(0);
+    while let Ok(Some((kind, mut value))) = option(&mut values) {
+        if let (OPTION_DROPPED | OPTION_DROPPED_BY_SYSTEM, Some(dropped)) = (kind, value.u64()) {
+            lost = plus(lost, Count::new(dropped));
+        }
+    }
+    of.lost = of.lost.max(lost);
+}
+
+/// Both counts together. A damaged file may say any number.
+fn plus(one: Count<Item, u64>, other: Count<Item, u64>) -> Count<Item, u64> {
+    Count::new(one.get().saturating_add(other.get()))
 }
 
 impl Interface {

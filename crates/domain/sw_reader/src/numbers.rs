@@ -279,6 +279,11 @@ impl Sampled<'_> {
         Some(DynQuantity::new(Prefix::Unit, number, self.of.unit.known.clone()?))
     }
 
+    /// Whether it holds one number and no more.
+    pub(crate) fn is_alone(&self) -> bool {
+        self.stored.len() == 1 && self.of.axes.is_empty()
+    }
+
     /// The number of `channel`; `None` for bits, pairs and the cells of a grid.
     pub(crate) fn channel(&self, channel: usize) -> Option<ItemNumber<'_>> {
         let stored = self.stored.get(channel).filter(|_| channel < self.of.channels())?;

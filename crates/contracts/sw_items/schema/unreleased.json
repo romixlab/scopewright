@@ -696,6 +696,10 @@
         {
           "const": "CanLog",
           "description": "The time of the first frame of a CAN log. Since w1.25."
+        },
+        {
+          "const": "Mcap",
+          "description": "The time of the first message of an MCAP file. Since w1.25."
         }
       ],
       "description": "What says when a file was made, which dates the run that stands there. Since w1.10.",

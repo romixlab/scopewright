@@ -29,8 +29,8 @@ pub(crate) fn before(scripts: &mut ScriptTrack, (ctx, api, commands): (&egui::Co
     scripts.before(Stage { ctx, api, commands }, &mut drawn.timeline, clicked);
 }
 
-/// After `drawn` drew its frame at `now`: how it plays goes to the session, and what the person `chose` in a menu is done where it is
-/// one of theirs.
+/// After `drawn` drew its frame at `now`: a hand of the person on it pauses following (AI-5), how it plays goes to the
+/// session, and what the person `chose` in a menu is done where it is one of theirs.
 ///
 /// # Errors
 ///
@@ -44,6 +44,10 @@ pub(crate) fn after(
     let clicked = drawn.marks.clicked_at().or_else(|| drawn.view.cursor());
     chose.0 = scripts.chosen(chose.0.take(), clicked);
     chose.2 = scripts.chosen_on_span(chose.2.take());
+    if core::mem::take(&mut scripts.asker.is_put) {
+        drawn.lead.hand();
+    }
+    crate::lead::after(ui, (api, commands), drawn);
     let stage = Stage { ctx: ui.ctx(), api, commands };
     let run = drawn.run(now);
     let played = scripts.follow_play(stage, &mut drawn.view, run);

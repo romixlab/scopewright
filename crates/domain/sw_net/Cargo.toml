@@ -21,6 +21,7 @@ sw_capture_api = { workspace = true, features = ["std"] }
 sw_describe = { workspace = true }
 sw_dissect = { workspace = true }
 sw_net_items = { workspace = true, features = ["std"] }
+sw_usb_items = { workspace = true, features = ["std"] }
 sw_net_api = { workspace = true, features = ["std"] }
 sw_reader = { workspace = true }
 sw_session_host = { workspace = true }

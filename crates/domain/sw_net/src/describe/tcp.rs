@@ -2,12 +2,13 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{TCP_PATH, Tcp, TcpFlags};
+use sw_net_items::{ITEMS_CRATE, TCP_PATH, Tcp, TcpFlags};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: TCP_PATH,
     holds: Holds { text: "TCP headers", hover: "The TCP header of each segment." },
     fields: &[

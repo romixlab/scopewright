@@ -23,6 +23,7 @@ use eventfull_timeline::widget::{LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::{Orientation, ViewState, Viewport};
 pub use key::give_marker_key;
 use lane::MarksLane;
+pub(crate) use lane::along as along_axis;
 pub(crate) use menu::on_selection;
 pub use menu::{MARKER_ENTRY, MARKER_REMOVE, MARKER_RENAME};
 pub use pin::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
@@ -180,6 +181,11 @@ pub(crate) struct Marks {
 
 /// Where a new marker is aimed at: the timeline as last drawn, its view, its lanes and which way they run.
 pub(crate) type Aimed<'a> = (&'a Timeline, &'a ViewState, Rect, Orientation);
+
+/// The time under the pointer of `ui` on the lanes `aimed` at; `None` beside them or under another window.
+pub(crate) fn pointed_at(ui: &Ui, (timeline, view, lanes, o): Aimed<'_>) -> Option<Tick> {
+    aim::pointed(ui, timeline, (view, lanes, o)).map(|pointed| pointed.at)
+}
 
 impl Marks {
     /// The entries `rest` of a lane's menu and the one that places a marker.

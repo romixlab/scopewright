@@ -79,6 +79,7 @@ portwright_api = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_actors_api = { workspace = true, features = ["local"] }
+sw_address = { workspace = true }
 sw_adc = { workspace = true }
 sw_agent = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
@@ -90,6 +91,9 @@ sw_commands = { workspace = true, features = ["test-support"] }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_decode = { workspace = true }
 sw_decode_net = { workspace = true }
+# items of a type only their file defines, and how they split (TL-381)
+sw_lane_split = { workspace = true }
+sw_own_types_testkit = { workspace = true }
 sw_net = { workspace = true }
 sw_net_api = { workspace = true }
 sw_decode_api = { workspace = true }
@@ -107,7 +111,9 @@ sw_can = { workspace = true }
 sw_fake_can_bus = { workspace = true }
 # an analyzer, its lanes and the SPI on them (LA-1, SPI-1)
 sw_fake_logic = { workspace = true }
+sw_decode_i2c_lines = { workspace = true }
 sw_decode_spi = { workspace = true }
+sw_decode_uart_lines = { workspace = true }
 ww_logic_analyzer = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 sw_firmware_api = { workspace = true, features = ["local"] }

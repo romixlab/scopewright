@@ -1,5 +1,6 @@
 //! The panel: what it reads and sends, and which of its parts draws.
 
+use crate::delay::Delays;
 use crate::drawn::{Drawn, View};
 use crate::empty::Way;
 use crate::follow::Follow;
@@ -62,6 +63,8 @@ pub struct RecordPanel {
     feed: Feed<Done, Failed, Changes>,
     /// The recordings on no tape, which the panel offers to put on one (REC-24).
     strays: Strays,
+    /// How far each input is behind (REC-26).
+    delays: Delays,
     follow: Follow,
     /// Whether the panel was hidden since `shown` was read: a card may have been disconnected meanwhile, so none is
     /// listened to before the next read.
@@ -107,6 +110,7 @@ impl RecordPanel {
         Self {
             feed: sw_panels::following(api.clone(), model::shows),
             strays: Strays::new(api.clone()),
+            delays: Delays::new(api.clone()),
             api,
             settings: RecordSettings::default(),
             parts: Parts::new(parts),
@@ -202,6 +206,8 @@ impl RecordPanel {
         self.is_drawn = true;
         self.read(ui.ctx());
         self.hear(ui.ctx());
+        let records = self.shown.as_ref().is_some_and(|shown| !shown.recorded.is_empty());
+        self.delays.poll(ui.ctx(), records);
         let busy = self.feed.commands_waiting() > 0;
         let stopping = self.under_way.iter().any(|command| command.is_stop);
         let lines = self.unread();
@@ -215,6 +221,7 @@ impl RecordPanel {
         };
         let mut drawn = Drawn {
             shown,
+            delays: &self.delays,
             view: &mut self.view,
             parts: &mut self.parts,
             settings: self.settings,
@@ -283,7 +290,8 @@ impl RecordPanel {
             let text = format!("The session's changes are not followed, so this list may be a second old: {why}");
             (Tone::Warn, text)
         });
-        read.into_iter().chain(followed).collect()
+        let delays = self.delays.unread.clone().map(|why| (Tone::Warn, why));
+        read.into_iter().chain(followed).chain(delays).collect()
     }
 
     /// Sends what the person asked; tracks and a format are shown at once and wait for an older ask of the same.

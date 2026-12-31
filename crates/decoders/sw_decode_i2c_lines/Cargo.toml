@@ -19,7 +19,15 @@ sw_items = { workspace = true }
 sw_lines = { workspace = true }
 # the bytes of the items and the parameters
 ww_api = { workspace = true }
+# the address of the chip a call talks to
+ww_i2c = { workspace = true }
 ww_si = { workspace = true, features = ["counting", "electrical", "information", "time"] }
+
+[dev-dependencies]
+# a decoder of a chip behind this one
+sw_decode_bq769x2 = { workspace = true }
+# the owned form of the items and their text
+sw_items = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

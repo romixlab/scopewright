@@ -200,6 +200,7 @@ eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-featu
 # Exports (FILE-15): the host that gives a module the data and puts its files in place, the kit of the module that is part
 # of the app, that module's formats, and what any module says about itself with its settings merged over their layers
 eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_testkit = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -304,6 +305,10 @@ web-sys = { version = "0.3", default-features = false, features = ["std"] }
 wasm-bindgen-cli-support = { version = "0.2", default-features = false }
 brotli = { version = "9", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# The chunks of MCAP files (FILE-27): LZ4 written and read, Zstandard read, their checksums. All in Rust without C
+crc32fast = { version = "1", default-features = false, features = ["std"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode", "frame", "checked-decode"] }
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 sha2 = { version = "0.11", default-features = false }
 web-time = { version = "1", default-features = false }
 # The waker of the window that watches the waiting calls, set and woken without a lock
@@ -343,6 +348,12 @@ serial2 = { version = "0.2.41", default-features = false }
 nusb = { version = "0.2.9", default-features = false }
 # lists the serial ports of Windows (UART-4)
 windows-registry = { version = "0.6", default-features = false, features = ["std"] }
+# The capture helper (NET-8): packet sockets, the filter on one, and the filter of its own system calls; the versions
+# eventfull and tokio use, pure Rust
+libc = { version = "0.2", default-features = false }
+nix = { version = "0.32", default-features = false }
+seccompiler = { version = "0.5", default-features = false }
+socket2 = { version = "0.6", default-features = false }
 # The version of a Portwright release (DEV-4)
 semver = { version = "1", default-features = false, features = ["std"] }
 # The texts of Codex's settings, given on its command line (AI-26)
@@ -400,6 +411,7 @@ sw_decode_uart_lines = { path = "crates/decoders/sw_decode_uart_lines" }
 sw_export_ui = { path = "crates/ui/sw_export_ui" }
 sw_adc = { path = "crates/domain/sw_adc" }
 sw_api = { path = "crates/contracts/sw_api", default-features = false }
+sw_address = { path = "crates/foundation/sw_address" }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }
 sw_chart_board = { path = "crates/domain/sw_chart_board" }
 sw_chart_ui = { path = "crates/ui/sw_chart_ui" }
@@ -457,6 +469,7 @@ sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
 sw_can_items = { path = "crates/contracts/sw_can_items", default-features = false }
 sw_net_items = { path = "crates/contracts/sw_net_items", default-features = false }
+sw_usb_items = { path = "crates/contracts/sw_usb_items", default-features = false }
 sw_jobs = { path = "crates/domain/sw_jobs" }
 sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
@@ -493,6 +506,7 @@ sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features 
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }
+sw_lane_split = { path = "crates/domain/sw_lane_split" }
 sw_looks = { path = "crates/domain/sw_looks" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
@@ -505,6 +519,7 @@ sw_describe = { path = "crates/foundation/sw_describe" }
 sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
+sw_mcap = { path = "crates/domain/sw_mcap" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
@@ -556,6 +571,8 @@ sw_panels = { path = "crates/ui/sw_panels" }
 sw_device_panels = { path = "crates/ui/sw_device_panels" }
 sw_lane_ui = { path = "crates/ui/sw_lane_ui" }
 sw_own_tracks = { path = "crates/domain/sw_own_tracks" }
+sw_packet_socket = { path = "crates/foundation/sw_packet_socket" }
+sw_os_traffic = { path = "crates/foundation/sw_os_traffic" }
 sw_live = { path = "crates/domain/sw_live" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }
@@ -564,6 +581,7 @@ sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
 sw_sound_import_testkit = { path = "crates/tests/sw_sound_import_testkit" }
 sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
+sw_own_types_testkit = { path = "crates/tests/sw_own_types_testkit" }
 sw_program_testkit = { path = "crates/tests/sw_program_testkit" }
 sw_app_testkit = { path = "crates/tests/sw_app_testkit" }
 sw_py_testkit = { path = "crates/tests/sw_py_testkit" }

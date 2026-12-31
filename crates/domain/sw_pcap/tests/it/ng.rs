@@ -299,3 +299,68 @@ fn a_file_cut_anywhere_gives_the_packets_that_are_whole() {
     }
     captures::cut_anywhere(&file, &ends);
 }
+
+/// What each packet of `file` says of losses before it, and how many each interface lost.
+fn losses(file: &[u8]) -> (Vec<Option<u64>>, Vec<u64>) {
+    let mut reader = Reader::default();
+    reader.feed(file);
+    reader.end();
+    let mut lost = Vec::new();
+    while let Ok(Step::Packet(packet)) = reader.step() {
+        lost.push(packet.lost.map(|lost| lost.get()));
+    }
+    (lost, reader.interfaces().iter().map(|interface| interface.lost.get()).collect())
+}
+
+/// The options `options` as the end of a block.
+fn options(order: Order, options: &[(u16, u64)]) -> Vec<u8> {
+    let one = |(kind, value): &(u16, u64)| {
+        let bytes = order.u32((value >> 32) as u32).into_iter().chain(order.u32(*value as u32));
+        let bytes: Vec<_> = if order.u16(1) == [0, 1] {
+            bytes.collect()
+        } else {
+            value.to_le_bytes().to_vec()
+        };
+        [order.u16(*kind).as_slice(), &order.u16(8), &bytes].concat()
+    };
+    options.iter().flat_map(one).collect()
+}
+
+#[test]
+fn packets_lost_are_told_where_they_are_missing_and_in_sum() {
+    for order in [Order::BIG, Order::LITTLE] {
+        let packet = |interface: u32, lost: &[(u16, u64)]| {
+            let head = order.all(&[interface, 0, 9, 1, 1]);
+            order.block(6, &[head.as_slice(), &[7, 0, 0, 0], &options(order, lost)].concat())
+        };
+        let statistics =
+            |interface, lost: &[(u16, u64)]| order.block(5, &[order.all(&[interface, 0, 9]).as_slice(), &options(order, lost)].concat());
+        let [one, two] = [order.interface(1, 0, &[]), order.interface(1, 0, &[])];
+        let told = [packet(0, &[(4, 3)]), packet(1, &[]), packet(0, &[(4, 0)]), packet(0, &[(4, 2)])].concat();
+        let start = [order.section(), one, two].concat();
+        let packets = vec![Some(3), None, Some(0), Some(2)];
+        assert_eq!(losses(&[start.clone(), told.clone()].concat()), (packets.clone(), vec![5, 0]));
+        // the statistics count from the start: 5 of the 9 were told before, and nothing told of the second one's
+        let sums = [
+            statistics(0, &[(4, 100), (5, 8), (7, 1)]),
+            statistics(1, &[(5, 4)]),
+            statistics(2, &[(5, 4)]),
+        ]
+        .concat();
+        assert_eq!(losses(&[start.clone(), told, sums].concat()), (packets, vec![9, 4]));
+        // two losses past the greatest number, and statistics that are cut
+        let many = [packet(0, &[(4, u64::MAX)]), packet(0, &[(4, 1)]), order.block(5, &order.u32(0))].concat();
+        assert_eq!(losses(&[start, many].concat()), (vec![Some(u64::MAX), Some(1)], vec![u64::MAX, 0]));
+    }
+}
+
+#[test]
+fn an_obsolete_packet_tells_its_losses_unless_nobody_counted() {
+    let order = Order::LITTLE;
+    let packet = |lost: u16| {
+        let head = [order.u16(0), order.u16(lost)].concat();
+        order.block(2, &[head.as_slice(), &order.all(&[0, 9, 1, 1]), &[7, 0, 0, 0]].concat())
+    };
+    let file = [order.section(), order.interface(1, 0, &[]), packet(6), packet(u16::MAX)].concat();
+    assert_eq!(losses(&file), (vec![Some(6), None], vec![6]));
+}

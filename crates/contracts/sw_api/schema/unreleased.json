@@ -3223,7 +3223,7 @@
       }
     },
     "session.tapes.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for each bus (CAN-8). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for each bus (CAN-8). An MCAP file (`.mcap`) gives a track for each number and state of its topics, for its log lines and for its CAN buses (FILE-28). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
       "effects": [
         "edit"
       ],
@@ -7920,7 +7920,7 @@
       }
     },
     "view.follow": {
-      "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
+      "description": "Switches \"Follow\" of an agent or a program on or off: only an actor followed may move the shared view. One at a time: following another ends the first. A hand of the person pauses it ([ViewApi::pause_follow]); switched on again it goes on. It ends when the actor leaves, and is never saved. Persons alone may call it.",
       "effects": [
         "edit"
       ],
@@ -8662,7 +8662,7 @@
       }
     },
     "view.take_over": {
-      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one. The window with the timeline calls it. Persons alone may call it.",
+      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one, and following pauses as by [ViewApi::pause_follow]. The window with the timeline calls it. Persons alone may call it.",
       "effects": [
         "edit"
       ],
@@ -8773,6 +8773,94 @@
                   "$ref": "#/$defs/TrackRef"
                 },
                 "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.following": {
+      "description": "Whom the person follows, and whether that is paused; `None` for nobody.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/Following"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.pause_follow": {
+      "description": "Tells that the person moved the playhead or the view by hand: whoever they follow moves it no more until [ViewApi::follow] switches it on again. The scripts that play started go on. The window with the timeline calls it. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -27549,6 +27637,10 @@
           "description": "The times a CAN log gives its frames (CAN-8)."
         },
         {
+          "const": "Mcap",
+          "description": "The times the messages of an MCAP file have (FILE-28)."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -27944,6 +28036,26 @@
       ],
       "description": "What an update that failed left in the flash.",
       "title": "FlashLeft"
+    },
+    "Following": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The agent or program."
+        },
+        "is_paused": {
+          "type": "boolean",
+          "description": "The person moved the view by hand since: the actor's moves are refused until the person goes on."
+        }
+      },
+      "required": [
+        "actor",
+        "is_paused"
+      ],
+      "additionalProperties": false,
+      "description": "Whom the person follows.",
+      "title": "Following"
     },
     "Found": {
       "type": "object",
@@ -47418,7 +47530,7 @@
         },
         {
           "const": "NotFollowed",
-          "description": "Moving the person's view needs \"follow this agent\" switched on. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
+          "description": "The person does not follow you now, so you may not move their view. Only they switch it on: \"Follow\" in your row under Edit, Agents, or \"Go on\" over the timeline after they moved it by hand. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
         },
         {
           "type": "object",

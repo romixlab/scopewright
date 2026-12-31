@@ -15,10 +15,12 @@
 //! the drift taken out.
 
 mod kept;
+mod noted;
 #[cfg(test)]
 mod tests;
 
 use crate::batched::{Entry, TimedEntries};
+use crate::delay::Meter;
 use crate::head::HeadClock;
 use crate::{CaptureError, DeviceSource, Extent, Tick};
 use core::pin::Pin;
@@ -27,6 +29,7 @@ use eventfull_store::{EventsWriter, Refused, StoreError};
 use futures_channel::oneshot;
 use kept::Kept;
 use logweaver_marks::Text;
+use noted::Noted;
 use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
 use wire_weaver::call::{BoxFuture, ItemStream};
@@ -104,6 +107,8 @@ pub struct Input {
     pub extent: Option<Extent>,
     /// How the entries of a timed batched stream split into their time and value; `None` for any other stream.
     pub entries: Option<TimedEntries>,
+    /// Measures how far the track is behind its device (REC-26); `None` for one nobody measures.
+    pub meter: Option<Meter>,
 }
 
 /// One track, until the recording stops.
@@ -179,7 +184,7 @@ impl Recorder {
         let (running, stopped) = oneshot::channel();
         let mut lanes = Vec::with_capacity(inputs.len());
         let mut slots = Vec::with_capacity(inputs.len());
-        for Input { name, items, writer, clock, stamp, extent, entries } in inputs {
+        for Input { name, items, writer, clock, stamp, extent, entries, meter } in inputs {
             let slot: Slot = Arc::new(Mutex::new(Some(Track { writer, first: None })));
             slots.push((name.clone(), slot.clone()));
             let (items, kept) = Kept::split(items);
@@ -197,6 +202,7 @@ impl Recorder {
                 gap: false,
                 session: None,
                 epoch: None,
+                noted: Noted::new(meter),
             });
         }
         (Self { slots, _running: running }, Box::pin(Run { lanes, stopped, now }))
@@ -250,6 +256,8 @@ struct Lane {
     session: Option<u32>,
     /// The boot number of the device's clock, once an item told it.
     epoch: Option<u32>,
+    /// What it notes of its items for the measure of its delay.
+    noted: Noted,
 }
 
 /// What a lane's turn left.
@@ -282,7 +290,9 @@ impl Lane {
             Poll::Ready(true) => {}
         }
         self.follow_clock();
-        match self.write(cx, now) {
+        let wrote = self.write(cx, now);
+        self.noted.turned(self.clock, now);
+        match wrote {
             Turn::Closed => self.reopen(now()),
             turn => turn,
         }
@@ -310,6 +320,7 @@ impl Lane {
             let mut slot = crate::locked(&slot);
             let Some(track) = slot.as_mut() else { return Turn::Ends };
             let arrived = now();
+            self.noted.arrives();
             let written = match taken {
                 Taken::Plain(item) => self.plain(&mut track.writer, &item, arrived),
                 Taken::Timed(entry) => self.timed(&mut track.writer, &entry, arrived),
@@ -331,10 +342,13 @@ impl Lane {
     /// Writes an item of a plain stream, at its stamp where it has one.
     fn plain(&mut self, track: &mut EventsWriter, item: &[u8], arrived: Tick) -> Result<(), StoreError> {
         let taken = self.clock.zip(self.stamp).and_then(|(clock, stamp)| clock.place(&stamp, item, arrived));
+        self.noted.placed(taken.is_some());
         let at = taken.unwrap_or(arrived);
         let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(item, None, at)).unwrap_or((at, 0));
         self.mark_gap(track, at);
-        track.push(at, end, flags, item)
+        track.push(at, end, flags, item)?;
+        self.noted.wrote(end, arrived);
+        Ok(())
     }
 
     /// Writes an entry of a timed batched stream, at its own time.
@@ -343,7 +357,9 @@ impl Lane {
         let at = self.head_time(t, arrived).unwrap_or(arrived);
         let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(value, Some(t), at)).unwrap_or((at, 0));
         self.mark_gap(track, at);
-        track.push(at, end, flags, value)
+        track.push(at, end, flags, value)?;
+        self.noted.wrote(end, arrived);
+        Ok(())
     }
 
     /// `taken` with the entry of a timed batched stream split into its time and value; `None` for an entry that does
@@ -376,7 +392,9 @@ impl Lane {
         let Some(clock) = self.clock else {
             return self.head.place(head, arrived);
         };
-        self.head.place(head, clock.counted(arrived)).map(|at| clock.followed(at))
+        let at = self.head.place(head, clock.counted(arrived)).map(|at| clock.followed(at));
+        self.noted.placed(at.is_some() && self.head.is_on_device());
+        at
     }
 
     /// The stream was lost at `at`: the track has a gap up to its next item.
@@ -422,6 +440,10 @@ impl Lane {
                     self.mark_gap(&mut track.writer, start);
                 }
                 track.writer.push(start, end, flags, &value)?;
+                // what a backfill brings is old, not late
+                if run == Delivered::Live {
+                    self.noted.wrote(end, arrived);
+                }
             }
             Positioned::Gap { run: Delivered::Live, .. } => self.gap = true,
             // A loss in the backfill run lies before the live items: the track keeps no hole behind them.
@@ -455,7 +477,9 @@ impl Lane {
         }
         let start = self.start_of(t, None, arrived);
         self.mark_gap(&mut track.writer, start);
-        track.writer.push(start, start, 0, &value)
+        track.writer.push(start, start, 0, &value)?;
+        self.noted.wrote(start, arrived);
+        Ok(())
     }
 
     /// Writes what an observed property gave at `arrived`.

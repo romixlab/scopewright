@@ -20,6 +20,8 @@ mod export_cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod install;
 #[cfg(not(target_arch = "wasm32"))]
+mod link_cli;
+#[cfg(not(target_arch = "wasm32"))]
 mod script_cli;
 
 /// The key lines of `deploy/release-keys/{release,backup}.pub`, when the build had both (`build.rs`), and of

@@ -4,12 +4,18 @@
 //! own interface, `ww_logic_analyzer`, so what a device can do needs no words of the app's.
 
 use crate::{JobId, SessionError};
-use sw_api_types::SourceRef;
+use sw_api_types::{SourceRef, TrackId};
 use ww_api::prelude::*;
 use ww_logic_analyzer::{CaptureConfig, LaCapabilities, StreamConfig};
+use ww_si::Index;
+use ww_si::units::Channel;
 
 /// Most analyzers listed.
 pub const ANALYZERS_MAX: usize = 32;
+/// Longest name of a row of a digital lane, in bytes.
+pub const ROW_NAME_MAX: usize = 32;
+/// Most rows of a project with a name of their own.
+pub const ROWS_NAMED_MAX: usize = 1_024;
 
 /// The logic analyzers of the devices the caller's session has.
 #[ww_trait(local = "Logic")]
@@ -41,6 +47,17 @@ pub trait LogicApi {
     /// is not supported.
     #[effect(edit, job)]
     fn stream(analyzer: SourceRef<'i>, config: StreamConfig<'i>) -> Result<JobId, SessionError>;
+
+    /// Calls the row of a digital lane that shows `channel` of `track`, from 0, by `name`, in every capture on the lane.
+    /// Without a name the row goes back to the one its capture gives it, or stays with that. The name is kept with the
+    /// project, and an undo takes it back. The device is not told.
+    ///
+    /// # Errors
+    ///
+    /// [SessionError::Lookup] for a track that is not there, [SessionError::Limit] past [ROWS_NAMED_MAX] rows, an invalid
+    /// argument with the reason for a track without levels, a channel it does not have and a blank name.
+    #[effect(edit)]
+    fn name_row(track: TrackId, channel: Index<Channel, u16>, name: Option<MaxLen<&'i str, ROW_NAME_MAX>>) -> Result<(), SessionError>;
 }
 
 #[cfg(feature = "local")]

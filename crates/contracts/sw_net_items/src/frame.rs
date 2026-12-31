@@ -30,10 +30,14 @@ impl LinkType {
     pub const RAW: Self = Self(101);
     /// The header Linux makes for a capture of every interface.
     pub const LINUX_SLL: Self = Self(113);
+    /// USB on Linux, with the header of 48 bytes.
+    pub const USB_LINUX: Self = Self(189);
     /// USB on Linux, with the header of 64 bytes.
     pub const USB_LINUX_MMAPPED: Self = Self(220);
     /// CAN frames of Linux.
     pub const CAN_SOCKETCAN: Self = Self(227);
+    /// USB on Windows, as USBPcap captures it.
+    pub const USBPCAP: Self = Self(249);
     /// The second version of [Self::LINUX_SLL].
     pub const LINUX_SLL2: Self = Self(276);
 }
@@ -45,7 +49,7 @@ impl fmt::Display for LinkType {
             Self::ETHERNET => "Ethernet",
             Self::RAW => "raw IP",
             Self::LINUX_SLL => "Linux cooked",
-            Self::USB_LINUX_MMAPPED => "USB",
+            Self::USB_LINUX | Self::USB_LINUX_MMAPPED | Self::USBPCAP => "USB",
             Self::CAN_SOCKETCAN => "CAN",
             Self::LINUX_SLL2 => "Linux cooked v2",
             Self(number) => return write!(f, "link type {number}"),

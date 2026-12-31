@@ -28,7 +28,7 @@ mod track;
 mod when;
 
 pub use bench::{RUN_ON_BENCH, SHOW_RECORDING, STOP_BENCH};
-pub use caption::NEXT;
+pub use caption::{NEXT, hand};
 pub use card::{PLAY_WITHOUT, RUN_THEM};
 pub use checks::CHECK_MENU;
 pub use design::{Pick, design, open_design, pick};

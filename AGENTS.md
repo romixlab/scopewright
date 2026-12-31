@@ -96,7 +96,7 @@ to deny: the workspace started empty, so there is no backlog.
 - Log with the macros of `logweaver_marks` (PLAT-15), never a call's arguments. A mark holds 128 bytes of arguments: clip
   paths and error texts. No span across an `.await`.
 - Everything that grows from input has a named `_max` limit: queues, buffers, lists read from a device.
-- No `unsafe`. No `todo!()`, commented-out code, or stop-gap comments; planned work is `TODO(ID)`.
+- `unsafe` in `sw_packet_socket` alone. No `todo!()`, commented-out code, stop-gap comments; planned work is `TODO(ID)`.
 - Channels are bounded. UI code never blocks: device I/O runs elsewhere and is polled per frame.
 - Decoders and importers parse untrusted input: each has a fuzz target, corpus in git; fuzz/Cargo.lock pins as the workspace.
 - No bundled C and no `-sys` crate without a reason written here. Those in the graph today come with the

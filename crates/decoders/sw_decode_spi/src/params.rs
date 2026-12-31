@@ -128,7 +128,7 @@ pub(crate) fn params() -> Params {
     }
     Params {
         hash,
-        model: SOURCE_BUNDLE.to_vec(),
+        model: ww_api::type_bundle!(crate::params::SpiParams).to_vec(),
         initial: SpiParams::default().encode(),
     }
 }

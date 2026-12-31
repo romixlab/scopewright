@@ -6,6 +6,7 @@ mod lanes;
 mod races;
 pub(crate) mod samples;
 mod undo;
+mod values;
 
 use crate::memory::{MIB, limits, storage};
 use crate::project::at;

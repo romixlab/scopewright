@@ -22,6 +22,7 @@ tests:
   - crates/product/scopewright/tests/it/link_chip.rs
 ---
 
+- These links end with the session. Copy link makes one that lasts (PLAT-86).
 - `view.link(target, name)` gives `sw:N/the-name`, which the agent writes whole: the chip over it has room for the name
   then. `sw:N` alone is the same link, its chip shorter. The same target keeps its number and takes the new name. At most `LINKS_MAX` per
   session. The sessions number their links together, so a number leads into one project whichever is in front. Numbers are

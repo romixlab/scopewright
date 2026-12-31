@@ -11,6 +11,7 @@ mod can;
 pub(crate) mod can_acts;
 mod can_open;
 mod dbc;
+mod delays;
 mod history;
 mod jobs;
 mod logic;
@@ -18,13 +19,14 @@ mod looks;
 mod project;
 mod sources;
 mod spi;
+mod splits;
 mod tapes;
 mod threads;
 
 pub use analyses::KEEP_TASK;
 pub(crate) use analyses::{drop_lane, known as known_analyses};
 pub(crate) use can_open::HeldBefore;
-pub(crate) use looks::shown_by as looks_of;
+pub(crate) use looks::lane_decoders;
 pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
 
@@ -140,6 +142,7 @@ pub(crate) fn run_date(run: &sw_session::Run, wall_zero: Tick) -> Option<RunDate
         FileDate::Modified => FileTimeSource::Modified,
         FileDate::Packets => FileTimeSource::Packets,
         FileDate::CanLog => FileTimeSource::CanLog,
+        FileDate::Mcap => FileTimeSource::Mcap,
         FileDate::Unknown(n) => FileTimeSource::Unknown(n),
     }))
 }
@@ -289,6 +292,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn looks(&self) -> looks::LooksLevel<'_> {
         looks::LooksLevel::new(self.process)
+    }
+
+    type Splits<'a>
+        = splits::SplitsLevel<'a>
+    where
+        Self: 'a;
+
+    fn splits(&self) -> splits::SplitsLevel<'_> {
+        splits::SplitsLevel::new(self.process)
     }
 
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {

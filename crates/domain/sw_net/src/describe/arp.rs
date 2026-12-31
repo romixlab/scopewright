@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{ARP_PATH, Arp};
+use sw_net_items::{ARP_PATH, Arp, ITEMS_CRATE};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// The operation that asks for a MAC address.
@@ -13,6 +13,7 @@ const REPLY: u16 = 2;
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: ARP_PATH,
     holds: Holds {
         text: "ARP packets",

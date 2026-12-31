@@ -12,6 +12,7 @@ mod always;
 mod analysis;
 #[cfg(target_os = "linux")]
 mod apart;
+mod at_playhead;
 mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
@@ -50,6 +51,7 @@ mod log;
 mod notices;
 mod onto;
 mod open;
+mod open_link;
 mod opens_on_span;
 mod opens_still;
 mod page_saves;

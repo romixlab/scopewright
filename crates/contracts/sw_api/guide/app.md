@@ -25,7 +25,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
   Topic `sound`; `session.tapes.open_file`, `session.tapes.move_runs`; projects are under `session.project`.
 - Network captures (pcap, pcapng): packets by a filter, one packet as a tree, headers and connections as tracks. Topic
   `network`; `net`.
-- Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV, raw IQ and more), as a job. Topic `sound`;
+- MCAP files (`.mcap`, of ROS 2 or Foxglove): numbers, states, logs and CAN frames as tracks, by `session.tapes.open_file`.
+- Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV, MCAP, raw IQ and more), as a job. Topic `sound`;
   `session.exports`.
 - Sound: inputs with their level, rate and bits, under `session.inputs`; recorded and played in time with the rest.
 - Devices: finding, naming, connecting them; every command a device has. Topic `devices`; `hub`, `devices`.

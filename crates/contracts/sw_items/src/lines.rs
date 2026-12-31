@@ -42,4 +42,18 @@ pub enum LineNoteWhat<'i> {
         /// The usual time of one bit, or of half a clock period.
         bit: Nanos<u64>,
     },
+    /// The filter that was set is no longer than a sample, so it can take nothing out.
+    FilterIdle {
+        /// The filter: the shortest pulse that counts.
+        shortest: Nanos<u64>,
+        /// The time from one sample to the next.
+        sample: Nanos<u64>,
+    },
+    /// Words were left out of what was decoded, as a level inside them is not known. None of their bits is guessed.
+    NotRead {
+        /// The line, as the decoder names it: `rx`.
+        line: MaxLen<&'i str, LINE_NAME_MAX>,
+        /// How many.
+        words: Count<Item, u64>,
+    },
 }
