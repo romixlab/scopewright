@@ -504,6 +504,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
+- The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
 - Importing a picture or a text says what it becomes, no longer "No reader takes this file" (FILE-26, DATA-3).
 - DBC files whose identifiers above 0x7FF lack the 29-bit mark are read, and the panel says so once (CAN-6).

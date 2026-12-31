@@ -111,7 +111,7 @@ pub const AREAS: &[Area] = &[
     Area {
         name: "views",
         about: "tiles, links, comments, films",
-        topics: &["views", "tiles", "film"],
+        topics: &["views", "tiles", "film", "cameras"],
     },
     Area {
         name: "charts",

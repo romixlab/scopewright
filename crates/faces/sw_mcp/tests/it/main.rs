@@ -6,6 +6,7 @@ mod activity;
 mod calls;
 mod catalogue;
 mod cost;
+mod coverage;
 mod films;
 mod guide;
 mod held;
