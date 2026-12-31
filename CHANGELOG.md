@@ -27,6 +27,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `scopewright LINK` and File, Open link… open a recording at a place, and new files only after a question (PLAT-86).
 - The web build shows the place of a link after `#`; `?project=` opens its own server's file (PLAT-86).
 - The Linux and Windows installs open `scopewright:` links with Scopewright; macOS has a script for it (PLAT-86).
+- `examples/rerun_bridge.py` moves the playheads of Scopewright and the Rerun viewer together (SCR-14).
+- `examples/to_rerun.py` sends numbers, states, logs and orientations of a project to the Rerun viewer (SCR-14).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
