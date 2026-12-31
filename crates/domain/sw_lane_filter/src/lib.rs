@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use sw_api_types::{RunId, SessionId, SourceRefOwned, TrackId, TrackRef};
+use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::Store;
 use sw_dbc::Database;
@@ -48,13 +48,13 @@ pub trait Source: Send + Sync {
     /// The language of the expressions; `None` in an app without scripts.
     fn language(&self) -> Option<Arc<dyn Language>>;
 
-    /// The DBC file that names the signals of the frames that `source` receives; `None` where the project has none for it. While
+    /// The DBC file that names the signals of the received frames on the track `frames`; `None` where the project has none for it. While
     /// the file stays the same, so does the [Arc].
     ///
     /// # Errors
     ///
     /// Why the file it has does not read, in words.
-    fn database(&self, source: &SourceRefOwned) -> Result<Option<Arc<Database>>, String>;
+    fn database(&self, frames: TrackRef) -> Result<Option<Arc<Database>>, String>;
 }
 
 /// The filters of the lanes of every open session.

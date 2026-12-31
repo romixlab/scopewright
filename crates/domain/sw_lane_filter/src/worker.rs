@@ -8,7 +8,7 @@ use crate::{Fields, LaneState, Source};
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
-use sw_api_types::{RunId, SourceRefOwned, TrackId, TrackRef};
+use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::{Store, Subscription};
 use sw_capture_api::TrackKind;
@@ -59,7 +59,11 @@ impl Drop for Worker {
 impl Worker {
     pub(crate) fn start(track: TrackId, text: &str, source: Arc<dyn Source>, wakes: Arc<Wakes>) -> Self {
         let text: Arc<str> = text.into();
-        let state = LaneState { text: Arc::clone(&text), result: None, fault: None };
+        let state = LaneState {
+            text: Arc::clone(&text),
+            result: None,
+            fault: None,
+        };
         let shared = Arc::new(Shared {
             text,
             asked: Mutex::default(),
@@ -158,8 +162,6 @@ struct Run {
     id: RunId,
     fields: Fields,
     rule: Rule,
-    /// Where its items come from.
-    from: Option<SourceRefOwned>,
     result: RunResult,
     judged: Judged,
     is_state: bool,
@@ -261,10 +263,8 @@ impl Work {
     fn drop_renamed(&mut self) -> Result<(), String> {
         let mut renamed = Vec::new();
         for run in &self.runs {
-            let (Of::Can(had), Some(from)) = (&run.fields.of, &run.from) else {
-                continue;
-            };
-            let is_same = match (had, self.source.database(from)?) {
+            let Of::Can(had) = &run.fields.of else { continue };
+            let is_same = match (had, self.source.database(TrackRef { run: run.id, track: self.track })?) {
                 (Some(had), Some(now)) => Arc::ptr_eq(had, &now),
                 (None, None) => true,
                 _ => false,
@@ -316,10 +316,10 @@ impl Work {
 
     /// Begins to judge the run of `track`.
     fn begin(&self, store: &Arc<Store>, track: TrackRef, opened: &Opened<'_>) -> Result<Run, String> {
-        let from = opened.info.source.clone();
-        let database = match &from {
-            Some(from) if Fields::has_database(opened) => self.source.database(from)?,
-            _ => None,
+        let database = if Fields::has_database(opened) {
+            self.source.database(track)?
+        } else {
+            None
         };
         let fields = Fields::of(opened, database).map_err(|error| error.to_string())?.map_err(|why| why.to_string())?;
         let rule = fields
@@ -332,7 +332,6 @@ impl Work {
             id: track.run,
             fields,
             rule,
-            from,
             result,
             judged,
             is_state,

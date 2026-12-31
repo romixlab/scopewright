@@ -6,7 +6,7 @@ use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::eventfull_core::BlobRef;
-use sw_api_types::{LimitError, LookupError, RunId, SourceRefOwned, TrackId, TrackRef};
+use sw_api_types::{LimitError, LookupError, RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_dbc::Database;
 use sw_lane_filter::{Counts, Fields, LaneFilters, LaneState, Source};
@@ -80,11 +80,13 @@ impl Source for SessionSource {
         self.scripts.language()
     }
 
-    fn database(&self, source: &SourceRefOwned) -> Result<Option<Arc<Database>>, String> {
-        let Some(store) = self.store() else { return Ok(None) };
-        let Some(path) = can_open::dbc_of(&store, source)? else {
+    fn database(&self, frames: TrackRef) -> Result<Option<Arc<Database>>, String> {
+        let Some(session) = self.session.upgrade() else { return Ok(None) };
+        let Some(path) = can_open::dbc_of(session.tapes().captures(), frames)? else {
             return Ok(None);
         };
+        let store = Arc::clone(session.tapes().captures().store());
+        drop(session);
         let blob = sw_data::files::find(&store, &path).map_err(|error| format!("{path}: {error}"))?;
         let mut files = locked(&self.files);
         if let Some(known) = files.iter().find(|known| known.path == path && known.blob == blob) {
@@ -127,11 +129,8 @@ pub(crate) fn fields_of(process: &Process, session: &Arc<Session>, track: TrackI
     let source = source_of(process, session);
     let placed = source.open(lane).map_err(Error::internal)?;
     let opened = Opened::new(&placed).map_err(|error| Error::internal(error.to_string()))?;
-    let database = match &opened.info.source {
-        // without a file that reads, the frame's own fields are still there
-        Some(from) if Fields::has_database(&opened) => source.database(from).unwrap_or_default(),
-        _ => None,
-    };
+    // without a file that reads, the frame's own fields are still there
+    let database = Fields::has_database(&opened).then(|| source.database(lane).unwrap_or_default()).flatten();
     let fields = Fields::of(&opened, database).map_err(|error| Error::internal(error.to_string()))?;
     fields.map_err(|why| invalid(0, &why.to_string()))
 }

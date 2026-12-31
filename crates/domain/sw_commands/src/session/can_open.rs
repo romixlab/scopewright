@@ -9,11 +9,11 @@ use super::{Reply, dbc};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{DataPathOwned, SourceRefOwned};
+use sw_api_types::{DataPathOwned, SourceRefOwned, TrackRef};
 use sw_attach::Decoded;
 use sw_can::BusItem;
 use sw_can::bench::{self, BusFile};
-use sw_capture::eventfull_store::Store;
+use sw_capture::Captures;
 use sw_decode::Source;
 use sw_recording::record::recorded;
 use sw_session_api::{NOTICE_MAX, SessionError};
@@ -116,16 +116,17 @@ async fn kept(session: &Arc<Session>, at: &str) -> Result<Option<BusFile>, Strin
     BusFile::parse(&text).map(Some).map_err(|error| error.to_string())
 }
 
-/// The path of the DBC file that the project in `store` keeps for the bus whose received frames are `frames`; `None` for a
-/// source that is no bus, and for a bus without one.
+/// The path of the DBC file that the project in `captures` keeps for the bus whose received frames are `frames`, of a device or of
+/// an imported log; `None` for a track without a source, and for a bus without a DBC file.
 ///
 /// # Errors
 ///
 /// Why the file of the bus does not read, in words for the person.
-pub(super) fn dbc_of(store: &Store, frames: &SourceRefOwned) -> Result<Option<String>, String> {
-    let Some(bus) = bus_of(frames.path.as_str()) else { return Ok(None) };
-    let at = BusFile::path(frames.role.0.as_str(), bus);
-    let bytes = match dbc::bytes_of(store, &at, BUS_FILE_MAX) {
+pub(super) fn dbc_of(captures: &Captures, frames: TrackRef) -> Result<Option<String>, String> {
+    let source = sw_decode::source_of_track(captures, frames.run, frames.track).map_err(|error| error.to_string())?;
+    let Some(source) = source else { return Ok(None) };
+    let at = BusFile::path_of_recorded((source.role.as_str(), source.path.as_str()));
+    let bytes = match dbc::bytes_of(captures.store(), &at, BUS_FILE_MAX) {
         Ok(bytes) => bytes,
         Err(CallError::Api(SessionError::NotFound)) => return Ok(None),
         Err(error) => return Err(format!("{at}: {}", why(&error))),
