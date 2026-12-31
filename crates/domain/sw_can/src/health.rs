@@ -209,7 +209,9 @@ pub fn told(model: &ApiBundleOwned, bus: &[u32], item: BusItem) -> Result<(), Un
             access: PropertyAccess::ReadOnly { observe: true } | PropertyAccess::ReadWrite { observe: true },
             ..
         }
-        | ApiItemKindOwned::Stream { .. } => Ok(()),
+        | ApiItemKindOwned::Stream { is_up: true, .. }
+        // a counted stream, as the frames and the errors are
+        | ApiItemKindOwned::StreamFn { .. } => Ok(()),
         _ => Err(Untold::ReadOnly(item)),
     }
 }
