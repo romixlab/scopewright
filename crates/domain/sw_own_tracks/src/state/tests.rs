@@ -6,7 +6,7 @@ use core::num::NonZeroU16;
 use sw_capture_api::TrackKind;
 use ww_quantity::parse_quantity;
 use ww_si::Nanos;
-use ww_si::units::Hertz;
+use ww_si::Hertz;
 
 fn quantity(text: &str) -> New {
     New::Value(TrackKind::State, Value::Quantity(Box::new(parse_quantity(text, None).expect("a quantity"))))

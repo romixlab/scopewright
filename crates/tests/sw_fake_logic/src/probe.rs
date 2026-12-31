@@ -1,8 +1,8 @@
-//! [FakeProbe]: a fake device with a logic analyzer, two SPI buses and a clock.
+//! [FakeProbe]: a fake device with a logic analyzer, its stream, two SPI buses and a clock.
 //!
 //! Their traits name no local form, so the fake answers its paths by hand, by the names in its own model.
 
-use crate::{FakeAnalyzer, FakeSpi};
+use crate::{FakeAnalyzer, FakeSpi, FakeStream};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tokio::time::Instant;
 use wire_weaver::ValidIndicesOwned;
@@ -24,6 +24,8 @@ pub trait FakeProbeApi {
     ww_impl!(spi[]: ww_spi::Spi);
     /// Its clock, which the times of a capture count on.
     ww_impl!(clock: ww_timebase::Clock);
+    /// The stream of its logic analyzer.
+    ww_impl!(streamer: ww_logic_analyzer::LogicStream);
 }
 
 /// How many SPI buses the probe has.
@@ -33,6 +35,7 @@ pub const SPI_BUSES: usize = 2;
 #[derive(Debug, Default)]
 struct State {
     analyzer: FakeAnalyzer,
+    streamer: FakeStream,
     buses: [FakeSpi; SPI_BUSES],
     /// The time its clock told when it was set, and when that was; `None` for a clock that does not answer.
     clock: Mutex<Option<(Second, Instant)>>,
@@ -73,6 +76,7 @@ impl ProbeByPath {
         let state = &self.served.0;
         match (item.ident.as_str(), rest) {
             ("logic", [id]) => state.analyzer.serve(self.name(item, *id, path)?, op, path),
+            ("streamer", [id]) => state.streamer.serve(self.name(item, *id, path)?, op, path),
             ("spi", rest) => self.spi(item, rest, (path, op)),
             ("clock", [id]) if self.name(item, *id, path)? == "now" => {
                 let now = state.now().ok_or_else(|| not_done(&op, path))?;
@@ -119,6 +123,11 @@ impl FakeProbe {
     /// Its logic analyzer, `logic`.
     pub fn analyzer(&self) -> &FakeAnalyzer {
         &self.state.analyzer
+    }
+
+    /// The stream of its analyzer, `streamer`.
+    pub fn streamer(&self) -> &FakeStream {
+        &self.state.streamer
     }
 
     /// Its SPI buses, `spi[0]` first.

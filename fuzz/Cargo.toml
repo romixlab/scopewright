@@ -66,6 +66,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "logic_stream"
+path = "fuzz_targets/logic_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "spi_lines"
 path = "fuzz_targets/spi_lines.rs"
 test = false

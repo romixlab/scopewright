@@ -19,7 +19,7 @@ use sw_session_api::{
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
-use ww_logic_analyzer::{CaptureConfigOwned, ChannelCondition, Condition, Encoding, StreamConfigOwned, TriggerOwned, TriggerStageOwned};
+use ww_logic_analyzer::{CaptureConfigOwned, ChannelCondition, Condition, TriggerOwned, TriggerStageOwned};
 use ww_si::units::Sample;
 use ww_si::{Count, Hertz, Index, Second};
 
@@ -320,20 +320,11 @@ async fn lines_that_do_not_fit_the_decoder_or_the_lane_are_refused() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stream_and_a_watch_say_that_they_are_not_built() {
+async fn buses_are_listed_and_keep_their_configuration() {
     let (bench, probe) = with_probe().await;
     let session = bench.served.session();
     let buses = session.spi().buses(&Bench::person()).await.expect("they are listed");
     assert_eq!(buses.into_inner(), sources("la0", &["spi[0]", "spi[1]"]).into_inner());
-    let config = StreamConfigOwned {
-        channels: MaxLen::new(vec![Index::new(0)]).unwrap(),
-        rate: Hertz::mega(1_u32),
-        encoding: Encoding::Raw,
-        flush_interval: None,
-        threshold: None,
-    };
-    let streamed = session.logic().stream(&Bench::person(), analyzer(), config).await;
-    assert!(matches!(streamed, Err(CallError::Unimplemented(_))), "{streamed:?}");
     assert_eq!(probe.buses()[0].changes_asked(), 0, "a bus keeps its configuration");
 }
 

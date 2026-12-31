@@ -43,8 +43,8 @@ pub trait LogicApi {
     #[effect(edit, job)]
     fn capture(analyzer: SourceRef<'i>, config: CaptureConfig<'i>) -> Result<JobId, SessionError>;
 
-    /// Records the channels of `config` without an end, until `session.jobs.cancel` stops it. This version answers that it
-    /// is not supported.
+    /// Records the channels of `config` without an end, until `session.jobs.cancel` stops it. The lane shows while it
+    /// grows, and the recording stays.
     #[effect(edit, job)]
     fn stream(analyzer: SourceRef<'i>, config: StreamConfig<'i>) -> Result<JobId, SessionError>;
 

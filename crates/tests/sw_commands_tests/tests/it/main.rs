@@ -74,6 +74,7 @@ mod layouts;
 mod leaving;
 mod library;
 mod logic;
+mod logic_stream;
 mod looks;
 mod made;
 mod marks;
