@@ -1,0 +1,13 @@
+date Mit Dez 30 03:04:05.250 pm 2026
+base dec  timestamps relative
+no internal events logged
+Begin Triggerblock Mit Dez 30 03:04:05.250 pm 2026
+   0.000000 Start of measurement
+   0.500000 1  256             Rx   d 3 224 46 0  Length = 244000 BitCount = 126 ID = 256
+   0.250000 1  Statistic: D 0 R 0 XD 0 XR 0 E 0 O 0 B 0.00%
+   0.250000 1  419365374x      Tx   d 9 1 2 3 4 5 6 7 8
+   0.100000 2  ErrorFrame ECC: 10100010
+   0.100000 2  801             TxRq d 1 7
+   0.100000 2  801             Rx   d 2 7
+   0.100000 2  801             Rx   r
+End TriggerBlock
