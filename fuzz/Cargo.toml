@@ -40,6 +40,7 @@ sw_mcap = { path = "../crates/domain/sw_mcap" }
 sw_net = { path = "../crates/domain/sw_net" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
+sw_robot = { path = "../crates/foundation/sw_robot" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
 sw_sound_files = { path = "../crates/domain/sw_sound_files" }
@@ -215,6 +216,20 @@ bench = false
 [[bin]]
 name = "place"
 path = "fuzz_targets/place.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "urdf"
+path = "fuzz_targets/urdf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mjcf"
+path = "fuzz_targets/mjcf.rs"
 test = false
 doc = false
 bench = false

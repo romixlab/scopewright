@@ -11130,6 +11130,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_robot"
+version = "0.37.0-beta.2"
+dependencies = [
+ "exact_units",
+ "libm",
+ "roxmltree 0.21.3",
+]
+
+[[package]]
 name = "sw_scene_ui"
 version = "0.37.0-beta.2"
 dependencies = [

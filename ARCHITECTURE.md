@@ -132,6 +132,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_pcb`](crates/foundation/sw_pcb) | foundation | Pictures of circuit boards: a board snapshot from KiCad and the small file that names its parts, pins and nets, read into one picture in millimetres |
 | [`sw_process`](crates/foundation/sw_process) | foundation | Starts a program of ours over its standard input and output, limits its memory, confines it and ends it |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
+| [`sw_robot`](crates/foundation/sw_robot) | foundation | The tree of a robot: its parts, joints, limits and shapes, and the place of every part from the values of the joints |
 | [`sw_script_engine`](crates/foundation/sw_script_engine) | foundation | The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC |

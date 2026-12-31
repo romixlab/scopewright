@@ -1747,6 +1747,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rustc-stable-hash"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1843,6 +1852,7 @@ dependencies = [
  "sw_pcap",
  "sw_pcb",
  "sw_regmap",
+ "sw_robot",
  "sw_script_process",
  "sw_sound_files",
  "sw_sound_testkit",
@@ -2781,6 +2791,15 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+]
+
+[[package]]
+name = "sw_robot"
+version = "0.37.0-beta.2"
+dependencies = [
+ "exact_units",
+ "libm",
+ "roxmltree",
 ]
 
 [[package]]
