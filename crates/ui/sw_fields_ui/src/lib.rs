@@ -7,13 +7,13 @@
 
 mod recorded;
 
-use crate::{Api, Failed, Started, notice};
 use egui::{Context, CursorIcon, DragAndDrop, Id, Popup, PopupAnchor, Rect, RectAlign, Response, StrokeKind, Tooltip, Ui};
 use std::sync::Arc;
 use sw_across::{Across, time};
 use sw_api::Caller;
 use sw_api::sw_api_types::{DataRefOwned, EntryRef, FieldRefOwned, SessionId, TrackId, TrackPair};
 use sw_api::sw_session_api::{FieldPlaceOwned, FieldShows, Fields as _, TrackFieldInfoOwned, XyAxis};
+use sw_panels::{Api, Failed, Started, notice};
 use ve_theme::{Tip, Tokens};
 use ww_api::prelude::MaxLen;
 
@@ -351,7 +351,7 @@ impl Puts {
         F: Future<Output = Result<(), Failed>> + Send + 'static,
     {
         let Some(api) = api else { return };
-        if let Err(full) = self.0.start(|| crate::spawn(api, "session.fields", call)) {
+        if let Err(full) = self.0.start(|| sw_panels::spawn(api, "session.fields", call)) {
             notice::raise(ctx, REFUSED, full.to_string());
         }
     }

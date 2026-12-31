@@ -72,7 +72,7 @@ pub(crate) enum Asked {
     /// Go on in an agent's tile that the window showing the session, where the person clicked, does not have.
     GoOn(SessionId, StartAsk),
     /// Bring the terminal of a port to the front, or open it where the session is shown (UART-5).
-    Terminal(SessionId, sw_panels::TerminalAsk),
+    Terminal(SessionId, sw_terminal_ask::TerminalAsk),
 }
 
 /// The parts of one window: its shell and the panels over its caller.

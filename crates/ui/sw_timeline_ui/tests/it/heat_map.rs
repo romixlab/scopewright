@@ -10,9 +10,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, HEAT_MAP_FIELD_MAX, HeatMapInfoOwned, HeatMapSettingsOwned, JobStateOwned, Jobs as _, Session as _,
-};
+use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, HEAT_MAP_FIELD_MAX, HeatMapInfoOwned, HeatMapSettingsOwned};
+use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use sw_api_types::TrackRef;
 use sw_commands::Commands;
 use wire_weaver::CallContext;

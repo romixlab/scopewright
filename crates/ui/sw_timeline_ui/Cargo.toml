@@ -60,6 +60,7 @@ sw_camera = { workspace = true }
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["std"] }
 sw_panels = { workspace = true }
+sw_fields_ui = { workspace = true }
 # the scripts tied to its places (SCR-13)
 sw_script_track_ui = { workspace = true }
 # what all OS windows show alike

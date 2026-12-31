@@ -2,8 +2,9 @@
 //! shows them, its class by outcome, its facts as rows and fields.
 
 use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind, Tone};
+use sw_item_text::{ItemText, address_text};
 use sw_items::ITEMS_CRATE;
-use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned, address_text};
+use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Class of a transaction every byte of which was acknowledged.
@@ -13,7 +14,7 @@ pub const CALL_NACK: u8 = 1;
 /// Class of a transaction the bus or the device failed.
 pub const CALL_FAILED: u8 = 2;
 
-/// The fields of a transaction: those of [I2cCallOwned::facts], a read and a write once.
+/// The fields of a transaction: those of [ItemText::facts], a read and a write once.
 const FIELDS: &[FieldDef] = &[
     FieldDef::text("chip"),
     FieldDef::text("outcome"),

@@ -26,6 +26,7 @@ sw_actors_ui = { workspace = true }
 sw_commands = { workspace = true }
 # the session's commands, taken from the widgets' context
 sw_panels = { workspace = true }
+sw_terminal_ask = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
 # a link and its target in the timeline light up together

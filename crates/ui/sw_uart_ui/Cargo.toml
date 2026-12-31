@@ -18,6 +18,7 @@ typetag = { workspace = true }
 ve_widget = { workspace = true }
 # the session's commands, the runner of the terminal's requests, and the dedicated view of ww_uart::Uart
 sw_panels = { workspace = true }
+sw_terminal_ask = { workspace = true }
 # the command API's local traits: the devices through the gate
 sw_api = { workspace = true, features = ["local"] }
 sw_uart = { workspace = true }

@@ -1,37 +1,33 @@
 //! An act as text: one line and its facts, the same wherever a person or an agent reads it.
 
-use crate::act::{ActOwned, Authority, OutcomeOwned};
+use crate::ItemText;
+use sw_items::act::{ActOwned, Authority, OutcomeOwned};
 
-impl OutcomeOwned {
-    /// How the act ended, in a word or two.
-    #[must_use]
-    pub fn said(&self) -> &'static str {
-        match self {
-            OutcomeOwned::Ok => "ok",
-            OutcomeOwned::Failed { .. } => "failed",
-            OutcomeOwned::Denied => "denied",
-            OutcomeOwned::Cancelled => "cancelled",
-            OutcomeOwned::TimedOut => "timed out",
-            OutcomeOwned::Unknown(_) => "of a later version",
-        }
+/// How an act ended, in a word or two.
+fn outcome_text(outcome: &OutcomeOwned) -> &'static str {
+    match outcome {
+        OutcomeOwned::Ok => "ok",
+        OutcomeOwned::Failed { .. } => "failed",
+        OutcomeOwned::Denied => "denied",
+        OutcomeOwned::Cancelled => "cancelled",
+        OutcomeOwned::TimedOut => "timed out",
+        OutcomeOwned::Unknown(_) => "of a later version",
     }
 }
 
-impl ActOwned {
+impl ItemText for ActOwned {
     /// The command's path, with the outcome when it did not succeed.
-    #[must_use]
-    pub fn line(&self) -> String {
+    fn line(&self) -> String {
         let path = self.path.as_str();
         match &self.outcome {
             OutcomeOwned::Ok => path.to_owned(),
-            outcome => format!("{path}: {}", outcome.said()),
+            outcome => format!("{path}: {}", outcome_text(outcome)),
         }
     }
 
     /// What the act's details show below its line, by name.
-    #[must_use]
-    pub fn facts(&self) -> Vec<(&'static str, String)> {
-        let mut facts = vec![("outcome", self.outcome.said().to_owned())];
+    fn facts(&self) -> Vec<(&'static str, String)> {
+        let mut facts = vec![("outcome", outcome_text(&self.outcome).to_owned())];
         if let OutcomeOwned::Failed { error } = &self.outcome {
             facts.push(("error", error.as_str().to_owned()));
         }
@@ -59,8 +55,9 @@ impl ActOwned {
 
 #[cfg(test)]
 mod tests {
-    use crate::act::{ActOwned, Authority, Effects, GrantNumber, OutcomeOwned};
+    use crate::ItemText as _;
     use eventfull_core::ActorId;
+    use sw_items::act::{ActOwned, Authority, Effects, GrantNumber, OutcomeOwned};
     use ww_api::prelude::MaxLen;
     use ww_si::Nanos;
 

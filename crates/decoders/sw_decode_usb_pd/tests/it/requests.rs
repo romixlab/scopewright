@@ -2,6 +2,7 @@
 
 use crate::wire::{ACCEPT, OFFER, REQUEST, Wire};
 use portwright_api::{CcPolarity, PdEvent, PdPort, PdSop, PdTxOutcome};
+use sw_item_text::ItemText as _;
 use sw_items::pd::{PdAsked, PdBodyOwned, PdCurrent, PdKind, PdMessageOwned, PdPower, PdSupply, PdTaken, PdVoltage, PdWish};
 
 /// What the last message, a request, takes and asks.

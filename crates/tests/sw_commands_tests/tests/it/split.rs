@@ -8,14 +8,12 @@ use crate::lanes::{done, onto, saw, track_of};
 use crate::project::at;
 use crate::session::refused;
 use std::num::{NonZeroU16, NonZeroU32};
+use sw_analyses_api::{Analyses as _, AnalysisKind, Operator, OperatorInfoOwned, ResultLane, SPLIT_CHANNELS_MAX};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TrackRef};
 use sw_capture::eventfull_store::SeriesWriter;
 use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
-use sw_session_api::{
-    Analyses as _, AnalysisKind, JobStateOwned, Jobs as _, Operator, OperatorInfoOwned, Project as _, ResultLane, SPLIT_CHANNELS_MAX,
-    Session as _, SessionError,
-};
+use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use sw_sound_testkit::Clip;
 use ww_si::{Magnitude, Nanos};
 use ww_tape::Element;

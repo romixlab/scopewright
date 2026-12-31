@@ -26,8 +26,6 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub mod act;
-#[cfg(feature = "std")]
-mod act_text;
 pub mod area_note;
 pub mod attached_decoder;
 pub mod check_source;
@@ -38,8 +36,6 @@ pub mod derived_table;
 pub mod export;
 pub mod field_view;
 pub mod i2c;
-#[cfg(feature = "std")]
-mod i2c_text;
 #[cfg(feature = "std")]
 mod item;
 mod item_crate;

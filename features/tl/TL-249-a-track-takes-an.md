@@ -4,7 +4,7 @@ title: A track takes an analysis several times
 status: done
 summary: Running a spectrogram, bursts or rate again on a track adds a result lane with its own settings, so results compare side by side.
 code:
-  - crates/contracts/sw_session_api/src/analyses.rs
+  - crates/contracts/sw_analyses_api/src/lib.rs
   - crates/domain/sw_jobs/src/analysis/lane.rs
   - crates/domain/sw_jobs/src/heads.rs
   - crates/ui/sw_timeline_ui/src/lib.rs
@@ -24,7 +24,7 @@ siblings ("FFT 1024 · Blackman-Harris"), or its number where nothing does. A la
 most ("FFT 1024", "over -70 dBFS", "per 1 s").
 
 - Done: `ResultLane` numbers a track's lanes of a kind; `session.analyses.start` takes one (none: a new lane) and
-  `drop` the one to drop; each info names its lane (`sw_session_api/src/analyses.rs`). The
+  `drop` the one to drop; each info names its lane (`sw_analyses_api/src/lib.rs`). The
   lane is eventfull's result instance (its AX-28), so each has a track of its own and its recipe brings it back on
   open (`sw_jobs/src/analysis/lane.rs`, `start`). Analyse ▸ stays on for a track that has one; the head text is
   `sw_jobs/src/heads.rs`, on the head's facts line (TL-320).

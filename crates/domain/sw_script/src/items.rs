@@ -3,6 +3,7 @@
 use crate::head::Reads;
 use crate::value::Value;
 use sw_decode_api::ItemType;
+use sw_item_text::i2c_outcome_text;
 use sw_items::ITEMS_CRATE;
 use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
 use sw_items::script::{FieldValueOwned, SCRIPT_ITEM_PATH, ScriptItemOwned, Verdict};
@@ -115,7 +116,7 @@ fn transfers(call: &I2cCallOwned) -> Vec<Value> {
     let error = match &call.outcome {
         I2cOutcomeOwned::Done => String::new(),
         I2cOutcomeOwned::Failed { error } => error.to_string(),
-        outcome => outcome.said(),
+        outcome => i2c_outcome_text(outcome),
     };
     let transfer = |(is_read, data): (bool, &[u8]), ack: bool| {
         let error = if ack { String::new() } else { error.clone() };

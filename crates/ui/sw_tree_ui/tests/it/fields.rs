@@ -8,7 +8,7 @@ use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_api::sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
-use sw_panels::field::{DraggedField, dragged};
+use sw_fields_ui::{DraggedField, dragged};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 

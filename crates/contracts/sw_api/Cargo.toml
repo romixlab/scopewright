@@ -29,6 +29,7 @@ std = [
     "sw_actors_api/std",
     "sw_capture_api/std",
     "sw_devices_api/std",
+    "sw_analyses_api/std",
     "sw_exports_api/std",
     "sw_items/std",
     "sw_layouts_api/std",
@@ -62,6 +63,7 @@ local = [
     "sw_actors_api/local",
     "sw_capture_api/local",
     "sw_devices_api/local",
+    "sw_analyses_api/local",
     "sw_exports_api/local",
     "sw_layouts_api/local",
     "sw_library_api/local",
@@ -87,7 +89,8 @@ sw_api_types = { workspace = true }
 sw_actors_api = { workspace = true }
 sw_capture_api = { workspace = true }
 sw_devices_api = { workspace = true }
-# mounted in the session area; the bundle names its types by their crate
+# mounted in the session area; the bundle names their types by their crate
+sw_analyses_api = { workspace = true }
 sw_exports_api = { workspace = true }
 # the settings of an export, which the bundle names by their crate (FILE-15)
 sw_items = { workspace = true }

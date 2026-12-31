@@ -24,6 +24,8 @@ sw_device_panels = { workspace = true }
 sw_panels = { workspace = true }
 # the command API's local traits: the library's lists and the devices through the gate
 sw_api = { workspace = true, features = ["local"] }
+# a transaction as text
+sw_item_text = { workspace = true }
 sw_i2c = { workspace = true }
 # who has the pins of a bus, and its signal level (I2C-4)
 portwright_api = { workspace = true, features = ["std"] }

@@ -6,13 +6,14 @@ use crate::analysis::{self, Kind, Recording};
 use crate::work::{Host, Reply, settings_refused};
 use eventfull_follow::Cause;
 use std::sync::Arc;
+use sw_analyses_api::ResultLane;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
 use sw_producers::Recorded;
 use sw_producers::edge::Behind;
 use sw_producers::follow::Follow;
-use sw_session_api::{JobId, ResultLane, SessionError};
+use sw_session_api::{JobId, SessionError};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 

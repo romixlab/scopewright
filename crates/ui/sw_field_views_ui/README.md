@@ -7,7 +7,7 @@ Layer `ui`, builds for wasm32. `sw_timeline_ui` draws with it and owns the timel
 
 `Splits` holds the lanes that a track of structs, enums and arrays splits into, their menu and the note of what has no
 lane. It also holds the lanes of fields that the project keeps, and offers all of them to a field that is dragged
-(`sw_panels::field`). Each is a view lane of eventfull's timeline and reads its items as it paints.
+(`sw_fields_ui`). Each is a view lane of eventfull's timeline and reads its items as it paints.
 
 `PairRead` reads the path of two channels, `FieldPath` one with a field on an axis, a step a frame. `on_axes` says what
 the axes of a view show.

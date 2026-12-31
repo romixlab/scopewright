@@ -76,6 +76,7 @@ serde_json = { workspace = true }
 # the answer to the session's ask for an arrangement, sent at the next frame (PLAT-9)
 futures-channel = { workspace = true }
 sw_panels = { workspace = true }
+sw_terminal_ask = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
 # the links to places, read from their text (PLAT-86)

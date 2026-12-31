@@ -5,6 +5,7 @@
 use egui::{Context, Id};
 use sw_across::Across;
 use sw_api::sw_api_types::{SessionId, WidgetSourceOwned};
+use sw_panels::{bus_source, widget_kind};
 use ve_widget::Widget;
 
 /// The kind of the terminal tile: on a port, or on none, for the person to choose.
@@ -20,7 +21,7 @@ pub fn is_serial_port(krate: &str, name: &str) -> bool {
 
 /// Why no control opens a terminal; `None` in an app with that tile.
 pub fn why_no_terminal() -> Option<&'static str> {
-    crate::widget_kind(TERMINAL).is_none().then_some("This build has no terminal tile")
+    widget_kind(TERMINAL).is_none().then_some("This build has no terminal tile")
 }
 
 /// The terminal a person asked for.
@@ -46,8 +47,8 @@ impl TerminalAsk {
 
     /// The terminal asked for, new; `None` in an app without that tile.
     pub fn widget(&self) -> Option<Box<dyn Widget>> {
-        let kind = crate::widget_kind(TERMINAL)?;
-        let source = crate::bus_source(&self.role, &self.port).ok()?;
+        let kind = widget_kind(TERMINAL)?;
+        let source = bus_source(&self.role, &self.port).ok()?;
         Some((kind.spawn)(Some(&WidgetSourceOwned::Device(source))))
     }
 }
@@ -84,7 +85,7 @@ pub fn on_port(tile: &dyn Widget) -> Option<(String, String)> {
 
 /// Where what a control asked for waits for its tile, in egui's memory of the frame.
 fn asked_id() -> Id {
-    Id::unique("sw_panels::terminal")
+    Id::unique("sw_terminal_ask::terminal")
 }
 
 /// Asks for a terminal, from a control that knows no session; its tile hands it on with [tell_terminal].

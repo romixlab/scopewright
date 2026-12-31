@@ -8,7 +8,7 @@ use crate::{setpoint, words};
 use egui::{Id, RichText, Sense, Ui};
 use sw_api_types::TrackId;
 use sw_commands::Commands;
-use sw_panels::field;
+use sw_fields_ui as field;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// The list as it was drawn last.

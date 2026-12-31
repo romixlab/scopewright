@@ -5,7 +5,7 @@ use crate::panel::TreePanel;
 use crate::state::Settings;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use sw_panels::field::DeviceFields;
+use sw_fields_ui::DeviceFields;
 use sw_panels::{DEVICE_API, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
@@ -81,7 +81,7 @@ impl Widget for DeviceApiWidget {
         }
         let Self { settings, panel, .. } = self;
         sw_panels::show(panel.as_mut(), ui, |panel, ui| panel.ui(ui, settings));
-        sw_panels::tell_terminal(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
+        sw_terminal_ask::tell_terminal(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
     }
 
     fn frame_spec(&self) -> FrameSpec {

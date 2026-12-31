@@ -218,7 +218,7 @@ pub(crate) fn analyse(me: (&Arc<Session>, ActorId), written: &[(RunId, Written)]
 /// Starts the spectrogram of the sound `input` with the app's default settings.
 #[cfg(not(target_arch = "wasm32"))]
 fn spectrogram(me: (&Arc<Session>, ActorId), input: TrackRef) -> Reply<()> {
-    let settings = sw_session_api::SpectrogramSettings::DEFAULT;
+    let settings = sw_analyses_api::SpectrogramSettings::DEFAULT;
     sw_jobs::spectrogram::start(me, (input, None, None), settings).map(drop)
 }
 

@@ -19,7 +19,9 @@ ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["counting", "electrical", "information", "time"] }
 
 [dev-dependencies]
-# the owned form of the items and their text
+# the items as text
+sw_item_text = { workspace = true }
+# the owned form of the items
 sw_items = { workspace = true, features = ["std"] }
 
 [lints]

@@ -8,7 +8,7 @@
 
 use crate::analysis_calls::{Analysis, Call, removed, started};
 use sw_api::Caller;
-use sw_api::sw_session_api::{AnalysisPresetOwned, BurstsInfo};
+use sw_api::sw_analyses_api::{AnalysisPresetOwned, BurstsInfo};
 
 /// The command of entry `id` of the lane of `bursts`, said in words, as a call to send.
 pub(crate) fn command(api: Caller, bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], id: &str) -> Option<(String, Call)> {

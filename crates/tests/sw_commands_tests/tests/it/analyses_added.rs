@@ -4,9 +4,10 @@ use crate::Bench;
 use crate::memory::{MIB, limits, storage};
 use crate::spectrogram::SMALL;
 use crate::split::converter;
+use sw_analyses_api::{Analyses as _, SpectrogramSettings};
 use sw_api::Scopewright as _;
 use sw_capture_api::Capture as _;
-use sw_session_api::{Analyses as _, JobStateOwned, Session as _, SpectrogramSettings};
+use sw_session_api::{JobStateOwned, Session as _};
 use ww_si::Count;
 
 /// Samples of the recording.

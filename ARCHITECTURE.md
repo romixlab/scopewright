@@ -96,6 +96,7 @@ Scopewright builds on sibling projects, taken by git:
 | Crate | Layer | Description |
 |---|---|---|
 | [`sw_actors_api`](crates/contracts/sw_actors_api) | contracts | Actors, policies by effect, grants and approvals: who may do what without asking |
+| [`sw_analyses_api`](crates/contracts/sw_analyses_api) | contracts | Analysis commands: spectrograms, bursts, rates, filters, heat maps, operators, scripts, programs and packet lanes over the tracks of a session |
 | [`sw_api`](crates/contracts/sw_api) | contracts | The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect |
 | [`sw_api_types`](crates/contracts/sw_api_types) | contracts | Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors |
 | [`sw_areas_api`](crates/contracts/sw_areas_api) | contracts | Area commands: what the person drew around in a window, listed, looked at, given to an agent and let go |
@@ -129,6 +130,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_dissect`](crates/foundation/sw_dissect) | foundation | Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree |
 | [`sw_filter`](crates/foundation/sw_filter) | foundation | The core of every filter of items: tests of the named fields of an item, joined by and, or, not, answered in one walk over it |
 | [`sw_guide`](crates/foundation/sw_guide) | foundation | What an agent is told of Scopewright: the start text, worked calls by topic, what the app can do and the search over it |
+| [`sw_item_text`](crates/foundation/sw_item_text) | foundation | The items of tracks told as text, the same wherever a person or an agent reads them: acts of the Who track, I2C transactions, USB PD messages |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_lines`](crates/foundation/sw_lines) | foundation | Logic lines as a decoder reads them: levels as changes in time, the filter of short pulses before every decoder of lines, and what says how good the input was |
 | [`sw_mesh`](crates/foundation/sw_mesh) | foundation | Meshes out of files: STL, glTF, OBJ, 3MF and COLLADA read in plain Rust within limits, with parts, colours, unit and up axis, and a coarse copy for small pictures |
@@ -266,6 +268,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
 | [`sw_export_ui`](crates/ui/sw_export_ui) | ui | The export window: what is exported, the format, its settings, a preview, and the file it goes to |
 | [`sw_field_views_ui`](crates/ui/sw_field_views_ui) | ui | Fields of tracks in the views of the timeline: the lanes a track's parts split into, lanes of dragged fields, and the paths of an XY view |
+| [`sw_fields_ui`](crates/ui/sw_fields_ui) | ui | A field dragged by its name: picked up from any widget, its menu, the views it can be dropped on, and the command a drop sends |
 | [`sw_filter_ui`](crates/ui/sw_filter_ui) | ui | The line a filter is typed in: what is wrong marked, the names that fit at the cursor offered |
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The tile of an I2C bus: its power, chips, registers and transactions |
@@ -290,6 +293,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |
 | [`sw_spi_ui`](crates/ui/sw_spi_ui) | ui | The panel of an SPI bus: its transfers, and one to send |
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
+| [`sw_terminal_ask`](crates/ui/sw_terminal_ask) | ui | The way to a terminal from any panel: what a control asks for, the tile that takes it up, and the tile of a shell on this PC |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
 | [`sw_traffic_ui`](crates/ui/sw_traffic_ui) | ui | The Live traffic panel: the network cards and USB buses of this PC, what a capture of them sees and where it goes, and its start |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |

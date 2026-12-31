@@ -11,13 +11,14 @@ use crate::sound::{clip, path};
 use crate::spectrogram::{SMALL, sound};
 use std::path::Path;
 use std::time::Duration;
+use sw_analyses_api::{Analyses as _, BurstsSettings, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackRef};
 use sw_capture_api::{
     Capture as _, Detail, ItemPlace, ItemQueryOwned, KindStatsOwned, Measure, TrackFilterOwned, TrackInfoOwned, TrackKind,
 };
 use sw_fake_device::{PortState, vbus_cycle_args, vbus_cycle_path};
-use sw_session_api::{Analyses as _, BurstsSettings, JobStateOwned, Project as _, ResultLane, Session as _, Tapes as _};
+use sw_session_api::{JobStateOwned, Project as _, Session as _, Tapes as _};
 use ww_api::prelude::MaxLen;
 use ww_si::{Fixed, Millis, Nanos};
 

@@ -493,6 +493,7 @@ sw_import_labspec = { path = "crates/domain/sw_import_labspec" }
 sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
+sw_item_text = { path = "crates/foundation/sw_item_text" }
 sw_can_items = { path = "crates/contracts/sw_can_items", default-features = false }
 sw_net_items = { path = "crates/contracts/sw_net_items", default-features = false }
 sw_usb_items = { path = "crates/contracts/sw_usb_items", default-features = false }
@@ -612,9 +613,12 @@ sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_reader = { path = "crates/domain/sw_sound_reader" }
 sw_sound_files = { path = "crates/domain/sw_sound_files" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
+sw_analyses_api = { path = "crates/contracts/sw_analyses_api", default-features = false }
 sw_exports_api = { path = "crates/contracts/sw_exports_api", default-features = false }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
 sw_across = { path = "crates/ui/sw_across" }
+sw_fields_ui = { path = "crates/ui/sw_fields_ui" }
+sw_terminal_ask = { path = "crates/ui/sw_terminal_ask" }
 sw_panels = { path = "crates/ui/sw_panels" }
 sw_device_panels = { path = "crates/ui/sw_device_panels" }
 sw_lane_ui = { path = "crates/ui/sw_lane_ui" }

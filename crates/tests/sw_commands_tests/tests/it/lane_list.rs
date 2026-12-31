@@ -3,11 +3,12 @@
 use crate::Bench;
 use crate::spectrogram::{SMALL, sound, sound_named};
 use std::collections::BTreeMap;
+use sw_analyses_api::{Analyses as _, AnalysisSettingsOwned, BurstsSettings, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::eventfull_store::Catalogue;
 use sw_capture_api::{Capture as _, NAME_MAX, SoughtOwned, TrackFilterOwned, TrackInfoOwned, TrackKind};
-use sw_session_api::{Analyses as _, AnalysisSettingsOwned, BurstsSettings, JobStateOwned, ResultLane, Session as _};
+use sw_session_api::{JobStateOwned, Session as _};
 use ww_api::prelude::MaxLen;
 
 async fn listed(bench: &Bench, name: Option<&str>) -> Vec<TrackInfoOwned> {

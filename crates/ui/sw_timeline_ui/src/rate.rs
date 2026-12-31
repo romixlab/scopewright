@@ -6,7 +6,7 @@
 
 use crate::analysis_calls::{Analysis, Call, removed, started};
 use sw_api::Caller;
-use sw_api::sw_session_api::RateInfoOwned;
+use sw_api::sw_analyses_api::RateInfoOwned;
 
 /// The command of entry `id` of the lane of `rate`, said in words, as a call to send.
 pub(crate) fn command(api: Caller, rate: &RateInfoOwned, id: &str) -> Option<(String, Call)> {

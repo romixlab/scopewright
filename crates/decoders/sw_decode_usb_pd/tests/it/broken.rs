@@ -2,6 +2,7 @@
 
 use crate::wire::{OFFER, Wire, bytes, only};
 use portwright_api::PdEvent;
+use sw_item_text::ItemText as _;
 use sw_items::pd::{PdBodyOwned, PdKind, PdReceipt, PdTrouble};
 
 #[test]

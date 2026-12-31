@@ -6,12 +6,12 @@ use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use scopewright::session::Session;
 use sw_api::Scopewright as _;
+use sw_api::sw_analyses_api::{
+    Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, RateSettingsOwned, ResultLane, SpectrogramSettings,
+};
 use sw_api::sw_api_types::{TrackRef, WidgetSourceOwned};
 use sw_api::sw_layouts_api::Layouts as _;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, FilePathOwned, JobId, JobStateOwned, Jobs as _,
-    PROJECT_PATH_MAX, RateSettingsOwned, ResultLane, Session as _, SpectrogramSettings, Tapes as _,
-};
+use sw_api::sw_session_api::{FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, Tapes as _};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;

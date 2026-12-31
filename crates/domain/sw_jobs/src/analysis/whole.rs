@@ -13,10 +13,11 @@ use super::{Entry, Kind, Results, retire, room, span, store_now};
 use crate::jobs::Stop;
 use crate::work::{Host, Reply, locked};
 use eventfull_core::ClockSpan;
+use sw_analyses_api::ResultLane;
 use sw_api_types::{RunId, TimeRange, TrackRef};
 use sw_capture::eventfull_store::{MEMORY_BYTES_MIN, RunOptions, Storage};
 use sw_capture::{Captures, Tick};
-use sw_session_api::{ChangeKind, JobId, ResultLane};
+use sw_session_api::{ChangeKind, JobId};
 use wire_weaver::call::BoxFuture;
 
 /// A part of a lane: the track it is of and the lane.

@@ -1,0 +1,29 @@
+[package]
+name = "sw_item_text"
+description = "The items of tracks told as text, the same wherever a person or an agent reads them: acts of the Who track, I2C transactions, USB PD messages"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the items that are told
+sw_items = { workspace = true, features = ["std"] }
+# the address of a chip an I2C call talks to
+ww_i2c = { workspace = true, features = ["std"] }
+# the names of the effects, for an act's text
+ww_self = { workspace = true, features = ["std"] }
+# the quantities of a USB PD message, written with their units
+ww_si = { workspace = true, features = ["std", "electrical", "information", "time"] }
+
+[dev-dependencies]
+# the actors of a made act
+eventfull_core = { workspace = true, features = ["std"] }
+# the bounded texts and lists of a made item
+ww_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

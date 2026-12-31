@@ -8,12 +8,12 @@ use crate::bursts::{ended, shows};
 use crate::project::at;
 use crate::rate::{SNAPSHOTS, bursts};
 use crate::session::refused;
+use sw_analyses_api::{
+    Analyses as _, AnalysisKind, FIELD_PATH_MAX, FILTER_LABEL_MAX, FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned, ResultLane,
+};
 use sw_api::Scopewright as _;
 use sw_capture::eventfull_store::{Store, describe};
-use sw_session_api::{
-    Analyses as _, AnalysisKind, FIELD_PATH_MAX, FILTER_LABEL_MAX, FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned, JobStateOwned,
-    Jobs as _, Project as _, ResultLane, Session as _, SessionError,
-};
+use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 

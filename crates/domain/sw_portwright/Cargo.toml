@@ -16,7 +16,9 @@ sw_tree = { workspace = true }
 sw_pcb = { workspace = true }
 # the dongle's values in words, for tracks and lists
 sw_describe = { workspace = true }
-# the item of a decoded USB PD message, told as text
+# a decoded USB PD message as text
+sw_item_text = { workspace = true }
+# the item of a decoded USB PD message
 sw_items = { workspace = true, features = ["std"] }
 # the describers are found by the app through it
 inventory = { workspace = true }

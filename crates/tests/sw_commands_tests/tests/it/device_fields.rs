@@ -6,12 +6,11 @@ use crate::analyses::analysed;
 use crate::bursts::ended;
 use crate::project::at;
 use crate::record::{of_pw0, record, recorded};
+use sw_analyses_api::{Analyses as _, AnalysisSettingsOwned, FieldFilterOwned, FilterSettingsOwned, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{TapeRun, TrackRef};
 use sw_capture_api::Capture as _;
-use sw_session_api::{
-    Analyses as _, AnalysisSettingsOwned, FieldFilterOwned, FilterSettingsOwned, JobStateOwned, Project as _, ResultLane, Session as _,
-};
+use sw_session_api::{JobStateOwned, Project as _, Session as _};
 use ww_api::prelude::MaxLen;
 
 /// The chunks a console received whose `number` is above 1.

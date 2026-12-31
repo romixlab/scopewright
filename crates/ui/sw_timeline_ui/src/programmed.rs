@@ -4,7 +4,7 @@
 
 use crate::analysis_calls::{Analysis, Call, compute_or_remove, started};
 use sw_api::Caller;
-use sw_api::sw_session_api::{AnalysisSettingsOwned, ProgrammedInfoOwned, ProgrammedSettingsOwned};
+use sw_api::sw_analyses_api::{AnalysisSettingsOwned, ProgrammedInfoOwned, ProgrammedSettingsOwned};
 use sw_api_types::TrackId;
 use sw_capture::eventfull_store::Store;
 use sw_jobs::program::ProgramSource;

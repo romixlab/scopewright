@@ -8,7 +8,7 @@ use crate::model::Ask;
 use crate::offers;
 use crate::rows::{Moves, Row, source_text};
 use egui::{Id, Ui};
-use sw_panels::field;
+use sw_fields_ui as field;
 use sw_poses::bound::scale_of;
 use sw_poses_api::{JointBindingOwned, JointScale, SetpointOwned};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};

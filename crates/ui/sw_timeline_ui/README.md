@@ -28,7 +28,7 @@ to the pair: the lane's first channel across, the chosen one up. It shares the s
 path puts the timeline's cursor at that sample's time. Its tube and grid are chosen on it, or by
 `layouts.set_xy_tube`, `layouts.set_xy_grid`, `layouts.set_xy_screen` and `layouts.set_xy_selection`.
 
-A field that is dragged by its name (`sw_panels::field`) goes over the numbers of a lane, past the last lane into a new
+A field that is dragged by its name (`sw_fields_ui`) goes over the numbers of a lane, past the last lane into a new
 one, or onto an axis of an XY view. The names in a pinned card and the heads of the event table are places to drag from.
 The lanes, the drops on them and the reading of an XY path are in `sw_field_views_ui`.
 

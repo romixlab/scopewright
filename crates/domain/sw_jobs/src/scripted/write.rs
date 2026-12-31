@@ -10,6 +10,7 @@
 use core::ops::ControlFlow;
 use eventfull_core::ClockSpan;
 use eventfull_time::Clock;
+use sw_analyses_api::{ResultLane, SCRIPT_TRACKS_MAX};
 use sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::{derived_dimensions, track_def_id};
 use sw_capture::eventfull_store::{Aborted, CloseAs, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter};
@@ -18,7 +19,6 @@ use sw_items::script::{SCRIPT_ITEM_PATH, ScriptItemOwned};
 use sw_script::{MadeData, MadeTrack};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session::AddedFull;
-use sw_session_api::{ResultLane, SCRIPT_TRACKS_MAX};
 use wire_weaver::shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned};
 use ww_api::prelude::*;
 use ww_si::exact_units::Ratio64;

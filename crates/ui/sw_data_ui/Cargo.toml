@@ -59,6 +59,7 @@ sw_modules = { workspace = true }
 # the menu of the steps in use, and the name of one
 sw_recipe_ui = { workspace = true }
 sw_panels = { workspace = true }
+sw_fields_ui = { workspace = true }
 # reads of tables and files on threads of their own
 sw_session_host = { workspace = true }
 # the feed of the page's reads and commands

@@ -78,7 +78,7 @@ pub(crate) fn menu(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level:
 
 /// The button that opens a terminal on the serial port `level` of `item` at `path`; nothing for another trait.
 pub(crate) fn terminal(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level: &ApiLevelOwned, path: &Path) {
-    let is_port = trait_of(level, draw.model).is_ok_and(|name| sw_panels::is_serial_port(&name.krate, &name.name));
+    let is_port = trait_of(level, draw.model).is_ok_and(|name| sw_terminal_ask::is_serial_port(&name.krate, &name.name));
     if !is_port || (item.is_array() && !path.is_element()) {
         return;
     }
@@ -88,7 +88,7 @@ pub(crate) fn terminal(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, le
     let port = path.named(draw.model).ok();
     let nameless = port.is_none().then_some("The API gives this port no name to open it by");
     let help = "Opens a terminal on this port: what you type goes to it, with the line settings used last";
-    let button = ActionButton::new("Open terminal", help).disabled_because(sw_panels::why_no_terminal().or(in_slot).or(nameless));
+    let button = ActionButton::new("Open terminal", help).disabled_because(sw_terminal_ask::why_no_terminal().or(in_slot).or(nameless));
     let button = ui.add(button);
     label::name(&button, Role::Button, &format!("Open terminal of {}", label::named(draw, path)));
     if let (true, Some(port)) = (button.clicked(), port) {

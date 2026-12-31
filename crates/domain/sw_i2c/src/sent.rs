@@ -7,7 +7,7 @@ use sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Nanos};
 
-/// The transaction that `line` tells as [I2cCallOwned::line] writes it, from `start` to `end`.
+/// The transaction that `line` tells as [ItemText::line](sw_item_text::ItemText::line) writes it, from `start` to `end`.
 ///
 /// `None` for a line that does not tell all of it: one of a transaction the bus failed, whose error the line leaves out,
 /// or of a later version. The item's payload has it then.
@@ -52,7 +52,7 @@ fn bytes_of(words: &[&str]) -> Option<Vec<u8>> {
     words.iter().map(|word| u8::from_str_radix(word, 16).ok()).collect()
 }
 
-/// The outcome that `said` tells whole, as [I2cOutcomeOwned::said] writes it. The part of a NACK on an address is not
+/// The outcome that `said` tells whole, as [i2c_outcome_text](sw_item_text::i2c_outcome_text) writes it. The part of a NACK on an address is not
 /// in it, so that is the first one.
 fn outcome_of(said: &str) -> Option<I2cOutcomeOwned> {
     match said {
@@ -83,6 +83,7 @@ pub fn again(call: &I2cCallOwned) -> Option<I2cTransactionOwned> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_item_text::ItemText as _;
     use ww_i2c::I2cAddress;
 
     fn call(parts: Vec<I2cPartOwned>, outcome: I2cOutcomeOwned) -> I2cCallOwned {

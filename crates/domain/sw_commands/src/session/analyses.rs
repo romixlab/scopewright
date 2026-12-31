@@ -9,14 +9,15 @@ use crate::process::Process;
 use crate::program_starts::{self, START, START_SPAN};
 use crate::state::Session;
 use std::sync::Arc;
+use sw_analyses_api::{
+    ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, OFFERS_MAX, PRESETS_MAX,
+    ResultLane, SPLIT_CHANNELS_MAX, SpectrogramInfo,
+};
 use sw_api_types::{SessionId, TimeRange, TrackId, TrackRef};
 use sw_jobs::Offer;
 #[cfg(target_arch = "wasm32")]
 use sw_session_api::SessionError;
-use sw_session_api::{
-    ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, JobId, JobStateOwned,
-    OFFERS_MAX, PRESETS_MAX, ResultLane, SPLIT_CHANNELS_MAX, SpectrogramInfo,
-};
+use sw_session_api::{JobId, JobStateOwned};
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
@@ -50,7 +51,7 @@ impl<'a> AnalysesLevel<'a> {
     }
 }
 
-impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
+impl sw_analyses_api::Analyses for AnalysesLevel<'_> {
     async fn start(&self, cx: &CallContext, track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettingsOwned) -> Reply<JobId> {
         self.begin((cx, START), (track, lane, None), settings).await
     }
@@ -239,7 +240,7 @@ async fn start_of_kind(
 async fn script(
     (session, actor): (&Arc<Session>, sw_api_types::ActorId),
     on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
-    settings: sw_session_api::ScriptedSettingsOwned,
+    settings: sw_analyses_api::ScriptedSettingsOwned,
 ) -> Reply<JobId> {
     let held = Arc::clone(session);
     let start = move || sw_jobs::scripted::start((&held, actor), on, settings);
@@ -251,7 +252,7 @@ async fn script(
 async fn program(
     (session, actor): (&Arc<Session>, sw_api_types::ActorId),
     on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
-    (settings, may_send): (sw_session_api::ProgrammedSettingsOwned, bool),
+    (settings, may_send): (sw_analyses_api::ProgrammedSettingsOwned, bool),
 ) -> Reply<JobId> {
     let held = Arc::clone(session);
     let start = move || sw_jobs::programmed::start((&held, actor), on, (settings, may_send));
@@ -263,7 +264,7 @@ async fn program(
 fn spectrogram(
     me: (&Arc<Session>, sw_api_types::ActorId),
     on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
-    settings: sw_session_api::SpectrogramSettings,
+    settings: sw_analyses_api::SpectrogramSettings,
 ) -> Reply<JobId> {
     sw_jobs::spectrogram::start(me, on, settings)
 }
@@ -273,7 +274,7 @@ fn spectrogram(
 fn spectrogram(
     _: (&Arc<Session>, sw_api_types::ActorId),
     _: (TrackRef, Option<ResultLane>, Option<TimeRange>),
-    _: sw_session_api::SpectrogramSettings,
+    _: sw_analyses_api::SpectrogramSettings,
 ) -> Reply<JobId> {
     Err(Error::unavailable(NO_SPECTROGRAMS).into())
 }

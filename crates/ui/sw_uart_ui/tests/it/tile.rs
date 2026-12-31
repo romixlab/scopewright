@@ -5,7 +5,7 @@ use super::{Bench, PORT, ROLE, says, screen, until};
 use egui::{Event, Key, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use sw_panels::{TerminalAsk, on_port};
+use sw_terminal_ask::{TerminalAsk, on_port};
 use sw_uart::line::parse_baud;
 use sw_uart_ui::{TerminalWidget, UartWidget};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -19,7 +19,7 @@ const ROW: &str = "portwright uart[0]";
 const SHELL: &str = "Shell on this PC";
 
 // The widget that stands for the tile of a shell: these tests start no program.
-inventory::submit!(sw_panels::ShellTile {
+inventory::submit!(sw_terminal_ask::ShellTile {
     spawn: |_ctx| Ok(Box::new(UartWidget::new(String::new(), String::new())))
 });
 

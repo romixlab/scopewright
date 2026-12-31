@@ -9,12 +9,13 @@ use crate::follow::FollowKind;
 use crate::offer::Offer;
 use crate::work::{Host, Reply, bounded, settings_refused};
 use std::sync::Arc;
+use sw_analyses_api::{PACKET_LANE_FILTER_MAX, PACKET_LANES_MAX, PacketsInfoOwned, PacketsSettingsOwned, ResultLane};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
 use sw_net::{Filter, Streams};
 use sw_producers::packets::{PRODUCER, Packets, Producer, SettingsOwned};
-use sw_session_api::{JobId, PACKET_LANE_FILTER_MAX, PACKET_LANES_MAX, PacketsInfoOwned, PacketsSettingsOwned, ResultLane};
+use sw_session_api::JobId;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
@@ -154,7 +155,7 @@ pub fn settings_entries(found: &PacketsInfoOwned) -> Vec<Offer> {
     vec![
         Offer {
             id: PASSES.to_owned(),
-            label: bounded::<{ sw_session_api::OFFER_LABEL_MAX }>(&found.settings.filter).into_inner(),
+            label: bounded::<{ sw_analyses_api::OFFER_LABEL_MAX }>(&found.settings.filter).into_inner(),
             hover: "The packets this lane keeps: those that pass this filter.".to_owned(),
             off: Some("A lane keeps its filter: \"Lane of a filter...\" on the capture's lane makes one of another".to_owned()),
             menu: vec!["Filter".to_owned()],

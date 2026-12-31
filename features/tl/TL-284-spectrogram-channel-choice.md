@@ -4,7 +4,7 @@ title: Spectrogram channel choice
 status: done
 summary: The spectrogram of a series with several channels reads the channel picked in its lane's head or menu.
 code:
-  - crates/contracts/sw_session_api/src/spectrogram.rs
+  - crates/contracts/sw_analyses_api/src/spectrogram.rs
   - crates/domain/sw_jobs/src/spectrogram.rs
   - crates/domain/sw_jobs/src/heads.rs
   - crates/ui/sw_timeline_ui/src/head.rs

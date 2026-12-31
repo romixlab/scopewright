@@ -5,8 +5,8 @@ use egui::{Align2, Response, RichText, Role, Sense, TextStyle, TextWrapMode, Ui,
 use std::collections::{HashMap, HashSet};
 use sw_api::sw_api_types::{SessionId, TrackId};
 use sw_commands::Commands;
+use sw_fields_ui::{self as field, DraggedField, FieldKind, Puts};
 use sw_panels::Api;
-use sw_panels::field::{self, DraggedField, FieldKind, Puts};
 use ve_theme::{Tip, Tokens};
 
 /// The fields of the tracks seen so far, which of them are folded out, and the commands their drops and menus sent.

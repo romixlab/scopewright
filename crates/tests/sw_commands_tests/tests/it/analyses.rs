@@ -2,13 +2,12 @@
 //! spectrograms, bursts, presets, rates and running jobs — the same a lane's menu would show.
 
 use crate::Bench;
+use sw_analyses_api::{Analyses as _, AnalysesByKind, SpectrogramSettings};
 use sw_api::Scopewright as _;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture_api::{Capture as _, CaptureState};
 use sw_script_api::{ScriptUse, Scripts as _};
-use sw_session_api::{
-    Analyses as _, AnalysesByKind, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SpectrogramSettings, Tapes as _,
-};
+use sw_session_api::{FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, Tapes as _};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;

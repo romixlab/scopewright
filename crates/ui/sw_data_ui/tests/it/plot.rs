@@ -13,7 +13,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use sw_data_ui::{OpenTable, Overlay, Picked, PlotView, Reader};
-use sw_panels::field::DraggedField;
+use sw_fields_ui::DraggedField;
 use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tokens;

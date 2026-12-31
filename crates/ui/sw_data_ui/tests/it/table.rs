@@ -14,7 +14,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_data_ui::{OpenTable, Picked, RowsView, TableTile};
-use sw_panels::field::DraggedField;
+use sw_fields_ui::DraggedField;
 
 const CTRL: Modifiers = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
 

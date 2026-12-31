@@ -26,7 +26,9 @@ ww_si = { workspace = true, features = ["counting", "electrical", "information",
 [dev-dependencies]
 # a decoder of a chip behind this one
 sw_decode_bq769x2 = { workspace = true }
-# the owned form of the items and their text
+# the items as text
+sw_item_text = { workspace = true }
+# the owned form of the items
 sw_items = { workspace = true, features = ["std"] }
 
 [lints]

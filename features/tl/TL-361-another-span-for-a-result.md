@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_jobs/src/links.rs
   - crates/domain/sw_jobs/src/heads.rs
   - crates/domain/sw_jobs/src/words.rs
-  - crates/contracts/sw_session_api/src/analyses.rs
+  - crates/contracts/sw_analyses_api/src/lib.rs
   - crates/ui/sw_timeline_ui/src/spans.rs
   - crates/ui/sw_timeline_ui/src/facts.rs
 tests:

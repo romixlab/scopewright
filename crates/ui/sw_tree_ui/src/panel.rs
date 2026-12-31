@@ -20,7 +20,7 @@ use egui::{Context, ScrollArea, Ui};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Caller;
-use sw_panels::field::DeviceFields;
+use sw_fields_ui::DeviceFields;
 use sw_panels::{Api, Failed};
 use sw_tree::device::{TaggedApi, Target};
 use sw_tree::slots::DeviceSlots;
@@ -261,7 +261,7 @@ impl TreePanel {
                 }
                 Ask::Terminal(port) => {
                     let role = self.role.clone();
-                    sw_panels::ask_for_terminal(ui.ctx(), sw_panels::TerminalAsk { role, port });
+                    sw_terminal_ask::ask_for_terminal(ui.ctx(), sw_terminal_ask::TerminalAsk { role, port });
                 }
                 ask => self.ask(ask, model),
             }

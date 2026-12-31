@@ -27,6 +27,7 @@ sw_delay = { workspace = true }
 sw_commands = { workspace = true }
 sw_live = { workspace = true }
 sw_panels = { workspace = true }
+sw_fields_ui = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 

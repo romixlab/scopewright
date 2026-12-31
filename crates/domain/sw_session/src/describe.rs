@@ -2,6 +2,7 @@
 //! acted and on what authority.
 
 use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind, Tone};
+use sw_item_text::ItemText;
 use sw_items::ITEMS_CRATE;
 use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -13,7 +14,7 @@ pub(crate) const ACT_FAILED: u8 = 1;
 /// Class of an act the gate refused.
 pub(crate) const ACT_DENIED: u8 = 2;
 
-/// The fields of an act: its command, then those of [ActOwned::facts].
+/// The fields of an act: its command, then those of [ItemText::facts].
 const FIELDS: &[FieldDef] = &[
     FieldDef::text("path"),
     FieldDef::text("outcome"),

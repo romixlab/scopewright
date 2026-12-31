@@ -8,13 +8,12 @@ use crate::files::sound;
 use crate::project::at;
 use crate::sound::path;
 use crate::spectrogram::SMALL;
+use sw_analyses_api::{Analyses as _, BurstsSettings, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::eventfull_core::ClockSpan;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::{Tick, TickSpan};
-use sw_session_api::{
-    Analyses as _, BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, ResultLane, Session as _, Spill, Tapes as _,
-};
+use sw_session_api::{FileOpened, JobId, JobStateOwned, OntoStart, Project as _, Session as _, Spill, Tapes as _};
 use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
 use sw_sound_testkit::Clip;
 use ww_si::{Micros, Nanos};

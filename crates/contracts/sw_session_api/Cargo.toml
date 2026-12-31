@@ -18,6 +18,7 @@ wire = "w0.0"
 default = ["std"]
 # std in the dependencies and the owned forms of the types; off, the types need only core and alloc
 std = [
+    "sw_analyses_api/std",
     "sw_api_types/std",
     "sw_exports_api/std",
     "sw_script_api/std",
@@ -28,11 +29,13 @@ std = [
     "ww_spi/std",
 ]
 # The area as a local trait, `Session`, that sw_commands implements (AI-1)
-local = ["std", "dep:wire_weaver", "sw_exports_api/local"]
+local = ["std", "dep:wire_weaver", "sw_analyses_api/local", "sw_exports_api/local"]
 
 [dependencies]
 wire_weaver = { workspace = true, features = ["std"], optional = true }
 sw_api_types = { workspace = true }
+# the area `session.analyses` (TL-249)
+sw_analyses_api = { workspace = true }
 # the area `session.exports` (FILE-15)
 sw_exports_api = { workspace = true }
 sw_script_api = { workspace = true }

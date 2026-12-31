@@ -1,11 +1,27 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
 use crate::{
-    Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DECODER_LINES_MAX, DELAYS_MAX, DecodeRate, DecoderParams, LineWire,
-    MISSING_MAX, MissingSources, SOURCES_MAX, SessionError, SourceDelay, SourceInfo, TakeLayout,
+    Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DECODER_LINES_MAX, DELAYS_MAX, DecoderParams, LineWire, MISSING_MAX,
+    MissingSources, SOURCES_MAX, SessionError, SourceDelay, SourceInfo, TakeLayout,
 };
 use sw_api_types::SourceRef;
 use ww_api::prelude::*;
+use ww_si::units::Byte;
+use ww_si::{Count, Nanos, Permille};
+
+/// How fast an attached decoder decodes, over the last second.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct DecodeRate {
+    /// The bytes of its input it decoded in that second.
+    pub decoded: Count<Byte, u64>,
+    /// The bytes that arrived at its input in that second; 0 when nothing records.
+    pub arrived: Count<Byte, u64>,
+    /// How long the oldest input it has not decoded has waited, in session time; 0 when it decoded all there is.
+    pub behind: Nanos<u64>,
+    /// The share of the decoding time spent in the decoder itself, the script of one written as a script; the rest
+    /// reads and writes the recording.
+    pub in_decoder: Permille<u16>,
+}
 
 /// The sources the caller's session reads and the decoders attached to them.
 #[ww_trait(local = "Sources")]

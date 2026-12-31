@@ -6,6 +6,7 @@ use crate::pictures::shown;
 use crate::session::refused;
 use std::time::Duration;
 use sw_actors_api::Actors as _;
+use sw_analyses_api::{Analyses as _, AnalysisSettingsOwned, ProgrammedSettingsOwned};
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, DeriveWhatOwned, NewDerivedOwned};
 use sw_api_types::{AnswerOwned, CursorId, DataPathOwned, KeepsOwned, SessionTime, TileNumber, TimeRange, TrackRef, cut_text};
@@ -15,7 +16,7 @@ use sw_capture_api::{Capture as _, Detail, ItemDetailOwned, ItemPlace, ItemQuery
 use sw_commands::CameraLeave;
 use sw_exports_api::{ExportWhatOwned, Exports as _, ItemsExport};
 use sw_picture_api::{Pictures as _, Subject};
-use sw_session_api::{Analyses as _, AnalysisSettingsOwned, ProgrammedSettingsOwned, Session as _};
+use sw_session_api::Session as _;
 use sw_view_api::View as _;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;

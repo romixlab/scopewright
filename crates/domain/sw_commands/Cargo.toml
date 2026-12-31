@@ -111,6 +111,7 @@ sw_library = { workspace = true }
 sw_paths = { workspace = true }
 sw_session = { workspace = true }
 sw_exports_api = { workspace = true }
+sw_analyses_api = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
 # the clock, the background work, the sessions open in the process and the streams each records (PLAT-8, PLAT-39)
 sw_session_host = { workspace = true }

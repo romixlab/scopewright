@@ -4,7 +4,7 @@ title: Spectrogram FFT up to 8M points
 status: done
 summary: A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
 code:
-  - crates/contracts/sw_session_api/src/spectrogram.rs
+  - crates/contracts/sw_analyses_api/src/spectrogram.rs
   - crates/contracts/sw_api_types/src/spectrum.rs
   - crates/domain/sw_jobs/src/spectrogram.rs
   - crates/domain/sw_sound/src/spectrogram.rs

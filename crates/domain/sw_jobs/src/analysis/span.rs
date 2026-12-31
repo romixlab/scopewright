@@ -7,9 +7,10 @@
 use super::range_of;
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_core::ClockSpan;
+use sw_analyses_api::ResultLane;
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};
-use sw_session_api::{ResultLane, SessionError};
+use sw_session_api::SessionError;
 use wire_weaver::call::CallError;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Nanos;
