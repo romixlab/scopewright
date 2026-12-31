@@ -34,7 +34,8 @@ impl Bench {
     /// The identifiers whose rows are drawn, from the top.
     fn drawn(&self) -> Vec<&'static str> {
         let tops = ["0x010", "0x020", "0x123"].into_iter().filter_map(|id| {
-            let row = self.h.query_by_label(&format!("Fold of {id}"))?;
+            let label = format!("Fold of {id}");
+            let row = self.h.query_by_label(&label)?;
             Some((row.rect().top(), id))
         });
         let mut tops: Vec<_> = tops.collect();
