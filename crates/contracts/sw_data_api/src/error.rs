@@ -14,6 +14,7 @@ pub enum PathError {
     Taken,
     /// That is no path of an entry: files/, data/, scripts/ or settings/, then folders and a name with / between, 1024
     /// bytes in all.
+    #[display("That is no path of an entry: files/, data/, scripts/ or settings/, then folders and a name with / between, 1024 bytes in all.")]
     Malformed,
     /// That command takes an entry of another root: a table lies under data/, a file under files/.
     WrongRoot,
@@ -25,6 +26,7 @@ pub enum PathError {
     NoPlace,
     /// The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to
     /// disk, or save the project.
+    #[display("The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to disk, or save the project.")]
     Dropping,
     /// What lies there changed since the person was asked; call again.
     Changed,
@@ -49,12 +51,14 @@ pub enum TableError {
     },
     /// Column {column:?}, 0 the first, is refused: its name is empty, too long or there twice, or its role names no other
     /// column.
+    #[display("Column {column:?}, 0 the first, is refused: its name is empty, too long or there twice, or its role names no other column.")]
     Column {
         /// The column.
         column: Index<Item, u32>,
     },
     /// Cell {cell:?} of row {row:?} of the call, 0 the first, does not fit its column, or the row has another number of
     /// cells.
+    #[display("Cell {cell:?} of row {row:?} of the call, 0 the first, does not fit its column, or the row has another number of cells.")]
     Cell {
         /// The row in the call.
         row: Index<Item, u32>,
@@ -73,6 +77,7 @@ pub enum TableError {
     Empty,
     /// The grids being filled in the project would hold more than {max:?}: finish a grid you fill first, yours hold
     /// {own:?}; {most_by:?} holds the most.
+    #[display("The grids being filled in the project would hold more than {max:?}: finish a grid you fill first, yours hold {own:?}; {most_by:?} holds the most.")]
     GridsFull {
         /// The most that all of them hold.
         max: Bytes<u64>,

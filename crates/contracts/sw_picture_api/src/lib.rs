@@ -204,6 +204,7 @@ pub enum PictureError {
     NotWritten,
     /// The lane or the XY view cannot be drawn: the track holds no recording, the span has no length, the two series are on
     /// two clocks, or the window has no GPU.
+    #[display("The lane or the XY view cannot be drawn: the track holds no recording, the span has no length, the two series are on two clocks, or the window has no GPU.")]
     NotDrawn,
 }
 ww_api::api_error!(PictureError);
