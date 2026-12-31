@@ -106,6 +106,7 @@ serde_json = { workspace = true }
 # the item crates, held to their schemas
 sw_can_items = { workspace = true, features = ["std"] }
 sw_net_items = { workspace = true, features = ["std"] }
+sw_usb_items = { workspace = true, features = ["std"] }
 tempfile = { workspace = true }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }

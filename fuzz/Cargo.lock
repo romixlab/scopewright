@@ -2358,6 +2358,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "sw_decode_api",
  "sw_net_items",
+ "sw_usb_items",
  "ww_api",
  "ww_si",
 ]
@@ -2495,6 +2496,7 @@ dependencies = [
  "sw_reader",
  "sw_session_host",
  "sw_track_reads",
+ "sw_usb_items",
  "wire_weaver",
  "ww_api",
  "ww_si",
@@ -2831,6 +2833,16 @@ name = "sw_updates_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_usb_items"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_items",
+ "sw_net_items",
  "ww_api",
  "ww_si",
 ]

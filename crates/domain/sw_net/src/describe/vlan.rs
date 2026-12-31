@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{VLAN_PATH, Vlan};
+use sw_net_items::{ITEMS_CRATE, VLAN_PATH, Vlan};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// A number below this in the place of the EtherType is the length of the frame's data.
@@ -11,6 +11,7 @@ const TYPES_FROM: u16 = 0x0600;
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: VLAN_PATH,
     holds: Holds {
         text: "VLAN tags",
