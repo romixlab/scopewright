@@ -61,6 +61,22 @@ pub struct Fields {
     offered: Vec<Offered>,
 }
 
+/// The analysis that makes a track of what a filter matches.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Keep {
+    /// A lane of packets, by this filter of the Packets panel.
+    Packets(String),
+    /// A filter track, by the range of one field.
+    Range {
+        /// The name of the field.
+        field: String,
+        /// A number passes only over this; `None`: no lower bound.
+        above: Option<f64>,
+        /// A number passes only under this; `None`: no upper bound.
+        below: Option<f64>,
+    },
+}
+
 /// How the fields of an item are read.
 #[derive(Clone, Debug)]
 pub(crate) enum Of {
@@ -213,6 +229,28 @@ impl Fields {
     /// Where it is wrong and why.
     pub fn check(&self, text: &str, language: Option<&dyn Language>) -> Result<(), FilterError> {
         self.rule(text, language, &Known { fields: self, takes_others: false }).map(drop)
+    }
+
+    /// What analysis makes a track of the items that `text` matches.
+    ///
+    /// # Errors
+    ///
+    /// Why none does, for a person.
+    pub fn as_track(&self, text: &str, language: Option<&dyn Language>) -> Result<Keep, &'static str> {
+        match self.kept(text, language).map_err(|_| "The filter reads no more: change it first")? {
+            // a packet lane keeps its filter as a text of the packets panel
+            Rule::Packets(_) if sw_net::Filter::parse(text).is_ok() => Ok(Keep::Packets(text.to_owned())),
+            Rule::Packets(_) => Err("A track of packets takes a filter as the Packets panel writes it, such as udp.port == 53"),
+            Rule::Items(filter) => {
+                let range = filter.range().filter(|range| has_same_paths(self, range.name));
+                let range = range.ok_or("A track of matches takes one field with a lower or an upper bound, such as length > 4")?;
+                Ok(Keep::Range {
+                    field: range.name.to_owned(),
+                    above: range.above,
+                    below: range.below,
+                })
+            }
+        }
     }
 
     /// Reads `text` as it was kept: a name that the first items of the track do not have yet may come later.

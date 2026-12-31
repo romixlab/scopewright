@@ -4,7 +4,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use crate::sounds::{self, SoundHead};
 use egui::{Role, ScrollArea, Ui, WidgetInfo};
-use eventfull_timeline::widget::LaneActionChosen;
+use eventfull_timeline::widget::{HeadExtras, LaneActionChosen};
 use sw_capture::eventfull_store::LaneTrack;
 use sw_jobs::heads::{ChannelSwitch, Head};
 use ve_theme::Tip;
@@ -47,6 +47,36 @@ impl Heads {
         let switch = self.channels.iter().find(|switch| switch.track == track.track);
         let id = switch.and_then(|switch| channel_switch(switch, ui));
         Some(LaneActionChosen { track, id: button.or(id)? })
+    }
+}
+
+/// All that a frame puts on the heads, and what was clicked there.
+pub(crate) struct OnHeads<'a> {
+    pub(crate) heads: &'a Heads,
+    /// The filters of the lanes (TL-380).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) filters: &'a crate::lane_filters::LaneFilters,
+    /// The entry of a lane's menu that the click stands for.
+    pub(crate) clicked: Option<LaneActionChosen>,
+}
+
+impl OnHeads<'_> {
+    /// Whether no head has anything.
+    pub(crate) fn is_empty(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.filters.is_empty() {
+            return false;
+        }
+        self.heads.no_switch()
+    }
+}
+
+impl HeadExtras for OnHeads<'_> {
+    fn head_extra(&mut self, track: LaneTrack, ui: &mut Ui) {
+        let clicked = self.heads.show(track, ui);
+        #[cfg(not(target_arch = "wasm32"))]
+        let clicked = clicked.or(self.filters.chip(track, ui));
+        self.clicked = clicked.or(self.clicked.take());
     }
 }
 

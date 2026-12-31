@@ -18,6 +18,7 @@ mod histogram_chart;
 mod i2c;
 mod idle;
 mod lane_export;
+mod lane_filters;
 mod lane_order;
 mod levels;
 mod linked;

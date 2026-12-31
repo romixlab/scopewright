@@ -10,7 +10,7 @@ mod results;
 mod todo;
 mod worker;
 
-pub use fields::{Fields, NotFilterable, Offered};
+pub use fields::{Fields, Keep, NotFilterable, Offered};
 pub use results::{Counts, LaneResult};
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;

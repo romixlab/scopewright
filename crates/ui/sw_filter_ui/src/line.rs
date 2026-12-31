@@ -3,7 +3,7 @@
 use crate::complete::{Name, Offers, offers, wrong_part};
 use egui::text::{CCursor, CharIndex, LayoutJob, TextFormat};
 use egui::{
-    Align, Area, Context, EventFilter, Frame, Id, Key, Layout, Modifiers, Order, Pos2, Response, RichText, Role, ScrollArea, Stroke,
+    Align, Area, Context, EventFilter, Frame, Id, Key, Layout, Modifiers, Order, Popup, Pos2, Response, RichText, Role, ScrollArea, Stroke,
 };
 use egui::{TextBuffer, TextEdit, TextStyle, Ui, WidgetInfo, vec2};
 use std::ops::Range;
@@ -39,6 +39,8 @@ pub struct FilterLine {
     offered_at: Option<CharIndex>,
     /// It takes the keyboard as it is drawn next.
     takes_keys: bool,
+    /// Its field, as last drawn.
+    id: Option<Id>,
 }
 
 /// What the last text looked at came to: a frame asks for it several times, and a check may read a whole language.
@@ -90,7 +92,23 @@ impl FilterLine {
             offers: None,
             offered_at: None,
             takes_keys,
+            id: None,
         }
+    }
+
+    /// Whether the text is a filter as `asking` checks it.
+    pub fn is_right(&mut self, asking: &Asking<'_>) -> bool {
+        self.checked.wrong(asking, &self.typed).is_none()
+    }
+
+    /// Takes Esc before what lies under the line does, unless another field or a menu has it: it closes the list of names, and
+    /// without one the person leaves the line, which this says.
+    pub fn leaves(&mut self, ctx: &Context) -> bool {
+        let is_other = ctx.memory(|memory| memory.focused()).is_some_and(|focused| Some(focused) != self.id);
+        if is_other || Popup::is_any_open(ctx) || !ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+            return false;
+        }
+        self.offers.take().is_none()
     }
 
     /// The text as it is typed, right or wrong.
@@ -109,6 +127,7 @@ impl FilterLine {
     /// Enter applies.
     pub fn ui(&mut self, ui: &mut Ui, asking: &Asking<'_>, beside: impl FnOnce(&mut Ui, &str)) -> Option<String> {
         let id = ui.scope_id().with("filter line");
+        self.id = Some(id);
         if core::mem::take(&mut self.takes_keys) {
             ui.memory_mut(|memory| memory.request_focus(id));
         }

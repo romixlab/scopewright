@@ -3,7 +3,7 @@
 
 use crate::comments::Sending;
 use crate::facts::Facts;
-use crate::head::Heads;
+use crate::head::{Heads, OnHeads};
 use crate::lane_folds::LaneFolds;
 use crate::place::Put;
 use crate::play::Playback;
@@ -84,6 +84,9 @@ pub(crate) struct Drawn {
     pub(crate) marked: Vec<LaneTrack>,
     /// The project's markers (TL-366).
     pub(crate) marks: crate::marks::Marks,
+    /// The filters of the lanes (TL-380).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) filters: crate::lane_filters::LaneFilters,
     /// The connection the menu of its lane is about (NET-6).
     #[cfg(not(target_arch = "wasm32"))]
     connection: crate::packets::Meant,
@@ -164,6 +167,10 @@ impl Drawn {
         let connection = crate::packets::Meant::default();
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| crate::packets::on_lanes(connection.clone(), captures.clone(), rest));
+        #[cfg(not(target_arch = "wasm32"))]
+        let filters = crate::lane_filters::LaneFilters::new(commands, woken(window));
+        #[cfg(not(target_arch = "wasm32"))]
+        let actions = Some(filters.on_lanes(commands.clone(), actions));
         timeline.set_lane_actions(Some(marks.on_lanes(actions)));
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));
@@ -202,6 +209,8 @@ impl Drawn {
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
             marks,
+            #[cfg(not(target_arch = "wasm32"))]
+            filters,
             #[cfg(not(target_arch = "wasm32"))]
             connection,
             own: crate::selected::Own::default(),
@@ -277,6 +286,8 @@ impl Drawn {
         self.marks.follow(&self.captures, &mut self.timeline);
         self.follow_looks(commands);
         #[cfg(not(target_arch = "wasm32"))]
+        self.filters.follow(ui.ctx(), commands, (&mut self.timeline, &self.view));
+        #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
         let mut theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
@@ -305,17 +316,18 @@ impl Drawn {
             narrow_ruler: NarrowRuler::AsSet,
         };
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
-        let mut switched = None;
-        let mut named = |track: LaneTrack, ui: &mut egui::Ui| {
-            if let Some(chosen) = heads.show(track, ui) {
-                switched = Some(chosen);
-            }
+        let mut on_heads = OnHeads {
+            heads,
+            #[cfg(not(target_arch = "wasm32"))]
+            filters: &self.filters,
+            clicked: None,
         };
-        let named = (!heads.no_switch()).then_some(&mut named as &mut dyn HeadExtras);
+        let named = (!on_heads.is_empty()).then_some(&mut on_heads as &mut dyn HeadExtras);
         let response = self
             .timeline
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
+        let clicked = on_heads.clicked;
         ui.advance_cursor_after_rect(rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.lanes_area = lanes_area;
@@ -327,9 +339,13 @@ impl Drawn {
         let picked = response.selection_action;
         let picked = crate::selected::follow(ui, commands, self, picked);
         let session = crate::marks::Session { commands, captures: &self.captures };
-        let on_lane = response.lane_action.or(switched);
+        let on_lane = response.lane_action.or(clicked);
         #[cfg(not(target_arch = "wasm32"))]
         let on_lane = on_lane.or_else(|| crate::packets::of_lane(picked.as_deref()));
+        #[cfg(not(target_arch = "wasm32"))]
+        let on_lane = self.filters.chosen(ui.ctx(), (commands, &mut self.timeline), on_lane);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.filters.show(ui, commands, (&self.timeline, self.lanes_area));
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))

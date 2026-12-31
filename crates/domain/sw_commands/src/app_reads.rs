@@ -409,6 +409,15 @@ impl Commands {
         fields.check(text, self.process.scripts.language().as_deref())
     }
 
+    /// The analysis that makes a track of the items that `text` matches, by the `fields` of their track.
+    ///
+    /// # Errors
+    ///
+    /// Why none does, for a person.
+    pub fn filter_as_track(&self, fields: &sw_lane_filter::Fields, text: &str) -> Result<sw_lane_filter::Keep, &'static str> {
+        fields.as_track(text, self.process.scripts.language().as_deref())
+    }
+
     /// Runs `wake` after each new result of a filter, until what it returns is dropped.
     pub fn on_filters(&self, wake: sw_looks::Wake) -> sw_looks::Listening {
         self.process.lane_filters.listen(wake)
