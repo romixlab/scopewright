@@ -76,6 +76,7 @@ macro_rules! fake_device {
 mod bench;
 mod can;
 mod console;
+pub mod counted;
 mod feed;
 mod hashed;
 mod i2c;
