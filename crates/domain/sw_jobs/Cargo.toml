@@ -37,6 +37,8 @@ eventfull_view = { workspace = true }
 logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+# which lanes hold the frames of a camera (CAM-2)
+sw_camera = { workspace = true }
 # which lanes hold the frames of a CAN bus (CAN-6)
 sw_can = { workspace = true }
 # which charts a lane has (TL-375)
@@ -67,6 +69,9 @@ ww_snapshots = { workspace = true }
 # the samples of the series a script makes (SCR-4)
 ww_tape = { workspace = true, features = ["std"] }
 
+[dev-dependencies]
+# a camera made up in memory, for the menu of its lane
+sw_camera = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
