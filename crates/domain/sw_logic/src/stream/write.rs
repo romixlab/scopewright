@@ -15,7 +15,7 @@ use sw_items::ITEMS;
 use sw_items::logic::{ANALYZER_DIMENSION, LOGIC_MARK_LABEL, LOGIC_MARK_PATH, LogicMarkOwned, LogicTakeOwned, LogicWhatOwned};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::exact_units::Ratio64;
-use ww_si::units::{Item, Sample};
+use ww_si::units::Sample;
 use ww_si::{Count, Index, Magnitude, Nanos};
 use ww_tape::{Element, TrackDefOwned, TrackKindOwned, TrackRepeat};
 
@@ -110,7 +110,6 @@ pub struct StreamWriter {
     /// The sample after the last written.
     next: u64,
     written: u64,
-    gaps: u64,
 }
 
 impl StreamWriter {
@@ -152,7 +151,6 @@ impl StreamWriter {
                 first: None,
                 next: 0,
                 written: 0,
-                gaps: 0,
             }),
             Err(error) => {
                 drop(capture);
@@ -168,12 +166,6 @@ impl StreamWriter {
         Count::new(self.written)
     }
 
-    /// The gaps between them.
-    #[must_use]
-    pub fn gaps(&self) -> Count<Item, u64> {
-        Count::new(self.gaps)
-    }
-
     /// Writes `levels`, whole samples of all channels from the sample `first` on. Where the last ones ended before it, the
     /// lane has a gap.
     ///
@@ -182,9 +174,8 @@ impl StreamWriter {
     /// [StreamError::Store] when the store or the disk takes no more.
     pub fn push(&mut self, first: Index<Sample, u64>, levels: &[bool]) -> Result<(), StreamError> {
         if first.get() != self.next {
+            // before the first sample, it says where the lane begins
             self.series.gap(Tick(tick(self.period, first.get())))?;
-            // before the first sample, it only says where the lane begins
-            self.gaps = self.gaps.saturating_add(u64::from(self.first.is_some()));
         }
         self.series.push_samples(levels)?;
         let samples = levels.len().checked_div(self.channels).unwrap_or(0) as u64;
