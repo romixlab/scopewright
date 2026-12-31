@@ -25,4 +25,5 @@ related: [DEC-1, DEC-9, SPI-1]
   is an eighth of the usual half period of the clock, or of a bit. It can be set or turned off.
 - Nothing is hidden: the lanes show what was recorded, and the track of notes counts the pulses taken out on each line.
 - Fewer than 4 samples in a half period or bit are told as too slow on that track.
+- A filter that was set and is no longer than a sample takes nothing out, and that is told once.
 - A later piece: lines made from analog tracks with thresholds and hysteresis.
