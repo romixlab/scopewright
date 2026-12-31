@@ -25,6 +25,7 @@ use crate::agent_panel::Starter;
 use crate::anchor::{Anchor, anchor};
 use crate::data_import::DataImports;
 use crate::data_outside::DataOutside;
+use crate::dbc::DbcFiles;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::example_data::PutExampleData;
 use crate::inputs::Inputs;
@@ -83,6 +84,8 @@ pub(crate) struct Window {
     undo: UndoMenu,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
+    /// The DBC files dropped or picked, and the logs they came with (CAN-6).
+    pub(crate) dbc: DbcFiles,
     /// Save as…, Open projects folder and the recent projects.
     pub(crate) projects: Projects,
     /// The window's project tabs.
@@ -157,6 +160,7 @@ impl Window {
             storage_page: StoragePage::new(caller.clone()),
             undo: UndoMenu::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
+            dbc: DbcFiles::new(caller.clone()),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
             outside: DataOutside::default(),
@@ -340,7 +344,9 @@ impl Window {
         #[cfg(not(target_arch = "wasm32"))]
         self.follow_update_offer(ui.ctx(), &out.bottom);
         let closes = self.follow_fired(ui.ctx(), &out.fired);
+        self.take_dbc_drops(ui.ctx());
         self.take_drops(ui.ctx());
+        self.follow_dbc(ui.ctx());
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
         asked.extend(closes);
         asked.extend(goes_on);
@@ -451,7 +457,8 @@ impl Window {
             .chain(edit::writing_item(&commands.track_writers()))
             .chain(crate::drawing::item(&ctx))
             .fold(slots, Slots::bottom_right);
-        let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
+        let asked = self.files.bar_items().into_iter().chain(self.dbc.bar_items(commands.focused()));
+        let slots = asked.fold(slots, Slots::bottom_left);
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),
             None => slots,

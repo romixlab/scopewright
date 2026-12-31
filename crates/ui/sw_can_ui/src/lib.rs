@@ -8,6 +8,7 @@
 
 mod draft;
 mod frames;
+mod opening;
 mod panel;
 mod receiving;
 mod recorded;
@@ -21,6 +22,7 @@ mod timers;
 mod widget;
 
 pub use frames::Shown;
+pub use opening::{RecordedBus, buses_of, show_on};
 pub use panel::CanPanel;
 pub use sections::Sections;
 pub use signals::{Brought, Picked, Picker, bring, bring_into, is_dbc, use_picker};

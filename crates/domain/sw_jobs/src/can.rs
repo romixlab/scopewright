@@ -3,7 +3,8 @@
 
 use crate::offer::Offer;
 use eventfull_core::ItemsOwned;
-use sw_api_types::TrackRef;
+use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::eventfull_store::{Store, StoreError};
 
 /// The id of the entry that opens the CAN panel on the lane's track.
@@ -25,12 +26,34 @@ const HOVER: &str = "Opens the CAN panel on this track: its frames by identifier
 pub fn is_frames(store: &Store, track: TrackRef) -> Result<bool, StoreError> {
     let described = store.described(track.run)?;
     let def = described.track_by_id(track.track);
-    Ok(def.is_some_and(|def| match &def.items {
+    Ok(def.is_some_and(|def| holds_frames(&def.items)))
+}
+
+/// Whether `items` are received CAN frames.
+fn holds_frames(items: &ItemsOwned) -> bool {
+    match items {
         ItemsOwned::ShrinkWrap(item) | ItemsOwned::WireWeaver { item: Some(item), .. } => {
             item.krate.crate_id.as_str() == sw_can::FRAME_CRATE && item.path.as_str() == sw_can::FRAME_PATH
         }
         _ => false,
-    }))
+    }
+}
+
+/// The tracks of CAN frames that `run` holds, one for each bus of a log.
+///
+/// # Errors
+///
+/// The store's.
+pub fn tracks_of(store: &Store, run: RunId) -> Result<Vec<TrackRef>, StoreError> {
+    let described = store.described(run)?;
+    let frames = described.tracks.values().filter(|def| holds_frames(&def.items));
+    Ok(frames.map(|def| TrackRef { run, track: track_def_id(def) }).collect())
+}
+
+/// The CAN frames of the lane `track`, in a run the store shows; `None` for a lane of anything else.
+pub fn frames_of(store: &Store, track: TrackId) -> Option<TrackRef> {
+    let runs = crate::analysis::runs_over(store, track).into_iter();
+    runs.map(|run| TrackRef { run, track }).find(|frames| is_frames(store, *frames).unwrap_or(false))
 }
 
 /// The entry of a lane of CAN frames.

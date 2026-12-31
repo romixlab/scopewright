@@ -132,7 +132,7 @@ pub(crate) fn command(api: Caller, captures: &Captures, chosen: &LaneActionChose
         return Some((PACKETS.to_owned(), Box::pin(async move { sent(open_all(api, track, is_asking).await) })));
     }
     if chosen.id == sw_jobs::can::SIGNALS {
-        let track = sw_jobs::rate::events_of(captures.store(), chosen.track.track)?;
+        let track = sw_jobs::can::frames_of(captures.store(), chosen.track.track)?;
         return Some(opened(api, sw_jobs::can::PANEL, WidgetSourceOwned::Track(track), "The CAN panel"));
     }
     let place = sw_net::place_of(captures, read_id(&chosen.id)?).ok()??;
