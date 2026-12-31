@@ -47,6 +47,14 @@ const KEYWORDS: [&str; 17] = [
     "path",
 ];
 
+/// The name of the list of withdrawn module programs among the texts of a manifest. The release workflow and the README of
+/// `deploy/withdrawn-modules` name it too.
+#[cfg(not(target_arch = "wasm32"))]
+const WITHDRAWN: &str = "withdrawn-modules";
+/// The name of its signature.
+#[cfg(not(target_arch = "wasm32"))]
+const WITHDRAWN_SIGNATURE: &str = "withdrawn-modules.minisig";
+
 /// The first argument of the program where it runs as the relay of a module: it limits itself, then becomes the module.
 #[cfg(not(target_arch = "wasm32"))]
 pub const RELAY: &str = "export-module-relay";
@@ -91,6 +99,34 @@ pub(crate) fn start(
     }
     commands.use_export_programs(eventfull_module_host::Relay { program, command: RELAY.into() });
     Ok(warning)
+}
+
+/// What takes the texts that an update check brings along with the manifest of a release: the list of withdrawn module programs
+/// for those of `commands`. A channel that sends none changes nothing. It is called on the thread of the check.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn on_attached(commands: &sw_commands::Commands) -> ve_self_update::OnAttached {
+    let programs = std::sync::Arc::downgrade(commands.module_programs());
+    ve_self_update::OnAttached::new(move |attached| {
+        if let Some(programs) = programs.upgrade() {
+            take_attached(&programs, attached);
+        }
+    })
+}
+
+/// Gives `programs` the list of withdrawn ones among the texts `attached` to a manifest, where there is one. It may wait for the
+/// disk.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn take_attached(programs: &std::sync::Arc<sw_export_programs::Programs>, attached: &ve_release::manifest::Attached) {
+    let (list, signature) = (attached.get(WITHDRAWN), attached.get(WITHDRAWN_SIGNATURE));
+    if list.is_none() && signature.is_none() {
+        return;
+    }
+    // one without the other is damaged, which the page says
+    let texts = sw_export_programs::WithdrawnTexts {
+        list: list.unwrap_or_default(),
+        signature: signature.unwrap_or_default(),
+    };
+    programs.refresh_withdrawn(texts);
 }
 
 /// A line for each program that came into use by its signature or was withdrawn, once each.

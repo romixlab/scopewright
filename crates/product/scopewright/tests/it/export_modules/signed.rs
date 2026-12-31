@@ -8,25 +8,30 @@ use minisign::{KeyAlgorithm, KeyPair};
 use std::path::{Path, PathBuf};
 use sw_export_programs::{ModuleKeys, module_text};
 
-const SIGNED: &str = "Signed by Scopewright";
+pub(super) const SIGNED: &str = "Signed by Scopewright";
 
-fn pair() -> KeyPair {
+pub(super) fn pair() -> KeyPair {
     KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("a throwaway key pair")
 }
 
 /// The keys of a build whose release key is `release`.
-fn keys(release: &KeyPair) -> ModuleKeys {
+pub(super) fn keys(release: &KeyPair) -> ModuleKeys {
     ModuleKeys::of(&release.pk.to_base64(), &pair().pk.to_base64()).expect("two public keys")
 }
 
 /// Signs `program` by `key`, for this system.
-fn sign(program: &Path, key: &KeyPair) {
+pub(super) fn sign(program: &Path, key: &KeyPair) {
     let target = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     let text = module_text(program, &target).expect("its files read");
-    let signature = minisign::sign(Some(&key.pk), &key.sk, text.as_bytes(), Some("timestamp:0\tfile:made"), None);
     let mut file = program.as_os_str().to_owned();
     file.push(".minisig");
-    std::fs::write(PathBuf::from(file), signature.expect("a signature").into_string()).expect("written");
+    std::fs::write(PathBuf::from(file), signature_over(&text, key)).expect("written");
+}
+
+/// The signature of `text` by `key`, as `minisign -S` writes it.
+pub(super) fn signature_over(text: &str, key: &KeyPair) -> String {
+    let made = minisign::sign(Some(&key.pk), &key.sk, text.as_bytes(), Some("timestamp:0\tfile:made"), None);
+    made.expect("a signature").into_string()
 }
 
 /// All that the program asks for, and what this system can't keep it from.

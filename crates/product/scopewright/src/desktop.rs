@@ -219,7 +219,9 @@ fn follow_updates(
     (updates, launched): (&scopewright::updates::UpdatesRead, Option<&ve_launch::Launched>),
     relaunch: ve_update::Relaunch,
 ) {
-    match scopewright::updates::start(ctx, updates, launched, crate::RELEASE_KEYS) {
+    // the check that runs anyway brings the list of withdrawn module programs
+    let attached = scopewright::export_modules::on_attached(app.session().commands());
+    match scopewright::updates::start(ctx, updates, launched, (crate::RELEASE_KEYS, attached)) {
         Ok((source, warnings)) => {
             app.use_updates(ctx, source, relaunch);
             if let Err(error) = launched.map_or(Ok(()), |launched| app.take_crash(ctx, launched)) {
