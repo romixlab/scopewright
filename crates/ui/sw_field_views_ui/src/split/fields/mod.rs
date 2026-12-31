@@ -14,7 +14,7 @@ use sw_api_types::{EntryRef, TrackId};
 use sw_capture::ClockKey;
 use sw_capture::eventfull_store::{LaneTrack, Store, Tracks};
 use sw_commands::Commands;
-use sw_lane_split::Fields;
+use sw_lane_split::{Fields, RecordedTo};
 use sw_panels::Api;
 use sw_panels::field::Puts;
 
@@ -73,6 +73,7 @@ impl FieldLanes {
         ctx: &egui::Context,
         (commands, store, looks): (&Commands, &Store, u64),
         (timeline, clock): (&mut Timeline, ClockKey),
+        recorded: &RecordedTo,
     ) {
         let tracks = Arc::clone(timeline.tracks());
         let of = (tracks.version(), looks);
@@ -97,7 +98,7 @@ impl FieldLanes {
                 .map(|(track, _)| fields_of(&mut self.known, (commands, store, &tracks), *track))
                 .collect();
             let removed = (entry, Arc::clone(&self.removed));
-            let Some(lane) = FieldLane::new((&fields, &found), (&tracks, clock), removed) else {
+            let Some(lane) = FieldLane::new((&fields, &found), (&tracks, clock, recorded), removed) else {
                 continue;
             };
             let id = view_id(entry);

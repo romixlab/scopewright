@@ -171,3 +171,41 @@ fn a_recording_draws_on_a_lane_per_stream_while_it_runs() {
     assert_eq!(h.state().panel.error(), None);
     h.snapshot_options("recording", &sw_ui_testkit::snapshot_options());
 }
+
+/// A window with room for the lanes that the state of the port splits into, too.
+const TALLER: [f32; 2] = [900.0, 1_400.0];
+
+/// The part of a lane's length, from 0 to 1, that `at_ns` lies at in the window.
+fn share_at(h: &egui_kittest::Harness<'_, crate::State>, bench: &Bench, at_ns: i64) -> f32 {
+    let window = h.state().panel.window().expect("the view is drawn");
+    let shown = window.visible(bench.commands.captures().clock()).expect("in the clock's range");
+    let (from, to) = (shown.start().0, shown.end().0);
+    ((at_ns - from) as f64 / (to - from) as f64) as f32
+}
+
+/// The recorder says nothing of how far it wrote a track without a new item: the last value holds to the session's time, as on
+/// the track's own lane, and not to the end of the window.
+#[test]
+fn a_lane_split_off_a_track_shows_no_value_past_the_end_of_what_is_recorded() {
+    let bench = Bench::new();
+    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALLER, 1.0 / 60.0));
+    let tape = bench.record(&["plug.port"]);
+    bench.send(tape, 1_000_000_000, |pw0| {
+        pw0.plug().bring(PortState::Attached { contract: Fixed::new(5_000) })
+    });
+    bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
+    settle(&mut h);
+    let end = share_at(&h, &bench, HELD_AT_NS);
+    assert!(end < 0.9, "the window goes on past the recording: it ends at {end}");
+    let lane = h.get_by_label_contains(": Attached").rect();
+    let image = h.render().expect("the window renders");
+    // what a column shows in the middle of the lane, and above its bands
+    let is_painted = |share: f32| {
+        let x = (lane.left() + share * lane.width()) as u32;
+        image.get_pixel(x, lane.center().y as u32) != image.get_pixel(x, lane.top() as u32 + 1)
+    };
+    let spread = |from: f32, to: f32| (1_u8..20).map(move |nth| from + (to - from) * f32::from(nth) / 20.0);
+    assert!(spread(end - 0.1, end).all(is_painted), "the value holds to the end of the recording");
+    let past = spread(end, 1.0).filter(|share| is_painted(*share)).count();
+    assert_eq!(past, 0, "places past the end that show a value");
+}

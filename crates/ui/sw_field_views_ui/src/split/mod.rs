@@ -21,19 +21,26 @@ use place::{Listed, Place};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::TrackId;
-use sw_capture::ClockKey;
+use sw_capture::{ClockKey, Tick};
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, Tracks};
 use sw_commands::Commands;
-use sw_lane_split::{Choice, GraphLanes, RunEnds, Source, Words};
+use sw_lane_split::{Choice, GraphLanes, RecordedTo, RunEnds, Source, Words};
 
 /// The heading in a lane's info window over the parts without a lane.
 const LEFT_OUT: &str = "Shown in the card of an item only";
 
 /// What the lanes of one track share, so that each item is read once for all of them.
-#[derive(Default)]
 struct Reads {
     words: Words,
     ends: RunEnds,
+}
+
+impl Reads {
+    /// Nothing read yet, of runs that are recorded as far as `recorded` says.
+    fn within(recorded: &RecordedTo) -> Mutex<Self> {
+        let ends = RunEnds::within(recorded);
+        Mutex::new(Self { words: Words::default(), ends })
+    }
 }
 
 /// A track that splits.
@@ -86,6 +93,8 @@ pub struct Splits {
     taken: u64,
     /// The choices for tracks the timeline does not list yet.
     waiting: Vec<(TrackId, Choice)>,
+    /// Up to where the runs written now are recorded, which all lanes here read.
+    recorded: RecordedTo,
     /// The lanes of fields put there (TL-383).
     fields: fields::FieldLanes,
 }
@@ -100,8 +109,14 @@ impl Splits {
             told: None,
             taken: commands.splits_made(),
             waiting: Vec::new(),
+            recorded: RecordedTo::default(),
             fields: fields::FieldLanes::default(),
         }
+    }
+
+    /// Says, before a frame draws, that the session's runs are recorded up to `to`: no lane shows a value past it.
+    pub fn recorded_to(&self, to: Option<Tick>) {
+        self.recorded.set(to);
     }
 
     /// Takes the choices made through the command API since the last frame into `layout`.
@@ -133,13 +148,13 @@ impl Splits {
         (commands, store, looks): (&Commands, &Store, u64),
         (timeline, layout, clock): (&mut Timeline, &LayoutOwned, ClockKey),
     ) {
-        self.fields.follow(ctx, (commands, store, looks), (&mut *timeline, clock));
+        self.fields.follow(ctx, (commands, store, looks), (&mut *timeline, clock), &self.recorded);
         let tracks = Arc::clone(timeline.tracks());
         let of = (tracks.version(), looks);
         let is_new = self.of != Some(of);
         if is_new {
             self.of = Some(of);
-            *tracked(&self.tracks) = found(commands, store, (&tracks, clock));
+            *tracked(&self.tracks) = found(commands, store, (&tracks, clock), &self.recorded);
         }
         let splits = tracked(&self.tracks).clone();
         if is_new || self.told.as_ref() != Some(layout) {
@@ -210,7 +225,12 @@ impl Splits {
 }
 
 /// The tracks of `tracks` on `clock` that split. One on a clock of its own, or of a project compared, does not.
-fn found(commands: &Commands, store: &Store, (tracks, clock): (&Tracks, ClockKey)) -> Vec<Arc<SplitTrack>> {
+fn found(
+    commands: &Commands,
+    store: &Store,
+    (tracks, clock): (&Tracks, ClockKey),
+    recorded: &RecordedTo,
+) -> Vec<Arc<SplitTrack>> {
     let decoders = commands.lane_decoders();
     let stored = tracks
         .facts()
@@ -225,7 +245,7 @@ fn found(commands: &Commands, store: &Store, (tracks, clock): (&Tracks, ClockKey
             clock,
             source,
             graphs,
-            reads: Mutex::default(),
+            reads: Reads::within(recorded),
             chosen: Mutex::new(Choice::All),
         }))
     };

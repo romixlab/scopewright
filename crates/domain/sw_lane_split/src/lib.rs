@@ -19,7 +19,7 @@ mod words;
 pub use bands::{Band, Bands, CROWD_MAX, Hold, Items, Shown, Told, bands};
 pub use choice::{Choice, GraphLanes, VIEW_PREFIX, apply, chosen, shows, view_id};
 pub use field::{Field, Fields, ITEMS_READ_MAX, Numbers};
-pub use layers::{Lane, RunEnds, with_lane};
+pub use layers::{Lane, RecordedTo, RunEnds, with_lane};
 pub use part::{Kind, LeftOut, Part, Why};
 pub use saved::{Made, saved_layout, with_choice};
 pub use source::{Source, Typed};

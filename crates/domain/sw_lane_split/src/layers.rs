@@ -7,7 +7,7 @@ use eventfull_time::{ClockKey, Tick, TickSpan};
 use eventfull_view::events::{EventLayer, EventLayers};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The items of one track over all runs that show, as [with_lane] gives them.
 pub struct Lane<'r> {
@@ -20,9 +20,29 @@ pub struct Lane<'r> {
     edge: Option<Tick>,
 }
 
-/// Where the closed runs end, kept: finding it reads the last piece of each of their tracks.
+/// Where the runs of a track end, for [with_lane].
 #[derive(Debug, Default)]
-pub struct RunEnds(BTreeMap<(RunId, ClockKey), Option<Tick>>);
+pub struct RunEnds {
+    /// Where the closed runs end, kept: finding it reads the last piece of each of their tracks.
+    closed: BTreeMap<(RunId, ClockKey), Option<Tick>>,
+    recorded: RecordedTo,
+}
+
+/// Up to where the runs written now are recorded, on the clock of the lanes: what a frame says of a run whose writer says
+/// nothing itself. Its clones share it.
+#[derive(Clone, Debug, Default)]
+pub struct RecordedTo(Arc<Mutex<Option<Tick>>>);
+
+impl RecordedTo {
+    /// Notes that they are recorded up to `to`; `None` where nothing is known of it.
+    pub fn set(&self, to: Option<Tick>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = to;
+    }
+
+    fn get(&self) -> Option<Tick> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// A stretch of the lane that one run shows over: to no end for one that reaches the end of the track.
 struct Stretch {
@@ -57,7 +77,9 @@ pub fn with_lane<R>(
     for stretch in stretches.iter().filter(|stretch| stretch.to.is_none_or(|to| to > stretch.from)) {
         let run = stretch.run;
         if runs.open(run).is_some() {
-            lane.edge = store.covered_of(run, facts.id, facts.clock);
+            // what the writer said of the track, else of the run, as the timeline's own lanes take it
+            let said = store.covered_of(run, facts.id, facts.clock).or_else(|| store.covered(run, facts.clock));
+            lane.edge = said.or_else(|| ends.recorded.get());
         }
         let Some(reads) = runs.reads(run)? else { continue };
         lane.layers
@@ -144,12 +166,17 @@ fn gaps(track: &TimelineTrack) -> Vec<TickSpan> {
 }
 
 impl RunEnds {
+    /// None known yet; the runs written now are recorded as far as `recorded` says.
+    pub fn within(recorded: &RecordedTo) -> Self {
+        Self { closed: BTreeMap::new(), recorded: recorded.clone() }
+    }
+
     fn of(&mut self, held: &HeldRun, key: (RunId, ClockKey)) -> Result<Option<Tick>, StoreError> {
-        if let Some(end) = self.0.get(&key) {
+        if let Some(end) = self.closed.get(&key) {
             return Ok(*end);
         }
         let end = held.ends()?.get(&key.1).copied();
-        self.0.insert(key, end);
+        self.closed.insert(key, end);
         Ok(end)
     }
 }

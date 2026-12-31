@@ -543,6 +543,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A lane split from a track, or of a field, ends with the recording; its last value ran on to the window's edge (TL-381).
 - The numbers a joint of a robot can be bound to include those of tracks on a clock of their own (FILE-32).
 - The head of a filtered lane shows its count at the first width, and the filter's line takes what is typed at once (TL-380).
 - An area over the Live traffic view tells what the view is, no longer an unknown terminal (NET-8).

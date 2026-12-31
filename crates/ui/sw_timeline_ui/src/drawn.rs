@@ -308,6 +308,7 @@ impl Drawn {
         } else {
             commands.session_name()
         };
+        self.splits.recorded_to(self.run(now).map(TickSpan::end));
         self.lead.strip(ui, commands);
         let stood = Stand::of(&self.view, self.lanes_area);
         let mut rect = ui.available_rect_before_wrap();
