@@ -18,9 +18,6 @@ pub(crate) trait LevelReads: Send {
     /// The longest time from one sample to the next; `None` where the times are exact.
     fn sampled(&self) -> Option<u64>;
 
-    /// How many channels a sample has.
-    fn channels(&self) -> usize;
-
     /// A time up to which at most `samples` more samples lie after `from`.
     fn reach(&self, from: i64, samples: u64) -> i64;
 
@@ -112,10 +109,6 @@ impl LevelReads for Dense {
     fn sampled(&self) -> Option<u64> {
         let (num, den) = self.reader.period().parts();
         Some(num.div_ceil(den.max(1)))
-    }
-
-    fn channels(&self) -> usize {
-        self.reader.channels()
     }
 
     fn reach(&self, from: i64, samples: u64) -> i64 {

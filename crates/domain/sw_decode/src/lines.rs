@@ -16,6 +16,7 @@ use sw_link::{BATCH_BYTES_MAX, BATCH_MAX, WorkOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Channel, Item};
 use ww_si::{Count, Index, Nanos};
+use ww_tape::TrackKindOwned;
 
 /// Most samples read for one step, of all lanes together: at most as many changes, which fit one step of a worker.
 const SAMPLES_MAX: u64 = 1 << 18;
@@ -42,6 +43,11 @@ pub enum WireError {
     UnknownLine {
         /// The place.
         line: Index<Item, u8>,
+    },
+    /// The decoder has no line of that name.
+    NoSuchLine {
+        /// The name.
+        name: String,
     },
     /// Two channels are given for one line.
     Twice {
@@ -73,6 +79,7 @@ impl fmt::Display for WireError {
             Self::NoLines => f.write_str("this decoder reads items, not lines"),
             Self::OnlyLines => f.write_str("this decoder reads lines: choose a channel for each of them"),
             Self::UnknownLine { line } => write!(f, "the decoder has no line {}", line.get()),
+            Self::NoSuchLine { name } => write!(f, "the decoder has no line {name}"),
             Self::Twice { line } => write!(f, "two channels are given for the line {line}"),
             Self::Needed { line } => write!(f, "the decoder needs the line {line}"),
             Self::UnknownSource { source } => write!(f, "no source {} is given", source.get()),
@@ -112,6 +119,26 @@ pub fn check_wires(about: &About, wires: &[Wire], sources: usize) -> Result<(), 
     }
     let missing = about.lines.iter().enumerate().find(|(at, line)| line.needed && (given >> at) & 1 == 0);
     missing.map_or(Ok(()), |(_, line)| Err(WireError::Needed { line: line.name.to_owned() }))
+}
+
+/// Whether the lanes `tracks` of `run`, one for each source, have the channels `wires` ask for.
+///
+/// # Errors
+///
+/// [DecodeError::Wires] when one has not, [DecodeError::Store] when the run does not read.
+pub fn check_channels(captures: &Captures, (run, tracks): (RunId, &[TrackId]), wires: &[Wire]) -> Result<(), DecodeError> {
+    let described = captures.store().described(run)?;
+    for wire in wires {
+        let track = tracks.get(usize::from(wire.source.get())).ok_or(WireError::UnknownSource { source: wire.source })?;
+        let channels = match described.track_by_id(*track).map(|def| &def.kind) {
+            Some(TrackKindOwned::Series(series)) => u16::try_from(series.channels.0).unwrap_or(u16::MAX),
+            _ => 0,
+        };
+        if wire.channel.get() >= channels {
+            return Err(WireError::NoChannel { channel: wire.channel, channels: Count::new(channels) }.into());
+        }
+    }
+    Ok(())
 }
 
 /// The ports of the decoder `about` that so many `sources` stand for: its inputs, or its one input of lines for each.
@@ -208,17 +235,8 @@ impl Lines {
                 });
             }
         }
+        check_channels(captures, (run, tracks), wires)?;
         let reads = open((captures, run, shift), lanes.iter().map(|lane| lane.track))?;
-        for (lane, reads) in lanes.iter().zip(&reads) {
-            if let Some(channel) = lane.channels.iter().find(|channel| **channel >= reads.channels()) {
-                let narrow = |count: usize| u16::try_from(count).unwrap_or(u16::MAX);
-                return Err(WireError::NoChannel {
-                    channel: Index::new(narrow(*channel)),
-                    channels: Count::new(narrow(reads.channels())),
-                }
-                .into());
-            }
-        }
         let present = wires.iter().fold(0, |present, wire| present | (1_u64 << wire.line.get()));
         Ok(Self {
             run,

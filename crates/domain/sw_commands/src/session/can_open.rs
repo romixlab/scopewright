@@ -94,7 +94,7 @@ async fn attach(
     };
     let path = DataPathOwned(MaxLen::new(file.clone()).map_err(|_long| format!("{at} names a path that is too long"))?);
     let made = dbc::made(session, &path, lanes).await.map_err(|error| format!("{file}: {}", why(&error)))?;
-    let attached: Reply<_> = attach_in(process, cx, (Decoded::Made(made), None), vec![frames.clone()]).await;
+    let attached: Reply<_> = attach_in(process, cx, (Decoded::Made(made), None), (vec![frames.clone()], Vec::new())).await;
     attached.map(drop).map_err(|error| format!("{file}: {}", why(&error)))
 }
 

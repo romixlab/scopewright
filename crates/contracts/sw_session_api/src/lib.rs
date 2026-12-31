@@ -41,7 +41,7 @@ use sw_api_types::{
 #[cfg(feature = "std")]
 use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
-use ww_si::units::{Byte, Entry, Event, Item};
+use ww_si::units::{Byte, Channel, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
@@ -122,6 +122,10 @@ pub const JOBS_MAX: usize = 32;
 pub const ENTRIES_MAX: usize = 64;
 /// Most sources one decoder takes as input.
 pub const DECODER_INPUTS_MAX: usize = 8;
+/// Most lines one decoder reads.
+pub const DECODER_LINES_MAX: usize = 64;
+/// Longest name of a line of a decoder, in bytes.
+pub const LINE_NAME_MAX: usize = 64;
 /// Most tags of a comment.
 pub const TAGS_MAX: usize = 8;
 /// Longest source name, in bytes.
@@ -538,6 +542,17 @@ pub struct DecoderParams<'i> {
     pub type_hash: [u8; PARAMS_HASH_LEN],
     /// The serialized parameters.
     pub bytes: MaxLen<RefVec<'i, u8>, DECODER_PARAMS_MAX>,
+}
+
+/// Where a line of a decoder comes from: a channel of a digital lane.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct LineWire<'i> {
+    /// The line's name, as `library.decoder` lists it: `sck`.
+    pub line: MaxLen<&'i str, LINE_NAME_MAX>,
+    /// The source with the lane.
+    pub source: SourceRef<'i>,
+    /// The channel of the lane, from 0.
+    pub channel: Index<Channel, u16>,
 }
 
 /// A decoder attached to sources, numbered by the session.
