@@ -35,6 +35,17 @@ pub fn device_source(source: Option<&WidgetSourceOwned>) -> Option<&SourceRefOwn
     }
 }
 
+/// The bus at `path` of the device of `role`, as the session names it.
+///
+/// # Errors
+///
+/// Which of the two is too long, in words.
+pub fn bus_source(role: &str, path: &str) -> Result<SourceRefOwned, String> {
+    let role = MaxLen::new(role.to_owned()).map_err(|_too_long| "the role's name is too long".to_owned())?;
+    let path = MaxLen::new(path.to_owned()).map_err(|_too_long| "the bus's path is too long".to_owned())?;
+    Ok(SourceRefOwned { role: RoleOwned(role), path })
+}
+
 /// Opens the widget of `kind` in the current layout, on the device connected as `role`, at `path` of its API: empty for
 /// the whole device.
 ///

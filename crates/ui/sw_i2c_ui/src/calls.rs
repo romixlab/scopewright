@@ -4,7 +4,7 @@
 use crate::state::Refused;
 use std::sync::Arc;
 use sw_api::Caller;
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, RoleOwned, SourceRefOwned};
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{Data as _, DataError, NewPartOwned, PART_BYTES_MAX, PartContentOwned, PartWanted, PathError};
 use sw_api::sw_library_api::{Library as _, RegmapInfoOwned, RegmapPageOwned, UsualChipOwned};
 use sw_i2c::bench::{BusFile, FILE_MAX};
@@ -73,13 +73,6 @@ pub(crate) struct Loaded {
     pub(crate) file: Result<BusFile, String>,
     /// Every register map of the app, the project and this PC.
     pub(crate) maps: Result<Vec<RegmapInfoOwned>, String>,
-}
-
-/// The bus `bus` of the device of `role`, as the session and the library name it.
-pub(crate) fn source(role: &str, bus: &str) -> Result<SourceRefOwned, String> {
-    let role = MaxLen::new(role.to_owned()).map_err(|_too_long| "the role's name is too long".to_owned())?;
-    let path = MaxLen::new(bus.to_owned()).map_err(|_too_long| "the bus's path is too long".to_owned())?;
-    Ok(SourceRefOwned { role: RoleOwned(role), path })
 }
 
 /// Reaches the bus `bus` of the device of `role`, reads its file at `file` and lists the register maps.

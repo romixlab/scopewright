@@ -77,7 +77,7 @@ impl CanPanel {
         let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
         Self {
             feed,
-            timers: Timers::new(request::source(&role, &bus)),
+            timers: Timers::new(sw_panels::bus_source(&role, &bus)),
             kept: Kept::new(api.clone(), &role, &bus),
             api,
             role,
@@ -274,7 +274,7 @@ impl CanPanel {
             None => {}
         }
         if let Some(attach) = self.signals.ui(ui, &self.api, (&mut self.kept, &mut self.sections.signals), busy) {
-            let frames = request::source(&self.role, &format!("{}.rx", self.bus));
+            let frames = sw_panels::bus_source(&self.role, &format!("{}.rx", self.bus));
             self.ask("can.attach", frames.map(|frames| move |api| signals::attach(api, frames, attach)));
         }
     }
@@ -339,7 +339,7 @@ impl CanPanel {
     }
 
     fn bus(&self) -> Result<SourceRefOwned, String> {
-        request::source(&self.role, &self.bus)
+        sw_panels::bus_source(&self.role, &self.bus)
     }
 
     fn send(&mut self, draft: &Draft) {

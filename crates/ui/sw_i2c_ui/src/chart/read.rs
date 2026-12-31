@@ -1,7 +1,6 @@
 //! What the chart reads and asks of the session (I2C-6): the registers recorded now with the values of the last minute,
 //! a timer started or stopped, and the lanes shown on the timeline.
 
-use crate::calls::source;
 use futures_lite::StreamExt as _;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned, TimeRange, TrackRef};
@@ -11,6 +10,7 @@ use sw_api::sw_capture_api::{
 use sw_api::sw_session_api::{Inputs as _, Session as _};
 use sw_api::sw_view_api::View as _;
 use sw_i2c::bench::RegisterTimer;
+use sw_panels::bus_source;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Count, Millis, Nanos};
@@ -105,7 +105,7 @@ pub(super) async fn seen(api: &Caller, chip: &Chip, before: Option<Nanos<i64>>) 
 
 /// When the last transfer of the bus of `chip` was; read from `before` on. Each read of a timer is one.
 async fn last_transfer(api: &Caller, chip: &Chip, before: Option<Nanos<i64>>) -> Result<Option<Nanos<i64>>, String> {
-    let Some(track) = open_track(api, source(&chip.role, &chip.bus)?).await? else {
+    let Some(track) = open_track(api, bus_source(&chip.role, &chip.bus)?).await? else {
         return Ok(None);
     };
     let range = before.map(from_on);
@@ -216,11 +216,11 @@ pub(super) async fn set(api: &Caller, (role, bus): (&str, &str), change: &Change
             let named = |text: &str| MaxLen::new(text.to_owned()).map_err(|error| format!("{text}: {error}"));
             let (map, register) = (named(map)?, named(&timer.register)?);
             let inputs = session.inputs();
-            let begun = inputs.watch_register(&cx, source(role, bus)?, timer.address, map, register, timer.every);
+            let begun = inputs.watch_register(&cx, bus_source(role, bus)?, timer.address, map, register, timer.every);
             begun.await.map(drop).map_err(|e| e.to_string())
         }
         Change::Stop(_, path) => {
-            let stopped = session.inputs().unwatch(&cx, source(role, path)?).await;
+            let stopped = session.inputs().unwatch(&cx, bus_source(role, path)?).await;
             stopped.map_err(|e| e.to_string())
         }
     }

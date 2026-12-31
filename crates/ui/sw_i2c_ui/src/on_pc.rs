@@ -2,7 +2,6 @@
 //! a project held one (I2C-4). It is a file, so the web build has none.
 
 use crate::bus::TileBus;
-use crate::calls::source;
 use crate::line::OneLine;
 use crate::named;
 use crate::saved::{Removed, load_button, missing, no_room, undo_button};
@@ -11,7 +10,7 @@ use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::{I2cListOwned, I2cTransactionOwned};
 use sw_i2c::bench::TRANSACTIONS_MAX;
-use sw_panels::{Changes, Failed};
+use sw_panels::{Changes, Failed, bus_source};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::{Tip, Tone, UiExt as _, props};
@@ -163,7 +162,7 @@ impl OnPc {
         if NO_FILES.is_some() {
             return;
         }
-        let source = match source(bus.bus().role(), bus.bus().path()) {
+        let source = match bus_source(bus.bus().role(), bus.bus().path()) {
             Ok(source) => source,
             Err(why) => {
                 self.failed = Some(why);
@@ -187,7 +186,7 @@ impl OnPc {
     }
 
     fn save(&mut self, list: Vec<I2cTransactionOwned>, bus: &TileBus) {
-        let source = source(bus.bus().role(), bus.bus().path());
+        let source = bus_source(bus.bus().role(), bus.bus().path());
         let sent = source.and_then(|source| {
             let feed = self.feed.as_mut().ok_or_else(|| "the list is not read".to_owned())?;
             let save = |api| sw_panels::answered(save(api, source, list));
