@@ -13313,7 +13313,6 @@ dependencies = [
  "eventfull_table_host",
  "eventfull_table_testkit",
  "eventfull_testalloc",
- "eventfull_time",
  "inventory",
  "shrink_wrap",
  "sw_can_items",

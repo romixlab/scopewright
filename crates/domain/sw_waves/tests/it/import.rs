@@ -58,6 +58,15 @@ fn a_value_that_is_said_again_is_no_change() {
 }
 
 #[test]
+fn a_value_that_is_too_long_makes_no_change_of_its_code() {
+    // the code of the long value reads like a change of the clock
+    let head = "$timescale 1ns $end $scope module top $end $var wire 1 ! clk $end $var wire 8 1! bus $end $upscope $end";
+    let text = format!("{head} $enddefinitions $end\n#0 0! #5 b{} 1! #9\n", "1".repeat(9_000));
+    let whole = read(text.as_bytes(), &[]).expect("it reads");
+    assert_eq!(levels(&whole, "top.clk"), [((0, 9 * NANO), "0".to_owned())]);
+}
+
+#[test]
 fn a_cut_file_gives_its_good_part_and_says_so() {
     // #30 may have been #300, and it is not taken for a time
     let text = String::from_utf8(one("wire 1", "#0 1! #20 0! #30")).expect("text");

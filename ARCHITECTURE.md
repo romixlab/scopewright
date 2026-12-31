@@ -196,7 +196,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_logic_commands`](crates/domain/sw_logic_commands) | domain | The logic analyzer over the command API: a capture as a job, from arming the device to its lanes on the timeline |
 | [`sw_looks`](crates/domain/sw_looks) | domain | The looks of the open projects at work: scripts that show the items of tracks, each on a thread of its own, their answers kept |
 | [`sw_mcap`](crates/domain/sw_mcap) | domain | MCAP files: the container, the export format and the reader that makes tracks of its messages |
-| [`sw_waves`](crates/domain/sw_waves) | domain | The waveforms of simulations and logic analyzers: VCD files read into a track for each signal, and how its items are told |
 | [`sw_module_entries`](crates/domain/sw_module_entries) | domain | The entries that the modules in use put into the app's menus: what each fits, what it runs, and why it is off |
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told |
@@ -216,7 +215,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_project_reader`](crates/domain/sw_project_reader) | domain | A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written |
 | [`sw_questions`](crates/domain/sw_questions) | domain | The answers of capture.ask as an agent can afford them: evenly spaced rows as columns, tones over time, a size limit with a cursor, rounded numbers |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
-| [`sw_readers`](crates/domain/sw_readers) | domain | The readers of files that come with the app: CSV, LabSpec .ngs, sound, network captures, CAN logs and waveforms, each behind the reader contract |
+| [`sw_readers`](crates/domain/sw_readers) | domain | The readers of files that come with the app: CSV and LabSpec .ngs, each behind the reader contract |
 | [`sw_recipes`](crates/domain/sw_recipes) | domain | Recipes of steps on tables: kept at a path, checked, run as a chain on a table in memory, and what their results say of how they came to be |
 | [`sw_recording`](crates/domain/sw_recording) | domain | The devices under the roles and what is recorded of them: the hub area, sources, inputs and their readings, recordings, sound takes, and going on once a device is back |
 | [`sw_report`](crates/domain/sw_report) | domain | The parts of a bug report about the app: its versions, its log lines with home, user and host replaced, what an area holds |
@@ -247,6 +246,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
+| [`sw_waves`](crates/domain/sw_waves) | domain | The waveforms of simulations and logic analyzers: VCD files read into a track for each signal, and how its items are told |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_i2c_lines`](crates/decoders/sw_decode_i2c_lines) | decoders | I2C transactions decoded from logic lines: starts and stops, addresses, bytes and who acknowledged |

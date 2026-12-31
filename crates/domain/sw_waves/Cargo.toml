@@ -16,7 +16,6 @@ wire = "w0.0"
 [dependencies]
 # the contract of a reader of files
 eventfull_reader_module = { workspace = true }
-eventfull_time = { workspace = true, features = ["std", "shrink_wrap"] }
 # the describers of the items are found by linking this crate
 inventory = { workspace = true }
 # the settings as wire types

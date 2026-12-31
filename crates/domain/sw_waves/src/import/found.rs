@@ -5,19 +5,17 @@ use crate::vcd::{Head, SIGNALS_MAX, Signals, Told};
 use eventfull_reader_module::api::{FoundClockOwned, FoundOwned, LeftOutOwned, RecordingOwned};
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, name, sentence};
 use eventfull_reader_module::{BundleOwned, Result as ReadResult, failed};
-use eventfull_time::{ClockDefOwned, ClockKey, ClockOrigin, Rate};
 use sw_items::definitions::{SOURCE_API_HASH, SOURCE_BUNDLE, type_ref_owned};
 use sw_items::wave::{WAVE_SCOPES_PATH, WaveScopesOwned};
+use sw_pcap::clock;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;
-use ww_tape::{ClockNum, Magnitude, MagnitudeOf, TypedItemOwned};
+use ww_tape::{ClockNum, TypedItemOwned};
 
 /// The clock of the file.
 const CLOCK: ClockNum = ClockNum::new(1);
-/// Its ticks in a second.
-const PER_SECOND: u64 = 1_000_000_000;
 
 /// Why nothing of a file with `signals` can be shown; `None` where something can.
 pub(super) fn nothing(signals: &Signals) -> Option<String> {
@@ -78,17 +76,6 @@ fn about(signals: &Signals) -> ReadResult<TypedItemOwned> {
     let value = item.to_ww_bytes_owned();
     let value = value.map_err(|error| failed(format!("The scopes of the file cannot be listed: {error:?}.")))?;
     Ok(TypedItemOwned { ty: type_ref_owned(WAVE_SCOPES_PATH), value })
-}
-
-/// A clock that counts nanoseconds from the zero of the file.
-fn clock() -> ClockDefOwned {
-    ClockDefOwned {
-        key: ClockKey(1),
-        origin: ClockOrigin::RunStart,
-        rate: Rate::new(Magnitude::new(PER_SECOND, 1, 0, 0, 0)),
-        resolution: MagnitudeOf::new(Magnitude::new(1, PER_SECOND, 0, 0, 0)),
-        label: "nanoseconds".to_owned(),
-    }
 }
 
 /// What to know of the definitions.

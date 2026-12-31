@@ -73,7 +73,7 @@ struct State {
     signals: Signals,
     step: Step,
     /// The time that holds, as the file counts it.
-    count: u64,
+    count: Count<Item, u64>,
     now: Moment,
     wants: Wants,
     counts: Counts,
@@ -85,7 +85,7 @@ impl Changes {
         let state = State {
             signals,
             step,
-            count: 0,
+            count: Count::new(0),
             now: Moment::ZERO,
             wants: Wants::Any,
             counts: Counts::default(),
@@ -154,12 +154,21 @@ impl State {
         }
     }
 
+    /// Passes over a word that begins with `first` and is longer than any that reads.
+    fn long(&mut self, first: u8) {
+        if matches!(first, b'b' | b'B' | b'r' | b'R') {
+            // the code of its signal comes next, and is no change of its own
+            self.wants = Wants::Skip(1);
+        }
+        count(&mut self.counts.damaged);
+    }
+
     /// Reads a `word` that begins something.
     fn begin(&mut self, word: &Word<'_>, keep: &mut impl Keep) {
         let Some((first, rest)) = word.bytes.split_first() else { return };
         // a long text is cut, and anything else that long is damaged
         if word.is_long && !matches!(first, b's' | b'S') {
-            return count(&mut self.counts.damaged);
+            return self.long(*first);
         }
         match first {
             b'#' => self.time(rest),
@@ -195,7 +204,7 @@ impl State {
             return count(&mut self.counts.damaged);
         };
         // digits alone do not parse only where the number is too large
-        let Ok(said) = digits.parse::<u64>() else {
+        let Ok(said) = digits.parse::<u64>().map(Count::new) else {
             self.counts.is_past = true;
             return;
         };

@@ -418,6 +418,7 @@ eventfull_table = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
 eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_curve = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_dataset_blocks = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_testalloc = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
 eventfull_program_testkit = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
 eventfull_feed = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_feed_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }

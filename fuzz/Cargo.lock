@@ -3631,7 +3631,6 @@ name = "sw_waves"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_reader_module",
- "eventfull_time",
  "inventory",
  "shrink_wrap",
  "sw_can_items",

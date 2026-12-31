@@ -194,11 +194,11 @@ impl Scopes {
         let near = |place: &&usize| self.all.get(**place).is_some_and(|scope| scope.depth.get() <= depth);
         for place in order.iter().filter(near) {
             let path = self.path(*place);
-            let bytes = path.len() + LISTED.get();
-            if bytes > room || path.len() > WAVE_PATH_MAX || listed.len() >= WAVE_SCOPES_MAX {
+            let taken = path.len() + LISTED.get();
+            if taken > room || path.len() > WAVE_PATH_MAX || listed.len() >= WAVE_SCOPES_MAX {
                 return (listed, false);
             }
-            room -= bytes;
+            room -= taken;
             listed.push(WaveScopeOwned {
                 path: MaxLen::new(path).expect("its length was compared"),
                 depth: self.all.get(*place).map_or(Count::new(0), |scope| scope.depth),

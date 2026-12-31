@@ -27,7 +27,7 @@ mod text;
 
 pub use error::PcapError;
 pub use live::{HOLD, Live, LivePacket};
-pub use module::{PACKETS, add, items_of, share_read};
+pub use module::{PACKETS, add, clock, items_of, share_read};
 pub use packet::{Interface, Packet};
 pub use reader::{Reader, Step};
 pub use sw_net_items::{COMMENT_MAX, LinkType};

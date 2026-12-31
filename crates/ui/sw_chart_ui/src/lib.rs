@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::TrackRef;
-use sw_capture::{Captures, TickSpan};
+use sw_capture::Captures;
 use sw_chart_board::{ChartTile, Shown};
 use sw_chart_tracks::{ChartKind, Figure, NetworkSettings, Spec, clocks_of, offers_of};
 use sw_commands::Commands;
@@ -337,15 +337,6 @@ fn plain(captures: &Captures, track: TrackRef) -> Spec {
     let offers = offers_of(captures.store(), track);
     let first = offers.iter().find(|offer| offer.off.is_none());
     Spec::new(first.map_or(ChartKind::MessageLadder, |offer| offer.kind), track)
-}
-
-/// `span` in seconds of session time, "3.00-5.00 s", to about a hundredth of its length.
-fn span_words(span: TickSpan) -> String {
-    #[expect(clippy::cast_precision_loss, reason = "shown to a hundredth of the span")]
-    let seconds = |ticks: i64| ticks as f64 / 1e9;
-    let length = span.len().map_or(1.0, |len| seconds(len.0));
-    let decimals = (1..9usize).find(|&d| length * 10f64.powf(d as f64) >= 100.0).unwrap_or(9);
-    format!("{:.decimals$}\u{2013}{:.decimals$} s", seconds(span.start().0), seconds(span.end().0))
 }
 
 #[typetag::serde]

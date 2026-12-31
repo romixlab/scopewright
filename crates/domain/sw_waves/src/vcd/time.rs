@@ -1,7 +1,8 @@
 //! The times of a file: its step, and where a time stands on the timeline.
 
 use sw_items::wave::{WaveFemtos, WaveTime};
-use ww_si::{Fixed, Nanos, prefix, units};
+use ww_si::units::Item;
+use ww_si::{Count, Fixed, Nanos, prefix, units};
 
 /// Femtoseconds in a nanosecond.
 const FEMTOS_PER_NANO: u64 = 1_000_000;
@@ -58,8 +59,8 @@ impl Step {
     }
 
     /// Where the time `count` of the file stands, exactly; `None` past the end of the timeline, some 292 years.
-    pub fn moment(self, count: u64) -> Option<Moment> {
-        let femtos = u128::from(count) * u128::from(self.0.get());
+    pub fn moment(self, count: Count<Item, u64>) -> Option<Moment> {
+        let femtos = u128::from(count.get()) * u128::from(self.0.get());
         let at = i64::try_from(femtos / u128::from(FEMTOS_PER_NANO)).ok()?;
         let beyond = u32::try_from(femtos % u128::from(FEMTOS_PER_NANO)).ok()?;
         let beyond = if beyond == 0 {
@@ -75,10 +76,10 @@ impl Step {
 mod tests {
     use super::{Moment, Step};
     use sw_items::wave::{WaveFemtos, WaveTime};
-    use ww_si::Nanos;
+    use ww_si::{Count, Nanos};
 
     fn at(step: &str, count: u64) -> Option<(i64, u32)> {
-        let moment = Step::of(step).expect("a step").moment(count)?;
+        let moment = Step::of(step).expect("a step").moment(Count::new(count))?;
         let beyond = match moment.beyond {
             WaveTime::After(femtos) => femtos.get(),
             _ => 0,
@@ -113,7 +114,7 @@ mod tests {
             assert_eq!(Step::of(text), None, "{text}");
         }
         assert!(Step::of("1 ps").is_some_and(Step::is_fine) && !Step::default().is_fine());
-        assert_eq!(Step::default().moment(5), Some(Moment { at: Nanos::new(5), beyond: WaveTime::Whole }));
+        assert_eq!(Step::default().moment(Count::new(5)), Some(Moment { at: Nanos::new(5), beyond: WaveTime::Whole }));
         assert_ne!(WaveTime::After(WaveFemtos::new(1)), WaveTime::Whole);
     }
 }
