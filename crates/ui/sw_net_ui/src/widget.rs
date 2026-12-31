@@ -1,12 +1,12 @@
 //! The panel in a tile: its kind, and what a layout saves of it.
 
-use crate::model::Asked;
-use crate::panel::PacketsPanel;
+use crate::panel::{PacketsPanel, Shares};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{RunId, TrackId, TrackRef, WidgetSourceOwned};
 use sw_panels::{Home, WidgetKind};
 use ve_theme::Tone;
+use ve_theme::split::SplitState;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
 
@@ -55,6 +55,10 @@ pub struct PacketsWidget {
     bound: Option<Bound>,
     /// Settings: the filter in force.
     filter: String,
+    /// Visual: the share of the height the list takes, once the person set it.
+    list_share: Option<f32>,
+    /// Visual: the share of the tree before the bytes, once the person set it.
+    tree_share: Option<f32>,
     #[serde(skip)]
     panel: Option<PacketsPanel>,
     #[serde(skip)]
@@ -66,8 +70,12 @@ impl Widget for PacketsWidget {
     fn init(&mut self, cx: &Context) {
         self.home = Home::of(cx);
         let api = sw_panels::api(cx, &self.home);
-        let asked = self.bound.map(|bound| Asked::of(bound.track(), self.filter.clone()));
-        self.panel = api.zip(asked).map(|(api, asked)| PacketsPanel::new(api, asked));
+        let asked = self.bound.map(|bound| (bound.track(), self.filter.clone()));
+        let shares = Shares {
+            list: SplitState { ratio: self.list_share },
+            tree: SplitState { ratio: self.tree_share },
+        };
+        self.panel = api.zip(asked).map(|(api, asked)| PacketsPanel::new(api, asked, shares));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -87,13 +95,15 @@ impl Widget for PacketsWidget {
         sw_panels::show(self.panel.as_mut(), ui, PacketsPanel::ui);
         if let Some(panel) = &self.panel {
             panel.filter().clone_into(&mut self.filter);
+            (self.list_share, self.tree_share) = (panel.shares.list.ratio, panel.shares.tree.ratio);
         }
     }
 
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             about: "The packets of a network capture. A filter names fields, as udp.port == 53. A click on a packet shows \
-                    its layers and its bytes."
+                    its layers and its bytes, and the arrow keys go on to the next one. A right click on a field copies it as a \
+                    filter."
                 .to_owned(),
             stats: self.panel.iter().map(|panel| ("packets shown".to_owned(), panel.shown().to_string())).collect(),
             ..FrameSpec::default()
