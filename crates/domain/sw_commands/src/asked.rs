@@ -29,8 +29,10 @@ const ASKED_MAX: u8 = 4;
 type Reply = Result<JsonTextOwned, CallError<AskErrorOwned>>;
 
 /// One question being answered: dropped with its caller's wait, it stops the question.
-struct Asked {
-    stop: Arc<AtomicBool>,
+#[derive(Debug, Default)]
+pub(crate) struct Asked {
+    /// Set once nobody waits for the answer.
+    pub(crate) stop: Arc<AtomicBool>,
 }
 
 impl Drop for Asked {
@@ -49,7 +51,7 @@ pub(crate) async fn ask(process: &Process, session: &Session, question: &JsonTex
     let args: Map<String, Value> = serde_json::from_str(&question.json).map_err(|error| refused(&Refusal::NotAQuestion(error)))?;
     let place = session.questions.place(ASKED_MAX).ok_or(CallError::Api(AskErrorOwned::Busy))?;
     let (source, store) = source(process, session)?;
-    let asked = Asked { stop: Arc::default() };
+    let asked = Asked::default();
     let budget = Budget { cancel: Some(Arc::clone(&asked.stop)), ..Budget::default() };
     let answered = blocking(&*session.tasks, ASKING, move || {
         let _place = place;

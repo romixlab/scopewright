@@ -5,13 +5,13 @@
 use crate::convention::{numbers_of, turned};
 use crate::units::{Sort, amount, meant};
 use crate::{Answer, short, unfit};
-use sw_api_types::{SessionSpan, SessionTime};
+use sw_api_types::{RunId, SessionSpan, SessionTime};
 use sw_poses_api::{
     BaseAt, BaseBindingOwned, JointAtOwned, JointBindingOwned, JointStateAt, JointValue, NoValue, NumberPickOwned, PartAtOwned,
     PoseErrorOwned, PoseMomentOwned, PoseSetOwned, PoseUnit, Quaternion, Sense, Taken, TurnNumbersOwned, TurnOrder,
 };
 use sw_robot::{JointIndex, JointState, Kind, Metres, PartIndex, Place, Placed, Pose, Position, Radians, Robot, Turn};
-use sw_track_reads::{HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, Reply, TrackHost, numbers_at};
+use sw_track_reads::{HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, Reply, TrackHost, numbers_at, numbers_in};
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Index};
 
@@ -36,10 +36,27 @@ pub struct Moment {
 ///
 /// When the project does not read. A track that does not read says so for its joint.
 pub fn moment_at(session: &impl TrackHost, (set, robot): (&PoseSetOwned, &Robot), at: SessionTime) -> Reply<Moment> {
-    let mut wanted: Vec<_> = set.joints.iter().map(wanted_of).collect();
-    wanted.extend(set.base.as_ref().map(base_wanted));
-    let said = numbers_at(session, at, &wanted)?;
+    let said = numbers_at(session, at, &all_wanted(set))?;
     Ok(moment_of((set, robot), at, &said))
+}
+
+/// As [moment_at], read from the recording `run` alone.
+///
+/// # Errors
+///
+/// As [moment_at].
+pub(crate) fn moment_in(
+    session: &impl TrackHost,
+    run: RunId,
+    ((set, robot), at): ((&PoseSetOwned, &Robot), SessionTime),
+) -> Reply<Moment> {
+    let said = numbers_in(session, run, (at, &all_wanted(set)))?;
+    Ok(moment_of((set, robot), at, &said))
+}
+
+/// The numbers of the joints of `set`, then those of its base.
+fn all_wanted(set: &PoseSetOwned) -> Vec<NumbersWanted> {
+    set.joints.iter().map(wanted_of).chain(set.base.as_ref().map(base_wanted)).collect()
 }
 
 /// The moment the numbers `said` make: one for each joint of `set`, then that of its base.
@@ -90,6 +107,12 @@ impl Moment {
     #[must_use]
     pub fn turn(&self) -> Option<Turn> {
         self.turn
+    }
+
+    /// The bound joints in the order of the set, each with its value or why it has none.
+    #[must_use]
+    pub fn joints(&self) -> &[(String, JointStateAt)] {
+        &self.joints
     }
 
     /// The moment as the command API tells it.
@@ -144,16 +167,20 @@ fn quaternion(turn: Turn) -> Quaternion {
     Quaternion { w, x, y, z }
 }
 
-fn wanted_of(binding: &JointBindingOwned) -> NumbersWanted {
-    let pick = match &binding.number {
+/// Which number of an item `pick` means; `None` for one of a later version.
+pub(crate) fn pick_of(pick: &NumberPickOwned) -> Option<NumberPick> {
+    match pick {
         NumberPickOwned::Field(name) => Some(NumberPick::Field(name.to_string())),
         NumberPickOwned::Channel(channel) => Some(NumberPick::Channel(*channel)),
         NumberPickOwned::Whole => Some(NumberPick::Whole),
         NumberPickOwned::Unknown(_) => None,
-    };
+    }
+}
+
+fn wanted_of(binding: &JointBindingOwned) -> NumbersWanted {
     NumbersWanted {
         source: binding.source.clone(),
-        picks: pick.into_iter().collect(),
+        picks: pick_of(&binding.number).into_iter().collect(),
     }
 }
 
@@ -217,28 +244,57 @@ fn held(said: &NumbersAt) -> Result<&HeldNumbers, NoValue> {
     }
 }
 
-/// The value of the joint `binding` names: `sign x number x unit / ratio + zero`.
+/// The value of the joint `binding` names.
 fn value_of<'s>(
     robot: &Robot,
     binding: &JointBindingOwned,
     said: &'s NumbersAt,
 ) -> Result<(JointIndex, sw_robot::JointValue, &'s HeldNumbers), NoValue> {
-    let (index, sort) = joint_of(robot, binding).ok_or(NoValue::NoJoint)?;
+    let mover = Mover::of(robot, binding)?;
     let held = held(said)?;
     let number = held.numbers.first().and_then(Option::as_ref).ok_or(NoValue::NoNumber)?;
-    let meant = meant(&number.unit, binding.unit, binding.counts_per_turn)?;
-    if meant.sort != sort {
-        return Err(NoValue::WrongKind);
+    Ok((mover.index, mover.value(number.number, &number.unit)?, held))
+}
+
+/// How the numbers of a binding move its joint: `sign x number x unit / ratio + zero`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Mover<'b> {
+    index: JointIndex,
+    sort: Sort,
+    binding: &'b JointBindingOwned,
+}
+
+impl<'b> Mover<'b> {
+    /// That of `binding` for a joint of `robot`.
+    ///
+    /// # Errors
+    ///
+    /// [NoValue::NoJoint] for one the robot does not have, or that no single number moves.
+    pub(crate) fn of(robot: &Robot, binding: &'b JointBindingOwned) -> Result<Self, NoValue> {
+        let (index, sort) = joint_of(robot, binding).ok_or(NoValue::NoJoint)?;
+        Ok(Self { index, sort, binding })
     }
-    let value = sign_of(binding.sense)? * number.number * meant.one / binding.ratio + amount(binding.zero, sort)?;
-    if !value.is_finite() {
-        return Err(NoValue::Absurd);
+
+    /// The value of the joint where its track says `number`, in the unit with the symbol `unit`.
+    ///
+    /// # Errors
+    ///
+    /// Why the number is no value of the joint.
+    pub(crate) fn value(&self, number: f64, unit: &str) -> Result<sw_robot::JointValue, NoValue> {
+        let Self { binding, sort, .. } = *self;
+        let meant = meant(unit, binding.unit, binding.counts_per_turn)?;
+        if meant.sort != sort {
+            return Err(NoValue::WrongKind);
+        }
+        let value = sign_of(binding.sense)? * number * meant.one / binding.ratio + amount(binding.zero, sort)?;
+        if !value.is_finite() {
+            return Err(NoValue::Absurd);
+        }
+        Ok(match sort {
+            Sort::Angle => sw_robot::JointValue::Angle(Radians::bounded(value)),
+            Sort::Length => sw_robot::JointValue::Length(Metres::bounded(value)),
+        })
     }
-    let value = match sort {
-        Sort::Angle => sw_robot::JointValue::Angle(Radians::bounded(value)),
-        Sort::Length => sw_robot::JointValue::Length(Metres::bounded(value)),
-    };
-    Ok((index, value, held))
 }
 
 /// The sign of a joint that moves in this sense.

@@ -4,27 +4,33 @@
 //! wait for the disk and runs off the caller's thread.
 
 use crate::Commands;
+use crate::asked::Asked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{DataPathOwned, SessionTime};
+use sw_api_types::{DataPathOwned, LimitError, SessionTime};
 use sw_capture::eventfull_store::Store;
+use sw_capture_api::CaptureError;
 use sw_data::seen::Mark;
 use sw_data_commands::write_entry;
+use sw_poses::ghost::{self, Ghost, ghost_at};
 use sw_poses::kept::Kept;
 use sw_poses::moment::{Moment, moment_at};
 use sw_poses::robot::Reading;
+use sw_poses::worst::{self, Search};
 use sw_poses::{Answer, import, kept, meshes, robot};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned, PoseMomentOwned, PoseSetOwned,
-    PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned,
+    BaseBindingOwned, GhostMomentOwned, GhostOf, JointBindingOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned,
+    PoseMomentOwned, PoseRunsOwned, PoseSetOwned, PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned, SetpointOwned, WORST_ITEMS_MAX,
+    WorstMomentsOwned, WorstSearchOwned,
 };
 use sw_robot::{Folder, Robot};
 use sw_session_host::host::blocking;
+use sw_track_reads::told_by;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::IndexFrom1;
+use ww_si::{Count, IndexFrom1};
 use ww_si::units::Item;
 
 /// What a call of the area answers.
@@ -36,6 +42,9 @@ type RobotName = MaxLen<String, ROBOT_NAME_MAX>;
 
 /// The name of the work on pose sets, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-poses";
+
+/// Most searches for the largest error one session runs at once: each holds the samples it compares.
+const WORST_SEARCHES_MAX: u8 = 2;
 
 /// The `poses` area, as [Commands](crate::Commands) serves it.
 pub struct PosesArea<'a> {
@@ -67,8 +76,7 @@ impl<'a> PosesArea<'a> {
         told: impl FnOnce(&Moment, &Reading) -> Answer<T> + Send + 'static,
     ) -> Reply<T> {
         let work = move |session: &Session| {
-            let playhead = || session.view().get().cursors.playhead.ok_or(CallError::Api(PoseErrorOwned::NoPlayhead));
-            let at = at.map_or_else(playhead, Ok)?;
+            let at = at_or_playhead(session, at)?;
             let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
             let moment = moment_at(session, (&set, &reading.robot), at).map_err(not_read)?;
             told(&moment, &reading).map_err(CallError::Api)
@@ -117,6 +125,19 @@ impl Commands {
         let session = self.shown();
         let tasks = Arc::clone(&session.tasks);
         let work = move || moment_at(&*session, (&posed.set, &posed.reading.robot), at).map_err(not_read);
+        blocking(&*tasks, TASK, work).await?
+    }
+
+    /// Reads the pose `of` compares the robot of `posed` with `at` a time, off this thread. It is what `poses.ghost` tells, with
+    /// the place of every part.
+    ///
+    /// # Errors
+    ///
+    /// The project does not read, or a recording it names holds nothing of the pose set.
+    pub async fn ghosted(&self, posed: Arc<Posed>, of: GhostOf, at: SessionTime) -> Reply<Ghost> {
+        let session = self.shown();
+        let tasks = Arc::clone(&session.tasks);
+        let work = move || ghost_at(&*session, (&posed.set, &posed.reading.robot), (of, at)).map_err(not_compared);
         blocking(&*tasks, TASK, work).await?
     }
 
@@ -171,6 +192,24 @@ fn not_read<E: core::fmt::Display>(error: CallError<E>) -> CallError<PoseErrorOw
     }
 }
 
+/// `at`, or the time of the playhead of `session`.
+fn at_or_playhead(session: &Session, at: Option<SessionTime>) -> Reply<SessionTime> {
+    let playhead = || session.view().get().cursors.playhead.ok_or(CallError::Api(PoseErrorOwned::NoPlayhead));
+    at.map_or_else(playhead, Ok)
+}
+
+/// Why two poses were not compared: more samples than a search reads, a recording that is not there, or a project that does not
+/// read.
+fn not_compared(error: CallError<CaptureError>) -> CallError<PoseErrorOwned> {
+    match error {
+        CallError::Api(CaptureError::Limit { .. }) => {
+            let limit = LimitError::TooMany { max: WORST_ITEMS_MAX };
+            CallError::Api(PoseErrorOwned::Limit { limit })
+        }
+        other => told_by(other, |lookup| PoseErrorOwned::Lookup { lookup }),
+    }
+}
+
 impl sw_poses_api::Poses for PosesArea<'_> {
     async fn list(&self, cx: &CallContext) -> Reply<PoseSetsOwned> {
         self.read(cx, |store| Ok(kept::list(store))).await
@@ -209,6 +248,15 @@ impl sw_poses_api::Poses for PosesArea<'_> {
         .await
     }
 
+    async fn bind_setpoint(&self, cx: &CallContext, name: Name, setpoint: SetpointOwned) -> Reply<()> {
+        write_entry(&**self.process, cx, (TASK, move |store, by| kept::bind_setpoint(store, by, (name.as_str(), setpoint)))).await
+    }
+
+    async fn unbind_setpoint(&self, cx: &CallContext, name: Name, joint: RobotName) -> Reply<()> {
+        let unbind = move |store: &Arc<Store>, by| kept::unbind_setpoint(store, by, (name.as_str(), joint.as_str()));
+        write_entry(&**self.process, cx, (TASK, unbind)).await
+    }
+
     async fn bind_base(&self, cx: &CallContext, name: Name, base: Option<BaseBindingOwned>) -> Reply<()> {
         write_entry(&**self.process, cx, (TASK, move |store, by| kept::bind_base(store, by, (name.as_str(), base)))).await
     }
@@ -233,5 +281,47 @@ impl sw_poses_api::Poses for PosesArea<'_> {
 
     async fn part(&self, cx: &CallContext, name: Name, part: RobotName, at: Option<SessionTime>) -> Reply<PartAtOwned> {
         self.at(cx, (name, at), move |moment, reading| moment.part(&reading.robot, part.as_str())).await
+    }
+
+    async fn runs(&self, cx: &CallContext, name: Name) -> Reply<PoseRunsOwned> {
+        let work = move |session: &Session| {
+            let Kept { set, .. } = kept::load(&store_of(session), name.as_str()).map_err(CallError::Api)?;
+            ghost::runs(session, &set).map_err(not_compared)
+        };
+        self.off(cx, work).await
+    }
+
+    async fn ghost(&self, cx: &CallContext, name: Name, of: GhostOf, at: Option<SessionTime>) -> Reply<GhostMomentOwned> {
+        let work = move |session: &Session| {
+            let at = at_or_playhead(session, at)?;
+            let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
+            let ghost = ghost_at(session, (&set, &reading.robot), (of, at)).map_err(not_compared)?;
+            Ok(ghost.told())
+        };
+        self.off(cx, work).await
+    }
+
+    async fn worst(&self, cx: &CallContext, search: WorstSearchOwned) -> Reply<WorstMomentsOwned> {
+        let place = self.process.session(cx)?.worst_searches.place(WORST_SEARCHES_MAX);
+        let place = place.ok_or_else(|| Error::unavailable("2 such searches run already: wait for one of them".to_owned()))?;
+        // dropped with this call: a caller that leaves stops the search
+        let asked = Asked::default();
+        let stop = Arc::clone(&asked.stop);
+        let work = move |session: &Session| {
+            let _place = place;
+            let (Kept { set, .. }, reading) = with_robot(&store_of(session), search.name.as_str()).map_err(CallError::Api)?;
+            worst::check_joints(&set, &search.joints).map_err(CallError::Api)?;
+            let what = Search {
+                against: search.against,
+                range: search.range,
+                joints: &search.joints,
+                items_max: Count::new(WORST_ITEMS_MAX),
+                stop: &stop,
+            };
+            worst::worst(session, (&set, &reading.robot), &what).map_err(not_compared)
+        };
+        let found = self.off(cx, work).await;
+        drop(asked);
+        found
     }
 }

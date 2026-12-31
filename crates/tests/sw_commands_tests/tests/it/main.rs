@@ -99,6 +99,7 @@ mod packets;
 mod page_files;
 mod panel_lanes;
 mod pictures;
+mod pose_ghosts;
 mod poses;
 mod project;
 mod quitting;

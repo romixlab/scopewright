@@ -33,7 +33,7 @@ const CRANE: &str = r#"pose-set model="files/models/crane/crane.urdf" {
 }
 "#;
 
-fn at(milliseconds: i64) -> SessionTime {
+pub(crate) fn at(milliseconds: i64) -> SessionTime {
     SessionTime::new(Nanos::new(milliseconds * MILLISECOND))
 }
 
@@ -41,13 +41,13 @@ fn arm_path() -> DataPathOwned {
     DataPathOwned(MaxLen::new(ARM.to_owned()).expect("a short path"))
 }
 
-fn part(name: &str) -> MaxLen<String, ROBOT_NAME_MAX> {
+pub(crate) fn part(name: &str) -> MaxLen<String, ROBOT_NAME_MAX> {
     MaxLen::new(name.to_owned()).expect("short")
 }
 
 /// Records `tracks` of the device `role` as one run on the clock of a file: each a path and its samples, `rate` a second from
 /// tick 0 of the clock on.
-fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate): (&str, u32), tracks: &[(&str, Vec<f64>)]) {
+pub(crate) fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate): (&str, u32), tracks: &[(&str, Vec<f64>)]) {
     let mut capture = bench.commands.captures().begin_file(nonce, clock, None).expect("a run");
     for (path, samples) in tracks {
         let shape = SeriesTrack {

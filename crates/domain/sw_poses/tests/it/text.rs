@@ -2,6 +2,7 @@
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
 use super::fuzzed::check;
+use sw_poses::bound::{as_binding, bind_setpoint, scale_of, unbind, unbind_setpoint};
 use sw_poses::text::{read, write};
 use sw_poses_api::{
     NumberPickOwned, POSE_TEXT_MAX, PoseAmount, PoseErrorOwned, PoseUnit, Sense, TurnAxis, TurnDirection, TurnOrder, WorldUp,
@@ -63,6 +64,63 @@ fn angles_name_their_axes() {
     let base = read(text).expect("a pose set").base.expect("a base");
     let zyx = TurnOrder::Moving { first: TurnAxis::Z, second: TurnAxis::Y, third: TurnAxis::X };
     assert_eq!((base.order, base.unit), (zyx, Some(PoseUnit::Degree)));
+}
+
+const GHOST: &str = r#"pose-set model="files/a.urdf" {
+    joint "a" track="arm/m1" unit=rev ratio=9.0 sign=-1 zero=(deg)12.4
+    joint "b" track="arm/m2" unit=mm
+    ghost setpoint {
+        joint "b" track="arm/told" field="lift"
+        joint "a" track="arm/told" field="angle" unit=deg ratio=1.0
+    }
+}
+"#;
+
+#[test]
+fn a_setpoint_counts_as_the_measured_number_or_by_its_own_words() {
+    let set = read(GHOST).expect("a pose set");
+    assert_eq!(write(&set).as_deref(), Ok(GHOST));
+    let [lift, angle] = &set.setpoints[..] else {
+        panic!("two setpoints")
+    };
+    assert_eq!(lift.scale, None);
+    let lift = as_binding(&set, lift).expect("its joint is bound");
+    assert_eq!((lift.unit, lift.source.path.as_str()), (Some(PoseUnit::Millimetre), "told"));
+    let angle = as_binding(&set, angle).expect("its joint is bound");
+    // one word of its own, and nothing is taken from the measured joint
+    assert_eq!((angle.unit, angle.ratio, angle.sense), (Some(PoseUnit::Degree), 1.0, Sense::With));
+    assert_eq!(angle.zero.number, 0.0);
+}
+
+#[test]
+fn a_setpoint_goes_with_its_joint_and_a_scale_that_says_nothing_stays_one() {
+    let mut set = read(GHOST).expect("a pose set");
+    set.setpoints[0].scale = Some(scale_of(&read("pose-set model=\"files/a.urdf\" { joint a track=\"arm/m1\" }").unwrap().joints[0]));
+    assert_eq!(read(&write(&set).expect("a text")), Ok(set.clone()), "a scale of its own is not lost");
+    unbind(&mut set, "b").expect("it was bound");
+    assert_eq!(set.setpoints.iter().map(|setpoint| setpoint.joint.as_str()).collect::<Vec<_>>(), ["a"]);
+    let gone = set.setpoints[0].clone();
+    unbind_setpoint(&mut set, "a").expect("it was there");
+    assert_eq!(unbind_setpoint(&mut set, "a"), Err(PoseErrorOwned::NotBound));
+    bind_setpoint(&mut set, gone).expect("its joint is bound");
+    assert_eq!(set.setpoints.len(), 1);
+}
+
+#[test]
+fn a_wrong_ghost_is_refused() {
+    let ghost = |words: &str| format!("pose-set model=\"files/a.urdf\" {{\njoint a track=\"arm/m1\" unit=deg\n{words}\n}}");
+    for words in [
+        "ghost",
+        "ghost other { }",
+        "ghost setpoint extra",
+        "ghost setpoint { base track=\"arm/imu\" }",
+        "ghost setpoint { joint b track=\"arm/m1\" }",
+        "ghost setpoint { joint a track=\"arm/m1\"; joint a track=\"arm/m2\" }",
+        "ghost setpoint { joint a track=\"arm/m1\" ratio=0 }",
+        "ghost setpoint; ghost setpoint",
+    ] {
+        assert_eq!(refused(&ghost(words)).0, 3, "{words}");
+    }
 }
 
 /// The line and the column at which `text` is refused, and why.

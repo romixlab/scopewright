@@ -15,7 +15,7 @@ use sw_data::seen::{Lying, Mark};
 use sw_data_api::{DataError, PathError};
 use sw_poses_api::{
     BaseBindingOwned, JointBindingOwned, POSE_NAME_MAX, POSE_SETS_MAX, POSE_TEXT_MAX, POSE_WHY_MAX, PoseErrorOwned, PoseSetEntryOwned,
-    PoseSetOwned, PoseSetsOwned,
+    PoseSetOwned, PoseSetsOwned, SetpointOwned,
 };
 use sw_robot::FolderError;
 use ww_api::prelude::MaxLen;
@@ -140,6 +140,28 @@ pub fn bind(store: &Arc<Store>, by: Actor, (name, binding): (&str, JointBindingO
 /// As [load] and [bound::unbind].
 pub fn unbind(store: &Arc<Store>, by: Actor, (name, joint): (&str, &str)) -> Answer<EntryRef> {
     change(store, by, name, |set| bound::unbind(set, joint))
+}
+
+/// Names the setpoint of a joint the pose set `name` of `store` binds, as `by`.
+///
+/// # Errors
+///
+/// As [load] and [bound::bind_setpoint]; [PoseErrorOwned::BadBinding] for a number that is not what the joint takes.
+pub fn bind_setpoint(store: &Arc<Store>, by: Actor, (name, setpoint): (&str, SetpointOwned)) -> Answer<EntryRef> {
+    change(store, by, name, |set| {
+        let binding = bound::as_binding(set, &setpoint).ok_or(PoseErrorOwned::NotBound)?;
+        moment::check_fits(&robot::read(store, set.robot.0.as_str())?.robot, &binding)?;
+        bound::bind_setpoint(set, setpoint)
+    })
+}
+
+/// Takes the setpoint of `joint` out of the pose set `name` of `store`, as `by`.
+///
+/// # Errors
+///
+/// As [load] and [bound::unbind_setpoint].
+pub fn unbind_setpoint(store: &Arc<Store>, by: Actor, (name, joint): (&str, &str)) -> Answer<EntryRef> {
+    change(store, by, name, |set| bound::unbind_setpoint(set, joint))
 }
 
 /// Binds the base in the pose set `name` of `store`, or takes its binding away, as `by`.

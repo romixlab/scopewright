@@ -120,6 +120,8 @@ pub struct Session {
     pub(crate) decoders: sw_library::Details,
     /// The questions over its project being answered (AI-36).
     pub(crate) questions: sw_session_host::at_once::AtOnce,
+    /// The searches for the largest error of a robot that run now (FILE-35).
+    pub(crate) worst_searches: sw_session_host::at_once::AtOnce,
     /// The tables of its project that callers fill (DATA-4).
     pub(crate) filled: sw_data_commands::Filled,
     /// What is known of the entries of its project (DATA-1).
@@ -256,6 +258,7 @@ impl Session {
             export_modules,
             decoders: sw_library::Details::default(),
             questions: sw_session_host::at_once::AtOnce::default(),
+            worst_searches: sw_session_host::at_once::AtOnce::default(),
             filled: sw_data_commands::Filled::default(),
             entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),

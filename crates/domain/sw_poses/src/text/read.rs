@@ -3,16 +3,25 @@
 use super::nodes::{Fault, Word, Words, parse, start_of, unknown};
 use super::{DIRECTIONS, WORLDS, order_of};
 use crate::Answer;
-use crate::bound::{check_base, check_joint};
+use crate::bound::{as_binding, check_base, check_joint, scaled};
 use crate::units::UNITS;
 use kdl::KdlNode;
 use sw_api_types::{DataPathOwned, RoleOwned, SourceRefOwned};
 use sw_poses_api::{
-    BaseBindingOwned, FieldNameOwned, JointBindingOwned, Mounting, NumberPickOwned, POSE_JOINTS_MAX, PoseAmount, PoseSetOwned, PoseUnit,
-    Sense, TURN_NUMBERS_MAX, TurnDirection, TurnNumbersOwned, TurnOrder, WorldUp,
+    BaseBindingOwned, FieldNameOwned, JointBindingOwned, JointScale, Mounting, NumberPickOwned, POSE_JOINTS_MAX, PoseAmount, PoseSetOwned,
+    PoseUnit, ROBOT_NAME_MAX, Sense, SetpointOwned, TURN_NUMBERS_MAX, TurnDirection, TurnNumbersOwned, TurnOrder, WorldUp,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Index};
+
+/// How the number of a joint counts whose text says nothing of it.
+const PLAIN: JointScale = JointScale {
+    unit: None,
+    counts_per_turn: None,
+    ratio: 1.0,
+    sense: Sense::With,
+    zero: super::write::NO_ZERO,
+};
 
 /// Reads the text of a pose set.
 ///
@@ -36,21 +45,57 @@ fn set_of(text: &str) -> Result<PoseSetOwned, Fault> {
     let model = words.required("model")?;
     let robot = DataPathOwned(held(&model, model.text()?)?);
     words.finish(true)?;
-    let mut set = PoseSetOwned { robot, base: None, joints: MaxLen::default() };
+    let mut set = crate::bound::empty(robot);
     bindings(node, &mut set)?;
     Ok(set)
 }
 
 /// Takes what the block of `node` binds into `set`.
 fn bindings(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
+    // read last: a setpoint is of a joint that may stand after it
+    let mut ghost = None;
     for child in node.iter_children() {
         match child.name().value() {
             "base" if set.base.is_some() => return Err(Words::of(child)?.fault("the base is bound twice")),
             "base" => set.base = Some(base(child)?),
             "joint" => add_joint(child, set)?,
-            _ => return Err(unknown(child, "base, joint")),
+            "ghost" if ghost.is_some() => return Err(Words::of(child)?.fault("the ghost is there twice")),
+            "ghost" => ghost = Some(child),
+            _ => return Err(unknown(child, "base, joint, ghost")),
         }
     }
+    ghost.map_or(Ok(()), |ghost| setpoints(ghost, set))
+}
+
+/// Takes the setpoints in the block of `node`, a ghost, into `set`.
+fn setpoints(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
+    let mut words = Words::of(node)?;
+    let kind = words.argument().ok_or_else(|| words.fault("a ghost has a name: setpoint"))?;
+    if kind.text()? != "setpoint" {
+        return Err(kind.fault("the one ghost a pose set holds is \"setpoint\""));
+    }
+    words.finish(true)?;
+    for child in node.iter_children() {
+        if child.name().value() != "joint" {
+            return Err(unknown(child, "joint"));
+        }
+        add_setpoint(child, set)?;
+    }
+    Ok(())
+}
+
+fn add_setpoint(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
+    let mut words = Words::of(node)?;
+    let (joint, source, number) = named(&mut words)?;
+    let setpoint = SetpointOwned { joint, source, number, scale: scale(&mut words)? };
+    if set.setpoints.iter().any(|named| named.joint == setpoint.joint) {
+        return Err(words.fault("this joint has two setpoints"));
+    }
+    let binding = as_binding(set, &setpoint).ok_or_else(|| words.fault("the pose set does not bind this joint"))?;
+    check_joint(&binding).map_err(|why| words.fault(why))?;
+    words.finish(false)?;
+    // each is of another bound joint, so there are never more than a set has room for
+    set.setpoints.push(setpoint);
     Ok(())
 }
 
@@ -94,37 +139,34 @@ fn number_pick(words: &mut Words<'_>) -> Result<NumberPickOwned, Fault> {
 
 fn joint(node: &KdlNode) -> Result<JointBindingOwned, Fault> {
     let mut words = Words::of(node)?;
-    let name = words.argument().ok_or_else(|| words.fault("a joint has a name"))?;
-    let plain = JointBindingOwned {
-        joint: held(&name, name.text()?)?,
-        source: track(&mut words)?,
-        number: number_pick(&mut words)?,
-        unit: None,
-        counts_per_turn: None,
-        ratio: 1.0,
-        sense: Sense::With,
-        zero: super::write::NO_ZERO,
-    };
-    let binding = scaled(&mut words, plain)?;
+    let named = named(&mut words)?;
+    let binding = scaled(named, scale(&mut words)?.unwrap_or(PLAIN));
     check_joint(&binding).map_err(|why| words.fault(why))?;
     words.finish(false)?;
     Ok(binding)
 }
 
-/// `binding` with what the words say of how its number becomes the value of the joint.
-fn scaled(words: &mut Words<'_>, mut binding: JointBindingOwned) -> Result<JointBindingOwned, Fault> {
-    binding.unit = unit(words)?;
-    binding.counts_per_turn = words.property("counts-per-turn").map(|counts| counts.whole().map(Count::new)).transpose()?;
-    if let Some(ratio) = words.property("ratio") {
-        binding.ratio = ratio.number()?;
-    }
-    if let Some(sign) = words.property("sign") {
-        binding.sense = sense(&sign)?;
-    }
-    if let Some(zero) = amount(words, "zero")? {
-        binding.zero = zero;
-    }
-    Ok(binding)
+/// The joint the words begin with, and the number of the track they name.
+fn named(words: &mut Words<'_>) -> Result<(MaxLen<String, ROBOT_NAME_MAX>, SourceRefOwned, NumberPickOwned), Fault> {
+    let name = words.argument().ok_or_else(|| words.fault("a joint has a name"))?;
+    Ok((held(&name, name.text()?)?, track(words)?, number_pick(words)?))
+}
+
+/// What the words say of how the number becomes the value of the joint; `None` where they say nothing of it.
+fn scale(words: &mut Words<'_>) -> Result<Option<JointScale>, Fault> {
+    let unit = unit(words)?;
+    let counts_per_turn = words.property("counts-per-turn").map(|counts| counts.whole().map(Count::new)).transpose()?;
+    let ratio = words.property("ratio").map(|ratio| ratio.number()).transpose()?;
+    let sense = words.property("sign").map(|sign| sense(&sign)).transpose()?;
+    let zero = amount(words, "zero")?;
+    let says_nothing = unit.is_none() && counts_per_turn.is_none() && ratio.is_none() && sense.is_none() && zero.is_none();
+    Ok((!says_nothing).then(|| JointScale {
+        unit,
+        counts_per_turn,
+        ratio: ratio.unwrap_or(PLAIN.ratio),
+        sense: sense.unwrap_or(PLAIN.sense),
+        zero: zero.unwrap_or(PLAIN.zero),
+    }))
 }
 
 fn sense(sign: &Word<'_>) -> Result<Sense, Fault> {

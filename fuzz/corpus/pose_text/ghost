@@ -1,0 +1,6 @@
+pose-set model="files/a.urdf" {
+    joint "a" track="arm/m1" unit=rev ratio=9.0 sign=-1 zero=(deg)12.4
+    ghost setpoint {
+        joint "a" track="arm/told" field="angle" unit=deg ratio=1.0
+    }
+}
