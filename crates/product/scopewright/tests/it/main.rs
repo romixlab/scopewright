@@ -35,6 +35,7 @@ mod export_cli;
 mod export_modules;
 mod first_device;
 mod guide;
+mod guide_cli;
 mod headless;
 mod import;
 mod import_menu;

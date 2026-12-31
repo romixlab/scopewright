@@ -9,6 +9,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/can_health.rs
 related: [CAN-2, CAN-6]
+agents:
+  area: can
+  can: Show lost frames as a gap, and a bus's errors and state as lanes where the device offers them.
+  reach: [capture.record]
+  words: [bus off, passive, warning, counter]
 ---
 
 - Lost frames are a gap of the frame track, and the signals decoded from it are unknown until their next value.

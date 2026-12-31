@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The agents' tool `guide` finds what the app can do by the words of a job, `find`, or by `area` (AI-31).
+- `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
 - `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).

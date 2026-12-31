@@ -18,6 +18,8 @@ mod display;
 #[cfg(not(target_arch = "wasm32"))]
 mod export_cli;
 #[cfg(not(target_arch = "wasm32"))]
+mod guide_cli;
+#[cfg(not(target_arch = "wasm32"))]
 mod install;
 #[cfg(not(target_arch = "wasm32"))]
 mod link_cli;

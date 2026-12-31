@@ -3,6 +3,7 @@
 
 use crate::check_cli::CheckArgs;
 use crate::export_cli::{ExportArgs, windows};
+use crate::guide_cli::GuideArgs;
 use crate::script_cli::Script;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueHint};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
@@ -22,6 +23,7 @@ const EXAMPLES: &str = "Examples:
   scopewright chart loop.json -o loop.svg              draw a chart, without a window
   scopewright export bench.wwt ADC --format arrow -o adc.arrow
                                                        a track as a file of other programs
+  scopewright guide --find \"filter a CAN bus\"          what the app can do for a job
   scopewright --data /tmp/try                          a window with a data folder of its own
   scopewright self releases                            the kept releases of this install
   source <(COMPLETE=bash scopewright)                  complete commands and windows in bash (also zsh, fish)";
@@ -185,6 +187,14 @@ pub enum Command {
     /// Write a track of a project as a file of other programs: Arrow, CSV, WAV and more
     #[command(after_help = EXPORT_HELP)]
     Export(ExportArgs),
+    /// Print what the app can do and worked calls for agents, without the running app
+    #[command(
+        after_help = "Examples:\n  scopewright guide                                  the areas and the topics\n  \
+                            scopewright guide --find \"filter a CAN bus\"         what the app can do for a job\n  \
+                            scopewright guide --area can                       all it can do in an area\n  \
+                            scopewright guide record                           the worked calls of a topic"
+    )]
+    Guide(GuideArgs),
     /// Install this release, list the kept releases, switch between them, uninstall
     #[command(name = "self", after_help = SELF_HELP)]
     SelfManage {
@@ -433,6 +443,19 @@ mod tests {
         assert_eq!((from, args.json), (Some((Some(exact_units::Nanos::new(1_000_000_000)), None)), true));
         assert!(check(&["bench.wwt", "--span", "2s..1s"]).is_err(), "it ends before it starts");
         assert!(check(&["--json"]).is_err(), "the settings have no JSON");
+    }
+
+    /// What the guide tells an agent to type is there (AI-31).
+    #[test]
+    fn the_guide_names_commands_that_are_there() {
+        let reaches = sw_guide::Guide::APP.abilities().iter().flat_map(|ability| ability.reach);
+        for call in reaches.filter_map(|reach| reach.strip_prefix("scopewright ")) {
+            let mut at = Cli::command();
+            // an option or the place of a file, `--data` and `LINK`, ends the names
+            for name in call.split(' ').take_while(|name| name.starts_with(|first: char| first.is_ascii_lowercase())) {
+                at = at.find_subcommand(name).unwrap_or_else(|| panic!("no `scopewright {call}`")).clone();
+            }
+        }
     }
 
     #[test]

@@ -18,7 +18,7 @@ try the same another way.
 
 ## Tools
 
-- `guide`: the topics below, and `scripts`, `timeline`, `tracks`, `streams`.
+- `guide`: what the app can do (`find`, `area`), calls by `topic`: those below, `scripts`, `timeline`, `tracks`, `streams`.
 - `list` names commands under a `prefix`; `describe` tells one (`path`) or several (`paths`), with
   `"full":true` each field and error.
 - `query` reads. `execute` runs any command or writes a property. `batch` runs several.
@@ -34,7 +34,7 @@ try the same another way.
 - Devices: `devices`, prefix `hub`.
 - Comments, markers, links: `views`, `session.threads`.
 
-"Can Scopewright do this?": topic `app`, on settings too, then `list` the prefix. Not there: say so, never guess.
+"Can Scopewright do this?": `guide` with `find`. Nothing found: say so, never guess. Settings: topic `app`.
 The app itself misbehaves: offer to open a filled-in bug report, topic `report`.
 
 ## Values

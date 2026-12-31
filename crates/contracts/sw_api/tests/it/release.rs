@@ -132,7 +132,7 @@ const SCRIPT_HEAD: &str = "// scopewright ";
 fn script_files() -> Vec<PathBuf> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("sw_api sits in crates/contracts");
     let scripts = crates.join("domain/sw_script");
-    let folders = [crates.join("contracts/sw_api/guide"), scripts.join("examples")];
+    let folders = [crates.join("foundation/sw_guide/guide"), scripts.join("examples")];
     let listed = folders.iter().flat_map(|folder| std::fs::read_dir(folder).expect("the folder reads"));
     let mut files: Vec<PathBuf> = listed.map(|entry| entry.expect("a directory entry reads").path()).collect();
     files.push(scripts.join("src/guide.md"));

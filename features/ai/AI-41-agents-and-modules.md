@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_data_commands/src/steps.rs
   - crates/domain/sw_step_tries/src
   - crates/domain/sw_step_run/src/run.rs
-  - crates/contracts/sw_api/guide/steps.md
+  - crates/foundation/sw_guide/guide/steps.md
 tests:
   - crates/tests/sw_commands_tests/tests/it/data_steps
 related: [AI-3, DATA-14, DATA-16]

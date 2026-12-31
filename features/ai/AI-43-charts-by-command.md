@@ -7,7 +7,7 @@ code:
   - crates/contracts/sw_charts_api
   - crates/domain/sw_charts
   - crates/domain/sw_commands/src/charts.rs
-  - crates/contracts/sw_api/guide/charts.md
+  - crates/foundation/sw_guide/guide/charts.md
   - crates/product/scopewright/src/chart_cli.rs
 tests:
   - crates/domain/sw_charts/tests/it

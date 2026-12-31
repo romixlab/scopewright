@@ -8,6 +8,11 @@ code:
   - crates/domain/sw_can/src/wire.rs
   - crates/domain/sw_can/src/track.rs
 related: [CAN-1]
+agents:
+  area: can
+  can: Keep the frames of a bus with identifiers in a range as a lane of their own.
+  reach: [session.analyses.start#Filter]
+  words: [id, filter, select]
 ---
 
 - Done: a received frame (`ww_can_bus::RxFrame`) is told as its identifier and data in hex, classed data, remote or

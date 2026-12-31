@@ -26,6 +26,11 @@ tests:
   - crates/ui/sw_can_ui/tests/it/recorded.rs
   - crates/product/scopewright/tests/it/dbc.rs
 related: [CAN-2, DEC-1]
+agents:
+  area: can
+  can: Turn frames into messages and signals by a DBC file, chosen signals as lanes.
+  reach: [session.can.dbc, session.can.attach_dbc]
+  words: [J1939, decode, speed]
 ---
 
 - Intel and Motorola order, signed and unsigned numbers, factor, offset, unit, limits, named values and plain

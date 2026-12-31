@@ -35,7 +35,7 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
 
 ## Can it do this?
 
-1. Look under the prefix of the area. The list says of each command what it does, and which this version does not have.
+1. `guide` with `find` searches by the words of the job. Then `list` the prefix: it marks what this version lacks.
 
 ```json
 {"tool":"list","arguments":{"prefix":"session.analyses"}}

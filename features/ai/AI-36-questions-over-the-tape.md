@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_commands/src/asked.rs
   - crates/domain/sw_questions
   - crates/faces/sw_mcp/src/json_text.rs
-  - crates/contracts/sw_api/guide/questions.md
+  - crates/foundation/sw_guide/guide/questions.md
 tests:
   - crates/tests/sw_commands_tests/tests/it/asked.rs
   - crates/faces/sw_mcp/tests/it/questions.rs
