@@ -2,7 +2,7 @@
 //! click beside it leaves it open. Enter sets the name, Esc leaves.
 
 use super::Row;
-use egui::{Area, Context, Event, Id, Key, Modifiers, Order, Popup, Pos2, Rect, TextEdit, Ui};
+use egui::{Area, Context, Event, Id, Key, Order, Pos2, Rect, TextEdit, Ui};
 use eventfull_timeline::theme::Theme;
 use std::future::Future;
 use sw_api::Caller;
@@ -114,16 +114,9 @@ impl Naming {
         }
     }
 
-    /// Takes Esc for the open editor, unless another field or a menu has it. Called before the timeline draws, which
-    /// would clear the selection with it.
+    /// Leaves the open editor at Esc: see [crate::marks::takes_escape].
     pub(super) fn escape(&mut self, ui: &Ui) {
-        let ctx = ui.ctx();
-        if self.strip.is_none() || Popup::is_any_open(ctx) {
-            return;
-        }
-        // egui takes the focus from a field at Esc before the frame begins
-        let is_other = ctx.memory(|memory| memory.focused()).is_some_and(|focused| focused != field_id(ui));
-        if !is_other && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+        if self.strip.is_some() && crate::marks::takes_escape(ui, field_id(ui)) {
             self.strip = None;
         }
     }
