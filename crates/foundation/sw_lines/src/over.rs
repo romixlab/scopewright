@@ -78,6 +78,8 @@ struct Begun {
     last: i64,
     taken_out: Vec<TakenOut>,
     is_slow: bool,
+    /// The last step said that the levels hold up to `last`.
+    is_held: bool,
 }
 
 impl<D: LinesDecoder> OverLines<D> {
@@ -113,6 +115,7 @@ impl Begun {
             last: first,
             taken_out: vec![TakenOut::default(); lines],
             is_slow: false,
+            is_held: false,
         }
     }
 
@@ -153,9 +156,11 @@ impl Begun {
 
     /// The changes of a batch, in order of time; one that is not after the tick before it is left out.
     fn change(&mut self, at: i64, levels: Levels, clean: &mut Vec<Clean>) -> bool {
-        let is_later = at > self.last;
+        // the levels are held up to a tick at which they may change
+        let is_later = at > self.last || (self.is_held && at == self.last);
         if is_later {
             self.last = at;
+            self.is_held = false;
             self.stage.change(at, self.only_present(levels), clean);
         }
         is_later
@@ -168,6 +173,12 @@ impl Begun {
 
     /// Takes `step` in; `false` when a part of it lies before what came already.
     fn take(&mut self, step: &LineStep<'_>, clean: &mut Vec<Clean>) -> bool {
+        let took = self.take_step(step, clean);
+        self.is_held = matches!(step, LineStep::Held { .. });
+        took
+    }
+
+    fn take_step(&mut self, step: &LineStep<'_>, clean: &mut Vec<Clean>) -> bool {
         match step {
             LineStep::Level { at, value, other } => {
                 let is_later = *at >= self.last;

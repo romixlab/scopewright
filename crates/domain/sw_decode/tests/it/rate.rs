@@ -59,6 +59,7 @@ fn counted(written: &Written, at: i64) -> (Arc<AtomicI64>, Arc<Counts>, Pass) {
         params: Vec::new(),
         host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: "decoder-1".to_owned(),
+        wires: Vec::new(),
     };
     let mut pass = Pass::begin(&written.captures, &recipe, (written.run(), &written.tracks[..1]), 2).expect("it begins");
     pass.count_into(Arc::clone(&counts));

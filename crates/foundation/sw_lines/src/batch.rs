@@ -91,7 +91,7 @@ pub enum LineStep<'i> {
         /// The first tick known again.
         to: i64,
     },
-    /// The levels hold up to this tick.
+    /// The levels hold up to this tick, at which they may change.
     Held {
         /// The tick.
         to: i64,

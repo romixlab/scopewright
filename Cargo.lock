@@ -8816,6 +8816,7 @@ dependencies = [
  "sw_items",
  "sw_lines",
  "sw_link",
+ "sw_reader",
  "ww_api",
  "ww_si",
  "ww_tape",

@@ -9,6 +9,8 @@
 mod apart;
 mod inputs;
 mod left;
+mod levels;
+mod lines;
 mod outputs;
 mod pass;
 mod rate;
@@ -19,6 +21,7 @@ mod tracks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use apart::AppError;
 pub use left::{Left, left_of};
+pub use lines::{Wire, WireError, check_wires, lines_behind, ports_for};
 pub use pass::{DecodeError, Pass, Recipe, Stepped};
 pub use rate::{Arrived, Counts, Rate, arrived};
 pub use running::{Host, Place};
