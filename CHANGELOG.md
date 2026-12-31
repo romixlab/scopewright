@@ -396,6 +396,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Closing one of two equal panels closes that one alone (PLAT-9).
 - A recorded stream that goes on in another session of its device shows a gap, not silence (TL-3).
 - A recording goes on in memory when the disk has no room for it, and can be moved later (PLAT-39).
 - An axis that a recipe's step turns into another quantity has its new name, not the old one (DATA-20).
