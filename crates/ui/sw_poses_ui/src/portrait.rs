@@ -4,14 +4,15 @@
 //! Nothing old is drawn: a pass is ready once the meshes are there and the pose is that of the time asked.
 
 use crate::rows::{self, Row};
-use crate::scene::{self, Built, Colours, Tints, marks};
+use crate::scene::{self, Built, Colours, colours_of, marks, tints_of};
 use egui::{Rect, TextStyle, Ui, UiBuilder, pos2, vec2};
 use futures_lite::future::{block_on, poll_once};
 use std::pin::Pin;
 use std::sync::Arc;
+use sw_across::Across;
 use sw_api::sw_picture_api::LanePicture;
 use sw_api::sw_picture_api::video::SceneOwned;
-use sw_api_types::{SessionTime, TimeRange, TrackId};
+use sw_api_types::{SessionId, SessionTime, TimeRange, TrackId};
 use sw_commands::{Commands, Posed};
 use sw_export_ui::{DrawsPicture, PictureOf, Readiness, RenderState};
 use sw_panels::Failed;
@@ -30,6 +31,9 @@ const LANE_LEAST: f32 = 110.0;
 const MARGIN: f32 = 1.05;
 /// Between the edge of the picture and what is said on it, in points.
 const INSET: f32 = 6.0;
+
+/// Most pose sets whose camera is remembered; the oldest goes.
+const CAMERAS_MAX: usize = 64;
 
 /// A read on its way.
 type Call<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
@@ -163,29 +167,39 @@ fn stand(commands: Commands, posed: Arc<Posed>, at: SessionTime) -> Call<Moment>
     Box::pin(async move { commands.standing(posed, at).await.map_err(|why| Failed::from(why).to_string()) })
 }
 
-/// The colours a robot is built with under `tokens`.
-pub(crate) fn colours_of(tokens: &Tokens) -> Colours {
-    Colours {
-        part: tokens.colors.text_muted,
-        ground: tokens.colors.line_strong,
-    }
-}
-
-/// The tints of its parts under `tokens`.
-pub(crate) fn tints_of(tokens: &Tokens) -> Tints {
-    Tints {
-        unknown: tokens.colors.off,
-        beyond: tokens.colors.crit,
-        lit: tokens.colors.accent,
-    }
-}
-
 /// A camera that looks at a robot that reaches `reach` from the corner above, in a picture of `aspect`. It depends on no pose, so
 /// that the robot moves and not the camera.
 pub(crate) fn camera_on(reach: f32, aspect: f32) -> Camera {
     let mut camera = Camera { rotation: ViewPreset::Iso.rotation(), ..Camera::default() };
     camera.fit_sphere(Vec3::ZERO, reach * MARGIN, aspect);
     camera
+}
+
+/// Where the views looked at each pose set of each project from last, the last drawn last.
+#[derive(Default)]
+struct Cameras(Vec<((SessionId, String), Camera)>);
+
+/// The view of the pose set `of` looks at it through `camera`: a picture of the set is taken from there too.
+pub(crate) fn tell_camera(ctx: &egui::Context, of: (SessionId, &str), camera: Camera) {
+    let is_same = |known: &(SessionId, String)| (known.0, known.1.as_str()) == of;
+    Across::of(ctx).with(|Cameras(all)| {
+        if all.last().is_some_and(|(known, last)| is_same(known) && *last == camera) {
+            return;
+        }
+        all.retain(|(known, _)| !is_same(known));
+        if all.len() >= CAMERAS_MAX {
+            all.remove(0);
+        }
+        all.push(((of.0, of.1.to_owned()), camera));
+    });
+}
+
+/// Where the last view of the pose set `of` looked at it from; `None` where none did.
+fn camera_of(ctx: &egui::Context, of: (SessionId, &str)) -> Option<Camera> {
+    Across::of(ctx).with(|Cameras(all)| {
+        let last = all.iter().rev().find(|(known, _)| (known.0, known.1.as_str()) == of);
+        last.map(|(_, camera)| *camera)
+    })
 }
 
 /// The robot drawn in one egui context.
@@ -207,7 +221,7 @@ pub struct RobotPortrait {
     /// A window of the app, whose settings and colours it takes.
     ctx: egui::Context,
     stand: Stand,
-    /// Where it is looked at from; `None`: from the corner above.
+    /// Where the last view of the set looked at it from; `None` where none did: from the corner above.
     camera: Option<Camera>,
     /// The time of a picture that asks for none.
     stood: Option<SessionTime>,
@@ -218,7 +232,7 @@ pub struct RobotPortrait {
     /// Whoever gets it may not see the frames of cameras.
     hides_cameras: bool,
     shown: Option<InContext>,
-    /// The pose the last pass that was ready was drawn with, and where the robot was on it.
+    /// The pose the robot was drawn with last, and where on the picture.
     drawn: Option<(Option<PoseMomentOwned>, Vec<Row>, Rect)>,
 }
 
@@ -228,7 +242,7 @@ impl RobotPortrait {
         Self {
             ctx: ctx.clone(),
             stand: Stand::new(commands.clone(), set.to_owned()),
-            camera: None,
+            camera: camera_of(ctx, (commands.focused(), set)),
             stood: at,
             of: PictureOf { view: 0, span: None, at, beside: None },
             film: None,
@@ -237,12 +251,6 @@ impl RobotPortrait {
             shown: None,
             drawn: None,
         }
-    }
-
-    /// The same, looked at through `camera`.
-    #[must_use]
-    pub(crate) fn seen_by(self, camera: Camera) -> Self {
-        Self { camera: Some(camera), ..self }
     }
 
     /// The scene of a film: its playhead stands at the start of the span. `None` for one that shows no robot.
@@ -322,7 +330,7 @@ impl RobotPortrait {
         self.of
     }
 
-    /// The pose the last pass that was ready was drawn with; `None` before one was, and of a robot as its file has it.
+    /// The pose the robot was drawn with last; `None` before it was, and of a robot as its file has it.
     pub fn drawn(&self) -> Option<&PoseMomentOwned> {
         self.drawn.as_ref()?.0.as_ref()
     }

@@ -66,6 +66,30 @@ pub(crate) fn other_project(commands: &Commands, captures: &Captures) -> Option<
     (!is_front).then_some("This view shows another project than the one in front: bring its project to the front to export its data")
 }
 
+/// What another view offers to export of the session it shows.
+pub struct Exported {
+    /// The tracks it named.
+    pub sources: Vec<ExportSource>,
+    /// The spans of the timeline.
+    pub spans: ViewSpans,
+    /// Every lane of the project with its name, those named first.
+    pub lanes: Vec<(TrackId, String)>,
+}
+
+/// What a view of `tracks` in the session of `commands` offers to export, in the window of `ctx`.
+pub fn exported(ctx: &egui::Context, commands: &Commands, tracks: &[TrackId]) -> Exported {
+    let captures = commands.captures();
+    let others = captures.store().all_layers().into_keys().filter(|other| !tracks.contains(other));
+    let lanes = tracks.iter().copied().chain(others);
+    let selected = linked::view_context(ctx, captures.clock().key()).get().1.selection.range();
+    let selected = selected.filter(|span| !span.is_instant());
+    Exported {
+        sources: tracks.iter().map(|track| source(commands, &captures, *track)).collect(),
+        spans: spans(ctx, &captures, (selected, "The span selected on the timeline")),
+        lanes: lanes.map(|track| (track, crate::names::lane_name(&captures, track))).collect(),
+    }
+}
+
 /// The entries of `rest` in a lane's menu and after them "Export…".
 pub(crate) fn offered_on_lane(rest: LaneActions) -> LaneActions {
     Box::new(move |lane| {

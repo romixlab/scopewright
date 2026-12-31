@@ -4,6 +4,8 @@
 //! an agent does the same. [ModelImports] is the window that shows a robot or a mesh of this computer before it is taken in.
 
 mod binding;
+#[cfg(not(target_arch = "wasm32"))]
+mod export;
 mod ghosts;
 mod import;
 mod joints;

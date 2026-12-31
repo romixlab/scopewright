@@ -129,7 +129,7 @@ impl FilmPart {
                     Tip::new(name).text(about).show(option);
                 }
             });
-            Tip::new("Lane below").text("Opens the list of the lanes of its joints").show(list.response);
+            Tip::new("Lane below").text("Opens the list of the lanes of the project").show(list.response);
         });
     }
 

@@ -103,6 +103,13 @@ impl Commands {
         Some(Self { project: Some(project), ..self.on(connection) })
     }
 
+    /// These commands with their reads kept to the project they show now, whatever their window shows later: for what is asked in
+    /// a window and drawn after.
+    #[must_use]
+    pub fn kept_to_project(&self) -> Self {
+        Self { project: Some(self.shown().key()), ..self.clone() }
+    }
+
     /// The command API behind its gate as this handle's caller: on its connection ([Self::on]), at first
     /// `ConnectionId::LOCAL`, the main window's.
     pub fn caller(&self) -> Caller {

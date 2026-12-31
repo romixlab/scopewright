@@ -375,6 +375,23 @@ fn moved_by(robot: &Robot, name: &str) -> Vec<bool> {
     moved
 }
 
+/// The colours a robot is built with under `tokens`.
+pub(crate) fn colours_of(tokens: &Tokens) -> Colours {
+    Colours {
+        part: tokens.colors.text_muted,
+        ground: tokens.colors.line_strong,
+    }
+}
+
+/// The tints of its parts under `tokens`.
+pub(crate) fn tints_of(tokens: &Tokens) -> Tints {
+    Tints {
+        unknown: tokens.colors.off,
+        beyond: tokens.colors.crit,
+        lit: tokens.colors.accent,
+    }
+}
+
 /// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the names of the one `lit` and of
 /// those `selected`.
 pub(crate) fn marks(parts: &[Part], (rows, lit): (&[Row], Option<usize>), selected: &[usize], tints: Tints) -> Vec<Mark> {

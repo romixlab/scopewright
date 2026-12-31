@@ -6,7 +6,7 @@ use crate::legend::Around;
 use crate::model::{Ask, Model};
 use crate::picking::Picking;
 use crate::rows::{Foot, row_of_part};
-use crate::scene::{Built, Colours, Tints, marks};
+use crate::scene::{Built, colours_of, marks, tints_of};
 use crate::wizard::{Done, Reads, Wizard};
 use crate::words;
 use egui::{Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
@@ -31,6 +31,10 @@ const NOTES_HEIGHT: f32 = 100.0;
 /// How high the foot is before it was drawn once, in points.
 const FOOT: f32 = 60.0;
 
+/// The size of a picture of a robot that was on no screen yet, in points.
+#[cfg(not(target_arch = "wasm32"))]
+const PICTURE: egui::Vec2 = vec2(640.0, 480.0);
+
 /// The view on one pose set.
 pub(crate) struct RobotPanel {
     commands: Commands,
@@ -50,6 +54,9 @@ pub(crate) struct RobotPanel {
     lit: Option<usize>,
     /// How high the foot was in the last frame, in points.
     foot: f32,
+    /// The export windows, and the window they are in.
+    #[cfg(not(target_arch = "wasm32"))]
+    exports: (sw_export_ui::ExportWindows, Home),
 }
 
 impl RobotPanel {
@@ -70,12 +77,18 @@ impl RobotPanel {
             pointer: LanePointer::default(),
             lit: None,
             foot: FOOT,
+            #[cfg(not(target_arch = "wasm32"))]
+            exports: (sw_export_ui::ExportWindows::default(), home.clone()),
         }
     }
 
     /// The view is in the window of `home` now.
     pub(crate) fn moved(&mut self, home: &Home) {
         self.view.moved(home.render_state().as_ref());
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.exports.1 = home.clone();
+        }
     }
 
     /// What the frame of the tile says of the robot.
@@ -88,16 +101,18 @@ impl RobotPanel {
     /// Draws a frame. What a layout saves: whether the list is folded away, and whether the setpoints show.
     pub(crate) fn ui(&mut self, ui: &mut Ui, (is_list_shut, is_setpoint_shown): (&mut bool, &mut bool)) {
         let tokens = Tokens::of_ui(ui);
-        let colours = Colours {
-            part: tokens.colors.text_muted,
-            ground: tokens.colors.line_strong,
-        };
+        let colours = colours_of(&tokens);
         let head = self.model.follow(ui.ctx(), colours);
         self.follow_wizard(ui.ctx(), head);
         let unread = self.picking.follow(ui.ctx(), self.model.project(), self.model.rows());
         self.selected = (self.picking.of(self.model.rows()), unread);
         self.ghosts.follow(ui.ctx(), (&self.model, head), *is_setpoint_shown);
-        self.head(ui, is_list_shut);
+        self.head(ui, (is_list_shut, head));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (windows, home) = &mut self.exports;
+            windows.show(ui.ctx(), (self.model.api(), home));
+        }
         let gap = ui.spacing().item_spacing.y;
         let height = (ui.available_height() - self.foot - gap).max(HEIGHT_LEAST);
         let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
@@ -129,7 +144,7 @@ impl RobotPanel {
     }
 
     /// The standard views, and the button of the list.
-    fn head(&mut self, ui: &mut Ui, is_list_shut: &mut bool) {
+    fn head(&mut self, ui: &mut Ui, (is_list_shut, head): (&mut bool, Option<SessionTime>)) {
         ui.horizontal_wrapped(|ui| {
             if ui.add(ActionButton::new("Fit", "Shows the whole robot, from where it is looked at now")).clicked() {
                 self.view.fit();
@@ -144,7 +159,36 @@ impl RobotPanel {
             if Tip::new("Joints").text(about).show(list).clicked() {
                 *is_list_shut = !*is_list_shut;
             }
+            self.export(ui, head);
         });
+    }
+
+    /// The button that exports the robot as it stands at `head`.
+    fn export(&mut self, ui: &mut Ui, head: Option<SessionTime>) {
+        let about = "Writes a file: a picture of the robot, a video of it over a span, or the data of its joints. Asks which and where to.";
+        let off = if cfg!(target_arch = "wasm32") {
+            Some("The web app writes no files of views: use the app on a computer")
+        } else {
+            self.built.is_none().then_some("The robot is not read yet")
+        };
+        if !ui.add(ActionButton::new("Export…", about).disabled_because(off)).clicked() {
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let asked = crate::export::Exports {
+                commands: &self.commands,
+                set: self.model.name(),
+                rows: self.model.rows(),
+                selected: &self.selected.0,
+                head,
+                points: self.view.rect().map_or(PICTURE, |rect| rect.size()),
+            };
+            let (request, view) = asked.asked(ui.ctx());
+            self.exports.0.open(request, Box::new(view));
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _unused = head;
     }
 
     /// The robot in the room of `ui`; the row of the joint whose part is under the pointer.
@@ -158,11 +202,7 @@ impl RobotPanel {
             self.view.set_model(&built.model);
             self.built = Some(Arc::clone(&built));
         }
-        let tints = Tints {
-            unknown: tokens.colors.off,
-            beyond: tokens.colors.crit,
-            lit: tokens.colors.accent,
-        };
+        let tints = tints_of(tokens);
         let rows = (self.model.rows(), self.lit);
         let robot = &posed.reading.robot;
         let mut parts: Vec<Part> = built.parts(robot, self.model.moment(), rows, tints);
@@ -191,6 +231,8 @@ impl RobotPanel {
             self.view.navigate(Nav::default());
         }
         let shown = self.view.show_sized(ui, size);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::portrait::tell_camera(ui.ctx(), (self.model.project(), self.model.name()), self.view.camera);
         seat.drawn(ui, shown.response.rect);
         let row_of = |pick: Pick| row_of_part(&posed.reading.robot, self.model.rows(), pick.part()?);
         if let Some(row) = shown.clicked.and_then(row_of).and_then(|row| self.model.rows().get(row)) {

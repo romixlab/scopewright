@@ -53,7 +53,7 @@ fn demo() -> (App, TestSession) {
 /// The agent's picture of `what`, the app drawing meanwhile.
 fn taken(h: &mut App, session: &TestSession, what: SubjectOwned) -> PictureOwned {
     let cx = CallContext::local().with_connection(ConnectionId(AGENT));
-    while_drawn(h, session.served().picture().take(&cx, what, Percent::new(100))).unwrap_or_else(|why| panic!("{what:?}: {why:?}"))
+    while_drawn(h, session.served().picture().take(&cx, what.clone(), Percent::new(100))).unwrap_or_else(|why| panic!("{what:?}: {why:?}"))
 }
 
 /// The lanes of the project in front that hold something: each track with a run on it and its name.
