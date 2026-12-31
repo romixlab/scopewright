@@ -1,4 +1,7 @@
-//! The tree of a robot and its poses (FILE-30).
+//! Robot files and the poses of a robot (FILE-30).
+//!
+//! [read] takes a URDF file out of a [Folder] and gives the [Robot] and what of the file was not read. A file of a
+//! robot may come from anyone: it has limits on its size, parts and depth, and names meshes inside its folder only.
 //!
 //! A [Robot] is parts and the joints between them. [`Robot::pose`] says where every part is for the values of the
 //! joints, and how each joint stands:
@@ -27,15 +30,27 @@
 //! X, Y and Z are as the file has them; a robot usually looks along X with Z up. Places are seen from the root part.
 
 mod build;
+mod error;
 mod file_path;
+mod folder;
+mod notes;
 mod place;
 mod pose;
+mod read;
 mod tree;
 mod units;
+mod urdf;
+mod xml;
 
 pub use build::{Builder, DEPTH_MAX, PARTS_MAX, SHAPES_MAX, TreeError};
+pub use error::{RobotError, Why};
 pub use file_path::{FilePath, PathError, PathFlaw};
+#[cfg(not(target_arch = "wasm32"))]
+pub use folder::DiskFolder;
+pub use folder::{Folder, FolderError, MemoryFolder};
+pub use notes::{Note, Notes, What};
 pub use place::{Axis, Place, Position, Turn};
 pub use pose::{JointState, Placed, Pose, ValueError};
+pub use read::{Reading, read};
 pub use tree::{Follow, Form, Joint, JointIndex, JointValue, Kind, Part, PartIndex, Robot, Role, Shape, SlideMost, Span, TurnMost};
 pub use units::{Metres, MetresPerSecond, NewtonMetres, Newtons, Radians, RadiansPerSecond};

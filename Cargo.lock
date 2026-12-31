@@ -10770,6 +10770,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "exact_units",
  "libm",
+ "roxmltree 0.21.3",
 ]
 
 [[package]]

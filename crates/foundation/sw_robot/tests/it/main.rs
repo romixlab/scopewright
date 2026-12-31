@@ -2,9 +2,13 @@
 
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
+mod corpus;
+mod folders;
+mod fuzzed;
 mod paths;
 mod pose;
 mod tree;
+mod urdf;
 
 use sw_robot::{Axis, Joint, JointValue, Kind, Metres, Part, PartIndex, Place, Position, Radians, Span, TurnMost};
 
