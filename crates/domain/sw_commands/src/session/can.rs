@@ -1,7 +1,7 @@
 //! `session.can`: frames sent on a CAN bus (CAN-7), and the DBC files of the project that name its signals (CAN-6).
 
 use super::can_acts::{self, Acts};
-use super::sources::attach_in;
+use super::sources::attach_kept;
 use super::{Reply, dbc};
 use crate::process::Process;
 use std::sync::Arc;
@@ -81,6 +81,6 @@ impl sw_session_api::can::Can for CanLevel<'_> {
     ) -> Reply<Attached> {
         let lanes = lanes.into_inner().into_iter().map(MaxLen::into_inner).collect();
         let made = dbc::made(&self.process.session(cx)?, &file, lanes).await?;
-        attach_in(self.process, cx, (Decoded::Made(made), None), (vec![frames], Vec::new())).await
+        attach_kept(self.process, cx, (Decoded::Made(made), None), (vec![frames], Vec::new())).await
     }
 }

@@ -111,7 +111,10 @@ impl SoundHost for Process {
                 closed: &|| (session.key() != key).then_some(crate::working::PROJECT_CLOSED),
             };
             let attached = sw_attach::attach_to_file(&decoders, at, (id, of.decoder), (of.label, &of.file)).await;
-            attached.map(|_| ()).map_err(|why| why.to_string())
+            if let Some(attached) = attached.map_err(|why| why.to_string())? {
+                crate::session::decoders::keep_by_itself(&decoders, &session, attached.attachment);
+            }
+            Ok(())
         })
     }
 

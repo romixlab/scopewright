@@ -1,6 +1,6 @@
 //! `session.history`: the caller's entries taken back and done again, and the feed of what changed.
 
-use super::{Reply, edit_in};
+use super::{Reply, decoders, edit_in};
 use crate::edits::Args;
 use crate::following;
 use crate::lane_checks::Before;
@@ -35,7 +35,7 @@ impl<'a> HistoryLevel<'a> {
         Ok(undo_next::stepped_over(self.process, session.id, me.kind))
     }
 
-    /// Takes entries back or does them again by `edit`, and tells the scripts whose text that changed.
+    /// Takes entries back or does them again by `edit`, and tells the scripts and the attached decoders that this changed.
     async fn back(
         &self,
         (cx, is_redo): (&CallContext, bool),
@@ -53,6 +53,7 @@ impl<'a> HistoryLevel<'a> {
             sw_data_commands::settings::follow(&**self.process, &*session);
         }
         sw_scripts::project_changed(&**self.process, &session, me.id).await;
+        decoders::follow(self.process, &session, me.id).await;
         before.settle(self.process, &session, (me.id, connection(cx), is_redo));
         // the entry may have chosen a look, or set a filter
         self.process.looks.moved();

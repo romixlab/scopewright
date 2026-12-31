@@ -71,11 +71,16 @@ fn line(text: &str) -> String {
 pub(crate) fn notify(process: &Arc<Process>, cx: &CallContext, text: &MaxLen<String, NOTICE_MAX>) -> Result<(), CallError<SessionError>> {
     let session = process.session(cx)?;
     let me = process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+    tell(process, (me.id, session.id), text)
+}
+
+/// As [notify], said by the actor and about the session given.
+pub(crate) fn tell(process: &Process, (by, session): (ActorId, SessionId), text: &str) -> Result<(), CallError<SessionError>> {
     let text = line(text);
     if text.is_empty() {
         return Err(invalid(0, "a notice says something"));
     }
-    process.notices.put(NoticeOf { by: me.id, session: session.id, text }, process.clock.now())?;
+    process.notices.put(NoticeOf { by, session, text }, process.clock.now())?;
     // wakes the windows, whichever project each shows
     process.note(ChangeKind::Scripts);
     Ok(())

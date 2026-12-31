@@ -137,7 +137,7 @@ pub(super) fn dbc_of(captures: &Captures, frames: TrackRef) -> Result<Option<Str
 }
 
 /// `error` in words for the person.
-fn why(error: &CallError<SessionError>) -> String {
+pub(super) fn why(error: &CallError<SessionError>) -> String {
     match error {
         CallError::Api(SessionError::NotFound) => "the project has no such file".to_owned(),
         CallError::Api(SessionError::UnknownDecoder) => "it is no DBC file by its name".to_owned(),

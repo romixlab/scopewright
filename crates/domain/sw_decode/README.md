@@ -15,3 +15,5 @@ An item that comes after later ones were fed is told to the decoder as lost, nev
 
 An output of a decoder is a source for another one (DEC-11). Where the input of the first broke off, its tracks of messages
 have a gap, and the second is told of it.
+
+`saved_outputs` finds what a decoder left in a project, by the recording each output was made of (DEC-12).

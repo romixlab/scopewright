@@ -1,14 +1,16 @@
 //! The sources of a session as decoders find them: how they are listed, and which of them an input takes.
 
-use crate::attached::refusal;
+use crate::attached::{Decoders, is_of, refusal, role};
 use crate::chain::{self, Link, Origin};
 use crate::host::SessionHost;
 use crate::logged;
+use std::sync::Arc;
 use sw_api_types::{LookupError, RoleOwned, SourceRefOwned};
 use sw_decode::{DecodeError, DecoderKind, Port, Source, Wire, check_channels, find_inputs, ports_for, sources_of};
 use sw_jobs::Reply;
 use sw_session_api::{SOURCE_NAME_MAX, SessionError, SourceInfoOwned, SourceKind};
 use sw_session_host::calls::cut;
+use sw_session_host::lock::locked;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
@@ -103,6 +105,39 @@ fn check_outputs<'a>(links: &[Link], inputs: impl Iterator<Item = (&'a Port, &'a
         }
     }
     Ok(())
+}
+
+/// The outputs of the decoders attached in `session`, then what its tapes hold of devices and what earlier decoders left in the
+/// project, but for the sources `listed` already; `max` at most.
+#[must_use]
+pub fn sources((decoders, session): (&Decoders, &Arc<dyn SessionHost>), listed: &[SourceInfoOwned], max: usize) -> Vec<SourceInfoOwned> {
+    let decoded: Vec<_> = locked(&decoders.attached)
+        .iter()
+        .filter(|entry| is_of(entry, session))
+        .map(|entry| (entry.id, Arc::clone(&entry.shared)))
+        .collect();
+    let outputs = decoded.into_iter().flat_map(|(id, shared)| {
+        let kind = shared.kind();
+        let named = |port: &Port| {
+            let source = Source { role: role(id), path: port.name.clone().into_owned() };
+            info(&source, &format!("{} {}", kind.about.name, port.name), SourceKind::Decoded)
+        };
+        kind.about.outputs.iter().filter_map(named).collect::<Vec<_>>()
+    });
+    let mut all: Vec<SourceInfoOwned> = outputs.take(max).collect();
+    let attached = decoders.links(&**session);
+    let mut kept = stored(&**session);
+    kept.extend(saved(&**session).filter(|source| attached.iter().all(|link| link.role != source.role)));
+    for stored in kept {
+        let known = |info: &SourceInfoOwned| source(&info.source) == stored;
+        if all.len() < max
+            && !listed.iter().chain(&all).any(known)
+            && let Some(info) = info(&stored, &format!("{} {}", stored.role, stored.path), SourceKind::Tape)
+        {
+            all.push(info);
+        }
+    }
+    all
 }
 
 #[cfg(test)]

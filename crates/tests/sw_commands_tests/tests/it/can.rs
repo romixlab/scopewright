@@ -24,9 +24,9 @@ use ww_si::{Count, Second};
 inventory::submit!(sw_decode::LinkedFile(&sw_decode_dbc::DBC));
 
 /// Where the project of the tests keeps its signals.
-const ENGINE: &str = "files/can/engine.dbc";
+pub(crate) const ENGINE: &str = "files/can/engine.dbc";
 /// A file with two messages and a mistake in its line 5.
-const DBC: &str = r#"VERSION ""
+pub(crate) const DBC: &str = r#"VERSION ""
 BU_: Ecu Dash
 BO_ 256 Engine: 8 Ecu
  SG_ Speed : 0|16@1+ (0.25,0) [0|16000] "rpm" Dash
@@ -37,7 +37,7 @@ VAL_ 256 State 0 "Off" 1 "Cranking" 2 "Running" ;
 "#;
 
 /// A bench with a CAN adapter as `nb0`.
-fn on_bus() -> (Bench, Arc<FakeCanBus>) {
+pub(crate) fn on_bus() -> (Bench, Arc<FakeCanBus>) {
     let (bench, device) = (Bench::new(), Arc::new(FakeCanBus::new()));
     bench.commands.mount("nb0", device.clone()).expect("nb0 is a role");
     (bench, device)
@@ -169,7 +169,7 @@ async fn the_frames_of_a_bus_become_the_signals_of_a_dbc_file() {
 }
 
 /// `file` attached to the first bus with `lanes`.
-async fn attached(bench: &Bench, file: &str, lanes: &[&str]) -> Attached {
+pub(crate) async fn attached(bench: &Bench, file: &str, lanes: &[&str]) -> Attached {
     let lanes: Vec<_> = lanes.iter().map(|lane| MaxLen::new((*lane).to_owned()).expect("short")).collect();
     let lanes = MaxLen::new(lanes).expect("a few");
     let session = bench.served.session();
@@ -181,7 +181,7 @@ async fn attached(bench: &Bench, file: &str, lanes: &[&str]) -> Attached {
 }
 
 /// The outputs of the decoders attached, each with the role of its attachment.
-async fn outputs(bench: &Bench) -> Vec<(String, String)> {
+pub(crate) async fn outputs(bench: &Bench) -> Vec<(String, String)> {
     let listed = bench.served.session().sources().list(&Bench::person()).await.expect("listed").into_inner();
     let decoded = listed.into_iter().filter(|info| info.kind == SourceKind::Decoded);
     decoded
