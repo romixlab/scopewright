@@ -22,7 +22,7 @@ pub(crate) fn pointed(ui: &mut egui::Ui, (commands, api): (&Commands, Option<&Ap
     let orientation = drawn.layout.arrangement.orientation;
     let what = (commands, &**drawn.captures.store(), api);
     drawn.splits.drops(ui, what, &drawn.timeline, (drawn.lanes_area, orientation));
-    lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads()));
+    lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads(), drawn.view.selection().is_empty()));
     frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), orientation);
 }
 

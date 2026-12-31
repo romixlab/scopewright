@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_poses_api::Poses as _;
 use sw_api::sw_session_api::ChangeKind;
-use sw_api_types::{SessionId, SessionTime, TrackId};
+use sw_api_types::{SessionId, SessionTime, TrackRef};
 use sw_commands::{Commands, Posed};
 use sw_panels::{Api, Changes, Failed, Started};
 use sw_poses::moment::Moment;
@@ -78,8 +78,8 @@ pub(crate) struct Model {
     is_pose_stale: bool,
     /// Why the last read of a pose failed, and the time it was of.
     unread: Option<(SessionTime, String)>,
-    /// The tracks of the bindings of the set, in their order; `None` until they are looked up anew.
-    bound: Option<Vec<Option<TrackId>>>,
+    /// The tracks of the bindings of the set, in their order, each with all its takes; `None` until they are looked up anew.
+    bound: Option<Vec<Vec<TrackRef>>>,
     rows: Vec<Row>,
     foot: Foot,
     offers: Option<Offers>,
@@ -291,8 +291,7 @@ impl Model {
         if self.bound.is_none() {
             let track = |binding: &JointBindingOwned| {
                 let source = &binding.source;
-                let found = self.commands.recorded_from(source.role.0.as_str(), source.path.as_str());
-                found.map(|(track, _)| track)
+                self.commands.recordings_of(source.role.0.as_str(), source.path.as_str())
             };
             self.bound = Some(posed.set.joints.iter().map(track).collect());
             self.rows.clear();

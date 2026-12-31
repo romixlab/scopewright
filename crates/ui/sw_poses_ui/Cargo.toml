@@ -43,9 +43,12 @@ ww_si = { workspace = true, features = ["std"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 eventfull_time = { workspace = true }
 futures-lite = { workspace = true }
+# a second OS window beside the robot: the lanes of its joints
+sw_across = { workspace = true }
 sw_panel_testkit = { workspace = true }
 sw_poses = { workspace = true, features = ["test-support"] }
 sw_session_clock = { workspace = true }
+sw_ui_testkit = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true }
 

@@ -27,6 +27,8 @@ pub(crate) struct Shown<'a> {
     pub(crate) rows: &'a [Row],
     /// The row whose part or whose lane is pointed at.
     pub(crate) lit: Option<usize>,
+    /// The rows whose joints are selected.
+    pub(crate) selected: &'a [usize],
     pub(crate) offers: Option<&'a Offers>,
 }
 
@@ -57,7 +59,7 @@ impl Joints {
             ui.muted_label("No joint of this robot moves.");
         }
         for (nth, row) in shown.rows.iter().enumerate() {
-            let at = ui.scope(|ui| self.row(ui, row, shown)).response.rect;
+            let at = ui.scope(|ui| self.row(ui, (nth, row), shown)).response.rect;
             let at = at.with_max_x(ui.max_rect().right());
             let pointed = ui.interact(at, Id::unique(("robot.row", shown.set, nth)), Sense::hover());
             if pointed.contains_pointer() {
@@ -81,7 +83,7 @@ impl Joints {
     }
 
     /// The two lines of a joint.
-    fn row(&mut self, ui: &mut Ui, row: &Row, shown: &Shown<'_>) {
+    fn row(&mut self, ui: &mut Ui, (nth, row): (usize, &Row), shown: &Shown<'_>) {
         ui.set_width(ui.available_width());
         let is_open = self.open.as_ref() == Some(&row.name);
         ui.horizontal(|ui| {
@@ -89,6 +91,11 @@ impl Joints {
             let about = "A joint of the robot. A click opens what it is bound to; a number dragged here from the timeline binds it.";
             if Tip::new(row.name.as_str()).text(about).show(name).clicked() {
                 self.open = (!is_open).then(|| row.name.clone());
+            }
+            if shown.selected.contains(&nth) {
+                let word = ui.label(RichText::new("selected").color(Tokens::of_ui(ui).colors.accent));
+                let about = "A lane that moves this joint is selected in the project. A click on the part in the view lets go of it.";
+                Tip::new("Selected").text(about).show(word);
             }
             state(ui, row);
         });

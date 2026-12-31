@@ -10,7 +10,7 @@ code:
 tests:
   - crates/ui/sw_poses_ui/tests/it
   - crates/product/scopewright/tests/it/robot.rs
-related: [FILE-31, FILE-30, FILE-29, TL-383]
+related: [FILE-31, FILE-30, FILE-29, FILE-34, TL-383]
 agents:
   area: data
   can: Show a robot of the project in a tile in the pose of the playhead, with its joints.

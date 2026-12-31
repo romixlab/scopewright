@@ -2,4 +2,5 @@
 
 mod arm;
 mod joints;
+mod picking;
 mod tile;

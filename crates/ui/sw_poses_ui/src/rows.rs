@@ -2,7 +2,7 @@
 //! them at the foot.
 
 use crate::words;
-use sw_api_types::{SessionSpan, SourceRefOwned, TrackId};
+use sw_api_types::{SessionSpan, SourceRefOwned, TrackId, TrackRef};
 use sw_commands::Posed;
 use sw_poses::moment::Moment;
 use sw_poses_api::{BaseAt, JointBindingOwned, JointStateAt, JointValue, NumberPickOwned, PoseAngle, PoseLength, PoseMomentOwned, Taken};
@@ -47,9 +47,18 @@ pub(crate) struct Row {
     pub(crate) binding: Option<JointBindingOwned>,
     /// The track it is bound to, where the project has it.
     pub(crate) track: Option<TrackId>,
+    /// Its lanes: those of the tracks that move it, or that move the joint it follows. One for each take of a device.
+    pub(crate) lanes: Vec<TrackRef>,
     /// The joint it follows.
     pub(crate) follows: Option<String>,
     pub(crate) state: State,
+}
+
+impl Row {
+    /// Whether the lane of `track` is one of its own.
+    pub(crate) fn has_lane(&self, track: TrackId) -> bool {
+        self.lanes.iter().any(|lane| lane.track == track)
+    }
 }
 
 /// A track and which number of it, as they are shown: `tip/motor`, `arm/state: msg.angle`, `arm/angles · channel 2`.
@@ -69,15 +78,19 @@ pub(crate) fn name_of(joint: &Joint, nth: usize) -> String {
 }
 
 /// The joints of the robot of `posed` that move, in the order of its file, and those only the set names. `tracks` are those of
-/// the bindings, in their order; without a `moment` no joint has a value. It may be of the set as it was before a change.
-pub(crate) fn rows(posed: &Posed, tracks: &[Option<TrackId>], moment: Option<(&Moment, &PoseMomentOwned)>) -> Vec<Row> {
+/// the bindings, in their order, the one still written first; without a `moment` no joint has a value. It may be of the set as it was before a change.
+pub(crate) fn rows(posed: &Posed, tracks: &[Vec<TrackRef>], moment: Option<(&Moment, &PoseMomentOwned)>) -> Vec<Row> {
     let robot = &posed.reading.robot;
+    let lanes = |name: Option<&str>| {
+        let nth = posed.set.joints.iter().position(|bound| Some(bound.joint.as_str()) == name)?;
+        tracks.get(nth).cloned()
+    };
     let bound = |name: Option<&str>| {
         let nth = posed.set.joints.iter().position(|bound| Some(bound.joint.as_str()) == name)?;
         // by the name: the set may have changed since the pose was read
         let state = moment.and_then(|(_, told)| told.joints.iter().find(|joint| Some(joint.joint.as_str()) == name));
         let state = state.map(|joint| joint.state);
-        Some((posed.set.joints.get(nth)?.clone(), tracks.get(nth).copied().flatten(), state))
+        Some((posed.set.joints.get(nth)?.clone(), tracks.get(nth).and_then(|own| own.first()).map(|own| own.track), state))
     };
     let moving = robot.joints().iter().enumerate().filter(|(_, joint)| joint.kind.moves());
     let own = moving.map(|(nth, joint)| {
@@ -88,12 +101,14 @@ pub(crate) fn rows(posed: &Posed, tracks: &[Option<TrackId>], moment: Option<(&M
             None => State::Missing("no track moves it".to_owned()),
         };
         let leader = joint.follows.as_ref().map(|follow| usize::from(follow.leader.get()));
+        let led = leader.and_then(|leader| robot.joints().get(leader)).and_then(|joint| lanes(joint.name.as_deref()));
         Row {
             name: name_of(joint, nth),
             part: Some(usize::from(joint.child.get())),
             moves: moves(joint),
             limits: limits(joint.kind),
             track: bound.as_ref().and_then(|(_, track, _)| *track),
+            lanes: lanes(joint.name.as_deref()).or(led).unwrap_or_default(),
             binding: bound.map(|(binding, ..)| binding),
             follows: leader.and_then(|leader| robot.joints().get(leader).map(|joint| name_of(joint, leader))),
             state,
@@ -106,6 +121,7 @@ pub(crate) fn rows(posed: &Posed, tracks: &[Option<TrackId>], moment: Option<(&M
         moves: Moves::No("The robot has no joint of this name."),
         limits: None,
         track,
+        lanes: lanes(Some(binding.joint.as_str())).unwrap_or_default(),
         binding: Some(binding),
         follows: None,
         state: state_of(state),

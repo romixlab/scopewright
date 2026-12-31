@@ -384,6 +384,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 - 🚧 [FILE-31 Joints bound to tracks](features/file/FILE-31-pose-sets.md): A pose set says which track moves which joint of a robot, and commands tell how the robot stands at any time.
 - 🚧 [FILE-32 Robot view](features/file/FILE-32-robot-view.md): A robot in the pose of the playhead, its joints bound to tracks in a list, and the import of a robot or a mesh.
+- ✅ [FILE-34 Pick between a robot and its lanes](features/file/FILE-34-pick-parts-and-lanes.md): A part of a robot and the lanes that move its joint light up together, and a click on one selects the other, in all windows.
 
 ## Data of a project (`DATA`)
 

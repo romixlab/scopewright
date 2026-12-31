@@ -322,16 +322,19 @@ impl Built {
     }
 }
 
-/// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the name of the one `lit`.
-pub(crate) fn marks(parts: &[Part], (rows, lit): (&[Row], Option<usize>), tints: Tints) -> Vec<Mark> {
+/// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the names of the one `lit` and of
+/// those `selected`.
+pub(crate) fn marks(parts: &[Part], (rows, lit): (&[Row], Option<usize>), selected: &[usize], tints: Tints) -> Vec<Mark> {
     let told = rows.iter().enumerate().filter_map(|(nth, row)| {
         let at = parts.get(row.part?)?.position;
+        let is_selected = selected.contains(&nth);
+        let name = if is_selected { format!("{} (selected)", row.name) } else { row.name.clone() };
         match &row.state {
             State::Held { beyond: Some(beyond), .. } => {
-                let text = format!("{} {}", row.name, crate::rows::beyond_text(*beyond));
+                let text = format!("{name} {}", crate::rows::beyond_text(*beyond));
                 Some(Mark::point(at, text).color(tints.beyond))
             }
-            _ if Some(nth) == lit => Some(Mark::point(at, row.name.clone()).color(tints.lit)),
+            _ if is_selected || Some(nth) == lit => Some(Mark::point(at, name).color(tints.lit)),
             _ => None,
         }
     });

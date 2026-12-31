@@ -2,6 +2,7 @@
 
 use crate::joints::{Did, Joints, Shown, link};
 use crate::model::Model;
+use crate::picking::Picking;
 use crate::rows::{Foot, row_of_part};
 use crate::scene::{Built, Colours, Tints, marks};
 use crate::words;
@@ -14,7 +15,7 @@ use sw_panels::{Api, Home};
 use sw_timeline_ui::LanePointer;
 use ve_spacemouse::Nav;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
-use ve_view3d::{Part, View3d, ViewPreset};
+use ve_view3d::{Part, Pick, View3d, ViewPreset};
 
 /// How wide the list of the joints is, in points.
 const LIST_WIDTH: f32 = 290.0;
@@ -36,6 +37,9 @@ pub(crate) struct RobotPanel {
     built: Option<Arc<Built>>,
     joints: Joints,
     pointer: LanePointer,
+    picking: Picking,
+    /// The rows whose joints are selected, and why the selection does not read.
+    selected: (Vec<usize>, Option<String>),
     /// The row that was pointed at in the last frame, in the list, by its part, by its lane or in another view.
     lit: Option<usize>,
     /// How high the foot was in the last frame, in points.
@@ -48,6 +52,8 @@ impl RobotPanel {
         let mut view = home.render_state().as_ref().map_or_else(View3d::without_gpu, View3d::new);
         view.view(ViewPreset::Iso);
         Self {
+            picking: Picking::new(api.clone(), commands.focused()),
+            selected: (Vec::new(), None),
             model: Model::new((api, commands.clone()), name),
             commands,
             view,
@@ -78,6 +84,8 @@ impl RobotPanel {
             ground: tokens.colors.line_strong,
         };
         let head = self.model.follow(ui.ctx(), colours);
+        let unread = self.picking.follow(ui.ctx(), self.model.project(), self.model.rows());
+        self.selected = (self.picking.of(self.model.rows()), unread);
         self.head(ui, is_list_shut);
         let gap = ui.spacing().item_spacing.y;
         let height = (ui.available_height() - self.foot - gap).max(HEIGHT_LEAST);
@@ -133,12 +141,12 @@ impl RobotPanel {
         };
         let rows = (self.model.rows(), self.lit);
         let parts: Vec<Part> = built.parts(&posed.reading.robot, self.model.moment(), rows, tints);
-        self.view.marks = marks(&parts, rows, tints);
+        self.view.marks = marks(&parts, rows, &self.selected.0, tints);
         if self.view.parts.as_ref() != Some(&parts) {
             self.view.parts = Some(parts);
         }
-        // a click picks nothing here: the list is where a joint is chosen
-        self.view.selected_parts.clear();
+        // the project's selection, not the last click here, says what is selected
+        self.view.selected_parts = self.selected.0.iter().filter_map(|row| self.model.rows().get(*row)?.part).collect();
         let seat = Seat::chart(ui.scope_id().with("robot.puck"));
         if let Some(puck) = seat.take(ui.ctx()) {
             self.view.navigate(Nav {
@@ -151,8 +159,11 @@ impl RobotPanel {
         }
         let shown = self.view.show_sized(ui, size);
         seat.drawn(ui, shown.response.rect);
-        let part = shown.hovered.and_then(|pick| pick.part())?;
-        let row = row_of_part(&posed.reading.robot, self.model.rows(), part)?;
+        let row_of = |pick: Pick| row_of_part(&posed.reading.robot, self.model.rows(), pick.part()?);
+        if let Some(row) = shown.clicked.and_then(row_of).and_then(|row| self.model.rows().get(row)) {
+            self.picking.pick(ui.ctx(), row);
+        }
+        let row = shown.hovered.and_then(row_of)?;
         ve_basics::hover_link(ui, link(self.model.name(), self.model.rows().get(row)?), &shown.response);
         Some(row)
     }
@@ -166,22 +177,24 @@ impl RobotPanel {
             set: self.model.name(),
             rows: self.model.rows(),
             lit: self.lit,
+            selected: &self.selected.0,
             offers: self.model.offers(),
         };
         let area = ScrollArea::vertical().id_salt("robot.joints").auto_shrink([false, false]);
         area.show(ui, |ui| self.joints.ui(ui, &shown)).inner
     }
 
-    /// Lights the row `pointed` at here, its part and its lane; else the one pointed at elsewhere: `linked` by another view of the
+    /// Lights the row `pointed` at here, its part and its lanes; else the one pointed at elsewhere: `linked` by another view of the
     /// set, or by its lane.
     fn point(&mut self, ctx: &egui::Context, pointed: Option<usize>, linked: Option<usize>) {
         let project = self.model.project();
         let rows = self.model.rows();
-        let track = pointed.and_then(|row| rows.get(row)).and_then(|row| row.track);
-        self.pointer.point(ctx, project, track);
+        let row = pointed.and_then(|row| rows.get(row));
+        let lanes: Vec<_> = row.iter().flat_map(|row| &row.lanes).map(|lane| lane.track).collect();
+        self.pointer.point_all(ctx, project, &lanes);
         let of_lane = || {
             let lane = sw_timeline_ui::pointed_lane(ctx, project)?;
-            rows.iter().position(|row| row.track == Some(lane))
+            rows.iter().position(|row| row.has_lane(lane))
         };
         let lit = pointed.or(linked).or_else(of_lane);
         if lit != self.lit {
@@ -192,7 +205,7 @@ impl RobotPanel {
 
     /// What is said under the robot.
     fn under(&self, ui: &mut Ui, head: Option<SessionTime>) {
-        for why in self.model.failures() {
+        for why in self.model.failures().chain(self.selected.1.clone()) {
             ve_theme::props::notice(ui, Tone::Crit, why);
         }
         let is_loading = self.model.is_loading(ui.ctx(), head) || self.model.built().is_none();

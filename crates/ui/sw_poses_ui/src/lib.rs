@@ -9,6 +9,7 @@ mod joints;
 mod model;
 mod offers;
 mod panel;
+mod picking;
 mod putting;
 mod rows;
 mod scene;
