@@ -3,7 +3,7 @@
 
 use crate::session::TestSession;
 use crate::sound::person_at_held;
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose, choose_far, open_menu};
 use crate::{State, harness, settle};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Pos2};
@@ -124,7 +124,7 @@ fn rows(h: &Harness<'_, State>, lane: TrackId) -> Vec<String> {
 /// Opens the editor of the row whose entry in the menu of `lane` is `entry`, and sets `name` with Enter.
 fn rename(h: &mut Harness<'_, State>, (lane, entry): (TrackId, &str), name: &str) {
     open_menu(h, lane);
-    choose(h, &format!("{ROW_RENAME} ⏵"));
+    choose_far(h, &format!("{ROW_RENAME} ⏵"));
     choose(h, entry);
     h.run_steps(2);
     let field = h.get_by_role_and_label(Role::TextInput, ROW_NAME);
