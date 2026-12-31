@@ -137,7 +137,7 @@ impl Asc {
 }
 
 /// The date that `words` write, `Wed Dec 30 10:00:00.250 2026` with `am` or `pm` or without, as `2026-12-30 10:00:00.250`.
-fn date_of(words: impl Iterator<Item = &str>) -> Option<String> {
+fn date_of<'a>(words: impl Iterator<Item = &'a str>) -> Option<String> {
     let words: Vec<&str> = words.take(DATE_WORDS_MAX + 1).collect();
     let (month, day, time, half, year) = match *words.as_slice() {
         [_, month, day, time, year] => (month, day, time, None, year),
@@ -210,7 +210,7 @@ fn id_of(word: &[u8], radix: u32) -> Option<CanId> {
 }
 
 /// The kind and the data of a classic frame, by the `words` after its direction: `d 2 AA BB`, `r`, `r 4`.
-fn classic(radix: u32, words: &mut impl Iterator<Item = &[u8]>) -> Option<(FrameKind, Vec<u8>)> {
+fn classic<'a>(radix: u32, words: &mut impl Iterator<Item = &'a [u8]>) -> Option<(FrameKind, Vec<u8>)> {
     let is_remote = match words.next()? {
         b"d" => false,
         b"r" => true,
@@ -240,7 +240,7 @@ fn by_code(code: U4) -> (FrameKind, usize) {
 
 /// The kind and the data of a frame in a line of CAN FD, by the `words` after its identifier: a name or none, whether the
 /// data goes faster, whether the sender is passive, the length code, the length, the data, two numbers, the flags.
-fn fd(radix: u32, words: &mut impl Iterator<Item = &[u8]>) -> Option<(FrameKind, Vec<u8>)> {
+fn fd<'a>(radix: u32, words: &mut impl Iterator<Item = &'a [u8]>) -> Option<(FrameKind, Vec<u8>)> {
     let first = words.next()?;
     let brs = match flag(first) {
         Some(brs) => brs,
@@ -272,7 +272,7 @@ const fn flag(word: &[u8]) -> Option<bool> {
 }
 
 /// The next `len` of `words` as bytes; `None` when there are fewer.
-fn bytes(words: &mut impl Iterator<Item = &[u8]>, len: usize, radix: u32) -> Option<Vec<u8>> {
+fn bytes<'a>(words: &mut impl Iterator<Item = &'a [u8]>, len: usize, radix: u32) -> Option<Vec<u8>> {
     let byte = |word: &[u8]| u8::try_from(number(word, radix)?).ok();
     let data = words.take(len).map(byte).collect::<Option<Vec<u8>>>()?;
     (data.len() == len).then_some(data)
