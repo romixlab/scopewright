@@ -1,63 +1,48 @@
-//! Reads a DBC file statement by statement.
+//! Reads a DBC file statement by statement, twice: first its messages, signals and tables of values, then what other
+//! statements say of them, which may stand before them.
 
-use crate::model::{Database, LABELS_MAX, MESSAGES_MAX, Message, Signal};
-use crate::problem::{Fault, LineNumber, PROBLEMS_MAX, Problem};
+use crate::details::{Details, Tables};
+use crate::identifier::{NO_MESSAGE, id_of};
+use crate::model::{Database, LABELS_MAX, MESSAGES_MAX, Message};
+use crate::problem::{Fault, Problems};
 use crate::signal_line;
+use crate::text::{name_of, text_of};
 use crate::token::{Kind, Tokens, is_keyword};
-use alloc::borrow::{Cow, ToOwned as _};
-use alloc::string::{String, ToString as _};
+use alloc::string::String;
 use alloc::vec::Vec;
-use sw_items::can::{CAN_NAME_MAX, CAN_SIGNALS_MAX};
+use sw_items::can::CAN_SIGNALS_MAX;
 use ww_can_bus::{CanId, MAX_DATA_LEN};
 use ww_si::Bytes;
 
 /// Longest file, in bytes; what follows is left out.
 pub const FILE_MAX: usize = 16 * 1_024 * 1_024;
 
-/// The bit of a file's identifier that says it has 29 bits.
-const EXTENDED: u32 = 1 << 31;
-/// The identifier of the message that holds the signals of no message.
-const NO_MESSAGE: u32 = 0xC000_0000;
+/// Most tables of values of a file.
+const TABLES_MAX: usize = 20_000;
 
-/// Reads the DBC file `bytes`, UTF-8 or Latin-1, as far as it goes: a statement with a mistake is left out and named in
-/// [Database::problems].
+/// Reads the DBC file `bytes`, UTF-8 or Windows-1252, as far as it goes: a statement with a mistake is left out and
+/// named in [Database::problems].
 pub fn parse(bytes: &[u8]) -> Database {
     let kept = bytes.get(..FILE_MAX).unwrap_or(bytes);
     let text = text_of(kept);
+    let tokens = Tokens::new(text.strip_prefix('\u{FEFF}').unwrap_or(&text));
     let mut reader = Reader {
-        tokens: Tokens::new(text.strip_prefix('\u{FEFF}').unwrap_or(&text)),
+        tokens,
         database: Database::default(),
         current: Current::None,
+        tables: Tables::new(),
+        problems: Problems::default(),
     };
     reader.read();
+    let Reader { tokens: end, mut database, tables, problems, .. } = reader;
+    let mut others = Details::new(tokens, &mut database.messages, &tables).read();
     if kept.len() < bytes.len() {
-        let line = reader.tokens.line();
-        reader.tell(line, Fault::TooLong);
+        others.tell(end.line(), Fault::TooLong);
     }
-    reader.database
-}
-
-/// The characters of `bytes`: UTF-8 where they are that, else one for each byte, as Latin-1 has them.
-fn text_of(bytes: &[u8]) -> Cow<'_, str> {
-    match core::str::from_utf8(bytes) {
-        Ok(text) => Cow::Borrowed(text),
-        Err(_) => Cow::Owned(bytes.iter().map(|byte| char::from(*byte)).collect()),
-    }
-}
-
-/// `name`, cut to the longest an item holds.
-pub(crate) fn name_of(name: &str) -> String {
-    name.get(..name.floor_char_boundary(CAN_NAME_MAX)).unwrap_or_default().to_owned()
-}
-
-/// The frames of the identifier `id` of a file.
-fn id_of(id: u32) -> Result<CanId, Fault> {
-    let found = if id & EXTENDED == 0 {
-        u16::try_from(id).ok().and_then(CanId::standard)
-    } else {
-        CanId::extended(id & !EXTENDED)
-    };
-    found.ok_or(Fault::Identifier(id))
+    let problems = problems.with(others);
+    database.problems = problems.kept;
+    database.more_problems = problems.more;
+    database
 }
 
 /// The message the signals that follow belong to.
@@ -71,65 +56,34 @@ enum Current {
     LeftOut,
 }
 
-/// A file being read.
+/// A file being read for the first time.
 struct Reader<'t> {
     tokens: Tokens<'t>,
     database: Database,
     current: Current,
+    tables: Tables<'t>,
+    problems: Problems,
 }
 
 impl Reader<'_> {
-    /// Reads every statement.
+    /// Reads every message, signal and table of values, and passes over the other statements.
     fn read(&mut self) {
         while let Some(token) = self.tokens.next() {
-            let line = token.line;
             let read = match token.kind {
                 Kind::Word("BO_") => self.message(),
                 Kind::Word("SG_") => self.signal(),
-                Kind::Word("VAL_") => self.labels(),
+                Kind::Word("VAL_TABLE_") => self.table(),
                 Kind::Word("NS_") => {
-                    self.names();
+                    self.tokens.pass_names();
                     Ok(())
                 }
-                // TODO(CAN-6): read these; without them some signals of the file decode wrong, so it is told
-                Kind::Word(keyword @ ("SIG_VALTYPE_" | "SG_MUL_VAL_")) => Err(Fault::Unsupported(keyword.to_owned())),
                 kind if is_keyword(kind) => Ok(()),
                 _ => Err(Fault::Expected("a statement")),
             };
             if let Err(fault) = read {
-                self.tell(line, fault);
+                self.problems.tell(token.line, fault);
             }
-            self.pass_statement();
-        }
-    }
-
-    /// Notes `fault` in `line`.
-    fn tell(&mut self, line: u32, fault: Fault) {
-        let Ok(line) = LineNumber::try_new(line) else { return };
-        if self.database.problems.len() < PROBLEMS_MAX {
-            self.database.problems.push(Problem { line, fault });
-        } else {
-            self.database.more_problems = self.database.more_problems.saturating_add(ww_si::Count::new(1));
-        }
-    }
-
-    /// Passes over the rest of a statement: up to a line that starts with the word of another.
-    fn pass_statement(&mut self) {
-        while let Some(token) = self.tokens.peek() {
-            if token.is_first && is_keyword(token.kind) {
-                return;
-            }
-            self.tokens.next();
-        }
-    }
-
-    /// Passes over the list of `NS_`: the words of statements, each on a line of its own, up to the first statement.
-    fn names(&mut self) {
-        while let Some(token) = self.tokens.peek() {
-            if matches!(token.kind, Kind::Word("BS_" | "BU_" | "BO_")) {
-                return;
-            }
-            self.tokens.next();
+            self.tokens.pass_statement();
         }
     }
 
@@ -196,30 +150,22 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// `VAL_ 2364540158 Gear 0 "Neutral" 1 "First" ;`, or the values of a variable of the environment, passed over.
-    fn labels(&mut self) -> Result<(), Fault> {
-        let Ok(number) = self.tokens.word("the identifier of a message")?.parse::<u32>() else {
-            return Ok(());
-        };
-        let name = self.tokens.word("the name of a signal")?;
-        let signal = signal_of(&mut self.database, number, name)?;
-        while let Some(token) = self.tokens.peek()
-            && token.kind != Kind::Mark(';')
-        {
-            let value = self.tokens.number("a number or a semicolon")?;
-            let label = self.tokens.text()?;
-            if signal.labels.len() >= LABELS_MAX {
+    /// `VAL_TABLE_ Gears 1 "First" 0 "Neutral" ;`
+    fn table(&mut self) -> Result<(), Fault> {
+        let name = self.tokens.word("the name of a table of values")?;
+        if self.tables.contains_key(name) {
+            return Err(Fault::Twice(name_of(name)));
+        }
+        if self.tables.len() >= TABLES_MAX {
+            return Err(Fault::TooMany("tables of values"));
+        }
+        let table = self.tables.entry(name).or_default();
+        while let Some(value) = self.tokens.named_value()? {
+            if table.len() >= LABELS_MAX {
                 return Err(Fault::TooMany("named values"));
             }
-            signal.labels.push((value, name_of(label)));
+            table.push(value);
         }
         Ok(())
     }
-}
-
-/// The signal `name` of the message that the file numbers `number`.
-fn signal_of<'d>(database: &'d mut Database, number: u32, name: &str) -> Result<&'d mut Signal, Fault> {
-    let message = database.messages.get_mut(&id_of(number)?).ok_or(Fault::UnknownMessage(number))?;
-    let signal = message.signals.iter_mut().find(|signal| signal.name == name);
-    signal.ok_or_else(|| Fault::UnknownSignal(name.to_string()))
 }

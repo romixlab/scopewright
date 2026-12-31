@@ -3,7 +3,7 @@
 use crate::bits::{ByteOrder, Layout, SignalBits};
 use crate::model::{Limits, Multiplex, NumberKind, Selection, Signal};
 use crate::problem::Fault;
-use crate::read::name_of;
+use crate::text::name_of;
 use crate::token::{Kind, Tokens};
 use alloc::borrow::ToOwned as _;
 use alloc::string::String;

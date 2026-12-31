@@ -1,0 +1,15 @@
+VERSION ""
+
+SG_MUL_VAL_ 2147484672 Wide Page 3-3, 5-7 ;
+
+BO_ 2147484672 Pump: 8 Ecu
+ SG_ Mode M : 0|8@1+ (1,0) [0|0] "" Dash
+ SG_ Page m1M : 8|8@1+ (1,0) [0|0] "" Dash
+ SG_ Plain m0 : 8|8@1+ (1,0) [0|0] "" Dash
+ SG_ Wide m3 : 16|16@1+ (0.1,0) [0|0] "bar" Dash
+ SG_ Narrow m4 : 16|8@1+ (1,0) [0|0] "" Dash
+ SG_ Always : 56|8@1+ (1,0) [0|0] "" Dash
+
+SG_MUL_VAL_ 2147484672 Page Mode 1-1 ;
+SG_MUL_VAL_ 2147484672 Plain Mode 0-0 ;
+SG_MUL_VAL_ 2147484672 Narrow Page 4-4 ;

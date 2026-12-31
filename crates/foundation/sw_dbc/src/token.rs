@@ -95,6 +95,37 @@ impl<'t> Tokens<'t> {
         }
     }
 
+    /// Passes over the rest of a statement: up to a line that starts with the word of another.
+    pub(crate) fn pass_statement(&mut self) {
+        while let Some(token) = self.peek() {
+            if token.is_first && is_keyword(token.kind) {
+                return;
+            }
+            self.next();
+        }
+    }
+
+    /// Passes over the list of `NS_`: the words of statements, each on a line of its own, up to the first statement.
+    pub(crate) fn pass_names(&mut self) {
+        while let Some(token) = self.peek() {
+            if matches!(token.kind, Kind::Word("BS_" | "BU_" | "BO_")) {
+                return;
+            }
+            self.next();
+        }
+    }
+
+    /// The next number of a list and its name, `0 "Neutral"`; `None` at the semicolon that ends the list.
+    pub(crate) fn named_value(&mut self) -> Result<Option<(i64, &'t str)>, Fault> {
+        match self.peek() {
+            Some(token) if token.kind != Kind::Mark(';') => {
+                let value = self.number("a number or a semicolon")?;
+                Ok(Some((value, self.text()?)))
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// Passes over everything before the first character that `ends` picks, counting the lines.
     fn pass(&mut self, ends: impl FnMut(char) -> bool) -> &'t str {
         let (passed, rest) = self.rest.split_at(self.rest.find(ends).unwrap_or(self.rest.len()));

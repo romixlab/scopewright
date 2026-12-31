@@ -1,0 +1,13 @@
+VERSION ""
+
+SIG_VALTYPE_ 512 Flow : 1;
+
+BO_ 512 Meter: 8 Ecu
+ SG_ Flow : 0|32@1- (2,1) [0|0] "l/h" Dash
+ SG_ Count : 32|32@1- (1,0) [0|0] "" Dash
+
+BO_ 513 Total: 8 Ecu
+ SG_ Energy : 7|64@0- (1,0) [0|0] "kWh" Dash
+
+SIG_VALTYPE_ 512 Count : 0;
+SIG_VALTYPE_ 513 Energy 2;

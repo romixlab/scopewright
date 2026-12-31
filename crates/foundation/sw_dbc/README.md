@@ -5,8 +5,11 @@ numbers with units.
 
 - `parse` reads a file into a `Database`. A statement with a mistake is left out and told as a `Problem` with its line;
   the rest of the file is read. Every list has a `_max` limit.
-- `Message::picked` gives the signals a frame carries: of a multiplexed message, those its selectors pick.
-- `Signal::raw` cuts a signal's bits out of the data, in Intel or Motorola order; `Signal::value` scales the number.
+- A file is read twice: a value table, a comment, a cycle time or the selector of a signal may stand before its message.
+- `Message::picked` gives the signals a frame carries: of a multiplexed message, those its selectors pick, also where
+  one selector picks another (`SG_MUL_VAL_`).
+- `Signal::raw` cuts a signal's bits out of the data, in Intel or Motorola order, as a whole number or a float;
+  `Signal::value` scales the number.
 - `known_unit` finds the unit a file's text names, `km/h` or `rpm`. A text it does not know stays text.
 
 The crate opens no file. The decoder is `sw_decode_dbc`; the CAN panel and the command API read the same `Database`. The
