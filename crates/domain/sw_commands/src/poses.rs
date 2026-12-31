@@ -89,6 +89,16 @@ impl<'a> PosesArea<'a> {
         };
         self.off(cx, work).await
     }
+
+    /// What a pose set shows beside the pose at a time, the kind that `told` tells.
+    async fn beside<T: Send + 'static>(
+        &self,
+        cx: &CallContext,
+        asked: (Name, Option<SessionTime>),
+        told: fn(&PoseSetOwned, &Moment) -> T,
+    ) -> Reply<T> {
+        self.at(cx, asked, move |set, moment, _| Ok(told(set, moment))).await
+    }
 }
 
 /// A pose set and the robot it moves, for a view in this process: no command carries the shapes of a robot.
@@ -404,11 +414,11 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn arrows(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<ArrowsAtOwned> {
-        self.at(cx, (name, at), |set, moment, _| Ok(arrows::told(set, moment))).await
+        self.beside(cx, (name, at), arrows::told).await
     }
 
     async fn colours(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<ColoursAtOwned> {
-        self.at(cx, (name, at), |set, moment, _| Ok(colours::told(set, moment))).await
+        self.beside(cx, (name, at), colours::told).await
     }
 
     async fn trace(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<TraceAtOwned> {

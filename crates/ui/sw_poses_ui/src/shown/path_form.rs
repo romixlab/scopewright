@@ -1,19 +1,20 @@
 //! The form of the path (FILE-37): the part, the point on it, and how far back the path goes.
 
 use crate::binding::is_held;
-use crate::model::Ask;
+use crate::model::Beside;
 use crate::shown::draft::Draft;
-use crate::shown::path::span_of;
 use crate::shown::{Near, part_choice};
 use egui::{DragValue, Ui};
+use sw_api_types::SessionSpan;
+use sw_poses::span::{MILLISECOND, SECOND, number_of, span_of};
 use sw_poses_api::{PoseLength, PosePoint, TRACE_SPAN, TRACE_SPAN_MAX, TraceBindingOwned};
 use ve_theme::{ActionButton, Tip, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// The farthest a point is typed from the origin of its part, in millimetres.
 const FAR: f64 = 1e6;
-/// The shortest path, in seconds.
-const SHORTEST: f64 = 0.01;
+/// The shortest path.
+const SHORTEST: SessionSpan = SessionSpan::new(10 * MILLISECOND.get());
 
 /// The form as it was drawn last.
 #[derive(Default)]
@@ -22,7 +23,7 @@ pub(crate) struct PathForm {
 }
 
 impl PathForm {
-    pub(crate) fn ui(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Ask> {
+    pub(crate) fn ui(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Beside> {
         let bound = near.set.trace.as_ref();
         let mut part = bound.map(|bound| bound.part.as_str().to_owned());
         let before = part.clone();
@@ -41,7 +42,7 @@ impl PathForm {
                 },
                 |bound| TraceBindingOwned { part: part.clone(), ..bound },
             );
-            return Some(Ask::Trace(Some(new)));
+            return Some(Beside::Trace(Some(new)));
         }
         let Some(bound) = bound else {
             ui.muted_label("Choose the part whose way through the last seconds is drawn, such as the gripper.");
@@ -50,9 +51,9 @@ impl PathForm {
         let now = self.draft.follow(bound);
         let is_settled = point(ui, &mut now.point) & span(ui, now);
         if ui.add(ActionButton::new("Remove path", "Draws no path any more. Undo brings it back.")).clicked() {
-            return Some(Ask::Trace(None));
+            return Some(Beside::Trace(None));
         }
-        self.draft.settled(is_settled).map(|trace| Ask::Trace(Some(trace)))
+        self.draft.settled(is_settled).map(|trace| Beside::Trace(Some(trace)))
     }
 }
 
@@ -81,17 +82,17 @@ fn span(ui: &mut Ui, trace: &mut TraceBindingOwned) -> bool {
     let mut is_settled = true;
     ui.horizontal(|ui| {
         let label = ui.label("Goes back");
-        let mut seconds = trace.span.get() as f64 / 1e9;
-        let longest = TRACE_SPAN_MAX.get() as f64 / 1e9;
-        let field = DragValue::new(&mut seconds).speed(0.1).range(SHORTEST..=longest).max_decimals(3).suffix(" s");
+        let ends = number_of(SHORTEST, SECOND)..=number_of(TRACE_SPAN_MAX, SECOND);
+        let field = DragValue::from_get_set(|typed| {
+            if let Some(span) = typed.and_then(|typed| span_of(typed, SECOND)) {
+                trace.span = span;
+            }
+            number_of(trace.span, SECOND)
+        });
+        let field = field.speed(0.1).range(ends).max_decimals(3).suffix(" s");
         let about = "How long before the playhead the path begins, at most an hour";
         let field = Tip::new("Goes back").text(about).show(ui.add(field)).labelled_by(label.id);
         is_settled = !is_held(&field);
-        if field.changed()
-            && let Some(span) = span_of(seconds)
-        {
-            trace.span = span;
-        }
     });
     is_settled
 }

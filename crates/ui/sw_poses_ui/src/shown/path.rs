@@ -7,7 +7,7 @@ use crate::words;
 use egui::{Color32, Ui};
 use std::sync::Arc;
 use sw_api::Caller;
-use sw_api_types::{SessionSpan, SessionTime};
+use sw_api_types::SessionTime;
 use sw_commands::{Commands, Posed};
 use sw_panels::Failed;
 use sw_poses::moment::Moment;
@@ -144,10 +144,4 @@ pub(crate) fn legend(ui: &mut Ui, of: Option<&TraceBindingOwned>, (path, failure
         let about = format!("Drawn with so many points out of the {} that were found", path.found.get());
         Tip::new("Points").value(points.as_str()).text(about).show(ui.muted_label(&points));
     });
-}
-
-/// `seconds` as a span; `None` for a number that is none.
-pub(crate) fn span_of(seconds: f64) -> Option<SessionSpan> {
-    let nanoseconds = (seconds * 1e9).round();
-    (nanoseconds.is_finite() && nanoseconds > 0.0 && nanoseconds < 1e18).then(|| SessionSpan::new(nanoseconds as i64))
 }

@@ -5,6 +5,7 @@ use super::nodes::{Fault, Word, Words, unknown};
 use super::read::{held, number_pick, sense, track};
 use super::write::{add, add_number, number, quoted, track as track_text, word};
 use crate::shown::{ARROW_SCALE, arrow_at, check_arrow, check_colour, check_scale, check_trace, is_torque};
+use crate::span::{MILLISECOND, SECOND, number_of, span_of};
 use crate::units::{Sort, UNITS, amount};
 use kdl::KdlNode;
 use sw_api_types::SessionSpan;
@@ -20,8 +21,8 @@ const KINDS: [(&str, ArrowShows); 2] = [("force", ArrowShows::Force), ("torque",
 const FRAMES: [(&str, ArrowShows); 2] = [("part", ArrowShows::Force), ("world", ArrowShows::ForceInWorld)];
 /// The node of a lane along the axis of its joint.
 const OWN_AXIS: &str = "axis";
-/// The units of a time, in nanoseconds.
-const TIMES: [(&str, f64); 2] = [("s", 1e9), ("ms", 1e6)];
+/// The units of a time.
+const TIMES: [(&str, SessionSpan); 2] = [("s", SECOND), ("ms", MILLISECOND)];
 
 /// Takes `node` into `set`; false where it is none of these.
 pub(super) fn read(node: &KdlNode, set: &mut PoseSetOwned) -> Result<bool, Fault> {
@@ -37,22 +38,8 @@ pub(super) fn read(node: &KdlNode, set: &mut PoseSetOwned) -> Result<bool, Fault
 
 fn add_arrow(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     let mut words = Words::of(node)?;
-    let kind = words.argument().ok_or_else(|| words.fault("an arrow is a force or a torque"))?;
-    let mut shows = kind.one_of(&KINDS)?;
-    let place = match (words.property("joint"), words.property("part")) {
-        (Some(joint), None) => ArrowPlaceOwned::Joint(held(&joint, joint.text()?)?),
-        (None, Some(part)) => ArrowPlaceOwned::Part(held(&part, part.text()?)?),
-        _ => return Err(words.fault("an arrow has either \"joint=\" or \"part=\"")),
-    };
-    if let Some(frame) = words.property("frame") {
-        let along = frame.one_of(&FRAMES)?;
-        if is_torque(shows) {
-            return Err(frame.fault("a torque turns about the axis of its joint, whatever the world is"));
-        }
-        shows = along;
-    }
-    let unit = words.property("unit").map(|unit| held(&unit, unit.text()?)).transpose()?.unwrap_or_default();
-    let arrow = ArrowBindingOwned { place, shows, lanes: lanes(node)?, unit };
+    let shows = shows(&mut words)?;
+    let arrow = ArrowBindingOwned { place: place(&mut words)?, shows, lanes: lanes(node)?, unit: unit(&mut words)? };
     check_arrow(&arrow).map_err(|why| words.fault(why))?;
     if arrow_at(set, (&arrow.place, arrow.shows)).is_some() {
         return Err(words.fault("this arrow is there twice"));
@@ -63,6 +50,33 @@ fn add_arrow(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     words.finish(true)?;
     set.arrows.push(arrow);
     Ok(())
+}
+
+/// What an arrow with these words shows: a force along the axes of its part or of the world, or a torque.
+fn shows(words: &mut Words<'_>) -> Result<ArrowShows, Fault> {
+    let kind = words.argument().ok_or_else(|| words.fault("an arrow is a force or a torque"))?;
+    let shows = kind.one_of(&KINDS)?;
+    let Some(frame) = words.property("frame") else { return Ok(shows) };
+    let along = frame.one_of(&FRAMES)?;
+    if is_torque(shows) {
+        return Err(frame.fault("a torque turns about the axis of its joint, whatever the world is"));
+    }
+    Ok(along)
+}
+
+/// The joint or the part the words name.
+fn place(words: &mut Words<'_>) -> Result<ArrowPlaceOwned, Fault> {
+    match (words.property("joint"), words.property("part")) {
+        (Some(joint), None) => Ok(ArrowPlaceOwned::Joint(held(&joint, joint.text()?)?)),
+        (None, Some(part)) => Ok(ArrowPlaceOwned::Part(held(&part, part.text()?)?)),
+        _ => Err(words.fault("an arrow has either \"joint=\" or \"part=\"")),
+    }
+}
+
+/// The unit the words say; empty where they say none.
+fn unit<const N: usize>(words: &mut Words<'_>) -> Result<MaxLen<String, N>, Fault> {
+    let unit = words.property("unit").map(|unit| held(&unit, unit.text()?)).transpose()?;
+    Ok(unit.unwrap_or_default())
 }
 
 /// The lanes in the block of the arrow `node`.
@@ -121,36 +135,48 @@ fn add_colour(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     if set.colour.is_some() {
         return Err(words.fault("one quantity colours a robot, and this is the second"));
     }
-    let name = words.argument().ok_or_else(|| words.fault("the quantity has a name, such as \"temperature\""))?;
-    let name = held(&name, name.text()?)?;
-    let (low, high) = (words.required("low")?.number()?, words.required("high")?.number()?);
-    let unit = words.property("unit").map(|unit| held(&unit, unit.text()?)).transpose()?.unwrap_or_default();
-    let colour = ColourBindingOwned { name, low, high, unit, parts: coloured(node)? };
+    let colour = quantity(node, &mut words)?;
     check_colour(&colour).map_err(|why| words.fault(why))?;
     words.finish(true)?;
     set.colour = Some(colour);
     Ok(())
 }
 
+/// The quantity `node` with these words, unchecked.
+fn quantity(node: &KdlNode, words: &mut Words<'_>) -> Result<ColourBindingOwned, Fault> {
+    let name = words.argument().ok_or_else(|| words.fault("the quantity has a name, such as \"temperature\""))?;
+    Ok(ColourBindingOwned {
+        name: held(&name, name.text()?)?,
+        low: words.required("low")?.number()?,
+        high: words.required("high")?.number()?,
+        unit: unit(words)?,
+        parts: coloured(node)?,
+    })
+}
+
 /// The parts in the block of the quantity `node`.
 fn coloured(node: &KdlNode) -> Result<MaxLen<Vec<ColourLaneOwned>, POSE_JOINTS_MAX>, Fault> {
     let mut parts = MaxLen::<Vec<ColourLaneOwned>, POSE_JOINTS_MAX>::default();
     for child in node.iter_children() {
-        if child.name().value() != "part" {
-            return Err(unknown(child, "part"));
-        }
-        let mut words = Words::of(child)?;
         if parts.len() >= POSE_JOINTS_MAX {
-            return Err(words.fault(format!("a pose set colours at most {POSE_JOINTS_MAX} parts")));
+            return Err(Words::of(child)?.fault(format!("a pose set colours at most {POSE_JOINTS_MAX} parts")));
         }
-        let part = words.argument().ok_or_else(|| words.fault("a part has a name"))?;
-        let part = held(&part, part.text()?)?;
-        let source = track(&mut words)?;
-        let number = number_pick(&mut words)?;
-        words.finish(false)?;
-        parts.push(ColourLaneOwned { part, source, number });
+        parts.push(coloured_part(child)?);
     }
     Ok(parts)
+}
+
+/// The part `node` names, and the number that colours it.
+fn coloured_part(node: &KdlNode) -> Result<ColourLaneOwned, Fault> {
+    if node.name().value() != "part" {
+        return Err(unknown(node, "part"));
+    }
+    let mut words = Words::of(node)?;
+    let part = words.argument().ok_or_else(|| words.fault("a part has a name"))?;
+    let part = held(&part, part.text()?)?;
+    let lane = ColourLaneOwned { part, source: track(&mut words)?, number: number_pick(&mut words)? };
+    words.finish(false)?;
+    Ok(lane)
 }
 
 fn add_trace(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
@@ -160,8 +186,7 @@ fn add_trace(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     }
     let part = words.required("part")?;
     let part = held(&part, part.text()?)?;
-    let mut along = |name| length(&mut words, name).map(|length| length.unwrap_or(PoseLength::bounded(0.0)));
-    let point = PosePoint { x: along("x")?, y: along("y")?, z: along("z")? };
+    let point = traced_point(&mut words)?;
     let span = words.property("span").map(|span| time(&span)).transpose()?.unwrap_or(TRACE_SPAN);
     let trace = TraceBindingOwned { part, point, span };
     check_trace(&trace).map_err(|why| words.fault(why))?;
@@ -170,13 +195,16 @@ fn add_trace(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     Ok(())
 }
 
+/// The point the words name; the origin of its part where they say nothing.
+fn traced_point(words: &mut Words<'_>) -> Result<PosePoint, Fault> {
+    let mut along = |name| length(words, name).map(|length| length.unwrap_or(PoseLength::bounded(0.0)));
+    Ok(PosePoint { x: along("x")?, y: along("y")?, z: along("z")? })
+}
+
 /// The time `word` says, such as (s)5.
 fn time(word: &Word<'_>) -> Result<SessionSpan, Fault> {
     let (unit, number) = word.with_unit()?;
-    let whole = (number * word.meaning(unit, &TIMES)?).round();
-    #[expect(clippy::cast_possible_truncation, reason = "a time beyond an i64 becomes the largest one, which is refused as too long")]
-    let nanoseconds = whole as i64;
-    Ok(SessionSpan::new(nanoseconds))
+    span_of(number, word.meaning(unit, &TIMES)?).ok_or_else(|| word.fault("it is a time, such as (s)5"))
 }
 
 /// Adds what `set` shows beside its pose; `None` where it holds something of a later version.
@@ -216,22 +244,26 @@ fn arrow_block(text: &mut String, arrow: &ArrowBindingOwned) -> Option<()> {
         add(text, "unit", &quoted(arrow.unit.as_str()));
     }
     text.push_str(" {\n");
-    for lane in arrow.lanes.iter() {
-        text.push_str("        ");
-        match lane.axis {
-            None => text.push_str(OWN_AXIS),
-            Some(axis) => text.push(AXES.iter().find(|(_, own)| *own == axis)?.0),
-        }
-        add(text, "track", &track_text(lane.source.role.0.as_str(), lane.source.path.as_str()));
-        add_number(text, &lane.number)?;
-        match lane.sense {
-            Sense::With => {}
-            Sense::Against => add(text, "sign", "-1"),
-            Sense::Unknown(_) => return None,
-        }
-        text.push('\n');
-    }
+    arrow.lanes.iter().try_for_each(|lane| arrow_lane(text, lane))?;
     text.push_str("    }\n");
+    Some(())
+}
+
+/// The line of one number of an arrow.
+fn arrow_lane(text: &mut String, lane: &ArrowLaneOwned) -> Option<()> {
+    text.push_str("        ");
+    match lane.axis {
+        None => text.push_str(OWN_AXIS),
+        Some(axis) => text.push(AXES.iter().find(|(_, own)| *own == axis)?.0),
+    }
+    add(text, "track", &track_text(lane.source.role.0.as_str(), lane.source.path.as_str()));
+    add_number(text, &lane.number)?;
+    match lane.sense {
+        Sense::With => {}
+        Sense::Against => add(text, "sign", "-1"),
+        Sense::Unknown(_) => return None,
+    }
+    text.push('\n');
     Some(())
 }
 
@@ -267,8 +299,6 @@ fn trace_line(text: &mut String, trace: &TraceBindingOwned) {
             add(text, name, &metres(along));
         }
     }
-    #[expect(clippy::cast_precision_loss, reason = "a path is at most an hour, far below 2^53 ns")]
-    let seconds = trace.span.get() as f64 / 1e9;
-    add(text, "span", &format!("(s){}", number(seconds)));
+    add(text, "span", &format!("(s){}", number(number_of(trace.span, SECOND))));
     text.push('\n');
 }

@@ -1,7 +1,7 @@
 //! The form of the quantity that colours the parts (FILE-37): its name, its unit, both ends, and the number of each part.
 
 use crate::binding::{is_held, list};
-use crate::model::Ask;
+use crate::model::Beside;
 use crate::rows::source_text;
 use crate::shown::aim::{Taken, with_part};
 use crate::shown::draft::Draft;
@@ -27,7 +27,7 @@ pub(crate) struct ColourForm {
 }
 
 impl ColourForm {
-    pub(crate) fn ui(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Ask> {
+    pub(crate) fn ui(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Beside> {
         let asked = near.set.colour.as_ref().and_then(|colour| self.bound(ui, colour, near));
         let (head, new) = ve_basics::fold_rest(ui, "robot.new colour", "Colour a part", |ui| self.new_one(ui, near));
         Tip::new("Colour a part")
@@ -37,16 +37,16 @@ impl ColourForm {
     }
 
     /// The part to colour and the number it is coloured by.
-    fn new_one(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Ask> {
+    fn new_one(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Beside> {
         part_choice(ui, "robot.colour part", near.robot, &mut self.part);
         let part = self.part.as_ref()?;
         let offer = list(ui, &mut self.search, near.offers)?;
         let number = Taken { name: offer.name, unit: offer.unit, of: (offer.source, offer.number) };
-        with_part(near.set.colour.as_ref(), part, &number).ok().map(|colour| Ask::Colour(Some(colour)))
+        with_part(near.set.colour.as_ref(), part, &number).ok().map(|colour| Beside::Colour(Some(colour)))
     }
 
     /// The quantity as it is bound; what the person changed of it.
-    fn bound(&mut self, ui: &mut Ui, colour: &ColourBindingOwned, near: &Near<'_>) -> Option<Ask> {
+    fn bound(&mut self, ui: &mut Ui, colour: &ColourBindingOwned, near: &Near<'_>) -> Option<Beside> {
         let mut now = colour.clone();
         words(ui, &mut now);
         if let Some((low, high)) = self.ends(ui, colour) {
@@ -71,7 +71,7 @@ impl ColourForm {
             if row.inner {
                 removed = Some(nth);
             }
-            let takes = |number: &Taken| with_part(Some(colour), lane.part.as_str(), number).map(|colour| Ask::Colour(Some(colour)));
+            let takes = |number: &Taken| with_part(Some(colour), lane.part.as_str(), number).map(|colour| Beside::Colour(Some(colour)));
             let at = row.response.rect.with_max_x(ui.max_rect().right());
             dropped_there = dropped_there.or(dropped(ui, (("robot.drop colour", nth), at), near, ("Colours this part", &takes)));
         }
@@ -80,9 +80,9 @@ impl ColourForm {
         }
         let about = "Takes the quantity away: the parts have the colours of the robot file again. Undo brings it back.";
         if ui.add(ActionButton::new("Remove colours", about)).clicked() {
-            return Some(Ask::Colour(None));
+            return Some(Beside::Colour(None));
         }
-        dropped_there.or_else(|| (now != *colour).then_some(Ask::Colour(Some(now))))
+        dropped_there.or_else(|| (now != *colour).then_some(Beside::Colour(Some(now))))
     }
 
     /// Both ends of the scale; the new ones once they are let go of.

@@ -10,7 +10,7 @@ pub(crate) mod heat;
 pub(crate) mod path;
 mod path_form;
 
-use crate::model::{Ask, Model};
+use crate::model::{Ask, Beside, Model};
 use crate::offers::{self, Offers};
 use crate::rows::{Row, row_of_part};
 use crate::scene::{Built, Tints};
@@ -59,7 +59,7 @@ pub(crate) struct Near<'a> {
 }
 
 /// What a form makes of a number, or why it does not take it.
-type Takes<'a> = dyn Fn(&Taken) -> Result<Ask, &'static str> + 'a;
+type Takes<'a> = dyn Fn(&Taken) -> Result<Beside, &'static str> + 'a;
 
 /// The change a field makes that is dropped `at` a place of a form.
 pub(crate) fn dropped(
@@ -67,7 +67,7 @@ pub(crate) fn dropped(
     (id, at): (impl Hash + core::fmt::Debug, Rect),
     near: &Near<'_>,
     (does, takes): (&str, &Takes<'_>),
-) -> Option<Ask> {
+) -> Option<Beside> {
     let over = field::dragged(ui.ctx())?;
     let ask = offers::of_field(near.commands, &over).and_then(|of| takes(&Taken::of_field(&over, of)));
     let is_taken = ask.as_ref().map(|_| ()).map_err(|why| *why);
@@ -194,7 +194,7 @@ impl Extras {
         Tip::new("Arrows, colours and path")
             .text("Forces and torques as arrows, one quantity as the colour of the parts, and the way of a point")
             .show(head);
-        asked.flatten()
+        asked.flatten().map(Ask::Beside)
     }
 }
 

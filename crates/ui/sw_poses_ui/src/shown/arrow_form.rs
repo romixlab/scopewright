@@ -1,7 +1,7 @@
 //! The form of the arrows (FILE-37): each with its place, its lanes and its unit, a new one, and how long all are drawn.
 
 use crate::binding::{is_held, list};
-use crate::model::Ask;
+use crate::model::Beside;
 use crate::rows::{Moves, source_text};
 use crate::shown::aim::{AXES, Taken, with_lane};
 use crate::shown::arrows::{name_of, place_name, state_text};
@@ -35,7 +35,7 @@ pub(crate) struct ArrowForm {
 }
 
 impl ArrowForm {
-    pub(crate) fn ui(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Ask> {
+    pub(crate) fn ui(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Beside> {
         let mut asked = None;
         for (nth, arrow) in near.set.arrows.iter().enumerate() {
             asked = asked.or(ui.push_id(("robot.arrow", nth), |ui| one(ui, (nth, arrow), near)).inner);
@@ -48,7 +48,7 @@ impl ArrowForm {
     }
 
     /// Where a new arrow stands, what it is, and the number it shows first.
-    fn new_one(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Ask> {
+    fn new_one(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Beside> {
         ui.horizontal_wrapped(|ui| {
             for (is_torque, name, about) in [
                 (false, "Force", "A straight arrow at a part or a joint, of one to three numbers"),
@@ -81,11 +81,11 @@ impl ArrowForm {
         let offer = list(ui, &mut self.search, near.offers)?;
         let shows = if self.is_torque { ArrowShows::Torque } else { ArrowShows::Force };
         let number = Taken { name: offer.name, unit: offer.unit, of: (offer.source, offer.number) };
-        with_lane(near.set, (place, shows), &number).ok().map(Ask::Arrow)
+        with_lane(near.set, (place, shows), &number).ok().map(Beside::Arrow)
     }
 
     /// How long 1 N and 1 Nm are drawn.
-    fn scale(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Ask> {
+    fn scale(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Beside> {
         let now = self.scale.follow(&near.set.arrow_scale);
         let mut is_settled = true;
         for (name, about, length) in [
@@ -104,7 +104,7 @@ impl ArrowForm {
                 }
             });
         }
-        self.scale.settled(is_settled).map(Ask::ArrowScale)
+        self.scale.settled(is_settled).map(Beside::ArrowScale)
     }
 }
 
@@ -127,7 +127,7 @@ fn place_text(place: &ArrowPlaceOwned) -> String {
 }
 
 /// One arrow with what can be changed of it.
-fn one(ui: &mut Ui, (nth, arrow): (usize, &ArrowBindingOwned), near: &Near<'_>) -> Option<Ask> {
+fn one(ui: &mut Ui, (nth, arrow): (usize, &ArrowBindingOwned), near: &Near<'_>) -> Option<Beside> {
     let mut now = arrow.clone();
     let shown = ui.vertical(|ui| {
         let removed = head(ui, arrow, near.moment);
@@ -140,13 +140,13 @@ fn one(ui: &mut Ui, (nth, arrow): (usize, &ArrowBindingOwned), near: &Near<'_>) 
     });
     ui.separator();
     if shown.inner {
-        return Some(Ask::NoArrow(arrow.place.clone(), arrow.shows));
+        return Some(Beside::NoArrow(arrow.place.clone(), arrow.shows));
     }
     if now != *arrow {
-        return Some(Ask::Arrow(now));
+        return Some(Beside::Arrow(now));
     }
     let at = shown.response.rect.with_max_x(ui.max_rect().right());
-    let takes = |number: &Taken| with_lane(near.set, (arrow.place.clone(), arrow.shows), number).map(Ask::Arrow);
+    let takes = |number: &Taken| with_lane(near.set, (arrow.place.clone(), arrow.shows), number).map(Beside::Arrow);
     let does = format!("Is a number of the {}", name_of(&arrow.place, arrow.shows));
     dropped(ui, (("robot.drop arrow", nth), at), near, (&does, &takes))
 }

@@ -9,6 +9,7 @@ code:
   - crates/domain/sw_poses/src/colours.rs
   - crates/domain/sw_poses/src/quantity.rs
   - crates/domain/sw_poses/src/shown.rs
+  - crates/domain/sw_poses/src/span.rs
   - crates/domain/sw_poses/src/trace.rs
   - crates/ui/sw_poses_ui/src/guides.rs
   - crates/ui/sw_poses_ui/src/shown.rs

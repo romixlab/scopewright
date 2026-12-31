@@ -105,24 +105,37 @@ fn state_of(
     {
         return Err(why.into());
     }
+    let sum = sum_of((arrow, &numbers), &stand)?;
+    let (value, one) = value_of(arrow.shows, (&numbers, sum), scale)?;
+    Ok(ArrowStateOwned::Held { value, from: point(stand.at), to: tip(stand.at, sum, one)?, taken })
+}
+
+/// The `numbers` of the lanes of `arrow` put together, along the axes of the world.
+fn sum_of((arrow, numbers): (&ArrowBindingOwned, &[f64]), stand: &Stand) -> Result<[f64; 3], NoValue> {
     let mut sum = [0.0_f64; 3];
-    for (lane, number) in arrow.lanes.iter().zip(&numbers) {
-        let along = direction(lane, (&stand, arrow.shows))?;
+    for (lane, number) in arrow.lanes.iter().zip(numbers) {
+        let along = direction(lane, (stand, arrow.shows))?;
         for (sum, along) in sum.iter_mut().zip(along) {
             *sum += along * number;
         }
     }
-    let (value, one) = if arrow.shows == ArrowShows::Torque {
+    Ok(sum)
+}
+
+/// The value of an arrow with these `numbers`, whose `sum` is this, and how long one of it is drawn.
+fn value_of(shows: ArrowShows, (numbers, sum): (&[f64], [f64; 3]), scale: ArrowScale) -> Result<(ArrowValue, PoseLength), NoValue> {
+    if shows == ArrowShows::Torque {
         // it has one lane
-        (ArrowValue::Torque(PoseTorque::bounded(numbers.iter().sum())), scale.torque)
-    } else {
-        let size = sum.iter().map(|along| along * along).sum::<f64>().sqrt();
-        (ArrowValue::Force(PoseForce::bounded(sane(size)?)), scale.force)
-    };
+        return Ok((ArrowValue::Torque(PoseTorque::bounded(numbers.iter().sum())), scale.torque));
+    }
+    let size = sum.iter().map(|along| along * along).sum::<f64>().sqrt();
+    Ok((ArrowValue::Force(PoseForce::bounded(sane(size)?)), scale.force))
+}
+
+/// Where an arrow from `from` ends that shows `sum`, each one of it as long as `one`.
+fn tip(from: Position, sum: [f64; 3], one: PoseLength) -> Result<PosePoint, NoValue> {
     let [x, y, z] = sum.map(|sum| sum * one.get());
-    let from = point(stand.at);
-    let to = PosePoint { x: ahead(from.x, x)?, y: ahead(from.y, y)?, z: ahead(from.z, z)? };
-    Ok(ArrowStateOwned::Held { value, from, to, taken })
+    Ok(PosePoint { x: ahead(from.x, x)?, y: ahead(from.y, y)?, z: ahead(from.z, z)? })
 }
 
 /// `number`, refused where it is infinite or none.

@@ -2,7 +2,7 @@
 //! force or a torque is an arrow, any other quantity colours the part. A number without a unit asks the person.
 
 use crate::binding::bound_to;
-use crate::model::Ask;
+use crate::model::{Ask, Beside};
 use crate::offers::Named;
 use crate::rows::{Moves, Row};
 use egui::Ui;
@@ -107,7 +107,7 @@ impl Way {
             Self::Force => {
                 let part = MaxLen::new(aim.part.clone()).ok().ok_or(LONG)?;
                 let place = ArrowPlaceOwned::Part(part);
-                with_lane(set, (place, ArrowShows::Force), &aim.number).map(Ask::Arrow)
+                with_lane(set, (place, ArrowShows::Force), &aim.number).map(|arrow| Ask::Beside(Beside::Arrow(arrow)))
             }
             Self::Torque => {
                 let row = row?;
@@ -116,9 +116,9 @@ impl Way {
                 }
                 let joint = MaxLen::new(row.name.clone()).ok().ok_or(LONG)?;
                 let place = ArrowPlaceOwned::Joint(joint);
-                with_lane(set, (place, ArrowShows::Torque), &aim.number).map(Ask::Arrow)
+                with_lane(set, (place, ArrowShows::Torque), &aim.number).map(|arrow| Ask::Beside(Beside::Arrow(arrow)))
             }
-            Self::Colour => with_part(set.colour.as_ref(), &aim.part, &aim.number).map(|colour| Ask::Colour(Some(colour))),
+            Self::Colour => with_part(set.colour.as_ref(), &aim.part, &aim.number).map(|colour| Ask::Beside(Beside::Colour(Some(colour)))),
         }
     }
 }
