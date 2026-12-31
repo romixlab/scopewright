@@ -57,6 +57,7 @@ async fn a_log_of_candump_opens_as_a_track_for_each_bus() {
     };
     assert!(body.0.contains("body") && can0.0.contains("can0"), "{told:?}");
     assert_eq!([(body.1, body.2), (can0.1, can0.2)], [(1, 500), (2, 0)]);
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test(start_paused = true)]

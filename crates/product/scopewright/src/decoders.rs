@@ -9,16 +9,17 @@ inventory::submit!(sw_decode::LinkedFile(&sw_decode_dbc::DBC));
 mod tests {
     use ww_self::inline::find_type;
 
-    /// A run carries `sw_items`' definitions (PLAT-77), so an output of another crate, or of a path it lacks, would
+    /// A run carries the definitions of the crate an output names (PLAT-77), so an output of a path the crate lacks would
     /// show with its name only.
     #[test]
     fn every_output_of_a_decoder_is_a_type_the_run_carries() {
-        let items = ww_self::snapshot::decode(sw_items::definitions::SOURCE_BUNDLE).expect("the bundle decodes");
-        let krate = sw_items::ITEMS_VERSION.make_owned();
         for kind in sw_decode::decoders() {
             for output in kind.about.outputs.iter() {
                 let item = &output.item;
-                assert!(find_type(&items, &krate, &item.path).is_some(), "{}: {}", kind.about.id, item.path);
+                let krate = item.defined.unwrap_or_else(|| panic!("{}: {} is not defined", kind.about.id, item.krate));
+                let types = ww_self::snapshot::decode(krate.bundle).expect("the bundle decodes");
+                let found = find_type(&types, &krate.version.make_owned(), &item.path);
+                assert!(found.is_some(), "{}: {}::{}", kind.about.id, item.krate, item.path);
             }
         }
     }

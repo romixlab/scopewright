@@ -8,7 +8,7 @@ use sw_link::{EngineError, PUTS_MAX};
 use ww_si::units::Item;
 use ww_si::{Count, Millis};
 
-const TEXT: ItemType = ItemType::linked("sw_items", "Text");
+const TEXT: ItemType = ItemType::of(&sw_items::ITEMS, "Text");
 
 /// Hangs on `hang`, writes more than one step may on anything else.
 struct Bad;

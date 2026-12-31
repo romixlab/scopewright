@@ -8831,6 +8831,7 @@ dependencies = [
  "sw_decode",
  "sw_decode_api",
  "sw_describe",
+ "sw_items",
  "sw_panel_testkit",
  "sw_panels",
  "typetag",

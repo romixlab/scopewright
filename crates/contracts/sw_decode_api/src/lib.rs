@@ -19,6 +19,3 @@ pub use kind::{About, BadFile, BadParams, DecodeFile, DecoderKind, FileDecoder, 
 
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
 pub const VERSION: u32 = 1;
-
-// The edge of the crate map; the `as _` goes once code names the crate.
-use sw_items as _;

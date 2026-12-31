@@ -11,7 +11,7 @@ use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
-const TEXT: ItemType = ItemType::linked("sw_items", "Text");
+const TEXT: ItemType = ItemType::of(&sw_items::ITEMS, "Text");
 
 /// Gives each item back, tells a gap as `gap`, the end as `end`; an empty item is none.
 struct Echo;

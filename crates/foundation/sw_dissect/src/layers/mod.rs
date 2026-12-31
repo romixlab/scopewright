@@ -2,13 +2,13 @@
 
 use crate::Dissector;
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS_CRATE;
+use sw_items::ITEMS;
 use sw_items::net::{CONNECTION_PATH, TROUBLE_PATH};
 
 /// The track of the connections.
-pub const CONNECTIONS: Port = Port::linked("connections", ItemType::linked(ITEMS_CRATE, CONNECTION_PATH));
+pub const CONNECTIONS: Port = Port::linked("connections", ItemType::of(&ITEMS, CONNECTION_PATH));
 /// The track of what is wrong with the frames.
-pub const TROUBLES: Port = Port::linked("troubles", ItemType::linked(ITEMS_CRATE, TROUBLE_PATH));
+pub const TROUBLES: Port = Port::linked("troubles", ItemType::of(&ITEMS, TROUBLE_PATH));
 
 /// Makes a module of each name, and lists its dissector, and of those with a track of their own, its port.
 macro_rules! layers {

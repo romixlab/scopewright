@@ -37,6 +37,7 @@ use eventfull_time::ClockError;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
+use sw_items::ItemCrate;
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
@@ -373,7 +374,7 @@ impl Captures {
             actor,
             memory_max: None,
             drops: false,
-            bundles: vec![Carried::items()],
+            bundles: vec![Carried::of(&sw_items::ITEMS)],
         })
     }
 
@@ -554,6 +555,21 @@ impl Capture {
     /// The run's id.
     pub fn id(&self) -> RunId {
         self.writer.id()
+    }
+
+    /// Has the run carry the definitions of `items`, for a track of its types added next. A crate carried already keeps
+    /// its first bundle.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store cannot write them.
+    pub fn carry(&mut self, items: &ItemCrate) -> Result<(), CaptureError> {
+        let krate = items.version.make_owned();
+        if self.bundles.iter().all(|(carried, _)| *carried != krate) {
+            self.writer.add_bundle(items.hash, items.bundle)?;
+            self.bundles.push((krate, items.hash.to_vec()));
+        }
+        Ok(())
     }
 
     /// Adds an events track of `shape`, placed as `hints` say. Returns its id and its writer.

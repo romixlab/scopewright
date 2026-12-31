@@ -201,6 +201,7 @@ async fn a_capture_opens_as_packets_headers_and_connections() {
         told(&bench, "troubles").await,
         ["2000 us: frame 3, udp: the capture kept too few bytes of the frame"]
     );
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test(start_paused = true)]

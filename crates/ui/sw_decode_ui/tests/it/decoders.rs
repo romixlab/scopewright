@@ -41,7 +41,7 @@ fn make(_params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
 }
 
 static INPUTS: [Port; 1] = [Port::linked("records", ItemType::linked("portwright_api", "PdRecord"))];
-static OUTPUTS: [Port; 1] = [Port::linked("nothing", ItemType::linked("sw_items", "Text"))];
+static OUTPUTS: [Port; 1] = [Port::linked("nothing", ItemType::of(&sw_items::ITEMS, "Text"))];
 
 static REFUSER: DecoderKind =
     DecoderKind::linked(About::linked(("refuser", "Refuser"), "Reads no item.", (&INPUTS, &OUTPUTS)), no_params, make);

@@ -19,7 +19,7 @@ use ww_si::Count;
 use ww_si::units::Item;
 
 const RECEIVED: ItemType = ItemType::linked("sw_fake_device", "Received");
-const TEXT: ItemType = ItemType::linked("sw_items", "Text");
+const TEXT: ItemType = ItemType::of(&sw_items::ITEMS, "Text");
 const CONSOLE: &str = "console[0].received";
 
 /// Gives each item back; crashes on one that says `crash`.

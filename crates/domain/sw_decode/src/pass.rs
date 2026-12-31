@@ -39,8 +39,8 @@ impl Recipe {
     ///
     /// [DecodeError] when it does not take its parameters, or writes items the app cannot keep.
     pub fn check(&self) -> Result<Option<String>, DecodeError> {
-        // the wire version of another crate's items is not known
-        if let Some(port) = self.kind.about.outputs.iter().find(|port| port.item.krate != sw_items::ITEMS_CRATE) {
+        // a run carries the definitions of what it holds
+        if let Some(port) = self.kind.about.outputs.iter().find(|port| port.item.defined.is_none()) {
             return Err(DecodeError::ForeignItems { port: port.name.clone().into_owned() });
         }
         self.start().map(|running| running.instead())
@@ -71,7 +71,7 @@ pub enum DecodeError {
         /// The input.
         port: String,
     },
-    /// An output holds items of a crate the app does not keep.
+    /// An output has items of a crate it only names, whose version and definitions are not known.
     ForeignItems {
         /// The output.
         port: String,

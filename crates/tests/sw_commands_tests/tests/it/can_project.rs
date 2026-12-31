@@ -67,7 +67,7 @@ fn brittle(file: &DecodeFile<'_>) -> Result<DecoderKind, BadFile> {
         name: Cow::Owned(file.name.to_owned()),
         description: Cow::Borrowed("Gives each frame back."),
         inputs: Cow::Owned(vec![Port::linked("frames", ItemType::linked("ww_can_bus", "RxFrame"))]),
-        outputs: Cow::Owned(vec![Port::linked(SIGNALS[0], ItemType::linked("sw_items", "Text"))]),
+        outputs: Cow::Owned(vec![Port::linked(SIGNALS[0], ItemType::of(&sw_items::ITEMS, "Text"))]),
     };
     Ok(DecoderKind::made(about, Arc::new(Brittle { is_broken: file.bytes == b"broken" })))
 }

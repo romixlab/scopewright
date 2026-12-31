@@ -40,6 +40,7 @@ pub mod i2c;
 mod i2c_text;
 #[cfg(feature = "std")]
 mod item;
+mod item_crate;
 pub mod layout;
 pub mod net;
 pub mod pd;
@@ -60,6 +61,7 @@ use ww_api::ww_version::{FullVersion, WireVersion};
 
 #[cfg(feature = "std")]
 pub use definitions::type_ref_owned;
+pub use item_crate::ItemCrate;
 
 /// The crate that names every item type here: the first half of an eventfull item type.
 pub const ITEMS_CRATE: &str = "sw_items";
@@ -69,6 +71,14 @@ pub const ITEMS_VERSION: FullVersion<'static> = ww_api::full_version!();
 
 /// The wire version of every item type here, as `[package.metadata.wire_weaver]` in `Cargo.toml` declares it.
 pub const WIRE: WireVersion = ww_api::wire_version!();
+
+/// This crate, as a track and a run name it.
+pub const ITEMS: ItemCrate = ItemCrate {
+    version: ITEMS_VERSION,
+    wire: WIRE,
+    hash: &definitions::SOURCE_API_HASH,
+    bundle: definitions::SOURCE_BUNDLE,
+};
 
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
 pub const VERSION: u32 = 15;

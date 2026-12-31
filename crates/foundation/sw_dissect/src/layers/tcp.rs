@@ -2,12 +2,12 @@
 
 use crate::{Claim, Dissector, Field, Layer, Next, Segment, Stop, Value, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS_CRATE;
+use sw_items::ITEMS;
 use sw_items::net::{Endpoint, FlowProtocol, StreamNumber, TCP_PATH, Tcp, TcpFlags, TroubleKind};
 use ww_si::Bytes;
 
 /// The track of its headers.
-pub(crate) const PORT: Port = Port::linked("tcp", ItemType::linked(ITEMS_CRATE, TCP_PATH));
+pub(crate) const PORT: Port = Port::linked("tcp", ItemType::of(&ITEMS, TCP_PATH));
 
 /// Bytes of a header without options.
 const HEADER_MIN: u8 = 20;
