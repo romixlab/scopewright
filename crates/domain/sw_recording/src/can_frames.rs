@@ -1,7 +1,7 @@
 //! `session.can`: a frame sent on a CAN bus, once (CAN-7). [crate::can_timers] sends one again and again.
 //!
-//! Sending is one item of the bus's `tx` sink, given to the role's slot like any other caller's, so it leaves its act and
-//! takes its turn. Nothing here configures a bus.
+//! Sending is one item of the bus's `tx` sink, given to the role's slot like any other caller's, so it takes its turn.
+//! Nothing here configures a bus.
 
 use crate::host::RecordHost;
 use std::sync::{Arc, Weak};
@@ -11,7 +11,7 @@ use sw_session_api::SessionError;
 use sw_session_host::calls::{invalid, wrong_state};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
-use wire_weaver::call::{CallError, Error, item_source};
+use wire_weaver::call::{CallError, Error, ErrorKind, item_source};
 use wire_weaver::slot::{MountBackend, MountCell};
 use ww_can_bus::FrameOwned;
 
@@ -53,6 +53,27 @@ impl Sending {
         })
     }
 
+    /// Checks that the device has the bus, by a read of its state for the caller of `cx`: the API tells an array of buses,
+    /// not how many there are. Nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// When there is no such bus, the device left or does not answer.
+    pub(crate) async fn check_bus(&self, cx: &CallContext) -> Result<(), CallError<SessionError>> {
+        let device = self.device().ok_or_else(|| wrong_state(AWAY))?;
+        let api = device.api().ok_or_else(|| wrong_state(AWAY))?;
+        let bus = self.sink.split_last().map_or(&[][..], |(_, bus)| bus);
+        // a device that leaves its state out is asked nothing
+        let Some(status) = sw_can::item_path(&api, bus, BusItem::Status) else {
+            return Ok(());
+        };
+        match device.request(cx, &status, PathOp::Read).await {
+            Ok(_) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::Unimplemented => Err(unknown(LookupError::UnknownSource)),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// The device of the bus while it is still in its slot; `None` once it left, also when it or another came since.
     pub(crate) fn device(&self) -> Option<Arc<dyn MountBackend>> {
         self.mount.backend().filter(|now| Weak::ptr_eq(&Arc::downgrade(now), &self.device))
@@ -67,7 +88,7 @@ impl Sending {
     ///
     /// # Errors
     ///
-    /// Those of the device, and [ErrorKind::Unavailable](wire_weaver::call::ErrorKind::Unavailable) once it left.
+    /// Those of the device, and [ErrorKind::Unavailable] once it left.
     pub(crate) async fn send(&self, cx: &CallContext) -> Result<(), Error> {
         let op = PathOp::Sink(item_source(futures_lite::stream::iter([self.item.clone()])));
         let device = self.device().ok_or_else(|| Error::unavailable(AWAY))?;
