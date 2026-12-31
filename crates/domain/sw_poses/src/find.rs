@@ -95,7 +95,7 @@ pub fn find(
         left_out,
         others,
         others_left_out,
-        looked_at: count(moved.series.len()),
+        looked_at: count_of(&moved.series),
         is_cut: moved.is_cut,
     })
 }
@@ -111,6 +111,13 @@ fn asked<'a>((set, robot): (&'a PoseSetOwned, &Robot), wanted: &'a MoveWantedOwn
     };
     let by = amount(wanted.by, sort).map_err(|_why| wants())?;
     let stood = amount(wanted.stood, sort).map_err(|_why| wants())?;
+    means_a_move(wanted, (by, stood))?;
+    let tolerance = tolerance(wanted.known).ok_or_else(|| unfit("it is from a later version"))?;
+    Ok(Asked { wanted, set, sort, by, stood, tolerance })
+}
+
+/// Checks that `wanted` tells a move of some way in some time, `by` so much from where the joint `stood`.
+fn means_a_move(wanted: &MoveWantedOwned, (by, stood): (f64, f64)) -> Answer<()> {
     if !(by.is_finite() && by != 0.0 && stood.is_finite()) {
         return Err(unfit("the move is a number other than 0"));
     }
@@ -120,8 +127,7 @@ fn asked<'a>((set, robot): (&'a PoseSetOwned, &Robot), wanted: &'a MoveWantedOwn
     if wanted.counts_per_turn.is_some_and(|counts| counts.get() == 0) {
         return Err(unfit("a turn has at least one count"));
     }
-    let tolerance = tolerance(wanted.known).ok_or_else(|| unfit("it is from a later version"))?;
-    Ok(Asked { wanted, set, sort, by, stood, tolerance })
+    Ok(())
 }
 
 /// The binding that explains the `way` of `series`; `None` where its number is not of the sort the joint takes.
@@ -210,13 +216,12 @@ fn judged(ranked: Vec<Ranked>) -> Vec<ProposalOwned> {
 
 /// The first `N` of `all`, and how many more there are.
 fn most<T, const N: usize>(mut all: Vec<T>) -> (MaxLen<Vec<T>, N>, Count<Item, u32>) {
-    let left_out = count(all.len().saturating_sub(N));
-    all.truncate(N);
-    (MaxLen::new(all).expect("cut to its most"), left_out)
+    let rest = all.split_off(all.len().min(N));
+    (MaxLen::new(all).expect("cut to its most"), count_of(&rest))
 }
 
-fn count(items: usize) -> Count<Item, u32> {
-    Count::new(u32::try_from(items).unwrap_or(u32::MAX))
+fn count_of<T>(all: &[T]) -> Count<Item, u32> {
+    Count::new(u32::try_from(all.len()).unwrap_or(u32::MAX))
 }
 
 /// `pick` as a binding holds it.
