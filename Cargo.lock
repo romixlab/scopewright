@@ -8064,6 +8064,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture_api",
  "sw_commands",
+ "sw_data_api",
  "sw_decode_api",
  "sw_demo",
  "sw_panels",

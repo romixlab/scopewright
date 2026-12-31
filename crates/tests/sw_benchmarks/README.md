@@ -110,3 +110,15 @@ ways in turns, 11 pairs of runs:
 | FLAC, 47 MB | 1245 ms | 1003 ms | 14 % shorter | 129 MiB | 148 MiB |
 
 Single pairs lie between 9 % shorter and 32 % longer for the WAV, and between 23 % shorter and 31 % longer for the FLAC.
+
+## Filters of lanes
+
+```sh
+target/release/sw_benchmarks filters
+```
+
+A log of a million CAN frames and a capture of a million packets, each opened in a session of its own. Six filters of three terms are
+set 5 times on their lanes. The time is from the command until every item is judged. The last filter of each three has a part that
+runs as a script, for the items that its other parts do not settle.
+
+No numbers are kept here yet.
