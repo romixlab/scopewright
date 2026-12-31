@@ -385,6 +385,21 @@ fn reset_of_the_update_channel_writes_stable() {
     assert_eq!(home.text(), "[updates]\nchannel = \"stable\"\n");
 }
 
+/// The channel is one of three buttons, each saying on hover what it brings.
+#[test]
+fn the_update_channel_is_switched_by_a_click() {
+    let home = Home::with("");
+    let mut h = page(home.layered(&[], &[]), "updates");
+    h.get_by_label("updates.channel: Nightly").hover();
+    h.run_steps(30);
+    h.get_by_label_contains("which may break");
+    for (button, channel) in [("Nightly", "nightly"), ("Beta", "beta"), ("Stable", "stable")] {
+        h.get_by_label(&format!("updates.channel: {button}")).click();
+        h.run_steps(4);
+        assert_eq!(home.text(), format!("[updates]\nchannel = \"{channel}\"\n"));
+    }
+}
+
 /// The Timeline page of the Settings window sets the levels spectrograms show (TL-304): the file holds the choice, and
 /// the lane's menu names it.
 #[test]
@@ -398,7 +413,7 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     h.set_size(egui::vec2(1100.0, 1500.0));
     h.state_mut().app_mut().open_settings("timeline");
     h.run_steps(4);
-    enter(&mut h, "120 dB", "60 dB");
+    h.get_by_label("timeline.spectrogram_levels: 60 dB").click();
     h.run_steps(4);
     assert_eq!(home.text(), "[timeline]\nspectrogram_levels = \"60 dB\"\n");
     // the window covers the lanes: its own Close, the topmost one

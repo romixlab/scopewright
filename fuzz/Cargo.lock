@@ -3182,7 +3182,7 @@ dependencies = [
 [[package]]
 name = "ve_chart"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#e606f7a1141e4133c35aec0860e5f62a103f6bfe"
+source = "git+https://github.com/vhrdtech/vhrd_egui#1fc80bd7e49c49debb5040727fc4dde6e9582a26"
 dependencies = [
  "exact_units",
  "libm",
