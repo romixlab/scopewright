@@ -77,9 +77,10 @@ impl Sink for Tree {
 
     fn field(&mut self, field: &'static Field, place: Place, value: Value<'_>) {
         self.push(PacketRowKind::Field, (field.name, field.label, &value.text(field.kind)), place);
-        if value == Value::Group {
-            self.depth = self.depth.saturating_add(1);
-        }
+    }
+
+    fn begin_group(&mut self) {
+        self.depth = self.depth.saturating_add(1);
     }
 
     fn end_group(&mut self) {

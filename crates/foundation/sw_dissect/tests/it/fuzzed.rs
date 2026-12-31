@@ -2,7 +2,7 @@
 //!
 //! The first two bytes are the link type, the third says how many bytes the capture cut; the rest is the frame.
 
-use sw_dissect::{Dissector, Field, Input, LAYERS_MAX, Place, Segment, Sink, Value, dissect};
+use sw_dissect::{Dissector, Field, Input, LAYERS_MAX, Place, Segment, Sink, Value, ValueKind, dissect};
 use sw_items::net::{FrameNumber, LinkType, StreamNumber, TroubleKind};
 use ww_si::{Bytes, Index};
 
@@ -32,7 +32,11 @@ impl Sink for Checks {
     fn field(&mut self, field: &'static Field, place: Place, value: Value<'_>) {
         assert!(place.start <= place.end, "{} is backwards", field.name);
         assert!(place.end <= self.len, "{} is past the frame", field.name);
-        self.groups += usize::from(value == Value::Group);
+        assert!(value != Value::Group || field.kind == ValueKind::Group, "{} has no value", field.name);
+    }
+
+    fn begin_group(&mut self) {
+        self.groups += 1;
     }
 
     fn end_group(&mut self) {

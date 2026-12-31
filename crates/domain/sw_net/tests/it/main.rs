@@ -42,6 +42,28 @@ fn a_tree_has_each_field_at_its_bytes() {
 }
 
 #[test]
+fn the_flags_of_tcp_are_one_row_with_its_number_above_each_flag() {
+    let (_, syn) = include_bytes!("../../../../../fuzz/corpus/dissect/tcp_syn").split_at(3);
+    let tree = tree(&frame(syn));
+    let flags = tree.rows.iter().filter(|row| row.name.as_str().starts_with("tcp.flags"));
+    let flags: Vec<_> = flags.map(|row| (row.name.as_str(), row.depth.get(), row.value.as_str())).collect();
+    let expected = [
+        ("tcp.flags", 1, "0x0002"),
+        ("tcp.flags.cwr", 2, "no"),
+        ("tcp.flags.ece", 2, "no"),
+        ("tcp.flags.urg", 2, "no"),
+        ("tcp.flags.ack", 2, "no"),
+        ("tcp.flags.push", 2, "no"),
+        ("tcp.flags.reset", 2, "no"),
+        ("tcp.flags.syn", 2, "yes"),
+        ("tcp.flags.fin", 2, "no"),
+    ];
+    assert_eq!(flags, expected);
+    let window = tree.rows.iter().find(|row| row.name.as_str() == "tcp.window_size_value").expect("a window");
+    assert_eq!(window.depth.get(), 1, "the group ended");
+}
+
+#[test]
 fn a_cut_frame_shows_what_was_read_and_what_is_missing() {
     let cut = frame(&DATAGRAM[..36]);
     let line = Line::of(&cut);

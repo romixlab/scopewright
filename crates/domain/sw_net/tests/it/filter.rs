@@ -322,3 +322,14 @@ fn the_corpus_of_net_filter_is_read() {
     assert!(passing > 0, "no frame passes in {}", folder.display());
     assert!(refused > 0, "no filter is refused in {}", folder.display());
 }
+
+#[test]
+fn the_flags_of_tcp_compare_as_one_number_and_each_by_itself() {
+    let (_, syn) = SYN.split_at(3);
+    for filter in ["tcp.flags == 0x02", "tcp.flags", "tcp.flags.syn", "tcp.flags.ack == 0"] {
+        assert!(passes_of(syn, filter), "{filter} passes");
+    }
+    for filter in ["tcp.flags == 0x12", "tcp.flags != 2", "tcp.flags.ack"] {
+        assert!(!passes_of(syn, filter), "{filter} does not pass");
+    }
+}
