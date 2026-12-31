@@ -34,8 +34,23 @@ path = "tests/it/export_modules/programs/tracks.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "sw_test_calls"
+path = "tests/it/export_modules/programs/calls.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "sw_test_hostile_calls"
+path = "tests/it/export_modules/programs/hostile_calls.rs"
+test = false
+doc = false
+
 # the programs' alone; a browser starts no programs
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the modules that menu entries call, an honest and a hostile one (DATA-26)
+eventfull_call_program = { workspace = true }
+eventfull_call_trial = { workspace = true }
 eventfull_export_module = { workspace = true }
 eventfull_export_program = { workspace = true }
 eventfull_module_host = { workspace = true }

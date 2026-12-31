@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use sw_modules::{InUse, Listed};
 
-pub use eventfull_module_api::{EntryOwned, PlaceOwned, RunsOwned};
+pub use eventfull_module_api::{Effect, EntryOwned, PlaceOwned, RunsOwned};
 
 /// The id of the made module.
 pub const MODULE: &str = "org.example.bench";
@@ -72,6 +72,38 @@ pub fn with_decoder(entries: Vec<EntryOwned>, starts: Arc<AtomicUsize>) -> InUse
     modules
 }
 
+/// The app's own modules and a program called Bench whose `entries` call it; its files lie in `folder`. No program runs: each call
+/// is answered by what `says` gives.
+///
+/// # Panics
+///
+/// The entries break a rule of the contract, or the folder can't be written.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn with_calls(folder: &std::path::Path, entries: Vec<EntryOwned>, says: impl Fn() -> String + Send + Sync + 'static) -> InUse {
+    use eventfull_call_module::api::{CallDoneOwned, CallInfoOwned};
+    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+
+    let mut module = eventfull_call_module::Module::new(MODULE, "Bench", "1.0.0", "MIT");
+    for entry in entries {
+        if let RunsOwned::Call { name, .. } = &entry.runs {
+            let info = CallInfoOwned { name: name.clone(), settings: vec![] };
+            module = module.call(info, |_called, _desk| async { eventfull_call_module::done("") });
+        }
+        module = module.entry(entry);
+    }
+    let shape = module.shape().expect("the entries keep to the contract");
+    let program = folder.join("bench");
+    std::fs::write(&program, "no program").expect("written");
+    let bytes = shape.to_ww_bytes_owned().expect("it has a wire form");
+    std::fs::write(folder.join("bench.shape"), bytes).expect("written");
+    let file = eventfull_module_host::read_module(&program).expect("both files read");
+    let mut modules = InUse::own();
+    let answer = move |_run: sw_modules::CallRun<'_>| Ok(CallDoneOwned { said: says() });
+    modules.calls.push(sw_modules::CallModule::program(file, false, answer));
+    modules
+}
+
 fn shape(own: &ShapeOwned, entries: Vec<EntryOwned>) -> ShapeOwned {
     ShapeOwned {
         module: MODULE.to_owned(),
@@ -98,6 +130,12 @@ pub fn entry(id: &str, places: Vec<PlaceOwned>, runs: RunsOwned) -> EntryOwned {
 #[must_use]
 pub fn work(contract: &str, name: &str) -> RunsOwned {
     RunsOwned::Work { contract: contract.to_owned(), name: name.to_owned() }
+}
+
+/// The call `name` of the module itself, which states that it does `effect`.
+#[must_use]
+pub fn a_call(name: &str, effect: Effect) -> RunsOwned {
+    RunsOwned::Call { name: name.to_owned(), effect }
 }
 
 /// The run of the step that [with] offers first.
