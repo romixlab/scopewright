@@ -271,7 +271,7 @@ impl Acting {
 }
 
 /// Whether the request was refused since the device has another API than the one it was built for: nothing went out.
-fn is_changed(answer: &Result<PathAnswer, Error>) -> bool {
+pub(crate) fn is_changed(answer: &Result<PathAnswer, Error>) -> bool {
     answer.as_ref().is_err_and(DeviceChanged::is_in)
 }
 

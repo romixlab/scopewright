@@ -9,11 +9,12 @@ use std::sync::Arc;
 use sw_actors_api::{Actors as _, ActorsError};
 use sw_api::Scopewright as _;
 use sw_api_types::{
-    AnswerOwned, ApprovalId, Authority, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned, MarkerKind, OutcomeOwned, SessionId, TapeId,
+    ActViewOwned, ActorKind, ActorMatch, AnswerOwned, ApprovalId, Authority, Decision, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned,
+    MarkerKind, OutcomeOwned, PolicyOwned, RuleOwned, SessionId, TapeId,
 };
 use sw_commands::SESSION;
 use sw_devices_api::Hub as _;
-use sw_fake_device::{FakePortwright, Hashed, vbus_cycle_args, vbus_cycle_path};
+use sw_fake_device::{FakePortwright, Hashed, vbus_cycle_args, vbus_cycle_path, vbus_path};
 use sw_session_api::{Project as _, Session as _, Tapes as _};
 use sw_view_api::View as _;
 use tokio::task::JoinHandle;
@@ -57,6 +58,41 @@ fn plug_hashed(bench: &Bench, serial: &str) -> (String, Arc<FakePortwright>) {
     let device = Arc::new(FakePortwright::new());
     let key = bench.hub.plug("portwright", serial, Arc::new(Hashed::new(device.clone(), 1)));
     (key, device)
+}
+
+/// A Portwright of `serial` whose API has the hash of `hash` in each byte, plugged into the bench's hub; its key.
+fn plug_firmware(bench: &Bench, serial: &str, hash: u8) -> (String, Arc<Hashed<FakePortwright>>) {
+    let device = Arc::new(Hashed::new(Arc::new(FakePortwright::new()), hash));
+    (bench.hub.plug("portwright", serial, device.clone()), device)
+}
+
+/// The acts of the agent, oldest first.
+async fn agent_acts(bench: &Bench) -> Vec<ActViewOwned> {
+    let mut acts = bench.acts().await;
+    acts.retain(|act| act.actor == Bench::agent_id());
+    acts
+}
+
+/// The agent's call, let run by the yes to `approval`, left one act: refused, for the device it was meant for.
+async fn is_refused_once(bench: &Bench, approval: ApprovalId) {
+    let acts = agent_acts(bench).await;
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!((act.outcome.clone(), act.via), (OutcomeOwned::Denied, Authority::Approval(approval)));
+    assert_eq!(act.role, Some(role(ROLE)));
+    assert_eq!(act.path.as_str(), "devices.portwright0.plug.vbus_cycle");
+}
+
+/// The person writes a rule: an agent asks before it reads the device under [ROLE].
+async fn asks_before_reads(bench: &Bench) {
+    let mut rules = vec![RuleOwned {
+        actor: ActorMatch::Kind(ActorKind::Agent),
+        device: DeviceMatchOwned::Role(role(ROLE)),
+        effects: Effects::READ,
+        decision: Decision::Ask,
+    }];
+    rules.extend(sw_actors::default_policy().rules.into_inner());
+    let policy = PolicyOwned { rules: MaxLen::new(rules).expect("a few rules") };
+    bench.served.actors().set_policy(&Bench::person(), policy).await.expect("the person sets it");
 }
 
 /// The device of `key` gets [ROLE] and is connected, by the person.
@@ -165,9 +201,7 @@ async fn an_approved_call_does_not_run_on_a_device_that_came_since() {
     let why = denied(call).await;
     assert!(why.contains("another device"), "{why}");
     assert!(first.cycles().is_empty() && second.cycles().is_empty());
-    let acts = bench.acts().await;
-    let act = acts.iter().find(|act| act.actor == Bench::agent_id()).expect("it leaves an act");
-    assert_eq!((act.outcome.clone(), act.via), (OutcomeOwned::Denied, Authority::Approval(approval.id)));
+    is_refused_once(&bench, approval.id).await;
 }
 
 /// The same with two devices whose APIs have no hash: the slot itself refuses, as nothing says that they are the same.
@@ -185,6 +219,67 @@ async fn an_approved_call_does_not_run_on_another_device_without_a_hash() {
     let refused = call.await.expect("the task ends").expect_err("it does not run");
     assert!(MountChanged::of(&refused).is_some(), "{refused}");
     assert!(first.cycles().is_empty() && second.cycles().is_empty());
+    is_refused_once(&bench, approval.id).await;
+}
+
+/// The same with two devices whose APIs have different hashes: the call is of the device it was approved for.
+#[tokio::test(start_paused = true)]
+async fn an_approved_call_does_not_run_on_a_device_with_another_hash() {
+    let bench = Bench::new();
+    let (b1, first) = plug_firmware(&bench, "B1", 1);
+    let (b2, second) = plug_firmware(&bench, "B2", 2);
+    seat(&bench, &b1).await;
+    let call = cycles(&bench).await;
+    let approval = bench.pending().await.remove(0);
+    yes(&bench, approval.id).await;
+    seat(&bench, &b2).await;
+    let why = denied(call).await;
+    assert!(why.contains("another device"), "{why}");
+    assert!(!first.asked().contains(&vbus_cycle_path().to_vec()), "{:?}", first.asked());
+    assert!(!second.asked().contains(&vbus_cycle_path().to_vec()), "{:?}", second.asked());
+    is_refused_once(&bench, approval.id).await;
+}
+
+/// The device hears of the call and refuses it, as other firmware runs on it since: it wrote the act, and the slot adds none.
+#[tokio::test(start_paused = true)]
+async fn a_refusal_the_device_wrote_is_not_told_twice() {
+    let bench = Bench::new();
+    let (b1, device) = plug_firmware(&bench, "B1", 1);
+    seat(&bench, &b1).await;
+    let call = cycles(&bench).await;
+    let approval = bench.pending().await.remove(0);
+    yes(&bench, approval.id).await;
+    device.becomes(2);
+    let refused = call.await.expect("the task ends").expect_err("it does not run");
+    assert!(MountChanged::of(&refused).is_some(), "{refused}");
+    let acts = agent_acts(&bench).await;
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!(act.via, Authority::Approval(approval.id));
+    assert!(matches!(act.outcome, OutcomeOwned::Failed { .. }), "{act:?}");
+}
+
+/// A read the person is asked about, approved for a device without a hash, finds another one: it leaves no act.
+#[tokio::test(start_paused = true)]
+async fn an_approved_read_refused_on_another_device_leaves_no_act() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let (b2, _) = plug(&bench, "B2");
+    seat(&bench, &b1).await;
+    asks_before_reads(&bench).await;
+    let named = MountNameOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+    let index = bench.served.devices_index_of(&Bench::person(), named).await;
+    let index = index.expect("readable").expect("mounted once");
+    let served = bench.served.clone();
+    let read = tokio::spawn(async move {
+        let cx = Bench::agent();
+        served.devices(&cx, index).await?.read(&cx, &vbus_path()).await
+    });
+    let approval = bench.pending().await.remove(0);
+    yes(&bench, approval.id).await;
+    seat(&bench, &b2).await;
+    let refused = read.await.expect("the task ends").expect_err("it does not run");
+    assert!(MountChanged::of(&refused).is_some(), "{refused}");
+    assert_eq!(agent_acts(&bench).await, []);
 }
 
 /// The person marks session 1, so it stays open, and opens another.
