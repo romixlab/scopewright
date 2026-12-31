@@ -1,7 +1,7 @@
 //! An enum carrying a quantity, filled in on the form: the whole number goes as the typed client writes it, in the
 //! narrowest type, so firmware built without `i32` reads it (the B135B's `set_termination` refused `I32(120)`).
 
-use super::{ROLE, bench, model};
+use super::{ROLE, bench, model, target};
 use futures_lite::future::block_on;
 use sw_fake_device::Termination;
 use sw_tree::form::Field;
@@ -28,7 +28,7 @@ fn terminate_with(text: Option<&str>) -> Termination {
         text.clone_into(field);
     }
     let bytes = form.encode(args, &model).expect("the form encodes");
-    block_on(device::request(api, ROLE.to_owned(), path.wire(), PathOp::Call(bytes))).expect("the fake answers");
+    block_on(device::request(api, target(ROLE), path.wire(), PathOp::Call(bytes))).expect("the fake answers");
     device.cans()[0].termination()
 }
 
@@ -49,7 +49,7 @@ fn arguments_the_device_cannot_read_are_told_in_words() {
     let path = Path::parse("can[0].set_termination", &model).expect("a method");
     let (api, _device) = bench(true);
     let error =
-        block_on(device::request(api, ROLE.to_owned(), path.wire(), PathOp::Call(vec![0xFF]))).expect_err("no termination in one byte");
+        block_on(device::request(api, target(ROLE), path.wire(), PathOp::Call(vec![0xFF]))).expect_err("no termination in one byte");
     let text = error.to_string();
     assert!(text.contains("could not read the arguments"), "{text}");
 }
@@ -79,7 +79,7 @@ fn a_struct_has_a_field_per_field_and_a_quantity_is_one_field() {
     "q!(0.12 kΩ)".clone_into(text);
     *listen_only = true;
     let bytes = form.encode(args, &model).expect("the form encodes");
-    block_on(device::request(api, ROLE.to_owned(), path.wire(), PathOp::Call(bytes))).expect("the fake answers");
+    block_on(device::request(api, target(ROLE), path.wire(), PathOp::Call(bytes))).expect("the fake answers");
     assert!(device.cans()[0].listen_only());
     assert!(matches!(device.cans()[0].termination(), Termination::On(ohm) if ohm.to_string() == "0.12 kΩ"));
 }

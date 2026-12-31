@@ -7,7 +7,7 @@ use crate::projects::{Fixed, PROJECT, Projects};
 use crate::{FaceError, Oversized, Root, json_text, refs};
 use serde_json::{Map, Value, json};
 use sw_settings::{McpSettings, ReplySize};
-use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp, Written};
+use wire_weaver::by_path::{PathAnswer, PathOp, Written};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, Effects, FieldsOwned, TypeOwned, ValueOwned};
@@ -83,7 +83,7 @@ pub(crate) async fn call(
         let effects = plan.effects.names().collect::<Vec<_>>().join(", ");
         return Err(FaceError::NotRead { path: target.path, effects, instead: "call it with `execute`" });
     }
-    let answer = root.request(cx, &target.ids, plan.op).await.map_err(FaceError::Call)?;
+    let answer = target.request(root, cx, plan.op).await?;
     if let (true, Answer::Value(ty)) = (pictures::is_picture(&target.path), &plan.answer) {
         let encoded = answer.into_bytes().map_err(FaceError::Call)?;
         return Reply::of_picture(&target.model, (ty, &encoded), reply_max);

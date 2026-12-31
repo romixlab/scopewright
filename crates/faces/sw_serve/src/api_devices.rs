@@ -3,6 +3,9 @@
 //! A request below `devices.<role>` goes through the gate and to the device beside the connection, so one that waits for the
 //! person holds up no other. Calls, reads and writes are served; a device's streams, sinks and observed values are refused
 //! with a text that says so.
+//!
+//! A request names the API it was built for, and the slot refuses it once another one is there. One that names none, of a
+//! program built before that, is refused where the device's API has a tag: which one it was built for is never guessed.
 
 use crate::api_server::{ApiServer, api_impl};
 use core::future::pending;
@@ -14,9 +17,11 @@ use tokio::task::{AbortHandle, Id, JoinError, JoinSet};
 use wire_weaver::by_path::PathOp;
 use wire_weaver::call::Error;
 use wire_weaver::prelude::{GetResult, RpcResult, SerializeShrinkWrapOwned as _, UNib32};
+use wire_weaver::slot::MountChanged;
 use wire_weaver::{CallContext, CommonError, Context, EventOut, EventWriter, Failure, MessageSink, Route, ValidIndicesOwned, forward};
 use wire_weaver_client::ww_client_server::mount::{MountAnswer, MountRequest};
-use wire_weaver_client::ww_client_server::{Error as WireError, ErrorKind, RequestKind, ResourceIndex, StreamSideband, dispatch, util};
+use wire_weaver_client::ww_client_server::path_op::slot_failure_error;
+use wire_weaver_client::ww_client_server::{Error as WireError, ErrorKind, RequestKind, ResourceIndex, StreamSideband, util};
 use wire_weaver_server::{PumpId, Serves as _};
 use ww_api::mount::{MountNameOwned, MountPresenceOwned};
 use ww_keyed::KeyEvent;
@@ -38,6 +43,9 @@ const ERROR_SITE: u32 = 60_000;
 
 /// Refuses what is not served of a device.
 const NOT_SERVED: &str = "a program outside the app calls, reads and writes a device; its streams are recorded and read as tracks";
+
+/// Refuses a request that does not say which API of the device it was built for.
+const NAMES_NO_API: &str = "this program does not say which API of the device its request was built for: build it with a newer wire_weaver";
 
 /// What a device answered.
 enum Answered {
@@ -70,6 +78,27 @@ enum Refused {
     TooMany,
     /// It is of a kind that is not served.
     NotServed,
+    /// Its bytes are no request.
+    Unreadable,
+}
+
+impl Refused {
+    /// As the program is told it.
+    fn error(&self) -> WireError<'_> {
+        let kind = match self {
+            Self::Failed(failure) if names_no_api(failure) => ErrorKind::UserStr(NAMES_NO_API),
+            Self::Failed(failure) => return slot_failure_error(ERROR_SITE, failure),
+            Self::TooMany => ErrorKind::Overloaded,
+            Self::NotServed => ErrorKind::UserStr(NOT_SERVED),
+            Self::Unreadable => ErrorKind::ArgsDesFailed,
+        };
+        WireError::new(ERROR_SITE, kind)
+    }
+}
+
+/// Whether the slot refused a request that names no API, where the device's has a tag.
+fn names_no_api(failure: &Failure) -> bool {
+    MountChanged::of(failure.error()).is_some_and(|changed| changed.built_for.is_none() && changed.now.is_some())
 }
 
 /// What a request wants of its device, of what is served.
@@ -81,23 +110,24 @@ enum Wanted {
 }
 
 impl Wanted {
-    /// What a request of `kind` for the item at `path` wants; `None` for a kind that is not served.
-    fn of(kind: &RequestKind<'_>, path: Vec<u32>) -> Option<Self> {
-        let op = match kind {
-            RequestKind::Call { args } => PathOp::Call(args.to_vec()),
-            RequestKind::Read => PathOp::Read,
-            RequestKind::Write { data } => PathOp::Write(data.to_vec()),
-            RequestKind::Introspect if path.is_empty() => return Some(Self::Model),
-            _ => return None,
-        };
-        Some(Self::Item(path, op))
+    /// What `request` wants, with the API it names; the reason for one that is not served.
+    fn of(request: &MountRequest<'_, '_>) -> Result<Self, Refused> {
+        let path: Vec<u32> = request.path.iter().map(|id| id.get().0).collect();
+        if path.is_empty() && matches!(request.request.kind, RequestKind::Introspect) {
+            return Ok(Self::Model);
+        }
+        match request.path_op() {
+            Ok(Some(op)) if matches!(op.innermost(), PathOp::Call(_) | PathOp::Read | PathOp::Write(_)) => Ok(Self::Item(path, op)),
+            Ok(_) => Err(Refused::NotServed),
+            Err(_undecodable) => Err(Refused::Unreadable),
+        }
     }
 
     /// Asks the device at `index` for it, through the gate, as `cx`.
     async fn answered(self, served: &Served, cx: &CallContext, index: ResourceIndex) -> Result<Answered, Error> {
         let slot = served.devices(cx, index.get().0).await?;
         match self {
-            Self::Item(path, op) => slot.request(cx, &path, op).await?.into_bytes().map(Answered::Value),
+            Self::Item(path, op) => slot.enter(cx, &path, op).await?.into_bytes().map(Answered::Value),
             Self::Model => match slot.api(cx).await? {
                 Some(model) => model.to_ww_bytes_owned().map(Answered::Model).map_err(Error::internal),
                 None => Ok(Answered::Model(Vec::new())),
@@ -127,9 +157,9 @@ impl Requests {
     /// Starts `request` to the device at `index`, made as `cx`.
     fn start(&mut self, cx: CallContext, index: ResourceIndex, request: &MountRequest<'_, '_>) {
         let asked = Asked { seq: cx.seq, route: Route::reply_to(&cx) };
-        let path: Vec<u32> = request.path.iter().map(|id| id.get().0).collect();
-        let Some(wanted) = Wanted::of(&request.request.kind, path) else {
-            return self.done.push(Done { asked, how: Err(Refused::NotServed) });
+        let wanted = match Wanted::of(request) {
+            Ok(wanted) => wanted,
+            Err(why) => return self.done.push(Done { asked, how: Err(why) }),
         };
         if self.running.len() >= REQUESTS_MAX {
             return self.done.push(Done { asked, how: Err(Refused::TooMany) });
@@ -202,11 +232,7 @@ impl Requests {
                 }
                 Ok(Answered::Model(model)) => send_model(out, asked, model).await,
                 Err(why) => {
-                    let error = match why {
-                        Refused::Failed(failure) => dispatch::failure_error(ERROR_SITE, failure),
-                        Refused::TooMany => WireError::new(ERROR_SITE, ErrorKind::Overloaded),
-                        Refused::NotServed => WireError::new(ERROR_SITE, ErrorKind::UserStr(NOT_SERVED)),
-                    };
+                    let error = why.error();
                     out.send_reply_with(route, |scratch| util::ser_err_event(scratch, seq, error.clone()).map(<[u8]>::len))
                         .await
                 }
@@ -324,5 +350,37 @@ impl ApiServer {
     ) -> MountAnswer<'_> {
         self.requests.start(*cx.call(), index, &request);
         MountAnswer::Forwarded
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wire_weaver::ww_version::{ApiHashOwned, ApiHashPairOwned};
+    use ww_api::mount::ApiTag;
+
+    /// The tag of an API whose hash has `byte` in each byte.
+    fn tag(byte: u8) -> Option<ApiTag> {
+        let hash = ApiHashOwned { hash: vec![byte; 8] };
+        ApiTag::of_owned(&ApiHashPairOwned { with_docs: hash.clone(), no_docs: hash })
+    }
+
+    fn refused(built_for: Option<ApiTag>, now: Option<ApiTag>) -> Refused {
+        Refused::Failed(Error::from(MountChanged::new(built_for, now)).into())
+    }
+
+    #[test]
+    fn a_program_that_names_no_api_is_told_to_update() {
+        let refused = refused(None, tag(1));
+        assert!(matches!(refused.error().kind(), ErrorKind::UserStr(NAMES_NO_API)));
+        assert!(NAMES_NO_API.contains("build it with a newer wire_weaver"), "{NAMES_NO_API}");
+    }
+
+    #[test]
+    fn a_program_that_names_another_api_is_told_that_it_changed() {
+        for now in [tag(2), None] {
+            let refused = refused(tag(1), now);
+            assert!(matches!(refused.error().kind(), ErrorKind::MountChanged));
+        }
     }
 }

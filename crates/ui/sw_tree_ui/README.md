@@ -13,5 +13,6 @@ Layer `ui`. `DeviceApiWidget` is the view as a tab of kind `device-api`, opened 
 - `dedicated`: the dedicated views a `_ui` crate has for a trait, for one place or every place.
 - `header`: the root trait, the settings and "open all".
 - `state`, `request`, `panel`: what the view knows of each place, and the requests it sends through the gate.
+  `panel/renewal` reads the API anew when the device changed, `panel/in_slot` holds what a slot's part keeps.
 
 `sw_tree` holds the model; the tests drive the view over the fake Portwright.

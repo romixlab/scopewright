@@ -9,7 +9,7 @@ use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, PolicyOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_tree::Path;
-use sw_tree::device::{self, Held, Reached, Target};
+use sw_tree::device::{self, DeviceError, Held, Reached, Target};
 use sw_tree::slots::{DeviceSlots, device_slots};
 use wire_weaver::by_path::{PathAnswer, PathOp, Written};
 use wire_weaver::call::{Error, item_source};
@@ -54,6 +54,27 @@ pub(crate) enum Ask {
     Fold { at: Path, open: bool },
 }
 
+/// Why the device did not do a request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Refusal {
+    /// In words.
+    pub(crate) why: String,
+    /// The device has another API than the one the request was built for: the view reads it anew.
+    pub(crate) is_changed: bool,
+}
+
+impl From<DeviceError> for Refusal {
+    fn from(error: DeviceError) -> Self {
+        Self { why: error.to_string(), is_changed: error.is_changed() }
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(why: String) -> Self {
+        Self { why, is_changed: false }
+    }
+}
+
 /// What a finished request gave.
 pub(crate) enum Done {
     /// The device under the role, and its slots.
@@ -62,10 +83,14 @@ pub(crate) enum Done {
     Indices {
         path: Path,
         ticket: u64,
-        result: Result<Vec<u32>, String>,
+        result: Result<Vec<u32>, Refusal>,
     },
     /// The answer to the request `ticket` at `path`.
-    Answer { path: Path, ticket: u64, answer: Answer },
+    Answer {
+        path: Path,
+        ticket: u64,
+        answer: Result<Answer, Refusal>,
+    },
     /// Every view asked for opened, or why one did not.
     Views(Result<(), String>),
     /// The device of the role was connected, or why not.
@@ -116,15 +141,15 @@ pub(crate) async fn reach(api: Caller, role: String) -> Done {
         Err(error) => return Done::Reached(Err(error.to_string())),
     };
     let slots = match &reached {
-        Reached::Up { model: Some(model), .. } => {
+        Reached::Up { model: Some(tagged), .. } => {
             let read = |path: Vec<u32>| {
-                let (api, role) = (api.clone(), role.clone());
+                let (api, to) = (api.clone(), Target::new(role.as_str(), tagged));
                 async move {
-                    let answer = device::request(api, role, path, PathOp::Read).await.map_err(|error| error.to_string())?;
+                    let answer = device::request(api, to, path, PathOp::Read).await.map_err(|error| error.to_string())?;
                     answer.into_bytes().map_err(|error| error.to_string())
                 }
             };
-            device_slots(model, read).await
+            device_slots(&tagged.model, read).await
         }
         Reached::Up { model: None, .. } | Reached::Absent => DeviceSlots::default(),
     };
@@ -142,7 +167,7 @@ pub(crate) fn slot(api: Caller, role: String) -> impl Stream<Item = Result<Held,
 /// Reads the valid indices of the array at `path`.
 pub(crate) fn indices(api: Caller, to: Target, path: Path, ticket: u64) -> Pending {
     Box::pin(async move {
-        let result = device::indices(api, to, path.wire()).await.map_err(|error| error.to_string());
+        let result = device::indices(api, to, path.wire()).await.map_err(Refusal::from);
         Done::Indices { path, ticket, result }
     })
 }
@@ -157,9 +182,9 @@ pub(crate) fn request(api: Caller, to: Target, path: Path, op: Op, bytes: Vec<u8
         Op::Send => PathOp::Sink(item_source(futures_lite::stream::once(bytes))),
     };
     Box::pin(async move {
-        let answer = device::request(api, to, path.wire(), op).await.map_err(|error| error.to_string());
-        let answer = answer.and_then(|answer| answered(answer, writes).map_err(|error| error.to_string()));
-        Done::Answer { path, ticket, answer: answer.unwrap_or_else(Answer::Failed) }
+        let answer = device::request(api, to, path.wire(), op).await.map_err(Refusal::from);
+        let answer = answer.and_then(|answer| answered(answer, writes).map_err(|error| Refusal::from(error.to_string())));
+        Done::Answer { path, ticket, answer }
     })
 }
 
@@ -183,7 +208,7 @@ pub(crate) enum Watched {
     /// The device sent this many items that never came.
     Missed(Count<Item, u64>),
     /// It did not open, for this reason.
-    Refused(String),
+    Refused(Refusal),
 }
 
 /// Opens the stream at `path` with the bytes of its arguments `args`, then gives its items.
@@ -194,7 +219,7 @@ pub(crate) fn watch(api: Caller, to: Target, path: &Path, args: Vec<u8>) -> impl
         Ok(PathAnswer::Stream { opened, items }) => stream::once(Watched::Opened(opened)).chain(items.map(Watched::Item)).boxed(),
         Ok(PathAnswer::Bytes(_) | PathAnswer::Observed(_)) => refused("the device answered a value, not a stream".to_owned()),
         Ok(PathAnswer::Positioned { .. }) => refused("a counted or reliable stream; this view shows plain ones".to_owned()),
-        Err(error) => refused(error.to_string()),
+        Err(error) => refused(error),
     })
 }
 
@@ -203,12 +228,12 @@ pub(crate) fn observe(api: Caller, to: Target, path: &Path) -> impl Stream<Item 
     let mut level = path.wire();
     let index = level.pop();
     let observed = async move {
-        let index = index.ok_or_else(|| "the device's root is no property".to_owned())?;
+        let index = index.ok_or_else(|| Refusal::from("the device's root is no property".to_owned()))?;
         let mode = ObserveMode::OnChange { min: Micros::new(0) };
         let asked = vec![ObserveProperty { index, mode }];
-        let answer = device::observe(api, to, level, asked).await.map_err(|error| error.to_string())?;
+        let answer = device::observe(api, to, level, asked).await?;
         match answer.refused.first() {
-            Some(refused) => Err(format!("the device does not let it be observed: {:?}", refused.reason)),
+            Some(refused) => Err(Refusal::from(format!("the device does not let it be observed: {:?}", refused.reason))),
             None => Ok(answer.updates),
         }
     };
@@ -230,8 +255,8 @@ fn update(update: Result<Observed, Error>) -> Option<Watched> {
     }
 }
 
-fn refused(why: String) -> stream::Boxed<Watched> {
-    stream::once(Watched::Refused(why)).boxed()
+fn refused(why: impl Into<Refusal>) -> stream::Boxed<Watched> {
+    stream::once(Watched::Refused(why.into())).boxed()
 }
 
 /// Opens each view of `views` on the device of `role`, one after the other.

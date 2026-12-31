@@ -50,6 +50,7 @@ impl MountBackend for Card {
             api: FullVersionOwned::new("refusing_card".to_owned(), VersionOwned::new(0, 0, 0)),
             hash: ApiHashPairOwned { with_docs: empty(), no_docs: empty() },
             wire: None,
+            load: None,
         }
     }
 
@@ -62,10 +63,10 @@ impl MountBackend for Card {
 fn set_format(refuses: bool) -> Result<Acted, String> {
     let bench = Bench::new(FakeEndpoint::umc202hd(), true);
     let reached = block_on(device::reach(bench.api.clone(), ROLE.to_owned()));
-    let Ok(Reached::Up { model: Some(api), .. }) = reached else {
+    let Ok(Reached::Up { model: Some(tagged), .. }) = reached else {
         panic!("the card tells its API")
     };
-    bench.commands.mount(REFUSING, Arc::new(Card { api, refuses })).expect("a role");
+    bench.commands.mount(REFUSING, Arc::new(Card { api: tagged.model, refuses })).expect("a role");
     block_on(sw_audio_in::act::act(bench.api.clone(), REFUSING.to_owned(), Act::Format(Some(AT_96K))))
 }
 

@@ -57,7 +57,7 @@ pub use protection::{Protection, lifecycle_path, protected_levels, protection};
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use shared::{SHARED_BYTES_MAX, SHARED_ITEMS_MAX, SharedStreams};
-pub use slots::{SlotModule, slots_of};
+pub use slots::{SlotModule, request_built_for, slots_of};
 pub use sound::{
     DefaultRate, SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SessionNow, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream, VoiceCard,
     VoiceOpened, VoiceSource, sharing,

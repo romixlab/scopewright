@@ -1,6 +1,6 @@
 //! The host of a run: each call of a script as a call of the command API.
 
-use crate::api::{Api, Items};
+use crate::api::{Api, CallFailed, Items};
 use crate::clean_up::{CleansUp, Done};
 use crate::end::{Written, is_off};
 use crate::host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
@@ -40,6 +40,8 @@ struct Known {
     table: Arc<Table>,
     names: Arc<Names>,
     again: Option<SessionTime>,
+    /// A device refused a request since it has another API now: they are read anew before the next one goes out.
+    is_stale: bool,
 }
 
 /// The [Host] of a run: the command API through its gate.
@@ -67,7 +69,7 @@ impl RunHost {
         pace: Option<Arc<Pace>>,
     ) -> Self {
         let names = Arc::new(Names::of(&table));
-        let known = Mutex::new(Known { table, names, again: None });
+        let known = Mutex::new(Known { table, names, again: None, is_stale: false });
         let time = run.time.clone();
         Self {
             run,
@@ -85,6 +87,32 @@ impl RunHost {
 
     pub(crate) fn table(&self) -> Arc<Table> {
         locked(&self.known).table.clone()
+    }
+
+    /// Notes when `error` says that a device or its firmware changed. The refused call is not made again.
+    fn notes_change(&self, error: &CallFailed) {
+        if error.is_changed() {
+            locked(&self.known).is_stale = true;
+        }
+    }
+
+    /// Reads the commands anew where a device changed since they were read, before the script's next request.
+    fn catches_up(&self) -> Result<(), HostError> {
+        if !locked(&self.known).is_stale {
+            return Ok(());
+        }
+        // when they cannot be read the old ones stay, and the device refuses what was built from them
+        if let Ok(table) = self.wait(ScriptRunStateOwned::Waiting, self.api.table())? {
+            self.knows(table);
+        }
+        Ok(())
+    }
+
+    /// Takes `table` as the commands there are now.
+    fn knows(&self, table: Table) {
+        let names = Arc::new(Names::of(&table));
+        let mut known = locked(&self.known);
+        (known.table, known.names, known.is_stale) = (Arc::new(table), names, false);
     }
 
     /// Waits for `future` on this thread, shown as `state`, unless the script is to end first.
@@ -188,6 +216,9 @@ impl RunHost {
         };
         let is_asking = || matches!(locked(&self.run.shown).state, ScriptRunStateOwned::Asking { .. });
         let answer = self.wait_or(calling(&call.path), calls, || asked.set(is_asking()));
+        if let Ok(Err(error)) = &answer {
+            self.notes_change(error);
+        }
         match &answer {
             Ok(Ok(_)) => {
                 let mut shown = locked(&self.run.shown);
@@ -222,6 +253,8 @@ impl RunHost {
         let read = Call { path: path.to_owned(), op: Op::Read };
         let before = match self.act(&read) {
             Ok(value) => Ok(value),
+            // the write was meant for the device as it was
+            Err(refused) if locked(&self.known).is_stale => return Err(refused),
             Err(HostError::Failed(why)) => Err(why),
             Err(HostError::Stopped) => return Err(HostError::Stopped),
         };
@@ -379,16 +412,14 @@ impl Host for RunHost {
         }
         // when it cannot be read the name stays unknown, and the script is told that
         if let Ok(Ok(table)) = self.wait(ScriptRunStateOwned::Waiting, self.api.table()) {
-            let names = Arc::new(Names::of(&table));
-            let mut known = locked(&self.known);
-            known.table = Arc::new(table);
-            known.names = names;
+            self.knows(table);
         }
         self.names()
     }
 
     fn call(&self, call: &Call) -> Result<Value, HostError> {
         self.begins()?;
+        self.catches_up()?;
         if matches!(call.op, Op::Write(_)) {
             self.keep_before(&call.path)?;
         }
@@ -402,7 +433,9 @@ impl Host for RunHost {
         if locked(&self.streams).open.len() >= STREAMS_MAX {
             return Err(HostError::Failed(format!("a script has at most {STREAMS_MAX} streams open")));
         }
-        let items = self.wait(calling(path), self.api.open(&self.table(), path, args))?.map_err(failed)?;
+        self.catches_up()?;
+        let opened = self.wait(calling(path), self.api.open(&self.table(), path, args))?;
+        let items = opened.inspect_err(|error| self.notes_change(error)).map_err(failed)?;
         let mut streams = locked(&self.streams);
         streams.last += 1;
         let id = StreamId(streams.last);
@@ -433,7 +466,7 @@ impl Host for RunHost {
             self.run.print(&format!("{} bytes or items of a stream are missing here", lost.get()));
         }
         locked(&self.streams).open.insert(stream, items);
-        item?.map_err(failed)
+        item?.inspect_err(|error| self.notes_change(error)).map_err(failed)
     }
 
     fn close(&self, stream: StreamId) {

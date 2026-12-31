@@ -12,7 +12,7 @@ use sw_session_host::calls::{invalid, wrong_state};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
 use wire_weaver::call::{CallError, Error, ErrorKind, item_source};
-use wire_weaver::slot::{MountBackend, MountCell};
+use wire_weaver::slot::{BuiltFor, MountBackend, MountCell};
 use ww_can_bus::FrameOwned;
 
 /// What a frame whose device is away is refused with.
@@ -23,6 +23,8 @@ pub(crate) struct Sending {
     mount: Arc<MountCell>,
     /// The device the bus was found on. Weak, so that it closes; a frame never goes to the next one in its slot.
     device: Weak<dyn MountBackend>,
+    /// The API the paths were found in: the device takes a frame for no other.
+    built_for: BuiltFor,
     /// The path of the bus's `tx` sink.
     sink: Vec<u32>,
     /// The item of the sink.
@@ -41,6 +43,8 @@ impl Sending {
         let slot = slots.into_iter().find(|(role, _)| role == bus.role.0.as_str());
         let (_, mount) = slot.ok_or_else(|| unknown(LookupError::UnknownRole))?;
         let device = mount.backend().ok_or_else(|| wrong_state(AWAY))?;
+        // the tag before the API: of one that changes in between, the paths are refused
+        let built_for = device.api_tag().map_or(BuiltFor::Untagged, BuiltFor::Api);
         let api = device.api().ok_or_else(|| wrong_state(AWAY))?;
         let at = sw_tree::Path::parse(bus.path.as_str(), &api).ok();
         let sink = at.and_then(|at| sw_can::item_path(&api, &at.wire(), BusItem::Tx));
@@ -48,6 +52,7 @@ impl Sending {
         Ok(Self {
             mount,
             device: Arc::downgrade(&device),
+            built_for,
             sink: sink.ok_or_else(|| unknown(LookupError::UnknownSource))?,
             item,
         })
@@ -67,7 +72,7 @@ impl Sending {
         let Some(status) = sw_can::item_path(&api, bus, BusItem::Status) else {
             return Ok(());
         };
-        match device.request(cx, &status, PathOp::Read).await {
+        match device.request_for(cx, self.built_for, &status, PathOp::Read).await {
             Ok(_) => Ok(()),
             Err(error) if error.kind() == ErrorKind::Unimplemented => Err(unknown(LookupError::UnknownSource)),
             Err(error) => Err(error.into()),
@@ -92,7 +97,7 @@ impl Sending {
     pub(crate) async fn send(&self, cx: &CallContext) -> Result<(), Error> {
         let op = PathOp::Sink(item_source(futures_lite::stream::iter([self.item.clone()])));
         let device = self.device().ok_or_else(|| Error::unavailable(AWAY))?;
-        device.request(cx, &self.sink, op).await.map(drop)
+        device.request_for(cx, self.built_for, &self.sink, op).await.map(drop)
     }
 }
 

@@ -5,7 +5,7 @@
 //! the caller's to name, as the API crate declares them.
 
 use crate::Path;
-use crate::device::{self, Api, DeviceError, Reached};
+use crate::device::{self, Api, DeviceError, Reached, TaggedApi, Target};
 use core::fmt;
 use futures_lite::StreamExt as _;
 use std::sync::Arc;
@@ -36,7 +36,8 @@ pub struct Device {
     api: Api,
     role: String,
     named: String,
-    model: Arc<ApiBundleOwned>,
+    /// The model and the tag of the API it is of, which each request carries.
+    tagged: TaggedApi,
     path: String,
 }
 
@@ -128,7 +129,7 @@ impl Device {
         match device::reach(api.clone(), role.clone()).await? {
             Reached::Absent => Ok(None),
             Reached::Up { model: None, .. } => Err(Error::unimplemented("the device answers no introspection of its API")),
-            Reached::Up { api: named, model: Some(model) } => Ok(Some(Self { api, role, named, model, path: String::new() })),
+            Reached::Up { api: named, model: Some(tagged) } => Ok(Some(Self { api, role, named, tagged, path: String::new() })),
         }
     }
 
@@ -156,7 +157,24 @@ impl Device {
 
     /// Its API as it tells it.
     pub fn bundle(&self) -> &Arc<ApiBundleOwned> {
-        &self.model
+        &self.tagged.model
+    }
+
+    /// Whether `other` has the same API by its tag too: a version alone does not tell two builds of a firmware apart.
+    pub fn is_same_api(&self, other: &Self) -> bool {
+        self.named == other.named && self.tagged.tag == other.tagged.tag
+    }
+
+    /// Whether the device under the role still has the API its items are named by. Not so for one that left or cannot be
+    /// asked: either is to be looked for anew.
+    pub async fn is_current(&self) -> bool {
+        let now = Self::reach(self.api.clone(), self.role.clone()).await;
+        now.is_ok_and(|now| now.is_some_and(|now| self.is_same_api(&now)))
+    }
+
+    /// What its requests are for.
+    fn target(&self) -> Target {
+        Target::new(self.role.as_str(), &self.tagged)
     }
 
     /// What kind of device it is, in a few words: its board and revision, "Portwright B153 rev B", or [Self::api] for
@@ -171,7 +189,7 @@ impl Device {
 
     /// Whether its API has the item `name`: an older firmware lacks newer items.
     pub fn has(&self, name: &str) -> bool {
-        Path::parse(name, &self.model).is_ok()
+        Path::parse(name, &self.tagged.model).is_ok()
     }
 
     /// Reads the property `name`.
@@ -218,7 +236,7 @@ impl Device {
     /// property does have an error type and refused the value with it: [Self::write] gives that one typed.
     pub async fn set<T: SerializeShrinkWrapOwned>(&self, name: &str, value: &T) -> Result<(), Error> {
         let written = self.written(name, value).await?;
-        match written.error(&self.model, &self.ids(name)?)? {
+        match written.error(&self.tagged.model, &self.ids(name)?)? {
             None => Ok(()),
             Some(error) => Err(Error::internal(format!("{name} refused the value: {error:?}"))),
         }
@@ -267,7 +285,7 @@ impl Device {
             known.push((index.ok_or_else(|| Error::internal("a property's path names it"))?, full));
         }
         let asked = known.iter().map(|&(index, _)| ObserveProperty { index, mode }).collect();
-        let observation = device::observe(self.api.clone(), self.role.clone(), path, asked).await?;
+        let observation = device::observe(self.api.clone(), self.target(), path, asked).await?;
         let refused = observation.refused.iter().filter_map(|refused| {
             let (_, name) = known.iter().find(|(index, _)| *index == refused.index)?;
             Some((name.clone(), format!("it cannot be observed: {:?}", refused.reason)))
@@ -298,7 +316,7 @@ impl Device {
     /// The items of the stream `name`, opened with the bytes `args`, not yet read as their type.
     pub(crate) async fn items(&self, name: &str, args: Vec<u8>) -> Result<ItemStream<Positioned<Vec<u8>>>, Error> {
         let op = PathOp::Open(args);
-        let answer = device::request(self.api.clone(), self.role.clone(), self.ids(name)?, op).await?;
+        let answer = device::request(self.api.clone(), self.target(), self.ids(name)?, op).await?;
         answer.into_positioned()
     }
 
@@ -308,25 +326,25 @@ impl Device {
     ///
     /// As [device::indices].
     pub async fn indices(&self, name: &str) -> Result<Vec<u32>, Error> {
-        Ok(device::indices(self.api.clone(), self.role.clone(), self.ids(name)?).await?)
+        Ok(device::indices(self.api.clone(), self.target(), self.ids(name)?).await?)
     }
 
     /// Does `op` at the item `name`; the answer's bytes.
     async fn bytes(&self, name: &str, op: PathOp) -> Result<Vec<u8>, Error> {
-        let answer = device::request(self.api.clone(), self.role.clone(), self.ids(name)?, op).await?;
+        let answer = device::request(self.api.clone(), self.target(), self.ids(name)?, op).await?;
         answer.into_bytes()
     }
 
     /// Writes `value` to the property `name`; whether the device took it.
     async fn written<T: SerializeShrinkWrapOwned>(&self, name: &str, value: &T) -> Result<Written, Error> {
         let op = PathOp::Write(by_path::encode(value)?);
-        let answer = device::request(self.api.clone(), self.role.clone(), self.ids(name)?, op).await?;
+        let answer = device::request(self.api.clone(), self.target(), self.ids(name)?, op).await?;
         answer.into_written()
     }
 
     /// The ids of the item `name`.
     fn ids(&self, name: &str) -> Result<Vec<u32>, Error> {
-        let path = Path::parse(name, &self.model).map_err(|why| Error::unimplemented(format!("{name}: {why}")))?;
+        let path = Path::parse(name, &self.tagged.model).map_err(|why| Error::unimplemented(format!("{name}: {why}")))?;
         Ok(path.wire())
     }
 }

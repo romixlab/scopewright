@@ -248,7 +248,7 @@ async fn root_view(api: &Caller, role: &RoleOwned) -> Result<Option<&'static Wid
 pub(crate) async fn api_model(api: &Caller, role: &RoleOwned) -> Result<Option<Arc<ApiBundleOwned>>, String> {
     let reached = sw_tree::device::reach(api.clone(), role.0.as_str().to_owned()).await;
     match reached.map_err(|e| e.to_string())? {
-        Reached::Up { model, .. } => Ok(model),
+        Reached::Up { model, .. } => Ok(model.map(|api| api.model)),
         Reached::Absent => Ok(None),
     }
 }

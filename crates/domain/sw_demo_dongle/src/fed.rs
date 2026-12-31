@@ -149,7 +149,7 @@ impl Fed {
                 opened: Vec::new(),
                 items: self.follow(path, Some(Pos::new(cursor.pos)))?,
             },
-            PathOp::Write(_) | PathOp::Sink(_) | PathOp::Observe(_) => return None,
+            PathOp::Write(_) | PathOp::Sink(_) | PathOp::Observe(_) | PathOp::InMount { .. } => return None,
         };
         Some(Ok(answer))
     }
