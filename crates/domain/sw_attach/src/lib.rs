@@ -6,6 +6,7 @@
 mod attached;
 mod decoding;
 mod host;
+mod listed;
 mod logged;
 mod scripted;
 mod unready;

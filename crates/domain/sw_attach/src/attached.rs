@@ -4,6 +4,7 @@
 
 use crate::decoding::{self, Following, Plan, Shared, TASK, Turn};
 use crate::host::{SessionHost, Texts};
+use crate::listed::{check_sources, info, source, stored};
 use crate::logged;
 use crate::scripted::Script;
 use crate::unready::Unready;
@@ -11,18 +12,16 @@ use crate::wired::wires_of;
 use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use sw_api_types::{ActorId, LookupError, RoleOwned, SessionId, SourceRefOwned};
+use sw_api_types::{ActorId, SessionId, SourceRefOwned};
 use sw_decode::{
-    Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, Wire, arrived, check_channels, find_inputs,
-    lines_behind, ports_for, sources_of,
+    Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, Wire, arrived, find_inputs, lines_behind, ports_for,
 };
 use sw_jobs::{Ended, Reply};
 use sw_script_api::ScriptId;
 use sw_session_api::{
-    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, JOBS_MAX, LineWireOwned, SOURCE_NAME_MAX, SessionError,
-    SourceInfoOwned, SourceKind,
+    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, JOBS_MAX, LineWireOwned, SessionError, SourceInfoOwned, SourceKind,
 };
-use sw_session_host::calls::{cut, invalid, too_many};
+use sw_session_host::calls::{invalid, too_many};
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
@@ -480,79 +479,12 @@ pub fn sources((decoders, session): (&Decoders, &Arc<dyn SessionHost>), listed: 
     all
 }
 
-/// The sources of the devices' tracks on the tapes of `session`; a run that does not read has none.
-fn stored(session: &dyn SessionHost) -> Vec<Source> {
-    let (captures, runs) = decoding::runs(session);
-    runs.into_iter()
-        .flat_map(|run| {
-            sources_of(&captures, run).unwrap_or_else(|error| {
-                logged::project_failed("read for its sources", &error);
-                Vec::new()
-            })
-        })
-        .collect()
-}
-
-/// `source` as `session.sources.list` lists it: not live, as a recording cannot take it.
-fn info(source: &Source, name: &str, kind: SourceKind) -> Option<SourceInfoOwned> {
-    Some(SourceInfoOwned {
-        source: SourceRefOwned {
-            role: RoleOwned(MaxLen::new(source.role.clone()).ok()?),
-            path: MaxLen::new(source.path.clone()).ok()?,
-        },
-        name: MaxLen::new(cut(name, SOURCE_NAME_MAX).to_owned()).ok()?,
-        kind,
-        live: false,
-        blocked: None,
-        takes: None,
-    })
-}
-
 fn is_of(entry: &Entry, session: &Arc<dyn SessionHost>) -> bool {
     core::ptr::addr_eq(entry.session.as_ptr(), Arc::as_ptr(session))
 }
 
-fn source(of: &SourceRefOwned) -> Source {
-    Source {
-        role: of.role.0.as_str().to_owned(),
-        path: of.path.as_str().to_owned(),
-    }
-}
-
-/// Refuses a source that is neither `live` nor on a tape of `session`, and one whose track holds other items than its
-/// input takes.
-fn check_sources(session: &dyn SessionHost, (kind, wires): (&DecoderKind, &[Wire]), (sources, live): (&[Source], &[Source])) -> Reply<()> {
-    let (captures, runs) = decoding::runs(session);
-    let ports = ports_for(&kind.about, sources.len());
-    for (port, source) in ports.iter().zip(sources) {
-        let mut known = live.contains(source);
-        let mut refused = None;
-        for run in &runs {
-            let one = (core::slice::from_ref(port), core::slice::from_ref(source));
-            match find_inputs(&captures, *run, one) {
-                Ok(found) => known |= found.is_some(),
-                Err(error) => refused = Some(error),
-            }
-        }
-        if !known {
-            let unknown = CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownSource });
-            return Err(refused.map_or(unknown, refusal));
-        }
-    }
-    // the newest recording of all the lanes tells which channels they have
-    let inputs = (&*ports, sources);
-    let newest = runs
-        .iter()
-        .rev()
-        .find_map(|run| find_inputs(&captures, *run, inputs).ok().flatten().map(|tracks| (*run, tracks)));
-    if let Some((run, tracks)) = newest.filter(|_| !wires.is_empty()) {
-        check_channels(&captures, (run, &tracks), wires).map_err(refusal)?;
-    }
-    Ok(())
-}
-
 /// The answer to an attachment that `error` stops before it begins.
-fn refusal(error: DecodeError) -> CallError<SessionError> {
+pub(crate) fn refusal(error: DecodeError) -> CallError<SessionError> {
     match error {
         DecodeError::Engine(_) => CallError::Api(SessionError::WrongParams),
         DecodeError::WrongItems { .. } | DecodeError::Wires(_) => invalid(1, &error.to_string()),
@@ -573,20 +505,6 @@ fn unready(why: Unready) -> CallError<SessionError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_stored_source_is_listed_as_one_no_recording_takes() {
-        let bus = Source { role: "pw0".to_owned(), path: "i2c[0]".to_owned() };
-        let listed = info(&bus, "pw0 i2c[0]", SourceKind::Tape).expect("a short role and path");
-        assert_eq!(source(&listed.source), bus);
-        assert_eq!((listed.name.as_str(), listed.kind, listed.live), ("pw0 i2c[0]", SourceKind::Tape, false));
-    }
-
-    #[test]
-    fn a_source_whose_path_fits_no_reference_is_left_out() {
-        let long = Source { role: "pw0".to_owned(), path: "x".repeat(1_000) };
-        assert_eq!(info(&long, "long", SourceKind::Tape), None);
-    }
 
     #[test]
     fn refused_parameters_and_items_are_told_apart() {
