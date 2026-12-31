@@ -12,8 +12,6 @@ use std::ops::Range;
 const ELEMENTS_MAX: usize = 1 << 18;
 /// Most elements looked at while a file is read: a node may hold another one many times.
 const LOOKS_MAX: u32 = 1 << 24;
-/// How often the text of a file may be read, all together: things may share it.
-const READS_MAX: u64 = 8;
 
 /// An element of a [`Tree`].
 pub(super) type Node = u32;
@@ -38,7 +36,8 @@ pub(super) struct Tree<'x> {
 impl<'x> Tree<'x> {
     pub(super) fn new(bytes: &'x [u8], limits: &Limits) -> Result<Self, MeshError> {
         let mut xml = Xml::new(bytes, limits)?;
-        let read_max = Bytes::new((bytes.len() as u64).saturating_mul(READS_MAX));
+        // all of it once, and as much again as a file may be long: a shape may stand in many places
+        let read_max = Bytes::new((bytes.len() as u64).saturating_add(limits.file_max.get()));
         let mut tree = Self {
             text: xml.source(),
             entries: Vec::new(),

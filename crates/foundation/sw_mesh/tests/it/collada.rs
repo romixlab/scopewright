@@ -1,7 +1,8 @@
 //! COLLADA files.
 
 use crate::{cut_everywhere, made, parts, read, volume};
-use sw_mesh::{Colour, Format, Mesh, MeshError, Note, Unit, UpAxis};
+use exact_units::Bytes;
+use sw_mesh::{Colour, Format, Limits, MemoryFolder, Mesh, MeshError, Note, Unit, UpAxis};
 
 const ORANGE: Option<Colour> = Some(Colour { r: 255, g: 128, b: 0, a: 255 });
 
@@ -128,4 +129,22 @@ fn nodes_that_hold_each_other_many_times_end() {
     let many: String = (0..28).map(node).chain(["<node id=\"n28\"/>".to_owned()]).collect();
     let read = changed("<node id=\"outer\">", &format!("{many}<node id=\"outer\">"));
     assert!(matches!(read, Err(MeshError::TooMany { what: "nodes", .. })), "{read:?}");
+}
+
+/// Reads `text` where a file may have 1 MiB.
+fn small(text: &str) -> Result<Mesh, MeshError> {
+    let limits = Limits { file_max: Bytes::new(1 << 20), ..Limits::default() };
+    sw_mesh::read(Format::Collada, text.as_bytes(), &MemoryFolder::default(), &limits)
+}
+
+#[test]
+fn a_shape_may_stand_in_many_places() {
+    let triangles = made::collada_triangles();
+    let (head, rest) = triangles.split_once("<p>").expect("a list");
+    let (corners, end) = rest.split_once("</p>").expect("its end");
+    let screw = format!("{head}<p>{}</p>{end}", [corners; 20].join(" "));
+    let places = "<node><instance_geometry url=\"#shape\"/></node>".repeat(500);
+    let text = made::collada(&screw).replacen("<node id=\"outer\">", &format!("{places}<node id=\"outer\">"), 1);
+    let mesh = small(&text).expect("501 screws");
+    assert_eq!(mesh.triangles().len(), 501 * 240);
 }
