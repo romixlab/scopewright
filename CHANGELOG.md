@@ -404,6 +404,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Packets between 96 KiB and 256 KiB are decoded instead of showing as a gap (NET-2).
+- The import of a capture says when packets or texts were cut, left out or stand late (NET-2).
 - Closing one of two equal panels closes that one alone (PLAT-9).
 - A recorded stream that goes on in another session of its device shows a gap, not silence (TL-3).
 - A recording goes on in memory when the disk has no room for it, and can be moved later (PLAT-39).

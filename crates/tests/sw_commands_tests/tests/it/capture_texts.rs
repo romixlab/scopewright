@@ -1,12 +1,13 @@
-//! What people wrote into a pcapng file, and packets kept in a project beside the signals of a bus
+//! What people wrote into a pcapng file, its longest frames, and packets kept in a project beside the signals of a bus
 //! (NET-2).
 
 use crate::Bench;
-use crate::packets::{datagram, opened, opened_file, told, track};
+use crate::packets::{datagram, ethernet, opened, opened_file, told, track};
 use std::path::Path;
 use sw_api::Scopewright as _;
 use sw_api_types::TrackRef;
 use sw_net_api::Net as _;
+use sw_net_items::{COMMENT_MAX, FRAME_BYTES_MAX, INTERFACE_NAME_MAX};
 use ww_api::prelude::MaxLen;
 
 /// When the packets came, in microseconds since 1970: 13:25 on the day the bench's session starts.
@@ -18,6 +19,9 @@ const PACKET: u32 = 6;
 const COMMENT: u16 = 1;
 const NAME: u16 = 2;
 const DESCRIPTION: u16 = 3;
+
+/// Longest frames of which the bytes are more than one request to a decoder holds, 8 MiB.
+const MANY: u64 = 34;
 
 /// Bytes with zeros after them to a multiple of 4.
 fn padded(bytes: &[u8]) -> Vec<u8> {
@@ -130,6 +134,29 @@ async fn names_and_comments_come_the_whole_way_to_the_tree_and_the_filter() {
     assert_eq!(texts, [(name.clone(), None), (name, Some(retry.to_owned())), (None, None)]);
 }
 
+/// More of the longest frames than one request to a decoder holds, each with the longest texts, and one that is longer.
+#[tokio::test(start_paused = true)]
+async fn the_longest_frames_are_decoded_and_what_is_cut_is_told() {
+    let bench = Bench::new();
+    let (name, comment) = ("n".repeat(INTERFACE_NAME_MAX), "c".repeat(COMMENT_MAX));
+    let longest = ethernet(0x88b5, &vec![0; FRAME_BYTES_MAX - 14]);
+    let longer = ethernet(0x88b5, &vec![0; FRAME_BYTES_MAX]);
+    let mut blocks = vec![section(), interface(&[(NAME, &name)])];
+    blocks.extend((0..MANY).map(|nth| packet((0, nth), &longest, &[(COMMENT, &comment)])));
+    let whole = open(&bench, &blocks).await;
+    assert_eq!(whole, "reading", "nothing is cut");
+    assert_eq!(told(&bench, "ethernet").await.len() as u64, MANY, "each is decoded");
+    assert_eq!(told(&bench, "troubles").await, [""; 0]);
+
+    let bench = Bench::new();
+    let more = format!("{comment}c");
+    let cut = open(&bench, &[section(), interface(&[]), packet((0, 0), &longer, &[(COMMENT, &more)])]).await;
+    assert_eq!(cut, "read, but long packets are cut and long texts are cut");
+    assert_eq!(told(&bench, "ethernet").await.len(), 1, "it is decoded");
+    let track = track(&bench, "packets").await;
+    assert_eq!(passing(&bench, track, "frame.cap_len == 262144 and frame.len == 262158").await, [1]);
+}
+
 /// Writes a capture of one packet with a comment to `file`.
 pub(crate) fn commented(file: &Path) {
     let blocks = [
@@ -159,4 +186,14 @@ pub(crate) async fn assert_commented(bench: &Bench) {
 pub(crate) async fn open_commented(bench: &Bench, file: &Path) {
     opened(bench, file).await;
     assert_commented(bench).await;
+}
+
+/// What a reader leaves out or moves is said too.
+#[tokio::test(start_paused = true)]
+async fn a_capture_cut_short_says_that_some_of_it_is_left_out() {
+    let bench = Bench::new();
+    let mut last = packet((0, 1), &datagram(false, b"ping"), &[]);
+    last.truncate(30);
+    let phase = open(&bench, &[section(), interface(&[]), packet((0, 0), &datagram(false, b"ping"), &[]), last]).await;
+    assert_eq!(phase, "read, but some of it is left out");
 }

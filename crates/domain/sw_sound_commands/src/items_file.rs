@@ -26,6 +26,7 @@ use sw_session::{FileImport, Import, ImportRun, ItemsImport, Joins, is_no_items}
 use sw_session_api::{ChangeKind, FileOpened, JOBS_MAX, JobId, OpenedFile, SessionError, Spill};
 use sw_session_host::calls::tape_error;
 use sw_session_host::lock::locked;
+use sw_sound_files::{FewWords, in_words_of};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
@@ -36,6 +37,17 @@ const COMMAND: &str = "session.tapes.open_file";
 
 /// Bytes of a file that tell a CAN log from a capture of packets.
 const HEAD: Bytes<u32> = Bytes::new(64 << 10);
+
+/// What is said of a file of which its reader left anything out.
+const LEFT_OUT: &str = "some of it is left out";
+
+/// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap`.
+const WORDS: [FewWords; 4] = [
+    (&[LEFT_OUT], LEFT_OUT),
+    (&["packets are longer than"], "long packets are cut"),
+    (&["The comments of", "The names or comments of"], "long texts are cut"),
+    (&["lie far behind later ones"], "some packets stand late"),
+];
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -302,7 +314,7 @@ fn taken<S: SoundSession>(
 
 /// What of the file is missing, as the look and the `rest` of the reading say.
 fn missing(looked: &Looked, rest: &RestOwned) -> Option<String> {
-    let said = [&looked.found.left_out, &rest.left_out].into_iter().flatten().map(|left| left.text.as_str());
+    let left_out = [&looked.found.left_out, &rest.left_out].into_iter().flatten().map(|_| LEFT_OUT);
     let noted = [&looked.found.notes, &rest.notes].into_iter().flatten().map(|note| note.text.as_str());
-    sw_sound_files::in_few_words(&said.chain(noted).collect::<Vec<_>>())
+    in_words_of(&WORDS, &left_out.chain(noted).collect::<Vec<_>>())
 }

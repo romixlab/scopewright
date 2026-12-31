@@ -15,8 +15,8 @@ mod worker;
 
 pub use engine::{Engine, EngineError};
 pub use message::{
-    Answer, AnswerOwned, BATCH_MAX, DECODER_MAX, ITEM_MAX, PARAMS_MAX, PUTS_MAX, Put, PutOwned, REASON_MAX, Request, RequestOwned, Step,
-    StepOwned, Work, WorkOwned, reason,
+    Answer, AnswerOwned, BATCH_BYTES_MAX, BATCH_MAX, DECODER_MAX, ITEM_MAX, PARAMS_MAX, PUTS_MAX, Put, PutOwned, REASON_MAX, Request,
+    RequestOwned, Step, StepOwned, Work, WorkOwned, reason,
 };
 pub use serve::{ServeError, serve};
 #[cfg(not(target_arch = "wasm32"))]

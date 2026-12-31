@@ -9,7 +9,7 @@ use crate::pass::DecodeError;
 use std::collections::VecDeque;
 use sw_capture::eventfull_store::{EventItem, EventReads, HeldRun, RunSnapshot};
 use sw_capture::{Captures, RunId, TickSpan, TrackId};
-use sw_link::{BATCH_MAX, WorkOwned};
+use sw_link::{BATCH_BYTES_MAX, BATCH_MAX, WorkOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -41,6 +41,8 @@ struct Lane {
     /// The start of the last gap told, as the run counts.
     told: Option<i64>,
     queue: VecDeque<Queued>,
+    /// Bytes of the items in `queue`.
+    queued: usize,
 }
 
 /// The last item a lane read. While its place is not final, one that comes late may go in before it, but behind every
@@ -83,7 +85,7 @@ impl Lane {
     fn fill(&mut self, reads: &EventReads<'_>, ready: Ready, (gaps, shift): (&[TickSpan], i64)) -> Result<(), DecodeError> {
         let end = reads.end_ordinal();
         self.end = end;
-        if self.queue.len() >= BATCH_MAX {
+        if self.is_full() {
             return Ok(());
         }
         let first = reads.first_ordinal().unwrap_or(end).min(end);
@@ -97,18 +99,7 @@ impl Lane {
             if item.ordinal >= ready.stable && start > ready.ripe {
                 break;
             }
-            if self.lost > 0 {
-                let work = WorkOwned::Gap {
-                    port: self.port,
-                    lost: Some(Count::new(core::mem::take(&mut self.lost))),
-                };
-                self.queue.push_back(Queued { start, work });
-            }
-            let silent = gaps.iter().map(|gap| gap.start().0).filter(|at| *at <= item.start && Some(*at) > self.told).max();
-            if silent.is_some() {
-                self.told = silent;
-                self.queue.push_back(Queued { start, work: WorkOwned::Gap { port: self.port, lost: None } });
-            }
+            self.queue_gaps((item.start, start), gaps);
             self.next = item.ordinal.saturating_add(1);
             self.last = Some(Last {
                 is_final: item.ordinal < ready.stable,
@@ -116,9 +107,35 @@ impl Lane {
                 same: self.last.filter(|last| last.start == item.start).map_or(1, |last| last.same.saturating_add(1)),
             });
             let work = work_of(self.port, item, shift);
+            self.queued += bytes_of(&work);
             self.queue.push_back(Queued { start, work });
+            if self.is_full() {
+                break;
+            }
         }
         Ok(())
+    }
+
+    /// Queues what is lost, and the last of the `gaps`, before an item that starts at `in_run`, as the run counts, and at
+    /// `start` on the session's clock.
+    fn queue_gaps(&mut self, (in_run, start): (i64, Nanos<i64>), gaps: &[TickSpan]) {
+        if self.lost > 0 {
+            let work = WorkOwned::Gap {
+                port: self.port,
+                lost: Some(Count::new(core::mem::take(&mut self.lost))),
+            };
+            self.queue.push_back(Queued { start, work });
+        }
+        let silent = gaps.iter().map(|gap| gap.start().0).filter(|at| *at <= in_run && Some(*at) > self.told).max();
+        if silent.is_some() {
+            self.told = silent;
+            self.queue.push_back(Queued { start, work: WorkOwned::Gap { port: self.port, lost: None } });
+        }
+    }
+
+    /// Whether as much is queued as one batch takes.
+    fn is_full(&self) -> bool {
+        self.queue.len() >= BATCH_MAX || self.queued >= BATCH_BYTES_MAX
     }
 
     /// Moves past the items that came before the last one read, and counts them as lost; `first` is the first held.
@@ -139,6 +156,14 @@ impl Lane {
     /// Whether all its track holds is queued.
     fn is_read(&self) -> bool {
         self.next >= self.end
+    }
+}
+
+/// Bytes of the item in `work`.
+fn bytes_of(work: &WorkOwned) -> usize {
+    match work {
+        WorkOwned::Item { item, .. } => item.len(),
+        _ => 0,
     }
 }
 
@@ -189,6 +214,7 @@ impl Inputs {
             last: None,
             told: None,
             queue: VecDeque::new(),
+            queued: 0,
         };
         let lanes = (0..u8::MAX).zip(tracks).map(lane).collect();
         Ok(Self {
@@ -210,10 +236,12 @@ impl Inputs {
         }
         let ripe = grows.map(|now| Nanos::new(now.get().saturating_sub(LATE_MAX.get())));
         self.fill(captures, live.as_ref(), ripe)?;
-        let mut batch = Vec::new();
+        let (mut batch, mut bytes) = (Vec::new(), 0);
         while batch.len() < BATCH_MAX
+            && bytes < BATCH_BYTES_MAX
             && let Some(work) = self.take(ripe)
         {
+            bytes += bytes_of(&work);
             batch.push(work);
         }
         Ok(batch)
@@ -249,6 +277,7 @@ impl Inputs {
         }
         let lane = self.lanes.get_mut(at)?;
         let queued = lane.queue.pop_front()?;
+        lane.queued -= bytes_of(&queued.work);
         if start < self.taken {
             // it came after a later item of another input was fed: out of its turn it would mislead the decoder
             return Some(WorkOwned::Gap { port: lane.port, lost: Some(Count::new(1)) });

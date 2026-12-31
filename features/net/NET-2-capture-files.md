@@ -20,9 +20,10 @@ related: [FILE-3, NET-1]
 - Memory stays bounded: a window of 65,536 packets or 16 MiB puts packets in order of time. A packet that comes later than
   that stands at the time of the one before it, and a note counts them.
 - A packet without a time stands at the one before it and says so. Those at the start stand at the first time in the file.
-- Sections of a pcapng version other than 1.0 and 1.2 are passed over; the import says how many.
+- Sections of a pcapng version other than 1.0 and 1.2 are passed over; the notice of the import says that some is left out.
 - The parser runs in the worker process. It is a reader module, so another one can read further formats.
 - A packet keeps the name of its interface and its comments. A track `Interfaces` at the start of the recording has each
   interface with its name, description and comments.
 - A name longer than 64 bytes, a comment or description longer than 1,024 bytes and a packet longer than 262,144 bytes are
-  cut.
+  cut. The notice of the import says so.
+- A packet of the longest size reaches the decoder whole.
