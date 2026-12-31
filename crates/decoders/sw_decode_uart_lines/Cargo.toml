@@ -1,0 +1,32 @@
+[package]
+name = "sw_decode_uart_lines"
+description = "UART characters decoded from logic lines: each bit by a majority around its middle"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the decoder's parameters, which a project keeps
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+sw_lines = { workspace = true }
+# the bytes of the items and the parameters
+ww_api = { workspace = true }
+# the characters, as a UART of a device gives them
+ww_uart = { workspace = true }
+ww_si = { workspace = true, features = ["counting", "electrical", "information", "time"] }
+
+[dev-dependencies]
+# the owned forms of the items
+sw_items = { workspace = true, features = ["std"] }
+ww_uart = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

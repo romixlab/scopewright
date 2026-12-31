@@ -9,6 +9,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/rename.rs
   - crates/product/scopewright/tests/it/projects.rs
+agents:
+  area: project
+  can: Rename a project, a saved one on the disk too.
+  reach: [session.project.rename]
+  words: [name, title]
 ---
 
 An untitled project just takes the name; a saved one is renamed on disk, refused with why when the name is taken, holds

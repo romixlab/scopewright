@@ -7,6 +7,8 @@ tests:
   - crates/faces/sw_mcp/tests/it/catalogue.rs
   - crates/faces/sw_mcp/tests/it/calls.rs
   - crates/faces/sw_mcp/tests/it/samples.rs
+agents:
+  inside: how describe tells a command in short
 ---
 
 - The short form is made from the JSON Schema (`sw_mcp/src/short.rs`): `{at: "1 s", name?: text up to 64}`. A quantity

@@ -11,6 +11,11 @@ tests:
 media:
   - crates/ui/sw_portwright_ui/tests/snapshots/meter.png
 related: [PLAT-75]
+agents:
+  area: power
+  can: Measure voltage, current and power of the plug live, record them, and reset the totals.
+  reach: [capture.record, session.inputs.reading, hub.connect, layouts.open_widget#portwright-meter]
+  words: [consumption, charge, energy, ammeter]
 ---
 
 The Meter panel shows the values, follows them live, resets the totals and sets the averaging window and the deadband.
@@ -18,4 +23,4 @@ The Meter panel shows the values, follows them live, resets the totals and sets 
 - A chart is empty where nothing was measured yet. Back flow is under the line at zero.
 - The line under the current always says who feeds whom, so it moves nothing; under 10 mA it is noise.
 
-Left: the readings as tracks of the timeline.
+The readings, `meter.reading`, record as a track of the timeline.

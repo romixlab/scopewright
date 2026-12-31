@@ -4,6 +4,11 @@ title: What undo steps over
 status: wip
 summary: Undo and Redo name the change they are about, and step over the kinds of changes that the person chose.
 related: [DATA-11]
+agents:
+  area: project
+  can: Undo and redo your own changes, or revert one change of anybody.
+  reach: [session.history.undo, session.history.redo, session.history.revert]
+  words: [take back, step back]
 ---
 
 Edit, Undo and Edit, Redo name the last change of the person in the project in front, with Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y.

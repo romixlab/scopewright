@@ -1,6 +1,6 @@
 [package]
 name = "sw_py"
-description = "The Python package scopewright: a project read without the app, as numpy arrays and Arrow columns"
+description = "The Python package scopewright: a project read without the app, as numpy arrays and Arrow columns, and values of a program on the timeline of the running app"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -24,7 +24,13 @@ numpy = { workspace = true }
 # abi3: one wheel for every CPython from 3.10 on, and no Python needed to check or build the workspace:
 # .cargo/config.toml says it is an extension module, as maturin does with pyo3's feature (pyproject.toml)
 pyo3 = { workspace = true, features = ["abi3-py310", "macros"] }
+sw_api_types = { workspace = true, features = ["std"] }
+# how a program connects to the running app
+sw_client = { workspace = true }
+sw_own_tracks = { workspace = true }
 sw_project_reader = { workspace = true }
+# numbers with a unit, and those of the package wire_weaver
+ww_quantity = { workspace = true }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]

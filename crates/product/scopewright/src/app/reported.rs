@@ -1,4 +1,4 @@
-//! The bug reports of the app (PLAT-80): what the main window gives them, and a file the command line names.
+//! The bug reports of the app (PLAT-80): what the main window gives them, and a file or a link the command line names.
 
 use super::App;
 use crate::report::{ReportFacts, With};
@@ -37,6 +37,12 @@ impl App {
     /// Opens `path` as a drop on the window does: a project, a sound file, or a saved bug report to look at.
     pub fn open_file(&mut self, path: PathBuf) {
         self.main.files.open(path, None);
+    }
+
+    /// Opens the recording at the place that the link `text` names (PLAT-86). A file it names is opened only after a question,
+    /// except for a project that is open or was opened here before; a text that is no link is a warning.
+    pub fn open_link(&mut self, text: &str) {
+        self.main.links.open(text);
     }
 
     /// Draws the report window and follows it.

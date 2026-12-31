@@ -23,6 +23,8 @@ pub const REGMAPS_MAX: usize = 256;
 pub const REGISTERS_PAGE_MAX: usize = 64;
 /// Most inputs or outputs of a decoder.
 pub const PORTS_MAX: usize = 16;
+/// Most lines of a decoder.
+pub const LINES_MAX: usize = 64;
 /// Longest id, in bytes: "i2c", "ina228".
 pub const ID_MAX: usize = 64;
 /// Longest name, in bytes.
@@ -31,6 +33,8 @@ pub const NAME_MAX: usize = 64;
 pub const DESCRIPTION_MAX: usize = 256;
 /// Largest model of a decoder's parameters type, in bytes.
 pub const PARAMS_MODEL_MAX: usize = 16_384;
+/// Longest parameters a decoder starts with, in bytes.
+pub const PARAMS_INITIAL_MAX: usize = 4096;
 /// Length of a decoder parameters type's hash, in bytes.
 pub const PARAMS_HASH_LEN: usize = 8;
 /// Most I2C buses with a saved list.
@@ -163,6 +167,17 @@ pub struct PortInfo<'i> {
     pub item_type: MaxLen<&'i str, NAME_MAX>,
 }
 
+/// A line a decoder reads: a channel of a digital lane.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct LineInfo<'i> {
+    /// Its name: `sck`.
+    pub name: MaxLen<&'i str, NAME_MAX>,
+    /// What it is.
+    pub description: MaxLen<&'i str, DESCRIPTION_MAX>,
+    /// The decoder does not work without it.
+    pub needed: bool,
+}
+
 /// A decoder in full.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct DecoderDetail<'i> {
@@ -176,6 +191,10 @@ pub struct DecoderDetail<'i> {
     pub params_hash: [u8; PARAMS_HASH_LEN],
     /// The wire_weaver model of its parameters type, to turn JSON into the parameters' bytes.
     pub params_model: MaxLen<RefVec<'i, u8>, PARAMS_MODEL_MAX>,
+    /// The parameters it starts with, as bytes of that type.
+    pub params_initial: MaxLen<RefVec<'i, u8>, PARAMS_INITIAL_MAX>,
+    /// The lines it reads, at most [LINES_MAX]; one with lines is attached by `session.sources.attach_lines`.
+    pub lines: MaxLen<RefVec<'i, LineInfo<'i>>, LINES_MAX>,
 }
 
 /// Why a library command failed.

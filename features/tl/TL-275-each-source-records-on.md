@@ -14,6 +14,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/record.rs
   - crates/tests/sw_commands_tests/tests/it/refused.rs
   - crates/ui/sw_record_ui/tests/it/list.rs
+agents:
+  inside: TL-5 tells that each source starts and stops on its own
 ---
 
 - Done: `capture.record` while a run records adds its sources to that run, each on a track of its own; a source

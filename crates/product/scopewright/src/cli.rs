@@ -3,6 +3,7 @@
 
 use crate::check_cli::CheckArgs;
 use crate::export_cli::{ExportArgs, windows};
+use crate::guide_cli::GuideArgs;
 use crate::script_cli::Script;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueHint};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
@@ -14,6 +15,7 @@ use ve_basics::BuildInfo;
 const EXAMPLES: &str = "Examples:
   scopewright                                          open the window
   scopewright bench.wwt                                open a project, a sound file or a saved bug report
+  scopewright 'scopewright:place?…'                    open a recording at the place of a link, given alone
   claude mcp add scopewright -- scopewright mcp        let Claude Code use the running app
   scopewright config show --origin                     the settings and where each value comes from
   scopewright --set mcp.socket=false                   a window that takes no agents this run
@@ -21,6 +23,7 @@ const EXAMPLES: &str = "Examples:
   scopewright chart loop.json -o loop.svg              draw a chart, without a window
   scopewright export bench.wwt ADC --format arrow -o adc.arrow
                                                        a track as a file of other programs
+  scopewright guide --find \"filter a CAN bus\"          what the app can do for a job
   scopewright --data /tmp/try                          a window with a data folder of its own
   scopewright self releases                            the kept releases of this install
   source <(COMPLETE=bash scopewright)                  complete commands and windows in bash (also zsh, fish)";
@@ -140,7 +143,8 @@ pub struct Cli {
     /// Check that this release can run here, say which release of which install it is, and exit
     #[arg(long, exclusive = true)]
     pub self_check: bool,
-    /// Open FILE in the window: a project (.wwt), a sound file, or a saved bug report (.zip) to look at
+    /// Open FILE in the window: a project (.wwt), a sound file, or a saved bug report (.zip) to look at;
+    /// or a link that starts with scopewright:, which stands alone
     #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
     pub file: Option<PathBuf>,
     /// What to do instead of opening the window.
@@ -183,6 +187,14 @@ pub enum Command {
     /// Write a track of a project as a file of other programs: Arrow, CSV, WAV and more
     #[command(after_help = EXPORT_HELP)]
     Export(ExportArgs),
+    /// Print what the app can do and worked calls for agents, without the running app
+    #[command(
+        after_help = "Examples:\n  scopewright guide                                  the areas and the topics\n  \
+                            scopewright guide --find \"filter a CAN bus\"         what the app can do for a job\n  \
+                            scopewright guide --area can                       all it can do in an area\n  \
+                            scopewright guide record                           the worked calls of a topic"
+    )]
+    Guide(GuideArgs),
     /// Install this release, list the kept releases, switch between them, uninstall
     #[command(name = "self", after_help = SELF_HELP)]
     SelfManage {
@@ -433,6 +445,19 @@ mod tests {
         assert!(check(&["--json"]).is_err(), "the settings have no JSON");
     }
 
+    /// What the guide tells an agent to type is there (AI-31).
+    #[test]
+    fn the_guide_names_commands_that_are_there() {
+        let reaches = sw_guide::Guide::APP.abilities().iter().flat_map(|ability| ability.reach);
+        for call in reaches.filter_map(|reach| reach.strip_prefix("scopewright ")) {
+            let mut at = Cli::command();
+            // an option or the place of a file, `--data` and `LINK`, ends the names
+            for name in call.split(' ').take_while(|name| name.starts_with(|first: char| first.is_ascii_lowercase())) {
+                at = at.find_subcommand(name).unwrap_or_else(|| panic!("no `scopewright {call}`")).clone();
+            }
+        }
+    }
+
     #[test]
     fn set_takes_key_value_pairs_before_or_after_the_command() {
         let cli = Cli::try_parse_from(["scopewright", "check", "--set", "mcp.socket=false", "--set", "a.b=x=y"]);
@@ -522,6 +547,7 @@ mod tests {
             "timeline.marker_key",
             "exports.groups",
             "exports.answer_max",
+            "exports.path_programs",
             "record.default_rate",
             "record.level_from",
             "record.level_to",

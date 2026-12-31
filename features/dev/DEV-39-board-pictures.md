@@ -15,6 +15,12 @@ tests:
   - crates/ui/sw_pcb_ui/tests/it
   - crates/tests/sw_commands_tests/tests/it/boards.rs
 related: [DEV-2, PWR-3]
+agents:
+  area: devices
+  can: Look up the pins of a circuit board by its KiCad picture, with net and what each carries.
+  reach: [library.boards, library.board, library.board_pins]
+  lacks: Only the panels of a Portwright draw a board.
+  words: [pinout, connector, PCB, schematic]
 ---
 
 A board is two files. `NAME.board.toml` is the snapshot that `vz board pull` writes from the KiCad file; nobody edits it.

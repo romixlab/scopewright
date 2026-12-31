@@ -207,7 +207,7 @@ impl Commands {
     }
 
     /// Who acts through these commands, as a view knows them.
-    fn person_here(&self) -> Result<Mover, String> {
+    pub(crate) fn person_here(&self) -> Result<Mover, String> {
         let me = self.process.actors.me(self.caller).map_err(|error| error.to_string())?;
         Ok(Mover { actor: me.id, kind: me.kind })
     }

@@ -227,6 +227,7 @@ fn timed(name: &str, path: &str, payloads: &[Vec<u8>]) -> Vec<((i64, i64), Scrip
     let recipe = Recipe {
         kind: Arc::new(kind.expect("it compiles")),
         params: Vec::new(),
+        wires: Vec::new(),
         host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: name.to_owned(),
     };

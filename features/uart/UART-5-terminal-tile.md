@@ -17,6 +17,8 @@ tests:
   - crates/ui/sw_uart_ui/tests/it/tile.rs
   - crates/product/scopewright/tests/it/terminals.rs
 related: [UART-1, UART-6, AI-38, DEV-37]
+agents:
+  inside: how the terminal tile that UART-1 tells opens a port or a shell
 ---
 
 - The menu, the command palette and the Agent panel open "Terminal": a list of a shell on this PC and every serial port

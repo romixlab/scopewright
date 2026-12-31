@@ -17,6 +17,11 @@ tests:
   - crates/ui/sw_data_ui/tests/it/entry.rs
   - crates/domain/sw_export/tests/it/datasets.rs
 related: [DATA-5, FILE-15]
+agents:
+  area: data
+  can: Make tables and grids with units and conditions, fill them, and read their rows and cells.
+  reach: [data.create, data.append, data.create_whole, data.rows, data.cells]
+  words: [results, measurement, columns]
 ---
 
 - Done: rows are read as they are scrolled to, followed while the table grows, picked and copied.

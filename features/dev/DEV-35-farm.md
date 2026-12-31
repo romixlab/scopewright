@@ -11,6 +11,11 @@ tests:
   - crates/ui/sw_portwright_ui/tests/it/farm/
   - crates/domain/sw_portwright_farm/src/tests.rs
 related: [DEV-4, DEV-34, PWR-1, PWR-2, TL-379]
+agents:
+  area: devices
+  can: Watch many Portwrights as tiles, and cut, cycle or update all of them or the picked ones.
+  reach: [window]
+  words: [farm, rack, fleet, power cycle]
 ---
 
 A tile has the dongle's colour and role, its current with the last seconds, its last console line, its switch and its

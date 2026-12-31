@@ -17,6 +17,12 @@ code:
 tests:
   - crates/domain/sw_log/tests/it/main.rs
   - crates/ui/sw_log_ui/tests/it/log.rs
+agents:
+  area: devices
+  can: Read the defmt log of a device in a panel, with the ELF file of its firmware picked by hand.
+  reach: [layouts.open_widget#device-log, window]
+  lacks: No command reads the decoded lines, and they are not on the timeline.
+  words: [firmware log, trace, ELF]
 ---
 
 The Log panel follows the device's log and reads it with the ELF file the person opens. A file of another build or

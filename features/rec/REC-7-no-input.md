@@ -9,6 +9,8 @@ tests:
   - crates/ui/sw_record_ui/tests/it/states.rs
   - crates/domain/sw_devices/tests/it/listen.rs
 related: [REC-6, DEV-22]
+agents:
+  inside: what the Record panel says without an input
 ---
 
 - An input that is plugged in appears by itself.

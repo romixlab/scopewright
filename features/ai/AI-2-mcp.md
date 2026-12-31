@@ -5,6 +5,8 @@ status: done
 summary: An agent lists, describes, queries, executes and batches commands of the command API over MCP by dotted path, devices included.
 tests:
   - crates/faces/sw_mcp/tests/it
+agents:
+  inside: the tools an agent already works with
 ---
 
 The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each session is an agent

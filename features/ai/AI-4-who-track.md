@@ -11,6 +11,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/held.rs
   - crates/tests/sw_commands_tests/tests/it/moved.rs
 related: [AI-8]
+agents:
+  area: agents
+  can: Read who acted on the hardware, when, with what rights and with what outcome.
+  reach: [actors.acts]
+  words: [audit, history of actions, blame]
 ---
 
 A passive capture has none. Done: each device call that acts lands as an act with its actor, approver, authority and

@@ -13,6 +13,11 @@ tests:
   - crates/ui/sw_devices_ui/tests/it/list.rs
 media:
   - crates/ui/sw_devices_ui/tests/snapshots/devices.png
+agents:
+  area: devices
+  can: Move an open device into the hub, so other programs share it, or back to this app alone.
+  reach: [hub.move_to]
+  words: [share, route, exclusive]
 ---
 
 A refused move shows its error, naming the programs that use the device. Only a move into the hub starts a hub.

@@ -4,7 +4,9 @@ use crate::project::NO_FILES;
 use crate::state::Session;
 use std::io::{Error as IoError, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use sw_api_types::SessionTime;
+use sw_data_commands::Drives;
 use sw_session_api::{DISK_WHY_MAX, DiskLeftOwned, SessionError};
 use sw_session_host::calls::cut;
 use sw_session_host::lock::locked;
@@ -21,6 +23,23 @@ const DISK_TASK: &str = "sw-disk-left";
 /// How long an answer stands before the file system is asked again.
 const STANDS: Nanos<i64> = Nanos::new(5_000_000_000);
 
+/// What tells the bytes free on the disk of a folder: the system, unless a test puts something in its place.
+pub(crate) struct FreeSpace(Mutex<Drives>);
+
+impl Default for FreeSpace {
+    fn default() -> Self {
+        Self(Mutex::new(Arc::new(available)))
+    }
+}
+
+impl FreeSpace {
+    /// The bytes free on the disk of `folder`.
+    fn of(&self, folder: &Path) -> Result<u64, IoError> {
+        let ask = Arc::clone(&*locked(&self.0));
+        ask(folder)
+    }
+}
+
 /// What a file system answered.
 pub(crate) struct Answered {
     /// The folder it is about; `None` for an answer a test gives, which is about any.
@@ -36,8 +55,8 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
     if let Some(known) = standing(session, &folder, now) {
         return Ok(known);
     }
-    let asked = folder.clone();
-    let answer = sw_session_host::host::blocking(&*session.tasks, DISK_TASK, move || available(&asked)).await?;
+    let (asked, free_space) = (folder.clone(), session.free_space.clone());
+    let answer = sw_session_host::host::blocking(&*session.tasks, DISK_TASK, move || free_space.of(&asked)).await?;
     let left = told(answer);
     *locked(&session.disk) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
     Ok(left)
@@ -61,7 +80,7 @@ pub(crate) fn beside(session: &Session) -> Option<Bytes<u64>> {
     // an answer that a test gave is of no time yet to come
     let given = standing(session, &folder, now).filter(|_| locked(&session.disk).as_ref().is_some_and(|last| last.at > now));
     let left = given.unwrap_or_else(|| {
-        let left = told(available(&folder));
+        let left = told(session.free_space.of(&folder));
         *locked(&session.disk) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
         left
     });
@@ -73,6 +92,12 @@ pub(crate) fn beside(session: &Session) -> Option<Bytes<u64>> {
 
 #[cfg(feature = "test-support")]
 impl crate::Commands {
+    /// Has `free` tell the bytes free on the disk of every project, also of those opened later, in the place of the
+    /// system, for a test. [`Self::answer_disk_left`] goes before it in the projects open then.
+    pub fn use_disk(&self, free: impl Fn(&Path) -> Result<u64, IoError> + Send + Sync + 'static) {
+        *locked(&self.process.free_space.0) = Arc::new(free);
+    }
+
     /// Answers `free` for the space left on the disk of every open project from now on, whatever the disk of the test
     /// says; does nothing for a session in memory, which has no disk.
     pub fn answer_disk_left(&self, free: Count<Byte, u64>) {

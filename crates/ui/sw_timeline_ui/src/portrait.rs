@@ -21,7 +21,13 @@ pub struct Portrait {
     of: PictureOf,
     /// What moves with the playhead of a film; `None` of a picture.
     film: Option<Film>,
+    /// It is the lane of a camera whose frames are not to be seen: its lane is blank.
+    is_blank: bool,
 }
+
+/// What the lane of a camera is filled with that is not to be seen.
+// spirit-level: allow(ui-colour-literal) a blanked spot of a picture is the same grey in every theme, as in `ve_picture`
+const BLANK: egui::Color32 = egui::Color32::from_rgb(110, 110, 118);
 
 /// The time a film shows.
 #[derive(Clone, Copy)]
@@ -68,6 +74,7 @@ impl Portrait {
             view: View::Lane(Box::new(lanes)),
             of: PictureOf { view: 0, span: Some(span), at: None },
             film: None,
+            is_blank: false,
         })
     }
 
@@ -85,6 +92,7 @@ impl Portrait {
             view: View::Xy(Box::new(path)),
             of: PictureOf { view: 0, span: None, at: None },
             film: None,
+            is_blank: false,
         })
     }
 
@@ -106,6 +114,16 @@ impl Portrait {
         let shown = made.of.span.map(|_| film.window(span.start));
         let of = PictureOf { view: 0, span: shown, at: Some(span.start) };
         Ok(Self { of, film: Some(film), ..made })
+    }
+
+    /// The same, blank where it is the lane of a camera: whoever gets it may not see frames (CAM-3).
+    #[must_use]
+    pub fn without_cameras(self) -> Self {
+        let is_blank = match &self.view {
+            View::Lane(lanes) => sw_camera::is_camera_lane(self.commands.captures().store(), lanes.track()),
+            View::Xy(_) => false,
+        };
+        Self { is_blank, ..self }
     }
 
     /// Moves the playhead, and the view where it follows; the next pass draws it so.
@@ -182,10 +200,18 @@ impl DrawsPicture for Portrait {
     }
 
     fn draw(&mut self, ui: &mut egui::Ui, state: &RenderState) -> Readiness {
-        match &mut self.view {
+        let ready = match &mut self.view {
             View::Lane(lanes) => lanes.draw(ui, state),
             View::Xy(path) => path.draw(ui, state),
+        };
+        if self.is_blank
+            && let View::Lane(lanes) = &self.view
+        {
+            let bodies = lanes.drawn().and_then(|(built, _)| built.timeline.bodies_rect());
+            // before the lane has a place nothing is told of it, so all is blank
+            ui.painter().rect_filled(bodies.unwrap_or(ui.max_rect()), 0.0, BLANK);
         }
+        ready
     }
 
     fn failed(&self) -> Option<String> {

@@ -1,0 +1,34 @@
+[package]
+name = "sw_usb_items"
+description = "The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the item types (wire_weaver docs/evolution/versions.md): tapes store them, so a stable line; a
+# change bumps it as the evolution test in tests/it asks
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
+[features]
+default = ["std"]
+# The owned forms of the items; off, the items need only core and alloc
+std = ["sw_items/std", "sw_net_items/std", "ww_api/std", "ww_si/std"]
+
+[dependencies]
+# how a crate of item types is named
+sw_items = { workspace = true }
+# the number of the frame a packet is in
+sw_net_items = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["information", "counting"] }
+
+[dev-dependencies]
+wire_weaver_evolution = { workspace = true, features = ["source"] }
+
+[lints]
+workspace = true

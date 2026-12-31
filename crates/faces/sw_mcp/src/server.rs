@@ -67,9 +67,9 @@ struct Shared {
     settings: McpSettings,
 }
 
-/// What an agent on another PC than the app is told before the guide (AI-32).
-const FAR: &str = "You run on another PC than Scopewright. A path names a file there, not on yours; to read one outside the app's folders asks \
-the person.";
+/// What an agent on another PC than the app is told behind the start text (AI-32).
+const FAR: &str = "You run on another PC than Scopewright: a path names a file there, not on yours. To read one outside the app's \
+folders asks the person.";
 
 /// Why a session ended badly.
 #[derive(Debug)]
@@ -219,7 +219,7 @@ impl Session {
         }
     }
 
-    /// What the tool `name` answers with: JSON, a picture beside it, or a topic of the guide; then the project the call was for.
+    /// What the tool `name` answers with: JSON, a picture beside it, or a text of the guide; then the project the call was for.
     async fn run(&self, joined: &Joined, name: &str, args: &JsonObject) -> Result<Vec<ContentBlock>, FaceError> {
         if name == "guide" {
             return Ok(vec![ContentBlock::text(guide(args)?)]);
@@ -337,10 +337,15 @@ fn optional_str<'a>(args: &'a JsonObject, key: &'static str) -> Result<Option<&'
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
         let capabilities = ServerCapabilities::builder().enable_tools().build();
-        let start = sw_api::guide::START;
         let is_far = self.seat.as_ref().is_some_and(|seat| seat.host.is_some());
-        let start = format!("{}\n\n{start}", self.shared.commands.front_told());
-        let start = if is_far { format!("{FAR}\n\n{start}") } else { start };
+        let front = self.shared.commands.front_told();
+        // the start text leads: a client may show the first line alone, and cut the end
+        let start = sw_guide::START.trim_end();
+        let start = if is_far {
+            format!("{start}\n\n{FAR}\n\n{front}")
+        } else {
+            format!("{start}\n\n{front}")
+        };
         InitializeResult::new(capabilities)
             .with_server_info(Implementation::new("scopewright", env!("CARGO_PKG_VERSION")))
             .with_instructions(start)

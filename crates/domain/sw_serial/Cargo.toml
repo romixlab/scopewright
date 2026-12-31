@@ -63,3 +63,10 @@ tokio = { workspace = true, features = ["macros"] }
 
 [lints]
 workspace = true
+
+# only the code that wire_weaver generates names it
+[package.metadata.cargo-machete]
+ignored = ["exact_units"]
+
+[package.metadata.cargo-shear]
+ignored = ["exact_units"]

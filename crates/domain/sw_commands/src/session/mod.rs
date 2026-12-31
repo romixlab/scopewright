@@ -11,18 +11,24 @@ mod can;
 pub(crate) mod can_acts;
 mod can_open;
 mod dbc;
+mod delays;
+mod fields;
 mod history;
 mod jobs;
+mod logic;
 mod looks;
 mod project;
 mod sources;
+mod spi;
+mod splits;
 mod tapes;
 mod threads;
 
 pub use analyses::KEEP_TASK;
 pub(crate) use analyses::{drop_lane, known as known_analyses};
 pub(crate) use can_open::HeldBefore;
-pub(crate) use looks::shown_by as looks_of;
+pub use fields::TrackFields;
+pub(crate) use looks::lane_decoders;
 pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
 
@@ -31,7 +37,7 @@ use crate::process::Process;
 use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
-use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
+use sw_api_types::{LimitError, SessionId, SessionTime, SourceRefOwned, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
@@ -40,7 +46,7 @@ use sw_session_api::{
     RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned,
     UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
 };
-use sw_session_host::calls::{connection, invalid};
+use sw_session_host::calls::{connection, invalid, too_many};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -64,6 +70,12 @@ const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fit
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// The sources of all devices that have the trait `port`, by its crate and its name; at most `MAX`.
+async fn with_trait<const MAX: usize>(process: &Process, cx: &CallContext, port: (&str, &str)) -> Reply<MaxLen<Vec<SourceRefOwned>, MAX>> {
+    let found = sw_logic_commands::sources_with(process, cx, port, MAX).await;
+    MaxLen::new(found).map_err(|_more| too_many(MAX))
+}
 
 /// The `session` area, as [Commands](crate::Commands) serves it.
 pub struct SessionArea<'a> {
@@ -132,6 +144,7 @@ pub(crate) fn run_date(run: &sw_session::Run, wall_zero: Tick) -> Option<RunDate
         FileDate::Modified => FileTimeSource::Modified,
         FileDate::Packets => FileTimeSource::Packets,
         FileDate::CanLog => FileTimeSource::CanLog,
+        FileDate::Mcap => FileTimeSource::Mcap,
         FileDate::Unknown(n) => FileTimeSource::Unknown(n),
     }))
 }
@@ -211,6 +224,24 @@ impl sw_session_api::Session for SessionArea<'_> {
         can::CanLevel::new(self.process)
     }
 
+    type Logic<'a>
+        = logic::LogicLevel<'a>
+    where
+        Self: 'a;
+
+    fn logic(&self) -> logic::LogicLevel<'_> {
+        logic::LogicLevel::new(self.process)
+    }
+
+    type Spi<'a>
+        = spi::SpiLevel<'a>
+    where
+        Self: 'a;
+
+    fn spi(&self) -> spi::SpiLevel<'_> {
+        spi::SpiLevel::new(self.process)
+    }
+
     type Threads<'a>
         = threads::ThreadsLevel<'a>
     where
@@ -265,6 +296,24 @@ impl sw_session_api::Session for SessionArea<'_> {
         looks::LooksLevel::new(self.process)
     }
 
+    type Splits<'a>
+        = splits::SplitsLevel<'a>
+    where
+        Self: 'a;
+
+    fn splits(&self) -> splits::SplitsLevel<'_> {
+        splits::SplitsLevel::new(self.process)
+    }
+
+    type Fields<'a>
+        = fields::FieldsLevel<'a>
+    where
+        Self: 'a;
+
+    fn fields(&self) -> fields::FieldsLevel<'_> {
+        fields::FieldsLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
         let sessions = self.process.sessions();
         let infos = sessions.iter().map(|session| self.process.told_of(session)).take(SESSIONS_MAX).collect();
@@ -273,6 +322,10 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn current(&self, cx: &CallContext) -> Reply<SessionInfoOwned> {
         Ok(self.process.told_of(&*self.session(cx)?))
+    }
+
+    async fn now(&self, cx: &CallContext) -> Reply<SessionTime> {
+        Ok(self.session(cx)?.clock.now())
     }
 
     async fn similar(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SessionId>, SESSIONS_MAX>> {

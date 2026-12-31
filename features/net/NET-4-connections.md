@@ -9,6 +9,11 @@ code:
 tests:
   - crates/decoders/sw_decode_net/tests/it
 related: [NET-1, NET-7]
+agents:
+  area: network
+  can: Read the TCP and UDP connections of a capture, with packets, bytes, start, end and state.
+  reach: [capture.items, net.connection]
+  words: [stream, conversation, flow, session]
 ---
 
 The two ends stand in one order whichever way a packet went. The number of a connection is that of `tcp.stream` or

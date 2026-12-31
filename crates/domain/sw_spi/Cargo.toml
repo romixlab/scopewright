@@ -1,6 +1,6 @@
 [package]
 name = "sw_spi"
-description = "SPI buses: the frames a monitor saw, told as text"
+description = "SPI buses: the frames a monitor saw and the transfers of a track, told as text"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -11,9 +11,14 @@ publish = false
 
 [dependencies]
 sw_describe = { workspace = true }
+# the transfers, whether decoded, watched or sent
+sw_items = { workspace = true, features = ["std"] }
 # the frames, decoded from a track's items
 ww_spi = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+# which bus and method the path of a call names
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "information", "counting"] }
 
 [lints]
 workspace = true

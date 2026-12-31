@@ -11,6 +11,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/two_timelines.rs
   - crates/ui/sw_timeline_ui/tests/it/linked.rs
   - crates/product/scopewright/tests/it/opens_still.rs
+agents:
+  inside: how several timelines keep their places
 ---
 
 - Done: a tile keeps its window, zoom, lane scroll, playhead and follow while its project is open, also over a move to

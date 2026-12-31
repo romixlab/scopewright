@@ -2,12 +2,13 @@
 
 use super::{Told, WRONG, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{TROUBLE_PATH, Trouble};
+use sw_net_items::{ITEMS_CRATE, TROUBLE_PATH, Trouble};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: TROUBLE_PATH,
     holds: Holds {
         text: "damaged packets",

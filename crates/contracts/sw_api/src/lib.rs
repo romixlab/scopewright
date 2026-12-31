@@ -5,8 +5,6 @@
 //! `devices.pw0.plug.vbus_cycle`. A panel, the palette, a shortcut and an agent over MCP all call the same
 //! commands; `sw_commands` implements the root behind one gate.
 //!
-//! [guide] is what an agent is told of all this, with calls to copy.
-//!
 //! [SCOPEWRIGHT_API_BUNDLE] is the API's model as bytes, with docs: what `ww_json` needs to turn commands into JSON
 //! and back, and to write their JSON Schema (`schema/unreleased.json`, numbered `schema/v{VERSION}.json` at a
 //! release).
@@ -15,6 +13,7 @@
 pub use sw_actors_api;
 pub use sw_api_types;
 pub use sw_areas_api;
+pub use sw_camera_api;
 pub use sw_capture_api;
 pub use sw_charts_api;
 pub use sw_data_api;
@@ -34,8 +33,6 @@ pub use sw_view_api;
 use ww_api::prelude::*;
 // `mounts!` names the key type `ww_api::mount::MountName`, whose companion level comes from ww_keyed.
 use ww_keyed as _;
-
-pub mod guide;
 
 /// The version of the command API's contract, the number of its snapshot `schema/v{VERSION}.json`.
 pub const VERSION: u32 = 47;
@@ -77,6 +74,8 @@ pub trait ScopewrightApi {
     ww_impl!(net: sw_net_api::NetApi);
     /// The firmware of the devices: the latest release, and the update of one or several (DEV-4).
     ww_impl!(firmware: sw_firmware_api::FirmwareApi);
+    /// The frames of recorded cameras, and the view that shows them (CAM-1).
+    ww_impl!(camera: sw_camera_api::CameraApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

@@ -12,6 +12,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/packet_lane.rs
   - crates/ui/sw_net_ui/tests/it/lane.rs
 related: [NET-5, NET-6, TL-263]
+agents:
+  area: network
+  can: Keep the packets that pass a filter as a lane of their own, such as one connection.
+  reach: [session.analyses.start#Packets]
+  words: [packet lane]
 ---
 
 `session.analyses.start` with the settings `Packets { filter, label }` on a frames track gives a lane under it with the frames

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The default way: the system asks for an administrator's password at each start. "auth_admin" remembers nothing;
+     "auth_admin_keep" would let every program of the person capture for some minutes after an answer. -->
+<policyconfig>
+  <vendor>Scopewright</vendor>
+  <vendor_url>https://github.com/romixlab/scopewright</vendor_url>
+  <action id="tech.vhrd.scopewright.capture">
+    <description>Capture the traffic of this computer</description>
+    <message>A program wants to record what this computer sends and receives over the network or USB.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/scopewright/scopewright-capture</annotate>
+  </action>
+</policyconfig>

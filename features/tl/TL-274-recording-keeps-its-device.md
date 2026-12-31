@@ -8,6 +8,11 @@ code:
   - crates/domain/sw_capture/src/origin.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/record.rs
+agents:
+  area: record
+  can: Tell which device a track was recorded from, with its serial and firmware.
+  reach: [capture.ask]
+  words: [origin, board]
 ---
 
 A device stream's track keeps which device it was recorded from, as the bench found it when the recording began:

@@ -1,0 +1,65 @@
+<?xml version="1.0"?>
+<!-- A made-up crane for the tests. ============================ -->
+<robot name="crane" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <material name="yellow"><color rgba="1 0.8 0 1"/></material>
+  <link name="hook">
+    <visual>
+      <origin xyz="0 0 -0.05" rpy="0 1.5707963267948966 0"/>
+      <geometry><capsule radius="0.01" length="0.06"/></geometry>
+      <material name="yellow"/>
+    </visual>
+  </link>
+  <link name="foot">
+    <visual><geometry><box size="0.6 0.4 0.1"/></geometry></visual>
+    <collision><geometry><cylinder radius="0.35" length="0.1"/></geometry></collision>
+    <inertial><mass value="20"/></inertial>
+  </link>
+  <link name="mast">
+    <visual>
+      <origin xyz="0 0 0.5"/>
+      <geometry><mesh filename="package://crane/meshes/mast.stl" scale="0.001 0.001 -0.001"/></geometry>
+      <material name="yellow"/>
+    </visual>
+    <visual><geometry><mesh filename="meshes/lost.dae"/></geometry></visual>
+  </link>
+  <link name="boom">
+    <visual><geometry><sphere radius="0.05"/></geometry></visual>
+  </link>
+  <link name="trolley"/>
+  <link name="drum"/>
+  <joint name="slew" type="revolute">
+    <origin xyz="0 0 0.05" rpy="0.05 -0.1 0.2"/>
+    <parent link="foot"/>
+    <child link="mast"/>
+    <axis xyz="0 0 2"/>
+    <limit lower="-2.5" upper="2.5" effort="120" velocity="0.8"/>
+  </joint>
+  <joint name="luff" type="revolute">
+    <origin xyz="0.1 0 1.2" rpy="0 0 0"/>
+    <parent link="mast"/>
+    <child link="boom"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="0" upper="1.3" effort="200" velocity="0.2"/>
+  </joint>
+  <joint name="travel" type="prismatic">
+    <origin xyz="0.3 0 -0.05"/>
+    <parent link="boom"/>
+    <child link="trolley"/>
+    <limit lower="0" upper="1.5" effort="50" velocity="0.5"/>
+  </joint>
+  <joint name="hoist" type="prismatic">
+    <parent link="trolley"/>
+    <child link="hook"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="1" effort="50" velocity="0.5"/>
+  </joint>
+  <joint name="winding" type="continuous">
+    <origin xyz="-0.2 0 0.1" rpy="1.2 0 0"/>
+    <parent link="mast"/>
+    <child link="drum"/>
+    <axis xyz="0 0 1"/>
+    <mimic joint="hoist" multiplier="12.5" offset="0.3"/>
+    <dynamics damping="0.1"/>
+  </joint>
+  <gazebo><plugin name="p" file="$(find it)/x.so"/></gazebo>
+</robot>

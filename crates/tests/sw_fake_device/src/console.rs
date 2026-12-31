@@ -1,10 +1,10 @@
 //! The fake's consoles: streams of what a test feeds them.
 
 use crate::ReceivedOwned;
-use crate::feed::{fed, room};
 use crate::local::Console;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Mutex, PoisonError};
+use sw_fake_streams::{fed, room};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ErrorKind, ItemStream, item_stream};

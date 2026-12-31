@@ -1,0 +1,34 @@
+[package]
+name = "sw_app_testkit"
+description = "The app's command API on a socket in a folder of its own, without a window, for the tests of programs that connect to it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+futures-lite = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+# where a program looks for the socket
+sw_client = { workspace = true }
+# the place to put the importer in
+# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
+sw_commands = { workspace = true, features = ["test-support"] }
+# an importer that starts no process
+# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
+sw_data = { workspace = true, features = ["test-support"] }
+sw_mcp = { workspace = true }
+sw_serve = { workspace = true }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

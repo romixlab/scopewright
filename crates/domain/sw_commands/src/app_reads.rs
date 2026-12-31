@@ -16,11 +16,11 @@ use sw_data::files::Elsewhere;
 use sw_data_api::DataError;
 use sw_describe::Describers;
 use sw_layout_commands::layouts::Arranger;
-use sw_session::SoundsChosen;
+use sw_session::{PlayheadPut, SoundsChosen};
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks, host};
-use sw_view_api::{ActivityOwned, ViewError};
+use sw_view_api::{ActivityOwned, Following, ViewError};
 
 impl Commands {
     /// The actors the gate asks.
@@ -73,6 +73,19 @@ impl Commands {
     /// The playhead of the shown session, as its timeline last left it or a command set it; `None` while it is nowhere.
     pub fn playhead(&self) -> Option<SessionTime> {
         self.shown().view().get().cursors.playhead
+    }
+
+    /// Where the agent or program that the person follows put the playhead of the shown session, once: the timeline that leads
+    /// takes it each frame.
+    pub fn take_playhead(&self) -> Option<PlayheadPut> {
+        self.shown().view().take_playhead()
+    }
+
+    /// Whom the view of the shown session follows, with their name; `None` for nobody.
+    pub fn following(&self) -> Option<(Following, String)> {
+        let now = self.shown().view().following()?;
+        let name = self.process.actors.get(now.actor)?.name.as_str().to_owned();
+        Some((now, name))
     }
 
     /// The tracks of the shown session that are muted and soloed as the timeline plays (`view.silence`, `view.solo`).
@@ -212,6 +225,11 @@ impl Commands {
     /// What the Packets panels that are about to open show, left by `net.open` (NET-7).
     pub fn packet_panels(&self) -> &sw_net::Panels {
         &self.process.packet_panels
+    }
+
+    /// Where the Camera view takes the pictures of frames from (CAM-2): none until something that decodes is set there.
+    pub fn camera_pictures(&self) -> &sw_camera::PictureSource {
+        &self.process.camera_pictures
     }
 
     /// The open charts of tables, which commands open and set (DATA-21); a clone is the same board.
@@ -363,11 +381,23 @@ impl Commands {
     /// [Self::item_decoders] for the lanes of the session shown: a track with a look is shown by it (SCR-12). To be asked
     /// again at another [Self::looks_revision].
     pub fn lane_decoders(&self) -> sw_reader::Decoders {
-        let mut decoders = self.item_decoders();
-        for (track, by) in crate::session::looks_of(&self.process, &self.shown()) {
-            decoders.show_track(track, by);
-        }
-        decoders
+        crate::session::lane_decoders(&self.process, &self.shown())
+    }
+
+    /// Another number after each choice of the lanes of a split track, in any session (TL-381).
+    pub fn splits_made(&self) -> u64 {
+        self.process.splits.revision()
+    }
+
+    /// The lanes chosen for split tracks of the session shown after `seen`, an earlier [Self::splits_made], for a timeline to
+    /// take into its layout, and that number now.
+    pub fn splits_since(&self, seen: u64) -> (u64, Vec<(TrackId, sw_lane_split::Choice)>) {
+        self.process.splits.since(self.focused(), seen)
+    }
+
+    /// The fields put into lanes and on axes in the project shown (TL-383).
+    pub fn fields_shown(&self) -> sw_session::FieldsShown {
+        sw_session::fields_shown(self.shown().tapes().captures())
     }
 
     /// Another number once a track may be shown by another look than [Self::lane_decoders] gave.

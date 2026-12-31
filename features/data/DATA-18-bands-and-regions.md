@@ -9,6 +9,11 @@ tests:
   - crates/ui/sw_data_ui/src/plot/drawn
   - crates/ui/sw_data_ui/tests/it/drawn.rs
 related: [DATA-5, DATA-16, DATA-17, DATA-20]
+agents:
+  area: data
+  can: Draw bands and regions for a step on the plot, move and resize them.
+  reach: [window]
+  words: [peak, region of interest]
 ---
 
 - Handles in a rail along the upper edge of the area, and one for the height of the chosen band. Elsewhere the plot keeps

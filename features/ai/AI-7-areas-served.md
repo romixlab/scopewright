@@ -9,6 +9,8 @@ code:
   - crates/domain/sw_track_reads/src
   - crates/domain/sw_recording/src/sources
 related: [DEC-1, PLAT-12]
+agents:
+  inside: which areas of the command API are served
 ---
 
 - Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `sw_layout_commands/src/layouts/mod.rs`, `sw_recording/src/hub.rs`).

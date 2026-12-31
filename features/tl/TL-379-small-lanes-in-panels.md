@@ -8,6 +8,11 @@ code:
   - crates/domain/sw_layout_commands/src/panel_lanes.rs
   - crates/ui/sw_panels/src/lanes.rs
 related: [REC-25, PWR-2, GPIO-1, DEV-35]
+agents:
+  area: views
+  can: List the small lanes of the open panels, and choose how each is shown.
+  reach: [layouts.panel_lanes, layouts.set_panel_lane]
+  words: [sparkline, meter]
 ---
 
 A small lane shows the last 8 s from zero. Its lowest and highest value always stand on it with the unit.

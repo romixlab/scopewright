@@ -13,6 +13,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/freeing.rs
   - crates/product/scopewright/tests/it/storage.rs
 related: [FILE-2, FILE-4, PLAT-8, DATA-11]
+agents:
+  area: project
+  can: List the files taken off the timeline that still take space, and delete them for good.
+  reach: [session.project.off_timeline, session.project.delete_off_timeline]
+  lacks: Recordings and results stay, since only imported files are deleted.
+  words: [shrink, compact, smaller, storage]
 ---
 
 - Done: an imported file that is removed, or whose import is undone, keeps its data in the project for the undo.

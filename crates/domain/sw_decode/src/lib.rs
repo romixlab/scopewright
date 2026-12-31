@@ -9,6 +9,8 @@
 mod apart;
 mod inputs;
 mod left;
+mod levels;
+mod lines;
 mod outputs;
 mod pass;
 mod rate;
@@ -19,11 +21,14 @@ mod tracks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use apart::AppError;
 pub use left::{Left, left_of};
+pub use lines::{Wire, WireError, check_channels, check_wires, lines_behind, ports_for};
 pub use pass::{DecodeError, Pass, Recipe, Stepped};
 pub use rate::{Arrived, Counts, Rate, arrived};
 pub use running::{Host, Place};
 pub use scripted::{Halt, Why, as_script, script_id, script_of};
-pub use sw_decode_api::{About, BadFile, BadParams, DecodeFile, DecoderKind, FileDecoder, ItemType, MakeDecoder, Params, Port, Shape};
+pub use sw_decode_api::{
+    About, BadFile, BadParams, DecodeFile, DecoderKind, FileDecoder, ItemType, Line, MakeDecoder, Params, Port, Shape,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};

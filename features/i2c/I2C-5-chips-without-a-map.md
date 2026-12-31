@@ -16,6 +16,11 @@ tests:
   - crates/foundation/sw_regmap/tests/it/file.rs
   - crates/ui/sw_i2c_ui/tests/it/grid.rs
 related: [I2C-3, I2C-4]
+agents:
+  area: buses
+  can: List the register maps of chips, and make one by naming the bytes of a chip in the bus tile.
+  reach: [library.regmaps, library.regmap, window]
+  words: [datasheet, register map]
 ---
 
 - Done: `ChipMap` holds a map that a file can fill: registers of one to four bytes in either order, register addresses of

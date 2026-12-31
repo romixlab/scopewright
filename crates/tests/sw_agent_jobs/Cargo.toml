@@ -31,6 +31,7 @@ sw_decode_dbc = { workspace = true }
 sw_decode_net = { workspace = true }
 sw_fake_can_bus = { workspace = true }
 sw_fake_device = { workspace = true }
+sw_guide = { workspace = true }
 sw_layouts = { workspace = true }
 sw_mcp = { workspace = true }
 sw_paths = { workspace = true }

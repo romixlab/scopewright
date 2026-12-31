@@ -16,6 +16,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/tabs.rs
   - crates/tests/sw_commands_tests/tests/it/layouts.rs
 related: [PLAT-8, DEV-27]
+agents:
+  inside: which tiles close with a project
 ---
 
 - A closed project's tiles close with it, on every page and in every window: its own timelines and device panels

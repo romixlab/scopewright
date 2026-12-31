@@ -3,14 +3,15 @@
 use egui::{Color32, Rect};
 use std::sync::Arc;
 use sw_api::sw_api_types::{
-    Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_KIND_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, WidgetSeenOwned,
-    cut_list, cut_text,
+    Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_KIND_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, SessionId,
+    WidgetSeenOwned, cut_list, cut_text,
 };
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
-use sw_commands::{AreaPictures, ForAgents, ReportPngs, TileSeen};
+use sw_commands::{AreaPictures, CameraLeave, ForAgents, NoCameras, ReportPngs, TileSeen};
 use sw_timeline_ui::Looked;
 use ve_picture::{Blank, Holds, Outline, Part, Picture, Place, Shot, What, Why};
 
+use super::cameras::Cameras;
 use super::floats::Floats;
 use crate::scene::{Shown, Tile};
 use ww_api::prelude::MaxLen;
@@ -109,40 +110,48 @@ impl Closed {
         }
         (rects, whose)
     }
+}
 
-    /// Blanks `rects` on `picture`, with a pixel around, and leaves out the widgets there.
-    fn blank(rects: &[Rect], picture: &mut Picture) {
-        let [width, height] = picture.size();
-        let rects: Vec<Rect> = rects.iter().filter_map(|rect| picture.at(*rect)).collect();
-        for rect in rects {
-            let wide = rect.expand(1.0);
-            let (from, to) = (wide.min.floor(), wide.max.ceil());
-            let columns = (from.x.max(0.0) as usize)..(to.x.max(0.0) as usize).min(width);
-            let rows = (from.y.max(0.0) as usize)..(to.y.max(0.0) as usize).min(height);
-            for line in picture.image.pixels_mut().chunks_exact_mut(width.max(1)).skip(rows.start).take(rows.len()) {
-                if let Some(pixels) = line.get_mut(columns.clone()) {
-                    pixels.fill(CLOSED);
-                }
+/// Blanks `rects` on `picture` for the reason `why`, with a pixel around, and leaves out the widgets there.
+fn blank(rects: &[Rect], why: Why, picture: &mut Picture) {
+    let [width, height] = picture.size();
+    let rects: Vec<Rect> = rects.iter().filter_map(|rect| picture.at(*rect)).collect();
+    for rect in rects {
+        let wide = rect.expand(1.0);
+        let (from, to) = (wide.min.floor(), wide.max.ceil());
+        let columns = (from.x.max(0.0) as usize)..(to.x.max(0.0) as usize).min(width);
+        let rows = (from.y.max(0.0) as usize)..(to.y.max(0.0) as usize).min(height);
+        for line in picture.image.pixels_mut().chunks_exact_mut(width.max(1)).skip(rows.start).take(rows.len()) {
+            if let Some(pixels) = line.get_mut(columns.clone()) {
+                pixels.fill(CLOSED);
             }
-            picture.parts.retain(|part| !part.rect.intersect(rect).is_positive());
-            picture.blanked.push(ve_picture::Blanked { rect, why: Why::Secret });
         }
+        picture.parts.retain(|part| !part.rect.intersect(rect).is_positive());
+        picture.blanked.push(ve_picture::Blanked { rect, why });
     }
 }
+
+/// Why the spot of a camera is blank. What a picture leaves out for a report goes into a file without words, so on a picture
+/// told in words this stands for cameras alone.
+const CAMERA: Why = Why::Holds(Holds::Recorded);
 
 /// What a closed tile is filled with: the grey of the other blanked spots.
 // spirit-level: allow(ui-colour-literal) a blanked spot of a picture is the same grey in every theme, as in `ve_picture`
 const CLOSED: Color32 = Color32::from_rgb(110, 110, 118);
 
-/// The picture of `cut` in `shot` at `scale`, headed `title`, with what the timelines on it told in `looked`.
+/// The picture of `cut` in `shot` at `scale`, headed `title`, with what the timelines on it told in `looked`; the `cameras`
+/// on it are blank.
 pub(super) fn develop(
     shot: &Shot,
     cut: &Cut,
     looked: Vec<Looked>,
     (title, scale): (String, Percent<u8>),
+    cameras: &[Rect],
 ) -> Result<PictureOwned, PictureError> {
     let picture = shot.picture(cut.what(), f32::from(scale.get()) / 100.0, PICTURE_PIXELS_MAX);
-    packed(picture.ok_or(PictureError::Hidden)?, looked, &title)
+    let mut picture = picture.ok_or(PictureError::Hidden)?;
+    blank(cameras, CAMERA, &mut picture);
+    packed(picture, looked, &title)
 }
 
 /// `picture` as the commands answer it, headed `title`.
@@ -167,10 +176,18 @@ pub(super) fn develop_area(
     cut: &Cut,
     looked: Vec<Looked>,
     (title, scale): (String, Percent<u8>),
-    closed: Closed,
+    (closed, cameras): (Closed, &Cameras),
 ) -> Result<AreaPictures, PictureError> {
-    let for_agents = picture_for_agents(shot, cut, &looked, closed)?;
-    let shown = develop(shot, cut, looked, (title, scale))?;
+    let of = cameras.projects(within(cut));
+    let hidden = cameras.hidden_from(CameraLeave::None);
+    let for_agents = picture_for_agents(shot, cut, &looked, closed, (&of, &hidden))?;
+    let no_cameras = if of.is_empty() {
+        None
+    } else {
+        let picture = develop(shot, cut, looked.clone(), (title.clone(), scale), &hidden)?;
+        Some(NoCameras { of, picture: Arc::new(picture) })
+    };
+    let shown = develop(shot, cut, looked, (title, scale), &[])?;
     let without = |blank: Blank| {
         let picture = shot.picture_without(blank, cut.what(), 1.0, PICTURE_PIXELS_MAX);
         let (_, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
@@ -179,6 +196,7 @@ pub(super) fn develop_area(
     let (no_terminals, no_recorded) = (Blank::NOTHING.with(Holds::Terminal), Blank::NOTHING.with(Holds::Recorded));
     Ok(AreaPictures {
         for_agents,
+        no_cameras,
         for_report: Some(Arc::new(ReportPngs {
             recorded: without(no_terminals)?,
             neither: without(no_terminals.with(Holds::Recorded))?,
@@ -189,21 +207,40 @@ pub(super) fn develop_area(
     })
 }
 
-/// The picture of the area `cut` for an agent that does not see every tile on it; `None` where nothing of the `closed` ones is on it.
-fn picture_for_agents(shot: &Shot, cut: &Cut, looked: &[Looked], closed: Closed) -> Result<Option<ForAgents>, PictureError> {
-    let within = match cut {
+/// The rectangle around `cut`.
+fn within(cut: &Cut) -> Rect {
+    match cut {
         Cut::Window => Rect::EVERYTHING,
         Cut::Place(place) => place.rect,
         Cut::Lasso(outline) => outline.bounds(),
-    };
-    let (rects, whose) = closed.on_area(shot, within);
+    }
+}
+
+/// The picture of the area `cut` for an agent that does not see every tile on it; `None` where nothing of the `closed` ones is on
+/// it. `of` are the projects of the cameras on it, `cameras` their places.
+fn picture_for_agents(
+    shot: &Shot,
+    cut: &Cut,
+    looked: &[Looked],
+    closed: Closed,
+    (of, cameras): (&[Option<SessionId>], &[Rect]),
+) -> Result<Option<ForAgents>, PictureError> {
+    let (rects, whose) = closed.on_area(shot, within(cut));
     if whose.is_empty() {
         return Ok(None);
     }
-    let mut picture = shot.picture(cut.what(), 1.0, PICTURE_PIXELS_MAX).ok_or(PictureError::Hidden)?;
-    Closed::blank(&rects, &mut picture);
-    let picture = Arc::new(packed(picture, looked.to_vec(), &closed.title)?);
-    Ok(Some(ForAgents { closed: whose, picture }))
+    let taken = |cameras: &[Rect]| {
+        let mut picture = shot.picture(cut.what(), 1.0, PICTURE_PIXELS_MAX).ok_or(PictureError::Hidden)?;
+        blank(&rects, Why::Secret, &mut picture);
+        blank(cameras, CAMERA, &mut picture);
+        packed(picture, looked.to_vec(), &closed.title).map(Arc::new)
+    };
+    let no_cameras = if of.is_empty() {
+        None
+    } else {
+        Some(NoCameras { of: of.to_vec(), picture: taken(cameras)? })
+    };
+    Ok(Some(ForAgents { closed: whose, picture: taken(&[])?, no_cameras }))
 }
 
 /// What is on `picture`, its image left aside.
@@ -213,6 +250,7 @@ fn about(picture: Picture, looked: Vec<Looked>, title: &str) -> PictureAboutOwne
     let blanked = picture.blanked.iter().map(|blanked| Blanked {
         rect: on_picture(blanked.rect),
         why: match blanked.why {
+            CAMERA => BlankedWhy::Camera,
             Why::Secret | Why::Holds(_) => BlankedWhy::Secret,
             Why::Over => BlankedWhy::Over,
         },

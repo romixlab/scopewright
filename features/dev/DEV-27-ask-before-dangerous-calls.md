@@ -11,6 +11,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/asking.rs
   - crates/ui/sw_tree_ui/tests/it/questions.rs
 related: [AI-3]
+agents:
+  inside: what the device view asks the person before a dangerous call
 ---
 
 So do reset and persist, unless the header switch turns them off. The question shows under the item's row and names the

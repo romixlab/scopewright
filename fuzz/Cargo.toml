@@ -16,22 +16,31 @@ eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-fea
 eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 exact_units = { git = "https://github.com/romixlab/exact_units", default-features = false, features = ["counting", "information"] }
 portwright_api = { git = "https://github.com/vhrdtech/portwright", default-features = false }
+sw_address = { path = "../crates/foundation/sw_address" }
 sw_can = { path = "../crates/domain/sw_can" }
 sw_can_items = { path = "../crates/contracts/sw_can_items" }
 sw_dbc = { path = "../crates/foundation/sw_dbc" }
 sw_decode_api = { path = "../crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "../crates/decoders/sw_decode_bq769x2" }
+sw_decode_i2c_lines = { path = "../crates/decoders/sw_decode_i2c_lines" }
+sw_decode_spi = { path = "../crates/decoders/sw_decode_spi" }
+sw_decode_uart_lines = { path = "../crates/decoders/sw_decode_uart_lines" }
 sw_decode_usb_pd = { path = "../crates/decoders/sw_decode_usb_pd" }
 sw_dissect = { path = "../crates/foundation/sw_dissect" }
 sw_import_csv = { path = "../crates/domain/sw_import_csv" }
 sw_import_labspec = { path = "../crates/domain/sw_import_labspec" }
 sw_items = { path = "../crates/contracts/sw_items" }
+sw_logic = { path = "../crates/domain/sw_logic" }
 sw_net_items = { path = "../crates/contracts/sw_net_items" }
+sw_os_traffic = { path = "../crates/foundation/sw_os_traffic" }
 sw_ogg = { path = "../crates/domain/sw_ogg" }
+sw_lines = { path = "../crates/foundation/sw_lines" }
 sw_link = { path = "../crates/domain/sw_link" }
+sw_mcap = { path = "../crates/domain/sw_mcap" }
 sw_net = { path = "../crates/domain/sw_net" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
+sw_robot = { path = "../crates/foundation/sw_robot" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
 sw_sound_files = { path = "../crates/domain/sw_sound_files" }
@@ -39,6 +48,7 @@ sw_sound_testkit = { path = "../crates/tests/sw_sound_testkit" }
 sw_log = { path = "../crates/domain/sw_log", features = ["test-support"] }
 # the source of a sound file
 symphonia-core = { version = "0.6.1", default-features = false }
+ww_logic_analyzer = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false, features = ["std"] }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["std"] }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false, features = ["counting", "information", "time"] }
@@ -46,6 +56,41 @@ ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false,
 [[bin]]
 name = "bq769x2"
 path = "fuzz_targets/bq769x2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "logic_chunks"
+path = "fuzz_targets/logic_chunks.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "logic_stream"
+path = "fuzz_targets/logic_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spi_lines"
+path = "fuzz_targets/spi_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "i2c_lines"
+path = "fuzz_targets/i2c_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uart_lines"
+path = "fuzz_targets/uart_lines.rs"
 test = false
 doc = false
 bench = false
@@ -67,6 +112,20 @@ bench = false
 [[bin]]
 name = "pcap"
 path = "fuzz_targets/pcap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mcap"
+path = "fuzz_targets/mcap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "capture_request"
+path = "fuzz_targets/capture_request.rs"
 test = false
 doc = false
 bench = false
@@ -151,6 +210,27 @@ bench = false
 [[bin]]
 name = "net_filter"
 path = "fuzz_targets/net_filter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "place"
+path = "fuzz_targets/place.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "urdf"
+path = "fuzz_targets/urdf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mjcf"
+path = "fuzz_targets/mjcf.rs"
 test = false
 doc = false
 bench = false

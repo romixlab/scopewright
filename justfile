@@ -74,7 +74,7 @@ snapshots:
 
 # Save the API snapshot of each crate of stored types at a release (then commit their api_snapshots/*.ron)
 api-snapshots:
-    WW_API_SAVE=1 cargo nextest run -p sw_items -p sw_net_items -p sw_can_items -E 'test(evolution)'
+    WW_API_SAVE=1 cargo nextest run -p sw_items -p sw_net_items -p sw_usb_items -p sw_can_items -E 'test(evolution)'
 
 # `perch release` runs it after its version bump. A contract whose schema/unreleased.json changed gets VERSION + 1
 # and schema/vN.json; the crates of stored types save their API snapshots.

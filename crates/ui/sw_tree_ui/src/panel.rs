@@ -20,6 +20,7 @@ use egui::{Context, ScrollArea, Ui};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Caller;
+use sw_panels::field::DeviceFields;
 use sw_panels::{Api, Failed};
 use sw_tree::device::{TaggedApi, Target};
 use sw_tree::slots::DeviceSlots;
@@ -62,9 +63,14 @@ pub struct TreePanel {
     asking: Option<sw_panels::Asking>,
     /// Whether calls ask, and the policy.
     guard: Guard,
+    /// The fields of what is recorded of the device, dragged by its labels; `None` for a view that reads no project.
+    fields: Option<Arc<DeviceFields>>,
     /// When, in the frames' time in seconds, the open questions are read next.
     next_asked: f64,
 }
+
+/// What the parts of one view share: whether calls ask, and the fields to drag.
+pub(crate) type Shared<'a> = (&'a Guard, Option<&'a Arc<DeviceFields>>);
 
 /// How often the open questions are read while a call waits.
 const ASKED_EVERY: Millis<u32> = Millis::new(250);
@@ -108,8 +114,16 @@ impl TreePanel {
                 cannot_ask: Some("it has no caller of its own that asks".to_owned()),
                 policy: None,
             },
+            fields: None,
             next_asked: 0.0,
         }
+    }
+
+    /// Lets the person drag what is recorded of the device by its labels, as one of `fields` (TL-383).
+    #[must_use]
+    pub fn dragging(mut self, fields: DeviceFields) -> Self {
+        self.fields = Some(Arc::new(fields));
+        self
     }
 
     /// Why its calls run without asking, said in the header.
@@ -141,8 +155,9 @@ impl TreePanel {
         Target { role: self.role.clone(), loaded: self.loaded().cloned(), tag }
     }
 
-    /// Takes what the parts of one view share: the policy, and how many streams the `others` watch.
-    pub(crate) fn share(&mut self, guard: &Guard, others: usize) {
+    /// Takes what the parts of one view share: the policy, the fields to drag, and how many streams the `others` watch.
+    pub(crate) fn share(&mut self, (guard, fields): Shared<'_>, others: usize) {
+        self.fields = fields.cloned();
         if self.guard.policy != guard.policy {
             self.guard.policy.clone_from(&guard.policy);
         }
@@ -179,7 +194,7 @@ impl TreePanel {
         self.lives.poll(ctx, &mut self.places);
         self.renew(ctx);
         self.read_asked(ctx);
-        self.slots.update(ctx, &self.guard, self.lives.len());
+        self.slots.update(ctx, (&self.guard, self.fields.as_ref()), self.lives.len());
         if self.in_slot.is_none() {
             self.lives.note_others(self.slots.watched());
         }
@@ -189,6 +204,9 @@ impl TreePanel {
     /// for.
     pub fn ui(&mut self, ui: &mut Ui, settings: &mut Settings) {
         self.update(ui.ctx());
+        if let Some(fields) = &self.fields {
+            fields.frame(ui.ctx());
+        }
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -228,6 +246,7 @@ impl TreePanel {
             guard: &self.guard,
             base,
             slot: self.in_slot.as_ref().map(|slot| slot.name.as_str()),
+            fields: self.fields.as_deref().map(|fields| (fields, self.role.as_str())),
             slots: Some(&mut self.slots),
         };
         paint(&mut draw, ui);

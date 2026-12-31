@@ -80,15 +80,17 @@ async fn an_agent_takes_a_table_in_with_an_importer_of_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_sound_a_capture_and_a_can_log_come_onto_the_timeline() {
+async fn a_sound_a_capture_a_can_log_and_an_mcap_file_come_onto_the_timeline() {
     let bench = bench();
     let folder = bench.root.path();
     let (wav, log, capture) = (folder.join("ice.wav"), folder.join("drive.txt"), folder.join("drive.pcapng"));
     clip(&wav);
     std::fs::write(&log, LOG).expect("written");
     std::fs::write(&capture, include_bytes!("../../../../../fuzz/corpus/can_log/export_pcapng")).expect("written");
+    let mcap = folder.join("run.mcap");
+    std::fs::write(&mcap, include_bytes!("../../../../../fuzz/corpus/mcap/by_hand")).expect("written");
     let mut tracks = 0;
-    for (name, at) in [("Audio", &wav), ("CAN log", &log), ("CAN log", &capture)] {
+    for (name, at) in [("Audio", &wav), ("CAN log", &log), ("CAN log", &capture), ("MCAP", &mcap)] {
         let importer = named(&bench, name).await;
         let job = import(&bench, &Bench::person(), new(disk(at), importer, "")).await;
         let job = job.unwrap_or_else(|error| panic!("{name}: {error}"));

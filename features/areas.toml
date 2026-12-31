@@ -74,3 +74,15 @@ title = "Network"
 [[area]]
 id = "SCR"
 title = "Scripting"
+
+[[area]]
+id = "LA"
+title = "Logic analyzer"
+
+[[area]]
+id = "SPI"
+title = "SPI"
+
+[[area]]
+id = "CAM"
+title = "Cameras"

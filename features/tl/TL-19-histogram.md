@@ -11,6 +11,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/views.rs
   - crates/ui/sw_timeline_ui/tests/it/live.rs
   - crates/ui/sw_timeline_ui/tests/it/histogram_chart.rs
+agents:
+  area: views
+  can: Open a histogram of a number, duration or gap of a track's events.
+  reach: [layouts.open_widget#event-histogram]
+  words: [distribution, power law]
 ---
 
 Histogram of any events track, from eventfull's histogram (its AX-2): the distribution of a number the events carry, of

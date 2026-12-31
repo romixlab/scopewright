@@ -1,0 +1,23 @@
+<mujocoinclude>
+  <frame pos="0.1 0 0.05" euler="0 0 90" childclass="arm">
+    <body name="shoulder" pos="0 0.05 0" axisangle="0 0 2 45">
+      <joint name="turn" axis="0 0 1" pos="0.01 0.02 0" range="-170 170"/>
+      <joint name="lift" pos="0 0 0.03" ref="20"/>
+      <geom name="upper" fromto="0 0 0 0.1 0 0.3"/>
+      <body name="wrist" pos="0.1 0 0.3" xyaxes="0 1 0 -1 0 1">
+        <joint name="knob" type="ball" range="0 60" pos="0 0 0.02"/>
+        <body name="palm" pos="0 0 0.08" zaxis="1 0 1">
+          <geom name="pad" size="0.03"/>
+          <body name="finger_left" childclass="finger" pos="0.02 0 0.05">
+            <joint name="left"/>
+            <geom name="tip"/>
+          </body>
+          <body name="finger_right" childclass="finger" pos="-0.02 0 0.05" quat="0 0 0 3">
+            <joint name="right" ref="0.01"/>
+            <geom name="other_tip" type="ellipsoid"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </frame>
+</mujocoinclude>

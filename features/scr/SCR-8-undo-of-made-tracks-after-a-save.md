@@ -12,6 +12,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/made/undo.rs
   - crates/tests/sw_commands_tests/tests/it/undo_saved.rs
 related: [SCR-1, FILE-2, TL-7]
+agents:
+  inside: undo of made tracks works after a save as before it
 ---
 
 Every step can be undone after a save, also after one under another name and in a project opened again.

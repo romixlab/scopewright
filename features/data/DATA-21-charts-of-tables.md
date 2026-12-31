@@ -17,6 +17,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/charts.rs
   - crates/tests/sw_commands_tests/tests/it/chart_tiles.rs
 related: [AI-43, DATA-4, DATA-5, FILE-15, TL-375]
+agents:
+  area: charts
+  can: Show a table as a fit, a spectrum, a voltammogram or another chart that reads its values.
+  reach: [charts.kinds, charts.open, charts.read]
+  words: [science, chromatogram, electrochemistry]
 ---
 
 The kinds are those of vhrd_egui's `ve_chart_doc` for the sciences.

@@ -4,7 +4,7 @@
 //! [McpFace] serves one MCP session per byte stream the host hands it. A session joins the actors as an agent named
 //! from the client's `clientInfo`, on a connection of its own, and leaves when the stream ends. Its tools:
 //!
-//! - `guide`: worked calls by topic, from [sw_api::guide]; the start text is the server's instructions.
+//! - `guide`: what the app can do for a job or in an area, and worked calls by topic, from [sw_guide]; the start text is the server's instructions.
 //! - `list`: the commands by dotted path (`capture.items`, `devices.pw0.plug.vbus_cycle`), with their effects.
 //! - `describe`: one command, with the JSON Schema of its arguments and result.
 //! - `query`: a read command; the tool carries `readOnlyHint`.
@@ -52,8 +52,8 @@ type Root = ScopewrightByPath<Served>;
 pub(crate) enum FaceError {
     /// The tool's arguments are not what it takes.
     Request(&'static str),
-    /// The guide has no such topic; the text lists those it has.
-    Topic(String),
+    /// The guide has no such topic or area; the text lists those it has.
+    Guide(sw_guide::Unknown),
     /// The path names no command, or not one called this way.
     Lookup(LookupError),
     /// `query` or `follow` was given a command that does more than read; `instead` says what to do.
@@ -115,7 +115,7 @@ impl FaceError {
     pub(crate) fn is_data(&self) -> bool {
         match self {
             Self::Json(_) | Self::Schema(_) | Self::Call(_) | Self::Model(_) => true,
-            Self::Request(_) | Self::Topic(_) | Self::Lookup(_) | Self::NotRead { .. } | Self::Count { .. } | Self::TooBig { .. } => false,
+            Self::Request(_) | Self::Guide(_) | Self::Lookup(_) | Self::NotRead { .. } | Self::Count { .. } | Self::TooBig { .. } => false,
         }
     }
 }
@@ -130,7 +130,7 @@ impl core::fmt::Display for FaceError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Request(what) => write!(f, "bad request: {what}"),
-            Self::Topic(topics) => write!(f, "no such topic; the topics are\n{topics}"),
+            Self::Guide(unknown) => unknown.fmt(f),
             Self::Lookup(error) => error.fmt(f),
             Self::NotRead { path, effects, instead } => write!(f, "`{path}` does more than read ({effects}): {instead}"),
             Self::Count { of, max } => write!(f, "bad request: `{of}` holds 1 to {max} {of}"),

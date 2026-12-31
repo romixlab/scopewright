@@ -9,6 +9,8 @@ code:
 tests:
   - crates/product/scopewright/tests/it/settings.rs
   - crates/ui/sw_timeline_ui/tests/it/spotlight.rs
+agents:
+  inside: settings for the light under the pointer
 ---
 
 - Done: `timeline.spotlight` (on by default) dims all but the item pointed at in its lane. Off, every item stays as

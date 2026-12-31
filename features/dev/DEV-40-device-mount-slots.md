@@ -26,6 +26,12 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/effects.rs
   - crates/faces/sw_mcp/tests/it/slots.rs
   - crates/ui/sw_tree_ui/tests/it/slots.rs
+agents:
+  area: devices
+  can: Use and record an API that a device loads at run time, such as a firmware module, as its own.
+  reach: [hub.connect, session.sources.list, capture.record]
+  lacks: A slot inside a loaded module is not reached.
+  words: [mount, plugin, extension]
 ---
 
 A device can load an API at run time, such as a module of its firmware, in a mount slot of its own API: `mount!(hub)` is

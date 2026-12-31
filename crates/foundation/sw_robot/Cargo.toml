@@ -1,0 +1,20 @@
+[package]
+name = "sw_robot"
+description = "The tree of a robot: its parts, joints, limits and shapes, and the place of every part from the values of the joints"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+exact_units = { workspace = true, features = ["angle", "counting", "information", "mechanical"] }
+# sine and cosine with the same bits on every PC and in the browser
+libm = { workspace = true }
+# robot files are XML; it refuses document types, so no entity can blow up
+roxmltree = { workspace = true, features = ["positions", "std"] }
+
+[lints]
+workspace = true

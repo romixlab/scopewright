@@ -18,6 +18,8 @@ tests:
   - crates/product/scopewright/src/session.rs
   - crates/product/scopewright/src/decoders.rs
 related: [TL-345]
+agents:
+  inside: where the Inspector finds the definition of a type
 ---
 
 - Every run the app begins carries the bundle of its item crate, `sw_items`, made from its source when the crate compiles

@@ -7,24 +7,32 @@
 pub mod analyses;
 pub mod can;
 mod compare;
+pub mod fields;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod logic;
 pub mod looks;
 pub mod project;
 pub mod sources;
+pub mod spi;
+pub mod splits;
 pub mod tapes;
 pub mod threads;
 
 pub use analyses::*;
 pub use can::*;
 pub use compare::*;
+pub use fields::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use logic::*;
 pub use looks::*;
 pub use project::*;
 pub use sources::*;
+pub use spi::*;
+pub use splits::*;
 pub use tapes::*;
 pub use threads::*;
 
@@ -41,10 +49,11 @@ use sw_api_types::{
 #[cfg(feature = "std")]
 use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
-use ww_si::units::{Byte, Entry, Event, Item};
+use ww_si::units::{Byte, Channel, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
+mod delays;
 mod filter;
 mod heat_map;
 mod missing;
@@ -58,6 +67,9 @@ mod spectrogram;
 mod stray;
 mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
+#[cfg(feature = "std")]
+pub use delays::SourceDelayOwned;
+pub use delays::{DELAYS_MAX, DelaySpread, SourceDelay};
 pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
 #[cfg(feature = "std")]
 pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};
@@ -122,6 +134,10 @@ pub const JOBS_MAX: usize = 32;
 pub const ENTRIES_MAX: usize = 64;
 /// Most sources one decoder takes as input.
 pub const DECODER_INPUTS_MAX: usize = 8;
+/// Most lines one decoder reads.
+pub const DECODER_LINES_MAX: usize = 64;
+/// Longest name of a line of a decoder, in bytes.
+pub const LINE_NAME_MAX: usize = 64;
 /// Most tags of a comment.
 pub const TAGS_MAX: usize = 8;
 /// Longest source name, in bytes.
@@ -432,6 +448,8 @@ pub enum FileTimeSource {
     Packets,
     /// The times a CAN log gives its frames (CAN-8).
     CanLog,
+    /// The times the messages of an MCAP file have (FILE-28).
+    Mcap,
 }
 
 /// When a sound file says it was made, on the session's clock, and what says so (FILE-4).
@@ -538,6 +556,17 @@ pub struct DecoderParams<'i> {
     pub type_hash: [u8; PARAMS_HASH_LEN],
     /// The serialized parameters.
     pub bytes: MaxLen<RefVec<'i, u8>, DECODER_PARAMS_MAX>,
+}
+
+/// Where a line of a decoder comes from: a channel of a digital lane.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct LineWire<'i> {
+    /// The line's name, as `library.decoder` lists it: `sck`.
+    pub line: MaxLen<&'i str, LINE_NAME_MAX>,
+    /// The source with the lane.
+    pub source: SourceRef<'i>,
+    /// The channel of the lane, from 0.
+    pub channel: Index<Channel, u16>,
 }
 
 /// A decoder attached to sources, numbered by the session.
@@ -839,6 +868,9 @@ pub trait SessionApi {
     /// Which script shows the items of a track.
     ww_impl!(looks: LooksApi);
 
+    /// Which lanes the items of a track split into.
+    ww_impl!(splits: SplitsApi);
+
     /// Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as
     /// scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project
     /// stays, and undo takes each step back.
@@ -847,6 +879,20 @@ pub trait SessionApi {
 
     /// The CAN buses: frames sent on them, and the files that name their signals.
     ww_impl!(can: CanApi);
+
+    /// The logic analyzers: what each can do, and captures of its channels as digital lanes.
+    ww_impl!(logic: LogicApi);
+
+    /// The SPI buses: watched, without taking part.
+    ww_impl!(spi: SpiApi);
+
+    /// The time of the caller's session now, as `now()` of a script tells it: the time a value taken now has on a track.
+    /// A program outside the app reads it once and counts on from there with a clock of its own.
+    #[effect(read)]
+    fn now() -> Result<SessionTime, SessionError>;
+
+    /// Any field of a track in a lane, over another one, or on an axis of an XY view.
+    ww_impl!(fields: FieldsApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

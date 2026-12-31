@@ -52,12 +52,14 @@ fn counted(written: &Written, at: i64) -> (Arc<AtomicI64>, Arc<Counts>, Pass) {
         description: Cow::Borrowed("Takes its time."),
         inputs: port("a"),
         outputs: port("out"),
+        lines: &[],
     };
     let recipe = Recipe {
         kind: Arc::new(DecoderKind::made(about, Arc::new(Slow { clock: Arc::clone(&clock) }))),
         params: Vec::new(),
         host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: "decoder-1".to_owned(),
+        wires: Vec::new(),
     };
     let mut pass = Pass::begin(&written.captures, &recipe, (written.run(), &written.tracks[..1]), 2).expect("it begins");
     pass.count_into(Arc::clone(&counts));

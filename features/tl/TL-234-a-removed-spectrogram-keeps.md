@@ -8,6 +8,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/derived.rs
 related: [TL-230]
+agents:
+  inside: a bug in how memory is freed
 ---
 
 On a 45 s sound file a spectrogram replaced once holds 410 MB.

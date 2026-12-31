@@ -5,7 +5,8 @@ use crate::pace::{Pace, Thinning, Verdict, nanos};
 use crate::runs::Opened;
 use std::sync::Arc;
 use sw_capture::eventfull_store::{EventsWriter, LaneTrack, Refused, StoreError};
-use sw_capture::{Tick, TickSpan};
+use sw_capture::{Now, Tick, TickSpan};
+use sw_delay::{Meter, Sample};
 use ww_si::{Millis, Nanos};
 
 /// How long an item may be without a writer before its next value stands behind a gap, or twice the time between two of its
@@ -32,6 +33,8 @@ pub(crate) struct Track {
     /// The last change since the newest kept value that was passed over: where it stands, and its bytes.
     passed_at: Option<Tick>,
     passed: Vec<u8>,
+    /// Measures how far it is behind its device (REC-26).
+    pub meter: Option<Meter>,
 }
 
 /// One value of the feeder `by`, which gets one each `every`.
@@ -58,6 +61,7 @@ impl Track {
             lost: last.is_some(),
             passed_at: None,
             passed: Vec::new(),
+            meter: None,
         }
     }
 
@@ -87,6 +91,16 @@ impl Track {
         }
         self.passed_at = self.passed_at.filter(|passed| at < *passed);
         self.put(at, bytes)
+    }
+
+    /// Notes the value at `at`, which came at `arrived` and was written just now, for the measure of the delay; one that was
+    /// passed over is drawn by no frame. The device's time is placed so that the shortest way counts as none, so how long
+    /// it took to the PC is not known.
+    pub(crate) fn measure(&mut self, at: Tick, arrived: Tick, now: &Now) {
+        let is_kept = self.newest() == Some(at);
+        if let Some(meter) = self.meter.as_mut().filter(|meter| is_kept && meter.is_due(arrived)) {
+            meter.take(Sample { taken: None, arrived, stored: now(), at });
+        }
     }
 
     /// The device would have told a change of the value up to `now`, its writer getting one each `every`: the value holds

@@ -10,6 +10,11 @@ code:
 tests:
   - crates/product/scopewright/tests/it/lasso.rs
   - crates/tests/sw_commands_tests/tests/it/pictures.rs
+agents:
+  area: views
+  can: Get what the person drew around in a window, as a picture and as text.
+  reach: [areas.list, areas.look, picture.take#Area]
+  words: [lasso, circled, marked area]
 ---
 
 - The lasso of the window's tools (PLAT-79), `Ctrl+Shift+L` or the command palette draws in any OS window of the app. The

@@ -9,6 +9,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/demo.rs
   - crates/ui/sw_timeline_ui/tests/it/heat_map.rs
+agents:
+  inside: a setting of the heat map, which TL-264 tells
 ---
 
 - Done: `HeatMapSettings::low_end_on_top` (eventfull's TL-270); the timeline sets the lane's axis falling as it first

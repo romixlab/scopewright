@@ -14,12 +14,12 @@ publish = false
 [package.metadata.wire_weaver]
 wire = "w0.0"
 
-# only the generated code of the command API names it: the frame session.can.send takes
+# only the generated code of the command API names them: what calls of session.can, .logic and .spi take
 [package.metadata.cargo-shear]
-ignored = ["ww_can_bus"]
+ignored = ["ww_can_bus", "ww_logic_analyzer", "ww_spi"]
 
 [package.metadata.cargo-machete]
-ignored = ["ww_can_bus"]
+ignored = ["ww_can_bus", "ww_logic_analyzer", "ww_spi"]
 
 [features]
 default = ["std"]
@@ -40,6 +40,7 @@ std = [
     "sw_data_api/std",
     "sw_charts_api/std",
     "sw_net_api/std",
+    "sw_camera_api/std",
     "sw_session_api/std",
     "sw_firmware_api/std",
     "sw_updates_api/std",
@@ -47,6 +48,8 @@ std = [
     "ww_api/std",
     "ww_can_bus/std",
     "ww_keyed/std",
+    "ww_logic_analyzer/std",
+    "ww_spi/std",
 ]
 # The root as a local trait, `Scopewright`, with every area's and `ScopewrightByPath`: what sw_commands implements;
 # and `ScopewrightPromises`, its calls as im_promise promises for the panels (PLAT-53)
@@ -67,6 +70,7 @@ local = [
     "sw_data_api/local",
     "sw_charts_api/local",
     "sw_net_api/local",
+    "sw_camera_api/local",
     "sw_session_api/local",
     "sw_firmware_api/local",
     "sw_updates_api/local",
@@ -91,6 +95,7 @@ sw_areas_api = { workspace = true }
 sw_report_api = { workspace = true }
 sw_charts_api = { workspace = true }
 sw_net_api = { workspace = true }
+sw_camera_api = { workspace = true }
 sw_data_api = { workspace = true }
 sw_session_api = { workspace = true }
 sw_firmware_api = { workspace = true }
@@ -98,6 +103,9 @@ sw_updates_api = { workspace = true }
 sw_view_api = { workspace = true }
 # the frame that session.can.send takes: the generated calls name its crate (CAN-7)
 ww_can_bus = { workspace = true }
+# what a capture is set to and how an SPI bus is watched, named the same way (LA-1, SPI-2)
+ww_logic_analyzer = { workspace = true }
+ww_spi = { workspace = true }
 ww_api = { workspace = true }
 ww_keyed = { workspace = true }
 
@@ -106,6 +114,7 @@ serde_json = { workspace = true }
 # the item crates, held to their schemas
 sw_can_items = { workspace = true, features = ["std"] }
 sw_net_items = { workspace = true, features = ["std"] }
+sw_usb_items = { workspace = true, features = ["std"] }
 tempfile = { workspace = true }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }

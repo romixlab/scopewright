@@ -2425,6 +2425,67 @@
         ]
       }
     },
+    "session.sources.attach_lines": {
+      "description": "Attaches a decoder of lines, such as `spi`, to channels of digital lanes: of one source or of several, each line at most once; decoding stored data runs as a job. It is detached as any other decoder. `library.decoder` lists the lines, and which of them may be missing.  # Errors  [SessionError::WrongParams] for parameters of another decoder; an invalid argument, with the reason, for a line the decoder lacks, one named twice or missing, and a channel the lane does not have.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "decoder": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/LineWire"
+            },
+            "maxItems": 64
+          },
+          "params": {
+            "$ref": "#/$defs/DecoderParams"
+          }
+        },
+        "required": [
+          "decoder",
+          "lines",
+          "params"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Attached"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.sources.detach_decoder": {
       "description": "Detaches a decoder and drops the tracks it made.",
       "effects": [
@@ -3162,7 +3223,7 @@
       }
     },
     "session.tapes.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for each bus (CAN-8). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for each bus (CAN-8). An MCAP file (`.mcap`) gives a track for each number and state of its topics, for its log lines and for its CAN buses (FILE-28). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
       "effects": [
         "edit"
       ],
@@ -5215,6 +5276,293 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/Attached"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.logic.analyzers": {
+      "description": "The analyzers, by the role of their device and their path in its API.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SourceRef"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.logic.capabilities": {
+      "description": "The channels of `analyzer`, its rates, its memory and its triggers.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "analyzer": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "analyzer"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/LaCapabilities"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.logic.capture": {
+      "description": "Captures as `config` says: arms the analyzer, waits for the trigger, reads the samples out and shows them as one lane of the channels, a row each, with the place of the trigger beside them. The answer comes once the analyzer is armed; the rest is a job, whose phase tells how far it is. `session.jobs.cancel` stops it and keeps nothing. An undo takes a capture back.  The lane is the source `<analyzer>:<channels>` of the device, such as `logic:0-3`, for `session.sources.attach_lines`.  # Errors  [SessionError::TooManyLevels] for more samples and channels than a capture holds, [SessionError::AnalyzerBusy] while another capture runs on it, an invalid argument with the reason for settings the analyzer does not take.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "analyzer": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "config": {
+            "$ref": "#/$defs/CaptureConfig"
+          }
+        },
+        "required": [
+          "analyzer",
+          "config"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.logic.stream": {
+      "description": "Records the channels of `config` without an end, until `session.jobs.cancel` stops it. This version answers that it is not supported.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "analyzer": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "config": {
+            "$ref": "#/$defs/StreamConfig"
+          }
+        },
+        "required": [
+          "analyzer",
+          "config"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.spi.buses": {
+      "description": "The buses, by the role of their device and their path in its API.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SourceRef"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.spi.watch": {
+      "description": "Records every transfer that the device sees on `bus`, read as `config` says, until `session.jobs.cancel` stops it. This version answers that it is not supported.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "bus": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "config": {
+            "$ref": "#/$defs/SpiMonitorConfig"
+          }
+        },
+        "required": [
+          "bus",
+          "config"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
               }
             },
             "required": [
@@ -7572,7 +7920,7 @@
       }
     },
     "view.follow": {
-      "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
+      "description": "Switches \"Follow\" of an agent or a program on or off: only an actor followed may move the shared view. One at a time: following another ends the first. A hand of the person pauses it ([ViewApi::pause_follow]); switched on again it goes on. It ends when the actor leaves, and is never saved. Persons alone may call it.",
       "effects": [
         "edit"
       ],
@@ -8314,7 +8662,7 @@
       }
     },
     "view.take_over": {
-      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one. The window with the timeline calls it. Persons alone may call it.",
+      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one, and following pauses as by [ViewApi::pause_follow]. The window with the timeline calls it. Persons alone may call it.",
       "effects": [
         "edit"
       ],
@@ -8425,6 +8773,94 @@
                   "$ref": "#/$defs/TrackRef"
                 },
                 "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.following": {
+      "description": "Whom the person follows, and whether that is paused; `None` for nobody.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/Following"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.pause_follow": {
+      "description": "Tells that the person moved the playhead or the view by hand: whoever they follow moves it no more until [ViewApi::follow] switches it on again. The scripts that play started go on. The window with the timeline calls it. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -17374,6 +17810,50 @@
       "value": {
         "$ref": "#/$defs/MountName"
       }
+    },
+    "session.now": {
+      "description": "The time of the caller's session now, as `now()` of a script tells it: the time a value taken now has on a track. A program outside the app reads it once and counts on from there with a clock of its own.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
     }
   },
   "$defs": {
@@ -19406,6 +19886,18 @@
       "description": "A step of a bench run: the start of one entry.",
       "title": "BenchStep"
     },
+    "BitOrder": {
+      "oneOf": [
+        {
+          "const": "MsbFirst"
+        },
+        {
+          "const": "LsbFirst"
+        }
+      ],
+      "description": "Bit order of each word on the wire.",
+      "title": "BitOrder"
+    },
     "Blanked": {
       "type": "object",
       "properties": {
@@ -20197,6 +20689,74 @@
       "description": "What the strip under the timeline shows.",
       "title": "Caption"
     },
+    "CaptureConfig": {
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "channel"
+          },
+          "maxItems": 32,
+          "description": "Channel numbers ([LaCapabilities::channels]), in the bit order of raw words."
+        },
+        "rate": {
+          "type": "string",
+          "description": "Samples per second. A quantity in Hertz (Hz), written as text with its unit and any prefix: `5 Hz`. A plain number is in Hz itself.",
+          "x-quantity": "quantity",
+          "x-unit": "Hz"
+        },
+        "samples": {
+          "type": "string",
+          "description": "Samples to keep in total, `pre_trigger` included. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "x-quantity": "fixed",
+          "x-unit": "sample",
+          "x-storage": "u32"
+        },
+        "pre_trigger": {
+          "type": "string",
+          "description": "Samples to keep from before the trigger. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "x-quantity": "fixed",
+          "x-unit": "sample",
+          "x-storage": "u32"
+        },
+        "trigger": {
+          "$ref": "#/$defs/Trigger"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity in Volt (V), written as text with its unit and any prefix: `5 V`. A plain number is in V itself.",
+              "x-quantity": "quantity",
+              "x-unit": "V"
+            }
+          ],
+          "description": "Input threshold where it is adjustable ([ChannelInfo::threshold]); `None` leaves it."
+        },
+        "trigger_out": {
+          "type": "boolean",
+          "description": "Pulse the trigger output when the capture triggers."
+        }
+      },
+      "required": [
+        "channels",
+        "rate",
+        "samples",
+        "pre_trigger",
+        "trigger",
+        "trigger_out"
+      ],
+      "additionalProperties": false,
+      "description": "What to capture, see `LogicAnalyzer::capture`.",
+      "title": "CaptureConfig"
+    },
     "CaptureError": {
       "oneOf": [
         {
@@ -20668,6 +21228,68 @@
       ],
       "description": "What changed; the reader follows with a bounded read.",
       "title": "ChangeKind"
+    },
+    "ChannelCondition": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "channel"
+        },
+        "when": {
+          "$ref": "#/$defs/Condition"
+        }
+      },
+      "required": [
+        "channel",
+        "when"
+      ],
+      "additionalProperties": false,
+      "description": "`channel` (an index into [CaptureConfig::channels]) meets `when`.",
+      "title": "ChannelCondition"
+    },
+    "ChannelInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "For the user: \"D0\", \"CLK\", \"PA5\". At most 32 bytes of UTF-8."
+        },
+        "gpio_pin": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 pin` (from 0 to 255). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "pin"
+            }
+          ],
+          "description": "The same pin's index in the device's `ww_gpio::Bank`, if it has one."
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/VoltRange"
+            }
+          ],
+          "description": "Range of [CaptureConfig::threshold], if the threshold is adjustable."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "One input.",
+      "title": "ChannelInfo"
     },
     "ChannelReading": {
       "oneOf": [
@@ -22192,24 +22814,29 @@
       "title": "Comparison"
     },
     "Condition": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "maxLength": 255,
-          "description": "Its name, unlike every other's. At most 255 bytes of UTF-8."
+      "oneOf": [
+        {
+          "const": "Low"
         },
-        "says": {
-          "$ref": "#/$defs/ConditionSays",
-          "description": "What it says."
+        {
+          "const": "High"
+        },
+        {
+          "const": "Rising"
+        },
+        {
+          "const": "Falling"
+        },
+        {
+          "const": "AnyEdge"
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
         }
-      },
-      "required": [
-        "name",
-        "says"
       ],
-      "additionalProperties": false,
-      "description": "A named value that holds for a whole table or grid: `temperature = 85 °C`.",
+      "description": "What a channel does on the matching sample.",
       "title": "Condition"
     },
     "ConditionSays": {
@@ -22277,6 +22904,27 @@
       ],
       "description": "What a condition says.",
       "title": "ConditionSays"
+    },
+    "Condition_2": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name, unlike every other's. At most 255 bytes of UTF-8."
+        },
+        "says": {
+          "$ref": "#/$defs/ConditionSays",
+          "description": "What it says."
+        }
+      },
+      "required": [
+        "name",
+        "says"
+      ],
+      "additionalProperties": false,
+      "description": "A named value that holds for a whole table or grid: `temperature = 85 °C`.",
+      "title": "Condition"
     },
     "ContextCells": {
       "type": "object",
@@ -23354,6 +24002,33 @@
             }
           ],
           "description": "The wire_weaver model of its parameters type, to turn JSON into the parameters' bytes. At most 16384 bytes: a hex string of at most 32768 digits, or a list of at most 16384 numbers 0 to 255."
+        },
+        "params_initial": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 8192
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 4096
+            }
+          ],
+          "description": "The parameters it starts with, as bytes of that type. At most 4096 bytes: a hex string of at most 8192 digits, or a list of at most 4096 numbers 0 to 255."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LineInfo"
+          },
+          "maxItems": 64,
+          "description": "The lines it reads, at most [LINES_MAX]; one with lines is attached by `session.sources.attach_lines`."
         }
       },
       "required": [
@@ -23361,7 +24036,9 @@
         "inputs",
         "outputs",
         "params_hash",
-        "params_model"
+        "params_model",
+        "params_initial",
+        "lines"
       ],
       "additionalProperties": false,
       "description": "A decoder in full.",
@@ -24231,12 +24908,46 @@
       "description": "How long a state track held one value.",
       "title": "Dwell"
     },
+    "Edge": {
+      "oneOf": [
+        {
+          "const": "Rising"
+        },
+        {
+          "const": "Falling"
+        },
+        {
+          "const": "Any"
+        }
+      ],
+      "description": "Which edge of an input. Complete by nature, so without an `Unknown` variant for newer versions.",
+      "title": "Edge"
+    },
     "Effects": {
       "type": "integer",
       "minimum": 0,
       "maximum": 4294967295,
       "description": "The effects of an API item (API-58), a set of bits: what a call, a property write or a sink's data does to the device and the world around it. `#[effect(..)]` on the item, or on its trait for every item without one.  An empty set means none was declared: a property read, a const and a stream open are [Effects::READ] by their kind ([ApiItemOwned::effects](crate::ApiItemOwned::effects)). A bit this build doesn't know (an effect added later) is kept; [Effects::unknown] has them, and a consumer treats such a set as the most restrictive case.",
       "title": "Effects"
+    },
+    "Encoding": {
+      "oneOf": [
+        {
+          "const": "Raw",
+          "description": "Every sample, bit-packed ([RawChunk])."
+        },
+        {
+          "const": "Transitions",
+          "description": "Edges per channel ([TransitionsChunk])."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The two encodings, see the crate docs.",
+      "title": "Encoding"
     },
     "EntriesError": {
       "oneOf": [
@@ -24516,7 +25227,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/Condition"
+                "$ref": "#/$defs/Condition_2"
               },
               "maxItems": 64
             }
@@ -24584,7 +25295,7 @@
         "conditions": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Condition"
+            "$ref": "#/$defs/Condition_2"
           },
           "maxItems": 64,
           "description": "What holds for the whole of a table or a grid, in the order given."
@@ -26926,6 +27637,10 @@
           "description": "The times a CAN log gives its frames (CAN-8)."
         },
         {
+          "const": "Mcap",
+          "description": "The times the messages of an MCAP file have (FILE-28)."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -27321,6 +28036,26 @@
       ],
       "description": "What an update that failed left in the flash.",
       "title": "FlashLeft"
+    },
+    "Following": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The agent or program."
+        },
+        "is_paused": {
+          "type": "boolean",
+          "description": "The person moved the view by hand since: the actor's moves are refused until the person goes on."
+        }
+      },
+      "required": [
+        "actor",
+        "is_paused"
+      ],
+      "additionalProperties": false,
+      "description": "Whom the person follows.",
+      "title": "Following"
     },
     "Found": {
       "type": "object",
@@ -30261,6 +30996,60 @@
       "description": "Statistics by the kind of track.",
       "title": "KindStats"
     },
+    "LaCapabilities": {
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChannelInfo"
+          },
+          "maxItems": 32,
+          "description": "Channel `n` of every configuration is `channels[n]`."
+        },
+        "rates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RateLimit"
+          },
+          "maxItems": 8,
+          "description": "Highest sample rate per channel count, ascending by count."
+        },
+        "memory": {
+          "type": "string",
+          "description": "Capture memory. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u32"
+        },
+        "storage": {
+          "$ref": "#/$defs/Encoding",
+          "description": "How captures are kept in RAM."
+        },
+        "raw": {
+          "type": "boolean",
+          "description": "Encodings the read methods give (either storage can be read in either encoding the device lists)."
+        },
+        "transitions": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "$ref": "#/$defs/TriggerCapabilities"
+        }
+      },
+      "required": [
+        "channels",
+        "rates",
+        "memory",
+        "storage",
+        "raw",
+        "transitions",
+        "trigger"
+      ],
+      "additionalProperties": false,
+      "description": "What a device's analyzer offers, see `LogicAnalyzer::capabilities`.",
+      "title": "LaCapabilities"
+    },
     "LanePicture": {
       "type": "object",
       "properties": {
@@ -30828,6 +31617,61 @@
       ],
       "description": "A request beyond a limit.",
       "title": "LimitError"
+    },
+    "LineInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name: `sck`. At most 64 bytes of UTF-8."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is. At most 256 bytes of UTF-8."
+        },
+        "needed": {
+          "type": "boolean",
+          "description": "The decoder does not work without it."
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "needed"
+      ],
+      "additionalProperties": false,
+      "description": "A line a decoder reads: a channel of a digital lane.",
+      "title": "LineInfo"
+    },
+    "LineWire": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The line's name, as `library.decoder` lists it: `sck`. At most 64 bytes of UTF-8."
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The source with the lane."
+        },
+        "channel": {
+          "type": "string",
+          "description": "The channel of the lane, from 0. A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "channel"
+        }
+      },
+      "required": [
+        "line",
+        "source",
+        "channel"
+      ],
+      "additionalProperties": false,
+      "description": "Where a line of a decoder comes from: a channel of a digital lane.",
+      "title": "LineWire"
     },
     "LinkId": {
       "type": "integer",
@@ -31708,7 +32552,7 @@
         "conditions": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Condition"
+            "$ref": "#/$defs/Condition_2"
           },
           "maxItems": 64,
           "description": "What holds for the whole of it."
@@ -31830,7 +32674,7 @@
         "conditions": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Condition"
+            "$ref": "#/$defs/Condition_2"
           },
           "maxItems": 64,
           "description": "What holds for the whole of a table; none for a file."
@@ -35106,6 +35950,31 @@
       "additionalProperties": false,
       "description": "The rate of an events track the session counted: its input, its settings and the job that counts it.",
       "title": "RateInfo"
+    },
+    "RateLimit": {
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "string",
+          "description": "A quantity of Channel, written as text with its unit: `5 channel`, in whole channel (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as channel.",
+          "x-quantity": "fixed",
+          "x-unit": "channel",
+          "x-storage": "u8"
+        },
+        "max_rate": {
+          "type": "string",
+          "description": "A quantity in Hertz (Hz), written as text with its unit and any prefix: `5 Hz`. A plain number is in Hz itself.",
+          "x-quantity": "quantity",
+          "x-unit": "Hz"
+        }
+      },
+      "required": [
+        "channels",
+        "max_rate"
+      ],
+      "additionalProperties": false,
+      "description": "Up to `channels` channels sample at up to `max_rate`.",
+      "title": "RateLimit"
     },
     "RateSettings": {
       "type": "object",
@@ -39923,6 +40792,44 @@
           "description": "This project was saved by a newer Scopewright; update Scopewright to open it ({format})."
         },
         {
+          "type": "object",
+          "properties": {
+            "TooManyLevels": {
+              "type": "object",
+              "properties": {
+                "levels": {
+                  "type": "string",
+                  "description": "The levels of the capture asked for. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "levels_max": {
+                  "type": "string",
+                  "description": "The most a capture holds. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "levels",
+                "levels_max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooManyLevels"
+          ],
+          "additionalProperties": false,
+          "description": "The capture has {levels} levels, one for each sample of each line, and a capture holds at most {levels_max}: take fewer samples or fewer lines."
+        },
+        {
+          "const": "AnalyzerBusy",
+          "description": "The analyzer takes a capture already: cancel its job, or wait until it ends."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -41155,6 +42062,69 @@
       "description": "How fast time runs in a film: `times` seconds of recorded time in `over` seconds of film.",
       "title": "Speed"
     },
+    "SpiMode": {
+      "oneOf": [
+        {
+          "const": "Mode0",
+          "description": "CPOL = 0, CPHA = 0."
+        },
+        {
+          "const": "Mode1",
+          "description": "CPOL = 0, CPHA = 1."
+        },
+        {
+          "const": "Mode2",
+          "description": "CPOL = 1, CPHA = 0."
+        },
+        {
+          "const": "Mode3",
+          "description": "CPOL = 1, CPHA = 1."
+        }
+      ],
+      "description": "Clock polarity and phase (CPOL/CPHA), the usual SPI mode numbering.",
+      "title": "SpiMode"
+    },
+    "SpiMonitorConfig": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/SpiMode"
+        },
+        "bit_order": {
+          "$ref": "#/$defs/BitOrder"
+        },
+        "word": {
+          "type": "string",
+          "description": "A quantity of Bit, written as text with its unit: `5 bit`, in whole bit (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as bit.",
+          "x-quantity": "fixed",
+          "x-unit": "bit",
+          "x-storage": "u8"
+        },
+        "io_level": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Volt, written as text with its unit: `5 mV`, in whole mV (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as mV.",
+              "x-quantity": "fixed",
+              "x-unit": "mV",
+              "x-storage": "u16"
+            }
+          ],
+          "description": "Input threshold level, as [SpiConfig::io_level]."
+        }
+      },
+      "required": [
+        "mode",
+        "bit_order",
+        "word"
+      ],
+      "additionalProperties": false,
+      "description": "Bus settings for `Spi::monitor`: everything needed to decode frames correctly, without the parts that only apply to driving the bus ([SpiConfig::role], [SpiConfig::cs]).",
+      "title": "SpiMonitorConfig"
+    },
     "Spill": {
       "oneOf": [
         {
@@ -42252,6 +43222,67 @@
       "additionalProperties": false,
       "description": "A recording the project holds that no tape lists, as a crash or a full disk leaves one (REC-24).",
       "title": "StrayRun"
+    },
+    "StreamConfig": {
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "channel"
+          },
+          "maxItems": 32,
+          "description": "Channel numbers ([LaCapabilities::channels]), in the bit order of raw words."
+        },
+        "rate": {
+          "type": "string",
+          "description": "Samples per second. A quantity in Hertz (Hz), written as text with its unit and any prefix: `5 Hz`. A plain number is in Hz itself.",
+          "x-quantity": "quantity",
+          "x-unit": "Hz"
+        },
+        "encoding": {
+          "$ref": "#/$defs/Encoding"
+        },
+        "flush_interval": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity in Second (s), written as text with its unit and any prefix: `5 s`. A plain number is in s itself. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "quantity",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Send a chunk at least this often even if it isn't full; `None` lets the device choose."
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity in Volt (V), written as text with its unit and any prefix: `5 V`. A plain number is in V itself.",
+              "x-quantity": "quantity",
+              "x-unit": "V"
+            }
+          ],
+          "description": "Input threshold where it is adjustable; `None` leaves it."
+        }
+      },
+      "required": [
+        "channels",
+        "rate",
+        "encoding"
+      ],
+      "additionalProperties": false,
+      "description": "What to stream, see `LogicStream::data`.",
+      "title": "StreamConfig"
     },
     "StretchJump": {
       "oneOf": [
@@ -44332,6 +45363,290 @@
       "description": "How a track grew.",
       "title": "TrackTick"
     },
+    "Trigger": {
+      "oneOf": [
+        {
+          "const": "Now",
+          "description": "Right away."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Stages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TriggerStage"
+              },
+              "maxItems": 8
+            }
+          },
+          "required": [
+            "Stages"
+          ],
+          "additionalProperties": false,
+          "description": "Stage after stage, each one met after the one before; the capture triggers when the last one is met."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "External": {
+              "type": "object",
+              "properties": {
+                "edge": {
+                  "$ref": "#/$defs/Edge"
+                }
+              },
+              "required": [
+                "edge"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "External"
+          ],
+          "additionalProperties": false,
+          "description": "On the external trigger input."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "When a capture triggers.",
+      "title": "Trigger"
+    },
+    "TriggerCapabilities": {
+      "type": "object",
+      "properties": {
+        "max_stages": {
+          "type": "string",
+          "description": "Most stages of [Trigger::Stages] (0: no stages, only [Trigger::Now] and maybe [Trigger::External]). A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u8"
+        },
+        "max_conditions": {
+          "type": "string",
+          "description": "Most conditions of one [TriggerStage::Pattern]. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u8"
+        },
+        "edges": {
+          "type": "boolean",
+          "description": "[Condition::Rising], [Condition::Falling], [Condition::AnyEdge] work (levels always do)."
+        },
+        "uart_byte": {
+          "type": "boolean"
+        },
+        "i2c_address": {
+          "type": "boolean"
+        },
+        "spi_first_byte": {
+          "type": "boolean"
+        },
+        "external": {
+          "type": "boolean",
+          "description": "[Trigger::External] works."
+        },
+        "trigger_out": {
+          "type": "boolean",
+          "description": "[CaptureConfig::trigger_out] works."
+        }
+      },
+      "required": [
+        "max_stages",
+        "max_conditions",
+        "edges",
+        "uart_byte",
+        "i2c_address",
+        "spi_first_byte",
+        "external",
+        "trigger_out"
+      ],
+      "additionalProperties": false,
+      "description": "Which triggers work.",
+      "title": "TriggerCapabilities"
+    },
+    "TriggerStage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Pattern": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChannelCondition"
+              },
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "Pattern"
+          ],
+          "additionalProperties": false,
+          "description": "Every condition holds on the same sample: a level, an edge, a pattern, or an edge qualified by levels."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "UartByte": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                },
+                "baud": {
+                  "type": "string",
+                  "description": "A quantity in Baud (Bd), written as text with its unit and any prefix: `5 Bd`. A plain number is in Bd itself.",
+                  "x-quantity": "quantity",
+                  "x-unit": "Bd"
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "mask": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "required": [
+                "channel",
+                "baud",
+                "value",
+                "mask"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "UartByte"
+          ],
+          "additionalProperties": false,
+          "description": "A UART frame (8 data bits, LSB first, idle high) on `channel` at `baud` whose data matches `value` under `mask`; met at the stop bit."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "I2cAddress": {
+              "type": "object",
+              "properties": {
+                "scl": {
+                  "type": "string",
+                  "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                },
+                "sda": {
+                  "type": "string",
+                  "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                },
+                "address": {
+                  "$ref": "#/$defs/I2cAddress"
+                },
+                "read": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "scl",
+                "sda",
+                "address"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "I2cAddress"
+          ],
+          "additionalProperties": false,
+          "description": "An I2C address byte on `scl` / `sda` matching `address`, of a read (`Some(true)`), a write (`Some(false)`) or either (`None`); met at the ACK bit."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "SpiFirstByte": {
+              "type": "object",
+              "properties": {
+                "cs": {
+                  "type": "string",
+                  "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                },
+                "sck": {
+                  "type": "string",
+                  "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                },
+                "data": {
+                  "type": "string",
+                  "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 255). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                },
+                "mode": {
+                  "$ref": "#/$defs/SpiMode"
+                },
+                "msb_first": {
+                  "type": "boolean"
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "mask": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "required": [
+                "cs",
+                "sck",
+                "data",
+                "mode",
+                "msb_first",
+                "value",
+                "mask"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "SpiFirstByte"
+          ],
+          "additionalProperties": false,
+          "description": "The first byte on `data` (MOSI or MISO) after `cs` goes low, clocked by `sck` in SPI `mode`, matching `value` under `mask`; met at its last bit."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "One step of [Trigger::Stages]. Protocol stages are matched on the decoded stream next to the capture, decoding only as much as the match needs.",
+      "title": "TriggerStage"
+    },
     "TryAnswer": {
       "oneOf": [
         {
@@ -45129,7 +46444,7 @@
                 "conditions": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/Condition"
+                    "$ref": "#/$defs/Condition_2"
                   },
                   "maxItems": 32,
                   "description": "What holds for the whole of it."
@@ -46215,7 +47530,7 @@
         },
         {
           "const": "NotFollowed",
-          "description": "Moving the person's view needs \"follow this agent\" switched on. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
+          "description": "The person does not follow you now, so you may not move their view. Only they switch it on: \"Follow\" in your row under Edit, Agents, or \"Go on\" over the timeline after they moved it by hand. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
         },
         {
           "type": "object",
@@ -46394,6 +47709,30 @@
       "additionalProperties": false,
       "description": "The time range and tracks the view shows.",
       "title": "VisibleRange"
+    },
+    "VoltRange": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "string",
+          "description": "A quantity in Volt (V), written as text with its unit and any prefix: `5 V`. A plain number is in V itself.",
+          "x-quantity": "quantity",
+          "x-unit": "V"
+        },
+        "max": {
+          "type": "string",
+          "description": "A quantity in Volt (V), written as text with its unit and any prefix: `5 V`. A plain number is in V itself.",
+          "x-quantity": "quantity",
+          "x-unit": "V"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "description": "`min..=max`.",
+      "title": "VoltRange"
     },
     "WaitSpec": {
       "type": "object",

@@ -8,10 +8,13 @@ use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
 use sw_decode_api::{ItemType, Port};
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
+use sw_items::spi::SPI_LABEL;
 use sw_items::tape::FILE_DIMENSION;
+use sw_lines::LINE_BATCH_PATH;
 use ww_si::Count;
 use ww_si::units::Item;
 use ww_tape::TrackDefOwned;
+use ww_tape::samples::Scalar;
 
 /// The dimension of a decoder's tracks that tells them from another's: the attachment, `decoder-1`, or for a decoder made
 /// from a file that one and what it reads, `files/can/engine.dbc of nb0 can[0].rx`.
@@ -67,7 +70,9 @@ pub fn items_held(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result
     let Some(live) = captures.store().snapshot()?.runs.remove(&run) else {
         return Ok(None);
     };
-    let held = tracks.iter().filter_map(|track| live.tracks.get(track)).map(TrackSnapshot::len);
+    // a series is read by the samples it holds, an event track by its items
+    let samples = tracks.iter().filter_map(|track| live.series.get(track)).map(|open| open.samples().end);
+    let held = tracks.iter().filter_map(|track| live.tracks.get(track)).map(TrackSnapshot::len).chain(samples);
     Ok(Some(Count::new(held.fold(0_u64, u64::saturating_add))))
 }
 
@@ -92,9 +97,11 @@ fn source_of(def: &TrackDefOwned) -> Option<Source> {
     let value = |name: &str| def.dimensions.iter().find(|dimension| dimension.name == name).map(|dimension| &dimension.value);
     let Some(role) = value(DEVICE_DIMENSION) else {
         let is_sound = matches!(def.items, ItemsOwned::Numbers { .. });
-        return value(FILE_DIMENSION).filter(|_| !is_sound).map(|file| file_source(&def.label, file));
+        return value(FILE_DIMENSION)
+            .filter(|_| !is_sound || is_levels(&def.items))
+            .map(|file| file_source(&def.label, file));
     };
-    let path = if def.label == I2C_LABEL {
+    let path = if def.label == I2C_LABEL || def.label == SPI_LABEL {
         value(BUS_DIMENSION)?
     } else if def.label == CAN_LABEL {
         value(CAN_BUS_DIMENSION)?
@@ -118,6 +125,12 @@ fn may_hold(items: &ItemsOwned, wanted: &ItemType) -> bool {
             item.krate.crate_id.as_str() == wanted.krate && item.path.as_str() == wanted.path
         }
         ItemsOwned::WireWeaver { item: None, .. } => true,
+        ItemsOwned::Numbers { .. } => is_levels(items) && wanted.path == LINE_BATCH_PATH,
         _ => false,
     }
+}
+
+/// Whether `items` are the levels of digital lines.
+fn is_levels(items: &ItemsOwned) -> bool {
+    matches!(items, ItemsOwned::Numbers { element, .. } if element.scalar() == Scalar::Bool)
 }

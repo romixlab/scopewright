@@ -3,7 +3,7 @@
 
 use crate::draw::{Draw, SlotParts};
 use crate::level;
-use crate::panel::TreePanel;
+use crate::panel::{Shared, TreePanel};
 use crate::question::Guard;
 use crate::request;
 use crate::state::Arrays;
@@ -78,14 +78,14 @@ impl Slots {
         self.untold = untold;
     }
 
-    /// Takes what came for each slot since the last frame; `guard` is the device's, and `watched` how many streams its
+    /// Takes what came for each slot since the last frame; `shared` is the device's, and `watched` how many streams its
     /// own part watches.
-    pub(crate) fn update(&mut self, ctx: &Context, guard: &Guard, watched: usize) {
+    pub(crate) fn update(&mut self, ctx: &Context, shared: Shared<'_>, watched: usize) {
         let all = watched + self.watched();
         for view in &mut self.views {
             view.follow(ctx);
             let others = all.saturating_sub(view.panel.watched());
-            view.panel.share(guard, others);
+            view.panel.share(shared, others);
             view.panel.update(ctx);
             view.renew();
         }

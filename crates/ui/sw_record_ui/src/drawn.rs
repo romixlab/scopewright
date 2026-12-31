@@ -1,5 +1,6 @@
 //! What every part of the panel draws from, and what the panel remembers of the person's view.
 
+use crate::delay::Delays;
 use crate::lanes::Lanes;
 use crate::model::{Ask, Key, Shown};
 use crate::parts::Parts;
@@ -97,6 +98,8 @@ impl View {
 pub(crate) struct Drawn<'a> {
     /// What the session told last.
     pub(crate) shown: &'a Shown,
+    /// How far each input is behind.
+    pub(crate) delays: &'a Delays,
     /// What the person ticked, folded and opened.
     pub(crate) view: &'a mut View,
     /// What each kind of input adds.

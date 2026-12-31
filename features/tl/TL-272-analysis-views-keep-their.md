@@ -10,6 +10,8 @@ tests:
   - crates/product/scopewright/tests/it/analysis.rs
   - crates/tests/sw_commands_tests/tests/it/windows.rs
 related: [PLAT-68]
+agents:
+  inside: views keep their project, as anyone expects
 ---
 
 Analysis views keep their project (bug, fixed): a table, histogram or XY view said its track could not be read once

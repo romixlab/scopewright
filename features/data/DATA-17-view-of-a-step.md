@@ -12,6 +12,8 @@ tests:
   - crates/ui/sw_data_ui/tests/it/entry.rs
   - crates/ui/sw_data_ui/tests/it/page.rs
 related: [DATA-5, DATA-16, DATA-18, DATA-19, DATA-20]
+agents:
+  inside: the tile that tries the steps DATA-16 tells
 ---
 
 - Done: the settings as a form beside the plot of the table, with notes at the step.

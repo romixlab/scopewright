@@ -13,6 +13,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/compare.rs
   - crates/product/scopewright/tests/it/tabs.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
+agents:
+  area: project
+  can: Compare several projects on one timeline, lined up by time of day, start, a marker or matching events.
+  reach: [session.compare, session.compared, session.align]
+  lacks: A comparison loses a project that is saved under another name later.
+  words: [overlay, align, side by side]
 ---
 
 `session.compare` makes `<a>-vs-<b>.compare.wwt` in the projects folder: an eventfull project with no runs that attaches

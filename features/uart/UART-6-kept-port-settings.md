@@ -12,6 +12,8 @@ tests:
   - crates/domain/sw_uart/src/kept.rs
   - crates/ui/sw_uart_ui/tests/it/tile.rs
 related: [UART-5]
+agents:
+  inside: how a terminal comes back with the last settings of its port
 ---
 
 - Kept per port in `terminals.json` of the library folder, by product, serial number and port; by the hub's key for a

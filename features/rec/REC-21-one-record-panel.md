@@ -12,6 +12,8 @@ tests:
   - crates/product/scopewright/tests/it/audio_input.rs
   - crates/product/scopewright/tests/it/pages.rs
 related: [REC-1, REC-20, DEV-20]
+agents:
+  inside: which panel replaced which
 ---
 
 - A saved layout with one of the old tiles opens the Record panel in its place.

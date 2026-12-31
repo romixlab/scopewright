@@ -10,8 +10,20 @@ code:
   - crates/faces/sw_serve/src/api_devices.rs
   - crates/domain/sw_commands/src/programs.rs
   - crates/foundation/sw_client
+  - crates/domain/sw_own_tracks/src/lib.rs
+  - crates/faces/sw_py/src/live.rs
+  - crates/faces/sw_py/src/quantity.rs
+  - crates/faces/sw_py/python/scopewright/_live.py
 tests:
   - crates/faces/sw_serve/tests/it/programs.rs
+  - crates/domain/sw_own_tracks/tests/it/main.rs
+  - crates/faces/sw_py/tests/test_live.py
+agents:
+  area: scripts
+  can: Put values of a running Python or Rust program on the timeline of the open app.
+  reach: [capture.create_tracks, capture.append, capture.append_samples]
+  lacks: The Python package sends no commands to the app or its devices.
+  words: [sw.live, own tracks, logging]
 ---
 
 A program opens one connection to `api_N.sock` of a window, keeps it, and makes many calls and streams on it. The Rust client
@@ -29,5 +41,16 @@ is `sw_client`: `connect` finds the window and answers with the command API as t
 - Devices answer calls, reads and writes. Their streams, sinks and observed values are refused; recorded ones are read as
   live tracks.
 
-Not built yet: the Python client. The Python package `scopewright` comes from PyPI and is made from the `ApiBundle`, with typed stubs,
-quantities with units and live tracks. A program has the rights of who started it (SCR-1).
+Values of a program on the timeline:
+
+- `sw.live("supply test")` in Python, `sw_own_tracks` in Rust. Each name is a track: numbers with or without a unit, states,
+  lines, arrays at a rate or with times, structs as a group, and Python's logging.
+- The first value fixes the unit of a name; later ones convert or are refused. A time is now or given.
+- `sw.live` never waits: values the app does not take are dropped and counted, and the track says how many are missing.
+- `sw.record` waits for the app up to a limit, then fails, and never loses a value in silence.
+- Both connect again by themselves, and a line says how long the app was away. The end of a program sends the rest within a limit.
+- Tracks of its own need no question beyond the person's policy for edits. The program is an actor under its name, as others are.
+- `session.now` tells the session's time, which a program matches its own clock with.
+
+Not built yet: devices, commands and reads of the running app from Python, with stubs made from the `ApiBundle`. The package is not on
+PyPI. Named pipes on Windows are not tested. A program has the rights of who started it (SCR-1).

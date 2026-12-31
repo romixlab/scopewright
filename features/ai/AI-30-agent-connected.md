@@ -14,6 +14,8 @@ tests:
   - crates/tests/sw_fake_agent/tests/it/linked.rs
   - crates/domain/sw_agent/tests/it/life.rs
   - crates/product/scopewright/tests/it/agents_socket.rs
+agents:
+  inside: how a tile shows that its agent is connected
 ---
 
 - The light and the words of the tile's tab say how the agent's connection stands; it takes no row in the tile. The app

@@ -9,6 +9,12 @@ code:
   - crates/ui/sw_export_ui/src/film.rs
 tests:
   - crates/product/scopewright/tests/it/video_render.rs
+agents:
+  area: views
+  can: Draw a recorded stretch of a lane or an XY view as an MP4 film, faster or slower.
+  reach: [picture.video.render, picture.video.wait, picture.video.save]
+  lacks: Only a film at the speed of the recording has sound.
+  words: [video, slow motion, time lapse, animation]
 ---
 
 - `picture.video.render` draws a lane or two series against each other while the playhead moves over a span. No view moves for it.

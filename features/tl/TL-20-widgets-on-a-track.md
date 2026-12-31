@@ -10,6 +10,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/layouts.rs
 related: [TL-18, TL-19]
+agents:
+  inside: how a view is bound to a track; TL-18 and TL-19 tell of the views
 ---
 
 A widget of the layout is bound to a track of the session, as one of a device's is bound to its source: the table and

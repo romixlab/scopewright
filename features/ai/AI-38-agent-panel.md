@@ -16,6 +16,8 @@ tests:
   - crates/ui/sw_agent_ui/src/start/looks.rs
   - crates/ui/sw_agent_ui/src/start/there.rs
   - crates/product/scopewright/tests/it/agent_panel.rs
+agents:
+  inside: the panel that starts the agents AI-25 tells
 ---
 
 - "Runs on" on top picks the PC the cards start programs on: this one, or another (AI-32). Three others show, the picked one

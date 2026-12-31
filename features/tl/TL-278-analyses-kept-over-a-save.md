@@ -14,6 +14,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/leaving.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
 related: [TL-230]
+agents:
+  inside: results stay over a save, as anyone expects
 ---
 
 A bug, fixed: Save As of a project on disk, and the first save of one kept as a folder of pieces, computed every

@@ -13,6 +13,12 @@ tests:
   - crates/ui/sw_actors_ui/tests/it
   - crates/faces/sw_serve/tests/it/asks.rs
 related: [PLAT-72, AI-42]
+agents:
+  area: agents
+  can: Read what the policy allows, which calls wait for the person, and what was granted.
+  reach: [actors.policy, actors.approvals, actors.grants]
+  lacks: Only the person answers a question or changes the policy.
+  words: [permission, approve, allow, refuse]
 ---
 
 A person may approve one action, grant a device for the session, or let an agent run fully on its own.

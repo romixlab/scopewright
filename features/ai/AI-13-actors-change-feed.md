@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_panels/src/changes.rs
 tests:
   - crates/ui/sw_actors_ui/tests/it/follow.rs
+agents:
+  inside: how the Agents panel stays up to date
 ---
 
 - The end of a timed grant or of a waiting call is no change: the panel reads again at that time.

@@ -37,6 +37,8 @@ pub struct Asker {
     to: Option<Tick>,
     /// It plays anew, also when it played already.
     is_anew: bool,
+    /// The person at the window put the playhead elsewhere with the bottom bar.
+    pub is_put: bool,
 }
 
 impl Asker {

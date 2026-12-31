@@ -9,6 +9,12 @@ code:
 tests:
   - crates/product/scopewright/src/desktop.rs
 related: [PLAT-18, PLAT-52]
+agents:
+  area: project
+  can: Start the app with a data folder of its own, so its window, logs and unsaved projects stay apart.
+  reach: [scopewright --data]
+  lacks: The settings files and the projects folder stay shared.
+  words: [preview, profile, second instance]
 ---
 
 - Two builds that share one folder can meet files the other cannot read: a log or a project written by the newer one is

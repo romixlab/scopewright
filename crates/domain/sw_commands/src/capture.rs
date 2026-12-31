@@ -10,7 +10,8 @@ use sw_capture_api::{
     FieldInfoOwned, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX,
     MADE_NUMBERS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned, NewBlockTracksOwned, NewTracksOwned,
     RECORD_SOURCES_MAX, RecordErrorOwned, RecordSpecOwned, RecordStartedOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned,
-    StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
+    StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, ValuesPageOwned, ValuesQueryOwned, WaitSpecOwned,
+    WaitedOwned,
 };
 use sw_session_api::SessionError;
 use sw_session_host::calls::connection;
@@ -82,12 +83,21 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn item(&self, cx: &CallContext, item: ItemPlace) -> Reply<ItemDetailOwned> {
         let session = self.process.session(cx)?;
-        read::item(&*session, item)
+        let mut detail = read::item(&*session, item)?;
+        if crate::camera::hides(self.process, cx, (&session, &[item.track]))? {
+            detail.payload = MaxLen::default();
+        }
+        Ok(detail)
     }
 
     async fn value_at(&self, cx: &CallContext, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
         let session = self.process.session(cx)?;
         read::value_at(&*session, track, at)
+    }
+
+    async fn values_at(&self, cx: &CallContext, query: ValuesQueryOwned) -> Reply<ValuesPageOwned> {
+        let session = self.process.session(cx)?;
+        read::values_at(&*session, &query)
     }
 
     async fn measure(&self, cx: &CallContext, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {

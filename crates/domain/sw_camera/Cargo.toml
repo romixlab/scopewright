@@ -1,0 +1,35 @@
+[package]
+name = "sw_camera"
+description = "Recorded cameras: which track is one, the frame at a time and the ones beside it, where frames are missing, how its packets are told"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# fixtures: a camera made up in memory, for the tests of what reads one
+test-support = []
+
+[dependencies]
+# the stored form of a camera: a packet a frame
+eventfull_core = { workspace = true, features = ["std"] }
+# the describer of the packets registers itself
+inventory = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_camera_api = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["std"] }
+sw_describe = { workspace = true }
+sw_reader = { workspace = true }
+sw_track_reads = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+# what a track says of its items
+ww_tape = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

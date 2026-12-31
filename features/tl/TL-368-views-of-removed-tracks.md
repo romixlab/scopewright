@@ -9,6 +9,8 @@ code:
   - crates/ui/sw_timeline_ui/src/linked.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/removed.rs
+agents:
+  inside: what a view shows once its track is gone
 ---
 
 A tape removed, a result dropped or an undo takes tracks out of the project while a view of them stays open.

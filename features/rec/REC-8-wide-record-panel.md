@@ -8,6 +8,8 @@ code:
 tests:
   - crates/ui/sw_record_ui/tests/it/wide.rs
 related: [REC-1, REC-2]
+agents:
+  inside: the layout of the Record panel
 ---
 
 - The same widgets draw the narrow and the wide panel.

@@ -8,10 +8,12 @@ code:
   - crates/domain/sw_data_commands/src/steps.rs
   - crates/domain/sw_step_tries/src
   - crates/domain/sw_step_run/src/run.rs
-  - crates/contracts/sw_api/guide/steps.md
+  - crates/foundation/sw_guide/guide/steps.md
 tests:
   - crates/tests/sw_commands_tests/tests/it/data_steps
 related: [AI-3, DATA-14, DATA-16]
+agents:
+  inside: the limits for agents on the modules and steps that DATA-14 and DATA-16 tell
 ---
 
 - Done: commands that list readers and steps and try a step on a table, without keeping the result.

@@ -31,9 +31,48 @@ enum Asked {
     /// To set a control line.
     Control(ControlLine, bool),
     /// To send bytes.
-    Write(Vec<u8>),
+    Write(Unsent),
     /// To hold TX low for a time.
     Break(Duration),
+}
+
+/// Bytes to send, counted as unsent until the system takes them or they are dropped, wherever that happens: with the
+/// caller that waits for room in the queue, in the queue, or with the thread.
+struct Unsent {
+    bytes: Vec<u8>,
+    /// How many of them the system took.
+    taken: usize,
+    count: Arc<AtomicU32>,
+}
+
+impl Unsent {
+    fn new(bytes: Vec<u8>, count: &Arc<AtomicU32>) -> Self {
+        count.fetch_add(counted(bytes.len()), Ordering::Relaxed);
+        Self { bytes, taken: 0, count: Arc::clone(count) }
+    }
+
+    /// The bytes the system has not taken.
+    fn left(&self) -> &[u8] {
+        &self.bytes[self.taken..]
+    }
+
+    /// The system took `len` more.
+    fn take(&mut self, len: usize) {
+        let before = counted(self.left().len());
+        self.taken += len;
+        self.count.fetch_sub(before - counted(self.left().len()), Ordering::Relaxed);
+    }
+}
+
+impl Drop for Unsent {
+    fn drop(&mut self) {
+        self.count.fetch_sub(counted(self.left().len()), Ordering::Relaxed);
+    }
+}
+
+/// `len` bytes as the count of the unsent ones holds them.
+fn counted(len: usize) -> u32 {
+    u32::try_from(len).unwrap_or(u32::MAX)
 }
 
 /// A call, or word that the port is to close or was unplugged.
@@ -62,7 +101,7 @@ pub(crate) struct Port {
     pub(crate) received: Arc<Received>,
     pub(crate) clock: PortClock,
     /// Bytes taken for sending that the system has not taken yet.
-    unsent: AtomicU32,
+    unsent: Arc<AtomicU32>,
     /// Counts the closes.
     turn: AtomicU64,
     /// The reading thread ended because the port is gone.
@@ -80,7 +119,7 @@ impl Port {
             set: Mutex::new(set),
             received: Arc::default(),
             clock: PortClock::start(),
-            unsent: AtomicU32::new(0),
+            unsent: Arc::default(),
             turn: AtomicU64::new(0),
             is_lost: AtomicBool::new(false),
             lost: Box::new(lost),
@@ -118,11 +157,7 @@ impl Port {
     }
 
     pub(crate) async fn write(self: &Arc<Self>, bytes: Vec<u8>) -> Result<(), PortFault> {
-        let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
-        self.unsent.fetch_add(len, Ordering::Relaxed);
-        let written = self.call(Asked::Write(bytes)).await;
-        self.unsent.fetch_sub(len, Ordering::Relaxed);
-        written
+        self.call(Asked::Write(Unsent::new(bytes, &self.unsent))).await
     }
 
     pub(crate) async fn send_break(self: &Arc<Self>, time: Duration) -> Result<(), PortFault> {
@@ -217,6 +252,8 @@ impl Worker {
             let result = if is_current {
                 self.do_call(&port, asked, turn)
             } else {
+                // its bytes are not unsent any more once the caller hears
+                drop(asked);
                 Err(PortFault::Closed)
             };
             // a caller that left does not hear it
@@ -250,7 +287,7 @@ impl Worker {
             Asked::Control(line, is_asserted) => self.control(port, line, is_asserted),
             Asked::Write(bytes) => {
                 let line = &self.opened(port, turn)?.line;
-                write_all(line, &bytes, || port.turn.load(Ordering::Acquire) == turn)
+                write_all(line, bytes, || port.turn.load(Ordering::Acquire) == turn)
             }
             Asked::Break(time) => {
                 let mode = port.set().config.mode;
@@ -336,13 +373,13 @@ impl Worker {
 }
 
 /// Writes all of `bytes`, however long flow control holds them, while the port `is_wanted`.
-fn write_all(line: &Line, mut bytes: &[u8], is_wanted: impl Fn() -> bool) -> Result<(), PortFault> {
-    while !bytes.is_empty() {
+fn write_all(line: &Line, mut bytes: Unsent, is_wanted: impl Fn() -> bool) -> Result<(), PortFault> {
+    while !bytes.left().is_empty() {
         if !is_wanted() {
             return Err(PortFault::Closed);
         }
-        let written = line.write(bytes)?;
-        bytes = &bytes[written..];
+        let written = line.write(bytes.left())?;
+        bytes.take(written);
     }
     Ok(())
 }

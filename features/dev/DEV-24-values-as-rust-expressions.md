@@ -10,6 +10,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/tree/termination.rs
   - crates/ui/sw_tree_ui/tests/it/requests.rs
+agents:
+  inside: how the device view writes values, told by DEV-5
 ---
 
 JSON is gone: a view saved with it opens with Rust; Debug stays, the model's form with every number's type. A struct has

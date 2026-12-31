@@ -21,8 +21,15 @@ ve_device = { workspace = true }
 sw_panels = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
-# the parameters a decoder starts with
+# what a decoder says of its parameters, and the source a lane is
 sw_decode = { workspace = true }
+# the store the lanes are read from, and where that work runs
+sw_commands = { workspace = true }
+# the marks of a capture, with the names of its channels
+sw_items = { workspace = true, features = ["std"] }
+# the parameters as a form made from their type
+sw_module_form = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
 sw_describe = { workspace = true }
 # the panel's requests, run from its frames
 ve_basics = { workspace = true }
@@ -31,6 +38,11 @@ ve_theme = { workspace = true }
 exact_units = { workspace = true }
 # bounded strings and lists of the commands' arguments
 ww_api = { workspace = true, features = ["std"] }
+# why a command was refused
+wire_weaver = { workspace = true, features = ["std"] }
+# what a track holds, and the number of a channel
+ww_tape = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
@@ -38,11 +50,12 @@ egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
 # the test's own decoder
 sw_decode_api = { workspace = true }
-sw_items = { workspace = true }
+# a real decoder of lines with parameters, and the analyzer whose capture it reads
+sw_decode_spi = { workspace = true }
+sw_fake_logic = { workspace = true }
+ww_logic_analyzer = { workspace = true, features = ["std"] }
 portwright_api = { workspace = true, features = ["std"] }
 sw_panel_testkit = { workspace = true }
-wire_weaver = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [lints]
 workspace = true

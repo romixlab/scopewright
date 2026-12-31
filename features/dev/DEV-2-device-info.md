@@ -11,6 +11,12 @@ tests:
 media:
   - crates/ui/sw_portwright_ui/tests/snapshots/info.png
 related: [LOG-1, PLAT-75]
+agents:
+  area: devices
+  can: Show a Portwright's board, firmware and last reset, and keep a name and notes in it.
+  reach: [layouts.open_widget#portwright-info, hub.connect]
+  lacks: It does not show the values of the counters.
+  words: [crash, serial number, info]
 ---
 
 The Device panel shows the board with a small picture, its contacts lit by what they carry, the firmware, the last reset

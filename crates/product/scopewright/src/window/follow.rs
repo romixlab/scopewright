@@ -94,6 +94,7 @@ impl Window {
         }
         if let Some(action) = &did.action {
             self.agents.open_at(action);
+            self.links.follow(action);
         }
         let offered = did.action.as_deref() == Some(sw_session_ui::SAVE_AS);
         if self.keeper.take_save_as() || offered {
@@ -136,6 +137,11 @@ impl Window {
         if fired.id == storage_page::OPEN {
             self.shell.chrome_mut().open_settings(Some(storage_page::PAGE));
             // this frame drew the windows as they were
+            ctx.request_repaint();
+            return true;
+        }
+        if fired.id == crate::links::OPEN {
+            self.links.ask();
             ctx.request_repaint();
             return true;
         }

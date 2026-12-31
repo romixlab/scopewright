@@ -104,6 +104,7 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
         .actions(crate::undo::actions())
         .actions(sw_session_ui::actions(saves))
         .actions(sw_session_ui::open_actions())
+        .actions([crate::links::action()])
         .actions(sw_session_ui::project_actions(saves))
         .slot_panels(true, true)
         .first_tool(RECORD_TOOL)

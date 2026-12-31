@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_usb_items",
+  "description": "The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended.",
+  "wire": "w1.0",
+  "items": {
+    "sw_usb_items::Usb": {
+      "description": "The header of a USB packet.",
+      "value": {
+        "$ref": "#/$defs/Usb"
+      }
+    }
+  },
+  "$defs": {
+    "UsbTransfer": {
+      "oneOf": [
+        {
+          "const": "Isochronous",
+          "description": "A stream at a steady rate, whose lost packets are not sent again."
+        },
+        {
+          "const": "Interrupt",
+          "description": "Small packets the device is asked for at a steady interval."
+        },
+        {
+          "const": "Control",
+          "description": "A request with its answer."
+        },
+        {
+          "const": "Bulk",
+          "description": "Data as fast as the bus has room."
+        }
+      ],
+      "description": "The kind of a transfer.",
+      "title": "UsbTransfer"
+    },
+    "UsbPhase": {
+      "oneOf": [
+        {
+          "const": "Submit",
+          "description": "A program hands the transfer over."
+        },
+        {
+          "const": "Complete",
+          "description": "The transfer is over."
+        },
+        {
+          "const": "Refused",
+          "description": "The system could not take the transfer."
+        }
+      ],
+      "description": "When in the life of its transfer a packet was captured.",
+      "title": "UsbPhase"
+    },
+    "UsbEndpoint": {
+      "type": "object",
+      "properties": {
+        "bus": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The number of the bus on the PC."
+        },
+        "device": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The address of the device on its bus; 0 until it is given one."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The number of the endpoint in the device."
+        },
+        "is_in": {
+          "type": "boolean",
+          "description": "Whether it sends to the PC."
+        }
+      },
+      "required": [
+        "bus",
+        "device",
+        "number",
+        "is_in"
+      ],
+      "additionalProperties": false,
+      "description": "An endpoint of a device: `1.5.2 in` is endpoint 2 of the device 5 on bus 1, which sends to the PC.",
+      "title": "UsbEndpoint"
+    },
+    "UsbStatus": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Linux": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "Linux"
+          ],
+          "additionalProperties": false,
+          "description": "The status of Linux: 0, or an error number below 0."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Windows": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "Windows"
+          ],
+          "additionalProperties": false,
+          "description": "The `USBD_STATUS` of Windows."
+        }
+      ],
+      "description": "How a transfer ended.",
+      "title": "UsbStatus"
+    },
+    "UsbSetup": {
+      "type": "object",
+      "properties": {
+        "request_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "`bmRequestType`: bit 7 asks the device for data, bits 5 and 6 say whose request it is, the rest what of the device it is for."
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "`bRequest`, the number of the request."
+        },
+        "value": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "`wValue`."
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "`wIndex`, often an interface or an endpoint."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "`wLength`, the most data that follows."
+        }
+      },
+      "required": [
+        "request_type",
+        "request",
+        "value",
+        "index",
+        "length"
+      ],
+      "additionalProperties": false,
+      "description": "The 8 bytes every control transfer begins with.",
+      "title": "UsbSetup"
+    },
+    "Usb": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "The frame it is in."
+        },
+        "transfer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615,
+          "description": "The number of its transfer: the same in the packet that begins one and in the one that ends it, and used again for a later one."
+        },
+        "phase": {
+          "$ref": "#/$defs/UsbPhase",
+          "description": "When it was captured."
+        },
+        "kind": {
+          "$ref": "#/$defs/UsbTransfer",
+          "description": "The kind of its transfer."
+        },
+        "endpoint": {
+          "$ref": "#/$defs/UsbEndpoint",
+          "description": "The endpoint it is for or from."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The data asked for in a packet that begins a transfer, the data that went over in one that ends it."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/UsbStatus"
+            }
+          ],
+          "description": "How the transfer ended; none in a packet that begins one."
+        },
+        "setup": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/UsbSetup"
+            }
+          ],
+          "description": "The request of a control transfer, where the packet has it."
+        }
+      },
+      "required": [
+        "frame",
+        "transfer",
+        "phase",
+        "kind",
+        "endpoint",
+        "length",
+        "status",
+        "setup"
+      ],
+      "additionalProperties": false,
+      "description": "The header of a USB packet.",
+      "title": "Usb"
+    }
+  }
+}

@@ -26,6 +26,9 @@ impl crate::drawn::Drawn {
         let Some(puck) = Seat::timeline(self.timeline.id()).take(ctx) else {
             return Ok(());
         };
+        if puck.pan_px_per_s != egui::Vec2::ZERO || puck.zoom_per_s != 0.0 {
+            self.lead.hand();
+        }
         steer(
             puck,
             FloatSecs::of(f64::from(ctx.input(|i| i.stable_dt))),

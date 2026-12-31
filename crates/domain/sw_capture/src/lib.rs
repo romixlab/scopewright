@@ -169,6 +169,8 @@ pub struct Captures {
     bundles: Vec<Carried>,
     /// The lanes of the store, for their names.
     lanes: lanes::Lanes,
+    /// How far the sources written now are behind (REC-26).
+    delays: sw_delay::Delays,
 }
 
 impl Captures {
@@ -348,6 +350,11 @@ impl Captures {
         Ok(())
     }
 
+    /// How far the sources written now are behind what is drawn of them (REC-26).
+    pub fn delays(&self) -> &sw_delay::Delays {
+        &self.delays
+    }
+
     /// Who makes the store's own calls: the app, in this session.
     pub fn actor(&self) -> Actor {
         self.actor
@@ -375,6 +382,7 @@ impl Captures {
             memory_max: None,
             drops: false,
             bundles: vec![Carried::of(&sw_items::ITEMS)],
+            delays: sw_delay::Delays::default(),
         })
     }
 

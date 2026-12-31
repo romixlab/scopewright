@@ -2,7 +2,7 @@
 
 use eventfull_core::EntryRef;
 use ww_api::prelude::*;
-use ww_si::units::{Byte, Channel, Entry, Sample};
+use ww_si::units::{Byte, Channel, Entry, Item, Sample};
 use ww_si::{Bytes, Count, Index};
 
 use crate::errors::{LimitError, LookupError};
@@ -132,6 +132,32 @@ pub enum SessionError {
         /// What the file states of its format, and what this build reads.
         format: NewerFormat,
     },
+    /// The capture has {levels} levels, one for each sample of each line, and a capture holds at most {levels_max}: take fewer
+    /// samples or fewer lines.
+    TooManyLevels {
+        /// The levels of the capture asked for.
+        levels: Count<Item, u64>,
+        /// The most a capture holds.
+        levels_max: Count<Item, u64>,
+    },
+    /// The analyzer takes a capture already: cancel its job, or wait until it ends.
+    AnalyzerBusy,
+    /// The items of the track do not split into lanes: they are plain numbers or texts, or a look shows them.
+    NotSplit,
+    /// The items have no part with a lane of that path: `session.splits.read` lists them.
+    UnknownPart,
+    /// A column of a table has no time: it goes on an axis of the plot of a table.
+    ColumnHasNoTime,
+    /// The two fields have different units: only one of the same unit is drawn over another.
+    OtherUnit,
+    /// The field is no number: a state or a text has a lane of its own.
+    FieldNotNumber,
+    /// The items of the track have no such field: `session.fields.of_track` lists them.
+    UnknownField,
+    /// The track holds samples, whose lane draws them already: put them on an axis of an XY view.
+    SamplesHaveLane,
+    /// The track counts a clock of its own: only fields on the clock of the session share a view.
+    FieldOtherClock,
 }
 ww_api::api_error!(SessionError);
 

@@ -17,6 +17,8 @@ mod areas;
 mod asked;
 mod asking;
 mod blocks;
+mod bus_calls;
+mod camera;
 mod capture;
 mod charts;
 mod colour;
@@ -55,11 +57,14 @@ mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod lane_checks;
+mod lasting;
 mod layout_host;
 mod level_choice;
 mod library_host;
 mod link_host;
 mod live;
+mod logic_host;
+mod logic_takes;
 mod made;
 mod marks;
 mod memory;
@@ -134,6 +139,8 @@ pub use fake_report_desk::FakeReportDesk;
 #[cfg(feature = "test-support")]
 pub use fake_videographer::FakeVideographer;
 pub use gate::{BINDINGS_MAX, Gate};
+pub use lasting::{LinkFor, PROJECT_LOOK_TASK};
+pub use logic_takes::{LogicRow, LogicShot, logic_shot};
 pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use page_files::{PageFile, PageFiles};
@@ -146,14 +153,14 @@ pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsAr
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use seats::SeatError;
-pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
+pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, TrackFields, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 pub use settled_tasks::SettledTasks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageDesk, StageShown, StageState, StageStop, StartStage};
 pub use state::PRESENCE_WATCHERS_MAX;
-pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
+pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, NoCameras, ReportPngs};
 pub use sw_capture::Tick;
 pub use sw_entries::EditTold;
 pub use sw_jobs::Ended;
@@ -175,7 +182,9 @@ pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
 pub use sw_script_track::{StartKeeper, Tried};
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
-pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, RunsExtent, SoundsChosen, markers};
+pub use sw_session::{
+    Asked, FieldsShown, MarkSpot, MarkerShown, PlayAsk, PlayheadPut, RowAt, RunsExtent, SoundsChosen, fields_shown, markers, row_names,
+};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};
@@ -184,8 +193,8 @@ pub use sw_sound_commands::READ_TASK;
 #[cfg(feature = "test-support")]
 pub use sw_tiling::FakeTiler;
 pub use sw_tiling::{
-    Desk, DeskKey, HANDS_WAIT_MAX, HandsOn, Order, RUN_PAUSE_MAX, RUNS_MAX, TILES_WAIT_MAX, Teller, Terminal, TileHere, TileSeen, Tiler,
-    TilesTold, Viewer,
+    CameraLeave, Desk, DeskKey, HANDS_WAIT_MAX, HandsOn, Order, RUN_PAUSE_MAX, RUNS_MAX, TILES_WAIT_MAX, Teller, Terminal, TileHere,
+    TileSeen, Tiler, TilesTold, Viewer,
 };
 pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};

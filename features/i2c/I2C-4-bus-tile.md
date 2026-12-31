@@ -25,6 +25,11 @@ tests:
   - crates/ui/sw_i2c_ui/tests/it/line.rs
   - crates/ui/sw_i2c_ui/tests/it/pictures.rs
 related: [I2C-1, I2C-3]
+agents:
+  area: buses
+  can: Turn an I2C bus on, scan it, and see which chips may sit at an address.
+  reach: [hub.connect, layouts.open_widget#i2c-commander, library.chips_at]
+  words: [scan, address, pull-up, stuck bus]
 ---
 
 - Done: the frame of the tile: `TileBus` sends the requests of all pieces one at a time and

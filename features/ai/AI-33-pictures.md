@@ -19,6 +19,11 @@ tests:
   - crates/faces/sw_mcp/tests/it/pictures.rs
   - crates/product/scopewright/tests/it/lasso.rs
   - crates/product/scopewright/tests/it/pictures_alone.rs
+agents:
+  area: views
+  can: Take a picture of a tile, a lane, an XY view or the window, with its text.
+  reach: [picture.tiles, picture.take, picture.window, picture.save]
+  words: [screenshot, PNG, see]
 ---
 
 - `picture.tiles` lists the open tiles with their numbers. `picture.take` gives the picture of a tile, a track's lane or an
@@ -33,5 +38,6 @@ tests:
 - An agent of a tile takes the tiles of every open project and its own terminal without asking. The window, another terminal
   and a tile of no project ask the person each time, or need a grant.
 - Password fields, and what floats over a tile, are blanked. The answer names what is blanked.
+- The lane and the view of a camera are blank for an agent until the person lets it see frames (CAM-3).
 - No picture goes to a log or to the disk, but for `picture.save`, which asks and writes inside the project's folder alone.
 - Over MCP the picture is image content with a limit of its own; its text is marked as data. A `batch` refuses pictures.

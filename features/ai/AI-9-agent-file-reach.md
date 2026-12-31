@@ -11,6 +11,8 @@ code:
   - crates/domain/sw_agent/src/presets.rs
   - crates/domain/sw_commands/src/reaching.rs
   - crates/foundation/sw_settings/src/lib.rs
+agents:
+  inside: which folders an agent may read and write, told when a path is refused
 ---
 
 An agent's relative path lies in the app's folder for the command. Two settings say how far an agent and its scripts

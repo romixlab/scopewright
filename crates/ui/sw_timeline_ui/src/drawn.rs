@@ -5,6 +5,8 @@ use crate::comments::Sending;
 use crate::facts::Facts;
 use crate::head::Heads;
 use crate::lane_folds::LaneFolds;
+use crate::lead::Stand;
+use crate::logic_rows::LogicRows;
 use crate::place::Put;
 use crate::play::Playback;
 use crate::{compared, folds, glide, hints, linked, notes, place, transport};
@@ -25,6 +27,7 @@ use sw_capture::Captures;
 use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::{Commands, RunsExtent};
+use sw_delay::Frame as DrawnFrame;
 use ve_theme::Tokens;
 
 /// The session time a fresh panel shows.
@@ -78,12 +81,18 @@ pub(crate) struct Drawn {
     drawn: bool,
     /// [Commands::looks_revision] as of the decoders the timeline has.
     looks: u64,
-    /// Draws the window again when a look answered (SCR-12).
+    /// The lanes that a value of any type splits into (TL-381).
+    pub(crate) splits: crate::split::Splits,
+    /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
     pub(crate) marked: Vec<LaneTrack>,
+    /// Whose lead it follows (AI-5).
+    pub(crate) lead: crate::lead::Lead,
     /// The project's markers (TL-366).
     pub(crate) marks: crate::marks::Marks,
+    /// The names of the rows of its digital lanes, and where their captures triggered (LA-4).
+    pub(crate) rows: LogicRows,
     /// The connection the menu of its lane is about (NET-6).
     #[cfg(not(target_arch = "wasm32"))]
     connection: crate::packets::Meant,
@@ -160,13 +169,17 @@ impl Drawn {
         let looks = commands.looks_revision();
         timeline.set_decoders(Arc::new(commands.lane_decoders()));
         let marks = crate::marks::Marks::default();
+        let splits = crate::split::Splits::new(commands);
+        #[cfg(not(target_arch = "wasm32"))]
+        let actions = actions.map(|rest| splits.on_lanes(commands.clone(), rest));
         #[cfg(not(target_arch = "wasm32"))]
         let connection = crate::packets::Meant::default();
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| crate::packets::on_lanes(connection.clone(), captures.clone(), rest));
-        timeline.set_lane_actions(Some(marks.on_lanes(actions)));
+        let rows = LogicRows::default();
+        timeline.set_lane_actions(Some(rows.on_lanes(marks.on_lanes(actions))));
         timeline.set_selection_actions(spans);
-        timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));
+        timeline.set_lane_notes(Some(splits.noted(notes::lane_notes(Arc::clone(captures.store()), commands.clone()))));
         let named = commands.clone();
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));
@@ -199,9 +212,12 @@ impl Drawn {
             facts: Facts::new(Arc::clone(commands.describers())),
             drawn: false,
             looks,
+            splits,
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
+            lead: crate::lead::Lead::default(),
             marks,
+            rows,
             #[cfg(not(target_arch = "wasm32"))]
             connection,
             own: crate::selected::Own::default(),
@@ -275,7 +291,8 @@ impl Drawn {
         self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
         self.marks.follow(&self.captures, &mut self.timeline);
-        self.follow_looks(commands);
+        self.follow_looks(ui, commands);
+        self.splits.take(commands, &mut self.layout);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
@@ -288,6 +305,8 @@ impl Drawn {
         } else {
             commands.session_name()
         };
+        self.lead.strip(ui, commands);
+        let stood = Stand::of(&self.view, self.lanes_area);
         let mut rect = ui.available_rect_before_wrap();
         // the caption of a tour covers no lane
         rect.max.y -= sw_script_track_ui::ScriptTrack::caption_height(ui, commands);
@@ -321,27 +340,47 @@ impl Drawn {
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.lanes_area = lanes_area;
         self.show_marks(ui, (&theme, ruler), commands)?;
+        let clock = self.view.clock().key();
+        self.splits
+            .follow(ui.ctx(), (commands, &self.store, self.looks), (&mut self.timeline, &self.layout, clock));
+        self.lead.moved(stood, Stand::of(&self.view, self.lanes_area));
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);
         drawing.end(ui.ctx());
-        let picked = response.selection_action;
-        let picked = crate::selected::follow(ui, commands, self, picked);
+        self.tell_drawn(now.at, commands);
+        let picked = crate::selected::follow(ui, commands, self, response.selection_action);
         let session = crate::marks::Session { commands, captures: &self.captures };
         let on_lane = response.lane_action.or(switched);
         #[cfg(not(target_arch = "wasm32"))]
         let on_lane = on_lane.or_else(|| crate::packets::of_lane(picked.as_deref()));
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
+        let on_lane = self.rows.chosen(ui.ctx(), on_lane);
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))
     }
 
-    /// Shows the lanes by the looks chosen now (SCR-12), where a choice, a script or what may run changed.
-    fn follow_looks(&mut self, commands: &Commands) {
+    /// Tells the store that a frame begun at `begun` drew it, for the measure of how far its sources are behind (REC-26).
+    fn tell_drawn(&self, begun: Tick, commands: &Commands) {
+        // a window past its clock's range shows no time to tell
+        let Ok(span) = self.view.window().visible(self.view.clock()) else {
+            return;
+        };
+        let frame = DrawnFrame { begun, done: Tick(commands.now().raw()), span };
+        self.captures
+            .delays()
+            .drawn(frame, |track| !self.layout.lane(track).is_some_and(|lane| lane.hidden));
+    }
+
+    /// Shows the lanes by the looks chosen now (SCR-12) and the names their rows have now (LA-4), where a choice, a script,
+    /// what may run or a name changed.
+    fn follow_looks(&mut self, ui: &egui::Ui, commands: &Commands) {
         let looks = commands.looks_revision();
-        if looks != self.looks {
+        let orientation = self.layout.arrangement.orientation;
+        let is_renamed = self.rows.follow(ui, &self.captures, (&self.timeline, &self.view, self.lanes_area, orientation));
+        if looks != self.looks || is_renamed {
             self.looks = looks;
-            self.timeline.set_decoders(Arc::new(commands.lane_decoders()));
+            self.timeline.set_decoders(Arc::new(self.rows.decoders(commands)));
         }
     }
 
@@ -351,6 +390,7 @@ impl Drawn {
         self.marks.show(ui, theme, &mut self.view, (ruler, orientation))?;
         let places = crate::marks::Places { lanes: self.lanes_area, ruler, orientation };
         self.marks.edit(ui, theme, &self.view, &places);
+        self.rows.show(ui, theme, (&self.timeline, &self.view, self.lanes_area, orientation));
         crate::marks::show_pin(ui, theme, (&self.view, commands.focused()), &places)
     }
 

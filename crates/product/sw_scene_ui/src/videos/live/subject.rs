@@ -6,10 +6,11 @@ use std::sync::OnceLock;
 use sw_across::WindowId;
 use sw_api::sw_api_types::{AreaOwned, AreaTool, SessionId, TileNumber, TrackId};
 use sw_api::sw_picture_api::PictureError;
-use sw_commands::{FilmOf, FilmWanted, Framed, Viewer, Wanted};
+use sw_commands::{CameraLeave, FilmOf, FilmWanted, Framed, Viewer, Wanted};
 use sw_timeline_ui::{Look, Looked};
 use ve_picture::{Outline, Place, Tool};
 
+use crate::pictures::cameras::Cameras;
 use crate::pictures::develop::Cut;
 use crate::pictures::floats::Floats;
 use crate::pictures::{Order, Scene};
@@ -22,6 +23,7 @@ const BESIDE_MAX: f32 = 2.0;
 pub(super) struct Subject {
     session: SessionId,
     viewer: Viewer,
+    leave: CameraLeave,
     of: Of,
 }
 
@@ -67,6 +69,8 @@ pub(super) struct Spot {
     pub(super) cut: Cut,
     /// What the viewer does not see there, in the window's points.
     pub(super) grey: Vec<Rect>,
+    /// Where cameras are whose frames the viewer does not see (CAM-3).
+    pub(super) cameras: Vec<Rect>,
     /// The tiles of the window, for what floats over it.
     pub(super) floats: Floats,
     pub(super) title: String,
@@ -104,6 +108,7 @@ impl Subject {
                 project: wanted.project,
                 view,
                 viewer: wanted.viewer.clone(),
+                cameras: wanted.cameras,
                 scale: wanted.how.scale,
             })
         };
@@ -121,7 +126,12 @@ impl Subject {
             FilmOf::Window => Of::Window { order: order(Framed::Window), window: OnceLock::new() },
             FilmOf::Area(area) => Of::Area(AreaAt::of(area)),
         };
-        Self { session: wanted.session, viewer: wanted.viewer.clone(), of }
+        Self {
+            session: wanted.session,
+            viewer: wanted.viewer.clone(),
+            leave: wanted.cameras,
+            of,
+        }
     }
 
     /// Whether all of the window is filmed.
@@ -151,13 +161,24 @@ impl Subject {
     }
 
     /// Where it is in `windows` as they were drawn last, while the viewer sees it. `lanes` gives what the timelines on a
-    /// layer told in that frame.
-    pub(super) fn aim(&self, windows: &[Shown], lanes: impl FnOnce(LayerId) -> Vec<Looked>) -> Result<Spot, PictureError> {
+    /// layer told in that frame, on every layer for `None`.
+    pub(super) fn aim(&self, windows: &[Shown], lanes: impl FnOnce(Option<LayerId>) -> Vec<Looked>) -> Result<Spot, PictureError> {
         match &self.of {
             Of::Order { order, lane, .. } => {
                 let aim = Scene { windows }.aim(order)?;
+                let layer = if let Cut::Place(place) = &aim.cut {
+                    Some(place.layer)
+                } else {
+                    None
+                };
+                let seen = if lane.is_some() || self.leave != CameraLeave::All {
+                    lanes(layer)
+                } else {
+                    Vec::new()
+                };
+                let cameras = aim.cameras.told(&seen).hidden_from(self.leave);
                 let (cut, title) = match (lane, aim.cut) {
-                    (Some(track), Cut::Place(place)) => self.lane(*track, place, &lanes(place.layer))?,
+                    (Some(track), Cut::Place(place)) => self.lane(*track, place, &seen)?,
                     (_, cut) => (cut, aim.title),
                 };
                 // what floats over the tile is on no picture of it, whosever it is
@@ -165,6 +186,7 @@ impl Subject {
                     window: aim.window,
                     cut,
                     grey: Vec::new(),
+                    cameras,
                     floats: Floats::default(),
                     title,
                 };
@@ -178,11 +200,12 @@ impl Subject {
                     window: aim.window,
                     cut: aim.cut,
                     grey: self.closed(shown, Rect::EVERYTHING),
+                    cameras: self.cameras(shown, lanes),
                     floats: self.floats(shown),
                     title: aim.title,
                 })
             }
-            Of::Area(area) => self.area(area, windows),
+            Of::Area(area) => self.area(area, windows, lanes),
         }
     }
 
@@ -206,13 +229,22 @@ impl Subject {
         Ok((Cut::Place(lane), name.to_owned()))
     }
 
-    fn area(&self, area: &AreaAt, windows: &[Shown]) -> Result<Spot, PictureError> {
+    /// Where cameras are on the window `shown` whose frames the viewer does not see, when its timelines told `lanes`.
+    fn cameras(&self, shown: &Shown, lanes: impl FnOnce(Option<LayerId>) -> Vec<Looked>) -> Vec<Rect> {
+        if self.leave == CameraLeave::All {
+            return Vec::new();
+        }
+        Cameras::on(shown, None).told(&lanes(None)).hidden_from(self.leave)
+    }
+
+    fn area(&self, area: &AreaAt, windows: &[Shown], lanes: impl FnOnce(Option<LayerId>) -> Vec<Looked>) -> Result<Spot, PictureError> {
         let goes_with = *area.goes_with.get().ok_or(PictureError::Hidden)?;
         match goes_with {
             GoesWith::Window(window) => {
                 let shown = windows.iter().find(|shown| shown.id == window).ok_or(PictureError::Hidden)?;
                 let outline = area.moved(shown.viewport, Vec2::ZERO)?;
-                Ok(self.spot_of(shown, outline, (None, "Window")))
+                let cameras = self.cameras(shown, lanes);
+                Ok(self.spot_of(shown, outline, (None, "Window"), cameras))
             }
             GoesWith::Tile { tile, corner } => {
                 let (shown, tile) = with_tile(windows, tile).ok_or(PictureError::UnknownTile)?;
@@ -221,19 +253,21 @@ impl Subject {
                 }
                 let place = tile.place.ok_or(PictureError::Hidden)?;
                 let outline = area.moved(place.window, place.rect.min - corner)?;
-                Ok(self.spot_of(shown, outline, (Some(place.rect), &tile.seen.title)))
+                let cameras = self.cameras(shown, lanes);
+                Ok(self.spot_of(shown, outline, (Some(place.rect), &tile.seen.title), cameras))
             }
         }
     }
 
-    /// What `outline` goes around in the window `shown`; of what is outside `tile` nothing is seen.
-    fn spot_of(&self, shown: &Shown, outline: Outline, (tile, title): (Option<Rect>, &str)) -> Spot {
+    /// What `outline` goes around in the window `shown`; of what is outside `tile` nothing is seen, nor of the `cameras`.
+    fn spot_of(&self, shown: &Shown, outline: Outline, (tile, title): (Option<Rect>, &str), cameras: Vec<Rect>) -> Spot {
         let mut grey = self.closed(shown, outline.bounds());
         grey.extend(tile.into_iter().flat_map(|tile| beside(outline.bounds(), tile)));
         Spot {
             window: shown.id,
             cut: Cut::Lasso(outline),
             grey,
+            cameras,
             floats: self.floats(shown),
             title: title.to_owned(),
         }
@@ -326,9 +360,9 @@ fn beside(all: Rect, tile: Rect) -> impl Iterator<Item = Rect> {
     strips.into_iter().map(move |strip| strip.intersect(all)).filter(Rect::is_positive)
 }
 
-/// What the timelines of `window` are asked for a lane: all on `layer`, as the timeline may move until the next frame.
-pub(super) fn look(window: WindowId, layer: LayerId) -> Look {
-    Look::new(window, Rect::EVERYTHING).on_layer(Some(layer))
+/// What the timelines of `window` are asked: all on `layer`, as the timeline may move until the next frame.
+pub(super) fn look(window: WindowId, layer: Option<LayerId>) -> Look {
+    Look::new(window, Rect::EVERYTHING).on_layer(layer)
 }
 
 /// The name of the look of the film `clip`.

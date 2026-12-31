@@ -1,0 +1,1 @@
+<mujoco><compiler meshdir="/etc" strippath="true"/><asset><mesh name="p" file="../passwd"/></asset></mujoco>

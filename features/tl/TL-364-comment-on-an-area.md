@@ -13,6 +13,11 @@ tests:
   - crates/ui/sw_areas_ui/tests/it/comment.rs
   - crates/tests/sw_commands_tests/tests/it/threads_area.rs
   - crates/product/scopewright/tests/it/lasso.rs
+agents:
+  area: views
+  can: Comment on an area drawn around anything in the window, with its picture.
+  reach: [window]
+  words: [lasso, screenshot]
 ---
 
 - The composer proposes a time and says where it comes from: the drawing, the rows drawn around, the cursor, or the

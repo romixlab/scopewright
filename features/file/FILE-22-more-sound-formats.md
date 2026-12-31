@@ -18,6 +18,8 @@ tests:
   - crates/tests/sw_sound_testkit/src/asking.rs
   - fuzz/fuzz_targets/sound_files.rs
 related: [FILE-2, FILE-3, FILE-6]
+agents:
+  inside: more formats of sound files, told by FILE-2
 ---
 
 - Done: `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64` and `.rf64` open by the Open button, Import, a

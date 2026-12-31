@@ -1,8 +1,9 @@
 //! A mounted device seen through the process: a call the gate let act on hardware leaves its act on the Who track of
-//! the caller's session, a call on an I2C bus its transaction on the bus's track there (I2C-2), and a UART port's
-//! `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
+//! the caller's session, a call on an I2C or SPI bus what it did on the bus's track there (I2C-2, SPI-3), and a
+//! UART port's `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
 //! how many channels it records (TL-296).
 
+use crate::bus_calls::{BusCall, SpiWords};
 use crate::gate::{Binding, BindingKey, Leave, device_path, let_on};
 use crate::held::{DEVICE_MOVED, MODULE_MOVED};
 use crate::marks;
@@ -13,9 +14,8 @@ use futures_lite::future::or;
 use std::sync::{Arc, Weak};
 use sw_actors::{ProjectKey, clipped};
 use sw_api::DeviceChanged;
-use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
+use sw_api_types::{OutcomeOwned, REASON_MAX};
 use sw_devices::{SOUND_KEY_PREFIX, SharedStreams, request_built_for};
-use sw_i2c::{Answered, BusCall};
 use sw_recording::lines::{configure_of, configured};
 use sw_recording::sources::sound_of;
 use sw_session_api::ChangeKind;
@@ -29,7 +29,6 @@ use wire_weaver::ww_api::mount::{ApiTag, MountPresenceOwned};
 use wire_weaver::{CallContext, Principal};
 use ww_self::ApiBundleOwned;
 use ww_self::expr::to_expr;
-use ww_si::Nanos;
 
 /// A device mounted under a role, or a slot of it (DEV-40); requests go to `inner`.
 struct Acting {
@@ -41,6 +40,8 @@ struct Acting {
     role: String,
     /// The hub's key of the device; `None` for one not from the hub.
     key: Option<String>,
+    /// The size of a word on its SPI buses.
+    words: SpiWords,
 }
 
 /// `backend`, which came from the hub, as the process mounts it as `seated`: a slot of a device keeps no lines, tracks or
@@ -55,6 +56,7 @@ pub(crate) fn around(backend: Arc<dyn MountBackend>, process: &Arc<Process>, sea
         name: seated.name.to_owned(),
         role: seated.role.to_owned(),
         key: Some(seated.key.to_owned()),
+        words: SpiWords::default(),
     })
 }
 
@@ -69,6 +71,7 @@ pub(crate) fn device(backend: Arc<dyn MountBackend>, process: &Arc<Process>, rol
         name: role.to_owned(),
         role: role.to_owned(),
         key: key.map(str::to_owned),
+        words: SpiWords::default(),
     })
 }
 
@@ -89,17 +92,8 @@ struct Own {
     line: Option<Vec<u32>>,
     /// It is a setting of a sound card.
     sets_card: bool,
-    /// The call on an I2C bus, with its arguments.
-    i2c: Option<(BusCall, Vec<u8>)>,
-}
-
-/// The arguments of `op`, if it is a method's call.
-fn args_of(op: &PathOp) -> Option<Vec<u8>> {
-    if let PathOp::Call(args) = op.innermost() {
-        Some(args.clone())
-    } else {
-        None
-    }
+    /// The call on an I2C or SPI bus.
+    bus: Option<BusCall>,
 }
 
 impl MountBackend for Acting {
@@ -161,7 +155,7 @@ impl Acting {
         let binding = binding.filter(|binding| binding.acting);
         let writes = matches!(op.innermost(), PathOp::Write(_));
         let changes = changed_by(&op, api.as_deref(), path);
-        let Own { line, sets_card, i2c } = self.own(&process, api.as_deref(), path, &op);
+        let Own { line, sets_card, bus } = self.own(&process, api.as_deref(), path, &op);
         Box::pin(async move {
             let sent = process.clock.now();
             let span = marks::device_call(&text);
@@ -187,8 +181,8 @@ impl Acting {
             if let Some(written) = changes.filter(|_| outcome == OutcomeOwned::Ok) {
                 changed(&process, cx, &text, written.as_ref());
             }
-            if let Some((call, args)) = i2c.filter(|_| !is_changed(&answer)) {
-                transcribe(&session, (&self.role, call), &args, &answer, (sent, answered));
+            if let Some(call) = bus.filter(|_| !is_changed(&answer)) {
+                call.transcribe(&session, (&self.role, &self.words), &answer, (sent, answered));
             }
             let Some(binding) = binding else {
                 return answer;
@@ -206,7 +200,7 @@ impl Acting {
         Own {
             line: configure_of(api, path),
             sets_card: matches!(op.innermost(), PathOp::Write(_)) && sound_of(process, &self.role).is_some(),
-            i2c: api.and_then(|api| sw_i2c::bus_call(api, path)).zip(args_of(op)),
+            bus: api.and_then(|api| BusCall::of(api, path, op)),
         }
     }
 
@@ -295,32 +289,6 @@ fn changed_by(op: &PathOp, api: Option<&ApiBundleOwned>, path: &[u32]) -> Option
         | PathOp::Introspect
         | PathOp::InMount { .. } => None,
     }
-}
-
-/// Writes the I2C call `call` of the device of `role`, with the argument bytes `args`, answered as `answer` over
-/// `sent..answered`, on its bus's track; a call whose bytes are no call of its method is left off.
-fn transcribe(
-    session: &Session,
-    (role, call): (&str, BusCall),
-    args: &[u8],
-    answer: &Result<PathAnswer, Error>,
-    (sent, answered): (SessionTime, SessionTime),
-) {
-    let error;
-    let answer = match answer {
-        Ok(PathAnswer::Bytes(bytes)) => Answered::Bytes(bytes),
-        Ok(PathAnswer::Stream { .. } | PathAnswer::Positioned { .. } | PathAnswer::Observed(_) | PathAnswer::Api(_)) => return,
-        Err(e) => {
-            error = e.to_string();
-            Answered::Failed(&error)
-        }
-    };
-    let (start, end) = (Nanos::new(sent.raw()), Nanos::new(answered.raw()));
-    let Some(item) = sw_i2c::transcribe(call.method, args, &answer, start, end) else {
-        return;
-    };
-    let span = TimeRange::new(sent, answered.max(sent)).expect("a span that ends at or after its start");
-    session.record_i2c(&item, (role, &call.bus), span);
 }
 
 /// Why the device refused the value of a write at `path` of its `api`, as a Rust expression ("PowerError::Latched");

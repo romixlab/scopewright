@@ -12,6 +12,11 @@ tests:
 media:
   - crates/ui/sw_portwright_ui/tests/snapshots/pins.png
 related: [PLAT-75]
+agents:
+  area: power
+  can: See what each pin of the dongle's plug and header carries, route SBU and set the I/O voltage.
+  reach: [hub.connect, layouts.open_widget#portwright-pins]
+  words: [USB-C, CC, orientation, VIO, pinout]
 ---
 
 The Pins panel draws the board and the plug's front with what each pin carries, lights the copper of VBUS and USB, and says who holds the SBU pins and H1

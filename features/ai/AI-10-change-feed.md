@@ -7,6 +7,11 @@ code:
   - crates/domain/sw_session/src/changes.rs
   - crates/domain/sw_session_host/src/feed.rs
   - crates/domain/sw_recording/src/sources.rs
+agents:
+  area: project
+  can: Follow what changes in a project as it happens, without the data.
+  reach: [session.history.changes]
+  words: [watch, notify, feed]
 ---
 
 It resumes from a cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,

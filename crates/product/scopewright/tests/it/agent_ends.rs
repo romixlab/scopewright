@@ -52,7 +52,10 @@ pub(crate) fn is_asked(h: &App) -> bool {
 
 /// The text on the agent's screen; empty while no tile shows it.
 pub(crate) fn screen(h: &App) -> String {
-    h.query_by_label("Terminal").and_then(|screen| screen.accesskit_node().value()).unwrap_or_default()
+    // the agent panel's button has the name too, and no text of its own
+    h.query_all_by_label("Terminal")
+        .find_map(|screen| screen.accesskit_node().value())
+        .unwrap_or_default()
 }
 
 /// The tiles of agents in the main window.

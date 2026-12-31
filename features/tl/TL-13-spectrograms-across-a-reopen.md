@@ -7,6 +7,8 @@ code:
   - crates/domain/sw_jobs/src/spectrogram.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
+agents:
+  inside: results stay in a saved project, as anyone expects
 ---
 
 - Done: the spectrogram is one of the analyses, as bursts and rate are; its run's record names the sound and the

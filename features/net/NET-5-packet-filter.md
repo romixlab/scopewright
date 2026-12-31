@@ -14,6 +14,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/packets.rs
   - crates/tests/sw_commands_tests/tests/it/capture_texts.rs
 related: [NET-1, NET-7]
+agents:
+  area: network
+  can: Filter packets by an expression such as tcp.port == 443.
+  reach: [net.packets, net.check_filter, net.fields]
+  lacks: Patterns with matches are refused.
+  words: [display filter, address, port]
 ---
 
 `net.packets` pages through the packets that pass, `net.check_filter` says what is wrong and where, `net.fields` lists the

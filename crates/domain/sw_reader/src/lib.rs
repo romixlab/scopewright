@@ -7,7 +7,9 @@
 
 mod columns;
 mod decoders;
+mod into_value;
 mod numbers;
+mod pace;
 mod read;
 mod samples;
 mod series;
@@ -21,6 +23,7 @@ mod value;
 pub use columns::{ColumnKind, FIELDS_COLUMN, FieldCell, FieldColumn, ItemColumns, OTHER_FIELDS_COLUMN};
 pub use decoders::decoders;
 pub use eventfull_view::decode::Decoders;
+pub use into_value::{Step, held_at};
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use samples::{Number, PIECES_MAX, PointAxis, Reach, SamplePiece, SampleReader, SamplesError, is_numbers, unit_of};
 pub use signal::{Signal, length_of};

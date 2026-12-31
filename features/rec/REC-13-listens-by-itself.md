@@ -13,6 +13,8 @@ tests:
   - crates/ui/sw_record_ui/tests/it/asked.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-2, REC-16, REC-23, DEV-19]
+agents:
+  inside: when the Record panel listens; REC-16 tells how to read a level
 ---
 
 - Listening opens the card's stream for its levels alone. Its samples are read and dropped.

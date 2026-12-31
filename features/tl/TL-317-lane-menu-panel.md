@@ -12,6 +12,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
   - crates/ui/sw_timeline_ui/tests/it/bursts.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
+agents:
+  inside: the look of a lane's menu
 ---
 
 The panel is eventfull's (its TL-317). `lane_entries` says how it draws what `sw_jobs::offers` lists.

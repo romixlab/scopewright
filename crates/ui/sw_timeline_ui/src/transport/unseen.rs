@@ -169,6 +169,10 @@ impl TimelinePanel {
         drawn.unseen(ctx, (now, &mut self.playback))?;
         self.seen.play_alone(ctx, &mut drawn.view);
         let stage = sw_script_track_ui::Stage { ctx, api: self.api.as_ref(), commands };
+        if core::mem::take(&mut self.scripts.asker.is_put) {
+            drawn.lead.hand();
+        }
+        drawn.lead.send(ctx, self.api.as_ref(), commands);
         let run = drawn.run(now);
         self.scripts.follow_play(stage, &mut drawn.view, run)?;
         self.places.keep(drawn, now.records);
@@ -176,7 +180,7 @@ impl TimelinePanel {
         let glide = drawn.view.glide_length();
         drawn.view.glide(glide).map_err(|e| e.to_string())?;
         let moving = drawn.view.transport().holds() || self.playback.plays();
-        let unshared = self.cursor.frame(ctx, self.api.as_ref(), (&drawn.view, moving));
+        let unshared = self.cursor.frame(ctx, self.api.as_ref(), (commands, &mut *drawn, moving), Lanes::Unseen);
         let unshown = self.shown.frame(ctx, self.api.as_ref(), (commands, drawn, moving), Lanes::Unseen);
         unshared.or(unshown).map_or(Ok(()), Err)
     }

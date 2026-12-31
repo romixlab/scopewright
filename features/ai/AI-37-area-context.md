@@ -8,6 +8,8 @@ code:
   - crates/ui/sw_timeline_ui/src/table_context.rs
 tests:
   - crates/product/sw_scene_ui/src/context/tests.rs
+agents:
+  inside: what a tile tells about an area drawn over it, which AI-34 gives
 ---
 
 - A widget tells it while it draws, and is asked only when the person drew (vhrd_egui PIC-4).

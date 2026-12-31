@@ -9,6 +9,8 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/domain/sw_sound_take/tests/it/main.rs
+agents:
+  inside: a bug fixed in how the timeline follows a sound card
 ---
 
 A bug, fixed: while a card recorded, its lane drew from session time 0 and follow ran ahead of it by as long as the

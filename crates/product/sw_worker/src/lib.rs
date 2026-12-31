@@ -7,7 +7,14 @@
 use sw_decode_api::DecoderKind;
 
 /// The decoders the worker runs: those the app links.
-pub static DECODERS: &[&DecoderKind] = &[&sw_decode_bq769x2::DECODER, &sw_decode_net::DECODER, &sw_decode_usb_pd::DECODER];
+pub static DECODERS: &[&DecoderKind] = &[
+    &sw_decode_bq769x2::DECODER,
+    &sw_decode_i2c_lines::DECODER,
+    &sw_decode_net::DECODER,
+    &sw_decode_spi::DECODER,
+    &sw_decode_uart_lines::DECODER,
+    &sw_decode_usb_pd::DECODER,
+];
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode_api as _;

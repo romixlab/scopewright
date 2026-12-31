@@ -9,6 +9,8 @@ code:
 tests:
   - crates/contracts/sw_items/tests/it
 related: [AI-20]
+agents:
+  inside: how the acts that AI-4 tells are stored and drawn
 ---
 
 - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).

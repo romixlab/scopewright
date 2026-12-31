@@ -2,6 +2,7 @@
 
 use crate::edits;
 use crate::process::Process;
+use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef,
@@ -13,8 +14,8 @@ use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use sw_view_api::{
-    CAPTION_MAX, CaptionOwned, GLIDE_MAX, LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PlayTold, PresenceOwned,
-    StretchJump, ViewError,
+    CAPTION_MAX, CaptionOwned, Following, GLIDE_MAX, LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PlayTold,
+    PresenceOwned, StretchJump, ViewError,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -43,7 +44,7 @@ impl<'a> ViewArea<'a> {
     /// Notes that `by` showed another place: when a person did, their hand is on the view.
     fn shown_by(&self, cx: &CallContext, by: Mover) -> Result<(), CallError<ViewError>> {
         if by.kind == ActorKind::Person {
-            tour::take_over(&*self.process.session(cx)?);
+            hand_on(&*self.process.session(cx)?);
         }
         Ok(())
     }
@@ -174,11 +175,16 @@ impl sw_view_api::View for ViewArea<'_> {
             return Err(Error::denied("a person alone chooses whom the view follows").into());
         }
         // one that left is still taken off
-        if on && self.process.actors.get(actor).is_none() {
-            return Err(invalid(0, "no such actor"));
+        if on {
+            let Some(actor) = self.process.actors.get(actor) else {
+                return Err(invalid(0, "no such actor"));
+            };
+            if actor.kind == ActorKind::Person {
+                return Err(invalid(0, "a person moves the view at any time: only agents and programs are followed"));
+            }
         }
         session.view().follow(actor, on).map_err(CallError::Api)?;
-        session.publish_presence();
+        tour::follow_changed(&*session);
         Ok(())
     }
 
@@ -216,7 +222,11 @@ impl sw_view_api::View for ViewArea<'_> {
             StretchJump::NextOnAnyLane => PlayAsk::NextOnAnyLane,
             StretchJump::Unknown(_) => return Err(invalid(0, "a jump this build does not know")),
         };
-        self.ask_play(cx, ask)
+        self.ask_play(cx, ask)?;
+        if self.mover(cx)?.kind == ActorKind::Person {
+            tour::pause_follow(&*self.process.session(cx)?);
+        }
+        Ok(())
     }
 
     async fn play(
@@ -244,6 +254,9 @@ impl sw_view_api::View for ViewArea<'_> {
             return Err(CallError::Api(ViewError::GlideTooLong { max: GLIDE_MAX }));
         }
         self.ask_play(cx, PlayAsk::Glide { to: range, during })?;
+        if self.mover(cx)?.kind == ActorKind::Person {
+            tour::pause_follow(&*self.process.session(cx)?);
+        }
         // a glide of the person's is their hand on the view: who follows the presence hears of it
         self.process.session(cx)?.publish_presence();
         Ok(())
@@ -275,7 +288,7 @@ impl sw_view_api::View for ViewArea<'_> {
     }
 
     async fn take_over(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {
-        tour::take_over(&*self.process.session(cx)?);
+        hand_on(&*self.process.session(cx)?);
         Ok(())
     }
 
@@ -294,4 +307,19 @@ impl sw_view_api::View for ViewArea<'_> {
     async fn soloed(&self, cx: &CallContext) -> Result<MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>, CallError<ViewError>> {
         Ok(self.process.session(cx)?.view().sounds().soloed.clone())
     }
+
+    async fn following(&self, cx: &CallContext) -> Result<Option<Following>, CallError<ViewError>> {
+        Ok(self.process.session(cx)?.view().following())
+    }
+
+    async fn pause_follow(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {
+        tour::pause_follow(&*self.process.session(cx)?);
+        Ok(())
+    }
+}
+
+/// The person's hand is on the view of `session`: neither the scripts that play started nor whoever they follow move it.
+pub(crate) fn hand_on(session: &Session) {
+    tour::take_over(session);
+    tour::pause_follow(session);
 }

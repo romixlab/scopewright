@@ -9,6 +9,8 @@ code:
 tests:
   - crates/faces/sw_mcp/tests/it/catalogue.rs
   - crates/tests/sw_commands_tests/tests/it
+agents:
+  inside: how the commands of a session are named and grouped
 ---
 
 Code: `sw_session_api`, `sw_exports_api` (`session.exports`), `sw_commands/src/session/`.

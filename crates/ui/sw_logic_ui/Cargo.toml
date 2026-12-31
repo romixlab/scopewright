@@ -1,0 +1,47 @@
+[package]
+name = "sw_logic_ui"
+description = "The logic analyzer panel: channels, rate, depth, trigger, and the state of the capture"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the settings of a capture, kept with the tab: quantities as numbers and as text with their unit
+exact_units = { workspace = true, features = ["counting", "serde", "time"] }
+# the panel as a widget of the app's tiles: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+# the command API's local traits: session.logic and session.jobs
+sw_api = { workspace = true, features = ["local"] }
+sw_logic = { workspace = true }
+sw_panels = { workspace = true }
+typetag = { workspace = true }
+# a panel's requests, run from its frames
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+ve_widget = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_logic_analyzer = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# the jobs, asked past the panel
+futures-lite = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_fake_logic = { workspace = true }
+sw_paths = { workspace = true }
+sw_session_host = { workspace = true }
+sw_ui_testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

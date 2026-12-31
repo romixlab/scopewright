@@ -63,6 +63,11 @@ pub(crate) enum Ask {
 }
 
 impl Ask {
+    /// Whether it puts the playhead elsewhere, play going on from there or not.
+    const fn puts_playhead(&self) -> bool {
+        matches!(self, Self::Stop | Self::Jump { .. } | Self::Rewind)
+    }
+
     /// What a command asked; `None` for a speed no timeline plays at and a span that ends before it starts, which the
     /// session refuses.
     fn of(ask: PlayAsk) -> Option<Self> {
@@ -377,7 +382,7 @@ pub(crate) fn publish_start(ctx: &egui::Context, key: TimelineId, state: Option<
 
 /// What a click on the bar in an earlier frame asked of the timeline `key`, once: a frame egui draws in two passes
 /// sees its click in both, so the click's own frame gives nothing. Without one, what a command asked of the session's
-/// timeline (AI-1), where the view given is the one that leads; `asker` takes who asked.
+/// timeline (AI-1), where the view given is the one that leads; `asker` takes who asked, or that the click puts the playhead.
 pub(crate) fn take(ctx: &egui::Context, key: TimelineId, of: Option<(&Commands, &ViewState)>, asker: &mut Asker) -> Option<Ask> {
     let frame = ctx.cumulative_frame_nr();
     shared(ctx, |s| {
@@ -387,6 +392,7 @@ pub(crate) fn take(ctx: &egui::Context, key: TimelineId, of: Option<(&Commands, 
         }
         ask
     })
+    .inspect(|ask| asker.is_put = ask.puts_playhead())
     .or_else(|| {
         let asked = of.filter(|(_, view)| view.leads())?.0.take_play()?;
         asker.take(&asked);

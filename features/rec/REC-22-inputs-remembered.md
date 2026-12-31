@@ -16,6 +16,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/product/scopewright/src/sound.rs
 related: [REC-4, REC-9, REC-14]
+agents:
+  inside: what the app remembers of a device
 ---
 
 - They belong to the device, not to the project or the port.

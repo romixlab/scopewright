@@ -32,6 +32,8 @@ futures-lite = { workspace = true }
 # spans and events in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
 sw_actors = { workspace = true }
+# the text of a link that outlasts the session (PLAT-86)
+sw_address = { workspace = true }
 # the programs that run in tiles, and the tile a connection comes from (AI-25)
 sw_agent = { workspace = true }
 sw_actors_api = { workspace = true, features = ["local"] }
@@ -42,6 +44,7 @@ sw_api_types = { workspace = true, features = ["std"] }
 # the open chart tiles (TL-375)
 sw_chart_board = { workspace = true }
 sw_capture = { workspace = true }
+sw_delay = { workspace = true }
 # what a comparison attaches, and where it lies (PLAT-32)
 sw_compare = { workspace = true }
 sw_describe = { workspace = true }
@@ -49,6 +52,13 @@ sw_describe = { workspace = true }
 sw_describers = { workspace = true }
 # the frames of the demo's CAN bus (CAN-2)
 sw_can = { workspace = true }
+# captures of logic analyzers, and where an SPI bus is (LA-1, SPI-2)
+sw_logic = { workspace = true }
+sw_logic_commands = { workspace = true }
+sw_spi = { workspace = true }
+sw_spi_commands = { workspace = true }
+ww_logic_analyzer = { workspace = true, features = ["std"] }
+ww_spi = { workspace = true, features = ["std"] }
 # what a DBC file of the project says (CAN-6)
 sw_dbc = { workspace = true }
 # the formats of files decoders are made from (CAN-6)
@@ -107,6 +117,8 @@ sw_track_reads = { workspace = true }
 # the answers to the questions in their shape (AI-36)
 sw_questions = { workspace = true }
 # charts of numbers from their descriptions (AI-43)
+sw_camera = { workspace = true }
+sw_camera_api = { workspace = true, features = ["local"] }
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["local"] }
 sw_charts = { workspace = true }
@@ -133,6 +145,8 @@ sw_script_track = { workspace = true }
 # which script shows the items of a track (SCR-12)
 sw_chart_tracks = { workspace = true }
 sw_looks = { workspace = true }
+# which lanes the items of a track split into (TL-381)
+sw_lane_split = { workspace = true }
 # the devices, their sources and what is recorded of them
 sw_recording = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }

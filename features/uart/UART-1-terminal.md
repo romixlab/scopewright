@@ -8,6 +8,11 @@ code:
   - crates/ui/sw_uart_ui/src/receiving.rs
   - crates/ui/sw_uart_ui/src/screen.rs
 related: [UART-5, UART-6]
+agents:
+  area: buses
+  can: Read a UART in a terminal and send it text, bytes or a break, also by the device's own commands.
+  reach: [layouts.open_widget#terminal, layouts.open_widget#uart-terminal, hub.connect]
+  words: [serial console, baud rate, RS-232]
 ---
 
 - Done: the `uart-terminal` widget, the dedicated view of `ww_uart::Uart`, sets the line, each option the port

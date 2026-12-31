@@ -8,7 +8,8 @@ use crate::{LIVE_TRACKS_MAX, LiveError, LiveItem};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_capture::eventfull_store::{LaneTrack, StoreError};
-use sw_capture::{CaptureError, Captures, RunId, Tick};
+use sw_capture::{CaptureError, Captures, Now, RunId, Tick};
+use sw_delay::Delays;
 use sw_devices::{DeviceStream, Feed, stream_at};
 use sw_tree::Path;
 use ww_si::units::Item;
@@ -31,6 +32,8 @@ pub(crate) struct Giver<'a> {
     pub id: FeederId,
     pub role: &'a str,
     pub every: Millis<u32>,
+    /// When the value came, for one of its device: how far it is behind is measured then (REC-26).
+    pub arrived: Option<Tick>,
 }
 
 /// What describes a value's track.
@@ -153,11 +156,16 @@ pub(crate) struct Items {
     feeders: BTreeMap<FeederId, String>,
     next: FeederId,
     too_many: Arc<LiveError>,
+    delays: Delays,
+    /// The session's time, which tells when a value is stored; without it no delay is measured.
+    pub(crate) now: Option<Now>,
 }
 
 impl Items {
     pub(crate) fn new(captures: Captures) -> Self {
         Self {
+            delays: captures.delays().clone(),
+            now: None,
             runs: Runs::new(captures),
             slots: BTreeMap::new(),
             feeders: BTreeMap::new(),
@@ -239,6 +247,9 @@ impl Items {
             && let Some(track) = slot.track()
         {
             let written = track.write(Written { by: by.id, every: by.every, at, bytes });
+            if let (Ok(()), Some(arrived), Some(now)) = (&written, by.arrived, &self.now) {
+                track.measure(at, arrived, now);
+            }
             slot.settle(written);
             slot.cover(&mut self.runs);
         }
@@ -331,7 +342,12 @@ impl Items {
         self.make_room()?;
         let used = self.used();
         let opened = self.runs.open((item, described), stream, &used)?;
-        Ok(State::Open(Box::new(Track::new(opened, Arc::clone(&described.hash), shape))))
+        let mut track = Track::new(opened, Arc::clone(&described.hash), shape);
+        // a value its panel made itself is no source of a device
+        if matches!(origin, Origin::Device(_)) && self.now.is_some() {
+            track.meter = Some(self.delays.meter(&item.role, &item.name, track.lane.track));
+        }
+        Ok(State::Open(Box::new(track)))
     }
 
     /// The runs with an open track.

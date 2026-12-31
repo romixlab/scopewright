@@ -5,6 +5,8 @@ status: done
 summary: At start, the recovery scan took a scratch file that a running app holds for no project, and removed it.
 code:
   - crates/domain/sw_commands/src/recovery.rs
+agents:
+  inside: a fault that is fixed
 ---
 
 Now it stays, and is not offered (`sw_commands/src/recovery.rs`).

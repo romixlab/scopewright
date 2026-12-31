@@ -14,7 +14,7 @@ through Git LFS. [FEATURES.md](FEATURES.md) is the index `spl features index` ge
 - Read the relevant area's files before starting.
 - Name IDs with a short slug when talking to a person (`DEV-1 device-list`, never a bare `DEV-1`). Commit
   messages, CHANGELOG and code `TODO`s keep the bare ID.
-- Update the feature's file in the same commit as the code: status, summary, paths. Then regenerate the index.
+- Update the feature's file in the same commit as the code: status, summary, paths, its `agents` block. Then regenerate the index and `sw_guide`'s table (its README).
 - A new feature or an unfixed bug gets the next free ID of its area (`DEV-2`, `I2C-1`). An obsolete one gets
   `status: dropped`, with `superseded_by` when another replaces it. Never renumber or reuse IDs.
 - Status is tracked nowhere else. A code `TODO` references an ID: `// TODO(DEV-3): ...`.
@@ -96,7 +96,7 @@ to deny: the workspace started empty, so there is no backlog.
 - Log with the macros of `logweaver_marks` (PLAT-15), never a call's arguments. A mark holds 128 bytes of arguments: clip
   paths and error texts. No span across an `.await`.
 - Everything that grows from input has a named `_max` limit: queues, buffers, lists read from a device.
-- No `unsafe`. No `todo!()`, commented-out code, or stop-gap comments; planned work is `TODO(ID)`.
+- `unsafe` in `sw_packet_socket` alone. No `todo!()`, commented-out code, stop-gap comments; planned work is `TODO(ID)`.
 - Channels are bounded. UI code never blocks: device I/O runs elsewhere and is polled per frame.
 - Decoders and importers parse untrusted input: each has a fuzz target, corpus in git; fuzz/Cargo.lock pins as the workspace.
 - No bundled C and no `-sys` crate without a reason written here. Those in the graph today come with the

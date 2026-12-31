@@ -2,8 +2,8 @@
 
 use crate::{DATAGRAM, frame, fuzzed};
 use std::path::Path;
-use sw_net::{Filter, FilterError};
-use sw_net_items::Frame;
+use sw_net::{Filter, FilterError, Line};
+use sw_net_items::{Frame, LinkType};
 use ww_api::prelude::MaxLen;
 
 /// A datagram with the IP options 01 01 01 00, an echo request over IPv6 and a TCP SYN with a segment size, each after
@@ -360,4 +360,31 @@ fn the_flags_of_tcp_compare_as_one_number_and_each_by_itself() {
     for filter in ["tcp.flags == 0x12", "tcp.flags != 2", "tcp.flags.ack"] {
         assert!(!passes_of(syn, filter), "{filter} does not pass");
     }
+}
+
+/// A stalled answer of device 5 on bus 1, after the three bytes the target `dissect` takes first.
+const STALLED: &[u8] = include_bytes!("../../../../../fuzz/corpus/dissect/usb_stalled");
+
+#[test]
+fn a_number_below_zero_is_compared() {
+    let stalled = Frame {
+        link: LinkType::USB_LINUX_MMAPPED,
+        ..frame(STALLED.get(3..).expect("a frame"))
+    };
+    let passes = |text: &str| Filter::parse(text).unwrap_or_else(|error| panic!("{text}: {error}")).passes(&stalled, &[]);
+    for text in [
+        "usb.urb_status == -32",
+        "usb.urb_status < 0",
+        "usb.urb_status in {-110, -71..-32}",
+        r#"usb.addr == "host""#,
+    ] {
+        assert!(passes(text), "{text} passes");
+    }
+    for text in ["usb.urb_status == 0x20", "usb.urb_status > -32"] {
+        assert!(!passes(text), "{text} does not pass");
+    }
+    assert_eq!(wrong("usb.urb_status == -x"), (18, "a whole number is expected, as -32 or 0".to_owned()));
+    let line = Line::of(&stalled);
+    assert_eq!((line.source.as_str(), line.destination.as_str()), ("1.5.0", "host"));
+    assert_eq!((line.protocol.as_str(), line.info.as_str()), ("USB", "control in, complete, stalled (EPIPE), 0 B"));
 }

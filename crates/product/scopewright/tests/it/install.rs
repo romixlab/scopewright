@@ -56,7 +56,12 @@ fn self_install_keeps_the_release_places_the_launcher_and_switches_back() {
     assert_eq!(state.good.as_ref(), Some(&first), "installed as good: {said}");
     assert!(said.contains(first.as_str()), "{said}");
     assert!(home.join(".local/bin/scopewright").is_file(), "the launcher on PATH");
-    assert!(home.join(".local/share/applications/scopewright.desktop").is_file(), "the desktop entry");
+    let entry = fs::read_to_string(home.join(".local/share/applications/scopewright.desktop")).expect("the desktop entry");
+    let starts = entry.lines().find(|line| line.starts_with("Exec=")).expect("a program");
+    assert!(
+        starts.ends_with(" %u") && entry.contains("x-scheme-handler/scopewright;"),
+        "it takes links: {entry}"
+    );
 
     // from the kept release, as the launcher runs it: its release.toml stays behind
     let kept = install.release_dir(&first).join("scopewright");

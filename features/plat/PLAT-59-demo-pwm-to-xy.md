@@ -13,6 +13,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/demo.rs
   - crates/product/scopewright/tests/it/demo_tiles.rs
 related: [TL-262]
+agents:
+  inside: a scene of the demo, told by PLAT-60
 ---
 
 The duties follow the wordmark's outline at constant speed, so an XY tile (TL-262) beside the lanes traces the word.

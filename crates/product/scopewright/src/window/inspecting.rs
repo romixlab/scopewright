@@ -1,20 +1,12 @@
 //! A window's Inspector (PLAT-2): the details of what was picked last in the window, in the right panel, and what opens it.
 
 use eframe::egui;
-use sw_panels::inspected::{self, Details};
+use sw_panels::inspected;
 use ve_app::ve_shell::RIGHT_PANEL;
 use ve_basics::actions::Source;
 use ve_theme::panel::Shown;
 
 use super::Window;
-
-/// Draws the Inspector: `details`, or what it is for while nothing is picked.
-pub(super) fn ui(ui: &mut egui::Ui, details: Option<&Details>) {
-    match details {
-        Some(details) => inspected::show(ui, details),
-        None => sw_inspector_ui::inspector(ui),
-    }
-}
 
 impl Window {
     /// Follows what the widgets drawn in this frame offer the Inspector, and opens the right panel where an act needs it.

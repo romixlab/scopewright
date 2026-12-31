@@ -34,14 +34,19 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
   - crates/ui/sw_timeline_ui/tests/it/pictures.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_export.rs
-related: [DATA-4, DATA-20, TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, FILE-25, CAN-3, GPIO-3]
+related: [DATA-4, DATA-20, TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, FILE-25, FILE-27, CAN-3, GPIO-3]
+agents:
+  area: files
+  can: Write samples, events, CAN frames, logic levels, spectra or tables to files such as CSV, Excel, JSON, WAV or VCD.
+  reach: [session.exports]
+  words: [export, FLAC, NPY, candump, pcapng, GTKWave, clipboard]
 ---
 
 One contract for every export. A format belongs to an export module, which speaks `eventfull_export_api` (CORE-222
 there); `sw_export` gives the session's data as tracks of a table, samples, frames or levels. The app has one module of
 its own, and commands call a format `module/format`.
 
-- Done: CSV, Excel, tab-separated text, JSON, NPY, WAV, FLAC, VCD, candump, ASC, pcapng, Arrow, SigMF and raw IQ. Values stay exact; what a format cannot hold exactly is said before the
+- Done: CSV, Excel, tab-separated text, JSON, NPY, WAV, FLAC, VCD, candump, ASC, pcapng, Arrow, MCAP (FILE-27), SigMF and raw IQ. Values stay exact; what a format cannot hold exactly is said before the
   export. A value not recorded is `n/a`, not zero and not an empty cell (`sw_export/src`).
 - Done: `session.exports` lists the modules, their formats and what of a track goes into which, shows what the file will be,
   gives the table as text and names the files an export would write. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that

@@ -1,5 +1,5 @@
 //! What a drawing offers: Comment, Send to agent, Prepare a bug report, Copy picture (PLAT-79),
-//! Record video (PLAT-82).
+//! Record video (PLAT-82), Copy link (PLAT-86).
 //!
 //! [entries] is the one list of it. [beside] draws the list next to a drawing; the menu of a timeline's selection takes
 //! the same entries, and names their choices by [Choice::id].
@@ -11,6 +11,23 @@ use ve_theme::{Tip, UiExt as _};
 
 /// The submenu with an entry for each of several agents.
 const SEND: &str = "Send to agent";
+
+/// The submenu that copies a link, and its entries: what each does, its text and its card. A lane's menu has them too.
+pub const COPY_LINK: (&str, [(Choice, &str, &str); 2]) = (
+    "Copy link",
+    [
+        (
+            Choice::CopyLink,
+            "Without the path",
+            "Copies a link that opens this place in the project wherever it lies, by its id. It has the project's name, no folder",
+        ),
+        (
+            Choice::CopyLinkHere,
+            "With the path on this PC",
+            "Copies a link that also says where the project lies on this PC. Who gets it sees that path",
+        ),
+    ],
+);
 
 /// What the person chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,6 +44,10 @@ pub enum Choice {
     CopyPicture,
     /// Its place is filmed as it shows from now on.
     RecordVideo,
+    /// A link to it goes to the clipboard, without the project's path.
+    CopyLink,
+    /// A link to it goes to the clipboard, with the project's path on this PC.
+    CopyLinkHere,
 }
 
 /// What stands before the number of the tile in the id of [Choice::Give].
@@ -42,13 +63,23 @@ impl Choice {
             Self::Report => "report".to_owned(),
             Self::CopyPicture => "copy_picture".to_owned(),
             Self::RecordVideo => "record_video".to_owned(),
+            Self::CopyLink => "copy_link".to_owned(),
+            Self::CopyLinkHere => "copy_link_here".to_owned(),
         }
     }
 
     /// The choice [named](Self::id) `id`; none for another text.
     pub fn of_id(id: &str) -> Option<Self> {
         let tile = |id: &str| id.strip_prefix(GIVE)?.parse().ok().map(TileId);
-        let fixed = [Self::Comment, Self::StartAgent, Self::Report, Self::CopyPicture, Self::RecordVideo];
+        let fixed = [
+            Self::Comment,
+            Self::StartAgent,
+            Self::Report,
+            Self::CopyPicture,
+            Self::RecordVideo,
+            Self::CopyLink,
+            Self::CopyLinkHere,
+        ];
         fixed.into_iter().find(|choice| choice.id() == id).or_else(|| tile(id).map(Self::Give))
     }
 }
@@ -75,6 +106,10 @@ pub struct Offer {
     pub picture: Result<(), String>,
     /// Whether its place can be filmed.
     pub video: Result<(), String>,
+    /// Whether a link leads to it.
+    pub link: Result<(), String>,
+    /// Whether such a link can have the project's path on this PC.
+    pub link_here: Result<(), String>,
 }
 
 /// An entry of the menu.
@@ -118,6 +153,9 @@ pub fn entries(offer: &Offer) -> Vec<Entry> {
     entries.push(Entry::new(Choice::CopyPicture, "Copy picture", "Puts its picture on the clipboard", &offer.picture));
     let films = "Films this place as it shows from now on, until you stop it";
     entries.push(Entry::new(Choice::RecordVideo, "Record video", films, &offer.video));
+    let (menu, links) = COPY_LINK;
+    let links = links.into_iter().zip([&offer.link, &offer.link_here]);
+    entries.extend(links.map(|((choice, label, about), can)| Entry { menu: Some(menu), ..Entry::new(choice, label, about, can) }));
     entries
 }
 
@@ -230,7 +268,12 @@ fn rows(ui: &mut Ui, entries: &[Entry], is_new: bool) -> Option<Choice> {
                     }
                 }
             });
-            Tip::new(menu).text("Pick the agent that gets it").show(opened.response)
+            let about = if menu == SEND {
+                "Pick the agent that gets it"
+            } else {
+                "A link to this place, for a later session too"
+            };
+            Tip::new(menu).text(about).show(opened.response)
         } else {
             let button = row(ui, first);
             if button.clicked() {
@@ -268,6 +311,8 @@ mod tests {
             report: Ok(()),
             picture: Ok(()),
             video: Ok(()),
+            link: Ok(()),
+            link_here: Ok(()),
         }
     }
 
@@ -293,7 +338,7 @@ mod tests {
             ..offer(&[])
         };
         let entries = entries(&without);
-        assert_eq!(entries.len(), 5, "every entry stays");
+        assert_eq!(entries.len(), 7, "every entry stays");
         assert_eq!(entries[0].off, Some(why));
         assert_eq!(entries[1].off.as_deref(), Some("no project"));
     }
@@ -308,6 +353,8 @@ mod tests {
             Choice::Report,
             Choice::CopyPicture,
             Choice::RecordVideo,
+            Choice::CopyLink,
+            Choice::CopyLinkHere,
         ];
         for choice in all {
             assert_eq!(Choice::of_id(&choice.id()), Some(choice));

@@ -4,7 +4,8 @@
 use crate::check_cli::CheckArgs;
 use crate::cli::{self, Command};
 use crate::display::{self, Display, Projects};
-use crate::{chart_cli, check_cli, config, export_cli, install, script_cli};
+use crate::link_cli::{self, Given};
+use crate::{chart_cli, check_cli, config, export_cli, guide_cli, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
@@ -31,18 +32,21 @@ fn run() -> ExitCode {
     let build = scopewright::build_info();
     scopewright::session::embed_snapshots();
     let cli = cli::parse(&build);
+    if let Err(why) = link_cli::alone(std::env::args_os().skip(1)) {
+        return exit(Err(why.into()));
+    }
     let tool = sw_settings::tool(build.version);
     let sources = config::sources(&tool, &cli);
     let Some(command) = &cli.command else {
         if cli.self_check {
             return exit(install::self_check(&build, &mut std::io::stdout()).map_err(Into::into));
         }
-        if let Some(file) = cli.file.as_ref().filter(|file| !file.is_file()) {
-            return exit(Err(format!("there is no file {}: for the commands, see scopewright --help", file.display()).into()));
-        }
+        let given = match Given::of(cli.file) {
+            Ok(given) => given,
+            Err(why) => return exit(Err(why.into())),
+        };
         // an app has to start: a bad value falls back and is a warning in the window
-        return window(build, Layered::load(tool, sources), (Data::new(cli.data), cli.file))
-            .unwrap_or_else(|error| exit(Err(error.into())));
+        return window(build, Layered::load(tool, sources), (Data::new(cli.data), given)).unwrap_or_else(|error| exit(Err(error.into())));
     };
     let alone = [
         (cli.self_check, "--self-check stands alone: give it without a command"),
@@ -71,6 +75,7 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
             Err(error) => Err(error.into()),
         },
         Command::Chart(args) => chart_cli::run(args, out, err).map_err(Into::into),
+        Command::Guide(args) => guide_cli::run(args, out).map_err(Into::into),
         Command::Export(args) => {
             let settings = config::load(tool, sources, err).map(|loaded| loaded.settings.exports);
             match settings.and_then(|settings| export_cli::run(args, &settings, out, err)) {
@@ -121,9 +126,9 @@ impl Data {
     }
 }
 
-/// Runs the app with the settings `layered` and its files in `data` until its window closes, `file` open in it; the exit code asks a watching launcher for a
+/// Runs the app with the settings `layered` and its files in `data` until its window closes, what was `given` open in it; the exit code asks a watching launcher for a
 /// restart when the badge's Restart closed it.
-fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf>)) -> eframe::Result<ExitCode> {
+fn window(info: BuildInfo, layered: Layered, (data, given): (Data, Option<Given>)) -> eframe::Result<ExitCode> {
     // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
     let log = logging::install_bridges().and_then(|()| Log::start(data.folder.clone()));
     let no_log = log.as_ref().err().map(|error| format!("This run keeps no log: {error}"));
@@ -164,15 +169,14 @@ fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf
     let (held, last_run) = (projects.clone(), display::told(folder.as_deref()));
     let make = move |cx: &ve_native::WindowCx<'_>| -> Result<Box<dyn ve_native::WindowApp>, ve_native::AppError> {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
-        app.use_programs(crate::RELEASE_KEYS);
+        app.use_programs(crate::RELEASE_KEYS, std::env::var_os("PATH"));
         held.hold(app.session().commands().clone());
         says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
         if let Some(projects) = last_run {
             app.tell_desktop_ended(display::TOLD, projects);
         }
-        if let Some(file) = file {
-            // absolute: Recent and the note of an ended desktop name it to later starts
-            app.open_file(std::path::absolute(&file).unwrap_or(file));
+        if let Some(given) = given {
+            given.open(&mut app);
         }
         follow_updates(&mut app, &cx.egui_ctx, (&updates, launched.as_ref()), relaunch);
         Ok(Box::new(app))

@@ -17,7 +17,7 @@ mod track;
 use items::{FeederId, Items};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_capture::eventfull_store::{LaneTrack, MEMORY_BYTES_MIN};
-use sw_capture::{CaptureError, Captures, SessionClock};
+use sw_capture::{CaptureError, Captures, Now, SessionClock};
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Millis};
 
@@ -96,6 +96,14 @@ impl Live {
         let captures = Captures::in_memory_up_to(bytes_max, clock)?;
         let items = Arc::new(Mutex::new(Items::new(captures.clone())));
         Ok(Self { captures, items })
+    }
+
+    /// These values, how far each is behind measured from now on (REC-26), `now` telling the session's time. The store's
+    /// [Captures::delays] tells it.
+    #[must_use]
+    pub fn timed(self, now: Now) -> Self {
+        self.items().now = Some(now);
+        self
     }
 
     /// The store, for what reads it. Nothing but this crate writes it.

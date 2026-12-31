@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_usb_items",
+  "description": "The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended.",
+  "version": 1,
+  "$defs": {}
+}

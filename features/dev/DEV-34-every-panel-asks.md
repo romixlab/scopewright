@@ -11,6 +11,8 @@ tests:
   - crates/ui/sw_portwright_ui/tests/it/asking.rs
   - crates/tests/sw_commands_tests/tests/it/asking.rs
 related: [DEV-27]
+agents:
+  inside: what a device panel asks the person before a dangerous call
 ---
 
 The question shows at the foot of the panel. It names the call and says what is lost, what restarts or what the device

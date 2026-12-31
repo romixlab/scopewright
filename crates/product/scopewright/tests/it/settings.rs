@@ -176,6 +176,7 @@ fn config_show_names_the_origin_of_each_value() {
         r#"timeline.marker_key = "M"  # default"#.to_owned(),
         "exports.groups = {}  # default".to_owned(),
         "exports.answer_max = 60  # default".to_owned(),
+        "exports.path_programs = true  # default".to_owned(),
         r#"record.default_rate = "48000 Hz"  # default"#.to_owned(),
         r#"record.level_from = "-24 dB"  # default"#.to_owned(),
         r#"record.level_to = "-6 dB"  # default"#.to_owned(),

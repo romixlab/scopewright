@@ -13,6 +13,7 @@ use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Captures, DEVICE_DIMENSION, StoreNote, Tick, TickSpan};
 use sw_items::act::WHO_LABEL;
 use sw_items::i2c::I2C_LABEL;
+use sw_items::spi::SPI_LABEL;
 use sw_items::tape::{FILE_NAME_MAX, TapeKind, is_date};
 use sw_session::{Adopted, TapeError, made_shape};
 use sw_session_api::{STRAYS_MAX, StrayRunOwned};
@@ -134,7 +135,7 @@ fn of_devices(described: &Described) -> Option<(String, TapeKind)> {
         if let Some(role) = dimension(DEVICE_DIMENSION) {
             roles.insert(role.to_owned());
             // the calls on a bus are acts of the bench
-            streams |= def.label != I2C_LABEL;
+            streams |= def.label != I2C_LABEL && def.label != SPI_LABEL;
         }
     }
     let kind = if streams { TapeKind::Recording } else { TapeKind::Bench };

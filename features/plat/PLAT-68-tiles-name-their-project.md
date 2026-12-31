@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_timeline_ui/src/linked.rs
 tests:
   - crates/product/scopewright/tests/it/project_layout.rs
+agents:
+  inside: how a tile shows the colour of its project
 ---
 
 A view of a track belongs to the project that holds the track, the timeline to the project in front

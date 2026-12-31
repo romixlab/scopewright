@@ -10,6 +10,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/changes.rs
   - crates/ui/sw_tree_ui/tests/it/tree.rs
   - crates/product/scopewright/tests/it/devices.rs
+agents:
+  inside: a fault that is fixed
 ---
 
 Device API view follows its role (bug, fixed): the view opened while its device is away says "No device connected as

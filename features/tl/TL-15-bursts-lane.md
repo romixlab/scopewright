@@ -11,6 +11,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/bursts.rs
   - crates/ui/sw_timeline_ui/tests/it/bursts.rs
+agents:
+  area: analyse
+  can: Mark each burst of a series as a span with its peak, rise, energy and centroid.
+  reach: [session.analyses.start#Bursts, session.analyses.presets]
+  words: [click, transient, onset]
 ---
 
 Bursts lane of any series track (a sound, an ADC channel, a current, a vibration, an RF magnitude), from eventfull's

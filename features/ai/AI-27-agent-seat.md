@@ -21,6 +21,11 @@ tests:
   - crates/faces/sw_mcp/tests/it/projects.rs
   - crates/tests/sw_commands_tests/tests/it/agents.rs
   - crates/tests/sw_commands_tests/tests/it/ended.rs
+agents:
+  area: agents
+  can: Work in any open project by its number, and choose the default one of your calls.
+  reach: [session.list, session.attach]
+  words: [switch project, several projects]
 ---
 
 - `SCOPEWRIGHT_WINDOW` and `SCOPEWRIGHT_TILE` reach `scopewright mcp` through the agent's environment. The token is 128

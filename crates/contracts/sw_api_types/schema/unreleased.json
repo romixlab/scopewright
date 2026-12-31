@@ -757,6 +757,10 @@
           "description": "Something that is not of the tile was over it."
         },
         {
+          "const": "Camera",
+          "description": "The frames of a camera, which the person did not let the caller see: `camera.see_frames` asks."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -2821,9 +2825,55 @@
           "description": "This project was saved by a newer Scopewright; update Scopewright to open it ({format})."
         },
         {
+          "type": "object",
+          "properties": {
+            "TooManyLevels": {
+              "type": "object",
+              "properties": {
+                "levels": {
+                  "type": "string",
+                  "description": "The levels of the capture asked for. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "levels_max": {
+                  "type": "string",
+                  "description": "The most a capture holds. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "levels",
+                "levels_max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooManyLevels"
+          ],
+          "additionalProperties": false,
+          "description": "The capture has {levels} levels, one for each sample of each line, and a capture holds at most {levels_max}: take fewer samples or fewer lines."
+        },
+        {
+          "const": "AnalyzerBusy",
+          "description": "The analyzer takes a capture already: cancel its job, or wait until it ends."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
+        },
+        {
+          "const": "NotSplit",
+          "description": "The items of the track do not split into lanes: they are plain numbers or texts, or a look shows them."
+        },
+        {
+          "const": "UnknownPart",
+          "description": "The items have no part with a lane of that path: `session.splits.read` lists them."
         }
       ],
       "description": "Why a session command failed.",

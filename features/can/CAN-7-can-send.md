@@ -17,6 +17,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/can_timers.rs
   - crates/ui/sw_can_ui/tests/it
 related: [CAN-5]
+agents:
+  area: can
+  can: Send a frame on a bus once or on a timer, which may ask the person first.
+  reach: [session.can.send, session.can.send_every]
+  words: [transmit, write, periodic, cyclic]
 ---
 
 - `session.can.send` sends one frame. It acts on a real bus, so an agent asks as it does for an I2C or UART write.

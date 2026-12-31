@@ -1,0 +1,47 @@
+[package]
+name = "sw_capture_helper"
+description = "The one program with a right to capture: opens network cards and USB buses, gives the right up and writes their packets one way as pcapng"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# the name it is installed under and asked about
+[[bin]]
+name = "scopewright-capture"
+path = "src/main.rs"
+
+[dependencies]
+# what it can be asked for
+sw_os_traffic = { workspace = true }
+ww_si = { workspace = true, features = ["std", "counting", "information", "time"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# the numbers of the system calls it keeps
+libc = { workspace = true }
+# a packet socket: its address, the kernel's times and counts of losses, many packets in one call
+nix = { workspace = true, features = ["net", "socket", "uio"] }
+# packets for other PCs, VLAN tags, and losses at the end
+sw_packet_socket = { workspace = true }
+# waits, reads and writes; gives users, groups and capabilities up
+rustix = { workspace = true, features = ["event", "fs", "pipe", "stdio", "thread"] }
+# the filter that takes every other system call away
+seccompiler = { workspace = true }
+# puts a filter on a socket
+socket2 = { workspace = true, features = ["all"] }
+
+[dev-dependencies]
+# reads back what it writes
+sw_pcap = { workspace = true }
+sw_net_items = { workspace = true }
+tempfile = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# halts the helper while a test sends
+rustix = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true

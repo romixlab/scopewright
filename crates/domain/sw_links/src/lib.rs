@@ -15,6 +15,7 @@ mod followed;
 mod found;
 mod hand_over;
 mod host;
+mod lasting;
 mod led;
 mod text;
 
@@ -23,6 +24,7 @@ pub use followed::{Followed, take_followed};
 pub use found::found;
 pub use hand_over::{HandOver, HandOverError, handed, link_name, names, span_text};
 pub use host::{LinkHost, LinkedSession};
+pub use lasting::{place_in, show_lasting};
 pub(crate) use led::{Led, led};
 pub use text::short;
 

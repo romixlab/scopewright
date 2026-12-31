@@ -1,0 +1,18 @@
+[package]
+name = "sw_delay"
+description = "How far the drawn data of each source is behind its device, and in which part of the way, from samples of its items"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_time = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["counting", "time"] }
+
+[lints]
+workspace = true

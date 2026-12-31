@@ -13,6 +13,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/changes.rs
   - crates/ui/sw_devices_ui/tests/it/hub.rs
   - crates/product/scopewright/tests/it/devices.rs
+agents:
+  inside: how the list of devices stays up to date
 ---
 
 The Devices panel reads the devices again when `session.history.changes` tells of a change of the devices or roles: a

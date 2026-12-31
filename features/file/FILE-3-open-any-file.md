@@ -14,6 +14,12 @@ tests:
   - crates/tests/sw_sound_import_testkit/tests/it
   - crates/product/scopewright/tests/it/open.rs
 related: [AI-9, FILE-1, FILE-26, NET-1]
+agents:
+  area: files
+  can: Open a file by its ending, as a project, sound, CAN log, network capture or MCAP file.
+  reach: [session.tapes.open_file]
+  lacks: A table such as CSV goes into the project's data by `data.import`.
+  words: [import, load, pcap, candump, ASC]
 ---
 
 One command opens a file by its extension; the app opens a file from the Timeline page's Open button, File, Open

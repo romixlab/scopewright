@@ -6,6 +6,11 @@ summary: The top bar's build badge checks for updates, downloads and switches to
 code:
   - crates/product/scopewright/src/updates
   - crates/foundation/sw_settings/src/updates.rs
+agents:
+  area: project
+  can: Check for a newer version of the app, download it, restart into it or go back to a kept one.
+  reach: [updates.status, updates.check, updates.download, updates.pause, updates.resume, updates.switch, updates.follow, updates.restart]
+  words: [update, upgrade, release, rollback, beta, nightly]
 ---
 
 The updates live in the top bar's build badge (`crates/product/scopewright/src/updates/`), vhrd_egui's

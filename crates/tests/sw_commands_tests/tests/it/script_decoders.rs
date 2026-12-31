@@ -187,6 +187,7 @@ impl Language for Tags {
             description: Cow::Borrowed("A text of the test."),
             inputs: port("in", RECEIVED),
             outputs: port("items", TEXT),
+            lines: &[],
         };
         let (loops, ends) = (Arc::clone(&self.loops), Arc::clone(&self.ends));
         Ok(DecoderKind::made(about, Arc::new(Maker { says, go, loops, ends })))

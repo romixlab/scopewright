@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "scopewright"
-description = "Read the projects of Scopewright, a protocol analyzer, from Python: samples as numpy arrays, events and tables as Arrow"
+description = "Put values of a program on the timeline of Scopewright, a protocol analyzer, and read its projects as numpy arrays and Arrow"
 readme = "README.md"
 requires-python = ">=3.10"
 dynamic = ["version"]

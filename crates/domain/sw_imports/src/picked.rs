@@ -161,6 +161,15 @@ pub fn can_log_reader() -> ReaderId {
     }
 }
 
+/// The app's own reader of MCAP files (FILE-28).
+#[must_use]
+pub fn mcap_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::MCAP.to_owned(),
+    }
+}
+
 /// The app's own reader of sound files without a header, whose settings say what they hold (FILE-23).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn raw_sound_reader() -> ReaderId {

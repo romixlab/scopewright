@@ -17,6 +17,7 @@ pub mod clock;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dialog;
 pub mod every;
+pub mod field;
 pub mod inspected;
 pub mod notice;
 pub mod puck;

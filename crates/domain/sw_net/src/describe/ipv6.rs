@@ -2,12 +2,13 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{IPV6_PATH, Ipv6};
+use sw_net_items::{IPV6_PATH, ITEMS_CRATE, Ipv6};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: IPV6_PATH,
     holds: Holds {
         text: "IPv6 headers",

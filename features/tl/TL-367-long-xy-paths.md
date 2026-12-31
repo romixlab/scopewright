@@ -12,6 +12,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/xy_long.rs
   - crates/ui/sw_timeline_ui/tests/it/pictures.rs
   - crates/product/scopewright/tests/it/settings.rs
+agents:
+  inside: how a long XY path is read; TL-262 tells of the view
 ---
 
 - Done: a view reads at most 32 768 samples of each channel a frame and says how much of the path it has (eventfull

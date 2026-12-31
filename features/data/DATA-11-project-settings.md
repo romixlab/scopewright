@@ -4,6 +4,12 @@ title: Settings of a project
 status: wip
 summary: A project keeps settings of its own, which stand over those of the person and are marked.
 related: [PLAT-18]
+agents:
+  area: project
+  can: Set settings that hold for one project alone, over those of the person.
+  reach: [data.settings, data.set_setting]
+  lacks: Only keys that a project may set count.
+  words: [configuration, preferences]
 ---
 
 Each setting says whether a project may have it (`sw_settings::project_keys`). A project's settings hold in its own session.

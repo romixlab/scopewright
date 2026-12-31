@@ -10,6 +10,7 @@ use sw_api::sw_api_types::{
     ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantEnd, GrantId, GrantOwned, PolicyOwned, SessionTime,
 };
 use sw_api::sw_session_api::ChangeKind;
+use sw_api::sw_view_api::Following;
 use sw_panels::Failed;
 
 /// The session clock: what the panel counts an approval's time left from.
@@ -26,6 +27,8 @@ pub(crate) struct Shown {
     pub(crate) grants: Vec<GrantOwned>,
     /// The policy in force.
     pub(crate) policy: PolicyOwned,
+    /// Whom the person follows in the project shown.
+    pub(crate) following: Option<Following>,
 }
 
 impl Shown {
@@ -45,7 +48,7 @@ pub(crate) fn shows(what: &ChangeKind) -> bool {
     matches!(what, ChangeKind::Actors | ChangeKind::Approval(_) | ChangeKind::Grants)
 }
 
-/// A command of the actors area the panel sends.
+/// A command the panel sends: of the actors area, and whom the view follows.
 #[derive(Debug, Clone)]
 pub(crate) enum Command {
     /// Answer an approval.
@@ -56,6 +59,8 @@ pub(crate) enum Command {
     Silence(ActorId),
     /// Lift an actor's stop and its silence.
     Resume(ActorId),
+    /// Let the view follow an agent or a tool, or no more.
+    Follow(ActorId, bool),
     /// End a grant.
     Revoke(GrantId),
     /// Put a policy in force.
@@ -78,7 +83,7 @@ pub(crate) enum Done {
     },
 }
 
-/// Reads the actors, the approvals, the grants and the policy.
+/// Reads the actors, the approvals, the grants, the policy and whom the view follows.
 pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
@@ -88,7 +93,8 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
         let approvals = area.approvals(&cx, all).await?.into_inner();
         let grants = area.grants(&cx).await?.into_inner();
         let policy = area.policy(&cx).await?;
-        Ok(Done::Read(Shown { actors, approvals, grants, policy }))
+        let following = api.view().following(&cx).await?;
+        Ok(Done::Read(Shown { actors, approvals, grants, policy, following }))
     }
 }
 
@@ -99,18 +105,19 @@ pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<O
         let area = api.actors();
         let is_stop = matches!(command, Command::Stop(_));
         let result = match command {
-            Command::Answer(approval, answer) => area.answer(&cx, approval, answer).await,
-            Command::Stop(actor) => area.stop(&cx, actor).await,
-            Command::Silence(actor) => area.silence(&cx, actor).await,
-            Command::Resume(actor) => area.resume(&cx, actor).await,
-            Command::Revoke(grant) => area.revoke(&cx, grant).await,
-            Command::SetPolicy(policy) => area.set_policy(&cx, policy).await,
+            Command::Answer(approval, answer) => area.answer(&cx, approval, answer).await.map_err(|e| e.to_string()),
+            Command::Stop(actor) => area.stop(&cx, actor).await.map_err(|e| e.to_string()),
+            Command::Silence(actor) => area.silence(&cx, actor).await.map_err(|e| e.to_string()),
+            Command::Resume(actor) => area.resume(&cx, actor).await.map_err(|e| e.to_string()),
+            Command::Follow(actor, on) => api.view().follow(&cx, actor, on).await.map_err(|e| e.to_string()),
+            Command::Revoke(grant) => area.revoke(&cx, grant).await.map_err(|e| e.to_string()),
+            Command::SetPolicy(policy) => area.set_policy(&cx, policy).await.map_err(|e| e.to_string()),
         };
         let kept = match result {
             // a list that does not read counts for nothing
             Ok(()) if is_stop => area.kept_grants(&cx).await.map_or(0, |kept| kept.grants.len()),
             _ => 0,
         };
-        Ok(Done::Sent { what, result: result.map_err(|e| e.to_string()), kept })
+        Ok(Done::Sent { what, result, kept })
     }
 }

@@ -9,6 +9,8 @@ code:
   - crates/domain/sw_recording/src/waiting.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/live_light.rs
+agents:
+  inside: a bug fixed in the light of a lane
 ---
 
 A run's writer stays open after Stop, until the project is saved or closed. The timeline took an open run for a track

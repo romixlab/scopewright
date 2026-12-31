@@ -1,7 +1,7 @@
 //! The app in the page: its canvas, its wgpu backend and what the page says when the app cannot run.
 
-use crate::files::{Dialog, Files};
-use crate::{renderer, tab};
+use crate::files::{Dialog, Files, OwnProject, fetched};
+use crate::{BadProject, PROJECT_ADDRESS_MAX, Parts, renderer, tab};
 use scopewright::{App, Drawing, Layered, Refused};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -16,6 +16,9 @@ const DEVICE_KEY: &str = "device";
 
 /// The key of the page's address that opens the demo.
 const DEMO_KEY: &str = "demo";
+
+/// The key of the page's address that names a project of the page's own server.
+const PROJECT_KEY: &str = "project";
 
 /// What the app's own site carries in its head: a page without it is a device's.
 const SITE_MARK: &str = "meta[name=scopewright][content=site]";
@@ -45,6 +48,10 @@ fn start() {
 struct Asked {
     device: Result<Option<String>, String>,
     demo: bool,
+    /// The link to a place, good or bad: the app says what is wrong with it.
+    place: Option<String>,
+    /// The project of the page's own server, or why it is not read.
+    project: Option<Result<OwnProject, String>>,
     /// The page is the app's own site, not a board's.
     site: bool,
     forced: Option<Choice>,
@@ -60,11 +67,33 @@ impl Asked {
         Ok(Self {
             device: crate::device(keys.get(DEVICE_KEY).as_deref(), &host, site).map_err(|error| error.to_string()),
             demo: keys.has(DEMO_KEY),
+            place: crate::place(&location.hash()?).map(str::to_owned),
+            project: keys.get(PROJECT_KEY).map(|asked| own_project(&asked, &location).map_err(|error| error.to_string())),
             site,
             forced: Choice::from_query(&query),
             setting: kept_choice(),
         })
     }
+}
+
+/// The project `asked` for with `?project=`, when it lies on the server of the page at `location`.
+fn own_project(asked: &str, location: &web_sys::Location) -> Result<OwnProject, BadProject> {
+    if asked.len() > PROJECT_ADDRESS_MAX {
+        return Err(BadProject::TooLong);
+    }
+    let no_address = |error: JsValue| BadProject::NoAddress(text_of(&error));
+    let (page, origin) = (location.href().map_err(no_address)?, location.origin().map_err(no_address)?);
+    let whole = web_sys::Url::new_with_base(asked, &page).map_err(no_address)?;
+    let path = js_sys::decode_uri_component(&whole.pathname()).map_err(no_address)?;
+    let name = crate::project(
+        Parts {
+            protocol: &whole.protocol(),
+            origin: &whole.origin(),
+            path: &String::from(path),
+        },
+        &origin,
+    )?;
+    Ok(OwnProject { address: whole.href(), name })
 }
 
 /// Runs the app with the first backend that starts; the error is what the page then says.
@@ -166,7 +195,7 @@ fn app(cc: &WindowCx<'_>, asked: Asked, refused: Vec<Refused>) -> Result<Box<dyn
         );
     }
     let files = Arc::new(Files::default());
-    ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
+    ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), Arc::clone(&files) as Arc<dyn sw_commands::PageFiles>));
     if !asked.site {
         app.keep_to_page_device(&cc.egui_ctx);
     }
@@ -183,6 +212,14 @@ fn app(cc: &WindowCx<'_>, asked: Asked, refused: Vec<Refused>) -> Result<Box<dyn
     }
     if asked.demo {
         app.open_demo();
+    }
+    match asked.project {
+        Some(Ok(project)) => app.open_fetched(fetched(files, project)),
+        Some(Err(why)) => app.warn(format!("The project of the page's address was not opened: {why}")),
+        None => {}
+    }
+    if let Some(place) = asked.place {
+        app.open_link(&place);
     }
     Ok(Box::new(app))
 }

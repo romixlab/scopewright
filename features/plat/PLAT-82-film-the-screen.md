@@ -22,6 +22,12 @@ tests:
   - crates/product/scopewright/tests/it/video_private.rs
   - crates/product/scopewright/tests/it/video_floats.rs
   - crates/product/scopewright/tests/it/video_voice.rs
+agents:
+  area: views
+  can: Film a lane, a tile, an area or the whole window as an MP4 file, with sound.
+  reach: [picture.video]
+  lacks: A film of the whole window cannot have the person's voice.
+  words: [video, screen recording, clip, microphone]
 ---
 
 - `picture.video.start` films what is on screen until `stop`, or until the length it was given. Without one there is no limit.
@@ -30,6 +36,7 @@ tests:
 - An agent films the tiles it may take a picture of, without asking. The window, another terminal and a tile of no project ask
   the person each time. Password fields, and tiles the agent may not see, are blank in every frame. So is what such a
   tile floats beyond itself, as a link card or a menu, and while one is in the window also every floating part that no tile owns.
+  The lane and the view of a camera are blank too until the person lets the agent see frames (CAM-3).
 - The microphone is off by default. The person switches it on for one film and picks the card; an agent that wants it asks each
   time. Nothing listens before that. Voice and data are tracks of their own behind the mix.
 - An agent looks at a film with `frame` and `sheet`; `file` gives the path to the one who does something with the file itself.

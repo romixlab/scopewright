@@ -14,7 +14,9 @@
 //! what a project sets for all who open it (DATA-11), and a [track_look] is the script that shows the items of a track
 //! (SCR-12). A [script_entry] ties a script to a place of the timeline (SCR-13), its child [check_source] says what
 //! makes the lane of an analysis that a check reads, and a [sound_choice] says which sound tracks are muted and soloed
-//! (FILE-19). The items of network captures and of CAN signals have crates of their own, `sw_net_items` and
+//! (FILE-19). A [row_name] is what a row of a digital lane is called (LA-4), and a [field_view] the fields of tracks put into a lane or on an axis
+//! (TL-383). An [spi] transfer is one item wherever it comes from (SPI-1), and a [logic] mark says what a capture of
+//! logic lines was set to and where it triggered (LA-1). A note on [lines] tells how good a decoder's input was (DEC-8). The items of network captures and of CAN signals have crates of their own, `sw_net_items` and
 //! `sw_can_items`; how such a crate is named is an [ItemCrate].
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
@@ -33,6 +35,7 @@ pub mod definitions;
 pub mod derived;
 pub mod derived_table;
 pub mod export;
+pub mod field_view;
 pub mod i2c;
 #[cfg(feature = "std")]
 mod i2c_text;
@@ -40,15 +43,21 @@ mod i2c_text;
 mod item;
 mod item_crate;
 pub mod layout;
+pub mod lines;
+pub mod logic;
 pub mod pd;
 pub mod project_script;
 pub mod project_setting;
 pub mod recipe;
 pub mod registers;
+pub mod row_name;
 pub mod script;
 pub mod script_entry;
 pub mod sound;
 pub mod sound_choice;
+pub mod spi;
+#[cfg(feature = "std")]
+mod spi_text;
 pub mod table_source;
 pub mod tape;
 pub mod timeline;

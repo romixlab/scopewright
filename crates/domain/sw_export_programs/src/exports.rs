@@ -158,6 +158,7 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
         let chosen = self.format(&session, (&format, &settings));
         self.let_run(cx, ("session.exports.preview", &format), &chosen, &[])?;
         let mut format = chosen?;
+        self.process.let_read(cx, &session, what.tracks())?;
         let origin = origin(&*session, &what, self.app_version())?;
         let describers = Arc::clone(session.describers());
         let (waits, by, held) = (Waits::new(), self.started_by(cx), Arc::clone(&session));
@@ -182,6 +183,7 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
     async fn text(&self, cx: &CallContext, what: ExportWhatOwned, settings: Settings) -> Reply<MaxLen<String, EXPORT_TEXT_MAX>> {
         let session = self.process.session_of(cx)?;
         let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.in_use(), layers))?;
+        self.process.let_read(cx, &session, what.tracks())?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&*session, &what, self.app_version())?;
         let describers = Arc::clone(session.describers());
@@ -207,6 +209,7 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
             let chosen = self.format(&session, (&format, &settings));
             self.let_run(cx, ("session.exports.targets", &format), &chosen, &[])?;
             let mut format = chosen?;
+            self.process.let_read(cx, &session, what.tracks())?;
             let path = job::file(&**self.process, cx, job::PATH, (&path.0, format.extension()))?;
             let origin = origin(&*session, &what, self.app_version())?;
             let describers = Arc::clone(session.describers());
@@ -248,6 +251,7 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
             let is_let = self.let_run(cx, (EXPORTING, &format), &chosen, instructions.unwrap_or_default());
             let format = chosen?;
             sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
+            self.process.let_read(cx, &session, what.tracks())?;
             let to = resolved.expect("resolved for a format that is there")?;
             is_let?;
             let path = to.path;

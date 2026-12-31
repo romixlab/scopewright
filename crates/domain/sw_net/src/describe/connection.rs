@@ -2,12 +2,13 @@
 
 use super::{Told, WELL, WRONG, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{CONNECTION_PATH, Connection, ConnectionState, Side};
+use sw_net_items::{CONNECTION_PATH, Connection, ConnectionState, ITEMS_CRATE, Side};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: CONNECTION_PATH,
     holds: Holds {
         text: "connections",

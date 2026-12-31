@@ -13,6 +13,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/past_lane.rs
   - crates/tests/sw_sound_import_testkit/tests/it/lane.rs
 related: [FILE-19, TL-376]
+agents:
+  inside: how a lane of several files plays, told by FILE-19
 ---
 
 Play starts at the cursor, is silent over a gap and goes on into the next file.

@@ -1,12 +1,13 @@
 //! An open port: bytes both ways, its settings, and who else may have it.
 
 use crate::bench::{Bench, KEY, Wire, config};
+use futures_lite::future::poll_once;
 use serial2::{KeepSettings, SerialPort};
 use std::process::{Command, Stdio};
 use sw_devices::HubPort as _;
 use wire_weaver::call::Error;
 use ww_api::ww_error::RawCommonErrorOwned;
-use ww_si::{Baud, Second};
+use ww_si::{Baud, Bytes, Second};
 use ww_uart::{DataBits, Mode, Parity, UartConfig};
 
 /// The common error a call was refused with.
@@ -147,4 +148,33 @@ async fn a_port_closes_once_nobody_has_its_device() {
     let mut received = port.rx().await.expect("open");
     drop((bench, port));
     assert!(received.chunk().await.is_none(), "the stream ends, so the port was closed");
+}
+
+#[tokio::test]
+async fn bytes_of_a_caller_that_left_count_as_unsent_only_until_they_are_written() {
+    let wire = Wire::new();
+    let bench = Bench::with(&wire);
+    let port = bench.open().await;
+    let pending = async || port.call::<Bytes<u32>>(("uart", "tx_pending"), &()).await.expect("told").get();
+    // more than a pseudo-terminal holds, so the thread keeps the rest until the far end reads
+    let long = vec![b'a'; 1 << 20];
+    assert!(poll_once(port.send(&long)).await.is_none(), "it waits for the far end");
+    assert!(pending().await > 0, "the caller left, and the thread still writes its bytes");
+    // more callers than the queue has room for: the last ones leave before the thread has their bytes
+    for _ in 0..100 {
+        assert!(poll_once(port.send(b"b")).await.is_none(), "it waits behind the long one");
+    }
+    let far = wire.far;
+    let reading = std::thread::spawn(move || {
+        let (mut read, mut bytes) = (Vec::new(), [0; 4_096]);
+        while read.last() != Some(&b'!') {
+            let len = far.read(&mut bytes).expect("the port sent more");
+            read.extend_from_slice(&bytes[..len]);
+        }
+        read
+    });
+    port.send(b"!").await.expect("sent after all of them");
+    assert_eq!(pending().await, 0, "nothing is left to send");
+    let read = reading.join().expect("read to the end");
+    assert_eq!(read[..long.len()], long, "what was asked of the port is sent, though its caller left");
 }

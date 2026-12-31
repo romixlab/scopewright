@@ -1,6 +1,7 @@
 //! One decoder over one run: what its inputs hold is fed in batches, what it makes is written.
 
-use crate::inputs::Inputs;
+use crate::inputs::{Inputs, Progress};
+use crate::lines::{Lines, Wire, WireError, check_wires};
 use crate::outputs::Outputs;
 use crate::rate::{self, Counts};
 use crate::running::{Host, Running};
@@ -9,7 +10,8 @@ use std::sync::Arc;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, RunId, TrackId};
 use sw_decode_api::DecoderKind;
-use sw_link::{EngineError, StepOwned};
+use sw_link::{EngineError, StepOwned, WorkOwned};
+use sw_reader::SamplesError;
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Nanos, Permille};
 
@@ -30,6 +32,8 @@ pub struct Recipe {
     pub host: Arc<Host>,
     /// What tells its tracks from another's of the same decoder: `decoder-1`, or the file it is made from and its sources.
     pub name: String,
+    /// Where each of its lines comes from; empty for a decoder that reads items.
+    pub wires: Vec<Wire>,
 }
 
 impl Recipe {
@@ -76,6 +80,10 @@ pub enum DecodeError {
         /// The output.
         port: String,
     },
+    /// The levels of a lane could not be read.
+    Samples(SamplesError),
+    /// The lines given do not fit the decoder or the lanes.
+    Wires(WireError),
     /// The run of the inputs has no place on the session's clock.
     Unplaced,
     /// It may not write what it made, and why ([Pass::pay_with]).
@@ -87,15 +95,12 @@ impl fmt::Display for DecodeError {
         match self {
             Self::Store(error) => write!(f, "the store failed: {error}"),
             Self::Capture(error) => write!(f, "the decoded track failed: {error}"),
-            Self::Engine(error) => write!(f, "{error}"),
-            #[cfg(not(target_arch = "wasm32"))]
-            Self::Worker(error) => write!(f, "{error}"),
-            #[cfg(not(target_arch = "wasm32"))]
-            Self::App(error) => write!(f, "{error}"),
             Self::WrongItems { port } => write!(f, "{port} takes other items than this source has"),
             Self::ForeignItems { port } => write!(f, "{port} has items the app cannot keep"),
             Self::Full(why) => f.write_str(why),
             Self::Unplaced => f.write_str("the recording has no place on the session's clock"),
+            // the others say all there is to say in the error they hold
+            _ => core::error::Error::source(self).map_or(Ok(()), |error| write!(f, "{error}")),
         }
     }
 }
@@ -110,6 +115,8 @@ impl core::error::Error for DecodeError {
             Self::Worker(error) => Some(error),
             #[cfg(not(target_arch = "wasm32"))]
             Self::App(error) => Some(error),
+            Self::Samples(error) => Some(error),
+            Self::Wires(error) => Some(error),
             Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced | Self::Full(_) => None,
         }
     }
@@ -118,6 +125,18 @@ impl core::error::Error for DecodeError {
 impl From<StoreError> for DecodeError {
     fn from(error: StoreError) -> Self {
         Self::Store(error)
+    }
+}
+
+impl From<SamplesError> for DecodeError {
+    fn from(error: SamplesError) -> Self {
+        Self::Samples(error)
+    }
+}
+
+impl From<WireError> for DecodeError {
+    fn from(error: WireError) -> Self {
+        Self::Wires(error)
     }
 }
 
@@ -160,10 +179,46 @@ pub struct Stepped {
     pub refused: Count<Item, u64>,
 }
 
+/// What a decoder is fed from.
+enum Feed {
+    Items(Inputs),
+    Lines(Lines),
+}
+
+impl Feed {
+    fn next(&mut self, captures: &Captures, grows: Option<Nanos<i64>>) -> Result<Vec<WorkOwned>, DecodeError> {
+        match self {
+            Self::Items(inputs) => inputs.next(captures, grows),
+            Self::Lines(lines) => lines.next(captures, grows.is_some()),
+        }
+    }
+
+    fn taken(&self) -> Nanos<i64> {
+        match self {
+            Self::Items(inputs) => inputs.taken(),
+            Self::Lines(lines) => lines.taken(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Items(inputs) => inputs.is_empty(),
+            Self::Lines(lines) => lines.is_empty(),
+        }
+    }
+
+    fn progress(&self) -> Progress {
+        match self {
+            Self::Items(inputs) => inputs.progress(),
+            Self::Lines(lines) => lines.progress(),
+        }
+    }
+}
+
 /// One decoder at work over the tracks of one run.
 pub struct Pass {
     captures: Captures,
-    inputs: Inputs,
+    inputs: Feed,
     outputs: Outputs,
     /// `None` once it failed.
     running: Option<Running>,
@@ -184,7 +239,8 @@ impl fmt::Debug for Pass {
 }
 
 impl Pass {
-    /// Starts the decoder of `recipe` over `tracks` of run `run`, one for each of its inputs; its outputs go to a run
+    /// Starts the decoder of `recipe` over `tracks` of run `run`, one for each of its inputs, or one for each source its
+    /// wires name; its outputs go to a run
     /// told by `nonce`.
     ///
     /// # Errors
@@ -192,9 +248,15 @@ impl Pass {
     /// [DecodeError] when the decoder does not start, the inputs do not read or the outputs cannot be written.
     pub fn begin(captures: &Captures, recipe: &Recipe, (run, tracks): (RunId, &[TrackId]), nonce: u64) -> Result<Self, DecodeError> {
         let running = recipe.start()?;
+        let inputs = if recipe.kind.about.lines.is_empty() {
+            Feed::Items(Inputs::of(captures, run, tracks)?)
+        } else {
+            check_wires(&recipe.kind.about, &recipe.wires, tracks.len())?;
+            Feed::Lines(Lines::of(captures, (run, tracks), &recipe.wires)?)
+        };
         Ok(Self {
             captures: captures.clone(),
-            inputs: Inputs::of(captures, run, tracks)?,
+            inputs,
             outputs: Outputs::begin(captures, recipe, (run, tracks), nonce)?,
             running: Some(running),
             refused: Count::new(0),

@@ -1,8 +1,8 @@
 //! The fake's USB plug: its power cycles, and the streams of what a test sets.
 
-use crate::feed::{fed, room};
 use crate::local::Plug;
 use crate::{Cycles, PortState};
+use sw_fake_streams::{fed, room};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemStream};

@@ -18,6 +18,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/tree/following.rs
   - crates/tests/sw_panel_testkit/src/bench.rs
 related: [PWR-2]
+agents:
+  inside: what the device panels are built on
 ---
 
 [docs/wave.md](../../docs/wave.md) says how a panel is built on it, with the Meter panel (PWR-2) as the example.

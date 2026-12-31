@@ -14,6 +14,11 @@ tests:
   - crates/product/scopewright/tests/it/demo_loop.rs
   - crates/product/scopewright/tests/it/demo_tiles.rs
 related: [PLAT-10, SCR-13]
+agents:
+  area: project
+  can: Open a demo project with recorded bits, sound, PWM and CAN scenes to explore.
+  reach: [session.demo]
+  words: [example, sample, tour]
 ---
 
 The pretend Portwright that comes with it is PLAT-10.

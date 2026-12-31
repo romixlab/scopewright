@@ -8,6 +8,8 @@ code:
 tests:
   - crates/domain/sw_devices/tests/it/stream_readings.rs
 related: [REC-2, REC-16, ADC-1]
+agents:
+  inside: which sources give a level; REC-16 tells how to read it
 ---
 
 - A stream is opened once for all who read it, and closed after the last one leaves.

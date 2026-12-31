@@ -10,6 +10,11 @@ code:
 tests:
   - crates/ui/sw_portwright_ui/tests/it/pd.rs
 related: [DEC-5]
+agents:
+  area: power
+  can: Offer USB PD contracts as a source and see what the device takes and draws.
+  reach: [hub.connect, layouts.open_widget#portwright-pd]
+  words: [Power Delivery, PDO, charger]
 ---
 
 The USB PD panel starts and stops the source, shows how far it got with the device, what is offered, taken and drawn,

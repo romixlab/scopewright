@@ -17,10 +17,11 @@ use std::borrow::Cow;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, TargetOwned, TimeRange, TrackRef};
 use sw_api::sw_layouts_api::{PanelLaneLook, PanelLaneScale};
-use sw_capture::Tick;
 use sw_capture::eventfull_store::LaneTrack;
+use sw_capture::{Captures, Tick, TickSpan, TrackId};
+use sw_delay::Frame;
 use sw_live::{Live, LiveError, LiveItem};
-use sw_panels::{Failed, LaneHost, notice, tile};
+use sw_panels::{Failed, LaneHost, field, notice, tile};
 use ww_si::{Millis, Nanos};
 
 use panel::{Kept, Lane};
@@ -193,6 +194,7 @@ impl<'a> PanelLane<'a> {
         };
         let (reader, mut painter) = window.parts(ui.ctx(), host, &captures);
         let colour = track.and_then(|track| reader.colour(track, &theme));
+        let begun = Tick(commands.now().raw());
         let answer = SmallLane::new(lane.source(track, self.field), self.name)
             .span(Span::Last(look.span))
             .scale(scale_of(look.scale))
@@ -205,17 +207,24 @@ impl<'a> PanelLane<'a> {
             .offer(Offer { spans: &spans, why_not_shown: Some(&why_not_shown) })
             .refused(why)
             .show(ui, &mut reader.lanes, painter.provider(), &theme);
+        let done = Tick(commands.now().raw());
+        if let Some(track) = track {
+            tell_drawn(&captures, track.track, (begun, done), look.span);
+        }
         let newest = answer.newest.as_ref().map(|newest| newest.tick);
         let state = if is_waiting {
             LaneState::Waiting
         } else {
-            settled(answer.state, newest, Tick(commands.now().raw()))
+            settled(answer.state, newest, done)
         };
         if state == LaneState::Quiet && !answer.response.contains_pointer() {
             dim(ui, &answer.response);
         }
+        // the value is dragged onto the views of the project by its lane (TL-383)
+        let response = answer.response.interact(Sense::click_and_drag());
+        field::pick_up_item(&response, commands, (self.item.role.as_str(), self.item.name.as_str()), self.field);
         let shown = Shown {
-            response: answer.response,
+            response,
             newest: answer.newest,
             extremes: answer.extremes,
             state,
@@ -275,6 +284,16 @@ impl<'a> PanelLane<'a> {
         };
         host.looks().set(self.name, look);
         ctx.request_repaint();
+    }
+}
+
+/// Tells the store that a lane drew the last `span` of `track` between `begun` and `done`, for the measure of how far the
+/// live values are behind (REC-26).
+fn tell_drawn(captures: &Captures, track: TrackId, (begun, done): (Tick, Tick), span: Millis<u32>) {
+    let ticks: Nanos<i64> = span.convert().expect("u32 milliseconds fit in i64 nanoseconds");
+    let first = Tick(begun.0.saturating_sub(ticks.get()));
+    if let Some(span) = TickSpan::new(first, done) {
+        captures.delays().drawn(Frame { begun, done, span }, |shown| shown == track);
     }
 }
 

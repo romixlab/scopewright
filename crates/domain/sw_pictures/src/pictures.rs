@@ -17,7 +17,7 @@ use sw_picture_api::{
 };
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
-use sw_tiling::{TileSeen, Viewer};
+use sw_tiling::{CameraLeave, TileSeen, Viewer};
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -61,6 +61,8 @@ pub struct Wanted {
     pub view: Framed,
     /// Who looks: the app answers [PictureError::Private] for a tile it does not see.
     pub viewer: Viewer,
+    /// Whose cameras it may show the frames of; the others are blank (CAM-3).
+    pub cameras: CameraLeave,
     /// Its size against the frame, at most 100 %.
     pub scale: Percent<u8>,
 }
@@ -95,6 +97,25 @@ pub fn viewer<H: PictureHost>(process: &H, cx: &CallContext) -> Result<Viewer, E
     Ok(match me.kind {
         ActorKind::Person => Viewer::Allowed,
         _ => Viewer::Agent { own: process.tile_of(connection(cx)) },
+    })
+}
+
+/// Whose cameras the caller of `cx` sees the frames of: a person all, an agent those of the project of its call once the person
+/// let it.
+///
+/// # Errors
+///
+/// When nobody calls on its connection, or its project closed.
+pub fn cameras<H: PictureHost>(process: &H, cx: &CallContext) -> Result<CameraLeave, Error> {
+    let me = process.actors().me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    if me.kind == ActorKind::Person {
+        return Ok(CameraLeave::All);
+    }
+    let (project, _) = process.fixed_of(cx)?;
+    Ok(if process.sees_frames(connection(cx), project) {
+        CameraLeave::Of(project.session)
+    } else {
+        CameraLeave::None
     })
 }
 
@@ -142,6 +163,7 @@ impl<'a, H: PictureHost> PictureArea<'a, H> {
             project,
             view,
             viewer,
+            cameras: cameras(&**self.process, cx)?,
             scale,
         });
         let develop = self.waited(taken).await.unwrap_or(Err(PictureError::Late)).map_err(CallError::Api)?;
@@ -188,10 +210,10 @@ impl<'a, H: PictureHost> PictureArea<'a, H> {
 
     /// The kept picture of `area`, when the caller may see it.
     fn area(&self, cx: &CallContext, area: AreaId) -> Reply<PictureOwned> {
-        let viewer = self.viewer(cx)?;
+        let (viewer, cameras) = (self.viewer(cx)?, cameras(&**self.process, cx)?);
         let seen = locked(self.process.areas()).seen(area, &viewer);
         match seen {
-            Seen::Open(kept) => Ok((*kept.picture).clone()),
+            Seen::Open(kept) => Ok(kept.picture_for(cameras).clone()),
             Seen::Refused => Err(CallError::Api(PictureError::NotYourArea)),
             Seen::Gone => Err(CallError::Api(PictureError::Gone)),
         }

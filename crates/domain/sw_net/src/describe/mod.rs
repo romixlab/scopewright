@@ -14,11 +14,11 @@ mod ipv6;
 mod tcp;
 mod trouble;
 mod udp;
+mod usb;
 mod vlan;
 
 use std::sync::Arc;
 use sw_describe::{Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
-use sw_net_items::ITEMS_CRATE;
 
 /// Class of an item that is as it should be.
 const WELL: u8 = 0;
@@ -28,7 +28,9 @@ const WRONG: u8 = 1;
 /// How the items of one type are told.
 #[derive(Clone, Copy, Debug)]
 struct Told {
-    /// The path of the type in [ITEMS_CRATE].
+    /// The crate that names the type.
+    krate: &'static str,
+    /// The path of the type in it.
     path: &'static str,
     /// What a lane of them holds.
     holds: Holds,
@@ -50,7 +52,7 @@ impl Told {
 
 impl Describe for Told {
     fn kind(&self) -> ItemKind {
-        ItemKind { krate: ITEMS_CRATE, path: self.path }
+        ItemKind { krate: self.krate, path: self.path }
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {

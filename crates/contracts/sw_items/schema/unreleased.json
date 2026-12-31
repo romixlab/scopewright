@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
   "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
-  "wire": "w1.25",
+  "wire": "w1.26",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -162,6 +162,39 @@
       "description": "The script that shows the items of a track. A user item of the project without anchors, one per track that has one.",
       "value": {
         "$ref": "#/$defs/TrackLook"
+      }
+    },
+    "sw_items::spi::SpiTransfer": {
+      "description": "One SPI transfer, from chip select asserted to released: a span item. Decoded from logic lines, seen by the monitor of a device or sent by the app; the last two on the track of the bus, labelled SPI.",
+      "ends": "spans",
+      "dimensions": [
+        "device",
+        "bus"
+      ],
+      "value": {
+        "$ref": "#/$defs/SpiTransfer"
+      }
+    },
+    "sw_items::logic::LogicMark": {
+      "description": "A mark of a capture of logic lines: what it was set to, over its time, and where it triggered.",
+      "ends": "spans",
+      "dimensions": [
+        "device",
+        "analyzer"
+      ],
+      "value": {
+        "$ref": "#/$defs/LogicMark"
+      }
+    },
+    "sw_items::lines::LineNote": {
+      "description": "A note on the lines a decoder read: pulses taken out, or a rate too slow for the signal.",
+      "ends": "spans",
+      "dimensions": [
+        "decoder",
+        "output"
+      ],
+      "value": {
+        "$ref": "#/$defs/LineNote"
       }
     }
   },
@@ -663,6 +696,10 @@
         {
           "const": "CanLog",
           "description": "The time of the first frame of a CAN log. Since w1.25."
+        },
+        {
+          "const": "Mcap",
+          "description": "The time of the first message of an MCAP file. Since w1.25."
         }
       ],
       "description": "What says when a file was made, which dates the run that stands there. Since w1.10.",
@@ -4500,6 +4537,521 @@
       "additionalProperties": false,
       "title": "TrackLook",
       "description": "The script chosen for a track, as the project stores it. Since w1.19."
+    },
+    "SpiTransfer": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "When it began, in ns from the session's zero: chip select asserted, or the first clock edge without one."
+        },
+        "end": {
+          "type": "integer",
+          "description": "When it ended, in ns from the session's zero."
+        },
+        "word": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "description": "Bits of a whole word."
+        },
+        "origin": {
+          "$ref": "#/$defs/SpiOrigin",
+          "description": "Where it comes from."
+        },
+        "part": {
+          "$ref": "#/$defs/SpiPart",
+          "description": "Which part of the transfer the item holds."
+        },
+        "outcome": {
+          "$ref": "#/$defs/SpiOutcome",
+          "description": "How it ended."
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpiWord"
+          },
+          "maxItems": 512,
+          "description": "Its words in the order of the bus. At most 512; a longer transfer goes on in the next item."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "word",
+        "origin",
+        "part",
+        "outcome",
+        "words"
+      ],
+      "additionalProperties": false,
+      "title": "SpiTransfer"
+    },
+    "SpiOrigin": {
+      "oneOf": [
+        {
+          "const": "Lines",
+          "description": "Decoded from logic lines."
+        },
+        {
+          "const": "Monitor",
+          "description": "Seen by the monitor of a device."
+        },
+        {
+          "const": "Sent",
+          "description": "Sent by the app."
+        }
+      ],
+      "description": "Where an SPI transfer comes from.",
+      "title": "SpiOrigin"
+    },
+    "SpiPart": {
+      "oneOf": [
+        {
+          "const": "Whole",
+          "description": "All of it."
+        },
+        {
+          "const": "First",
+          "description": "Its begin; the next item goes on."
+        },
+        {
+          "const": "Middle",
+          "description": "A part between."
+        },
+        {
+          "const": "Last",
+          "description": "Its end."
+        }
+      ],
+      "description": "Which part of a transfer an item holds.",
+      "title": "SpiPart"
+    },
+    "SpiOutcome": {
+      "oneOf": [
+        {
+          "const": "Done",
+          "description": "Chip select was released, or the bus did all of it."
+        },
+        {
+          "const": "Cut",
+          "description": "The device holds no more of it."
+        },
+        {
+          "const": "Lost",
+          "description": "The recording has a gap or an end inside it, or its chip select became unknown."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "The error's text. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "The bus did not do it, with this error."
+        }
+      ],
+      "description": "How an SPI transfer ended.",
+      "title": "SpiOutcome"
+    },
+    "SpiWord": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SpiWordTime"
+            }
+          ],
+          "description": "When it was on the bus; null where the source tells the time of the whole transfer alone."
+        },
+        "clocked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32,
+          "description": "How many of its bits were clocked; fewer than a whole word is an unfinished one."
+        },
+        "glitched": {
+          "type": "boolean",
+          "description": "A pulse too short for the filter of its line was taken out inside it."
+        },
+        "mosi": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SpiBits"
+            }
+          ],
+          "description": "What the controller sent; null where that line was not watched."
+        },
+        "miso": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SpiBits"
+            }
+          ],
+          "description": "What the chip sent; null where that line was not watched."
+        }
+      },
+      "required": [
+        "time",
+        "clocked",
+        "glitched",
+        "mosi",
+        "miso"
+      ],
+      "additionalProperties": false,
+      "title": "SpiWord",
+      "description": "One word on the bus, both ways at once."
+    },
+    "SpiWordTime": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "In ns from the start of the item to the clock edge its first bit was read at."
+        },
+        "lasts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "In ns from there to the edge its last bit was read at."
+        }
+      },
+      "required": [
+        "after",
+        "lasts"
+      ],
+      "additionalProperties": false,
+      "title": "SpiWordTime",
+      "description": "When a word was on the bus."
+    },
+    "SpiBits": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The bits; 0 where unknown is 1."
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "1 for each clocked bit whose level was not known."
+        }
+      },
+      "required": [
+        "value",
+        "unknown"
+      ],
+      "additionalProperties": false,
+      "title": "SpiBits",
+      "description": "The bits of a word on one line, the bit order of the bus undone."
+    },
+    "LogicMark": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "Where it begins, in ns from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "Where it ends, in ns from the session's zero."
+        },
+        "what": {
+          "$ref": "#/$defs/LogicWhat",
+          "description": "What it marks."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "what"
+      ],
+      "additionalProperties": false,
+      "title": "LogicMark"
+    },
+    "LogicWhat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Taken": {
+              "$ref": "#/$defs/LogicTake"
+            }
+          },
+          "required": [
+            "Taken"
+          ],
+          "additionalProperties": false,
+          "description": "The capture, over the time its samples cover."
+        },
+        {
+          "const": "Triggered",
+          "description": "The sample it triggered on."
+        }
+      ],
+      "description": "What a mark of a capture says.",
+      "title": "LogicWhat"
+    },
+    "LogicTake": {
+      "type": "object",
+      "properties": {
+        "way": {
+          "$ref": "#/$defs/LogicWay",
+          "description": "How it was taken."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LogicLine"
+          },
+          "maxItems": 32,
+          "description": "Its lines, in the order of the track's channels. At most 32."
+        },
+        "rate_asked": {
+          "type": "number",
+          "description": "The rate asked for, in Hz."
+        },
+        "rate": {
+          "type": "number",
+          "description": "The rate the device set, in Hz."
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The input threshold asked for, in V; null for the device's own."
+        },
+        "samples": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The samples written; those lost are not counted."
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128
+            }
+          ],
+          "description": "Why it is not all that was asked for; null when it is. At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "way",
+        "lines",
+        "rate_asked",
+        "rate",
+        "threshold",
+        "samples",
+        "ended"
+      ],
+      "additionalProperties": false,
+      "title": "LogicTake",
+      "description": "What a capture was set to, and what the device made of it."
+    },
+    "LogicLine": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Its number on the device."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Its name. At most 32 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "channel",
+        "name"
+      ],
+      "additionalProperties": false,
+      "title": "LogicLine",
+      "description": "One line of a capture."
+    },
+    "LogicWay": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Capture": {
+              "type": "object",
+              "properties": {
+                "samples": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The samples asked for, those before the trigger included."
+                },
+                "pre_trigger": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The samples asked for before the trigger."
+                },
+                "trigger": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "What it waited for, in words. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "samples",
+                "pre_trigger",
+                "trigger"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Capture"
+          ],
+          "additionalProperties": false,
+          "description": "Into the device's memory, then read out."
+        },
+        {
+          "const": "Stream",
+          "description": "As a stream, until it was stopped."
+        }
+      ],
+      "description": "How a capture was taken.",
+      "title": "LogicWay"
+    },
+    "LineNote": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "Where it begins to hold, in ns from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "Where that ends, in ns from the session's zero."
+        },
+        "what": {
+          "$ref": "#/$defs/LineNoteWhat",
+          "description": "What it says."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "what"
+      ],
+      "additionalProperties": false,
+      "title": "LineNote"
+    },
+    "LineNoteWhat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "TakenOut": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "string",
+                  "maxLength": 16,
+                  "description": "The line, as the decoder names it. At most 16 bytes of UTF-8."
+                },
+                "pulses": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many."
+                },
+                "shortest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The filter: the shortest pulse that counts, in ns."
+                }
+              },
+              "required": [
+                "line",
+                "pulses",
+                "shortest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TakenOut"
+          ],
+          "additionalProperties": false,
+          "description": "Pulses too short for the filter of a line were taken out before it was decoded."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TooSlow": {
+              "type": "object",
+              "properties": {
+                "sample": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "From one sample to the next, in ns."
+                },
+                "bit": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The usual time of one bit, or of half a clock period, in ns."
+                }
+              },
+              "required": [
+                "sample",
+                "bit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooSlow"
+          ],
+          "additionalProperties": false,
+          "description": "The lines were sampled too slowly for their signal."
+        }
+      ],
+      "description": "What a note on lines says.",
+      "title": "LineNoteWhat"
     }
   }
 }

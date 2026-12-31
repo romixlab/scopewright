@@ -70,6 +70,7 @@ impl Classic {
             data: source.behind(kept, 0),
             interface_name: None,
             comment: None,
+            lost: None,
         })
     }
 }

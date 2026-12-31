@@ -1,8 +1,10 @@
 //! The app in a browser page (PLAT-6): its device, its files and how it draws.
 
 use eframe::egui;
+use std::path::PathBuf;
 use std::sync::Arc;
 use sw_session_ui::Picker;
+use wire_weaver::call::BoxFuture;
 
 use super::App;
 
@@ -29,6 +31,12 @@ impl App {
     /// Opens the demo, as its button on the start page does.
     pub fn open_demo(&mut self) {
         self.main.tabs.open_demo();
+    }
+
+    /// Opens the project file that `file` gives once it is read, such as one of the page's own server (PLAT-86). A link given
+    /// too waits for it.
+    pub fn open_fetched(&mut self, file: BoxFuture<'static, Result<PathBuf, String>>) {
+        self.main.links.fetch(file);
     }
 
     /// Shows how the browser page draws in the bottom bar and in the Settings window, with the choice to change it

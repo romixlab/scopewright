@@ -7,16 +7,20 @@ use crate::host::{SessionHost, Texts};
 use crate::logged;
 use crate::scripted::Script;
 use crate::unready::Unready;
+use crate::wired::wires_of;
 use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, LookupError, RoleOwned, SessionId, SourceRefOwned};
-use sw_decode::{Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, arrived, find_inputs, sources_of};
+use sw_decode::{
+    Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, Wire, arrived, check_channels, find_inputs,
+    lines_behind, ports_for, sources_of,
+};
 use sw_jobs::{Ended, Reply};
 use sw_script_api::ScriptId;
 use sw_session_api::{
-    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, JOBS_MAX, SOURCE_NAME_MAX, SessionError, SourceInfoOwned,
-    SourceKind,
+    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, JOBS_MAX, LineWireOwned, SOURCE_NAME_MAX, SessionError,
+    SourceInfoOwned, SourceKind,
 };
 use sw_session_host::calls::{cut, invalid, too_many};
 use sw_session_host::host::blocking;
@@ -97,12 +101,22 @@ impl Decoded {
             Self::Made(_) => None,
         }
     }
+
+    /// The one made from a file, if it is one.
+    fn made(self) -> Option<Made> {
+        match self {
+            Self::Made(made) => Some(made),
+            Self::Named(_) => None,
+        }
+    }
 }
 
-/// What `session.sources.attach_decoder` and `session.can.attach_dbc` ask for.
+/// What `session.sources.attach_decoder`, `attach_lines` and `session.can.attach_dbc` ask for.
 pub struct Asked {
     pub decoder: Decoded,
     pub inputs: Vec<SourceRefOwned>,
+    /// The channel of one of `inputs` for each line, for a decoder of lines; empty for any other.
+    pub lines: Vec<LineWireOwned>,
     /// Its parameters; one that is [Decoded::Made] takes none.
     pub params: Option<DecoderParamsOwned>,
     /// The sources connected now.
@@ -138,7 +152,8 @@ async fn kind_of(session: &dyn SessionHost, asked: &Asked, (script, halt): (Opti
     if asked.params.as_ref().is_some_and(|params| kind.params().hash != params.type_hash) {
         return Err(CallError::Api(SessionError::WrongParams));
     }
-    if asked.inputs.len() != kind.about.inputs.len() {
+    // of a decoder of lines the wires are checked
+    if kind.about.lines.is_empty() && asked.inputs.len() != kind.about.inputs.len() {
         return Err(invalid(1, "the decoder takes one source for each of its inputs"));
     }
     Ok(kind)
@@ -174,11 +189,9 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     let script = asked.decoder.id().and_then(|id| Script::of(at.texts, at.id, id)).map(Arc::new);
     let halt = Halt::default();
     let kind = kind_of(&**session, &asked, (script.as_ref(), &halt)).await?;
+    let wires = wires_of(&kind.about, (&asked.inputs, &asked.lines)).map_err(refusal)?;
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
-    let made = match asked.decoder {
-        Decoded::Made(made) => Some(made),
-        Decoded::Named(_) => None,
-    };
+    let made = asked.decoder.made();
     let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
     let runs_in_app = script.is_some() || made.is_some();
     let recipe = Recipe {
@@ -186,6 +199,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         params: asked.params.map(|params| params.bytes.into_inner()).unwrap_or_default(),
         host: Arc::clone(if runs_in_app { &decoders.scripts } else { &decoders.host }),
         name: name(id, made.as_ref(), &sources),
+        wires: wires.clone(),
     };
     try_out(decoders, &**session, recipe.clone()).await?;
     let again = made.as_ref().and_then(|made| change(&locked(&decoders.attached), session, (made, &sources)));
@@ -194,7 +208,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         return Ok(Attached { attachment, job: None });
     }
     let live: Vec<Source> = asked.live.iter().map(source).collect();
-    let sources = known(session, &kind, (sources, live)).await?;
+    let sources = known(session, (&kind, wires), (sources, live)).await?;
     if !decoders.has_room() {
         return Err(too_many(ATTACHMENTS_MAX));
     }
@@ -216,9 +230,13 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
 }
 
 /// `sources`, once each is known to `session` or among those `live`, and fits its input of `kind`.
-async fn known(session: &Arc<dyn SessionHost>, kind: &Arc<DecoderKind>, (sources, live): (Vec<Source>, Vec<Source>)) -> Reply<Vec<Source>> {
+async fn known(
+    session: &Arc<dyn SessionHost>,
+    (kind, wires): (&Arc<DecoderKind>, Vec<Wire>),
+    (sources, live): (Vec<Source>, Vec<Source>),
+) -> Reply<Vec<Source>> {
     let (held, kind) = (Arc::clone(session), Arc::clone(kind));
-    let check = move || check_sources(&*held, &kind, (&sources, &live)).map(|()| sources);
+    let check = move || check_sources(&*held, (&kind, &wires), (&sources, &live)).map(|()| sources);
     blocking(&**session.tasks(), TASK, check).await?
 }
 
@@ -271,6 +289,7 @@ pub async fn attach_to_file(
             bytes: MaxLen::new(params.initial).map_err(|_| CallError::Api(SessionError::WrongParams))?,
         }),
         live: Vec::new(),
+        lines: Vec::new(),
     };
     attach(decoders, at, (actor, asked)).await.map(Some)
 }
@@ -413,13 +432,22 @@ fn arrived_at(
     reach: (Nanos<i64>, Option<Nanos<i64>>),
 ) -> Result<Arrived, DecodeError> {
     let (captures, runs) = decoding::runs(session);
-    let inputs = (&*kind.about.inputs, sources);
+    let ports = ports_for(&kind.about, sources.len());
+    let inputs = (&*ports, sources);
     let newest = runs
         .iter()
         .rev()
         // a run that does not read, or holds other items, is not one it decodes
         .find_map(|run| find_inputs(&captures, *run, inputs).ok().flatten().map(|tracks| (*run, tracks)));
-    newest.map_or(Ok(Arrived::default()), |(run, tracks)| arrived(&captures, (run, &tracks), reach))
+    match newest {
+        None => Ok(Arrived::default()),
+        Some((run, tracks)) if kind.about.lines.is_empty() => arrived(&captures, (run, &tracks), reach),
+        // levels are read as changes, so the bytes stored say nothing of what the decoder is fed
+        Some((run, tracks)) => Ok(Arrived {
+            behind: lines_behind(&captures, (run, &tracks), reach.1)?,
+            ..Arrived::default()
+        }),
+    }
 }
 
 /// The outputs of the decoders attached in `session`, then what its tapes hold of devices, but for the sources `listed`
@@ -493,9 +521,10 @@ fn source(of: &SourceRefOwned) -> Source {
 
 /// Refuses a source that is neither `live` nor on a tape of `session`, and one whose track holds other items than its
 /// input takes.
-fn check_sources(session: &dyn SessionHost, kind: &DecoderKind, (sources, live): (&[Source], &[Source])) -> Reply<()> {
+fn check_sources(session: &dyn SessionHost, (kind, wires): (&DecoderKind, &[Wire]), (sources, live): (&[Source], &[Source])) -> Reply<()> {
     let (captures, runs) = decoding::runs(session);
-    for (port, source) in kind.about.inputs.iter().zip(sources) {
+    let ports = ports_for(&kind.about, sources.len());
+    for (port, source) in ports.iter().zip(sources) {
         let mut known = live.contains(source);
         let mut refused = None;
         for run in &runs {
@@ -510,6 +539,15 @@ fn check_sources(session: &dyn SessionHost, kind: &DecoderKind, (sources, live):
             return Err(refused.map_or(unknown, refusal));
         }
     }
+    // the newest recording of all the lanes tells which channels they have
+    let inputs = (&*ports, sources);
+    let newest = runs
+        .iter()
+        .rev()
+        .find_map(|run| find_inputs(&captures, *run, inputs).ok().flatten().map(|tracks| (*run, tracks)));
+    if let Some((run, tracks)) = newest.filter(|_| !wires.is_empty()) {
+        check_channels(&captures, (run, &tracks), wires).map_err(refusal)?;
+    }
     Ok(())
 }
 
@@ -517,7 +555,7 @@ fn check_sources(session: &dyn SessionHost, kind: &DecoderKind, (sources, live):
 fn refusal(error: DecodeError) -> CallError<SessionError> {
     match error {
         DecodeError::Engine(_) => CallError::Api(SessionError::WrongParams),
-        DecodeError::WrongItems { .. } => invalid(1, &error.to_string()),
+        DecodeError::WrongItems { .. } | DecodeError::Wires(_) => invalid(1, &error.to_string()),
         DecodeError::ForeignItems { .. } => invalid(0, &error.to_string()),
         other => Error::internal(other.to_string()).into(),
     }

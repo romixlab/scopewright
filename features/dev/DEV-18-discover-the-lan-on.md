@@ -13,6 +13,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/hub.rs
   - crates/tests/sw_commands_tests/tests/it/ww_hub.rs
   - crates/ui/sw_devices_ui/tests/it/hub.rs
+agents:
+  area: devices
+  can: Tell where devices are looked for, and start the search of the local network.
+  reach: [hub.sources, hub.discover]
+  words: [LAN, WiFi, mDNS, firewall]
 ---
 
 Discover on the Devices panel's sources line starts the search of the local network (mDNS, UDP port 5353), and the

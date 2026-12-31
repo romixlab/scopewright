@@ -68,3 +68,40 @@ impl Viewer {
         }
     }
 }
+
+/// Whose cameras a picture shows the frames of (CAM-3). A window the person let an agent see may still hold a camera they did
+/// not, so it stands beside the [Viewer].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CameraLeave {
+    /// Every project's: a person looks.
+    All,
+    /// This project's alone: the one the call is for, where the person let the agent see frames.
+    Of(SessionId),
+    /// Nobody's.
+    None,
+}
+
+impl CameraLeave {
+    /// Whether the frames of the cameras of `project` are seen.
+    pub fn sees(self, project: Option<SessionId>) -> bool {
+        match self {
+            Self::All => true,
+            Self::Of(own) => project == Some(own),
+            Self::None => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CameraLeave, SessionId};
+
+    #[test]
+    fn a_leave_is_for_one_project() {
+        let (own, other) = (SessionId(1), SessionId(2));
+        let sees = |leave: CameraLeave| [Some(own), Some(other), None].map(|project| leave.sees(project));
+        assert_eq!(sees(CameraLeave::All), [true; 3]);
+        assert_eq!(sees(CameraLeave::Of(own)), [true, false, false]);
+        assert_eq!(sees(CameraLeave::None), [false; 3]);
+    }
+}

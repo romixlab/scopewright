@@ -1,6 +1,7 @@
 //! Who listens while a frame is dissected.
 
 use crate::{Dissector, Field, Value};
+use core::fmt;
 use core::ops::Range;
 use sw_net_items::{Endpoint, FlowProtocol, StreamNumber, TcpFlags, TroubleKind};
 use ww_si::Bytes;
@@ -62,6 +63,11 @@ pub trait Sink {
     fn segment(&mut self, segment: &Segment) -> Option<StreamNumber> {
         let _ = segment;
         None
+    }
+
+    /// What the packet says in a few words, where a layer finds some.
+    fn summary(&mut self, text: fmt::Arguments<'_>) {
+        let _ = text;
     }
 
     /// Something of layer `layer` is wrong at byte `at`.

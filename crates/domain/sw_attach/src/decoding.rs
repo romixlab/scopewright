@@ -23,7 +23,7 @@ use futures_channel::oneshot;
 use std::sync::{Arc, Weak};
 use sw_api_types::{ActorId, RunId, SessionTime};
 use sw_capture::{Captures, TrackId};
-use sw_decode::{DecodeError, Halt, Pass, Recipe, Source, Stepped, Why, find_inputs, items_held};
+use sw_decode::{DecodeError, Halt, Pass, Recipe, Source, Stepped, Why, find_inputs, items_held, ports_for};
 use sw_jobs::{Busy, Ended, Stop};
 use sw_session_api::{AttachmentId, ChangeKind, JOB_PHASE_MAX, JobId};
 use sw_session_host::calls::cut;
@@ -151,7 +151,8 @@ impl Following {
         let (captures, runs) = runs(session);
         let known = |run: &RunId| self.decoded.iter().any(|decoded| decoded.input == *run);
         for run in runs.into_iter().filter(|run| !known(run)) {
-            let inputs = (&*self.plan.recipe.kind.about.inputs, self.plan.sources.as_slice());
+            let ports = ports_for(&self.plan.recipe.kind.about, self.plan.sources.len());
+            let inputs = (&*ports, self.plan.sources.as_slice());
             // a run that does not read, or holds other items under that name, is not one to decode
             let Ok(Some(tracks)) = find_inputs(&captures, run, inputs) else {
                 continue;

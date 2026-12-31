@@ -41,12 +41,14 @@ const HEAD: Bytes<u32> = Bytes::new(64 << 10);
 /// What is said of a file of which its reader left anything out.
 const LEFT_OUT: &str = "some of it is left out";
 
-/// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap`.
-const WORDS: [FewWords; 4] = [
+/// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap` and `sw_mcap`.
+const WORDS: [FewWords; 6] = [
     (&[LEFT_OUT], LEFT_OUT),
     (&["packets are longer than"], "long packets are cut"),
     (&["The comments of", "The names or comments of"], "long texts are cut"),
     (&["lie far behind later ones"], "some packets stand late"),
+    (&["whose checksum is wrong"], "some of it may be damaged"),
+    (&["are not drawn"], "values that are no number are missing"),
 ];
 
 /// What a session command answers.
@@ -59,6 +61,8 @@ pub(crate) enum ItemsFile {
     Packets,
     /// A CAN log: candump, ASC, or a capture of CAN frames (CAN-8).
     CanLog,
+    /// An MCAP file (FILE-28).
+    Mcap,
 }
 
 impl ItemsFile {
@@ -67,18 +71,24 @@ impl ItemsFile {
         if sw_imports::CAN_LOG_EXTENSIONS.contains(&extension) {
             return Some(Self::CanLog);
         }
+        if sw_imports::MCAP_EXTENSIONS.contains(&extension) {
+            return Some(Self::Mcap);
+        }
         sw_imports::PACKETS_EXTENSIONS.contains(&extension).then_some(Self::Packets)
     }
 
     /// The kind of `source`, whose extension says it is `self`: a capture may hold CAN frames instead of packets.
     fn by_head(self, source: &SourceFile) -> Reply<Self> {
+        if self == Self::Mcap {
+            return Ok(self);
+        }
         let head = source.head(HEAD).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
         Ok(if sw_imports::is_can_log(&head) { Self::CanLog } else { self })
     }
 
     /// The kind of file that `reader` reads; `None` for one that reads no items.
     fn read_by(reader: &ReaderId) -> Option<Self> {
-        [Self::Packets, Self::CanLog].into_iter().find(|kind| kind.reader() == *reader)
+        [Self::Packets, Self::CanLog, Self::Mcap].into_iter().find(|kind| kind.reader() == *reader)
     }
 
     /// The app's own reader of it.
@@ -86,6 +96,7 @@ impl ItemsFile {
         match self {
             Self::Packets => sw_imports::packets_reader(),
             Self::CanLog => sw_imports::can_log_reader(),
+            Self::Mcap => sw_imports::mcap_reader(),
         }
     }
 
@@ -94,14 +105,16 @@ impl ItemsFile {
         match self {
             Self::Packets => FileDate::Packets,
             Self::CanLog => FileDate::CanLog,
+            Self::Mcap => FileDate::Mcap,
         }
     }
 
-    /// The decoder of its items, and the label of the track it reads; none for frames that only a DBC file tells more of.
+    /// The decoder of its items, and the label of the track it reads; none for frames that only a DBC file tells more of, and for
+    /// values that are decoded already.
     fn decoder(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Packets => Some(("net", FRAMES_LABEL)),
-            Self::CanLog => None,
+            Self::CanLog | Self::Mcap => None,
         }
     }
 }

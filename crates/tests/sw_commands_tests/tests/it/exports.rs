@@ -210,9 +210,14 @@ async fn a_sounds_spectrum_is_offered_in_every_format_of_tables() {
     given.sort_unstable();
     assert_eq!(
         given,
-        ["arrow", "csv", "json", "npz", "tsv", "xlsx"].map(|format| format!("tech.vhrd.scopewright/{format}"))
+        ["arrow", "csv", "json", "mcap", "npz", "tsv", "xlsx"].map(|format| format!("tech.vhrd.scopewright/{format}"))
     );
-    assert!(spectra.iter().all(|offer| offer.off.is_none()), "{offers:?}");
+    let off: Vec<_> = spectra.iter().filter(|offer| offer.off.is_some()).collect();
+    let [mcap] = off.as_slice() else {
+        panic!("one format is off: {off:?}")
+    };
+    assert!(mcap.format.as_str().ends_with("/mcap"), "a file of messages with a time: {mcap:?}");
+    assert!(mcap.off.as_ref().is_some_and(|why| why.as_str().contains("these rows have none")), "{mcap:?}");
     let known = |id: &str| formats.iter().any(|format| format.id.as_str() == id);
     assert!(offers.iter().all(|offer| known(&offer.format)), "{offers:?}");
 }

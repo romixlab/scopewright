@@ -1,0 +1,33 @@
+[package]
+name = "sw_logic"
+description = "Logic analyzers: what one is asked for and what fits it, its raw words and transitions as levels, and a capture as digital lanes with the place of its trigger"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a capture written as a run that is taken back when it does not come whole
+eventfull_feed = { workspace = true }
+eventfull_feed_api = { workspace = true }
+eventfull_feed_store = { workspace = true }
+eventfull_reader_api = { workspace = true }
+sw_capture = { workspace = true }
+sw_describe = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+# the run a capture goes on, as the session prepares it
+sw_session = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# the analyzer: its channels, a capture and its data
+ww_logic_analyzer = { workspace = true, features = ["std"] }
+# where an analyzer lies in its device's API
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true }
+
+[lints]
+workspace = true

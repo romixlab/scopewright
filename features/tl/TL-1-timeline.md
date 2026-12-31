@@ -12,6 +12,12 @@ code:
   - crates/domain/sw_reader/src/read.rs
   - crates/domain/sw_reader/src/signal.rs
 related: [PLAT-2]
+agents:
+  area: views
+  can: Show a time span of chosen lanes on the timeline, at once or gliding.
+  reach: [view.show, view.glide]
+  lacks: An agent moves the view only while the person follows it.
+  words: [zoom, scroll, lane]
 ---
 
 - Done: the Timeline widget draws the tracks of the session's store, following session time while it records

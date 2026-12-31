@@ -13,6 +13,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/uart.rs
   - crates/product/scopewright/tests/it/record_panel.rs
 related: [DEV-5, UART-1, REC-1, REC-2]
+agents:
+  inside: how several readers share a stream of a device
 ---
 
 - A device has one reader per counted stream: a second open ends the first. `SharedStreams` stands before every

@@ -8,6 +8,8 @@ code:
 tests:
   - crates/tests/sw_agent_jobs/tests/it
 related: [AI-1, AI-31]
+agents:
+  inside: a measurement for people who work on the app
 ---
 
 - `just agent-jobs` runs six jobs once, `just agent-jobs --full` all twenty twice. They use the login's own allowance, so no

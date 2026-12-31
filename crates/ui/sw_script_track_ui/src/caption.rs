@@ -128,7 +128,7 @@ pub(crate) fn strip(ui: &Ui, lanes: Rect, caption: &CaptionOwned) -> bool {
 
 /// Whether the person's hand moved the view in this frame: a press, a scroll or a zoom on the `lanes` that `ui` drew, with nothing
 /// over them there.
-pub(crate) fn hand(ui: &Ui, lanes: Rect) -> bool {
+pub fn hand(ui: &Ui, lanes: Rect) -> bool {
     let (at, is_moved) = ui.input(|input| {
         let is_turned = input.smooth_scroll_delta != egui::Vec2::ZERO || input.zoom_delta() != 1.0;
         (input.pointer.latest_pos(), is_turned || input.pointer.primary_pressed())

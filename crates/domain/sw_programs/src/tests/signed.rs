@@ -4,7 +4,7 @@
 use super::made::{GRANTS, allowed, file, group, shape};
 use crate::agreed::{Agreed, Signed};
 use crate::held::waiting_readers;
-use crate::judge::{One, Own, ProgramRow, rows};
+use crate::judge::{self, One, Own, ProgramRow, rows};
 use crate::signed::{BySignature, ModuleKeys, Signature, SignedFiles, Trust, module_text};
 use crate::switched::{Switched, Turn};
 use crate::{APP, Work};
@@ -102,6 +102,35 @@ fn unfit(trust: &Trust, file: &ModuleFile) -> String {
         Signature::Unfit(why) => why,
         other => panic!("it does not count: {other:?}"),
     }
+}
+
+/// A program on PATH that Scopewright signed needs no click, as one in the module folders (DATA-24).
+#[test]
+fn a_signed_program_on_path_is_allowed_without_a_question() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let keys = Keys::new();
+    let made = file(root.path(), "a program", &shape(MODULE, &[Work::Step]));
+    put(&made, &signature(&keys.release, &text(&made)));
+    let bin = super::made::bin(root.path(), "bin");
+    let program = bin.join(format!("scopewright-made{}", std::env::consts::EXE_SUFFIX));
+    for suffix in ["", ".shape", ".minisig"] {
+        let with = |path: &Path| PathBuf::from(format!("{}{suffix}", path.display()));
+        std::fs::copy(with(&made.program), with(&program)).expect("copied");
+    }
+    super::made::make_program(&program);
+
+    let mut ones = Vec::new();
+    crate::on_path::Listing::of(bin.as_os_str()).read(&mut ones);
+    keys.trust().look(&mut ones);
+    let signed = Signed {
+        files: SignedFiles::among(&ones),
+        switched: Some(Switched::default()),
+        is_closed: true,
+    };
+    let rows = rows(&ones, &Agreed::of(AllowList::default()).with(signed), &Own::of(&InUse::own()), &[]);
+    let [row] = rows.as_slice() else { panic!("one program: {rows:?}") };
+    assert_eq!(row.place, judge::Place::Path);
+    assert!(row.is_by_signature() && matches!(standing(row), Standing::Allowed(_)), "{row:?}");
 }
 
 /// `shape` with all a program may ask for but a device.

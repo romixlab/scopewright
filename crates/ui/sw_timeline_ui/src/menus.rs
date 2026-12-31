@@ -4,7 +4,9 @@ use crate::drawn::Chosen;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::drawn::{Drawn, Now};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, exporting, head::Heads, lane_asks, lane_entries, lanes_picture::Lanes, toasts};
+use crate::{
+    FOLLOW_REPAINT, analyse::Analyses, ask, copy_link, exporting, head::Heads, lane_asks, lane_entries, lanes_picture::Lanes, toasts,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,6 +54,7 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
         }
     } else if let Some(entry) = &chosen.0
         && !lane_entries::chosen_again(ctx, commands, entry)
+        && !copy_link::chosen_on_lane(ctx, commands, entry)
     {
         match lane_asks::chosen_on_lane(commands, entry) {
             Some(asked) => ask::tell(ctx, asked),

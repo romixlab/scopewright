@@ -27,8 +27,10 @@ type Steps = Count<Cycle, i64>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceClock {
     boot: Tick,
-    /// How long the request for the reading was under way: the reading is off by half of it at most.
+    /// How long the request for the last reading was under way: the reading is off by half of it at most.
     trip: Ticks,
+    /// How far the clock was from the last reading as it came: its times reach the reading by the next one.
+    off: Ticks,
     /// The counted time of the last reading: the drift is `before` up to it and `after` from it on.
     bend: Tick,
     /// How far the host clock is ahead of the counted time at `bend`.
@@ -47,6 +49,7 @@ impl DeviceClock {
         Some(Self {
             boot: Tick(boot),
             trip,
+            off: Ticks(0),
             bend: Tick(halfway),
             ahead: Ticks(0),
             before: Ppb::new(0),
@@ -58,6 +61,16 @@ impl DeviceClock {
     #[must_use]
     pub fn boot(&self) -> Tick {
         self.boot
+    }
+
+    /// How far a host time it gives may be off: half the way of its last reading, and what it was off by then. How the
+    /// device's clock drifts is known from the second reading on, so the time since the first one adds some tens of
+    /// microseconds a second that are not in it.
+    #[must_use]
+    pub fn error(&self) -> Ticks {
+        // half a way of an odd length is rounded up
+        let way = self.trip.0 / 2 + self.trip.0 % 2;
+        Ticks(way.saturating_add(self.off.0.saturating_abs()))
     }
 
     /// The host time of the `counted` time, with the drift taken out.
@@ -174,6 +187,14 @@ mod tests {
         let clock = DeviceClock::read(Nanos::new(3_000), Tick(10_000), Tick(14_000));
         assert_eq!(clock.map(|clock| clock.boot()), Some(Tick(9_000)));
         assert_eq!(DeviceClock::read(Nanos::new(u64::MAX), Tick(0), Tick(0)), None, "past the host clock's range");
+    }
+
+    #[test]
+    fn a_reading_is_off_by_half_its_way_at_most() {
+        let error = |answered| DeviceClock::read(Nanos::new(3_000), Tick(10_000), Tick(answered)).map(|clock| clock.error());
+        assert_eq!(error(14_000), Some(Ticks(2_000)));
+        assert_eq!(error(14_001), Some(Ticks(2_001)), "never told smaller than it is");
+        assert_eq!(error(10_000), Some(Ticks(0)));
     }
 
     #[test]

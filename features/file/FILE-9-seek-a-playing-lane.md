@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_timeline_ui/src/play.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/linked.rs
+agents:
+  inside: how a click moves the place that plays
 ---
 
 Off the lane it lets the player go; it never snaps back to the playhead. A cursor put in another timeline leaves it

@@ -10,6 +10,12 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/heat_map.rs
   - crates/tests/sw_commands_tests/tests/it/made/fields.rs
+agents:
+  area: analyse
+  can: Count events per value of a field and window of time, as a heat map.
+  reach: [session.analyses.start#HeatMap, capture.fields]
+  lacks: "The menu of a lane starts none: only the command does."
+  words: [frames per ID, density]
 ---
 
 - Done: `session.analyses.start` counts an events track per bin of a numeric field and per window as a job with

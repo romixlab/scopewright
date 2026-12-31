@@ -7,6 +7,8 @@ code:
   - Cargo.lock
 tests:
   - crates/product/scopewright/tests/it/open.rs
+agents:
+  inside: how the app is built on Windows
 ---
 
 Scopewright builds and runs on Windows 11 x86_64 with the MSVC toolchain; [BUILDING.md](../../BUILDING.md) lists the tools and

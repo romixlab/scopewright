@@ -13,6 +13,11 @@ code:
 tests:
   - crates/ui/sw_i2c_ui/tests/it/line.rs
 related: [I2C-4]
+agents:
+  area: buses
+  can: Send I2C reads, writes and write-reads by the device's own commands, or in the bus tile, which saves them.
+  reach: [hub.connect, layouts.open_widget#i2c-commander]
+  words: [transaction, transfer, commander]
 ---
 
 - Done: the tile of a bus (I2C-4) holds them: one line with the chip's address, the kind, the bytes and the length sends

@@ -1,0 +1,1 @@
+<mujoco><default class="m"><default class="a"><default class="b"><geom type="box" size="1 1 1"/></default></default></default><default/><worldbody><geom class="b" fromto="0 0 0 0 0 1"/><body childclass="a"><geom size="1"/></body></worldbody></mujoco>

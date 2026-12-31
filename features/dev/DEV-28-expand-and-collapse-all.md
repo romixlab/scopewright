@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_tree_ui/src/folding.rs
 tests:
   - crates/ui/sw_tree_ui/tests/it/folding.rs
+agents:
+  inside: how the tree of the device view folds
 ---
 
 Each fold is kept by path, so traits not drawn yet fold too. The walk takes the array elements already read, asks the

@@ -45,9 +45,9 @@ const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
 /// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
 /// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), takes what every project uses for good
-/// (DATA-8), takes the guard off a device (SCR-10), says how the window plays or
-/// what this PC plays by itself (SCR-13).
-const PERSON_ONLY: [(&str, &str); 14] = [
+/// (DATA-8), takes the guard off a device (SCR-10), says how the window plays, whom
+/// the view follows (AI-5) or what this PC plays by itself (SCR-13).
+const PERSON_ONLY: [(&str, &str); 16] = [
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),
@@ -59,7 +59,9 @@ const PERSON_ONLY: [(&str, &str); 14] = [
     ("data", "remove_on_pc"),
     ("scripts", "leave_unguarded"),
     ("scripts.start", "set"),
+    ("view", "follow"),
     ("view", "next"),
+    ("view", "pause_follow"),
     ("view", "set_play"),
     ("view", "take_over"),
 ];

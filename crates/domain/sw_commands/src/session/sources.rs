@@ -9,9 +9,10 @@ use sw_api_types::{LimitError, SourceRefOwned};
 use sw_attach::{Asked, At, Decoded, SessionHost, Texts};
 use sw_recording::sources::{SOUND_SOURCE, keep_within, listed, sound_of, streaming};
 use sw_session_api::{
-    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
-    SourceInfoOwned, TakeLayoutOwned,
+    Attached, AttachmentId, ChangeKind, DELAYS_MAX, DecodeRate, DecoderParamsOwned, LineWireOwned, MISSING_MAX, MissingSourcesOwned,
+    SOURCES_MAX, SessionError, SourceDelayOwned, SourceInfoOwned, TakeLayoutOwned,
 };
+use sw_session_host::calls::invalid;
 use sw_session_host::host::blocking;
 use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
@@ -40,14 +41,14 @@ pub(super) async fn attach_in(
     process: &Arc<Process>,
     cx: &CallContext,
     (decoder, params): (Decoded, Option<DecoderParamsOwned>),
-    inputs: Vec<SourceRefOwned>,
+    (inputs, lines): (Vec<SourceRefOwned>, Vec<LineWireOwned>),
 ) -> Reply<Attached> {
     let actor = SessionArea::new(process).me(cx)?;
     let devices = streaming(&**process, cx).await;
     let live = devices
         .iter()
         .flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
-    let asked = Asked { decoder, inputs, params, live: live.collect() };
+    let asked = Asked { decoder, inputs, lines, params, live: live.collect() };
     let of = process.fixed(cx)?;
     let (key, session) = &of;
     let texts: Arc<dyn Texts> = process.scripts.clone();
@@ -124,11 +125,32 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         inputs: MaxLen<Vec<SourceRefOwned>, 8>,
         params: DecoderParamsOwned,
     ) -> Reply<Attached> {
-        attach_in(self.area.process, cx, (Decoded::Named(decoder), Some(params)), inputs.into_inner()).await
+        attach_in(self.area.process, cx, (Decoded::Named(decoder), Some(params)), (inputs.into_inner(), Vec::new())).await
+    }
+
+    async fn attach_lines(
+        &self,
+        cx: &CallContext,
+        decoder: MaxLen<String, 64>,
+        lines: MaxLen<Vec<LineWireOwned>, 64>,
+        params: DecoderParamsOwned,
+    ) -> Reply<Attached> {
+        let lines = lines.into_inner();
+        let sources = sw_attach::sources_named(&lines);
+        if sources.is_empty() {
+            return Err(invalid(1, "name a channel for each line of the decoder"));
+        }
+        attach_in(self.area.process, cx, (Decoded::Named(decoder), Some(params)), (sources, lines)).await
     }
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
         sw_attach::rate(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
+    }
+
+    async fn delays(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceDelayOwned>, DELAYS_MAX>> {
+        let session = self.area.session(cx)?;
+        let delays = super::delays::delays(&session);
+        Ok(MaxLen::new(delays).expect("cut to DELAYS_MAX"))
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {

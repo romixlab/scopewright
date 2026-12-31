@@ -18,6 +18,8 @@ code:
   - crates/domain/sw_describers/src/lib.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/i2c.rs
+agents:
+  inside: how each kind of item is told as text
 ---
 
 The crate that owns an item type tells its items through one `Describe` (`sw_describe/src/lib.rs`): a line, a

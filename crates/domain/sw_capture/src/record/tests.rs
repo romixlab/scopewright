@@ -6,8 +6,9 @@ use core::sync::atomic::{AtomicI64, Ordering};
 use futures_channel::mpsc::{Sender, channel};
 use futures_lite::future::{block_on, poll_once};
 use sw_clock::ClockFollower;
+use sw_delay::Delay;
 use wire_weaver::observe::ObserveEnd;
-use wire_weaver::stream::Session;
+use wire_weaver::stream::Cause;
 use ww_si::Nanos;
 use ww_tape::TrackRepeat;
 
@@ -68,6 +69,7 @@ impl Bench {
             stamp: None,
             extent: None,
             entries: None,
+            meter: Some(captures.delays().meter("pw0", "text", track)),
         };
         let (recorder, task) = Recorder::new(vec![input], Arc::new(move || Tick(told.load(Ordering::Relaxed))));
         Self {
@@ -102,6 +104,11 @@ impl Bench {
         self.captures.store().open_gap(self.run, self.track).map(|from| from.0)
     }
 
+    /// How far its track is behind at `now`; `None` while nobody writes it.
+    fn delay(&self, now: i64) -> Option<Delay> {
+        self.captures.delays().readers().first()?.delay(Tick(now))
+    }
+
     fn gaps(&self) -> Vec<(i64, i64)> {
         let gaps = self.captures.store().gaps(self.run, self.track);
         gaps.into_iter().map(|gap| (gap.start().0, gap.end().0)).collect()
@@ -134,6 +141,28 @@ fn taken(t: Second, value: u8) -> Positioned<Vec<u8>> {
         run: Delivered::Live,
         value: vec![value],
     }
+}
+
+/// An item of the backfill run whose first unit the device took at `t`.
+fn earlier(t: Second, value: u8) -> Positioned<Vec<u8>> {
+    Positioned::Item {
+        pos: 0,
+        units: 1,
+        t: Some(t),
+        clock_epoch: None,
+        run: Delivered::Backfill,
+        value: vec![value],
+    }
+}
+
+/// One unit lost in the live run.
+fn live_gap() -> Positioned<Vec<u8>> {
+    Positioned::Gap { run: Delivered::Live, at: 0, units: 1, cause: Cause::Device }
+}
+
+/// Session 1 resumed by its client, with a backfill run.
+fn resumed_with_backfill() -> Positioned<Vec<u8>> {
+    Positioned::Session(Session { live_from: 3, resume_from: Some(1), ..Session::new(1, 0) })
 }
 
 #[test]
@@ -277,19 +306,76 @@ fn the_backfill_of_another_session_is_recorded_whole() {
     let kept = Session { live_from: 1, resume_from: Some(0), ..resumed(2) };
     send.try_send(Ok(Positioned::Session(kept))).expect("the device kept items of its new session");
     send.try_send(Ok(taken(Second::micro(50_u32), 3))).expect("the newest comes first");
-    let earlier = Positioned::Item {
-        pos: 0,
-        units: 1,
-        t: Some(Second::micro(10_u32)),
-        clock_epoch: None,
-        run: Delivered::Backfill,
-        value: vec![2],
-    };
-    send.try_send(Ok(earlier)).expect("then those before it");
+    send.try_send(Ok(earlier(Second::micro(10_u32), 2))).expect("then those before it");
     assert!(!bench.turn(3_000_000), "the lane goes on");
     let mut items = bench.items();
     items.sort();
     assert_eq!(items, [(1_000_000, vec![1]), (2_960_000, vec![2]), (3_000_000, vec![3])]);
+}
+
+#[test]
+fn a_live_loss_after_a_resume_leaves_room_for_the_backfill() {
+    let (mut send, items) = stream();
+    let mut bench = Bench::new(Items::Positioned(items), None);
+    send.try_send(Ok(Positioned::Session(Session::new(1, 0)))).expect("it is recorded");
+    send.try_send(Ok(taken(Second::micro(100_u32), 1))).expect("it is recorded");
+    bench.turn(1_000_000);
+    send.try_send(Ok(Positioned::Disconnected)).expect("the link went down");
+    send.try_send(Ok(resumed_with_backfill())).expect("the device kept items");
+    send.try_send(Ok(live_gap())).expect("the first live unit is lost");
+    send.try_send(Ok(taken(Second::micro(2_100_u32), 4))).expect("the newest comes first");
+    bench.turn(3_000_000);
+    send.try_send(Ok(earlier(Second::micro(600_u32), 2))).expect("then those before it");
+    send.try_send(Ok(earlier(Second::micro(1_100_u32), 3))).expect("in order");
+    send.try_send(Ok(Positioned::BackfillDone)).expect("it caught up");
+    assert!(!bench.turn(3_000_000), "the lane goes on");
+    send.try_send(Ok(live_gap())).expect("a unit is lost");
+    send.try_send(Ok(taken(Second::micro(3_100_u32), 5))).expect("it is recorded");
+    bench.turn(4_000_000);
+    let mut items = bench.items();
+    items.sort();
+    let values: Vec<u8> = items.iter().flat_map(|(_, value)| value.clone()).collect();
+    assert_eq!(values, [1, 2, 3, 4, 5], "nothing the device kept is lost: {items:?}");
+    assert_eq!(bench.gaps(), [(3_000_001, 4_000_000)], "a later loss is marked as ever");
+}
+
+#[test]
+fn a_loss_after_the_whole_backfill_is_marked_behind_it() {
+    let (mut send, items) = stream();
+    let mut bench = Bench::new(Items::Positioned(items), None);
+    send.try_send(Ok(Positioned::Session(Session::new(1, 0)))).expect("it is recorded");
+    send.try_send(Ok(taken(Second::micro(100_u32), 1))).expect("it is recorded");
+    bench.turn(1_000_000);
+    send.try_send(Ok(resumed_with_backfill())).expect("the device kept items");
+    send.try_send(Ok(live_gap())).expect("the first live unit is lost");
+    send.try_send(Ok(earlier(Second::micro(600_u32), 2))).expect("it is recorded");
+    send.try_send(Ok(Positioned::BackfillDone)).expect("it came whole");
+    bench.turn(1_500_000);
+    send.try_send(Ok(taken(Second::micro(2_100_u32), 3))).expect("it is recorded");
+    bench.turn(3_000_000);
+    assert_eq!(bench.items(), [(1_000_000, vec![1]), (1_500_000, vec![2]), (3_000_000, vec![3])]);
+    assert_eq!(bench.gaps(), [(1_500_001, 3_000_000)], "from the last item kept to the first live one");
+}
+
+#[test]
+fn a_backfill_inside_a_state_s_gap_does_not_end_its_lane() {
+    let (mut send, items) = stream();
+    let mut bench = Bench::state(Items::Positioned(items));
+    send.try_send(Ok(Positioned::Session(Session::new(1, 0)))).expect("it is recorded");
+    send.try_send(Ok(taken(Second::micro(100_u32), 1))).expect("it is recorded");
+    bench.turn(1_000_000);
+    send.try_send(Ok(Positioned::Session(resumed(2)))).expect("the device started anew");
+    bench.turn(2_000_000);
+    let kept = Session { live_from: 1, resume_from: Some(0), ..Session::new(2, 0) };
+    send.try_send(Ok(Positioned::Session(kept))).expect("the link was down once more");
+    send.try_send(Ok(taken(Second::micro(1_000_u32), 3))).expect("the newest comes first");
+    send.try_send(Ok(earlier(Second::micro(500_u32), 2))).expect("then the one before it");
+    assert!(!bench.turn(3_000_000), "the lane goes on");
+    send.try_send(Ok(taken(Second::micro(2_000_u32), 4))).expect("it is recorded");
+    bench.turn(4_000_000);
+    let values: Vec<Vec<u8>> = bench.items().into_iter().map(|(_, value)| value).collect();
+    assert_eq!(values, [vec![1], vec![3], vec![4]], "the value inside the gap is left out");
+    assert_eq!(bench.gaps(), [(2_000_000, 3_000_000)], "the track says it knows nothing there");
 }
 
 #[test]
@@ -354,4 +440,39 @@ fn items_stand_where_the_followed_clock_says() {
     send.try_send(Ok(taken(Second::milli(20_000_u32), 2))).expect("it is recorded");
     bench.turn(20 * SECOND + 2_000_000);
     assert_eq!(bench.items(), [(SECOND, vec![1]), (20 * SECOND + 2_000_000, vec![2])]);
+}
+
+#[test]
+fn the_delay_of_a_track_counts_from_the_time_of_its_device() {
+    // asked for at 0, answered 1 ms later: the device booted with the session
+    let clock = DeviceClock::read(Nanos::new(500_000), Tick(0), Tick(1_000_000));
+    let (mut send, items) = stream();
+    let mut bench = Bench::new(Items::Positioned(items), clock);
+    send.try_send(Ok(taken(Second::milli(1_000_u32), 1))).expect("it is recorded");
+    let at = SECOND + 3_000_000;
+    bench.turn(at);
+    let delay = bench.delay(at).expect("an item came");
+    let to_pc = delay.to_pc.expect("the device's clock was read");
+    assert_eq!((to_pc.median, to_pc.most), (Nanos::new(3_000_000), Nanos::new(3_000_000)));
+    assert_eq!(delay.error, Some(Nanos::new(500_000)), "half the way of the reading");
+    assert_eq!(delay.behind.median, Nanos::new(3_000_000));
+    assert_eq!(delay.to_frame, None, "nothing draws it");
+
+    drop(bench.recorder.take());
+    assert!(bench.turn(at), "the recording stopped");
+    drop(bench.task);
+    assert!(bench.captures.delays().readers().is_empty(), "nobody writes it any more");
+}
+
+#[test]
+fn the_way_from_a_device_whose_clock_was_not_read_is_not_known() {
+    let (mut send, items) = stream();
+    let mut bench = Bench::new(Items::Positioned(items), None);
+    send.try_send(Ok(taken(Second::milli(1_000_u32), 1))).expect("it is recorded");
+    bench.turn(SECOND);
+    send.try_send(Ok(taken(Second::milli(1_500_u32), 2))).expect("it is recorded");
+    bench.turn(2 * SECOND);
+    let delay = bench.delay(2 * SECOND).expect("items came");
+    assert_eq!((delay.to_pc, delay.error), (None, None), "the first item stands at its arrival: that tells no way");
+    assert_eq!(delay.behind.median, Nanos::new(0));
 }

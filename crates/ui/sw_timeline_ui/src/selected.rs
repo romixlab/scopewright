@@ -3,6 +3,7 @@
 //! on a right click. The app holds one selection at a time, over all its windows.
 
 use crate::ask::{OwnLane, grabbed, hand, handed, own_lanes, shown_of, tell};
+use crate::copy_link::{can_lead_to, copy, link_for, linked_to};
 use crate::drawn::Drawn;
 use crate::place::session_span;
 use egui::{Pos2, Rect, Ui};
@@ -16,7 +17,7 @@ use sw_api_types::{SessionId, TimeRange, TrackId};
 use sw_areas_ui::menu::{self, Choice, MenuEnd, Offer};
 use sw_areas_ui::tools;
 use sw_capture::{ClockKey, Tick};
-use sw_commands::{Commands, HandOver};
+use sw_commands::{Commands, HandOver, LinkFor};
 use ve_picture::{DRAG_MIN, Outline, Tool};
 
 /// What a notice is headed when another entry did nothing.
@@ -423,6 +424,8 @@ fn offer(commands: &Commands, selection: &Selection, (host, is_shown): (&HostOff
         report: host.report.clone().and(shown.clone()),
         picture: host.picture.clone().and(shown.clone()),
         video: host.video.clone().and(shown),
+        link: can_lead_to(selection).and_then(|()| commands.may_link(LinkFor::Anyone)),
+        link_here: can_lead_to(selection).and_then(|()| commands.may_link(LinkFor::ThisPc)),
     }
 }
 
@@ -468,6 +471,7 @@ fn act(ctx: &egui::Context, commands: &Commands, drawn: &mut Drawn, choice: Choi
             let what = selected(drawn).and_then(|(tracks, span)| handed(commands, (&tracks, Some(span))));
             what.map(|what| Across::of(ctx).change(|board: &mut Board| board.agent = Some((commands.focused(), what))))
         }
+        Choice::CopyLink | Choice::CopyLinkHere => copy_link(ctx, commands, drawn, choice),
         Choice::Report | Choice::CopyPicture | Choice::RecordVideo => {
             let now = |outline| (commands.focused(), WindowId::of(ctx), outline, 0);
             let made = made_of(drawn).cloned().map(|made| (made.session, made.window, made.outline, made.number));
@@ -480,6 +484,13 @@ fn act(ctx: &egui::Context, commands: &Commands, drawn: &mut Drawn, choice: Choi
         Ok(()) => ctx.request_repaint(),
         Err(why) => sw_panels::notice::raise(ctx, NOT_DONE, why),
     }
+}
+
+/// Copies the link of `choice` to what is selected in `drawn`.
+fn copy_link(ctx: &egui::Context, commands: &Commands, drawn: &Drawn, choice: Choice) -> Result<(), String> {
+    let span = selected(drawn).and_then(|(tracks, span)| handed(commands, (&tracks, Some(span))));
+    let target = linked_to(drawn.view.selection(), span.ok().map(|span| span.target))?;
+    copy(ctx, commands, (&target, link_for(choice).unwrap_or(LinkFor::Anyone)))
 }
 
 /// The lanes and the time selected in `drawn`; the reason when there is no time.

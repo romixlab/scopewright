@@ -25,19 +25,31 @@ It is built for these kinds of work:
 - **Observation and history:** record for hours, then search and compare what happened.
 - **Control:** send transactions, switch power, set pins, from the same window that shows the result.
 
-## What it records
+## What works
 
-Scopewright treats every source the same way: as tracks of timed events or samples.
+Scopewright treats every source the same way: as tracks of timed events or samples on one timeline. You can do this
+with it today:
 
-- **Serial buses:** I2C, UART, SPI, CAN.
-- **Signals:** GPIO edges, analog channels, voltage, current and power.
-- **USB Power Delivery:** offers, contracts and messages.
-- **Network packets:** captures from files or live links.
-- **Logs:** device logs and text streams.
-- **Imported captures:** files from other tools, placed on the same timeline.
+- **Record devices:** UART traffic, calls to an I2C bus, frames of a CAN bus, edges of pins, analog channels, and any
+  other stream that a device offers.
+- **Record sound:** the inputs of a sound card, with a level that says whether a recording will be too loud or too quiet.
+- **Use serial ports:** a terminal opens any serial port of the computer, and the port records like any other source.
+- **Control devices:** switch and meter power, act as a USB Power Delivery source, set pins, edit registers, send CAN
+  frames, and call every command that a device describes.
+- **Open files:** sound files, network captures (`.pcap` and `.pcapng`), logs of CAN buses, and tables in text files.
+- **Decode:** CAN frames into signals by a DBC file, which describes the messages of a bus, and network packets layer
+  by layer up to the connections between two hosts.
+- **Analyse:** event rates, filters, heat maps, spectrograms, spectra, histograms, and XY views, each linked to the
+  timeline.
+- **Compare and annotate:** lay several projects on one timeline, place markers, and write comments on what you see.
+- **Keep results:** tables with units, plots, and files belong to the project, beside its recordings.
+- **Automate:** write scripts in the app, read projects in Python, and export, chart, and check from the command line.
+- **Work with an AI agent:** Claude Code, Codex, or Gemini runs in a tile or connects over the Model Context Protocol
+  (MCP). It uses the same commands as you do, and what acts on hardware can wait for your approval.
+- **Export:** recordings, tables, pictures, and videos in formats that other programs open.
 
-Decoders turn raw tracks into higher-level ones: bytes into frames, transactions into named register accesses,
-packets into flows. A decoder is a small crate, so adding a chip or a protocol does not touch the rest.
+Some of these have parts that are still missing. The [feature list](FEATURES.md) links to a page for each feature, which
+says what is done and what is left.
 
 ## Devices
 
@@ -46,12 +58,20 @@ device interface for small microcontrollers. A WireWeaver device describes its o
 show any such device without knowing it in advance. For the interfaces it knows, it adds dedicated panels.
 
 The first supported device is [Portwright](https://github.com/vhrdtech/portwright), a USB Type-C dongle. It
-has a hub, UART, I2C, GPIO, an analog-to-digital converter, a power switch and a power meter. Other adapters and
-importers follow.
+has a hub, UART, I2C, GPIO, an analog-to-digital converter, a power switch and a power meter. You can try every panel of
+it without hardware: choose "Try the demo" on the empty timeline, which connects a simulated Portwright.
+
+A serial port and a sound card need no WireWeaver: Scopewright lists those of the computer as devices.
 
 ## Status
 
-The project is at its start. The window opens, and nothing in the lists above works yet.
+Scopewright is in daily development and has no version 1.0 yet. It runs on Linux and Windows, and a smaller version runs
+in a browser. These things do not work yet:
+
+- Recording an SPI bus.
+- Capturing packets from a live network link.
+- Holding a session without a window, for example on a test server.
+
 [FEATURES.md](FEATURES.md) lists what works and what is planned, and [CHANGELOG.md](CHANGELOG.md) records each
 change.
 

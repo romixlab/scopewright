@@ -1,13 +1,18 @@
 //! What the panel knows of the session's decoders, and its calls: one read of them all, attach and detach.
 
+use crate::lanes::{self, Lane};
+use crate::lines::{Pin, refused_line};
+use crate::params::Given;
 use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::{DecoderDetailOwned, DecoderInfoOwned, Library as _};
 use sw_api::sw_session_api::{
-    AttachmentId, DecodeRate, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SourceInfoOwned, SourceKind,
-    Sources as _,
+    Attached, AttachmentId, DecodeRate, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, LineWireOwned, Session as _,
+    SessionError, SourceInfoOwned, SourceKind, Sources as _,
 };
+use sw_commands::Commands;
 use sw_panels::Failed;
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// The command the jobs of attached decoders are of.
@@ -17,7 +22,7 @@ const COMMAND: &str = "session.sources.attach_decoder";
 const ROLE: &str = "decoder-";
 
 /// The decoders and sources as last read.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct Shown {
     /// The decoders the app has.
     pub(crate) decoders: Vec<DecoderDetailOwned>,
@@ -25,6 +30,8 @@ pub(crate) struct Shown {
     pub(crate) unready: Vec<Unready>,
     /// What a decoder can read.
     pub(crate) sources: Vec<SourceInfoOwned>,
+    /// The digital lanes a decoder of lines can read, or why they are not known; none while no decoder reads lines.
+    pub(crate) lanes: Result<Vec<Lane>, String>,
     /// The decoders attached, the oldest first.
     pub(crate) attached: Vec<Attachment>,
 }
@@ -54,21 +61,48 @@ pub(crate) enum Done {
     /// The decoders and sources, read.
     Read(Shown),
     /// What a command came to, in words.
-    Sent(Result<String, String>),
+    Sent(Result<String, Refusal>),
+}
+
+/// Why a command was not done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Refusal {
+    pub(crate) place: Place,
+    pub(crate) why: String,
+}
+
+/// What a refusal is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// The line `line` of a decoder.
+    Line { decoder: String, line: String },
+    /// The parameters of a decoder.
+    Params { decoder: String },
+    /// Nothing of it alone.
+    Whole,
 }
 
 /// What the person asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ask {
-    /// This decoder on these sources, one for each input.
+    /// This decoder on what it is to read.
     Attach {
         decoder: String,
         name: String,
-        hash: [u8; 8],
-        inputs: Vec<SourceRefOwned>,
+        reads: Reads,
+        params: Given,
     },
     /// This attachment to end.
     Detach(AttachmentId),
+}
+
+/// What a decoder is attached to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Reads {
+    /// Sources, one for each input.
+    Inputs(Vec<SourceRefOwned>),
+    /// Channels of digital lanes, by the names of the lines.
+    Lines(Vec<(String, Pin)>),
 }
 
 impl Ask {
@@ -91,8 +125,8 @@ pub(crate) fn source_text(source: &SourceRefOwned) -> String {
     format!("{} {}", source.role.0.as_str(), source.path.as_str())
 }
 
-/// Reads the decoders, the sources and the jobs.
-pub(crate) async fn read(api: Caller) -> Result<Done, Failed> {
+/// Reads the decoders, the sources with the lanes among them, and the jobs of the session of `commands`.
+pub(crate) async fn read(api: Caller, commands: Commands) -> Result<Done, Failed> {
     let cx = api.cx();
     let (library, session) = (api.library(), api.session());
     let (mut decoders, mut unready) = (Vec::new(), Vec::new());
@@ -107,6 +141,11 @@ pub(crate) async fn read(api: Caller) -> Result<Done, Failed> {
     let sources = session.sources().list(&cx).await?.into_inner();
     let jobs = session.jobs().list(&cx).await?.into_inner();
     let (made, sources): (Vec<_>, Vec<_>) = sources.into_iter().partition(|source| source.kind == SourceKind::Decoded);
+    let lanes = if decoders.iter().any(|decoder| !decoder.lines.is_empty()) {
+        lanes_of(&commands, sources.clone()).await?
+    } else {
+        Ok(Vec::new())
+    };
     let mut attached = attachments(&made, &jobs);
     for one in attached
         .iter_mut()
@@ -115,43 +154,82 @@ pub(crate) async fn read(api: Caller) -> Result<Done, Failed> {
         // one detached meanwhile has none
         one.rate = session.sources().decoder_rate(&cx, one.id).await.ok();
     }
-    Ok(Done::Read(Shown { decoders, unready, sources, attached }))
+    Ok(Done::Read(Shown { decoders, unready, sources, lanes, attached }))
+}
+
+/// The digital lanes among `sources`, or why they do not read: the decoders of items are shown all the same.
+async fn lanes_of(commands: &Commands, sources: Vec<SourceInfoOwned>) -> Result<Result<Vec<Lane>, String>, Failed> {
+    let captures = commands.captures();
+    let read = move || lanes::read(&captures, &sources).map_err(|error| format!("The digital lanes do not read: {error}"));
+    Ok(commands.blocking("decoders.lanes", read).await?)
 }
 
 /// Does what `ask` says; the answer in words.
 pub(crate) async fn send(api: Caller, ask: Ask) -> Done {
+    let sent = match ask {
+        Ask::Attach { decoder, name, reads, params } => attach(&api, decoder, reads, params)
+            .await
+            .map(|attached| format!("{name} is attached as {}.", role(attached.attachment))),
+        Ask::Detach(id) => {
+            let detached = api.session().sources().detach_decoder(&api.cx(), id).await;
+            detached.map(|()| format!("{} is detached.", role(id))).map_err(whole)
+        }
+    };
+    Done::Sent(sent)
+}
+
+/// The refusal `why`, of nothing alone.
+fn whole(why: impl ToString) -> Refusal {
+    Refusal { place: Place::Whole, why: why.to_string() }
+}
+
+/// Attaches `decoder` to what it `reads`.
+async fn attach(api: &Caller, decoder: String, reads: Reads, params: Given) -> Result<Attached, Refusal> {
     let cx = api.cx();
     let session = api.session();
     let sources = session.sources();
-    let sent = async {
-        match ask {
-            Ask::Attach { decoder, name, hash, inputs } => {
-                let params = params(&decoder, hash)?;
-                let decoder = MaxLen::new(decoder).map_err(|error| error.to_string())?;
-                let inputs = MaxLen::new(inputs).map_err(|error| error.to_string())?;
-                let attached = sources.attach_decoder(&cx, decoder, inputs, params).await.map_err(|error| error.to_string())?;
-                Ok(format!("{name} is attached as {}.", role(attached.attachment)))
-            }
-            Ask::Detach(id) => {
-                sources.detach_decoder(&cx, id).await.map_err(|error| error.to_string())?;
-                Ok(format!("{} is detached.", role(id)))
-            }
-        }
+    let id = MaxLen::new(decoder.clone()).map_err(whole)?;
+    let params = DecoderParamsOwned {
+        type_hash: params.hash,
+        bytes: MaxLen::new(params.bytes).map_err(|error| Refusal {
+            place: Place::Params { decoder: decoder.clone() },
+            why: error.to_string(),
+        })?,
     };
-    Done::Sent(sent.await)
+    match reads {
+        Reads::Inputs(inputs) => {
+            let inputs = MaxLen::new(inputs).map_err(whole)?;
+            let attached = sources.attach_decoder(&cx, id, inputs, params).await;
+            attached.map_err(|error| refusal(error, decoder, &[]))
+        }
+        Reads::Lines(lines) => {
+            let wires = lines.iter().map(wire).collect::<Result<Vec<_>, _>>()?;
+            let wires = MaxLen::new(wires).map_err(whole)?;
+            let attached = sources.attach_lines(&cx, id, wires, params).await;
+            attached.map_err(|error| refusal(error, decoder, &lines))
+        }
+    }
 }
 
-/// The parameters decoder `id` starts with, whose type has the hash `type_hash`.
-// TODO(DEC-1): edited by their model, once a decoder takes any.
-fn params(id: &str, type_hash: [u8; 8]) -> Result<DecoderParamsOwned, String> {
-    if sw_decode::script_of(id).is_some() {
-        // a script takes none
-        let bytes = MaxLen::new(Vec::new()).map_err(|error| error.to_string())?;
-        return Ok(DecoderParamsOwned { type_hash, bytes });
-    }
-    let kind = sw_decode::decoder(id).ok_or_else(|| format!("The app has no decoder {id}."))?;
-    let bytes = MaxLen::new(kind.params().initial).map_err(|error| error.to_string())?;
-    Ok(DecoderParamsOwned { type_hash, bytes })
+fn wire((line, pin): &(String, Pin)) -> Result<LineWireOwned, Refusal> {
+    Ok(LineWireOwned {
+        line: MaxLen::new(line.clone()).map_err(whole)?,
+        source: pin.source.clone(),
+        channel: pin.channel,
+    })
+}
+
+/// `error` as the refusal to attach `decoder` to the channels of `lines`, at the line or the parameters it is about.
+fn refusal(error: CallError<SessionError>, decoder: String, lines: &[(String, Pin)]) -> Refusal {
+    let why = error.to_string();
+    let place = match &error {
+        CallError::Api(SessionError::WrongParams) => Place::Params { decoder },
+        _ => match refused_line(&why, lines) {
+            Some(line) => Place::Line { decoder, line: line.to_owned() },
+            None => Place::Whole,
+        },
+    };
+    Refusal { place, why }
 }
 
 /// The attachments whose outputs are `made`, each with its newest of `jobs`.
@@ -253,9 +331,10 @@ mod tests {
     }
 
     #[test]
-    fn a_script_is_attached_without_parameters() {
-        let params = params("script:7", [3; 8]).expect("no decoder of the app has that id");
-        assert_eq!((params.type_hash, params.bytes.into_inner()), ([3; 8], Vec::new()));
-        assert!(super::params("nothing", [0; 8]).is_err(), "any other id names a decoder of the app");
+    fn a_refusal_of_the_parameters_stands_at_them() {
+        let refused = refusal(CallError::Api(SessionError::WrongParams), "spi".to_owned(), &[]);
+        assert_eq!(refused.place, Place::Params { decoder: "spi".to_owned() });
+        let refused = refusal(CallError::Api(SessionError::UnknownDecoder), "spi".to_owned(), &[]);
+        assert_eq!(refused.place, Place::Whole);
     }
 }

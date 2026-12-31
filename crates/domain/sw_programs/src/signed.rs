@@ -25,7 +25,7 @@ use sw_session_host::lock::locked;
 /// The first line of each signed text: what the signature is for, and the form of the text.
 const PURPOSE: &str = "scopewright module v1";
 /// What follows the whole name of a program in the name of its signature file.
-const SIGNATURE_FILE_SUFFIX: &str = ".minisig";
+pub(crate) const SIGNATURE_FILE_SUFFIX: &str = ".minisig";
 /// The most bytes of a signature file that are read; minisign writes about 300.
 const SIGNATURE_BYTES_MAX: u64 = 4 << 10;
 /// The most bytes of a program that are read: the host of modules takes no larger one.
@@ -133,7 +133,7 @@ pub fn module_text(program: &Path, target: &str) -> io::Result<String> {
 }
 
 /// The path of `program` with `suffix` after its whole name.
-fn beside(program: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn beside(program: &Path, suffix: &str) -> PathBuf {
     let mut name = OsString::from(program);
     name.push(suffix);
     PathBuf::from(name)

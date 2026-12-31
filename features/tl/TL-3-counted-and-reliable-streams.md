@@ -11,6 +11,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/record.rs
 related: [TL-9]
+agents:
+  inside: how streams with counters are recorded; TL-5 tells of recording
 ---
 
 - Done: they are sources that can be recorded (`sw_devices/src/streams.rs`). `capture.record` takes their positioned

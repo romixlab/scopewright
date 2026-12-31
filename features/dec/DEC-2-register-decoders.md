@@ -13,6 +13,12 @@ tests:
   - crates/foundation/sw_regmap/tests/it/main.rs
   - crates/foundation/sw_regmap/tests/it/manual.rs
 related: [I2C-3]
+agents:
+  area: buses
+  can: Decode the I2C traffic of a BQ76952 battery monitor into named registers and values.
+  reach: [session.sources.attach_decoder#bq769x2]
+  lacks: The lane shows no text for these items.
+  words: [BMS, battery, TI]
 ---
 
 - Done: the register map of the BQ76952 (`sw_regmap`), held to the tables of its manual SLUUBY2B by tests, served by

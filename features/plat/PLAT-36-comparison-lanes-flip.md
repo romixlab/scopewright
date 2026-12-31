@@ -5,6 +5,8 @@ status: done
 summary: The timeline drew compared projects' lanes in either order from run to run, so the `tabs_comparison` snapshot failed most runs.
 tests:
   - crates/product/scopewright/tests/it/tabs.rs
+agents:
+  inside: a fault that is fixed
 ---
 
 The timeline drew the compared projects' lanes in either order from run to run, so the `tabs_comparison` snapshot of

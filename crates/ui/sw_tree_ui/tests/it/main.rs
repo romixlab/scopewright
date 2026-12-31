@@ -6,6 +6,7 @@
 
 mod dedicated;
 mod effects;
+mod fields;
 mod folding;
 mod questions;
 mod requests;
@@ -22,6 +23,7 @@ use sw_api::sw_api_types::RoleOwned;
 use sw_commands::Commands;
 use sw_devices::FakeHub;
 use sw_fake_device::{FakeMeter, FakeNumbers, FakePortwright};
+use sw_panels::field::DeviceFields;
 use sw_panels::{TraitName, WidgetKind};
 use sw_session_host::{Clock as _, SystemClock, Threads};
 use sw_tree_ui::{Settings, TreePanel};
@@ -130,8 +132,9 @@ impl Bench {
     fn view_of(&self, role: &str) -> Harness<'static, View> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let asking = sw_panels::Asking::of(&self.commands, runtime).expect("the person's");
+        let fields = DeviceFields::new(self.commands.clone(), asking.api().clone());
         let view = View {
-            panel: TreePanel::asking(asking, role.to_owned()),
+            panel: TreePanel::asking(asking, role.to_owned()).dragging(fields),
             settings: Settings::default(),
         };
         let ui = |view: &mut View, ui: &mut egui::Ui| view.panel.ui(ui, &mut view.settings);

@@ -12,6 +12,9 @@ holds what the windows show alike.
 `puck` says which timeline or chart a 3D mouse moves: the one used last in the window with the focus. A panel shows a
 chart through `puck::chart`.
 
+`field` is a field dragged by its name. A widget with the name calls `pick_up` and `menu`; a view that takes fields calls
+`offer` with the room for them and what a drop does. That is the one place where a new target joins.
+
 A panel calls the command API through `Commands::served`, so every call passes the gate. A panel's reads and commands
 run from its frames without blocking in `ve_basics::calls::Feed`: on a timer, or, through `following` and its `Changes`
 trigger, after `session.history.changes` tells of a change it shows. `show` draws a panel in its widget.

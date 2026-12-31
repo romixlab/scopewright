@@ -10,6 +10,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
 related: [TL-273, TL-279]
+agents:
+  inside: a bug fixed in how a second take draws
 ---
 
 A bug, fixed: a card recorded twice in one session drew nothing while the second take recorded, then the second

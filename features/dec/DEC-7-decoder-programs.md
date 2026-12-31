@@ -15,6 +15,12 @@ tests:
   - crates/domain/sw_programs/src/tests/judged.rs
   - crates/tests/sw_commands_tests/tests/it/export_modules/tracks.rs
 related: [DATA-14, DEC-4, SCR-4, AI-1]
+agents:
+  area: modules
+  can: Run a decoder or an analysis of a module program on a track or a span.
+  reach: [session.analyses.start#Program, session.analyses.start_span#Program]
+  lacks: Only the person can allow a module, in Settings.
+  words: [plugin, external program]
 ---
 
 A program speaks the pipeline contract of eventfull. It lies in a folder of its own in `modules`, as programs of exports,

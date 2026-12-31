@@ -20,6 +20,7 @@ fixed-version = []
 
 [dependencies]
 sw_items = { workspace = true }
+sw_fake_streams = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 # the I2C buses, served through the trait's local form

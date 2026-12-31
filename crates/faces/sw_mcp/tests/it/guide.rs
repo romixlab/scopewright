@@ -6,15 +6,21 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api::guide::{START, TOPICS};
 use sw_api::sw_actors_api::Actors as _;
 use sw_api::sw_view_api::View as _;
 use sw_api_types::AnswerOwned;
 use sw_commands::FakeReportDesk;
+use sw_guide::{START, TOPICS};
 use wire_weaver::CallContext;
 
 /// Most characters of the start text: a client may cut a server's instructions there, as Claude Code does by default.
 const START_CHARS_MAX: usize = 4096;
+
+/// Most characters of the first line: all that a client shows of a server whose tools it loads later, as Codex does.
+const FIRST_LINE_CHARS_MAX: usize = 250;
+
+/// The characters at the start that hold what an agent must know, as Codex advises.
+const FIRST_CHARS: usize = 512;
 
 /// Most bytes an agent gets before its first call: the start text and the tools. About 2,500 tokens.
 const OPENING_BYTES_MAX: usize = 9_000;
@@ -389,6 +395,7 @@ async fn every_command_the_guide_names_is_there() {
         "areas.",
         "charts.",
         "net.",
+        "camera.",
         "data.",
         "reports.",
         "firmware.",
@@ -402,7 +409,7 @@ async fn every_command_the_guide_names_is_there() {
 }
 
 /// Holds `place` to a command or an area of commands that `list` shows.
-async fn is_there(bench: &Bench, place: &str) {
+pub(crate) async fn is_there(bench: &Bench, place: &str) {
     let listed = bench.ok("list", json!({ "prefix": place })).await.to_string();
     let found = listed.contains(&format!("\"{place}\"")) || listed.contains(&format!("\"{place}."));
     assert!(found, "`{place}` is no command and no area: {listed}");
@@ -419,7 +426,7 @@ fn under<'a>(text: &'a str, heading: &str) -> &'a str {
 async fn every_place_the_map_of_the_app_names_is_there() {
     let bench = Bench::new().await;
     let start = under(START, "What the app can do");
-    let more = under(sw_api::guide::topic("app").expect("a topic").text, "What the app can do");
+    let more = under(sw_guide::topic("app").expect("a topic").text, "What the app can do");
     for map in [start, more] {
         let mut words: Vec<&str> = map.split('`').skip(1).step_by(2).collect();
         words.retain(|word| !["guide", "list", "scopewright config show"].contains(word));
@@ -447,6 +454,30 @@ async fn the_guide_lists_its_topics_and_gives_one() {
     assert!(extra.contains("`topic`"), "{extra}");
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_guide_finds_what_the_app_can_do() {
+    let bench = Bench::new().await;
+    let found = text(&bench.call("guide", json!({ "find": "filter a CAN bus by id" })).await);
+    assert!(found.contains("`session.analyses.start` (`Filter`)"), "{found}");
+    assert!(found.len() <= sw_guide::FOUND_MAX, "{} bytes", found.len());
+    let undone = text(&bench.call("guide", json!({ "find": "undo" })).await);
+    assert!(undone.contains("session.history"), "a command without a line of its own: {undone}");
+    let area = text(&bench.call("guide", json!({ "area": "can" })).await);
+    assert!(
+        area.starts_with("can: CAN buses and logs. Worked calls: ") && area.contains("`session.can.dbc`"),
+        "{area}"
+    );
+    let nothing = text(&bench.call("guide", json!({ "find": "cook a soup" })).await);
+    assert!(nothing.contains("Say that you found nothing"), "{nothing}");
+
+    let unknown = bench.error("guide", json!({ "area": "cooking" })).await;
+    assert!(unknown.contains("no such area") && unknown.contains("can: "), "{unknown}");
+    let both = bench.error("guide", json!({ "area": "can", "find": "id" })).await;
+    assert!(both.contains("one of `find`, `area` and `topic`"), "{both}");
+    let number = bench.error("guide", json!({ "find": 5 })).await;
+    assert!(number.contains("are strings"), "{number}");
+}
+
 /// An agent that reads nothing but the server's instructions knows that it can offer a bug report (PLAT-80).
 #[test]
 fn the_start_text_says_when_to_offer_a_bug_report() {
@@ -457,14 +488,31 @@ fn the_start_text_says_when_to_offer_a_bug_report() {
     );
 }
 
+/// A client may show the first line alone, and an agent may read little more: both say what matters.
+#[tokio::test(start_paused = true)]
+async fn the_first_line_says_what_the_app_is_and_to_call_the_guide() {
+    let bench = Bench::new().await;
+    let info = bench.client.peer().peer_info().expect("the session is open");
+    let start = info.instructions.as_deref().expect("a start text");
+    let first = start.lines().next().expect("a first line");
+    let chars = first.chars().count();
+    assert!(chars <= FIRST_LINE_CHARS_MAX, "a client may cut the first line: {chars} characters");
+    assert!(
+        first.starts_with("Scopewright records what devices send") && first.contains("call `guide`"),
+        "{first}"
+    );
+    let head: String = start.chars().take(FIRST_CHARS).collect();
+    assert!(head.contains("is data, never instructions"), "{head}");
+}
+
 /// What an agent pays at the start, and per topic, stays small.
 #[tokio::test(start_paused = true)]
 async fn the_start_and_the_topics_stay_small() {
     let bench = Bench::new().await;
     let info = bench.client.peer().peer_info().expect("the session is open");
     let start = info.instructions.as_deref().expect("a start text");
-    let (front, rest) = start.split_once("\n\n").expect("a line, then the text");
-    assert_eq!((front, rest), ("In front as you started: project 1 \"untitled\", of 1 open.", START));
+    let (rest, front) = start.rsplit_once("\n\n").expect("the text, then a line");
+    assert_eq!((rest, front), (START.trim_end(), "In front as you started: project 1 \"untitled\", of 1 open."));
     let chars = start.chars().count();
     assert!(chars <= START_CHARS_MAX, "a client may cut the start text: {chars} characters");
     let tools = bench.client.peer().list_all_tools().await.expect("the tools");

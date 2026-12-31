@@ -25,6 +25,6 @@ macro_rules! layers {
 }
 
 layers! {
-    tracks: [ethernet, vlan, arp, ipv4, ipv6, icmp, tcp, udp],
+    tracks: [ethernet, vlan, arp, ipv4, ipv6, icmp, tcp, udp, usb],
     plain: [icmpv6],
 }

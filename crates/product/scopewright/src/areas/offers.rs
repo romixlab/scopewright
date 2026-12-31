@@ -11,6 +11,9 @@ use sw_commands::{AreaHold, Commands};
 /// Why a comment has nowhere to be saved.
 const NO_PROJECT: &str = "Open or record a project first: a comment is saved in it";
 
+/// Why no link leads to an area of the window.
+pub(super) const NO_PLACE: &str = "A link leads to a place on the timeline: select it there";
+
 /// What can be done with a drawing in the project `session`: with its picture or the reason there is none, while the
 /// person writes a comment in the project `writing` or none.
 pub(super) fn offer(commands: &Commands, session: SessionId, (has_picture, writing): (Result<(), String>, Option<SessionId>)) -> Offer {
@@ -30,6 +33,8 @@ pub(super) fn offer(commands: &Commands, session: SessionId, (has_picture, writi
         report: has_picture.clone(),
         picture: has_picture.clone().and_then(|()| can_copy()),
         video: has_picture.and_then(|()| can_film()),
+        link: Err(NO_PLACE.to_owned()),
+        link_here: Err(NO_PLACE.to_owned()),
     }
 }
 

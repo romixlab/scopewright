@@ -1,0 +1,251 @@
+// sw_usb_items 0.37.0 traits and types, saved by `ww api save`.
+// Do not edit, bump the crate version and save a new snapshot instead.
+// shrink_wrap sha256: d0c5254cfba15d56d0dac297404bc5e63ae671c5b571416219d874c97e911d6f
+(magic: 2837124336, ww_self_version: (major: 0, minor: 19, patch: 0), root: (docs: [
+    "USB packets (NET-9): what the header of each packet of a USB capture says.",
+    "",
+    "The packets themselves are frames of `sw_net_items` with a link type of USB, so a capture of USB is read, shown and",
+    "filtered as any other. A [Usb] is an instant item of the track of their headers and names its frame by the number.",
+    "",
+    "A system tells of a transfer twice: once as a program hands it over, once as it is over. Both are packets of the",
+    "capture, and [Usb::transfer] is what the two share.",
+    "",
+    "Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes only as",
+    "wire_weaver\'s evolution rules allow (its docs, `evolution/versions.md`). A writer names the crate by [ITEMS].",
+], crate_idx: 0, trait_name: "sw_usb_items", items: [], compact_id: None, meta: None), types: [
+    SkippedFullVersion(crate_idx: 1, type_name: "Fixed", signature: [
+        223,
+        197,
+        254,
+        246,
+        200,
+        72,
+        219,
+        255,
+        57,
+        191,
+        136,
+        69,
+        91,
+        13,
+        152,
+        171,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "IndexFrom1", signature: [
+        215,
+        127,
+        214,
+        198,
+        162,
+        23,
+        156,
+        99,
+        73,
+        37,
+        233,
+        140,
+        235,
+        206,
+        160,
+        114,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "Unbounded", signature: [
+        231,
+        21,
+        225,
+        237,
+        67,
+        14,
+        89,
+        241,
+        222,
+        63,
+        201,
+        74,
+        234,
+        249,
+        90,
+        148,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "prefix::One", signature: [
+        3,
+        215,
+        251,
+        47,
+        111,
+        152,
+        131,
+        52,
+        101,
+        190,
+        109,
+        192,
+        225,
+        204,
+        220,
+        190,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "units::Byte", signature: [
+        60,
+        253,
+        22,
+        8,
+        79,
+        242,
+        180,
+        95,
+        53,
+        166,
+        124,
+        229,
+        95,
+        60,
+        215,
+        79,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "units::Item", signature: [
+        171,
+        78,
+        165,
+        230,
+        55,
+        63,
+        58,
+        231,
+        95,
+        11,
+        200,
+        167,
+        241,
+        250,
+        125,
+        110,
+    ]),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The header of a USB packet.",
+    ], ident: "Usb", generics: [], fields: Named([
+        (ident: Some("frame"), default: None, since: None, ty: Instance(type_idx: 1, args: [
+            Type(OutOfLine(type_idx: 5)),
+            Type(NumericAny(Base(U64))),
+            Type(OutOfLine(type_idx: 2)),
+        ]), docs: [
+            "The frame it is in.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("transfer"), default: None, since: None, ty: NumericAny(Base(U64)), docs: [
+            "The number of its transfer: the same in the packet that begins one and in the one that ends it, and used again",
+            "for a later one.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("phase"), default: None, since: None, ty: OutOfLine(type_idx: 7), docs: [
+            "When it was captured.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("kind"), default: None, since: None, ty: OutOfLine(type_idx: 8), docs: [
+            "The kind of its transfer.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("endpoint"), default: None, since: None, ty: OutOfLine(type_idx: 9), docs: [
+            "The endpoint it is for or from.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("length"), default: None, since: None, ty: Instance(type_idx: 0, args: [
+            Type(OutOfLine(type_idx: 4)),
+            Type(OutOfLine(type_idx: 3)),
+            Type(NumericAny(Base(U32))),
+            Type(OutOfLine(type_idx: 2)),
+        ]), docs: [
+            "The data asked for in a packet that begins a transfer, the data that went over in one that ends it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("status"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 10)), docs: [
+            "How the transfer ended; none in a packet that begins one.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("setup"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 11)), docs: [
+            "The request of a control transfer, where the packet has it.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "When in the life of its transfer a packet was captured.",
+    ], ident: "UsbPhase", generics: [], variants: [
+        (docs: [
+            "A program hands the transfer over.",
+        ], ident: "Submit", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The transfer is over.",
+        ], ident: "Complete", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "The system could not take the transfer.",
+        ], ident: "Refused", fields: Unit, discriminant: 2, since: None),
+    ], path: None, instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "The kind of a transfer.",
+    ], ident: "UsbTransfer", generics: [], variants: [
+        (docs: [
+            "A stream at a steady rate, whose lost packets are not sent again.",
+        ], ident: "Isochronous", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "Small packets the device is asked for at a steady interval.",
+        ], ident: "Interrupt", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A request with its answer.",
+        ], ident: "Control", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "Data as fast as the bus has room.",
+        ], ident: "Bulk", fields: Unit, discriminant: 3, since: None),
+    ], path: None, instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "An endpoint of a device: `1.5.2 in` is endpoint 2 of the device 5 on bus 1, which sends to the PC.",
+    ], ident: "UsbEndpoint", generics: [], fields: Named([
+        (ident: Some("bus"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
+            "The number of the bus on the PC.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("device"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
+            "The address of the device on its bus; 0 until it is given one.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("number"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+            "The number of the endpoint in the device.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("is_in"), default: None, since: None, ty: Bool, docs: [
+            "Whether it sends to the PC.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a transfer ended.",
+    ], ident: "UsbStatus", generics: [], variants: [
+        (docs: [
+            "The status of Linux: 0, or an error number below 0.",
+        ], ident: "Linux", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: NumericAny(Base(I32)), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "The `USBD_STATUS` of Windows.",
+        ], ident: "Windows", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: NumericAny(Base(U32)), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+    ], path: None, instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The 8 bytes every control transfer begins with.",
+    ], ident: "UsbSetup", generics: [], fields: Named([
+        (ident: Some("request_type"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+            "`bmRequestType`: bit 7 asks the device for data, bits 5 and 6 say whose request it is, the rest what of the device",
+            "it is for.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("request"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+            "`bRequest`, the number of the request.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("value"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
+            "`wValue`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("index"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
+            "`wIndex`, often an interface or an endpoint.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("length"), default: None, since: None, ty: Instance(type_idx: 0, args: [
+            Type(OutOfLine(type_idx: 4)),
+            Type(OutOfLine(type_idx: 3)),
+            Type(NumericAny(Base(U16))),
+            Type(OutOfLine(type_idx: 2)),
+        ]), docs: [
+            "`wLength`, the most data that follows.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+], traits: [], ext_crates: [
+    (crate_id: "sw_usb_items", version: (major: 0, minor: 37, patch: 0, pre: None, build: None)),
+    (crate_id: "exact_units", version: (major: 0, minor: 3, patch: 1, pre: None, build: None)),
+], root_omitted: None, wire: Some((line: 1, revision: 0)), ext_wire: Some([
+    Some((line: 1, revision: 0)),
+]), settings: None, moved_types: None, detail: None, short_name: None, bus: None)

@@ -1,0 +1,49 @@
+[package]
+name = "sw_mcap"
+description = "MCAP files: the container, the export format and the reader that makes tracks of its messages"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the checksums of a file, a chunk and an attachment
+crc32fast = { workspace = true }
+# the contract of a format that is written, and of a reader of files
+eventfull_export_module = { workspace = true }
+eventfull_reader_module = { workspace = true }
+eventfull_time = { workspace = true, features = ["std", "shrink_wrap"] }
+# the compressed chunks: both in Rust, no C
+lz4_flex = { workspace = true }
+ruzstd = { workspace = true }
+# messages in JSON
+serde_json = { workspace = true }
+# a CAN frame as an item with its whole definition
+shrink_wrap = { workspace = true, features = ["std"] }
+sw_api_types = { workspace = true, features = ["std"] }
+# how a bus is named on a track
+sw_can = { workspace = true }
+# a number with its unit and a named state, as the timeline draws them
+sw_can_items = { workspace = true, features = ["std"] }
+# the unit that a text names
+sw_dbc = { workspace = true }
+# a log line, and what dates a file
+sw_items = { workspace = true, features = ["std"] }
+sw_pcap = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
+# the hash that names the type of a CAN frame
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "information", "time"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+eventfull_export_testkit = { workspace = true }
+eventfull_table_host = { workspace = true }
+eventfull_table_testkit = { workspace = true }
+
+[lints]
+workspace = true

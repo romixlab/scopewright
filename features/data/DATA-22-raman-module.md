@@ -8,6 +8,12 @@ code:
 tests:
   - crates/product/sw_raman/tests/it
 related: [DATA-13, DATA-14, DATA-16, DATA-20]
+agents:
+  area: data
+  can: Name the bands of a Raman spectrum and get ratios and tube diameters, by a module program.
+  reach: [data.steps.list, data.recipes.run]
+  lacks: The module is built from the source, and the person has to allow it.
+  words: [carbon nanotube, graphene, D/G, silicon]
 ---
 
 The app has steps for any curve and knows nothing of Raman spectra. The module takes over after a fit, with the table of

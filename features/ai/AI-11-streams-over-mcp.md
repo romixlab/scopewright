@@ -8,6 +8,8 @@ code:
 tests:
   - crates/faces/sw_mcp/tests/it/streams.rs
   - crates/faces/sw_mcp/tests/it/samples.rs
+agents:
+  inside: the tools follow and send, which the start text of the agent names
 ---
 
 - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream,

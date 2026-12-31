@@ -6,6 +6,8 @@ summary: Each feature is a Markdown file under features/ with its status, summar
 code:
   - features
   - .gitattributes
+agents:
+  inside: how the features of the app are written down
 ---
 
 `spl features split` turned the single FEATURES.md into one file per feature, one folder per area, and

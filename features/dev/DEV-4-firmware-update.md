@@ -20,6 +20,12 @@ tests:
   - crates/ui/sw_devices_ui/tests/it/firmware.rs
   - crates/ui/sw_portwright_ui/tests/it/farm/updates.rs
 related: [DEV-34, DEV-35]
+agents:
+  area: devices
+  can: Look up the latest firmware of a Portwright and write it to one or several, one after another.
+  reach: [firmware.status, firmware.check, firmware.uses, firmware.update, layouts.open_widget#device-firmware]
+  lacks: It updates no other device and takes no image from a file.
+  words: [flash, DFU, bootloader, upgrade]
 ---
 
 A Portwright takes no image over its API: it restarts into the bootloader of its chip, and the image goes over USB DFU

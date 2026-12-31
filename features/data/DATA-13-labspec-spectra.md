@@ -14,6 +14,12 @@ tests:
   - crates/product/sw_labspec_reader/tests/it
   - fuzz/fuzz_targets/labspec.rs
 related: [DATA-6, DATA-4]
+agents:
+  area: data
+  can: Import a spectrum from a LabSpec .ngs file as a table with laser, exposure and history.
+  reach: [data.importers, data.import]
+  lacks: Maps and series of spectra are refused.
+  words: [Raman, spectrometer]
 ---
 
 `sw_import_labspec` takes the bytes of a file and gives a spectrum. It opens no file, so it can run in a process that has

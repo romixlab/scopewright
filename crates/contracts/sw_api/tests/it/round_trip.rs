@@ -17,6 +17,13 @@ fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -
         return least;
     }
     match ty {
+        // Its number is kept in the storage a device picks, which JSON does not tell: a sample has the one JSON gives.
+        TypeOwned::OutOfLine { .. } if is_quantity(ty, bundle) => {
+            let codec = Codec::new(bundle);
+            let zero = ValueOwned::default(ty, bundle).expect("a quantity has a default");
+            let json = codec.to_json(&zero, ty).expect("a quantity as text");
+            codec.from_json(&json, ty).expect("the text of a quantity")
+        }
         TypeOwned::OutOfLine { type_idx } => {
             let inner = bundle.get_ty(type_idx.0).expect("the type is in the bundle").0;
             sample(inner, bundle, depth + 1, filled)
@@ -38,6 +45,11 @@ fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -
         TypeOwned::Result { ok_ty, .. } => ValueOwned::Result(Ok(Box::new(sample(ok_ty, bundle, depth + 1, filled)))),
         _ => ValueOwned::default(ty, bundle).expect("every type has a default"),
     }
+}
+
+/// Whether `ty` is a `ww_si::Quantity` of some unit.
+fn is_quantity(ty: &TypeOwned, bundle: &ApiBundleOwned) -> bool {
+    matches!(ty.get_in_line(bundle), Ok(TypeOwned::Struct(item)) if item.ident.starts_with("Quantity<"))
 }
 
 /// The least value of a quantity that leaves 0 out, by its bounds, such as a width of 1 to 4 bytes, or as it counts from 1,
@@ -203,6 +215,7 @@ fn the_root_has_the_nine_areas_and_the_devices_mount() {
             "charts",
             "net",
             "firmware",
+            "camera",
             "devices",
             "devices_keys"
         ]

@@ -14,6 +14,11 @@ tests:
   - crates/domain/sw_readers/tests/it/can_log.rs
   - crates/tests/sw_commands_tests/tests/it/can_logs.rs
 related: [CAN-2, CAN-3]
+agents:
+  area: can
+  can: Open a candump, Vector ASC or pcapng log as a track of frames for each bus.
+  reach: [session.tapes.open_file]
+  words: [import, load]
 ---
 
 - `candump -l`, Vector's ASC and captures of link type 227 open as a track of frames for each bus, which a DBC file takes.

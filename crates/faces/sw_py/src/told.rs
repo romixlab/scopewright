@@ -1,10 +1,12 @@
 //! What Python is told beside the data: errors, warnings, gaps and notes; and the times it writes.
 
+use crate::quantity::quantity_of;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDelta, PyDict};
 use std::io;
 use sw_project_reader::{ErrorKind, NoteKind, ProjectError, Span, nanos_of_number, nanos_of_text};
+use ww_quantity::{DynQuantity, DynUnit, same_quantity};
 use ww_si::Nanos;
 
 /// The module with the exceptions and warnings: classes with two bases, which only Python itself can define.
@@ -103,8 +105,18 @@ pub(crate) fn to_py(py: Python<'_>, error: &ProjectError) -> PyErr {
         ErrorKind::Unknown => "UnknownNameError",
         ErrorKind::Ambiguous => "AmbiguousNameError",
     };
-    let made = py.import(ERRORS).and_then(|errors| errors.getattr(class)?.call1((error.text(),)));
+    raised(py, class, &error.text())
+}
+
+/// The exception `class` of the package, which says `text`.
+pub(crate) fn raised(py: Python<'_>, class: &str, text: &str) -> PyErr {
+    let made = py.import(ERRORS).and_then(|errors| errors.getattr(class)?.call1((text,)));
     made.map_or_else(|failed| failed, PyErr::from_value)
+}
+
+/// The exception of a call that does not fit, which says `why`.
+pub(crate) fn refused(py: Python<'_>, why: &str) -> PyErr {
+    raised(py, "RefusedError", why)
 }
 
 /// Runs `read` with the interpreter released, its error as Python's.
@@ -139,6 +151,8 @@ fn time(value: &Bound<'_, PyAny>) -> PyResult<Nanos<i64>> {
         nanos_of_text(&text)
     } else if let Ok(delta) = value.cast::<PyDelta>() {
         of_delta(delta)?
+    } else if let Some(quantity) = quantity_of(value)? {
+        of_own_quantity(&quantity)
     } else if value.hasattr("to_si")? {
         of_quantity(value)?
     } else {
@@ -158,8 +172,15 @@ fn of_delta(delta: &Bound<'_, PyDelta>) -> PyResult<Result<Nanos<i64>, ProjectEr
     Ok(nanos.map_err(|error| ProjectError::Refused(format!("{delta} is no time a run has: {error}"))))
 }
 
-/// The time the quantity `value` of `wire_weaver` is: Python's error where it is no quantity, the project's where it is
-/// one of something else.
+/// The time `quantity` is; the project's error where it is one of something else.
+fn of_own_quantity(quantity: &DynQuantity) -> Result<Nanos<i64>, ProjectError> {
+    let is_time = quantity.origin.is_none() && DynUnit::from_name("Second").is_ok_and(|second| same_quantity(&quantity.unit, &second));
+    let seconds = quantity.to_si_f64().filter(|_| is_time);
+    nanos_of_number(seconds.ok_or_else(|| ProjectError::Refused(format!("{quantity} is no time")))?)
+}
+
+/// The time the quantity `value` is, of a `wire_weaver` too old to tell its number and unit: Python's error where it is no
+/// quantity, the project's where it is one of something else.
 fn of_quantity(value: &Bound<'_, PyAny>) -> PyResult<Result<Nanos<i64>, ProjectError>> {
     let second = PyDict::new(value.py());
     second.set_item("s", 1)?;

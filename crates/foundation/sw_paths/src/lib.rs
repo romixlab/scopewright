@@ -8,11 +8,15 @@
 mod migrate;
 #[cfg(not(target_arch = "wasm32"))]
 mod private;
+#[cfg(not(target_arch = "wasm32"))]
+mod writers;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use migrate::{Moved, migrate_projects};
 #[cfg(not(target_arch = "wasm32"))]
 pub use private::{make_private, open_own, take_turn, write_private};
+#[cfg(not(target_arch = "wasm32"))]
+pub use writers::is_kept_from_others;
 
 use std::path::{Path, PathBuf};
 

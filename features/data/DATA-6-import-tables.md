@@ -21,6 +21,11 @@ tests:
   - crates/product/scopewright/tests/it/data_import.rs
   - crates/tests/sw_commands_tests/tests/it/data_import.rs
 related: [FILE-1, DATA-2]
+agents:
+  area: data
+  can: Import a CSV file or a pasted text as a table, after a preview that can be corrected.
+  reach: [data.preview_import, data.import]
+  words: [TSV, spreadsheet, separator]
 ---
 
 `sw_import_csv` takes bytes in pieces of any size and gives columns of numbers, dates and text, so the import can run in a

@@ -83,8 +83,9 @@ pub trait ViewApi {
     #[effect(edit)]
     fn show_target(target: Target<'i>) -> Result<(), ViewError>;
 
-    /// Switches "follow this agent" on or off: only an actor followed may move the shared view. Persons alone may call
-    /// it.
+    /// Switches "Follow" of an agent or a program on or off: only an actor followed may move the shared view. One at a time:
+    /// following another ends the first. A hand of the person pauses it ([ViewApi::pause_follow]); switched on again it
+    /// goes on. It ends when the actor leaves, and is never saved. Persons alone may call it.
     #[effect(edit)]
     fn follow(actor: ActorId, on: bool) -> Result<(), ViewError>;
 
@@ -160,7 +161,8 @@ pub trait ViewApi {
     fn next() -> Result<(), ViewError>;
 
     /// Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until
-    /// play starts the next one. The window with the timeline calls it. Persons alone may call it.
+    /// play starts the next one, and following pauses as by [ViewApi::pause_follow]. The window with the timeline calls it.
+    /// Persons alone may call it.
     #[effect(edit)]
     fn take_over() -> Result<(), ViewError>;
 
@@ -174,6 +176,25 @@ pub trait ViewApi {
     /// The tracks [ViewApi::solo] has heard alone now.
     #[effect(read)]
     fn soloed() -> Result<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>, ViewError>;
+
+    /// Whom the person follows, and whether that is paused; `None` for nobody.
+    #[effect(read)]
+    fn following() -> Result<Option<Following>, ViewError>;
+
+    /// Tells that the person moved the playhead or the view by hand: whoever they follow moves it no more until
+    /// [ViewApi::follow] switches it on again. The scripts that play started go on. The window with the timeline calls it.
+    /// Persons alone may call it.
+    #[effect(edit)]
+    fn pause_follow() -> Result<(), ViewError>;
+}
+
+/// Whom the person follows.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Following {
+    /// The agent or program.
+    pub actor: ActorId,
+    /// The person moved the view by hand since: the actor's moves are refused until the person goes on.
+    pub is_paused: bool,
 }
 
 /// The longest [ViewApi::glide].
@@ -295,8 +316,9 @@ pub enum ViewError {
         /// The limit passed.
         limit: LimitError,
     },
-    /// Moving the person's view needs "follow this agent" switched on. A script that play started moves it too, until the person
-    /// moves it by hand; the next script play starts may move it again. The script may catch this and go on.
+    /// The person does not follow you now, so you may not move their view. Only they switch it on: "Follow" in your row under
+    /// Edit, Agents, or "Go on" over the timeline after they moved it by hand. A script that play started moves it too, until
+    /// the person moves it by hand; the next script play starts may move it again. The script may catch this and go on.
     NotFollowed,
     /// The timeline does not play at {speed} times real time: from 1 to {top}, either way.
     Speed {

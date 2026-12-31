@@ -69,6 +69,13 @@ pub trait Describe: Send + Sync {
     }
 }
 
+/// What `fields`, each a name and its meaning, says of the field `name`: the answer of [Describer::about] for a describer
+/// with a list of them.
+#[must_use]
+pub fn meaning(fields: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
+    fields.iter().find(|(field, _)| *field == name).map(|(_, meaning)| *meaning)
+}
+
 /// What a lane of one type of items holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Holds {

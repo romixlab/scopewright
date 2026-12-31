@@ -6,6 +6,7 @@
 
 pub mod can_frames;
 pub mod can_timers;
+pub mod delay_tracks;
 pub mod firmware;
 mod host;
 pub mod hub;

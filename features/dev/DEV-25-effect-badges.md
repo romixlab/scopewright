@@ -8,6 +8,8 @@ code:
 tests:
   - crates/tests/sw_fake_device/src/store.rs
   - crates/ui/sw_tree_ui/tests/it/effects.rs
+agents:
+  inside: how the device view marks what a call does
 ---
 
 Each item shows its effects (wire_weaver API-58) as badges, their meaning on hover, a property's as those of its write;

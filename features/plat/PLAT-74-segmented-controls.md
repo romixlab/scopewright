@@ -18,6 +18,8 @@ tests:
 media:
   - crates/ui/sw_uart_ui/tests/snapshots/uart_terminal.png
 related: [TL-286]
+agents:
+  inside: how groups of buttons look
 ---
 
 - The picked or switched-on segment has a tint and an underline (`ve_theme::segments`).

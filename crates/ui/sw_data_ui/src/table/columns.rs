@@ -1,12 +1,12 @@
 //! Which columns are shown, how wide, and which fold away.
 
 use super::form::{self, Form};
-use crate::open::DraggedColumn;
 use egui::{DragAndDrop, Rect, Ui};
 use egui_tabular::{ColumnInfo, ColumnUid, TableViewConfig};
 use eventfull_dataset::{ColumnIndex, Columns};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api::sw_api_types::DataRefOwned;
+use sw_panels::field::{self, DraggedField};
 
 /// The column of the rows' numbers. No table has so many columns that one of them gets this.
 pub(super) const ROW: ColumnUid = ColumnUid(u32::MAX);
@@ -189,7 +189,7 @@ impl Places {
 }
 
 /// The payload of a drag over the table: the table widget knows its columns by number and takes no other payload, while
-/// a plot takes a [DraggedColumn].
+/// a plot takes a [DraggedField].
 pub(super) struct Dragging {
     /// Whether a column of another table widget is dragged.
     is_foreign: bool,
@@ -199,22 +199,22 @@ impl Dragging {
     /// Gives a column of `table` that is dragged over `rows` back to the table widget, which puts it beside another.
     pub(super) fn before(ui: &Ui, rows: Rect, (table, columns): (&DataRefOwned, &Columns)) -> Self {
         let is_foreign = DragAndDrop::has_payload_of_type::<ColumnUid>(ui.ctx());
-        let dragged = DragAndDrop::payload::<DraggedColumn>(ui.ctx()).filter(|dragged| dragged.table == *table);
-        if let Some(dragged) = dragged
+        let dragged = field::dragged(ui.ctx());
+        if let Some((_, column)) = dragged.as_ref().and_then(|dragged| dragged.column()).filter(|(of, _)| *of == table)
             && ui.rect_contains_pointer(rows)
-            && let Ok(at) = columns.find(&dragged.column)
+            && let Ok(at) = columns.find(column)
         {
             DragAndDrop::set_payload(ui.ctx(), ColumnUid(at.get()));
         }
         Self { is_foreign }
     }
 
-    /// Makes a column dragged by its head in this frame a [DraggedColumn] for whoever is drawn next.
+    /// Makes a column dragged by its head in this frame a [DraggedField] for whoever is drawn next.
     pub(super) fn after(self, ui: &Ui, (table, columns): (&DataRefOwned, &Columns)) {
         let uid = DragAndDrop::payload::<ColumnUid>(ui.ctx()).filter(|_| !self.is_foreign);
         let column = uid.and_then(|uid| index(*uid)).and_then(|at| columns.get(at).ok());
-        if let Some(column) = column {
-            DragAndDrop::set_payload(ui.ctx(), DraggedColumn { table: table.clone(), column: column.name.clone() });
+        if let Some(field) = column.and_then(|column| DraggedField::of_column(table, &column.name)) {
+            DragAndDrop::set_payload(ui.ctx(), field);
         }
     }
 }

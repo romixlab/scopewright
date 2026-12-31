@@ -10,6 +10,7 @@ mod asking;
 mod big;
 mod boards;
 mod bursts;
+mod camera;
 mod can;
 mod can_health;
 mod can_logs;
@@ -34,6 +35,7 @@ mod data_steps;
 mod data_tables;
 mod decoders;
 mod defined;
+mod delays;
 mod demo;
 mod demo_tour;
 mod derived;
@@ -50,6 +52,7 @@ mod export_modules;
 mod exports;
 mod exports_spectrogram;
 mod exports_tables;
+mod fields;
 mod files;
 mod filter;
 mod finding;
@@ -60,6 +63,7 @@ mod held;
 mod held_levels;
 mod hub;
 mod i2c;
+mod i2c_lines;
 mod import;
 mod import_undo;
 mod joining;
@@ -67,12 +71,16 @@ mod kept_grants;
 mod lane_list;
 mod lane_sounds;
 mod lanes;
+mod lasting_links;
 mod layouts;
 mod leaving;
 mod library;
+mod logic;
+mod logic_stream;
 mod looks;
 mod made;
 mod marks;
+mod mcap_files;
 mod memory;
 mod moved;
 mod moves;
@@ -81,6 +89,7 @@ mod observed;
 mod ogg;
 mod old_scripts;
 mod onto;
+mod own_types;
 mod packet_lane;
 mod packets;
 mod page_files;
@@ -121,6 +130,8 @@ mod sound_files;
 mod sources;
 mod span;
 mod spectrogram;
+mod spi_send;
+mod spi_watch;
 mod spilling;
 mod split;
 mod strays;
@@ -133,6 +144,7 @@ mod tiles;
 mod tour;
 mod tree;
 mod uart;
+mod uart_lines;
 mod unasked;
 mod undo_kinds;
 mod undo_saved;
@@ -212,6 +224,9 @@ impl Tasks for TokioTasks {
         Ok(())
     }
 }
+
+/// The bytes free on the disk of a bench: 1 TiB, more than any setting keeps free.
+const DISK_FREE: u64 = 1 << 40;
 
 /// The connection of agent `claude-code#1`.
 const AGENT: Connection = Connection(1);
@@ -324,8 +339,9 @@ impl Bench {
         // no worker lies beside a test
         commands.use_importer(sw_data::import::Importer::in_place());
         commands.set_widget_kinds(["terminal".to_owned()]);
-        // what is taken out goes to a drive with room, whatever that of the test has
-        commands.use_drives(|_folder| Ok(1 << 40));
+        // its projects lie on a disk with room, as does what is taken out, whatever the disk of the test has
+        commands.use_disk(|_folder| Ok(DISK_FREE));
+        commands.use_drives(|_folder| Ok(DISK_FREE));
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let hub = Arc::new(sw_devices::FakeHub::new());

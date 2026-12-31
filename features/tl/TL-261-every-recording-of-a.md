@@ -7,6 +7,8 @@ code:
   - crates/domain/sw_session/src/tapes.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/record.rs
+agents:
+  inside: every recording of a stream draws, as anyone expects
 ---
 
 Every recording of a stream draws (bug, fixed): a stream recorded twice in one session drew only its first recording,

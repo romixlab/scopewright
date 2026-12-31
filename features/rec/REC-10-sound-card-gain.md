@@ -8,6 +8,8 @@ code:
 tests:
   - crates/ui/sw_audio_in_ui/tests/it/set_up.rs
 related: [REC-3, REC-9]
+agents:
+  inside: commands of the sound card as a device, which DEV-19 tells
 ---
 
 - Set to 0 dB stands beside the gain. A gain other than 0 dB on a card with a knob has a line with the same button.

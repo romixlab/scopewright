@@ -19,6 +19,8 @@ tests:
   - crates/ui/sw_devices_ui/tests/it/list.rs
   - crates/product/scopewright/tests/it/devices.rs
 related: [DEV-1, DEV-7, DEV-8, PLAT-6]
+agents:
+  inside: what the app says of a device whose firmware does not match
 ---
 
 - wire_weaver decides whether the two understand each other. An older device that its client still talks to opens as

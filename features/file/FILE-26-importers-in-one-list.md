@@ -18,7 +18,13 @@ tests:
   - crates/ui/sw_session_ui/src/open/importers/tests.rs
   - crates/product/scopewright/tests/it/import_menu.rs
   - crates/ui/sw_import_ui/tests/it/file_window.rs
-related: [FILE-1, FILE-3, DATA-3, DATA-14, DATA-15, AI-1]
+related: [FILE-1, FILE-3, FILE-28, DATA-3, DATA-14, DATA-15, AI-1]
+agents:
+  area: data
+  can: List the importers of the app and of its modules, and take a file in with one.
+  reach: [data.importers, data.import]
+  lacks: A module that has the network gets a file from the person's hand alone.
+  words: [import, reader, plugin]
 ---
 
 An importer has an id that stays, a name, a line of help, the extensions of its files, what it makes (tracks, tables, both, or a kept file)

@@ -31,7 +31,7 @@ const LAST: SessionTime = SessionTime::new(Nanos::new(103_000_000_000));
 const HUM_NS: i64 = 100_000_000;
 
 /// A session clock that stands an hour into the session, long after its recordings.
-struct HourClock;
+pub(crate) struct HourClock;
 
 impl Clock for HourClock {
     fn now(&self) -> SessionTime {

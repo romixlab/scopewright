@@ -5,12 +5,19 @@ use serde_json::json;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use sw_agent::{Opened, OtherPc, Preset, Program, Seat, Shown, TellError, TileId, Token};
+use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{KeepsOwned, NotKept};
+use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_serve::{BridgeError, far_bridge};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 use tokio::net::TcpStream;
 use tokio::task::{JoinHandle, JoinSet};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// The character that makes a project's name longest where an agent is told it: three bytes, written as `\u{200b}`.
+const LONGEST_TOLD: &str = "\u{200b}";
 
 /// A program that takes everything.
 struct Quiet;
@@ -100,6 +107,14 @@ async fn is_turned_away(address: SocketAddr, first: &[u8]) -> bool {
 async fn an_agent_on_another_pc_joins_with_its_token_and_is_told_where_it_is() {
     let bench = Bench::new();
     let _host = bench.host();
+    let served = bench.commands.clone().served();
+    let longest = MaxLen::new(LONGEST_TOLD.repeat(21)).expect("63 bytes");
+    served
+        .session()
+        .project()
+        .rename(&CallContext::local(), longest)
+        .await
+        .expect("an untitled project takes a name");
     let shown = seated(&bench, 3, Some("build"));
     let door = opened(&bench);
     let (stdio, ended) = bridged(door.address, 3);
@@ -107,8 +122,13 @@ async fn an_agent_on_another_pc_joins_with_its_token_and_is_told_where_it_is() {
     assert!(me(&client).await.to_string().contains("Claude@build"), "the tile's name");
     let info = client.peer_info().expect("it opened");
     let guide = info.instructions.as_deref().expect("a guide");
-    assert!(guide.starts_with("You run on another PC"));
-    assert!(guide.chars().count() <= 4096, "a client may cut more, as Claude Code does");
+    assert!(guide.starts_with("Scopewright records"), "a client may show the first line alone: {guide}");
+    let (text, front) = guide.rsplit_once("\n\n").expect("the project comes last");
+    assert!(front.starts_with("In front as you started: project ") && front.contains("\\u{200b}"), "{front}");
+    let (_, far) = text.rsplit_once("\n\n").expect("a line before it");
+    assert!(far.starts_with("You run on another PC"), "{far}");
+    let chars = guide.chars().count();
+    assert!(chars <= 4096, "a client may cut more, as Claude Code does: {chars} characters");
     drop(shown);
     assert!(ended.await.expect("no panic").is_err(), "the app closed the connection with the program's end");
     until("the agent leaves", || bench.actors() == 1).await;

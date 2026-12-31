@@ -3,6 +3,8 @@ id: PLAT-66
 title: Test coverage
 status: done
 summary: "`just coverage` runs the nextest suite under cargo-llvm-cov, without the doctests (their coverage needs nightly)."
+agents:
+  inside: how the coverage of the tests is measured
 ---
 
 It writes `target/coverage/lcov.info`, the HTML report in `target/coverage/html` and the line coverage per crate as a

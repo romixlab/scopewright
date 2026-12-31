@@ -227,7 +227,7 @@ async fn allowing(served: Arc<Served>) {
 mod tests {
     #[test]
     fn the_guide_names_each_view_of_the_bench() {
-        let views = sw_api::guide::topic("views").expect("a topic").text;
+        let views = sw_guide::topic("views").expect("a topic").text;
         for kind in super::KINDS {
             assert!(views.contains(&format!("`{kind}`")), "{kind}");
         }

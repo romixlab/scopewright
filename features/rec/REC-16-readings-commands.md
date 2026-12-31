@@ -12,6 +12,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/readings.rs
   - crates/ui/sw_record_ui/tests/it/meter.rs
 related: [REC-13, REC-15, AI-1]
+agents:
+  area: record
+  can: Read the level of an input without recording it, once or as a stream.
+  reach: [session.inputs.reading, session.inputs.readings]
+  words: [peak, volume, loudness]
 ---
 
 - `session.inputs.readings` streams lowest, highest, average, held peak and samples over range per channel. It opens what it needs and closes it at its end.

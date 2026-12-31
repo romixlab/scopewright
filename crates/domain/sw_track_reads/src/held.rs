@@ -13,8 +13,10 @@ use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError, Tracks};
 use sw_capture::{ClockKey, DEVICE_DIMENSION, DeviceSource, Placement, StoreNote, Tick, Ticks, TrackShape, is_taken_off};
 use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
 use sw_describe::Describers;
+use sw_devices::Feed;
 use sw_items::act::WHO_LABEL;
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
+use sw_items::spi::SPI_LABEL;
 use sw_reader::{ItemDecoder, TrackSource};
 use sw_session::{Run, Tapes, made_shape};
 use sw_session_host::recorders::source_ref;
@@ -63,6 +65,9 @@ pub struct Found {
     clock: Option<ClockKey>,
     /// Whether it holds a series of numbers, not events.
     series: bool,
+    /// Whether its items come at a pace, so that a late one is worth a word: samples, and not a number a device tells
+    /// when it changes.
+    pub(super) paced: bool,
     /// Whether a caller made it and gave its items their times (SCR-1).
     pub(super) made: bool,
 }
@@ -136,7 +141,7 @@ impl Held {
         Ok(runs)
     }
 
-    /// The tracks of `run`: of its devices, then the lanes of acts, its I2C buses, and any other, each by number. Late
+    /// The tracks of `run`: of its devices, then the lanes of acts, its I2C and SPI buses, and any other, each by number. Late
     /// items are in the track they belong to, so the run that keeps them has none of its own.
     ///
     /// # Errors
@@ -179,6 +184,7 @@ impl Held {
                 decoder: ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers),
                 clock: described.clocks.get(&def.clock.0.0).map(|clock| names.name(run.id, clock.key())),
                 series: matches!(def.kind, TrackKindOwned::Series(_)),
+                paced: is_paced(def, source.as_ref()),
                 made: made_shape(|name| dimension(def, name)).is_some(),
             };
             found.push((place_in_list(def, source.is_some()), found_here));
@@ -218,22 +224,99 @@ impl Held {
         let all = self.tracks(&mut run, session.describers()).map_err(|error| unread(&error))?;
         let found = all.into_iter().find(|found| found.info.track == track);
         let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
-        let shift = found.clock.and_then(|clock| self.placement.shift(clock));
-        let shift = shift.ok_or_else(|| Error::internal("the track's clock has no place on the session's".to_owned()))?;
-        // the items of an open events track not final yet are in the writer's memory alone
+        let shift = self.shift(&found)?;
         let written = if run.open && !found.series {
-            written(session, run.id)?.map(|(run, _)| run)
+            self.being_written(session, run.id)?
         } else {
             None
         };
         let source = match written {
-            Some(run) => TrackSource::Written { run, cache: Arc::clone(self.store.cache()) },
-            None => TrackSource::Stored {
-                run: run.id,
-                held: Box::new(self.store.read_relations(run.id).map_err(|error| unread(&error))?),
-            },
+            Some(source) => source,
+            None => self.stored(run.id)?,
         };
         Ok(Placed { found, source, shift, written: run.written })
+    }
+
+    /// Every track of `run`, with where their items are read from: its relations are read once for all of them.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when its definitions cannot be read.
+    pub(super) fn place(&self, session: &impl TrackHost, mut run: HeldRun) -> Result<PlacedRun, StoreError> {
+        let found = self.tracks(&mut run, session.describers())?;
+        // what does not read is logged as it fails; each track of the run says so
+        let sources = self.sources(session, &run, &found).ok();
+        Ok(PlacedRun { found, sources, written: run.written })
+    }
+
+    fn sources(&self, session: &impl TrackHost, run: &HeldRun, found: &[Found]) -> super::Reply<Sources> {
+        let has_events = found.iter().any(|found| !found.series);
+        let written = if run.open && has_events {
+            self.being_written(session, run.id)?
+        } else {
+            None
+        };
+        let needs_stored = written.is_none() || found.iter().any(|found| found.series);
+        let stored = needs_stored.then(|| self.stored(run.id)).transpose()?;
+        Ok(Sources { written, stored })
+    }
+
+    /// The ticks from the clock of the track `found` to the session's.
+    pub(super) fn shift(&self, found: &Found) -> super::Reply<Ticks> {
+        let shift = found.clock.and_then(|clock| self.placement.shift(clock));
+        shift.ok_or_else(|| Error::internal("the track's clock has no place on the session's".to_owned()).into())
+    }
+
+    /// Where nothing is known of `track` just after an item that starts at `start`, on the track's own clock, when
+    /// `at` lies in it: from when, and the next item, once one came.
+    pub(super) fn gap(&self, track: TrackRef, start: Tick, at: Tick) -> Option<(Tick, Option<Tick>)> {
+        let holds = |from: Tick| start <= from && from <= at && at > start;
+        let gaps = self.store.gaps(track.run, track.track);
+        let closed = gaps.into_iter().find(|gap| holds(gap.start()) && at < gap.end());
+        let closed = closed.map(|gap| (gap.start(), Some(gap.end())));
+        closed.or_else(|| {
+            let open = self.store.open_gap(track.run, track.track).filter(|from| holds(*from));
+            open.map(|from| (from, None))
+        })
+    }
+
+    /// What the session writes of `run` now: the items of an open events track not final yet are in the writer's memory
+    /// alone. `None` once it closed.
+    fn being_written(&self, session: &impl TrackHost, run: RunId) -> super::Reply<Option<TrackSource>> {
+        let written = written(session, run)?;
+        Ok(written.map(|(run, _)| TrackSource::Written { run, cache: Arc::clone(self.store.cache()) }))
+    }
+
+    /// `run` as the project holds it.
+    fn stored(&self, run: RunId) -> super::Reply<TrackSource> {
+        let held = self.store.read_relations(run).map_err(|error| unread(&error))?;
+        Ok(TrackSource::Stored { run, held: Box::new(held) })
+    }
+}
+
+/// The tracks of one run, and what their items are read with.
+pub(super) struct PlacedRun {
+    pub(super) found: Vec<Found>,
+    /// `None` when the run does not read.
+    sources: Option<Sources>,
+    /// When it was written, as [HeldRun] has it.
+    pub(super) written: Option<Range<Tick>>,
+}
+
+/// Where the items of a run's tracks are read from.
+struct Sources {
+    /// Its events tracks while it is written.
+    written: Option<TrackSource>,
+    /// Every other track.
+    stored: Option<TrackSource>,
+}
+
+impl PlacedRun {
+    /// Where the items of its track `found` are read from; `None` when the run does not read.
+    pub(super) fn source(&self, found: &Found) -> Option<&TrackSource> {
+        let sources = self.sources.as_ref()?;
+        let written = sources.written.as_ref().filter(|_| !found.series);
+        written.or(sources.stored.as_ref())
     }
 }
 
@@ -263,6 +346,7 @@ impl Placed {
             decoder: ItemDecoder::untyped(),
             clock: None,
             series: false,
+            paced: false,
             made: false,
         };
         Self { found, source, shift, written: None }
@@ -318,7 +402,7 @@ fn place_in_list(def: &TrackDefOwned, of_device: bool) -> u8 {
     match def.label.as_str() {
         _ if of_device => 0,
         WHO_LABEL => 1,
-        I2C_LABEL => 2,
+        I2C_LABEL | SPI_LABEL => 2,
         _ => 3,
     }
 }
@@ -343,6 +427,13 @@ fn kind_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> TrackKind {
         _ if source.is_some_and(|source| source.shape() == TrackShape::Series) => TrackKind::Series,
         _ => TrackKind::Points,
     }
+}
+
+/// Whether the items of a track come at a pace.
+fn is_paced(def: &TrackDefOwned, source: Option<&DeviceSource>) -> bool {
+    let is_told_on_change = |source: &DeviceSource| matches!(source.stream.feed, Feed::Property { batched: false });
+    let of_device = source.is_some_and(|source| source.shape() == TrackShape::Series && !is_told_on_change(source));
+    of_device || matches!(def.kind, TrackKindOwned::Series(_))
 }
 
 fn dimension<'a>(def: &'a TrackDefOwned, name: &str) -> Option<&'a str> {

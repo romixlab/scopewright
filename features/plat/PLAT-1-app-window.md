@@ -6,4 +6,6 @@ summary: The window has a top bar with build info and menu, saved settings, a st
 code:
   - crates/product/scopewright
   - deploy
+agents:
+  inside: the window itself, nothing to do with it
 ---

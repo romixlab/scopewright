@@ -39,6 +39,7 @@ mod ask;
 mod bursts;
 mod comments;
 mod compared;
+mod copy_link;
 mod cursor;
 mod dbc_onto;
 mod demo;
@@ -60,14 +61,17 @@ mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;
+mod lane_list;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_looks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lanes_picture;
 mod last_frame;
+mod lead;
 mod levels;
 mod linked;
 mod live;
+mod logic_rows;
 mod looked;
 mod marks;
 mod menus;
@@ -107,6 +111,7 @@ mod sounds;
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
+mod split;
 mod spotlight;
 mod stage;
 mod stage_panel;
@@ -114,6 +119,7 @@ mod start_page;
 mod start_script;
 mod table;
 mod table_context;
+mod table_heads;
 #[cfg(not(target_arch = "wasm32"))]
 mod to_table;
 #[cfg(not(target_arch = "wasm32"))]
@@ -121,6 +127,8 @@ mod toasts;
 mod transport;
 mod ways;
 mod xy;
+mod xy_axes;
+mod xy_fields;
 mod xy_look;
 mod xy_read;
 
@@ -134,6 +142,7 @@ use play::Playback;
 #[cfg(target_arch = "wasm32")]
 use play_web as play;
 use serde::{Deserialize, Serialize};
+use shown::Lanes;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::Millis;
@@ -154,6 +163,7 @@ pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
+pub use lane_list::{ListedLane, bring_lane, lanes_of, point_at_lane, pointed_lane};
 pub use levels::give_levels;
 pub use looked::{Look, Looked, Shows, keep_looking, look_at, looked};
 pub use marks::{
@@ -184,6 +194,7 @@ pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
 pub use kept::missing_ui;
 pub use linked::{Bound, Drawing, Follow, draws, view_context};
 pub use live::Growth;
+pub use logic_rows::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET, ROW_RENAME, TRIGGER_LABEL};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
@@ -476,6 +487,7 @@ impl Widget for TimelinePanel {
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
         drawn.marks.send(ui.ctx(), self.api.as_ref());
+        drawn.rows.send(ui.ctx(), self.api.as_ref());
         let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)), &mut self.scripts.asker);
         if self.start.frame(ui, id, (&session, &mut ask), &drawn.view) {
             hints::tell_start(ui.ctx(), session.id);
@@ -508,8 +520,8 @@ impl Widget for TimelinePanel {
         let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen);
         hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();
-        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
-        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
+        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), Lanes::Drawn);
+        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), Lanes::Drawn);
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(scripted.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         menus::run(
@@ -527,6 +539,10 @@ impl Widget for TimelinePanel {
         #[cfg(not(target_arch = "wasm32"))]
         dbc_onto::frame(ui, (&drawn.timeline, drawn.captures.store()));
         ask::dragged(ui, &commands, drawn);
+        let area = (drawn.lanes_area, drawn.layout.arrangement.orientation);
+        let what = (&commands, &**drawn.captures.store(), self.api.as_ref());
+        drawn.splits.drops(ui, what, &drawn.timeline, area);
+        lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads()));
         frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), drawn.layout.arrangement.orientation);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);

@@ -146,6 +146,7 @@ async fn own<H: RecordHost>(process: &H, cx: &CallContext, role: String, device:
     let streams = if sound.is_some() { vec![samples()] } else { streams };
     let (mount, served) = (device.clone(), hash.clone());
     let registers = crate::timers::streaming(process, &role, &mount, &served);
+    let delays = crate::delay_tracks::streaming(process, &role, &mount, &served);
     let device = Arc::new(Filled::new(device, &streams));
     let whole = Streaming {
         role,
@@ -159,7 +160,7 @@ async fn own<H: RecordHost>(process: &H, cx: &CallContext, role: String, device:
         clock,
         sound,
     };
-    core::iter::once(whole).chain(channels).chain(registers).collect()
+    core::iter::once(whole).chain(channels).chain(registers).chain(delays).collect()
 }
 
 /// The channels of the converter of `device`, under `role`; `None` for a device without one, or whose converter does
@@ -353,6 +354,8 @@ pub struct Inputs {
     pub(crate) registers: crate::timers::Registers,
     /// The CAN frames sent on a timer (CAN-7).
     pub(crate) can_timers: crate::can_timers::CanTimers,
+    /// How far the recorded sources are behind (REC-26).
+    pub(crate) delays: crate::delay_tracks::DelayTracks,
 }
 
 /// The readings of a stream over one connection of its device.

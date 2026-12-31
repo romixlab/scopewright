@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_timeline_ui/src/analyse.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/warning.rs
+agents:
+  inside: when the timeline's light warns
 ---
 
 A bug, fixed: the Timeline tile's yellow light kept warning that the analyses could not be read after they were

@@ -9,6 +9,8 @@ code:
 tests:
   - crates/tests/sw_sound_import_testkit/tests/it/events.rs
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
+agents:
+  inside: how a sound card's events read in words
 ---
 
 - Done: `EventDescriber` tells each event of a card's stream: started, stopped, frames lost, overrun, stalled, gain

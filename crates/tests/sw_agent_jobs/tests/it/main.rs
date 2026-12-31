@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use sw_agent_jobs::jobs::{self, Job};
 use sw_agent_jobs::{Failed, Order, Ran, Stop, run};
-use sw_api::guide::START;
+use sw_guide::START;
 
 /// Runs the job `error-link` with the scripted agent, with `start` in place of the guide's start text when given.
 fn ran(folder: &Path, start: Option<&str>) -> Result<Ran, Failed> {

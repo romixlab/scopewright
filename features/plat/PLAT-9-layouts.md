@@ -24,6 +24,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/tiles.rs
   - crates/product/scopewright/tests/it/tiles.rs
   - crates/product/scopewright/tests/it/script_tour.rs
+agents:
+  area: views
+  can: Arrange the tiles of the window, and save or load the whole arrangement by name.
+  reach: [layouts.tiles, layouts.list, layouts.save, layouts.load, layouts.open_widget, layouts.close_widget, layouts.export, layouts.import]
+  lacks: A saved layout does not keep the panels at the sides of the window.
+  words: [split, tab, pop out, window]
 ---
 
 Layouts are files. They name sources by role; pinning a role to one device is optional (`sw_layouts`). Done: layout

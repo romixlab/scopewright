@@ -7,10 +7,9 @@ use crate::project::Project;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
 use sw_actors::Actors;
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionId, SessionTime, TimeRange, TrackRef};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionId, SessionTime, TrackRef};
 use sw_capture::Captures;
 use sw_describe::Describers;
-use sw_items::i2c::I2cCallOwned;
 use sw_jobs::scripted::NoScript;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
@@ -60,6 +59,9 @@ pub(crate) struct Common {
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
     /// The modules in use, the programs of this PC among them (FILE-15, DEC-7).
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
+    /// What tells the space left on the disk of a project (REC-1).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) free_space: Arc<crate::disk::FreeSpace>,
 }
 
 impl Common {
@@ -77,6 +79,8 @@ impl Common {
             snapshots: Arc::default(),
             scripts: Arc::default(),
             export_modules: sw_export_programs::ExportModules::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space: Arc::default(),
         }
     }
 }
@@ -139,6 +143,9 @@ pub struct Session {
     /// What the file system of its data last told of the space left (REC-1).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
+    /// What tells that space, one for the process.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) free_space: Arc<crate::disk::FreeSpace>,
     /// Whether the store closes as soon as files are deleted from it, for a test of what fails then ([crate::freeing]).
     #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
     pub(crate) closes_after_freeing: AtomicBool,
@@ -235,6 +242,8 @@ impl Session {
             snapshots,
             scripts,
             export_modules,
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space,
         } = common;
         let view = first_view(&actors, &tapes);
         Self {
@@ -269,6 +278,8 @@ impl Session {
             takes: sw_recording::sound_take::Takes::default(),
             #[cfg(not(target_arch = "wasm32"))]
             disk: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            free_space,
             record,
             name: Mutex::new(name),
             standing: crate::standing::Standing::default(),
@@ -498,15 +509,7 @@ impl Session {
         }
     }
 
-    /// Writes `call`, made on the bus `bus` of the device of `role` over `span`, on that bus's I2C track (I2C-2).
-    pub(crate) fn record_i2c(&self, call: &I2cCallOwned, (role, bus): (&str, &str), span: TimeRange) {
-        match self.change_tapes(|tapes| tapes.record_i2c(call, role, bus)) {
-            Ok(track) => self.note(ChangeKind::Items { track, range: span, added: ww_si::Count::new(1) }),
-            Err(error) => self.unrecorded(&error),
-        }
-    }
-
-    fn unrecorded(&self, error: &TapeError) {
+    pub(crate) fn unrecorded(&self, error: &TapeError) {
         self.counts.unrecorded.fetch_add(1, Ordering::Relaxed);
         marks::unrecorded(error);
     }

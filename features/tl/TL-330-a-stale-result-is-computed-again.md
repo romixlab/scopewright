@@ -15,6 +15,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/recompute.rs
   - crates/ui/sw_timeline_ui/tests/it/recompute.rs
+agents:
+  area: analyse
+  can: Compute a stale result again after what it reads has changed.
+  reach: [session.analyses.recompute]
+  words: [stale, outdated]
 ---
 
 A result is stale once what it was computed from changed: its input holds more than it read, or was replaced. eventfull's

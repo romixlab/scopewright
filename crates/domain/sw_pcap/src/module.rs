@@ -200,6 +200,15 @@ fn rest(queue: &Queue) -> RestOwned {
     let interfaces = note(Count::new(interfaces as u64), |interfaces| {
         format!("The names or comments of {interfaces} interfaces are too long and are cut.")
     });
+    let lost = queue
+        .reader()
+        .interfaces()
+        .iter()
+        .map(|interface| interface.lost.get())
+        .fold(0, u64::saturating_add);
+    let lost = note(Count::new(lost), |lost| {
+        format!("The capture lost {lost} packets as it was made. A packet's comment says where, if the file does.")
+    });
     let cut = queue.error().map(|error| LeftOutOwned { text: told(&error), at: None });
     let unknown = queue.reader().unknown_sections().get();
     let unknown = (unknown > 0).then(|| LeftOutOwned {
@@ -207,7 +216,7 @@ fn rest(queue: &Queue) -> RestOwned {
         at: None,
     });
     RestOwned {
-        notes: [late, frames, comments, interfaces].into_iter().flatten().collect(),
+        notes: [late, lost, frames, comments, interfaces].into_iter().flatten().collect(),
         left_out: cut.into_iter().chain(unknown).collect(),
         ..RestOwned::default()
     }
@@ -295,6 +304,8 @@ fn track(file_name: &str, (number, label, path): (TrackNum, &str, &str)) -> Trac
 mod tests {
     use super::{no_packets, rest};
     use crate::queue::Queue;
+    use sw_net_items::FrameOwned;
+    use ww_api::prelude::DeserializeShrinkWrapOwned as _;
     use ww_si::Bytes;
 
     /// The block a section of version 1.`minor` begins with.
@@ -346,6 +357,28 @@ mod tests {
         let texts: Vec<_> = rest(&queue).notes.into_iter().map(|note| note.text).collect();
         let comments = "The comments of 1 packets are longer than 1024 bytes and are cut.";
         assert_eq!(texts, [comments, "The names or comments of 1 interfaces are too long and are cut."]);
+    }
+
+    #[test]
+    fn packets_the_capture_lost_are_told() {
+        // the option 4 of a packet: 0x1_0000_0002 lost before it; its comment stands behind that
+        let packet = vec![6, 56, 0, 0, 0, 0, 0, 0x0004_0008, 1, 2, 0x0001_0002, 0x6869_0000, 0, 56];
+        let file = [section(0), block(&[1, 20, 0x0001_0000, 0, 20]), block(&packet)].concat();
+        let mut queue = Queue::new(Bytes::new(file.len() as u64));
+        while let Some(part) = queue.lacks() {
+            queue.feed(file.get(part.start as usize..part.end as usize).expect("within the file"));
+        }
+        let item = queue.take().expect("a packet").item;
+        let frame = FrameOwned::from_ww_bytes_owned(&item).expect("a frame");
+        assert_eq!(
+            frame.comment.expect("a comment").as_str(),
+            "The capture lost 4294967298 packets before this one.\nhi"
+        );
+        let texts: Vec<_> = rest(&queue).notes.into_iter().map(|note| note.text).collect();
+        assert_eq!(
+            texts,
+            ["The capture lost 4294967298 packets as it was made. A packet's comment says where, if the file does."]
+        );
     }
 
     #[test]

@@ -1,0 +1,162 @@
+//! The levels a lane stores, read as stretches of changes. This file alone knows how they are stored: as a series of bits,
+//! one for each channel and sample.
+
+use core::ops::Range;
+use sw_capture::{RunId, Tick, TickSpan, Ticks, TrackId};
+use sw_reader::{SamplePiece, SampleReader, SamplesError};
+use ww_si::Count;
+use ww_si::units::Item;
+
+/// What the lanes of a decoder are read through.
+pub(crate) trait LevelReads: Send {
+    /// The first time that is known; `None` while nothing is.
+    fn begin(&self) -> Option<i64>;
+
+    /// The time up to which the levels are known.
+    fn end(&self) -> i64;
+
+    /// The longest time from one sample to the next; `None` where the times are exact.
+    fn sampled(&self) -> Option<u64>;
+
+    /// A time up to which at most `samples` more samples lie after `from`.
+    fn reach(&self, from: i64, samples: Count<Item, u64>) -> i64;
+
+    /// Puts into `states` what the levels are from when on, from the time `span.0` up to but without `span.1`: a bit for each
+    /// of `channels`, the first in bit 0; `None` where nothing is known. The first is for `span.0` itself.
+    fn states(&mut self, span: (i64, i64), channels: &[usize], states: &mut Vec<(i64, Option<u64>)>) -> Result<(), SamplesError>;
+
+    /// The samples there are before the time `to`, and in all.
+    fn held(&self, to: i64) -> (Count<Item, u64>, Count<Item, u64>);
+}
+
+/// A series of bits, its times in session time.
+pub(crate) struct Dense {
+    reader: SampleReader,
+    pieces: Vec<SamplePiece>,
+    buffer: Vec<bool>,
+}
+
+impl Dense {
+    /// The bits run `run` of `store` holds of `track` now, `shift` from its clock to the session's.
+    pub(crate) fn open(
+        store: &sw_capture::eventfull_store::Store,
+        (run, track): (RunId, TrackId),
+        shift: Ticks,
+    ) -> Result<Self, SamplesError> {
+        let reader = SampleReader::open(store, run, track)?;
+        let all = TickSpan::new(Tick(i64::MIN), Tick(i64::MAX)).expect("the longest span has a length");
+        let pieces = reader.pieces(all, shift)?;
+        Ok(Self { reader, pieces, buffer: Vec::new() })
+    }
+
+    /// The time of sample `sample` of `piece`.
+    fn at(&self, piece: &SamplePiece, sample: u64) -> i64 {
+        let (num, den) = self.reader.period().parts();
+        let after = u128::from(sample.saturating_sub(piece.first)) * u128::from(num);
+        // a tick of the run is rounded the same way, so the times are those of the lane
+        piece.start.0.saturating_add(i64::try_from(after / u128::from(den.max(1))).unwrap_or(i64::MAX))
+    }
+
+    /// The first sample of `piece` at or after `at`.
+    fn first_at(&self, piece: &SamplePiece, at: i64) -> u64 {
+        let (mut low, mut high) = (piece.first, piece.samples().end);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if self.at(piece, middle) < at {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    }
+
+    /// Reads `samples` of `piece`, and puts each level that differs from the one before into `states`.
+    fn read(
+        &mut self,
+        (piece, samples): (SamplePiece, Range<u64>),
+        channels: &[usize],
+        states: &mut Vec<(i64, Option<u64>)>,
+    ) -> Result<(), SamplesError> {
+        let lanes = self.reader.lanes().max(1);
+        let mut buffer = core::mem::take(&mut self.buffer);
+        let first = samples.start;
+        let mut last = states.last().and_then(|(_, state)| *state);
+        let read = self.reader.visit::<bool>(samples, &mut buffer, |before, values| {
+            for (nth, sample) in values.chunks_exact(lanes).enumerate() {
+                let bit = |(bit, channel): (usize, &usize)| u64::from(sample.get(*channel).copied().unwrap_or(false)) << bit;
+                let levels = channels.iter().enumerate().map(bit).fold(0, |levels, bit| levels | bit);
+                if last != Some(levels) {
+                    last = Some(levels);
+                    states.push((self.at(&piece, first.saturating_add((before + nth) as u64)), last));
+                }
+            }
+        });
+        self.buffer = buffer;
+        read
+    }
+}
+
+impl LevelReads for Dense {
+    fn begin(&self) -> Option<i64> {
+        self.pieces.first().map(|piece| piece.start.0)
+    }
+
+    fn end(&self) -> i64 {
+        self.pieces.last().map_or(i64::MIN, |piece| piece.end.0)
+    }
+
+    fn sampled(&self) -> Option<u64> {
+        let (num, den) = self.reader.period().parts();
+        Some(num.div_ceil(den.max(1)))
+    }
+
+    fn reach(&self, from: i64, samples: Count<Item, u64>) -> i64 {
+        let Some(piece) = self.pieces.get(self.pieces.partition_point(|piece| piece.end.0 <= from)) else {
+            return i64::MAX;
+        };
+        // a gap is passed at once, however long
+        let next = self.first_at(piece, from).saturating_add(samples.get());
+        let to = if next >= piece.samples().end {
+            piece.end.0
+        } else {
+            self.at(piece, next)
+        };
+        to.max(from.saturating_add(1))
+    }
+
+    fn states(&mut self, (from, to): (i64, i64), channels: &[usize], states: &mut Vec<(i64, Option<u64>)>) -> Result<(), SamplesError> {
+        let first = self.pieces.partition_point(|piece| piece.end.0 <= from);
+        let pieces: Vec<SamplePiece> = self.pieces.iter().skip(first).take_while(|piece| piece.start.0 < to).copied().collect();
+        let mut known = from;
+        for piece in pieces {
+            // a new grid that goes on where the last one ended is no gap, but for a tick of rounding
+            if piece.start.0.saturating_sub(known) > 1 {
+                states.push((known, None));
+            }
+            // the level at `from` is that of the last sample before it
+            let after = self.first_at(&piece, from);
+            let start = if after < piece.samples().end && self.at(&piece, after) == from {
+                after
+            } else {
+                after.saturating_sub(1).max(piece.first)
+            };
+            let had = states.len();
+            self.read((piece, start..self.first_at(&piece, to)), channels, states)?;
+            if let Some(state) = states.get_mut(had) {
+                state.0 = state.0.max(from);
+            }
+            known = piece.end.0;
+        }
+        if known < to {
+            states.push((known, None));
+        }
+        Ok(())
+    }
+
+    fn held(&self, to: i64) -> (Count<Item, u64>, Count<Item, u64>) {
+        let before = |piece: &SamplePiece| self.first_at(piece, to).saturating_sub(piece.first);
+        let sum = |of: &dyn Fn(&SamplePiece) -> u64| Count::new(self.pieces.iter().map(of).fold(0_u64, u64::saturating_add));
+        (sum(&before), sum(&|piece| piece.len))
+    }
+}

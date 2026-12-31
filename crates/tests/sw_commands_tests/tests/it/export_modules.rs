@@ -6,6 +6,7 @@
 mod agreed;
 mod kept;
 mod named;
+mod on_path;
 mod served;
 mod signed;
 mod tracks;

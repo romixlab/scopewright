@@ -65,9 +65,29 @@ macro_rules! fake_device {
             }
 
             fn presence_changes(&self) -> wire_weaver::call::ItemStream<ww_api::mount::MountPresenceOwned> {
-                use futures_lite::StreamExt as _;
-                // Present from the start and never gone: the presence, then no change.
-                Box::pin(futures_lite::stream::once(Ok($crate::up())).chain(futures_lite::stream::pending()))
+                $crate::stays_up()
+            }
+        }
+    };
+}
+
+/// The [ByPath](wire_weaver::by_path::ByPath) form of a fake that answers its paths by hand: `$local` has its model in
+/// `api` and answers with `answer(path, op)`.
+#[macro_export]
+macro_rules! answers_by_hand {
+    ($local:ident) => {
+        impl wire_weaver::by_path::ByPath for $local {
+            fn api(&self) -> Option<std::sync::Arc<ww_self::ApiBundleOwned>> {
+                Some(std::sync::Arc::clone(&self.api))
+            }
+
+            fn request<'a>(
+                &'a self,
+                _cx: &'a wire_weaver::CallContext,
+                path: &'a [u32],
+                op: wire_weaver::by_path::PathOp,
+            ) -> wire_weaver::call::BoxFuture<'a, Result<wire_weaver::by_path::PathAnswer, wire_weaver::call::Error>> {
+                Box::pin(core::future::ready(self.answer(path, op)))
             }
         }
     };
@@ -76,7 +96,6 @@ macro_rules! fake_device {
 mod bench;
 mod can;
 mod console;
-mod feed;
 mod hashed;
 mod i2c;
 mod meter;
@@ -265,7 +284,6 @@ mod local {
 pub use bench::{BenchOutputApi, FakeBench, FakeBenchApi, action, path_ids};
 pub use can::{CANS, CanConfig, FakeCan, Termination};
 pub use console::{CONSOLES, FakeConsole};
-pub use feed::{FED_MAX, room};
 pub use hashed::Hashed;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS, I2cLine, I2cStep, STEPS_MAX};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
@@ -273,6 +291,7 @@ pub use meter::{FakeMeter, FakeMeterApi, FakeRail, Limits, RAILS, RailApi, Suppl
 pub use numbers::{FakeNumbers, FakeNumbersApi, NUMBERED_SESSION, SAMPLE_STEP, SAMPLE_T0, sample_time};
 pub use plug::FakePlug;
 pub use store::{FakeStore, StoreApi, StoreCalls};
+pub use sw_fake_streams::{FED_MAX, counted, room};
 pub use ticks::FakeTicks;
 pub use uart::{BREAKS_MAX, FakeUart, SENT_MAX, UARTS};
 
@@ -625,6 +644,12 @@ pub fn cached_api(once: &'static OnceLock<Arc<ApiBundleOwned>>, bytes: &'static 
 fn api() -> Arc<ApiBundleOwned> {
     static API: OnceLock<Arc<ApiBundleOwned>> = OnceLock::new();
     cached_api(&API, &FAKE_PORTWRIGHT_API_BUNDLE)
+}
+
+/// The presence of a fake from now on: there from the start and never gone, so nothing follows.
+pub fn stays_up() -> ItemStream<MountPresenceOwned> {
+    use futures_lite::StreamExt as _;
+    item_stream(stream::once(Ok(up())).chain(stream::pending()))
 }
 
 /// The presence of a fake: there, with the API version of this crate and no hash.

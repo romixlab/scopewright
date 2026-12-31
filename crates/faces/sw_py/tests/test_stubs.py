@@ -8,18 +8,21 @@ from pathlib import Path
 import pytest
 
 import scopewright as sw
-from scopewright import _errors, _scopewright
+from scopewright import _errors, _live, _scopewright, _units
 
 PACKAGE = Path(__file__).parents[1]
 STUB = ast.parse((PACKAGE / "python/scopewright/_scopewright.pyi").read_text(encoding="utf-8")).body
 CLASSES = {node.name: node for node in STUB if isinstance(node, ast.ClassDef) and not node.name.startswith("_")}
-EXAMPLES = re.findall(r"^```python\n(.*?)^```", (PACKAGE / "README.md").read_text(encoding="utf-8"), re.M | re.S)
+BLOCKS = re.findall(r"^```python\n(.*?)^```", (PACKAGE / "README.md").read_text(encoding="utf-8"), re.M | re.S)
+# test_live.py runs those that need the app
+EXAMPLES = [block for block in BLOCKS if "sw.open(" in block]
 # what every object has, whether the stub names it or not
 OF_ALL = set(dir(object)) | {"__module__", "__doc__"}
 
 
 def members(node):
-    return {part.name for part in node.body if isinstance(part, ast.FunctionDef)}
+    fields = {part.target.id for part in node.body if isinstance(part, ast.AnnAssign)}
+    return fields | {part.name for part in node.body if isinstance(part, ast.FunctionDef)}
 
 
 @pytest.mark.parametrize("name", CLASSES)
@@ -34,10 +37,21 @@ def test_every_member_is_described(name):
 
 
 def test_the_stub_has_every_class_and_the_package_every_name():
-    runtime = {name for name, value in vars(_scopewright).items() if isinstance(value, type)}
+    runtime = {name for name, value in vars(_scopewright).items() if isinstance(value, type) and not name.startswith("_")}
     assert runtime == set(CLASSES)
     told = {name for name, value in vars(_errors).items() if isinstance(value, type)}
-    assert set(sw.__all__) == runtime | told | {"open", "__version__"}
+    assert set(sw.__all__) == runtime | told | set(_units.__all__) | {"Bench", "live", "open", "record", "__version__"}
+
+
+def test_the_stub_of_the_live_tracks_has_every_member():
+    stub = next(node for node in STUB if isinstance(node, ast.ClassDef) and node.name == "_Tracks")
+    assert members(stub) - OF_ALL == set(vars(_scopewright._Tracks)) - OF_ALL
+
+
+def test_every_part_of_a_bench_is_described():
+    parts = {name: part for name, part in vars(_live.Bench).items() if not name.startswith("_")}
+    assert [name for name, part in parts.items() if not part.__doc__] == []
+    assert _live.live.__doc__ and _live.record.__doc__
 
 
 @pytest.mark.filterwarnings("default::scopewright.GapWarning")

@@ -209,6 +209,12 @@ fn of_item(item: &UserItemOwned) -> &'static str {
         "a script"
     } else if ty.path == sw_items::track_look::TRACK_LOOK_PATH {
         "the look of a track"
+    } else if ty.path == sw_items::row_name::ROW_NAME_PATH {
+        "the name of a row"
+    } else if ty.path == sw_items::field_view::FIELD_LANE_PATH {
+        "a lane of fields"
+    } else if ty.path == sw_items::field_view::FIELD_ON_AXIS_PATH {
+        "the field of an axis"
     } else if is_marker() {
         "a marker"
     } else {
@@ -229,18 +235,20 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_of_a_look_is_named() {
+    fn a_choice_of_a_look_and_a_name_of_a_row_are_named() {
         let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
-        let ty = sw_items::type_ref_owned(sw_items::track_look::TRACK_LOOK_PATH);
-        let item = UserItemOwned {
+        let of_type = |path| UserItemOwned {
             id,
             anchors: Vec::new(),
             parent: None,
-            payload: TypedItemOwned { ty, value: Vec::new() },
+            payload: TypedItemOwned { ty: sw_items::type_ref_owned(path), value: Vec::new() },
             based_on: None,
             attachments: Vec::new(),
         };
-        assert_eq!(of_item(&item), "the look of a track");
+        assert_eq!(of_item(&of_type(sw_items::track_look::TRACK_LOOK_PATH)), "the look of a track");
+        assert_eq!(of_item(&of_type(sw_items::row_name::ROW_NAME_PATH)), "the name of a row");
+        assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_LANE_PATH)), "a lane of fields");
+        assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_ON_AXIS_PATH)), "the field of an axis");
     }
 
     #[test]

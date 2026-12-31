@@ -82,13 +82,15 @@ struct Worker {
     at: WorkingProject,
     /// The person said that it may change what all projects share: track layout, format, a device's name or pin.
     may_share: bool,
+    /// The open projects whose camera frames the person let it see (CAM-3).
+    frames: Vec<ProjectKey>,
     /// The open projects its calls were for, in the order it came to them.
     worked: Vec<ProjectKey>,
 }
 
 impl Worker {
     const fn new(at: WorkingProject) -> Self {
-        Self { at, may_share: false, worked: Vec::new() }
+        Self { at, may_share: false, frames: Vec::new(), worked: Vec::new() }
     }
 }
 
@@ -115,6 +117,7 @@ impl Works {
     pub(crate) fn join_script(&mut self, (connection, program): (Connection, Program), of: Connection, at: ProjectKey) {
         let mut worker = Worker::new(WorkingProject::Chosen(at));
         worker.may_share = self.may_share(of);
+        worker.frames = self.frames_of(of).to_vec();
         self.workers.insert(program, worker);
         self.joined.insert(connection, program);
     }
@@ -165,6 +168,20 @@ impl Works {
         }
     }
 
+    /// The open projects whose camera frames the person let the program on `connection` see.
+    pub(crate) fn frames_of(&self, connection: Connection) -> &[ProjectKey] {
+        self.worker(connection).map_or(&[], |worker| &worker.frames)
+    }
+
+    /// Notes that the person let it see those of `project`.
+    pub(crate) fn allow_frames(&mut self, connection: Connection, project: ProjectKey) {
+        if let Some(worker) = self.worker_mut(connection)
+            && !worker.frames.contains(&project)
+        {
+            worker.frames.push(project);
+        }
+    }
+
     /// The program on `connection` makes `to` its default; `None` for a connection of none.
     pub(crate) fn go(&mut self, connection: Connection, to: ProjectKey) -> Option<()> {
         self.worker_mut(connection)?.at = WorkingProject::Chosen(to);
@@ -189,6 +206,7 @@ impl Works {
     pub(crate) fn close(&mut self, project: ProjectKey) {
         for worker in self.workers.values_mut() {
             worker.worked.retain(|worked| *worked != project);
+            worker.frames.retain(|allowed| *allowed != project);
             if worker.at.key() == Some(project) {
                 worker.at = WorkingProject::NoneChosen;
             }
@@ -369,6 +387,7 @@ impl Process {
         locked(&self.tiling).forget(key.session);
         locked(&self.areas).forget(key.session);
         self.looks.forget(key.session);
+        self.splits.forget(key.session);
         sw_pictures::end_project(self, session, key);
     }
 }
@@ -522,6 +541,21 @@ mod tests {
         assert!(works.may_share(TWO), "that was asked for the program, not for a project");
         works.start(TILE, WorkingProject::Chosen(project(2)));
         assert!(!works.may_share(ONE), "the next program in the tile asks anew");
+    }
+
+    #[test]
+    fn the_leave_to_see_frames_is_for_one_project_and_ends_with_it() {
+        let mut works = two();
+        works.allow_frames(ONE, project(1));
+        works.allow_frames(TWO, project(1));
+        assert_eq!(works.frames_of(TWO), [project(1)], "all connections of a program have it, once");
+        works.join_script((SCRIPT, Program::Actor(ActorId(9))), ONE, project(1));
+        assert_eq!(works.frames_of(SCRIPT), [project(1)], "a script may see what its starter may");
+        works.close(project(1));
+        assert!(works.frames_of(ONE).is_empty() && works.frames_of(SCRIPT).is_empty());
+        works.allow_frames(ONE, project(2));
+        works.start(TILE, WorkingProject::Chosen(project(2)));
+        assert!(works.frames_of(ONE).is_empty(), "the next program in the tile asks anew");
     }
 
     #[test]

@@ -97,21 +97,35 @@ The app's own site starts only in a tab of its own. Inside another page it says 
 page could trick a person into a click that changes a device. A server should also send the header
 `Content-Security-Policy: frame-ancestors 'none'`.
 
-The site takes three keys in its address:
+The site takes these keys in its address:
 
 | Key | Meaning |
 |---|---|
 | `?device=ws://10.0.0.1/ww` | Connects to the device at that address |
 | `?demo` | Opens the demo project |
+| `?project=/shared/bench.wwt` | Opens a project file of the server that the page came from |
+| `#scopewright:place?...` | Shows a place in a recording, once its project is open |
 | `?renderer=webgl` or `?renderer=webgpu` | Draws with that graphics interface |
 
-The app reads the last two on the page of a device as well, unless that page sends the browser on to another
+The app reads all but the first on the page of a device as well, unless that page sends the browser on to another
 address first. Without `?renderer`, the app draws with WebGPU where the browser
 offers it, and with WebGL2 elsewhere. The bottom bar shows which one draws now, and its tooltip says why. A click there
 opens the Drawing page of the app's settings, which sets another default for the browser.
 Browsers offer WebGPU only on pages from `https` or `localhost`. A page that a
 device serves over plain `http` therefore always uses WebGL2. If the interface you ask for does not start, the app
 draws with the other one and says so.
+
+### A link to a place
+
+Copy link in the menus of the app makes a link that starts with `scopewright:place?`. Put a `#` and that link at the end
+of the page's address, and the page shows the place. The page has no access to your files. So the app names the project
+that the link needs, and waits until you open its file. A path in the link is not used. The browser sends nothing
+after the `#` to a server.
+
+With `?project=` the page reads the project itself. The file must lie on the server that the page came from. The app refuses
+the address of any other server, and an address that leads on to another one. The file can be at most 1 GiB. The page
+of a device may forbid the read with its content security policy. Save asks for a place of your own, and never writes to
+the server. The app reads the address as it starts, so reload the page after a change.
 
 ## An https site and a local device
 

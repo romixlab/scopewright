@@ -5,7 +5,7 @@ status: wip
 summary: A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
 code:
   - crates/contracts/sw_report_api/src/lib.rs
-  - crates/contracts/sw_api/guide/report.md
+  - crates/foundation/sw_guide/guide/report.md
   - crates/domain/sw_commands/src/reports
   - crates/domain/sw_report/src
   - crates/product/scopewright/src/report
@@ -15,6 +15,12 @@ tests:
   - crates/domain/sw_report/tests/it
   - crates/tests/sw_commands_tests/tests/it/reports.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
+agents:
+  area: project
+  can: Fill in a bug report about the app for the person to read, change and send.
+  reach: [reports.draft, reports.outcome]
+  lacks: Only the person sends it, saves it or opens a public issue.
+  words: [issue, crash, feedback]
 ---
 
 - Parts: the person's words, the picture, what lay under the area, the versions, the last log lines, how to reach the

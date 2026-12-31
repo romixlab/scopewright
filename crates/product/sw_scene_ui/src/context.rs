@@ -23,17 +23,20 @@ use crate::scene::Tile;
 
 /// The kinds of tile the app knows, by the name each is saved by: what it is called and what it holds. A tile that shows
 /// what a device or a program sends as text is a terminal, whatever it is headed.
-const KINDS: [(&str, &str, Holds); 24] = [
+const KINDS: [(&str, &str, Holds); 28] = [
     ("TimelinePanel", "timeline", Holds::Recorded),
     ("EventTableWidget", "event table", Holds::Recorded),
     ("HistogramWidget", "histogram", Holds::Recorded),
     ("PacketsWidget", "packets", Holds::Recorded),
+    // what it shows of a camera is hidden from an agent by `pictures::cameras`, whatever is recorded
+    ("CameraWidget", "camera", Holds::Recorded),
     ("SpectrumWidget", "spectrum", Holds::Recorded),
     ("ChartWidget", "chart", Holds::Recorded),
     ("XyWidget", "XY view", Holds::Recorded),
     ("DemoXyWidget", "XY view", Holds::Recorded),
     ("AgentWidget", "agent", Holds::Terminal),
     ("UartWidget", "UART terminal", Holds::Terminal),
+    ("TerminalWidget", "terminal", Holds::Terminal),
     // the person's own text, and what a run printed
     ("ScriptWidget", "script", Holds::Terminal),
     // the calls of agents, with their arguments
@@ -43,6 +46,8 @@ const KINDS: [(&str, &str, Holds); 24] = [
     ("DeviceApiWidget", "device API", Holds::Recorded),
     ("I2cWidget", "I2C commander", Holds::Recorded),
     ("CanWidget", "CAN bus", Holds::Recorded),
+    ("SpiWidget", "SPI bus", Holds::Recorded),
+    ("LogicWidget", "logic analyzer", Holds::Recorded),
     ("DevicesWidget", "devices", Holds::Recorded),
     ("DecodersWidget", "decoders", Holds::Recorded),
     ("DataWidget", "data page", Holds::Recorded),

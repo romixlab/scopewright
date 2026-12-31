@@ -9,6 +9,8 @@ code:
 tests:
   - crates/domain/sw_devices/tests/it/listen.rs
 related: [REC-9, REC-17, DEV-19]
+agents:
+  inside: which rate the app picks; REC-17 tells how to set it
 ---
 
 - A card without 48 kHz takes the nearest rate above, else the nearest below.

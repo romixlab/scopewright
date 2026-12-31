@@ -8,6 +8,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/spilling.rs
   - crates/product/scopewright/tests/it/keep.rs
+agents:
+  inside: a fault that is fixed
 ---
 
 A spill to the untitled folder wrote the store with the project's lock held, and the window's read of the session

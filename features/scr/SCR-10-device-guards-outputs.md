@@ -16,6 +16,8 @@ tests:
   - crates/tests/sw_hub_testkit/src/supply.rs
   - crates/domain/sw_script_rhai/tests/it/safe.rs
 related: [SCR-9, SCR-1, AI-1, AI-3]
+agents:
+  inside: what the device itself does for the outputs of a script when the app dies
 ---
 
 A script that declares safe values (SCR-9) asks for their protection. Before it writes below a level its device lets a

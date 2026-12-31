@@ -9,6 +9,8 @@ tests:
   - crates/product/scopewright/tests/it/devices.rs
 media:
   - crates/product/scopewright/tests/snapshots/device_api_unrolled.png
+agents:
+  inside: a fault that is fixed
 ---
 
 - Cause: a row wider than the tile (a long signature, an answer after it) overflowed, so the frame's fallback

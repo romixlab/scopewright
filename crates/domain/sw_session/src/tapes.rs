@@ -15,9 +15,8 @@ use logweaver_marks::Text;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_api_types::eventfull_core::TypedItemOwned;
-use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId, TrackRef};
+use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId};
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
-use sw_items::i2c::I2cCallOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::units::Byte;
@@ -591,20 +590,4 @@ pub(crate) fn not_shown(error: &CaptureError) {
         "a run is not sealed or shown as it should: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
-}
-
-impl Tapes {
-    /// Writes `call` on the track of the bus `bus` of the device of role `device` on the current run, opening a bench
-    /// run when there is none.
-    ///
-    /// # Errors
-    ///
-    /// [TapeError] when a bench run cannot be opened or the call cannot be written.
-    pub fn record_i2c(&mut self, call: &I2cCallOwned, device: &str, bus: &str) -> Result<TrackRef, TapeError> {
-        let at = self.bench_run(sw_api_types::SessionTime::new(call.start))?;
-        let run = self.run_mut(at.run);
-        let capture = run.capture.as_mut().expect("the current run is written");
-        let track = run.buses.push(capture, call, (device, bus)).map_err(|e| TapeError::Track(TrackError::Bus(e)))?;
-        Ok(TrackRef { run: at.run, track })
-    }
 }

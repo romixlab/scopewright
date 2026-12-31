@@ -5,8 +5,8 @@
 //! records (Q5); a recording and a file opened ([Tapes::begin_file], FILE-2) each add a run. Each run has its
 //! [WhoTrack] of acts, spans there, a track per actor (AI-8), and its [DeviceTrack]s; [ActDescriber] tells an act as
 //! text (AI-20). [Changes] keeps what changed, for the session's change feed (AI-10), and [View] is the shared view.
-//! The I2C transactions the session made are spans of a track per bus ([BusTracks], I2C-2). A saved project stores
-//! each tape as a user item, and the recipe of each derived track ([recipes]); [Tapes::extract] moves runs to a tape of
+//! The I2C transactions and SPI transfers the session made are spans of a track per bus ([BusTracks], I2C-2,
+//! SPI-3). A saved project stores each tape as a user item, and the recipe of each derived track ([recipes]); [Tapes::extract] moves runs to a tape of
 //! their own as one entry. [Tapes::make_tracks] adds a run of tracks a script or an agent fills (SCR-1).
 //! Comments and markers are user items too, put and changed by the actors as entries of the project track ([Editor]).
 
@@ -21,6 +21,7 @@ mod describe;
 mod export;
 mod extent;
 mod extract;
+mod field_views;
 mod file;
 #[cfg(test)]
 mod fixtures;
@@ -39,6 +40,7 @@ mod old_scripts;
 pub mod recipes;
 mod record;
 mod recorded_items;
+mod row_names;
 mod run;
 pub mod scripts;
 mod sounds;
@@ -57,7 +59,7 @@ mod who;
 mod why;
 
 pub use added::AddedBy;
-pub use buses::{BusError, BusTracks};
+pub use buses::{BusError, BusItem, BusTracks};
 pub use changes::{Changes, Position, Reading};
 pub use clip::Clip;
 pub use compare::{CompareFault, apart};
@@ -65,6 +67,7 @@ pub use copy::{CopyWriter, TrackCopy};
 pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
+pub use field_views::{AxisOf, FieldsShown, fields_shown};
 pub use file::{FileRun, Recorded};
 pub use import::{Arrived, FileImport, Import, ImportRun, Shown};
 pub use items::{
@@ -77,6 +80,7 @@ pub use made::{
 pub use made_blocks::{BusSpans, Levels, PlainElement, PlainSeries, SampleValues};
 pub use made_values::{Unmade, new_made, payloads, plain_series};
 pub use recorded_items::{ItemsImport, ItemsWriter, is_no_items};
+pub use row_names::{RowAt, row_names};
 pub use run::{DeviceTrack, Run, RunKind};
 pub use sounds::SoundsChosen;
 pub use space::OffFile;
@@ -85,7 +89,7 @@ pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{AddedFull, TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
 pub use tour::WaitNumber;
-pub use view::{Asked, Cursor, Mover, PlayAsk, Pointer, View};
+pub use view::{Asked, Cursor, Mover, PlayAsk, PlayheadPut, Pointer, View};
 pub use who::{Doer, WhoError, WhoTrack};
 pub use why::Stopped;
 

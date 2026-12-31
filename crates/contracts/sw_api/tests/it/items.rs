@@ -8,7 +8,7 @@ use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_self::{ApiBundleOwned, TypeLocationOwned, TypeOwned};
 
 /// The crates of item types.
-const CRATES: [ItemCrate; 3] = [sw_items::ITEMS, sw_net_items::ITEMS, sw_can_items::ITEMS];
+const CRATES: [ItemCrate; 4] = [sw_items::ITEMS, sw_net_items::ITEMS, sw_usb_items::ITEMS, sw_can_items::ITEMS];
 
 /// The names of the types that `krate` itself defines.
 fn types(krate: &ItemCrate) -> Vec<String> {

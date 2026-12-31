@@ -16,6 +16,9 @@ use ve_launch::{Install, ReleaseId};
 /// The installer's AppId (deploy/scopewright.iss), the key of its uninstall entry.
 const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{9F94A3B9-6211-4A50-8860-799A2AF0575F}_is1";
 
+/// Where Windows finds the program of `scopewright:` addresses (PLAT-86).
+const LINKS_KEY: &str = r"HKCU\Software\Classes\scopewright";
+
 /// How long the uninstaller may take: it copies itself to a temporary folder and returns at once.
 const UNINSTALL_WAIT_MAX: Duration = Duration::from_secs(120);
 const UNINSTALL_POLL: Duration = Duration::from_millis(500);
@@ -80,6 +83,7 @@ fn the_installer_installs_updates_switches_and_uninstalls() {
     assert!(start_menu.is_file(), "the Start menu entry");
     assert!(!desktop.exists(), "no desktop icon unless asked for");
     assert!(path_holds(&root), "the install folder on the user's PATH");
+    assert!(registry(LINKS_KEY, "URL Protocol").is_some(), "links open with the app");
     let entry = registry(UNINSTALL_KEY, "DisplayVersion").expect("the uninstall entry");
     assert!(entry.contains(first.as_str().split('-').next().unwrap_or_default()), "{entry}");
 
@@ -112,6 +116,7 @@ fn the_installer_installs_updates_switches_and_uninstalls() {
     assert!(registry(UNINSTALL_KEY, "DisplayVersion").is_none(), "the uninstall entry is gone");
     assert!(!start_menu.exists(), "the Start menu entry is gone");
     assert!(!path_holds(&root), "the PATH entry is gone");
+    assert!(registry(LINKS_KEY, "URL Protocol").is_none(), "links are no longer the app's");
     assert!(kept.is_file(), "the person's projects stay");
     fs::remove_file(&kept).expect("the test's own file removed");
 }

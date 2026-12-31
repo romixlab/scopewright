@@ -11,6 +11,11 @@ tests:
   - crates/ui/sw_net_ui/tests/it
   - crates/ui/sw_timeline_ui/tests/it/packets.rs
 related: [NET-1, NET-5, NET-7]
+agents:
+  area: network
+  can: Open a table of packets, with the chosen one as a tree of fields and as bytes.
+  reach: [net.open]
+  words: [Wireshark, packet list, hex]
 ---
 
 The widget kind `packets`, opened on the frames track of a capture.

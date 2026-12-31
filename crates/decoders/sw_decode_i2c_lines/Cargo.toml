@@ -1,0 +1,33 @@
+[package]
+name = "sw_decode_i2c_lines"
+description = "I2C transactions decoded from logic lines: starts and stops, addresses, bytes and who acknowledged"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the decoder's parameters, which a project keeps
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+sw_lines = { workspace = true }
+# the bytes of the items and the parameters
+ww_api = { workspace = true }
+# the address of the chip a call talks to
+ww_i2c = { workspace = true }
+ww_si = { workspace = true, features = ["counting", "electrical", "information", "time"] }
+
+[dev-dependencies]
+# a decoder of a chip behind this one
+sw_decode_bq769x2 = { workspace = true }
+# the owned form of the items and their text
+sw_items = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

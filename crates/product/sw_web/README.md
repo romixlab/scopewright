@@ -14,5 +14,7 @@ The app opens on the device the page is about:
 
 `?renderer=webgpu` or `?renderer=webgl` says which of wgpu's two web backends the page tries first; without it WebGPU
 runs where the page offers it. One that does not start leaves the other. `?demo` opens the demo.
+`?project=` opens a project file of the page's own server, and `#scopewright:place?…` shows a place in a recording
+(PLAT-86). An address of another server is refused.
 
 Layer `product`.

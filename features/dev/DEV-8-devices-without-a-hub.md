@@ -12,6 +12,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/hub.rs
   - crates/ui/sw_devices_ui/tests/it/hub.rs
 related: [DEV-16]
+agents:
+  inside: how devices are reached, told by DEV-1
 ---
 
 A line above the list names where it looks; RTT is off there with its reason (DEV-16).

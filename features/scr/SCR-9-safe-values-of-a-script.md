@@ -14,6 +14,11 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/safe.rs
   - crates/product/scopewright/tests/it/script_safe.rs
 related: [SCR-1, SCR-10, AI-1]
+agents:
+  area: scripts
+  can: Declare safe values in a script, which the app sets on the device however the script ends.
+  reach: [scripts.create, scripts.check]
+  words: [safety, switch off, crash]
 ---
 
 `safe(#{ "pw0.plug.vbus_mode": "ForceOff" });` stands once, first in a script, with its values written out. The check

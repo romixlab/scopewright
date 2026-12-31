@@ -1,13 +1,17 @@
 //! The shared view: what the person sees, and where each actor points.
 //!
 //! The selection, the cursors and the visible range are the person's. An agent or a tool moves them only while the
-//! person follows it (Q7), and a script that play started until the person moves the view by hand (SCR-13); its own
-//! pointer it sets at any time. View state is transient: never logged, undone or
+//! person follows it (Q7, module `follow`), and a script that play started until the person moves the view by hand
+//! (SCR-13); its own pointer it sets at any time. View state is transient: never logged, undone or
 //! saved, except the layout's view settings and the sound tracks muted and soloed (FILE-19).
+
+mod follow;
 
 use crate::sounds::{SoundsChosen, Tracks};
 use crate::tour::{Tour, WaitNumber};
 use core::task::{Context, Poll};
+use follow::Follow;
+pub use follow::PlayheadPut;
 use std::collections::BTreeMap;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, Cursors, LAYOUT_NAME_MAX, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange,
@@ -143,6 +147,7 @@ pub struct View {
     sounds: SoundsChosen,
     /// The person moved the view by hand since play started a script last.
     in_hand: bool,
+    follow: Follow,
     tour: Tour,
 }
 
@@ -163,6 +168,7 @@ impl Default for View {
             play: None,
             sounds: SoundsChosen::default(),
             in_hand: false,
+            follow: Follow::default(),
             tour: Tour::default(),
         }
     }
@@ -192,6 +198,9 @@ impl View {
     /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
     pub fn set_cursor(&mut self, by: Mover, cursor: Cursor, at: Option<SessionTime>) -> Result<(), ViewError> {
         self.may_move(by)?;
+        if cursor == Cursor::Playhead {
+            self.playhead_put(by, at);
+        }
         let cursors = &mut self.state.cursors;
         match cursor {
             Cursor::Playhead => cursors.playhead = at,
@@ -279,20 +288,6 @@ impl View {
         self.state.focus = widget;
     }
 
-    /// Takes the moves of `actor` into the person's view, or stops taking them. One followed is present.
-    ///
-    /// # Errors
-    ///
-    /// [ViewError::Limit] when [PRESENCE_MAX] other actors are present.
-    pub fn follow(&mut self, actor: ActorId, on: bool) -> Result<(), ViewError> {
-        if on {
-            self.present_mut(actor)?.followed = true;
-        } else if let Some(present) = self.present.get_mut(&actor) {
-            (present.followed, present.led) = (false, false);
-        }
-        Ok(())
-    }
-
     /// Lets `actor`, a script that play just started from an entry the person agreed to, move the view until it leaves or
     /// the person moves the view by hand ([Self::take_over]). The others that play started move it again too.
     ///
@@ -334,7 +329,7 @@ impl View {
     }
 
     const fn takes_moves_of(&self, present: &Present) -> bool {
-        present.followed || (present.led && !self.in_hand)
+        (present.followed && !self.is_follow_paused()) || (present.led && !self.in_hand)
     }
 
     /// The caption under the timeline.
@@ -452,6 +447,7 @@ impl View {
     pub fn keep_present(&mut self, connected: &[ActorId]) -> bool {
         let before = self.present.len();
         self.present.retain(|actor, _| connected.contains(actor));
+        self.follow_left();
         self.tour.keep(connected) || self.present.len() != before
     }
 

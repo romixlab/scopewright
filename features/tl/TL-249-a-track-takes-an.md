@@ -11,6 +11,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
+agents:
+  area: analyse
+  can: Run one analysis several times on a track, each with its own settings, to compare them.
+  reach: [session.analyses.start]
+  words: [side by side, settings]
 ---
 
 A spectrogram, bursts or rate run again on a track that has one is a result lane of its own beside it, with its own

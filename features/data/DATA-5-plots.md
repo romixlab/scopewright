@@ -11,6 +11,12 @@ tests:
   - crates/ui/sw_data_ui/tests/it/beside.rs
   - crates/ui/sw_plot_curves/tests/it/main.rs
 related: [DATA-4, DATA-10, FILE-15]
+agents:
+  area: data
+  can: Plot columns of a table, linear or log, with a second axis and curves of other tables.
+  reach: [layouts.open_widget#data-entry, window]
+  lacks: A command opens the plot; its columns are chosen by hand.
+  words: [graph, curve, XY plot]
 ---
 
 The model and its layout are DATA-3 of eventfull.

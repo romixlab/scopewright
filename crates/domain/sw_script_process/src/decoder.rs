@@ -49,6 +49,7 @@ pub(crate) fn kind(program: Option<PathBuf>, name: &str, text: &str, limits: &Li
         description: Cow::Borrowed("A decoder written as a script."),
         inputs: Cow::Owned(vec![port(IN, items::item_type(head(text).reads))]),
         outputs: Cow::Owned(vec![port(OUT, ItemType::of(&sw_items::ITEMS, SCRIPT_ITEM_PATH))]),
+        lines: &[],
     };
     Ok(DecoderKind::made(about, Arc::new(maker)))
 }

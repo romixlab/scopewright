@@ -37,6 +37,8 @@ impl Compare {
 pub(super) enum Literal {
     /// A number; a flag is 1 or 0.
     Number(u64),
+    /// A number that may be below 0.
+    Signed(i64),
     /// Bytes, an address of any kind, or the bytes of a text.
     Bytes(Vec<u8>),
     /// The addresses that begin alike.
@@ -53,6 +55,7 @@ impl Literal {
     pub(super) fn read(text: &str, kind: ValueKind) -> Option<Self> {
         match kind {
             ValueKind::Number | ValueKind::Hex => number(text).map(Self::Number),
+            ValueKind::Signed => signed(text).map(Self::Signed),
             ValueKind::Flag => flag(text).map(Self::Number),
             ValueKind::Mac => bytes(text).filter(|bytes| bytes.len() == MAC_LENGTH).map(Self::Bytes),
             ValueKind::Ipv4 => address(text, |text| Some(text.parse::<Ipv4Addr>().ok()?.octets().to_vec())),
@@ -66,6 +69,7 @@ impl Literal {
     pub(super) fn stands(&self, value: &Value<'_>) -> Option<Ordering> {
         match (self, value) {
             (Self::Number(number), Value::Number(value)) => Some(value.cmp(number)),
+            (Self::Signed(number), Value::Signed(value)) => Some(value.cmp(number)),
             (Self::Number(number), Value::Flag(value)) => Some(u64::from(*value).cmp(number)),
             (Self::Bytes(bytes), _) => bytes_of(value).map(|value| value.cmp(bytes.as_slice())),
             (Self::Network { first, mask }, _) => {
@@ -104,7 +108,7 @@ pub(super) fn bytes_of<'v>(value: &'v Value<'_>) -> Option<&'v [u8]> {
         Value::Ipv6(address) => Some(&address.0),
         Value::Bytes(bytes) => Some(bytes),
         Value::Text(text) => Some(text.as_bytes()),
-        Value::Number(_) | Value::Flag(_) | Value::Group => None,
+        Value::Number(_) | Value::Signed(_) | Value::Flag(_) | Value::Group => None,
     }
 }
 
@@ -112,6 +116,7 @@ pub(super) fn bytes_of<'v>(value: &'v Value<'_>) -> Option<&'v [u8]> {
 pub(super) fn expected(kind: ValueKind) -> &'static str {
     match kind {
         ValueKind::Number | ValueKind::Hex => "a whole number is expected, as 53 or 0x35",
+        ValueKind::Signed => "a whole number is expected, as -32 or 0",
         ValueKind::Flag => "a yes or no is expected, as 1 or 0",
         ValueKind::Mac => "a MAC address is expected, as 02:00:5e:10:00:01",
         ValueKind::Ipv4 => "an IPv4 address or network is expected, as 192.0.2.1 or 192.0.2.0/24",
@@ -126,6 +131,14 @@ pub(super) fn expected(kind: ValueKind) -> &'static str {
 fn number(text: &str) -> Option<u64> {
     let hex = text.strip_prefix("0x").map(|hex| u64::from_str_radix(hex, 16).ok());
     hex.unwrap_or_else(|| text.parse().ok())
+}
+
+/// The number `text` is, below 0 after a hyphen.
+fn signed(text: &str) -> Option<i64> {
+    match text.strip_prefix('-') {
+        Some(_) => text.parse().ok(),
+        None => i64::try_from(number(text)?).ok(),
+    }
 }
 
 /// The flag `text` is.

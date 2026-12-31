@@ -4,11 +4,11 @@
 use crate::draw::Draw;
 use crate::state::Arrays;
 use egui::text::LayoutJob;
-use egui::{Color32, Label, Response, Role, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo};
+use egui::{Color32, Label, Response, Role, ScrollArea, Sense, TextFormat, TextStyle, Ui, WidgetInfo};
 use sw_tree::{Path, Toward, adjacent};
 use ve_theme::segments::{Segment, SegmentLook, SegmentSize, SegmentValue, Segments, picture};
 use ve_theme::{Tip, Tokens, UiExt as _};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Multiplicity, TypeOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Multiplicity, PropertyAccess, TypeOwned};
 
 /// Most height of the list of an array's indices to jump to, in points; it scrolls past it.
 const JUMP_HEIGHT_MAX: f32 = 240.0;
@@ -52,6 +52,17 @@ fn kind_of(item: &ApiItemOwned, tokens: &Tokens) -> (&'static str, Color32, &'st
     }
 }
 
+/// Whether a recording has a track for an item of this kind: a stream from the device, and a property a host observes.
+fn is_recorded(kind: &ApiItemKindOwned) -> bool {
+    match kind {
+        ApiItemKindOwned::Stream { is_up, .. } => *is_up,
+        ApiItemKindOwned::Property { access, .. } => {
+            matches!(access, PropertyAccess::ReadOnly { observe: true } | PropertyAccess::ReadWrite { observe: true })
+        }
+        _ => false,
+    }
+}
+
 /// The label of `item` at `path`; for an array's element, its brackets and `selector`.
 pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selector: Option<Selector<'_>>) {
     let tokens = ui.tokens();
@@ -69,8 +80,20 @@ pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
             ..TextFormat::default()
         },
     );
-    ui.add(Label::new(job).selectable(false)).on_hover_ui(|ui| {
+    let recorded = draw.fields.filter(|_| is_recorded(&item.kind));
+    let sense = if recorded.is_some() {
+        Sense::click_and_drag()
+    } else {
+        Sense::hover()
+    };
+    let shown = ui.add(Label::new(job).selectable(false).sense(sense)).on_hover_ui(|ui| {
         ui.label(about);
+        if recorded.is_some() {
+            ui.label(
+                "Once recorded, drag it onto a lane, past the last lane, or onto an axis of an XY view. A click offers the \
+                 same in a menu.",
+            );
+        }
         ui.label(format!("Resource id: {}", item.id.0));
         ui.label(format!("Full path: {path}"));
         if let Ok(named) = path.named(draw.model) {
@@ -87,9 +110,20 @@ pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
             ui.colored_label(tokens.colors.good, doc);
         }
     });
+    if let Some((fields, role)) = recorded
+        && let Ok(name) = path.named(draw.model)
+    {
+        fields.label(&shown, (role, name.as_str()));
+    }
+    brackets(draw, ui, item, path, selector);
+}
+
+/// The brackets of an array's element, with its `selector`; nothing for an item that is no array.
+fn brackets(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selector: Option<Selector<'_>>) {
     let Multiplicity::Array { index_type_idx } = item.multiplicity else {
         return;
     };
+    let tokens = ui.tokens();
     Tip::new("Array")
         .text("The index of the element shown is inside the brackets")
         .show(ui.colored_label(tokens.colors.text_muted, "["));

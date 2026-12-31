@@ -1,4 +1,8 @@
-"""Read the projects of Scopewright without the app.
+"""Put values on the timeline of the running Scopewright, and read its projects without the app.
+
+>>> import scopewright as sw
+>>> bench = sw.live("supply test")
+>>> bench.log("setpoint", 3.3 * sw.V)
 
 >>> import scopewright as sw
 >>> project = sw.open("bench.wwt")
@@ -10,9 +14,12 @@ from ._errors import (
     AmbiguousNameError,
     DamagedError,
     DamageWarning,
+    DroppedWarning,
     FileReadError,
     GapWarning,
+    LostError,
     MissingFileError,
+    NotConnectedError,
     RefusedError,
     ScopewrightError,
     ScopewrightWarning,
@@ -20,7 +27,9 @@ from ._errors import (
     UnfinishedError,
     UnfinishedWarning,
     UnknownNameError,
+    WaitedError,
 )
+from ._live import Bench, live, record
 from ._scopewright import (
     Columns,
     Data,
@@ -33,6 +42,7 @@ from ._scopewright import (
     Note,
     Overview,
     Project,
+    Quantity,
     Run,
     Samples,
     Table,
@@ -40,13 +50,17 @@ from ._scopewright import (
     __version__,
     open,
 )
+from ._units import A, Hz, K, N, Ohm, Pa, V, W, kHz, kOhm, kV, mA, mV, mW, ms, s, uA, us, uV
 
 __all__ = [
+    "A",
     "AmbiguousNameError",
+    "Bench",
     "Columns",
     "DamageWarning",
     "DamagedError",
     "Data",
+    "DroppedWarning",
     "Entry",
     "Events",
     "File",
@@ -55,10 +69,18 @@ __all__ = [
     "GapWarning",
     "Grid",
     "GridAxis",
+    "Hz",
+    "K",
+    "LostError",
     "MissingFileError",
+    "N",
+    "NotConnectedError",
     "Note",
+    "Ohm",
     "Overview",
+    "Pa",
     "Project",
+    "Quantity",
     "RefusedError",
     "Run",
     "Samples",
@@ -70,6 +92,22 @@ __all__ = [
     "UnfinishedError",
     "UnfinishedWarning",
     "UnknownNameError",
+    "V",
+    "W",
+    "WaitedError",
     "__version__",
+    "kHz",
+    "kOhm",
+    "kV",
+    "live",
+    "mA",
+    "mV",
+    "mW",
+    "ms",
     "open",
+    "record",
+    "s",
+    "uA",
+    "uV",
+    "us",
 ]

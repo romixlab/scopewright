@@ -14,6 +14,7 @@ mod bulk;
 mod made;
 mod span;
 mod started;
+mod values;
 mod wait;
 
 pub use ask::*;
@@ -22,6 +23,7 @@ pub use bulk::*;
 pub use made::*;
 pub use span::*;
 pub use started::*;
+pub use values::*;
 pub use wait::*;
 
 #[cfg(feature = "std")]
@@ -215,6 +217,11 @@ pub trait CaptureApi {
     /// bit has passed at the bus's bit rate.
     #[effect(edit)]
     fn append_frames(track: TrackRef, frames: MaxLen<RefVec<'i, BusFrame<'i>>, BLOCK_FRAMES_MAX>) -> Result<Appended, CaptureError>;
+
+    /// What many tracks say at one time, a page at a time: the value in effect on each with its unit, since when it holds
+    /// and when the next one is due, or why there is none. Name the tracks, or none for every track of the project.
+    #[effect(read)]
+    fn values_at(query: ValuesQuery<'i>) -> Result<ValuesPage<'i>, CaptureError>;
 }
 
 /// What to record.
@@ -548,7 +555,7 @@ pub struct ItemPage<'i> {
 pub struct ItemDetail<'i> {
     /// The item with its decoded fields.
     pub view: ItemView<'i>,
-    /// The raw payload, cut at [ITEM_DETAIL_MAX].
+    /// The raw payload, cut at [ITEM_DETAIL_MAX]. Empty for a frame of a camera that the person did not let the caller see.
     pub payload: MaxLen<RefVec<'i, u8>, ITEM_DETAIL_MAX>,
     /// The payload's whole size; larger than `payload` when cut.
     pub payload_size: Count<Byte, u32>,

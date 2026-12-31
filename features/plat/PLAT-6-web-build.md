@@ -17,6 +17,12 @@ code:
   - crates/ui/sw_session_ui/src/projects/name.rs
   - crates/ui/sw_devices_ui/src/first.rs
   - crates/product/sw_web/src/page.rs
+agents:
+  area: project
+  can: Run as a page in a browser, to look at a project or work with one device over the network.
+  reach: [window]
+  lacks: The page has no agents, scripts, USB devices or sound cards.
+  words: [web, wasm, browser]
 ---
 
 [docs/web.md](../../docs/web.md) says how to build, serve and load it.
@@ -36,7 +42,8 @@ code:
   embeds, all of ww_stdlib: a page has no cache on disk and fetches none. A device that describes no API is a warning.
 - The bundle is built as a `cdylib` alone. Cargo turns LTO off for a crate built as a library too, and without LTO the
   linker drops the registrations of the panels.
-- A project opens from a file the person picks. The session lives in the page's memory.
+- A project opens from a file the person picks, or with `?project=` from the page's own server. `#scopewright:place?…` shows a
+  place in it (PLAT-86). The session lives in the page's memory.
 - Where the browser has file pickers (Chromium, on https or localhost), Save as writes the file chosen in its dialog, and
   Save writes that file, or the one opened, again. The page holds the file's handle (`sw_web/src/pickers.rs`); the domain
   knows only that there is a file. A file opened twice goes to the session that has it (`isSameEntry`), and another

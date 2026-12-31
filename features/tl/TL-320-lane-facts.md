@@ -11,6 +11,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/uart.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
   - crates/domain/sw_describers/src/lib.rs
+agents:
+  inside: what the head of a lane says
 ---
 
 - Done: a lane of a type the app describes says it in words (`Describe::holds`): "UART bytes", "I2C transactions",

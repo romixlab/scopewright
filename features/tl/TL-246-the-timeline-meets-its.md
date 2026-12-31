@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_timeline_ui/src/lib.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/main.rs
+agents:
+  inside: the look of the timeline's tile
 ---
 
 Its frame is flush now: vhrd_egui's `FrameSpec::flush` (its FRM-24), set in `sw_timeline_ui/src/lib.rs` (`frame_spec`).

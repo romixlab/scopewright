@@ -9,6 +9,8 @@ code:
   - crates/foundation/sw_settings/src/calls.rs
 tests:
   - crates/product/scopewright/tests/it/projects.rs
+agents:
+  inside: how the window stays quick while calls run
 ---
 
 Every call of the window runs as an im_promise promise on the session runtime, tokio workers named `sw-session`

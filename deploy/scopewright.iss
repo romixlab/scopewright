@@ -52,6 +52,8 @@ Compression=lzma2/max
 SolidCompression=yes
 ; the PATH task changes the user's environment: tell running programs
 ChangesEnvironment=yes
+; the scopewright: addresses below: tell the desktop
+ChangesAssociations=yes
 ; a running Scopewright is asked to close before its launcher is replaced
 CloseApplications=yes
 RestartApplications=no
@@ -71,6 +73,15 @@ Name: "{autoprograms}\Scopewright"; Filename: "{app}\Scopewright.exe"; IconFilen
   AppUserModelID: "{#AppUserModelId}"; Comment: "Protocol analyzer and device bench"
 Name: "{autodesktop}\Scopewright"; Filename: "{app}\Scopewright.exe"; IconFilename: "{app}\scopewright.ico"; \
   AppUserModelID: "{#AppUserModelId}"; Comment: "Protocol analyzer and device bench"; Tasks: desktopicon
+
+[Registry]
+; scopewright: addresses, the links to a place in a recording (PLAT-86). The link is one quoted argument, and the app refuses a
+; link that anything stands beside
+Root: HKCU; Subkey: "Software\Classes\scopewright"; ValueType: string; ValueData: "URL:Scopewright link"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\scopewright"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\scopewright\DefaultIcon"; ValueType: string; ValueData: "{app}\scopewright.ico"
+Root: HKCU; Subkey: "Software\Classes\scopewright\shell\open\command"; ValueType: string; \
+  ValueData: """{app}\Scopewright.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\Scopewright.exe"; Description: "Start Scopewright"; Flags: postinstall nowait skipifsilent

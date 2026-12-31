@@ -11,6 +11,12 @@ tests:
   - crates/foundation/sw_dissect/tests/it
   - crates/decoders/sw_decode_net/tests/it
 related: [NET-1]
+agents:
+  area: network
+  can: Read Ethernet, VLAN, ARP, IP, ICMP, TCP and UDP headers as fields, a track per layer.
+  reach: [net.packet, net.fields, capture.items]
+  lacks: DNS, HTTP, TLS and other protocols above TCP and UDP show as bytes.
+  words: [dissector, header, protocol]
 ---
 
 A dissector is one file of `sw_dissect` and one line in its list. It claims its bytes by the number of the layer before it.

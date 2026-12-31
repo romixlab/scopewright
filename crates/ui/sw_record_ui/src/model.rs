@@ -14,6 +14,7 @@ use sw_api::sw_session_api::{
     ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputMode, InputState, MissingSourcesOwned, RecordBlock, SourceInfoOwned,
     TakeLayoutOwned, WhenBack,
 };
+use sw_delay::is_track;
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -52,6 +53,9 @@ pub(crate) struct Shown {
     pub(crate) state: CaptureState,
     /// The sources the session records now; empty while nothing records.
     pub(crate) recorded: BTreeSet<Key>,
+    /// The tracks of how far an input is behind that record now (REC-26). They stand in the row of their input: neither
+    /// [Self::sources] nor [Self::recorded] has them.
+    pub(crate) delay_tracks: BTreeSet<Key>,
     /// The bytes free on the disk the session's data goes to; `None` where nobody tells.
     pub(crate) disk_left: Option<Count<Byte, u64>>,
     /// Why `disk_left` is `None`.
@@ -251,11 +255,14 @@ pub(crate) enum Done {
 pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
-        let sources = api.session().sources().list(&cx).await?.into_inner();
+        let mut sources = api.session().sources().list(&cx).await?.into_inner();
+        sources.retain(|source| !is_track(source.source.path.as_str()));
         let missing = api.session().sources().missing(&cx).await?.into_inner();
-        let inputs = inputs(&api).await?;
+        let mut inputs = inputs(&api).await?;
+        inputs.retain(|key, _| !is_track(&key.path));
         let state = api.capture().state(&cx).await?;
-        let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
+        let recorded = api.capture().recorded(&cx).await?.into_inner();
+        let (delay_tracks, recorded) = recorded.iter().map(Key::of).partition(|key| is_track(&key.path));
         let (disk_left, disk_unread) = disk_left(&api).await?;
         let listed = devices(&api).await?;
         let of_role = |info: &DeviceInfoOwned| Some((info.role.as_ref()?.0.as_str().to_owned(), Device::of(info)));
@@ -267,6 +274,7 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
             inputs,
             state,
             recorded,
+            delay_tracks,
             disk_left,
             disk_unread,
             listed,

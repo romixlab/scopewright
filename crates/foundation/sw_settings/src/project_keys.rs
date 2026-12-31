@@ -110,6 +110,7 @@ const KEYS: &[(&str, Side)] = &[
     ("timeline.marker_key", Out),
     ("exports.groups", In(|to, from| merge_groups(&mut to.exports.groups, from.exports.groups))),
     ("exports.answer_max", Out),
+    ("exports.path_programs", Out),
     ("record.default_rate", Out),
     ("record.level_from", Out),
     ("record.level_to", Out),
@@ -410,6 +411,7 @@ mod tests {
             "live.memory",
             "data.ask_above",
             "exports.answer_max",
+            "exports.path_programs",
         ] {
             assert_eq!(may_set(key), Err(NotForProjects::Never), "{key}");
         }

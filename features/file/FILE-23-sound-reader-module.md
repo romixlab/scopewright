@@ -21,6 +21,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/import_undo.rs
   - crates/product/scopewright/tests/it/data_import.rs
 related: [FILE-2, FILE-4, FILE-6, FILE-13, FILE-22, DATA-15]
+agents:
+  area: sound
+  can: Take a file of bare samples in as a track, by its rate, channels and kind of number.
+  reach: [data.import, window]
+  words: [raw, PCM, headerless, binary]
 ---
 
 - Done: `sw_sound_reader::module` is a module with two readers, and `add` puts them into the app's own module of readers.

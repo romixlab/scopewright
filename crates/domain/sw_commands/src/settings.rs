@@ -42,11 +42,14 @@ impl Commands {
         *locked(&self.process.analysis) = settings;
     }
 
-    /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
+    /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15), and lists the module
+    /// programs on PATH or not, as they say (DATA-24).
     pub fn use_export_settings(&self, settings: &sw_settings::ExportsSettings) {
         locked(&self.process.exports).clone_from(settings);
         #[cfg(not(target_arch = "wasm32"))]
         self.process.export_modules.use_answer_max(settings.answer_max);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.process.export_modules.programs().use_path(settings.path_programs);
     }
 
     /// Lets agents and tools read and write files as far as `settings` reach (AI-9), and has them ask before the acts on data

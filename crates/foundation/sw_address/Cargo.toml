@@ -1,0 +1,20 @@
+[package]
+name = "sw_address"
+description = "The link to a place in a recording as text: project, track, time, item and layout, written and read, and which path in one may be opened"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# moments of the calendar in a link without a track
+jiff = { workspace = true }
+# the ids a place names, and which characters are not seen
+sw_api_types = { workspace = true }
+ww_si = { workspace = true, features = ["time", "counting"] }
+
+[lints]
+workspace = true

@@ -7,5 +7,5 @@ Layer `ui`. `RecordPanel` lists the session's inputs, sound cards, ADCs, power c
 through the gate. What one kind of input adds to Set up, to Technical details and to the trouble lines comes in as an
 `InputParts`, which the product crate hands over, so this crate knows no sound card.
 
-Each module draws one part: `header`, `list`, `row`, `meter`, `verdict`, `setup`, `tracks`, `trouble`, `empty` and
-`wide`. `follow` keeps the stream of levels, `model` holds what is read and sent.
+Each module draws one part: `header`, `list`, `row`, `meter`, `verdict`, `setup`, `tracks`, `trouble`, `delay`,
+`empty` and `wide`. `follow` keeps the stream of levels, `model` holds what is read and sent.

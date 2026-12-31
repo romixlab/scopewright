@@ -6,6 +6,7 @@ use crate::host::{RecordHost, RecordedSession};
 use sw_api_types::{SessionTime, SourceRefOwned, TimeRange};
 use sw_capture::DeviceSource;
 use sw_capture_api::{CaptureError, StoppedTapeOwned};
+use sw_delay::track_name;
 use sw_jobs::Host as _;
 use sw_session::Stopped;
 #[cfg(not(target_arch = "wasm32"))]
@@ -79,9 +80,16 @@ fn stop_in<H: RecordHost>(
     ended.ok_or(CallError::Api(CaptureError::NotRecording))
 }
 
+/// Whether a stop of `sources` ends `recorded`: one of them, or the delay of one, which is measured only while that one
+/// records (REC-26).
+fn is_ended(recorded: &SourceRefOwned, sources: &[SourceRefOwned]) -> bool {
+    let measures = |of: &SourceRefOwned| of.role == recorded.role && track_name(of.path.as_str()) == recorded.path.as_str();
+    sources.contains(recorded) || sources.iter().any(measures)
+}
+
 /// Stops the streams and takes of `sources` at `at` because of a reason; gives those stopped.
 fn stop_some<S: RecordedSession>(session: &S, sources: &[SourceRefOwned], at: (SessionTime, Stopped)) -> Vec<SourceRefOwned> {
-    let streams = session.change_tapes(|tapes| tapes.stop_streams(at, |source| sources.contains(&source_ref(source))));
+    let streams = session.change_tapes(|tapes| tapes.stop_streams(at, |source| is_ended(&source_ref(source), sources)));
     let stopped = streams.iter().map(source_ref);
     #[cfg(not(target_arch = "wasm32"))]
     let stopped = {

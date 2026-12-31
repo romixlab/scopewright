@@ -83,6 +83,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-83 Films drawn from recorded time](features/plat/PLAT-83-film-recorded-time.md): A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 - 🚧 [PLAT-84 Nightly channel](features/plat/PLAT-84-nightly-channel.md): The newest work as a third update channel, built and signed on GitHub with a key that counts for nightlies alone.
 - 🚧 [PLAT-85 An ended desktop is no crash](features/plat/PLAT-85-end-of-the-desktop.md): When the display server goes away, the app closes its projects; the next start says so and offers to open them, without a crash note.
+- 🚧 [PLAT-86 Links that open a recording at a place](features/plat/PLAT-86-link-to-a-place.md): A text link names a project, a track, a time, the zoom, an item and a layout, and opens there later.
 
 ## Agents and the command API (`AI`)
 
@@ -108,7 +109,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-28 Links and places for agents](features/ai/AI-28-links-and-places.md): An agent links to a target as `sw:12/the-reset`, opens views beside its tile and brings an open one to the front.
 - 🚧 [AI-29 Ask and approve in the tile](features/ai/AI-29-ask-and-approve-in-tile.md): The approvals an agent waits for show on its tile, and the timeline hands spans and lanes to its prompt.
 - 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected to Scopewright; a new conversation greets with the project's name.
-- ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
+- ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, asks `guide` what it can do for a job, and reads worked calls by topic.
 - ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works in the open projects through the tailnet.
 - ✅ [AI-33 Pictures for agents](features/ai/AI-33-pictures.md): An agent sees a tile, a lane or the window as the app draws it, with what is on it as text.
 - ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
@@ -189,6 +190,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-23 Sound cards beside other programs](features/rec/REC-23-beside-other-programs.md): Preview shares a sound card with other programs; a card's recordings are exclusive unless a person sets them to Shared.
 - ✅ [REC-24 Recordings on no tape](features/rec/REC-24-recordings-on-no-tape.md): A recording left on no tape by a crash or full disk shows in the Record panel, with a button that gives it one.
 - ✅ [REC-25 Live values without a recording](features/rec/REC-25-live-values.md): The values the open panels follow lie on tracks in memory for about 2 min, bounded by a setting, and are never saved.
+- ✅ [REC-26 How far live data is behind](features/rec/REC-26-live-delay.md): An input's row says how far what is drawn is behind its device, with the parts on hover, and records it as a track.
 
 ## Power (`PWR`)
 
@@ -239,14 +241,13 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-11 Comment threads](features/tl/TL-11-comment-threads.md): Comments are threads on any number of targets, with replies, resolve and reopen, shown in the commentary lane under the ruler.
 - ✅ [TL-12 Comments on drawn shapes](features/tl/TL-12-comments-on-drawn-shapes.md): A comment on a shape drawn on the timeline keeps its outline (eventfull's drawings).
 - ✅ [TL-13 Spectrograms across a reopen](features/tl/TL-13-spectrograms-across-a-reopen.md): A saved project lists its spectrograms again, so their lanes keep their settings and Remove.
-- 🐛 [TL-14 A spectrogram past the session's memory loses its first steps](features/tl/TL-14-a-spectrogram-past-the.md): The session's store in memory (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents.
+- ✅ [TL-14 A spectrogram past the session's memory loses its first steps](features/tl/TL-14-a-spectrogram-past-the.md): A session's store in memory dropped its oldest pieces past 256 MiB, so a long spectrogram lost its first steps.
 - ✅ [TL-15 Bursts lane](features/tl/TL-15-bursts-lane.md): A bursts lane under any series track marks each burst as a span with its peak, rise, energy and centroid.
-- 📋 [TL-16 Bursts follow a recording](features/tl/TL-16-bursts-follow-a-recording.md): The bursts of a series that still grows are found as it grows.
 - ✅ [TL-17 Rate lane](features/tl/TL-17-rate-lane.md): A rate lane under any events track counts the events that start in each window, of those whose field passes a filter.
 - ✅ [TL-18 Event table](features/tl/TL-18-event-table.md): An event table lists any events track's events, a row each with its decoder's fields, linked to the timeline.
 - ✅ [TL-19 Histogram](features/tl/TL-19-histogram.md): A histogram shows the distribution of a number, duration or gap of any events track's events, with log-log axes and a power-law fit.
 - ✅ [TL-20 Widgets on a track](features/tl/TL-20-widgets-on-a-track.md): A layout widget binds to a session track, as a device's widget binds to its source, such as an events track's table or histogram.
-- 🐛 [TL-229 A reopened recording has no lane](features/tl/TL-229-a-reopened-recording-has.md): The timeline gives a lane to the tracks of a put and of a run being written.
+- ✅ [TL-229 A reopened recording has no lane](features/tl/TL-229-a-reopened-recording-has.md): A project saved with a recording and opened again drew no lane for it.
 - ✅ [TL-230 Derived tracks saved by setting](features/tl/TL-230-derived-tracks-saved-by.md): A derived track keeps its recipe in the project, and a setting per analysis kind says whether its data is saved too.
 - ✅ [TL-231 An idle session followed its clock](features/tl/TL-231-an-idle-session-followed.md): A fresh session's timeline opened in Follow, so the ruler scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
 - ✅ [TL-233 Only timeline's bar in the app bar](features/tl/TL-233-only-timeline-s-bar.md): With one timeline shown, its readout, selection tools and view width sit in the app's bottom bar, and its own bar hides.
@@ -261,7 +262,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-247 A 3D mouse steers the timeline and the charts](features/tl/TL-247-a-3d-mouse-steers.md): With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms. A chart used last moves the same way.
 - ✅ [TL-248 A lane's info window has a compact header](features/tl/TL-248-a-lane-s-info.md): The i button on a lane opened a window with a large title.
 - ✅ [TL-249 A track takes an analysis several times](features/tl/TL-249-a-track-takes-an.md): Running a spectrogram, bursts or rate again on a track adds a result lane with its own settings, so results compare side by side.
-- 🚧 [TL-252 Spectrogram FFT up to 8M points](features/tl/TL-252-spectrogram-fft-up-to.md): A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
+- ✅ [TL-252 Spectrogram FFT up to 8M points](features/tl/TL-252-spectrogram-fft-up-to.md): A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
 - ✅ [TL-253 Spectrogram corner tile](features/tl/TL-253-spectrogram-corner-tile.md): At some zoom levels a heat-map lane drew a block of another run's cells in one corner.
 - ✅ [TL-254 A hidden run is dropped](features/tl/TL-254-a-hidden-run-is.md): A run that a later run hid over its track could not be dropped: the store refused it as still shown.
 - ✅ [TL-255 Analyse a span](features/tl/TL-255-analyse-a-span.md): A right-click on a selection offers Analyse span with the analyses a track offers.
@@ -292,7 +293,6 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 - ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.
 - ✅ [TL-300 Analyses follow a recording](features/tl/TL-300-analyses-follow-live.md): An analysis of a track still recorded follows it until the recording ends, after a settings change too.
-- 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
 - ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): Spectrograms start their colours at the noise floor of their data; a setting or a lane's menu picks other levels.
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 - ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
@@ -315,6 +315,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-377 Place and change a marker by hand](features/tl/TL-377-place-a-marker.md): A person places a marker from a menu or by a key, names it in place, and renames, re-kinds or removes any marker.
 - 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
 - ✅ [TL-379 Small lanes in panels](features/tl/TL-379-small-lanes-in-panels.md): A panel shows a measured value over the last seconds as the timeline draws it, with its lowest and highest value and unit.
+- 🚧 [TL-381 Lanes for a value of any type](features/tl/TL-381-values-of-any-type.md): An enum, a bool, an option, a result, a short array and nested structs in a recorded track each get lanes.
+- ✅ [TL-382 Every value at the playhead](features/tl/TL-382-values-at-the-playhead.md): What every track says at one time, in one read for agents and scripts, and as a list in the Inspector.
+- 🚧 [TL-383 Any field to any view, by drag](features/tl/TL-383-any-field-to-any-view.md): A field is dragged by its name, wherever it stands, onto a lane, past the last lane or onto an axis; menus and commands do the same.
 
 ## Decoding (`DEC`)
 
@@ -325,6 +328,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEC-5 USB PD messages](features/dec/DEC-5-usb-pd-messages.md): The USB PD log of a device decoded into messages with their offers, requests and receipts, as a track.
 - 🚧 [DEC-6 Decoders as scripts](features/dec/DEC-6-decoders-as-scripts.md): A decoder written in Rhai, for trying out a protocol, attaches to tracks like a Rust one and shows its decode rate.
 - 🚧 [DEC-7 Decoders and analyses as programs](features/dec/DEC-7-decoder-programs.md): A program in the folder of modules takes tracks and settings and gives tracks, as a built-in decoder or analysis does.
+- 🚧 [DEC-8 Decoders of logic lines](features/dec/DEC-8-decoders-of-lines.md): A decoder can read lines, channels of digital lanes, cleaned of short pulses first.
+- 🚧 [DEC-9 UART and I2C from logic lines](features/dec/DEC-9-uart-and-i2c-from-lines.md): Decoders on digital lanes that read UART bytes and I2C transactions.
+- 🧪 [DEC-10 Lines and parameters in the decoder panel](features/dec/DEC-10-lines-and-parameters-in-the-panel.md): A decoder of logic lines gets its channels and its parameters in the panel, before it is attached.
 
 ## Device log (`LOG`)
 
@@ -368,6 +374,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-24 Give back the space of files taken off the timeline](features/file/FILE-24-free-space.md): The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 - 🧪 [FILE-25 Raw IQ and SigMF export](features/file/FILE-25-raw-iq-sigmf-export.md): Recorded samples, real or complex, are written as they are stored to a raw file or to SigMF, for radio tools.
 - 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
+- 🧪 [FILE-27 Export as MCAP](features/file/FILE-27-export-as-mcap.md): Rows, samples, CAN frames, levels and log lines are written as an MCAP file that Foxglove, Rerun and ROS 2 tools open.
+- 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
+- 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 
 ## Data of a project (`DATA`)
 
@@ -394,6 +403,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-21 Charts of the sciences from a table](features/data/DATA-21-charts-of-tables.md): A table shows as a fit, a spectrum, a voltammogram or another chart of the sciences that also reads its values.
 - 🚧 [DATA-22 Raman spectra as a module](features/data/DATA-22-raman-module.md): A module program names the bands of a Raman spectrum and gives ratios, tube diameters and offsets, each with its source.
 - 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off.
+- 🚧 [DATA-24 Modules on PATH](features/data/DATA-24-modules-on-path.md): Programs named scopewright-NAME in the folders of PATH are listed as modules, and none is started by being found.
 
 ## Network (`NET`)
 
@@ -404,6 +414,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [NET-5 Packet filter](features/net/NET-5-packet-filter.md): A filter such as tcp.port == 443 picks packets, by the field names people know.
 - 🚧 [NET-6 Packets panel](features/net/NET-6-packets-panel.md): The packets of a capture as a table by a filter, with one packet as a tree and as bytes.
 - ✅ [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
+- 🚧 [NET-8 Live capture from the system](features/net/NET-8-live-capture.md): Network cards and USB buses of a Linux PC are captured by a small helper; the app offers no live source yet.
+- ✅ [NET-9 USB packets](features/net/NET-9-usb-packets.md): USB captured on Linux or Windows opens as packets with device, transfer, request and how it ended.
+- 📋 [NET-10 Capture without loss at full rate](features/net/NET-10-capture-ring.md): A memory ring shared with the kernel lets the helper keep up with a gigabit of the smallest packets.
 
 ## Scripting (`SCR`)
 
@@ -417,10 +430,33 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [SCR-11 Python reads projects without the app](features/scr/SCR-11-python-reads-projects.md): The Python package `scopewright` opens a project and gives its samples, events, summaries, tables and files.
 - 🚧 [SCR-12 Looks as scripts](features/scr/SCR-12-looks-as-scripts.md): A script of the project says how the items of a track are shown, in its lane and in the card over an item.
 - 🚧 [SCR-13 Scripts on the timeline](features/scr/SCR-13-scripts-on-the-timeline.md): Play starts a script as it crosses its place on the timeline, once the person agreed to what the scripts do.
+- ✅ [SCR-14 Side by side with the Rerun viewer](features/scr/SCR-14-playheads-with-rerun.md): Two example programs send tracks of a project to the Rerun viewer and move the playheads of both together.
+
+## Logic analyzer (`LA`)
+
+- 🚧 [LA-1 Capture of logic lines](features/la/LA-1-capture.md): A device with a logic analyzer captures chosen channels at a rate, depth and trigger; they become named digital lanes.
+- 🚧 [LA-2 Streaming logic lines](features/la/LA-2-stream.md): The channels of an analyzer recorded without an end, until stopped.
+- 🚧 [LA-3 Logic analyzer panel](features/la/LA-3-panel.md): Channels, rate, depth, trigger and Capture in one panel, with the state of the capture.
+- ✅ [LA-4 Named rows of digital lanes](features/la/LA-4-named-rows.md): Each row of a captured lane bears the name of its channel, a person can rename it, and a line marks the trigger.
+
+## SPI (`SPI`)
+
+- 🚧 [SPI-1 SPI transfers from logic lines](features/spi/SPI-1-transfers-from-lines.md): A decoder on digital lanes reads SPI transfers, each word at its place.
+- 🚧 [SPI-2 Watching an SPI bus](features/spi/SPI-2-watch-a-bus.md): The transfers a device sees on its SPI bus, on the timeline.
+- ✅ [SPI-3 Sending SPI transfers](features/spi/SPI-3-send-transfers.md): Transfers sent on an SPI bus of a device, by a person, a script or an agent.
+- 🚧 [SPI-4 SPI panel](features/spi/SPI-4-panel.md): An SPI bus has a panel with its transfers, bytes to send, a watch and the configuration.
+
+## Cameras (`CAM`)
+
+- 🚧 [CAM-1 Camera lane](features/cam/CAM-1-camera-lane.md): A track of compressed video packets is a camera; its frames, key frames and gaps show, and commands go frame by frame.
+- 🚧 [CAM-2 Camera view](features/cam/CAM-2-camera-view.md): The frame at the playhead with its number and time, and buttons and keys that go frame by frame.
+- 🚧 [CAM-3 An agent's leave to see frames](features/cam/CAM-3-agents-see-frames.md): An agent gets no frame of a camera, in a picture, a film or data, until the person lets it see those of a project.
 
 ## Dropped and superseded
 
 - ❌ [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets. Superseded by DATA-1.
 - ❌ [DEV-20 Audio input panel](features/dev/DEV-20-audio-input-panel.md): The audio input panel shows one sound card's phase, notices, probe, recording settings and levels, and records from it. Superseded by REC-21.
+- ❌ [TL-16 Bursts follow a recording](features/tl/TL-16-bursts-follow-a-recording.md): The bursts of a series that still grows are found as it grows. Superseded by TL-300.
 - ❌ [TL-245 A waiting lane shows stale](features/tl/TL-245-a-waiting-lane-shows.md): While a run on an analysed lane waits for its part (TL-244), the result lane's status light shows stale. Superseded by TL-330.
 - ❌ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The Record panel's level bars follow the signal at the screen's frame rate while the card records. Superseded by REC-2.
+- ❌ [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them. Superseded by AI-36.

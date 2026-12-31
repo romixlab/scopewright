@@ -47,6 +47,11 @@ tests:
   - crates/product/scopewright/tests/it/script_cli.rs
   - crates/product/scopewright/tests/it/scripts_run.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, SCR-9, DEC-6]
+agents:
+  area: scripts
+  can: Write, check and run scripts that call the commands of the app and of its devices.
+  reach: [scripts.create, scripts.check, scripts.run, scopewright script check, scopewright script test]
+  words: [Rhai, automate, macro, sequence]
 ---
 
 A script calls the commands of `sw_api` and nothing beside them, so effects, approvals, undo and the Who track apply

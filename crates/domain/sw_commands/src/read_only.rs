@@ -35,11 +35,12 @@ const SESSION_KEEPS: [&str; 8] = [
 ];
 
 /// The calls of the view area that move the view of the caller, not the data.
-const VIEW_KEEPS: [&str; 9] = [
+const VIEW_KEEPS: [&str; 10] = [
     "select",
     "set_cursor",
     "show",
     "follow",
+    "pause_follow",
     "point",
     "play_stretch",
     "jump_stretch",

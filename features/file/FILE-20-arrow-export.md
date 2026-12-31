@@ -9,7 +9,13 @@ code:
   - crates/domain/sw_export/src/origin.rs
 tests:
   - crates/domain/sw_export/tests/it/arrow.rs
-related: [FILE-15, FILE-16, FILE-17, SCR-11]
+related: [FILE-15, FILE-16, FILE-17, FILE-27, SCR-11]
+agents:
+  area: files
+  can: Write samples or events as an Arrow file with exact numbers, units and gaps, for Polars or pandas.
+  reach: [session.exports.start, scopewright export]
+  lacks: Runs that differ in type, unit or scale go out one by one.
+  words: [Python, dataframe, Feather]
 ---
 
 An Arrow IPC file, not compressed, so a program maps it into memory. The format is CORE-244 of eventfull; the columns are

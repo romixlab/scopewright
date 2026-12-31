@@ -7,6 +7,8 @@ code:
   - deploy/release-keys/release.pub
   - deploy/release-keys/backup.pub
   - deploy/release-keys
+agents:
+  inside: how releases of the app are signed
 ---
 
 It waits for the release workflow, verifies each package's attestation and `.sha256`, checks the manifest against the

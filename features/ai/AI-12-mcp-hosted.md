@@ -9,6 +9,11 @@ code:
 tests:
   - crates/faces/sw_serve/tests/it
   - crates/product/scopewright/tests/it/agents_socket.rs
+agents:
+  area: agents
+  can: Connect an agent to the running app over MCP.
+  reach: [scopewright mcp]
+  words: [Claude Code, Codex, Gemini, server]
 ---
 
 `claude mcp add scopewright -- scopewright mcp` connects Claude Code.

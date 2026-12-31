@@ -105,6 +105,8 @@ impl ClockFollower {
         let off = drift(since(new.host, now), since(new.counted, self.clock.bend));
         let after = slope.get().saturating_add(off.get()).clamp(-DRIFT_MAX.get(), DRIFT_MAX.get());
         DeviceClock {
+            trip: new.trip,
+            off: since(new.host, now),
             bend: new.counted,
             ahead: since(now, new.counted),
             before: self.clock.after,
@@ -200,6 +202,15 @@ mod tests {
             assert!(moved.abs() <= 1, "an item from before the reading stays put, up to rounding");
             assert!(after.followed(Tick(bend.0 + 1_000)) > after.followed(bend));
         }
+    }
+
+    #[test]
+    fn the_error_is_that_of_the_last_reading() {
+        let mut follower = follower();
+        let clock = read(&mut follower, 10 * SECOND, 10 * SECOND, 400_000).expect("followed");
+        // read halfway through the request, 0.2 ms after the clock without a drift says
+        assert_eq!(clock.error(), Ticks(200_000 + 200_000));
+        assert_eq!(follower.clock().error(), clock.error());
     }
 
     #[test]

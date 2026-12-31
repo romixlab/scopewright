@@ -2,23 +2,23 @@
 
 use crate::agreed::{Agreed, Signed, agree};
 use crate::judge::{One, Own, ProgramRow, rows};
+use crate::on_path::{OnPath, Search};
 use crate::places::{Places, close, lock_list, put_aside, read_list, read_switched, write_list, write_switched};
 use crate::seen::{Marks, Seen};
 use crate::served::Usable;
-use crate::signed::{BySignature, ModuleKeys, Seal, Signature, SignedFiles, Trust};
-use crate::start::{Host, Launch, Process, with_causes};
+use crate::signed::{BySignature, ModuleKeys, Signature, SignedFiles, Trust};
+use crate::start::{Host, Launch, Process};
 use crate::switched::Turn;
 use crate::work::Offers;
 use crate::{Programs, Work};
 use core::time::Duration;
 use eventfull_module_host::{
-    AllowList, Confinement, Found, Grant, Grants, KeptList, ModuleFile, OpenPart, PersonsAct, Relay, Standing, clear_work, closes_files,
-    find, path_text, stays_open,
+    AllowList, Confinement, Grant, Grants, KeptList, ModuleFile, OpenPart, PersonsAct, Relay, Standing, clear_work, closes_files, find,
+    stays_open,
 };
 use std::collections::VecDeque;
-use std::ffi::OsStr;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use sw_modules::{InUse, WaitingReaders};
@@ -44,8 +44,10 @@ const NOT_AS_SHOWN: &str =
 /// The programs found and what the person allowed, as the Settings window shows them.
 #[derive(Clone, Default)]
 pub struct ProgramList {
-    /// Each program found, those beside the app first.
+    /// Each program found, those beside the app first and those on PATH last.
     pub programs: Arc<[ProgramRow]>,
+    /// What of the folders of PATH is not among them.
+    pub on_path: Arc<OnPath>,
     /// What the person has to know of the list itself.
     pub notice: Option<String>,
     /// Whether a look for programs or a change runs: the programs may be others in a moment.
@@ -90,6 +92,8 @@ pub(crate) struct Kept {
     failed: Mutex<Option<String>>,
     /// Those in use for steps, readers or pipelines.
     usable: Mutex<Vec<Usable>>,
+    /// The programs on PATH.
+    pub(crate) path: Search,
     /// Whether a look or a change runs. One at a time: each reads every program whole.
     busy: AtomicBool,
     /// What the person changed while a look ran, done by who has the turn. A look an agent asks for delays a change and
@@ -177,24 +181,6 @@ fn not_written(error: &io::Error) -> String {
     format!("Nothing changed, the list of allowed programs is not written: {error}")
 }
 
-impl From<Found> for One {
-    fn from(found: Found) -> Self {
-        let file = found.module.map_err(|error| with_causes(&error));
-        let offers = file.as_ref().map(|file| {
-            let read = |work| (work, Offers::read(work, &file.shape));
-            Work::of(&file.shape).into_iter().map(read).collect()
-        });
-        Self {
-            program: path_text(Path::new(found.program.file_name().unwrap_or(OsStr::new("")))),
-            path: path_text(&found.program),
-            place: found.place,
-            offers: offers.unwrap_or_default(),
-            file,
-            seal: Seal::None,
-        }
-    }
-}
-
 /// Whether the program of `file` can open connections with `grants`. A system that does not keep a program from it leaves
 /// that to every one.
 fn connects(file: &ModuleFile, grants: &Grants) -> bool {
@@ -258,7 +244,7 @@ fn leave_out<'a>(
 }
 
 /// The one look or change that runs; the next may start once it is dropped.
-struct Busy(Arc<Programs>);
+pub(crate) struct Busy(Arc<Programs>);
 
 impl Drop for Busy {
     fn drop(&mut self) {
@@ -276,17 +262,21 @@ impl Busy {
         let Some(host) = kept.host.get() else {
             return false;
         };
-        Marks::of(&host.places).is_some_and(|marks| seen.holds(&marks, host.process.clock.now()))
+        Marks::of(&host.places, &kept.path.listing()).is_some_and(|marks| seen.holds(&marks, host.process.clock.now()))
     }
 
     /// Reads every program and the list, by the one who may.
     fn look(&self) -> bool {
+        let path = &self.0.kept.path;
+        path.begin();
         let Some(host) = self.0.kept.host.get() else {
             return false;
         };
         // marked before it is read, so that a change in between makes the next look read again
-        let marks = Marks::of(&host.places);
+        let listing = path.listing();
+        let marks = Marks::of(&host.places, &listing);
         let mut found: Vec<One> = find(&host.places.modules()).into_iter().map(One::from).collect();
+        path.keep(listing.read(&mut found));
         host.trust.look(&mut found);
         *locked(&self.0.kept.found) = found.into();
         let is_changed = self.0.take(host, read_list(&host.places));
@@ -306,9 +296,12 @@ impl Busy {
                 let Some(change) = next else { break };
                 is_changed |= busy.change(change);
             }
+            if programs.kept.path.is_due() {
+                is_changed |= busy.look();
+            }
             drop(busy);
             // one that came between the last look at them and the end of the turn has nobody else
-            let is_left = !locked(&programs.kept.waiting).is_empty();
+            let is_left = !locked(&programs.kept.waiting).is_empty() || programs.kept.path.is_due();
             turn = if is_left { programs.begin() } else { None };
         }
         is_changed
@@ -390,7 +383,12 @@ impl Programs {
         let waiting = |modules: &InUse| (modules.waiting, modules.waiting_pipelines, modules.waiting_readers.clone());
         let was_waiting = waiting(&core::mem::replace(&mut *locked(&self.in_use), in_use.clone()));
         let before = core::mem::replace(&mut *locked(&self.kept.usable), now.clone());
-        *locked(&self.kept.shown) = ProgramList { programs: rows.into(), notice, is_looking: false };
+        *locked(&self.kept.shown) = ProgramList {
+            programs: rows.into(),
+            on_path: self.kept.path.found(),
+            notice,
+            is_looking: false,
+        };
         let is_changed = before != now || was_waiting != waiting(&in_use);
         if is_changed {
             self.note_replaced();
@@ -570,7 +568,7 @@ impl Programs {
 
     /// Runs `work` and the changes that wait off this thread, unless a look or a change runs already: that one makes the
     /// changes then. Nothing without programs in use.
-    fn in_background(self: &Arc<Self>, work: impl FnOnce(&Busy) -> bool + Send + 'static) {
+    pub(crate) fn in_background(self: &Arc<Self>, work: impl FnOnce(&Busy) -> bool + Send + 'static) {
         let Some(host) = self.kept.host.get() else { return };
         let Some(busy) = self.begin() else { return };
         let changed = Arc::clone(&host.process.changed);

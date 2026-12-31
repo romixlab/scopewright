@@ -80,6 +80,7 @@ fn the_import_menu_lists_the_apps_own_importers_by_what_they_make() {
         "Audio…",
         "pcap…",
         "CAN log…",
+        "MCAP…",
         "Raw samples…",
         "Data file…",
         "LabSpec spectrum…",

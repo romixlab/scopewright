@@ -10,6 +10,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/levels.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
   - crates/product/scopewright/tests/it/settings.rs
+agents:
+  inside: a setting for new spectrograms; TL-257 tells how to choose the levels of a lane
 ---
 
 - Done: `timeline.spectrogram_levels` is `"60 dB"`, `"80 dB"`, `"90 dB"` or `"120 dB"` (the default): from the average

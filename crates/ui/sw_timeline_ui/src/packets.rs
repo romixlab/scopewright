@@ -123,8 +123,8 @@ pub(crate) fn of_lane(id: Option<&str>) -> Option<LaneActionChosen> {
     Some(LaneActionChosen { track: item.track.into(), id: id.to_owned() })
 }
 
-/// The command of the entry `chosen` in the menu of a lane of packets, of CAN frames or of a connection, said in words, as a call to send;
-/// `None` for another entry, or for a track or a connection that went.
+/// The command of the entry `chosen` in the menu of a lane of packets, of CAN frames, of a camera or of a connection, said in
+/// words, as a call to send; `None` for another entry, or for a track or a connection that went.
 pub(crate) fn command(api: Caller, captures: &Captures, chosen: &LaneActionChosen) -> Option<(String, Call)> {
     let is_asking = chosen.id == sw_jobs::packets::ASK;
     if is_asking || chosen.id == sw_jobs::packets::OPEN {
@@ -134,6 +134,10 @@ pub(crate) fn command(api: Caller, captures: &Captures, chosen: &LaneActionChose
     if chosen.id == sw_jobs::can::SIGNALS {
         let track = sw_jobs::can::frames_of(captures.store(), chosen.track.track)?;
         return Some(opened(api, sw_jobs::can::PANEL, WidgetSourceOwned::Track(track), "The CAN panel"));
+    }
+    if chosen.id == sw_jobs::camera::OPEN {
+        let track = sw_jobs::camera::camera_of(captures.store(), chosen.track.track)?;
+        return Some(opened(api, sw_jobs::camera::PANEL, WidgetSourceOwned::Track(track), "The Camera view"));
     }
     let place = sw_net::place_of(captures, read_id(&chosen.id)?).ok()??;
     Some((PACKETS.to_owned(), Box::pin(async move { sent(open_connection(api, place).await) })))

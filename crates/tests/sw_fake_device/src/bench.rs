@@ -6,9 +6,8 @@
 use crate::meter::changes;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
-use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, decode_args, encode, no_item, not_done};
-use wire_weaver::call::{BoxFuture, Error};
+use wire_weaver::by_path::{PathAnswer, PathOp, decode_args, encode, no_item, not_done};
+use wire_weaver::call::Error;
 use wire_weaver::observe::{LocalObservation, ObserveProperty, ObserveRefusal};
 use wire_weaver::shrink_wrap::UNib32;
 use ww_api::prelude::*;
@@ -243,15 +242,7 @@ impl State {
     }
 }
 
-impl ByPath for BenchByPath {
-    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
-        Some(self.api.clone())
-    }
-
-    fn request<'a>(&'a self, _cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        Box::pin(core::future::ready(self.answer(path, op)))
-    }
-}
+crate::answers_by_hand!(BenchByPath);
 
 /// A fake bench in memory that serves the lifecycle level of [FakeBenchApi] with its model, as a mount backend.
 pub struct FakeBench {

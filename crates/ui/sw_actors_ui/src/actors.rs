@@ -2,9 +2,16 @@
 
 use crate::model::{Command, Shown};
 use crate::{Ask, text};
-use egui::{Response, Stroke, Ui};
+use egui::{Response, Role, Stroke, Ui, WidgetInfo};
 use sw_api::sw_api_types::{ActorId, ActorInfoOwned, ActorKind};
+use sw_api::sw_view_api::Following;
+use ve_theme::menu::LinkButton;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
+
+/// The switch in the row of an agent or a tool that lets it move the view.
+const FOLLOW: &str = "Follow";
+/// The button that follows again after the person moved the view by hand.
+const GO_ON: &str = "Go on";
 
 /// Hovering an actor's name anywhere in the panel lights it up everywhere: its row, its calls, its grants.
 pub(crate) fn link(ui: &Ui, actor: ActorId, response: &Response) {
@@ -43,12 +50,12 @@ pub(crate) fn stop_all(ui: &mut Ui, shown: Option<&Shown>) -> Option<Ask> {
 pub(crate) fn connected(ui: &mut Ui, shown: &Shown, asks: &mut Vec<Ask>) {
     ui.section_header("Connected", "Who is in this session now: you, and the agents and tools that joined");
     for actor in &shown.actors {
-        ui.push_id(actor.id.0, |ui| ui.horizontal_wrapped(|ui| row(ui, &shown.actors, actor, asks)));
+        ui.push_id(actor.id.0, |ui| ui.horizontal_wrapped(|ui| row(ui, shown, actor, asks)));
     }
 }
 
-fn row(ui: &mut Ui, actors: &[ActorInfoOwned], actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
-    name(ui, actors, actor.id);
+fn row(ui: &mut Ui, shown: &Shown, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
+    name(ui, &shown.actors, actor.id);
     ui.badge(text::kind(actor.kind), Tone::Neutral, "What kind of actor: a person, an agent or a tool");
     let client = actor.client.as_ref().map_or(String::new(), |c| format!(", {}", c.as_str()));
     let through = ui.muted_label(format!("through {}{client}", text::face(actor.face)));
@@ -59,6 +66,49 @@ fn row(ui: &mut Ui, actors: &[ActorInfoOwned], actor: &ActorInfoOwned, asks: &mu
         state_stopped(ui, actor, asks);
     } else {
         state_running(ui, actor, asks);
+    }
+    follow(ui, shown.following.filter(|now| now.actor == actor.id), actor, asks);
+}
+
+/// Whether the view follows the actor, as `now` says, and the switch; "Go on" while the person's hand pauses it.
+fn follow(ui: &mut Ui, now: Option<Following>, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
+    let name = sw_panels::shown_name(&actor.name);
+    let is_on = now.is_some();
+    let help = if is_on {
+        format!("Stops following {name}: it moves your view no more")
+    } else {
+        format!(
+            "Follow {name}: it may then move the playhead and the view of this project, with what is selected and heard \
+             there, and nothing else. One at a time: following it ends any other"
+        )
+    };
+    let is_person = actor.kind == ActorKind::Person;
+    let why_not = is_person.then_some("A person moves the view at any time: only agents and tools are followed");
+    let switch = LinkButton::new(FOLLOW).on(is_on).tooltip(help).disabled_because(why_not);
+    let switch = ui.add(switch);
+    // each row has one: a screen reader tells them apart by the name
+    switch.widget_info(|| WidgetInfo::selected(Role::Button, !is_person, is_on, format!("{FOLLOW} {name}")));
+    if switch.clicked() {
+        let what = if is_on {
+            format!("Stop following {name}")
+        } else {
+            format!("Follow {name}")
+        };
+        asks.push(Ask { command: Command::Follow(actor.id, !is_on), what });
+    }
+    if now.is_some_and(|now| now.is_paused) {
+        ui.badge(
+            "paused",
+            Tone::Warn,
+            "You moved the playhead or the view by hand, so it moves neither until you go on",
+        );
+        let help = format!("{name} moves the playhead and the view again");
+        if ui.add(ActionButton::new(GO_ON, help)).clicked() {
+            asks.push(Ask {
+                command: Command::Follow(actor.id, true),
+                what: format!("Follow {name} again"),
+            });
+        }
     }
 }
 

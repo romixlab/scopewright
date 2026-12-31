@@ -14,13 +14,20 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/export_modules
   - crates/product/scopewright/tests/it/export_modules.rs
   - crates/domain/sw_modules/tests/it
-related: [FILE-15, DATA-15, DATA-16, DATA-23]
+related: [FILE-15, DATA-15, DATA-16, DATA-23, DATA-24]
+agents:
+  area: modules
+  can: List module programs with the formats, readers and steps they add, and those not yet allowed.
+  reach: [data.importers, data.steps.list, session.exports.modules]
+  lacks: Only the person can allow a module, in Settings.
+  words: [plugin, extension]
 ---
 
 A module is an export format, a reader of files or a step on tables, the app's own or a program in a folder.
 
 - Done: the list of the app's own readers and steps, from which each is started (`InUse`).
 - Done: the programs of every contract in one list, with the folders they lie in.
+- Done: programs named `scopewright-NAME` on PATH stand in the same list (DATA-24).
 - Done: one dialog that allows a program and one set of grants. What was allowed for exports stays allowed.
 - Done: Scopewright allows a program by the person's click in its window alone. None of its commands does, so no agent and no
   script can through Scopewright. A program that runs as the person, such as an agent with a terminal, can change the list's file.

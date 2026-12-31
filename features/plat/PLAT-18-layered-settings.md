@@ -6,6 +6,12 @@ summary: Settings come from the defaults, `/etc/scopewright/scopewright.toml`, `
 code:
   - crates/product/scopewright/src/config.rs
   - crates/product/scopewright/src/settings.rs
+agents:
+  area: project
+  can: Show each setting of the app with its value and origin, and check the settings files.
+  reach: [scopewright config show, scopewright config schema, scopewright check, window]
+  lacks: Most settings have no command, so the person changes them in the Settings window.
+  words: [configuration, preferences, toml]
 ---
 
 They load through vhrd_cli's `vc_settings`; `sw_settings` declares them, each with its default and doc line (`Settings`,

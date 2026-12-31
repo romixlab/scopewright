@@ -12,6 +12,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/packets.rs
   - crates/tests/sw_commands_tests/tests/it/capture_texts.rs
 related: [FILE-3, NET-1]
+agents:
+  area: network
+  can: Open a pcap or pcapng file as packets on the timeline at their own times.
+  reach: [session.tapes.open_file]
+  lacks: The app itself captures no live network traffic.
+  words: [Wireshark, tcpdump, capture]
 ---
 
 `session.tapes.open_file` reads `.pcap`, `.pcapng` and `.cap`; so do File, Import, pcap… and a drop on the window.
@@ -26,4 +32,6 @@ related: [FILE-3, NET-1]
   interface with its name, description and comments.
 - A name longer than 64 bytes, a comment or description longer than 1,024 bytes and a packet longer than 262,144 bytes are
   cut. The notice of the import says so.
+- Packets that the capture lost are told: a packet's comment says how many are missing before it, and a note of the import
+  counts them all. pcapng files of dumpcap and of the capture helper say it.
 - A packet of the longest size reaches the decoder whole.

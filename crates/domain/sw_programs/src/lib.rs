@@ -1,8 +1,9 @@
 //! The module programs of this PC, of every contract (DATA-14, FILE-15): the folders they lie in, which of them the person
 //! allowed and what for, and the start and end of one.
 //!
-//! - A program lies in a folder of its own in `modules` beside the app or in the person's `Scopewright` folder. Nothing
-//!   else says so: a program that comes another way ends up there too.
+//! - A program lies in a folder of its own in `modules` beside the app or in the person's `Scopewright` folder, or it is
+//!   named `scopewright-NAME` in a folder of PATH that nobody else can write to (DATA-24). Nothing else says so: a program
+//!   that comes another way ends up there too. To be found starts none.
 //! - What the person allowed is one file of the app's own folder for this, for the programs of every contract. No command
 //!   writes it, allows a program or takes a path into one of these folders ([closed]): only the app's window does, by a
 //!   `PersonsAct`.
@@ -26,6 +27,8 @@ mod agreed;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod judge;
+#[cfg(not(target_arch = "wasm32"))]
+mod on_path;
 #[cfg(not(target_arch = "wasm32"))]
 mod places;
 #[cfg(not(target_arch = "wasm32"))]
@@ -51,7 +54,9 @@ mod work;
 #[cfg(not(target_arch = "wasm32"))]
 pub use held::{Candidate, ExportSide, ProgramList};
 #[cfg(not(target_arch = "wasm32"))]
-pub use judge::{APP, ProgramRow, WorkRow};
+pub use judge::{APP, Place, ProgramRow, WorkRow};
+#[cfg(not(target_arch = "wasm32"))]
+pub use on_path::{HiddenProgram, OnPath, SkippedFolder};
 #[cfg(not(target_arch = "wasm32"))]
 pub use places::closed;
 #[cfg(not(target_arch = "wasm32"))]

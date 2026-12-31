@@ -22,12 +22,18 @@ const STEP: Count<Sample, u64> = Count::new(1 << 15);
 pub(crate) enum XyFailure {
     /// The store failed, a channel is no series of real numbers, or the two count different clocks.
     Read(XyError),
+    /// The field of an axis, by its name, is no longer in the project, or no longer a number (TL-383).
+    Gone(String),
 }
 
 impl core::fmt::Display for XyFailure {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read(e) => e.fmt(f),
+            Self::Gone(name) => write!(
+                f,
+                "{name} is no number of the project any more: put another field on the axis, or its channel again"
+            ),
         }
     }
 }
@@ -36,6 +42,7 @@ impl core::error::Error for XyFailure {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(e) => Some(e),
+            Self::Gone(_) => None,
         }
     }
 }

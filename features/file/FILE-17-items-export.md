@@ -9,6 +9,8 @@ code:
 tests:
   - crates/domain/sw_export/tests/it/items.rs
 related: [FILE-15, TL-1]
+agents:
+  inside: the export of events, told by FILE-15
 ---
 
 - Done: a lane is read as it shows, from every run on it, with the stretches nothing was recorded over (`sw_capture`).

@@ -248,6 +248,7 @@ pub fn kind(name: &str, text: &str, limits: &Limits, go: GoOn) -> Result<Decoder
         description: Cow::Borrowed("A decoder written as a script."),
         inputs: Cow::Owned(vec![port(IN, item)]),
         outputs: Cow::Owned(vec![port(OUT, ItemType::of(&sw_items::ITEMS, sw_items::script::SCRIPT_ITEM_PATH))]),
+        lines: &[],
     };
     let maker = Maker { text: text.to_owned(), limits: *limits, go };
     Ok(DecoderKind::made(about, Arc::new(maker)))

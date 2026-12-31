@@ -9,6 +9,8 @@ code:
   - crates/ui/sw_session_ui/src/keep/mod.rs
   - crates/domain/sw_commands/src/suggest.rs
 related: [PLAT-20]
+agents:
+  inside: where Save puts an untitled project, told by PLAT-8
 ---
 
 On 0.31.0 Save of an untitled session wrote without asking, and one opened back from File, Recent (an autosave, PLAT-20)

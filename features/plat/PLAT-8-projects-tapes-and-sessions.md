@@ -75,6 +75,12 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/lane_order.rs
   - crates/tests/sw_commands_tests/tests/it/compare.rs
 related: [PLAT-73, PLAT-39, PLAT-46, PLAT-67, FILE-12, PLAT-32, TL-11, PLAT-26, PLAT-27, PLAT-28]
+agents:
+  area: project
+  can: Open, create, save and close projects, several at once, each with its recordings in groups called tapes.
+  reach: [session.list, session.new, session.open, session.attach, session.project, session.tapes]
+  lacks: A recording moves to another tape as a whole, never a part of it.
+  words: [session, wwt, tab, run]
 ---
 
 Each open project is a session in a tab, or in its own window. One timeline shows tracks of several tapes, aligned by

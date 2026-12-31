@@ -2,12 +2,13 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_net_items::{ICMP_PATH, Icmp, IpVersion};
+use sw_net_items::{ICMP_PATH, ITEMS_CRATE, Icmp, IpVersion};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: ICMP_PATH,
     holds: Holds {
         text: "ICMP messages",

@@ -209,6 +209,17 @@ fn the_menu_stays_where_it_opened_when_the_lanes_move_the_selection_away() {
 }
 
 #[test]
+fn a_project_never_saved_has_its_link_entries_off() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    let outline = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
+    assert!(offered(&mut h, &outline, true));
+    choose(&mut h, "Copy link");
+    h.run_steps(2);
+    assert_eq!(["Without the path", "With the path on this PC"].map(|entry| is_on(&h, entry)), [false; 2]);
+}
+
+#[test]
 fn a_right_click_has_the_same_entries_and_says_what_the_app_cannot_do() {
     let bench = Bench::new(&["A1"]);
     let mut h = window(&bench.commands);

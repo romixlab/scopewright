@@ -160,7 +160,7 @@ impl Lane {
 }
 
 /// Bytes of the item in `work`.
-fn bytes_of(work: &WorkOwned) -> usize {
+pub(crate) fn bytes_of(work: &WorkOwned) -> usize {
     match work {
         WorkOwned::Item { item, .. } => item.len(),
         _ => 0,

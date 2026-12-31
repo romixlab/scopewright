@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, Holds, Linked};
-use sw_net_items::{UDP_PATH, Udp};
+use sw_net_items::{ITEMS_CRATE, UDP_PATH, Udp};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// Bytes of the header itself.
@@ -11,6 +11,7 @@ const HEADER: u16 = 8;
 inventory::submit!(Linked { make: || TOLD.linked() });
 
 const TOLD: Told = Told {
+    krate: ITEMS_CRATE,
     path: UDP_PATH,
     holds: Holds { text: "UDP headers", hover: "The UDP header of each datagram." },
     fields: &[

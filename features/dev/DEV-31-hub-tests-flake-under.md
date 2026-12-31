@@ -5,6 +5,8 @@ status: done
 summary: Hub tests no longer time out on a loaded PC, as a port's maker sets its call deadline.
 code:
   - crates/domain/sw_devices/src/ww_hub/mod.rs
+agents:
+  inside: a fault of tests
 ---
 
 A first call through the hub opens the device and reads its API. On a loaded PC that takes longer than

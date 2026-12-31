@@ -1,0 +1,1 @@
+<robot name="o"><link name="a"><visual><geometry><mesh filename="file:///etc/passwd"/></geometry></visual><visual><geometry><sphere radius="1e9"/></geometry></visual></link></robot>

@@ -92,7 +92,7 @@ impl core::error::Error for TapeError {
 pub enum TrackError {
     /// An act could not be written on the Who track.
     Who(WhoError),
-    /// An I2C transaction could not be written on its bus's track.
+    /// A call on a bus could not be written on its bus's track.
     Bus(BusError),
 }
 
@@ -100,7 +100,7 @@ impl core::fmt::Display for TrackError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
             TrackError::Who(_) => "the act could not be written on the Who track",
-            TrackError::Bus(_) => "the I2C transaction could not be written on its bus's track",
+            TrackError::Bus(_) => "the call could not be written on its bus's track",
         })
     }
 }

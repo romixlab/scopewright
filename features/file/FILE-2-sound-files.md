@@ -28,6 +28,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/import_undo.rs
   - crates/product/scopewright/tests/it/import.rs
 related: [PLAT-8, AI-9, FILE-22]
+agents:
+  area: sound
+  can: Open a sound file as a track, such as WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF or W64.
+  reach: [session.tapes.open_sound, session.tapes.open_file]
+  lacks: Samples of 64-bit floats are kept as 32-bit floats.
+  words: [audio, Vorbis, AAC, RF64, import]
 ---
 
 A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, or of a tape of its own (PLAT-8), read in pure Rust: no FFmpeg, no C.

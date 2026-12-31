@@ -97,7 +97,7 @@ pub(crate) fn run_script(h: &mut App, file: &Path) {
 }
 
 /// The app with a sound lane on its timeline and `agents` agents, each in a tile of its own.
-fn app(folder: &Path, agents: usize) -> (TestSession, App) {
+pub(crate) fn app(folder: &Path, agents: usize) -> (TestSession, App) {
     let session = on_files(folder);
     hum(&session, &folder.join("hum.wav"), SessionTime::new(Nanos::new(0)));
     let mut h = app_on(session.clone());

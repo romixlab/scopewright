@@ -12,7 +12,11 @@ mod page;
 #[cfg(not(target_arch = "wasm32"))]
 mod signed;
 
-use ve_theme::settings::SettingsUi;
+use ve_theme::props::Switch;
+use ve_theme::settings::{Setting, SettingsUi};
+
+/// The setting that lists the programs on PATH too (DATA-24).
+pub(crate) const PATH_PROGRAMS: &str = "exports.path_programs";
 
 /// The Settings window's page: its key, title and what it is about.
 const PAGE: (&str, &str, &str) = (
@@ -21,7 +25,7 @@ const PAGE: (&str, &str, &str) = (
     "The programs that write more export formats, read more files or work on tables: which there are, and what each may do",
 );
 /// The words that find the page's panel in the Settings window's search.
-const KEYWORDS: [&str; 15] = [
+const KEYWORDS: [&str; 16] = [
     "export programs",
     "module",
     "plugin",
@@ -37,6 +41,7 @@ const KEYWORDS: [&str; 15] = [
     "step",
     "table",
     "curve",
+    "path",
 ];
 
 /// The first argument of the program where it runs as the relay of a module: it limits itself, then becomes the module.
@@ -83,14 +88,17 @@ pub(crate) fn take_news(commands: &sw_commands::Commands) -> Vec<String> {
     page::take_news(commands)
 }
 
-/// Declares the page on the Settings window.
+/// Declares the page on the Settings window. `on_path`: whether the programs on PATH are listed, and why that can't be changed
+/// here where it can't. What the person chose of it, if they did.
 #[cfg_attr(
     target_arch = "wasm32",
     expect(unused_variables, reason = "the page of a browser has nothing to keep")
 )]
-pub(crate) fn declare(ctx: &egui::Context, s: &mut SettingsUi<'_>) {
+pub(crate) fn declare(ctx: &egui::Context, s: &mut SettingsUi<'_>, on_path: (bool, Option<String>)) -> Option<bool> {
     let (page, title, about) = PAGE;
+    let mut chosen = None;
     s.category(page, title, about, |s| {
+        chosen = path_switch(s, on_path);
         s.custom("export_programs.panel", &KEYWORDS, |ui| {
             #[cfg(not(target_arch = "wasm32"))]
             page::ui(ctx, ui);
@@ -101,6 +109,31 @@ pub(crate) fn declare(ctx: &egui::Context, s: &mut SettingsUi<'_>) {
             );
         });
     });
+    chosen
+}
+
+/// The row of [PATH_PROGRAMS], which `is_on` or not and can't be changed for the reason `fixed`; what the person chose.
+fn path_switch(s: &mut SettingsUi<'_>, (is_on, fixed): (bool, Option<String>)) -> Option<bool> {
+    let fixed = if cfg!(target_arch = "wasm32") {
+        Some("A browser page starts no programs".to_owned())
+    } else {
+        fixed
+    };
+    let setting = Setting::new(PATH_PROGRAMS, "Programs on PATH")
+        .description("Lists programs named scopewright-NAME in the folders of PATH too. None is started by that")
+        .tooltip(format!("{PATH_PROGRAMS}: PATH names the folders in which this system looks for programs"))
+        .disabled_because(fixed.clone())
+        .default_text("on")
+        .modified(!is_on);
+    let mut now = is_on;
+    let row = s.row(setting, |ui| {
+        let switch = Switch::new(&mut now, "").tooltip("On: those programs are listed below. Off: no folder of PATH is read");
+        ui.add(switch.disabled_because(fixed.clone()));
+    });
+    if row.is_some_and(|row| row.reset_clicked) {
+        now = true;
+    }
+    (now != is_on).then_some(now)
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

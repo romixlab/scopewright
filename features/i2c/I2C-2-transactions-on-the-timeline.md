@@ -6,7 +6,14 @@ summary: Every call the session sends to an I2C bus is a span on the bus's track
 code:
   - crates/domain/sw_session/src/buses.rs
   - crates/domain/sw_commands/src/acting.rs
+  - crates/domain/sw_commands/src/bus_calls.rs
   - crates/domain/sw_i2c/src/describe.rs
+agents:
+  area: buses
+  can: Read back each I2C call the session sent, with its address, bytes, outcome and times.
+  reach: [capture.items]
+  lacks: Calls of another master need a logic analyzer on the lines.
+  words: [NACK, transaction]
 ---
 
 - Done: each call the session sends to an I2C bus, from any panel or agent, is an `I2cCall` span on the bus's `I2C`

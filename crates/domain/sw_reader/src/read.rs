@@ -104,7 +104,7 @@ impl Grown {
 
 /// The items of one track of a run, as they were when it was opened, at their times in the session.
 pub struct TrackReader<'r> {
-    track: Opened<'r>,
+    pub(crate) track: Opened<'r>,
     /// The ticks from the track's clock to the session's.
     shift: Ticks,
 }
@@ -277,7 +277,7 @@ impl<'r> TrackReader<'r> {
     }
 
     /// The track's own tick at `at` of the session.
-    fn own(&self, at: Tick) -> i64 {
+    pub(crate) fn own(&self, at: Tick) -> i64 {
         // the ends of all time stay where they are on every clock
         if at == ALL_TIME.start || at == ALL_TIME.end {
             at.0
@@ -287,7 +287,7 @@ impl<'r> TrackReader<'r> {
     }
 
     /// The session's tick at the track's own `at`.
-    fn session(&self, at: i64) -> Tick {
+    pub(crate) fn session(&self, at: i64) -> Tick {
         Tick(at.saturating_add(self.shift.0))
     }
 

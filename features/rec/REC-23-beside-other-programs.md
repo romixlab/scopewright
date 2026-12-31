@@ -16,6 +16,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/product/scopewright/src/sound.rs
 related: [REC-9, REC-13, REC-22, DEV-19]
+agents:
+  area: record
+  can: Record a sound card alone with exact samples, or shared with other programs.
+  reach: [session.inputs.set_mode]
+  words: [exclusive, shared]
 ---
 
 - The system shares a card through PipeWire or PulseAudio on Linux and through WASAPI shared mode on Windows (eventfull AUD-17).

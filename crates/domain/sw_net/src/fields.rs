@@ -26,7 +26,7 @@ pub fn fields() -> MaxLen<Vec<PacketFieldOwned>, PACKET_FIELDS_MAX> {
         shared: cut(field.aliases.first().copied().unwrap_or_default()),
         label: cut(field.label),
         kind: match field.kind {
-            ValueKind::Number | ValueKind::Hex => PacketFieldKind::Number,
+            ValueKind::Number | ValueKind::Hex | ValueKind::Signed => PacketFieldKind::Number,
             ValueKind::Flag => PacketFieldKind::Flag,
             ValueKind::Mac => PacketFieldKind::Mac,
             ValueKind::Ipv4 => PacketFieldKind::Ipv4,

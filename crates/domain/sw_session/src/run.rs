@@ -85,7 +85,7 @@ pub struct Run {
     pub(crate) who: Option<WhoTrack>,
     /// The device streams recorded on it.
     pub(crate) devices: Vec<DeviceTrack>,
-    /// A track per I2C bus the session made calls on.
+    /// A track per I2C and SPI bus the session made calls on.
     pub(crate) buses: BusTracks,
     /// The device streams the running recording writes, each until it stops.
     pub(crate) live: Vec<LiveTrack>,
@@ -257,7 +257,7 @@ impl Run {
         &self.devices
     }
 
-    /// Its I2C tracks.
+    /// The tracks of its I2C and SPI buses.
     pub fn buses(&self) -> &BusTracks {
         &self.buses
     }

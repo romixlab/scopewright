@@ -7,6 +7,11 @@ code:
   - crates/domain/sw_uart/src/chunks.rs
   - crates/domain/sw_uart/src/describe.rs
   - crates/domain/sw_recording/src/lines.rs
+agents:
+  area: buses
+  can: Record what a UART receives as chunks with their text, times and line errors.
+  reach: [capture.record, capture.items]
+  words: [serial log, framing error, parity]
 ---
 
 - Done: a recorded `uart[i].rx` is a spans track; each chunk spans its first byte to its last, labelled by its text

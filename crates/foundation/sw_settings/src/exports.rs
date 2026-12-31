@@ -15,11 +15,18 @@ pub struct ExportsSettings {
     /// this is no limit on the export.
     #[schemars(with = "u32")]
     pub answer_max: Secs<u32>,
+    /// Lists the programs named `scopewright-NAME` in the folders of PATH as modules too. None is started before the person
+    /// allows it, except one signed by Scopewright.
+    pub path_programs: bool,
 }
 
 impl Default for ExportsSettings {
     fn default() -> Self {
-        Self { groups: BTreeMap::new(), answer_max: Secs::new(60) }
+        Self {
+            groups: BTreeMap::new(),
+            answer_max: Secs::new(60),
+            path_programs: true,
+        }
     }
 }
 

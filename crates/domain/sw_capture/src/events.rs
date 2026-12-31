@@ -25,7 +25,7 @@ pub struct EventsTrack<'a> {
 impl EventsTrack<'_> {
     /// The track's definition as number `number` on clock `clock`, its item type defined by the bundle of API hash
     /// `bundle`: empty for none. Its items repeat as `repeat` says.
-    pub(crate) fn def(&self, (number, clock): (u32, u32), repeat: TrackRepeat, bundle: &[u8]) -> TrackDefOwned {
+    pub fn def(&self, (number, clock): (u32, u32), repeat: TrackRepeat, bundle: &[u8]) -> TrackDefOwned {
         let mut segments = vec![Segment::Name(self.label)];
         segments.extend(self.dimensions.iter().map(|(_, value)| Segment::Name(value)));
         TrackDefOwned {

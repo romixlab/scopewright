@@ -1,7 +1,7 @@
 //! What of a track can be exported to which format.
 
 use crate::first::{bounded, first};
-use crate::{Chosen, Modules, OpenError, Opened, datasets, frames, items, levels, series, spectrogram};
+use crate::{Chosen, Modules, OpenError, Opened, datasets, frames, items, levels, series, spectrogram, spectrum};
 use eventfull_export_host::api::{DataOwned, ExportErrorOwned, ShapeKind, TrackOwned};
 use eventfull_export_host::{BlockSource, ExportError, Recording, Source, SourceError};
 use eventfull_export_module::Items;
@@ -22,7 +22,8 @@ const NO_DATA: &str = "only the head of the track is there";
 /// Every kind of export of `track` in every format of `modules` that writes the kind, with the reason where the track
 /// does not allow it.
 pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX> {
-    let spectrum = sw_jobs::series::series_of(captures.store(), track).is_none().then_some(NO_SERIES);
+    let no_spectrum = sw_jobs::series::series_of(captures.store(), track).is_none().then_some(NO_SERIES);
+    let levels_of_bins = spectrum::head(captures, "Spectrum".to_owned());
     let samples = series::head(captures, track);
     // A lane that is not exported as samples says so itself.
     let runs = if samples.is_ok() {
@@ -33,7 +34,7 @@ pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<
     let none = Ok(Vec::new());
     let grid = spectrogram::head(captures, track);
     let kinds = [
-        (ExportKind::Spectrum, ShapeKind::Table, spectrum),
+        (ExportKind::Spectrum, ShapeKind::Table, no_spectrum),
         (ExportKind::Series, ShapeKind::Samples, samples.as_ref().err().copied()),
         (ExportKind::Items, ShapeKind::Table, items::off(captures, track)),
         (ExportKind::Frames, ShapeKind::CanFrames, frames::off(captures, track)),
@@ -54,6 +55,7 @@ pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<
                     .ok()
                     .map(|heads| Heads { runs: &runs, blocks: Some(&heads.blocks), track: &heads.samples })
             }
+            ExportKind::Spectrum => Some(Heads { track: &levels_of_bins, runs: &none, blocks: None }),
             ExportKind::Spectrogram => grid.as_ref().ok().map(|head| Heads { track: head, runs: &none, blocks: None }),
             _ => None,
         };

@@ -8,6 +8,8 @@ code:
 tests:
   - crates/product/scopewright/tests/it/log.rs
 related: [PLAT-16, DEC-1, AI-6]
+agents:
+  inside: the app's own log, for its developers
 ---
 
 One file a day in the data folder (`~/.local/share/scopewright` on Linux), kept for 14 days and up to 512 MiB in all.

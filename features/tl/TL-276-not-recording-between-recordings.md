@@ -10,6 +10,8 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/not_recording.rs
   - crates/tests/sw_commands_tests/tests/it/memory.rs
+agents:
+  inside: how a lane draws the time without a recording
 ---
 
 Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits:

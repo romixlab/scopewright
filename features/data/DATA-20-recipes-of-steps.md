@@ -26,6 +26,11 @@ tests:
   - crates/ui/sw_data_ui/tests/it/page.rs
   - crates/domain/sw_script_rhai/tests/it/data.rs
 related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, DATA-18, AI-41]
+agents:
+  area: data
+  can: Keep steps as a recipe and run it on one table or many, with a summary of the bands.
+  reach: [data.recipes.put, data.recipes.run, data.recipes.run_each, layouts.open_widget#data-recipe, layouts.open_widget#data-series]
+  words: [batch, pipeline, series, ratio]
 ---
 
 - Done: a recipe is an entry under `data/`. A step that is on must be in use with settings that count; one that is off may be of a module that is gone.
