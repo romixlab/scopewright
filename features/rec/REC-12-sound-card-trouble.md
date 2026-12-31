@@ -8,6 +8,8 @@ code:
 tests:
   - crates/ui/sw_audio_in_ui/tests/it/details.rs
 related: [REC-6, REC-11]
+agents:
+  inside: lines of the Record panel for a person
 ---
 
 - A shared clock has a line only when it keeps the wanted rate from working.

@@ -7,6 +7,8 @@ code:
   - crates/domain/sw_capture/src/shown.rs
 tests:
   - crates/domain/sw_capture/tests/it/main.rs
+agents:
+  inside: a bug fixed in how a result is dropped
 ---
 
 `Captures::unshow` now also takes back the puts a later put hides (`sw_capture/src/shown.rs`). Test:

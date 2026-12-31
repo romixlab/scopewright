@@ -5,6 +5,8 @@ status: done
 summary: Run together with all UI crates, three timeline snapshot tests sometimes draw the act one clock step late; alone they pass.
 tests:
   - crates/ui/sw_timeline_ui/tests/it/main.rs
+agents:
+  inside: tests that failed under load
 ---
 
 Run with all the UI crates at once, `who_track`, `i2c_track` and `commentary_lane` of `sw_timeline_ui` sometimes draw

@@ -12,6 +12,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/strays.rs
   - crates/ui/sw_record_ui/tests/it/strays.rs
 related: [REC-1, DEV-19, PLAT-8, PLAT-20]
+agents:
+  area: record
+  can: Find a recording that a crash left on no tape, and give it one.
+  reach: [session.tapes.on_no_tape, session.tapes.adopt]
+  words: [crash, lost, recover]
 ---
 
 - A project saves its tapes with each save. When the app is killed after that, the file holds what was recorded since, but no tape lists it. A full disk can refuse the tape of a sound card's take too.

@@ -10,6 +10,11 @@ code:
 tests:
   - crates/ui/sw_portwright_ui/tests/it/inputs.rs
 related: [PLAT-75]
+agents:
+  area: devices
+  can: Show a dongle's button, switch, USB hub and SWD session in a panel.
+  reach: [layouts.open_widget#portwright-inputs]
+  words: [button, switch, hub reset]
 ---
 
 The Inputs panel shows the button, the switch, the USB hub and the SWD session, sets what a press does and resets the

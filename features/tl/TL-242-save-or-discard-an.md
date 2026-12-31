@@ -10,6 +10,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/derived.rs
 related: [TL-230, AI-1]
+agents:
+  area: analyse
+  can: Keep the data of a computed result with the project, or drop the result.
+  reach: [session.analyses.keep, session.analyses.drop]
+  words: [save, discard, unsaved]
 ---
 
 Each goes through a session command, as every act does (AI-1).

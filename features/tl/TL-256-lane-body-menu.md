@@ -6,6 +6,8 @@ summary: A right click anywhere on a track's lane body opens the lane's menu, as
 tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
 related: [TL-257]
+agents:
+  inside: where a right click opens the lane's menu
 ---
 
 eventfull's TL-257 (`widget/heads.rs`). Test: `sw_timeline_ui/tests/it/spectrogram.rs`

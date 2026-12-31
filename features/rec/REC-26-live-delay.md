@@ -16,6 +16,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/delays.rs
   - crates/ui/sw_record_ui/tests/it/delays.rs
 related: [DEV-6, REC-6, REC-25, TL-4]
+agents:
+  area: record
+  can: Tell how far what is drawn of a source is behind its device.
+  reach: [session.sources.delays]
+  words: [latency, delay, lag]
 ---
 
 The row of an input says "12 ms behind" while it records or an open panel shows it live. The tooltip has the median and the

@@ -15,6 +15,8 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/warning.rs
   - crates/tests/sw_sound_import_testkit/tests/it/spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
+agents:
+  inside: how a live spectrogram keeps up; TL-300 tells of analyses while recording
 ---
 
 - Done: the job reads the samples the recording has not sealed yet, and its time steps show without a seal (eventfull's

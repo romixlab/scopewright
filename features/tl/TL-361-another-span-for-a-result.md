@@ -15,6 +15,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/span.rs
   - crates/ui/sw_timeline_ui/tests/it/respan.rs
+agents:
+  area: analyse
+  can: Let a result cover another span, or its whole track.
+  reach: [session.analyses.set_span]
+  words: [selection, range]
 ---
 
 A result over a second of a long session was one thin line on an empty lane, and looked broken.

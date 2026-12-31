@@ -17,6 +17,12 @@ tests:
 media:
   - crates/product/scopewright/tests/snapshots/record_panel.png
 related: [TL-286, FILE-7, AI-1]
+agents:
+  area: sound
+  can: Play one recording to its end, or jump to the start or end of one.
+  reach: [view.play_stretch, view.jump_stretch]
+  lacks: An agent plays or jumps only while the person follows it.
+  words: [playback, skip, next]
 ---
 
 - A recording here is a stretch of time in which a lane holds data: of the lanes selected, else of all lanes shown.

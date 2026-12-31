@@ -9,6 +9,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/record.rs
 related: [TL-261]
+agents:
+  inside: a bug in what a project shows when opened again
 ---
 
 The timeline gives a lane to the tracks of a put and of a run being written. A recording closed without a put, while an

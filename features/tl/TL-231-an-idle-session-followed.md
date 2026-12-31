@@ -8,6 +8,8 @@ code:
   - crates/ui/sw_timeline_ui/src/drawn.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/idle.rs
+agents:
+  inside: a bug fixed in how a fresh timeline opens
 ---
 
 - Done: follow is off at rest and turns on as a recording starts or a sound file plays, off as it stops. The

@@ -9,6 +9,8 @@ code:
 tests:
   - crates/ui/sw_audio_in_ui/tests/it/details.rs
 related: [REC-9, DEV-20]
+agents:
+  inside: details in the Record panel for a person
 ---
 
 - Block: the default, the shortest or an own length.

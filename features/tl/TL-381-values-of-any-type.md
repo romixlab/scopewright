@@ -13,6 +13,11 @@ tests:
   - crates/tests/sw_own_types_testkit
   - crates/ui/sw_timeline_ui/tests/it/own_types.rs
   - crates/tests/sw_commands_tests/tests/it/own_types.rs
+agents:
+  area: views
+  can: Choose which parts of a struct, enum or array track get a lane.
+  reach: [session.splits.read, session.splits.choose]
+  words: [struct, enum, field]
 ---
 
 Written, not yet compiled or run. The split follows the description of the type that the recording holds, so it works for

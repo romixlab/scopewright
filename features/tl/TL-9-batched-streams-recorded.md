@@ -10,6 +10,8 @@ code:
   - crates/ui/sw_tree_ui/src/stream.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/record.rs
+agents:
+  inside: how batched streams are recorded; TL-5 tells of recording
 ---
 
 They rest on wire_weaver's by-path reading of batches (its CLT-89).

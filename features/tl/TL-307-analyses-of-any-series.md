@@ -12,6 +12,8 @@ code:
   - crates/ui/sw_timeline_ui/src/xy.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/any_series.rs
+agents:
+  inside: which tracks the analyses take; each analysis tells it
 ---
 
 The analyses read a series' values through one place, eventfull's `SeriesInput` (AX-36 there), and never ask if a track is

@@ -11,6 +11,11 @@ tests:
   - crates/ui/sw_record_ui/tests/it/setup.rs
   - crates/tests/sw_commands_tests/tests/it/sound_card.rs
 related: [REC-1, REC-5, REC-9]
+agents:
+  area: record
+  can: Name the device of an input; the name shows in lists and on its tracks.
+  reach: [hub.label]
+  words: [rename, label]
 ---
 
 - The name is edited here and shows in the list, on the tracks and on the Devices page. The role stands in Technical details as "Known as".

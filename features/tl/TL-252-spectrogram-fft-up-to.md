@@ -10,6 +10,8 @@ code:
   - crates/domain/sw_sound/src/spectrogram.rs
 tests:
   - crates/tests/sw_sound_import_testkit/tests/it/spectrogram.rs
+agents:
+  inside: a limit of the spectrogram's settings, which TL-10 tells
 ---
 
 A spectrogram's FFT takes up to 8 388 608 points (2^23), the menu's sizes from 256 up, each enabled; each size's hover

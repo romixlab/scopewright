@@ -12,6 +12,11 @@ tests:
   - crates/product/scopewright/tests/it/analysis.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
 related: [TL-300]
+agents:
+  area: analyse
+  can: Count the events of a track in each window of time, as a rate lane.
+  reach: [session.analyses.start#Rate]
+  words: [rate, events per second]
 ---
 
 Rate lane of any events track (bursts, decoded frames, edges, log lines), from eventfull's rate producer (its AX-23), as

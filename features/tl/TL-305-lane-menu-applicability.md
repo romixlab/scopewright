@@ -10,6 +10,8 @@ code:
   - crates/domain/sw_jobs/src/operator.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
+agents:
+  inside: which entries of a lane's menu are off
 ---
 
 Every lane lists the same entries, so a person sees what exists and which lane takes it. The menu folds those for

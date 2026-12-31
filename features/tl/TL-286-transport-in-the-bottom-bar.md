@@ -17,6 +17,12 @@ tests:
 media:
   - crates/product/scopewright/tests/snapshots/record_panel.png
 related: [TL-376, TL-356, TL-5, TL-233, PLAT-21, PLAT-74]
+agents:
+  area: sound
+  can: Play the timeline with its sound from any time and at a chosen speed, and pause it.
+  reach: [view.play, view.pause]
+  lacks: An agent plays only while the person follows it.
+  words: [playback, listen, speed]
 ---
 
 - The record button is grey while nothing records, and red while any open session does. It opens and closes

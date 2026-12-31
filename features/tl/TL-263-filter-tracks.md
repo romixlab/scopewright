@@ -10,6 +10,12 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/filter.rs
   - crates/tests/sw_commands_tests/tests/it/made/fields.rs
+agents:
+  area: analyse
+  can: Keep only the events whose field is in a range, as a track of their own.
+  reach: [session.analyses.start#Filter, capture.fields]
+  lacks: "The menu of a lane starts none: only the command does."
+  words: [CAN id, range]
 ---
 
 A child events track of the events whose field passes a filter, such as CAN frames of an ID range, as a lane under its

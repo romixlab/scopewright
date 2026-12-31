@@ -8,6 +8,8 @@ code:
   - crates/domain/sw_recording/src/sound_take.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
+agents:
+  inside: which lane of a sound card starts hidden
 ---
 
 The track of the card's blocks (frame count, position, host time) is still recorded, for the clock fit, but says

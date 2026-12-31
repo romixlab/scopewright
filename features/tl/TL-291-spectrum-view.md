@@ -18,6 +18,12 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrum.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_chart.rs
   - crates/tests/sw_sound_import_testkit/tests/it/spectrum.rs
+agents:
+  area: views
+  can: Open a spectrum of a series, with its tones, harmonics and limits.
+  reach: [layouts.open_widget#spectrum-view]
+  lacks: The numbers of a spectrum come from the question `spectrum` of `capture.ask`.
+  words: [FFT, harmonics, THD]
 ---
 
 A widget beside the timeline that draws the level of any series of numbers in dB against frequency, on the chart core

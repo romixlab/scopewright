@@ -9,6 +9,8 @@ code:
 tests:
   - crates/ui/sw_audio_in_ui/tests/it/set_up.rs
 related: [REC-4, REC-14, DEV-19]
+agents:
+  inside: REC-17 tells how to set the rate and bits
 ---
 
 - Rate and bits are chosen apart. Only what the card takes is on; the rest shows with its reason.
