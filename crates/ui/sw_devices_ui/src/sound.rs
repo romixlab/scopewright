@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 use sw_across::Across;
 use sw_api::sw_api_types::{RoleOwned, SessionId, SourceRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, SOUND_KEY_PREFIX, SoundCardsOwned};
+use sw_module_menus::Entry;
 use ve_theme::{Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 

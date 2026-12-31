@@ -295,7 +295,7 @@ impl Drawn {
         (commands, heads): (&Commands, &Heads),
     ) -> Result<(Chosen, egui::Rect), String> {
         let drawing = linked::draws(ui.ctx(), self.view.clock().key());
-        self.catch_up(ui, commands);
+        self.follow_changes(ui, commands);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
@@ -369,7 +369,7 @@ impl Drawn {
     }
 
     /// Has the lanes follow what changed since the last frame: their colours and levels, folds, marks, looks, splits and filters.
-    fn catch_up(&mut self, ui: &egui::Ui, commands: &Commands) {
+    fn follow_changes(&mut self, ui: &egui::Ui, commands: &Commands) {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
         self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
