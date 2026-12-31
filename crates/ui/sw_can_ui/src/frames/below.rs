@@ -110,7 +110,7 @@ impl<'a> Told<'a> {
         let value = signal.value(raw);
         Self {
             signal,
-            value: format!("{} {}", number(value), signal.unit).trim_end().to_owned(),
+            value: format!("{} {}", number(value), signal.unit_text()).trim_end().to_owned(),
             is_missing: false,
             label: signal.label(raw).unwrap_or_default(),
             is_outside: signal.is_outside(value),

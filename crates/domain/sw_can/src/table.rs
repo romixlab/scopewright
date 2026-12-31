@@ -201,6 +201,12 @@ impl FrameTable {
         self.rows.iter()
     }
 
+    /// The row of `id`; `None` while it had no frame.
+    #[must_use]
+    pub fn row(&self, id: CanId) -> Option<&Row> {
+        self.rows.get(&id)
+    }
+
     /// The rows that `filter` lets through, in `order`; `name` gives the name of an identifier's message, empty for none.
     pub fn listed<'n>(&self, filter: &Filter, order: Order, name: impl Fn(CanId) -> &'n str) -> Vec<(CanId, &Row)> {
         let text = filter.text.trim().to_lowercase();

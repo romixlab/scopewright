@@ -9,20 +9,21 @@ use crate::saved::{Edit, Kept};
 use crate::sections::section;
 use crate::send::name;
 use egui::{Button, ComboBox, Role, Ui};
-use files::{Brought, bring, picker};
-use list::{faults, lanes};
-use std::path::PathBuf;
+use files::picker;
+use list::{List, faults};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{AttachmentId, Can as _, DBC_LANE_NAME_MAX, Session as _, Sources as _};
+use sw_can::table::FrameTable;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::Promise;
 use ve_theme::{Tip, Tone, props};
 use ww_api::prelude::MaxLen;
 
-pub(crate) use files::{Naming, naming};
-pub use files::{Picked, Picker, use_picker};
+pub use files::{Brought, Picked, Picker, bring, bring_into, is_dbc, use_picker};
+pub(crate) use files::{Naming, naming, wished};
 
 /// Width of the choice of the file, in points.
 const FILE_WIDTH: f32 = 260.0;
@@ -71,8 +72,7 @@ pub(crate) struct Signals {
     clash: Option<(PathBuf, String)>,
     /// Why no file was brought in.
     problem: Option<String>,
-    /// What the name of a signal holds that is looked for.
-    find: String,
+    list: List,
     /// The decoder this panel attached.
     attached: Option<AttachmentId>,
 }
@@ -81,6 +81,21 @@ impl Signals {
     /// The signals are on the timeline, by the decoder `attached`.
     pub(crate) const fn attached(&mut self, attached: AttachmentId) {
         self.attached = Some(attached);
+    }
+
+    /// Whether a file is being brought in.
+    pub(crate) const fn is_bringing(&self) -> bool {
+        self.bringing.is_some()
+    }
+
+    /// Brings in `file` of this computer, dropped or picked together with a log; `off` is why the bus's file cannot name it.
+    pub(crate) fn bring_in(&mut self, api: &Api, file: PathBuf, off: Option<&str>) {
+        self.clash = None;
+        self.problem = off.map(|why| format!("{} was not brought in: {why}", called(&file)));
+        if off.is_none() {
+            let bring = move |api| async move { bring(api, file, false).await.map_err(Failed::new) };
+            self.bringing = Some(sw_panels::spawn(api, "can.dbc", bring));
+        }
     }
 
     /// Takes the file that was brought in; it names the signals from then on.
@@ -100,8 +115,14 @@ impl Signals {
     }
 
     /// Draws the choice of the file, its mistakes and its signals under a head with the count of those ticked. `busy` says why
-    /// nothing can be put on the timeline now.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, api: &Api, (kept, is_open): (&mut Kept, &mut bool), busy: Option<&str>) -> Option<Attach> {
+    /// nothing can be put on the timeline now; `table` holds the frames that tell which messages occur.
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut Ui,
+        api: &Api,
+        (kept, is_open): (&mut Kept, &mut bool),
+        (busy, table): (Option<&str>, &FrameTable),
+    ) -> Option<Attach> {
         let ticked = format!("{} ticked", kept.seen().lanes.len());
         let about = "A DBC file says which signals the messages of the bus carry. It names the messages in the table below";
         let (now, asked) = section(ui, ("Signals of a DBC file", &ticked, about), *is_open, |ui| {
@@ -110,7 +131,7 @@ impl Signals {
             if let Some(why) = &self.problem {
                 props::notice(ui, Tone::Crit, why.as_str());
             }
-            self.chosen(ui, kept, busy)
+            self.chosen(ui, kept, (busy, table))
         });
         *is_open = now;
         asked.flatten()
@@ -196,7 +217,7 @@ impl Signals {
     }
 
     /// Draws what the chosen file says, and the way onto the timeline.
-    fn chosen(&mut self, ui: &mut Ui, kept: &mut Kept, busy: Option<&str>) -> Option<Attach> {
+    fn chosen(&mut self, ui: &mut Ui, kept: &mut Kept, (busy, table): (Option<&str>, &FrameTable)) -> Option<Attach> {
         let Some(chosen) = kept.naming().chosen.clone() else {
             props::hint(ui, "Choose a DBC file to see the signals of the bus.");
             return None;
@@ -209,15 +230,23 @@ impl Signals {
             }
         };
         faults(ui, &database);
-        self.list(ui, kept, &database);
-        let ticked = &kept.seen().lanes;
-        let lanes: Vec<String> = lanes(&database).filter(|(_, lane, _)| ticked.contains(lane)).map(|(_, lane, _)| lane).collect();
+        self.list.ui(ui, kept, (&database, table));
         let is_empty = database.messages.is_empty().then_some("The file names no message");
         let off = busy.or(is_empty);
         let show = ui.add_enabled(off.is_none(), Button::new("Show on the timeline"));
         let about = "Decodes the recorded frames of this bus: a track of the messages with all their signals, and a lane for each \
                      signal ticked. Do it again after a change of the file or of the ticks";
         let show = Tip::new("Show on the timeline").text(about).off_because(off).show(show);
-        show.clicked().then(|| Attach { file: chosen.path, lanes, last: self.attached })
+        show.clicked().then(|| Attach {
+            file: chosen.path,
+            lanes: self.list.ticked(&kept.seen().lanes),
+            last: self.attached,
+        })
     }
+}
+
+/// The name of `file` for a notice.
+fn called(file: &Path) -> String {
+    file.file_name()
+        .map_or_else(|| file.display().to_string(), |name| name.to_string_lossy().into_owned())
 }

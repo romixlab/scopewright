@@ -48,7 +48,7 @@ const COLUMNS: [Column; 7] = [
     },
     Column {
         head: "Last change",
-        about: "When the data last changed, in seconds of the device's clock. A click puts the newest first.",
+        about: "When the data last changed, in seconds: of the device's clock, or since the first frame of a recorded track. A click puts the newest first.",
         chars: 15.0,
         order: Some(Order::Change),
     },
@@ -144,7 +144,7 @@ impl ById {
         Tip::new("Period").text(about).show(grid.cell(ui, line, EVERY, mono(format!("{period:>11}"))));
         let change = grid.cell(ui, line, CHANGE, mono(format!("{:>13}", time_text(row.changed_at))));
         Tip::new("Last change")
-            .text("When a frame last differed from the one before it, in seconds of the device's clock")
+            .text("When a frame last differed from the one before it, in seconds: of the device's clock, or since the first frame of a recorded track")
             .show(change);
         let shown = bytes(ui, data, 0, Some(row));
         Tip::new("Data").text(changes(row, 0)).show(grid.cell(ui, line, DATA, shown));

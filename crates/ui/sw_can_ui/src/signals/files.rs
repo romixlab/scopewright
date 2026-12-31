@@ -6,8 +6,9 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use sw_across::Across;
 use sw_api::Caller;
-use sw_api::sw_api_types::{DataPlaceOwned, WallTime};
+use sw_api::sw_api_types::{DataPlaceOwned, TrackRef, WallTime};
 use sw_api::sw_data_api::{Data as _, EntryQueryOwned, EntrySort, KindFilter};
 use sw_dbc::{Database, FILE_MAX};
 use ww_api::prelude::MaxLen;
@@ -147,7 +148,8 @@ async fn listed(api: &Caller) -> Result<Vec<(String, WallTime)>, String> {
     }
 }
 
-fn is_dbc(path: &Path) -> bool {
+/// Whether `path` is a DBC file by its name.
+pub fn is_dbc(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case(EXTENSION))
 }
 
@@ -160,7 +162,7 @@ async fn says(api: &Caller, path: &str) -> Result<Arc<Database>, String> {
 
 /// What came of bringing in a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Brought {
+pub enum Brought {
     /// The person closed the dialog.
     Nothing,
     /// It lies at this path of the project.
@@ -171,7 +173,11 @@ pub(super) enum Brought {
 
 /// Copies the DBC file `from` of this computer into the project. Where another file has its name, it does so only to `replace`
 /// it.
-pub(super) async fn bring(api: Caller, from: PathBuf, replace: bool) -> Result<Brought, String> {
+///
+/// # Errors
+///
+/// Why it was not brought in, in words.
+pub async fn bring(api: Caller, from: PathBuf, replace: bool) -> Result<Brought, String> {
     let file = from
         .file_name()
         .and_then(|file| file.to_str())
@@ -205,4 +211,31 @@ fn on_disk(from: &Path) -> std::io::Result<Vec<u8>> {
     let file = std::fs::File::open(from)?;
     file.take(FILE_MAX as u64 + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+/// Most files that wait for the panel that brings them in; the oldest goes first.
+const WISHES_MAX: usize = 16;
+
+/// The files that wait for the panel of a track to bring them in.
+#[derive(Default)]
+struct Wishes(Vec<(TrackRef, PathBuf)>);
+
+/// Has the CAN panel of `track` bring the DBC file `file` of this computer into the project and name the signals by it: the
+/// panel that is open on the track in any window that shares with `ctx`, else the one opened next. The panel says what came
+/// of it, and asks when another file has the name.
+pub fn bring_into(ctx: &Context, track: TrackRef, file: PathBuf) {
+    Across::of(ctx).change(|Wishes(waiting)| {
+        if waiting.len() >= WISHES_MAX {
+            waiting.remove(0);
+        }
+        waiting.push((track, file));
+    });
+}
+
+/// The file that waits for the panel of `track`, once.
+pub(crate) fn wished(ctx: &Context, track: TrackRef) -> Option<PathBuf> {
+    Across::of(ctx).show(ctx, |Wishes(waiting)| {
+        let at = waiting.iter().position(|(of, _)| *of == track)?;
+        Some(waiting.remove(at).1)
+    })
 }
