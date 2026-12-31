@@ -38,7 +38,10 @@ fn a_program_is_used_for_what_the_person_was_asked_about_alone() {
     let one = [found(root.path(), "one", &shape(MODULE, &Work::ALL))];
     let mut list = AllowList::default();
     let [row] = judged(&one, &list).try_into().expect("one row");
-    assert_eq!((row.usable(), row.not_asked()), (Work::ALL.to_vec(), vec![Work::Read, Work::Step, Work::Pipeline, Work::Call]));
+    assert_eq!(
+        (row.usable(), row.not_asked()),
+        (Work::ALL.to_vec(), vec![Work::Read, Work::Step, Work::Pipeline, Work::Call])
+    );
     assert!(row.waits() && row.waits_with_pipelines());
     assert!(Work::ALL.into_iter().all(|work| !row.is_in_use(work)), "a new one is not used");
 

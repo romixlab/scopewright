@@ -7,9 +7,9 @@ use core::fmt;
 #[cfg(not(target_arch = "wasm32"))]
 use eventfull_call_api::CallDoneOwned;
 use eventfull_call_api::ClickedOwned;
-use eventfull_call_host::{CallOff, Ready};
 #[cfg(not(target_arch = "wasm32"))]
 use eventfull_call_host::{Agreed, CallFailed};
+use eventfull_call_host::{CallOff, Ready};
 use eventfull_module_api::{Effect, EntryOwned, RunsOwned};
 use eventfull_module_host::ModuleFile;
 #[cfg(not(target_arch = "wasm32"))]
