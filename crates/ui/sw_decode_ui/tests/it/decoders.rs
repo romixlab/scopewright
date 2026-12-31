@@ -136,6 +136,19 @@ fn items_a_decoder_cannot_read_are_counted_while_it_follows() {
 }
 
 #[test]
+fn an_output_of_other_items_is_offered_but_cannot_be_chosen() {
+    let bench = Bench::start();
+    let mut h = opened(&bench);
+    attach(&mut h);
+    until(&mut h, "the attachment", |h| shows(h, "waits for its sources"));
+    h.get_by_label(SOURCE).click();
+    let output = |h: &Harness<'_, Opened>| texts(h).into_iter().find(|text| text.starts_with("decoder-") && text.ends_with(" nothing"));
+    until(&mut h, "the output of the decoder", |h| output(h).is_some());
+    let output = output(&h).expect("it is there");
+    assert!(is_disabled(&h, &output), "the decoder reads no text");
+}
+
+#[test]
 fn a_source_taken_away_can_no_longer_be_attached() {
     let bench = Bench::start();
     let mut h = opened(&bench);

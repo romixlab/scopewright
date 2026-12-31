@@ -17,6 +17,7 @@ mod can_logs;
 mod can_project;
 mod can_timers;
 mod capture_texts;
+mod chained;
 mod changes;
 mod chart_tiles;
 mod charts;

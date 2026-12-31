@@ -5,6 +5,7 @@
 
 use crate::inputs::{Progress, bytes_of};
 use crate::levels::{Dense, LevelReads};
+use crate::outputs::Break;
 use crate::pass::DecodeError;
 use core::fmt;
 use std::borrow::Cow;
@@ -217,6 +218,8 @@ pub(crate) struct Lines {
     gap: Option<i64>,
     /// Steps read and not given yet.
     queue: VecDeque<WorkOwned>,
+    /// The gaps read and not told yet.
+    breaks: Vec<Break>,
 }
 
 impl Lines {
@@ -249,6 +252,7 @@ impl Lines {
             last: None,
             gap: None,
             queue: VecDeque::new(),
+            breaks: Vec::new(),
         })
     }
 
@@ -347,6 +351,7 @@ impl Lines {
                 (None, Some(levels)) => {
                     if let Some(gap) = self.gap.take().filter(|gap| gap < at) {
                         steps.step(LineStep::Gap { from: gap, to: *at }, *at);
+                        self.breaks.push(Break { from: gap, to: Some(*at) });
                     }
                     steps.step(LineStep::Level { at: *at, value: levels, other: 0 }, *at);
                 }
@@ -359,6 +364,11 @@ impl Lines {
         }
         steps.flush();
         steps.work
+    }
+
+    /// The gaps read since the last call.
+    pub(crate) fn take_breaks(&mut self) -> Vec<Break> {
+        core::mem::take(&mut self.breaks)
     }
 
     /// The time up to which it is read; `i64::MIN` before the first.

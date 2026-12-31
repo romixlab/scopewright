@@ -12,3 +12,6 @@ writes too much ends its pass alone, with the reason. A thread cannot be stopped
 started there again until the app is.
 
 An item that comes after later ones were fed is told to the decoder as lost, never out of its turn.
+
+An output of a decoder is a source for another one (DEC-11). Where the input of the first broke off, its tracks of messages
+have a gap, and the second is told of it.

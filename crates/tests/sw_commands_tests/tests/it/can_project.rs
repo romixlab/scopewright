@@ -115,7 +115,7 @@ async fn attach_brittle(bench: &Bench) {
 }
 
 /// A CAN adapter as `nb0` of `bench`.
-fn adapter(bench: &Bench) -> Arc<FakeCanBus> {
+pub(crate) fn adapter(bench: &Bench) -> Arc<FakeCanBus> {
     let device = Arc::new(FakeCanBus::new());
     bench.commands.mount("nb0", device.clone()).expect("nb0 is a role");
     device
@@ -256,7 +256,7 @@ async fn opened_and_recorded(bench: &Bench, file: &Path) {
 }
 
 /// Ends the app of `bench`; its folder stays.
-fn ended(bench: Bench) -> tempfile::TempDir {
+pub(crate) fn ended(bench: Bench) -> tempfile::TempDir {
     let Bench { commands, served, device, hub, root, .. } = bench;
     // the project file is free once the app is gone
     drop((commands, served, device, hub));

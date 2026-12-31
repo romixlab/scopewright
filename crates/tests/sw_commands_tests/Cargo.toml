@@ -115,6 +115,7 @@ sw_can = { workspace = true }
 sw_fake_can_bus = { workspace = true }
 # an analyzer, its lanes and the SPI on them (LA-1, SPI-1)
 sw_fake_logic = { workspace = true }
+sw_decode_bq769x2 = { workspace = true }
 sw_decode_i2c_lines = { workspace = true }
 sw_decode_spi = { workspace = true }
 sw_decode_uart_lines = { workspace = true }
