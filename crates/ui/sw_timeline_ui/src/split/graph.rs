@@ -1,18 +1,18 @@
 //! The graph of a number that only some items have: a line held from item to item, with nothing where an item has none.
 
 use super::lane::hue;
-use egui::{Align2, Painter, Shape, Stroke};
+use egui::{Align2, Color32, Painter, Shape, Stroke};
 use eventfull_timeline::frame::Frame;
 use eventfull_timeline::lane_view::ViewCx;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::ViewState;
 use eventfull_view::decode::{LayerDecoders, TrackDecoder};
 use eventfull_view::series::{
-    Between, Channels, CursorReadout, CursorSample, Digits, DigitsFrom, ItemNumbers, LaneUnit, NumberBlocks, NumberWidth, RangeRule,
-    SeriesBudget, SeriesLane, SeriesLaneError, SeriesLaneInput, ValueAxisState, layout_items_into,
+    Between, Channels, CursorReadout, CursorSample, Digits, DigitsFrom, Extents, ItemNumbers, LaneUnit, NumberBlocks, NumberWidth,
+    RangeRule, SeriesBudget, SeriesLane, SeriesLaneError, SeriesLaneInput, ValueAxisState, layout_items_into,
 };
 use sw_api_types::RunId;
-use sw_lane_split::{Lane, Source};
+use sw_lane_split::Lane;
 
 /// Room before the bounds of the graph, in points.
 const TICK_PAD_PX: f32 = 3.0;
@@ -27,6 +27,8 @@ pub(super) struct Graph {
     runs: Vec<RunId>,
     decoders: Vec<TrackDecoder>,
     drawn: SeriesLane,
+    /// Its place in the palette of the lanes; `None` for that of its path.
+    hue: Option<usize>,
 }
 
 impl Graph {
@@ -39,19 +41,37 @@ impl Graph {
             runs: Vec::new(),
             decoders: Vec::new(),
             drawn: SeriesLane::default(),
+            hue: None,
         }
     }
 
-    /// Lays out the numbers of `lane`, a track of `source`, in `frame`. Whether some are left for the next frame.
+    /// The graph in the colour at the place `hue` of the palette, among others in one lane.
+    pub(super) fn in_colour(self, hue: usize) -> Self {
+        Self { hue: Some(hue), ..self }
+    }
+
+    /// The colour of its line.
+    pub(super) fn colour(&self, theme: &Theme) -> Color32 {
+        self.hue.map_or_else(|| hue(theme, &self.path), |at| theme.colors.hue(at))
+    }
+
+    /// The numbers it last laid out.
+    pub(super) fn extents(&self) -> &Extents {
+        self.drawn.shown()
+    }
+
+    /// Lays out the numbers of `lane`, which `numbers` reads in each run, in `frame` on `axis`. Whether some are left for the
+    /// next frame.
     pub(super) fn read(
         &mut self,
-        source: &Source,
+        numbers: impl Fn(RunId) -> TrackDecoder,
         lane: &Lane<'_>,
         (cx, view, frame): (&ViewCx<'_>, &ViewState, &Frame),
+        axis: &ValueAxisState,
     ) -> Result<bool, SeriesLaneError> {
         if self.runs != lane.runs() {
             self.runs = lane.runs().to_vec();
-            self.decoders = self.runs.iter().map(|run| source.numbers(*run)).collect();
+            self.decoders = self.runs.iter().map(|run| numbers(*run)).collect();
             self.blocks.clear();
         }
         let numbers = ItemNumbers {
@@ -71,7 +91,7 @@ impl Graph {
             channels: Channels::Overlay,
             unit: self.unit.display(),
             names: &[],
-            value: &ValueAxisState::default(),
+            value: axis,
             cursor: view.cursor(),
             hover: cx.pointer.and_then(|at| at.tick),
             wrap: None,
@@ -88,8 +108,7 @@ impl Graph {
 
     /// Draws what was laid out last.
     pub(super) fn paint(&self, painter: &Painter, theme: &Theme, frame: &Frame) {
-        let colour = hue(theme, &self.path);
-        self.bounds(painter, theme, frame);
+        let colour = self.colour(theme);
         for trace in &self.drawn.traces {
             let at = |value: f64| across(trace.map.across(value), frame);
             let points: Vec<_> = self.drawn.points_of(trace).iter().map(|point| frame.pt(point.along, at(point.value))).collect();
@@ -112,7 +131,7 @@ impl Graph {
     }
 
     /// Writes the values at the edges of the lane.
-    fn bounds(&self, painter: &Painter, theme: &Theme, frame: &Frame) {
+    pub(super) fn bounds(&self, painter: &Painter, theme: &Theme, frame: &Frame) {
         let font = theme.tick_font();
         let half = font.size / 2.0;
         for lane in &self.drawn.lanes {

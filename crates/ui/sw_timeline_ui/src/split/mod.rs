@@ -3,6 +3,7 @@
 //!
 //! Each is a view lane of the timeline. It reads the items as it paints, so one that is not on screen reads none.
 
+mod fields;
 mod graph;
 mod lane;
 #[cfg(not(target_arch = "wasm32"))]
@@ -84,6 +85,8 @@ pub(crate) struct Splits {
     taken: u64,
     /// The choices for tracks the timeline does not list yet.
     waiting: Vec<(TrackId, Choice)>,
+    /// The lanes of fields put there (TL-383).
+    fields: fields::FieldLanes,
 }
 
 impl Splits {
@@ -96,6 +99,7 @@ impl Splits {
             told: None,
             taken: commands.splits_made(),
             waiting: Vec::new(),
+            fields: fields::FieldLanes::default(),
         }
     }
 
@@ -128,6 +132,7 @@ impl Splits {
         (commands, store, looks): (&Commands, &Store, u64),
         (timeline, layout, clock): (&mut Timeline, &LayoutOwned, ClockKey),
     ) {
+        self.fields.follow(ctx, (commands, store, looks), (&mut *timeline, clock));
         let tracks = Arc::clone(timeline.tracks());
         let of = (tracks.version(), looks);
         let is_new = self.of != Some(of);
@@ -170,6 +175,19 @@ impl Splits {
         }
         // where egui draws no more passes the next frame has them
         ctx.request_repaint();
+    }
+
+    /// Lets the fields named in the pinned cards of `timeline` be dragged, offers its lanes, drawn in `area`, to one, and
+    /// sends what a drop or the menu of a lane of fields asked for.
+    pub(crate) fn drops(
+        &mut self,
+        ui: &egui::Ui,
+        what: (&Commands, &Store, Option<&sw_panels::Api>),
+        timeline: &Timeline,
+        area: (egui::Rect, eventfull_view::Orientation),
+    ) {
+        self.fields.cards(ui, what, timeline);
+        self.fields.drops(ui, what, (timeline, &self.tracks), area);
     }
 
     /// `rest` in the menu of a lane, and after them which parts of its items have a lane.

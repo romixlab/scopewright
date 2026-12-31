@@ -211,6 +211,10 @@ fn of_item(item: &UserItemOwned) -> &'static str {
         "the look of a track"
     } else if ty.path == sw_items::row_name::ROW_NAME_PATH {
         "the name of a row"
+    } else if ty.path == sw_items::field_view::FIELD_LANE_PATH {
+        "a lane of fields"
+    } else if ty.path == sw_items::field_view::FIELD_ON_AXIS_PATH {
+        "the field of an axis"
     } else if is_marker() {
         "a marker"
     } else {
@@ -243,6 +247,8 @@ mod tests {
         };
         assert_eq!(of_item(&of_type(sw_items::track_look::TRACK_LOOK_PATH)), "the look of a track");
         assert_eq!(of_item(&of_type(sw_items::row_name::ROW_NAME_PATH)), "the name of a row");
+        assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_LANE_PATH)), "a lane of fields");
+        assert_eq!(of_item(&of_type(sw_items::field_view::FIELD_ON_AXIS_PATH)), "the field of an axis");
     }
 
     #[test]

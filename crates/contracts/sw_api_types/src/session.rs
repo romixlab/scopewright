@@ -146,6 +146,18 @@ pub enum SessionError {
     NotSplit,
     /// The items have no part with a lane of that path: `session.splits.read` lists them.
     UnknownPart,
+    /// A column of a table has no time: it goes on an axis of the plot of a table.
+    ColumnHasNoTime,
+    /// The two fields have different units: only one of the same unit is drawn over another.
+    OtherUnit,
+    /// The field is no number: a state or a text has a lane of its own.
+    FieldNotNumber,
+    /// The items of the track have no such field: `session.fields.of_track` lists them.
+    UnknownField,
+    /// The track holds samples, whose lane draws them already: put them on an axis of an XY view.
+    SamplesHaveLane,
+    /// The track counts a clock of its own: only fields on the clock of the session share a view.
+    FieldOtherClock,
 }
 ww_api::api_error!(SessionError);
 

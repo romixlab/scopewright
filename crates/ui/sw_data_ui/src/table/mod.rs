@@ -54,7 +54,7 @@ const COPY_KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key
 /// one on each side are read. The row under the pointer is lit in the plot too, and the other way round.
 ///
 /// - The heads have a name and a unit, and say the role in their tooltip. Dragging one sets the payload
-///   [DraggedColumn](crate::DraggedColumn). Columns without room fold away under the button that names how many.
+///   [DraggedField](sw_panels::field::DraggedField). Columns without room fold away under the button that names how many.
 /// - A click picks a row, Shift a stretch, Ctrl one more or one less; Ctrl+C copies the picked rows.
 /// - A table that grows is followed at its end only while the end is in view.
 pub struct RowsView {

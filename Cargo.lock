@@ -11929,6 +11929,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui_kittest",
+ "egui_tabular",
  "eventfull_audio_in",
  "eventfull_audio_out",
  "eventfull_gpu",

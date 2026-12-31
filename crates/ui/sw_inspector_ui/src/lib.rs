@@ -5,6 +5,7 @@
 //! nothing is picked, and on a tab beside the details, it lists the value of every track at the playhead (TL-382).
 
 mod copying;
+mod fields;
 mod list;
 mod look;
 mod reads;

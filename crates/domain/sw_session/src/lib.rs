@@ -21,6 +21,7 @@ mod describe;
 mod export;
 mod extent;
 mod extract;
+mod field_views;
 mod file;
 #[cfg(test)]
 mod fixtures;
@@ -66,6 +67,7 @@ pub use copy::{CopyWriter, TrackCopy};
 pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
+pub use field_views::{AxisOf, FieldsShown, fields_shown};
 pub use file::{FileRun, Recorded};
 pub use import::{Arrived, FileImport, Import, ImportRun, Shown};
 pub use items::{

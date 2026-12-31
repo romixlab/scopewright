@@ -81,7 +81,7 @@ pub(crate) struct Drawn {
     /// [Commands::looks_revision] as of the decoders the timeline has.
     looks: u64,
     /// The lanes that a value of any type splits into (TL-381).
-    splits: crate::split::Splits,
+    pub(crate) splits: crate::split::Splits,
     /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.

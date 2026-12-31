@@ -10,6 +10,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The agents' tool `guide` finds what the app can do by the words of a job, `find`, or by `area` (AI-31).
 - `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
+- Drag a field onto a lane of its unit, or past the last lane for a new one (TL-383).
+- Drag a field, also a value of a device, onto the X or Y axis of an XY view (TL-383).
+- Fields are dragged from the Inspector, pinned cards, event table heads, device trees and small lanes of panels (TL-383).
+- While a field is dragged, places that take it light up; the others say why not (TL-383).
+- Menus of fields offer Show as a lane, Put on the X axis and Put on the Y axis (TL-383).
+- `session.fields` lists a track's fields, shows them in lanes and puts them on XY axes; each is one undo (TL-383).
 - `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).

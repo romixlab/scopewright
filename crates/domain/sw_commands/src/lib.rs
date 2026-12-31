@@ -152,7 +152,7 @@ pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsAr
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use seats::SeatError;
-pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
+pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, TrackFields, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 pub use settled_tasks::SettledTasks;
 #[cfg(not(target_arch = "wasm32"))]
@@ -181,7 +181,9 @@ pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
 pub use sw_script_track::{StartKeeper, Tried};
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
-pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, PlayheadPut, RowAt, RunsExtent, SoundsChosen, markers, row_names};
+pub use sw_session::{
+    Asked, FieldsShown, MarkSpot, MarkerShown, PlayAsk, PlayheadPut, RowAt, RunsExtent, SoundsChosen, fields_shown, markers, row_names,
+};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};

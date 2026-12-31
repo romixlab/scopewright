@@ -3,7 +3,7 @@ id: TL-381
 title: Lanes for a value of any type
 status: wip
 summary: An enum, a bool, an option, a result, a short array and nested structs in a recorded track each get lanes.
-related: [TL-378, SCR-12, AI-1]
+related: [TL-378, TL-383, SCR-12, AI-1]
 code:
   - crates/domain/sw_lane_split
   - crates/ui/sw_timeline_ui/src/split

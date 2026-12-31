@@ -1,10 +1,11 @@
 //! The XY view as a picture (TL-61) and its menu's entry "Export…", which offers that and the data of its two series.
 
-use super::{Look, PairRead, XyWidget};
+use super::{Look, Reading, XyWidget};
 use crate::exporting::{other_project, range, source, spans};
 use crate::linked::{lane_theme, view_context};
 use crate::names::times_words;
 use crate::pictures::{fact, gpu};
+use crate::xy_fields::on_axes;
 use crate::xy_read::samples_max;
 use eventfull_gpu::GpuLanes;
 use eventfull_time::Clock;
@@ -68,7 +69,7 @@ impl XyWidget {
                 && let Some(path) = Path::of(ctx, captures.clock(), (view, size))
             {
                 let project = self.follow.owner(commands).map_or_else(|| commands.session_name(), |owner| owner.name);
-                let request = request(ctx, (commands, captures), (pair, path.request(&project, size)));
+                let request = request(ctx, (commands, captures), (pair, self.axes.no_data(pair), path.request(&project, size)));
                 self.exports.open(request, Box::new(path));
             }
         }
@@ -82,8 +83,9 @@ impl XyWidget {
 fn request(
     ctx: &egui::Context,
     (commands, captures): (&Commands, &Captures),
-    (pair, picture): (TrackPair, PictureRequest),
+    (pair, no_data, picture): (TrackPair, Option<&'static str>, PictureRequest),
 ) -> ExportRequest {
+    let no_data = no_data.or_else(|| other_project(commands, captures));
     let mut tracks: Vec<TrackId> = vec![pair.x.track, pair.y.track];
     tracks.dedup();
     let selected = view_context(ctx, captures.clock().key()).get().1.selection.range();
@@ -93,7 +95,7 @@ fn request(
         picture,
         first: First::Picture,
         spans: spans(ctx, captures, (selected, "The span selected on the timeline")),
-        no_data: other_project(commands, captures).map(str::to_owned),
+        no_data: no_data.map(str::to_owned),
         film: other_project(commands, captures).map_or(Ok(FilmView::Xy(pair)), Err),
     }
 }
@@ -113,7 +115,7 @@ fn menu(view: &egui::Response, off: Option<&str>) -> bool {
 
 /// The rest of a path that is read for a picture alone.
 struct Rest {
-    read: PairRead,
+    read: Reading,
     captures: Captures,
     samples_max: XySamplesMax,
 }
@@ -179,7 +181,8 @@ impl Path {
     pub(crate) fn alone(ctx: &egui::Context, commands: &Commands, (pair, at): (TrackPair, Option<Tick>)) -> Result<Self, String> {
         let captures = commands.captures();
         let samples_max = samples_max(ctx);
-        let (read, layer) = PairRead::begin(&captures, pair, (false, samples_max)).map_err(|e| e.to_string())?;
+        let (read, layer) =
+            Reading::begin((commands, &captures), &on_axes(&captures, pair, pair), (false, samples_max)).map_err(|e| e.to_string())?;
         let first = || {
             if commands.is_demo(commands.focused()) {
                 Look::DEMO

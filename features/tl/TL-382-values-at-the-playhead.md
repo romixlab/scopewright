@@ -48,4 +48,5 @@ The list "At the playhead" in the Inspector (PLAT-2): alone while nothing is pic
 - "Copy text" and "Copy table" read and copy all rows of the list, also those out of sight. The table has tabs between its
   cells and all digits; a text that a spreadsheet takes for a formula gets a `'` before it.
 - A click selects the track, keeps the selected range and brings its lane in sight. A row and its lane light up together.
+- A row is dragged onto a lane or an axis, and one of a track with several fields folds them out (TL-383).
 - Only the rows in sight and a few around them are read, off the frame, one read at a time and at most ten a second.

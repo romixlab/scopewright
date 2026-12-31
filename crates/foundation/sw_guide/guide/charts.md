@@ -38,6 +38,11 @@ On the timeline a track of structs, enums or arrays has a lane per part. `sessio
 `track`, and `session.splits.choose` picks those that show: its `choice` is `"All"`, `"Items"` for none, or
 `{"Only":{"paths":["mode"]}}`.
 
+`session.fields.of_track` tells the fields of a `track`. `session.fields.show` draws one in a lane: its `field` is
+`{"Track":{"track":…,"path":"drive.rpm"}}`, its `place` `"NewLane"`, `{"Over":…}` a lane it returned, or `{"With":…}` a
+field of the same unit. `session.fields.put_on_axis` puts a number on axis `"X"` or `"Y"` of the XY views of a pair.
+`session.fields.list` tells both.
+
 ## What to know
 
 - Many numbers: put them in a CSV file of the projects folder and name it, `"data":{"csv":"loop.csv"}`; a field of `input`

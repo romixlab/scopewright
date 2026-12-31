@@ -11,6 +11,7 @@ use eventfull_timeline::cut;
 use eventfull_timeline::frame::{Frame, PixelGrid};
 use eventfull_timeline::lane_view::{LaneView, ViewAt, ViewCx, ViewHit, ViewPlace};
 use eventfull_timeline::theme::Theme;
+use eventfull_view::series::ValueAxisState;
 use eventfull_view::{Orientation, ViewState};
 use std::sync::Arc;
 use sw_capture::eventfull_store::LaneTrack;
@@ -61,7 +62,13 @@ impl PartLane {
     /// The lane that the layout keeps under `id`, at `place`; `None` when `track` has no part of that id.
     pub(super) fn new(track: &Arc<SplitTrack>, id: &str, place: Place) -> Option<Self> {
         let own = |path: &str| sw_lane_split::view_id(track.lane.track, path) == id;
-        let part = track.source.split.own().find(|part| own(&part.path))?;
+        let path = &track.source.split.own().find(|part| own(&part.path))?.path;
+        Self::at(track, path, place)
+    }
+
+    /// The lane of the part of `track` at `path`, at `place`; `None` for a path that has none.
+    pub(super) fn at(track: &Arc<SplitTrack>, path: &str, place: Place) -> Option<Self> {
+        let part = track.source.split.own().find(|part| part.path == path)?;
         let body = if part.kind == Kind::Number {
             Body::Graph(Box::new(Graph::new(&part.path, &part.unit)))
         } else {
@@ -83,6 +90,12 @@ impl PartLane {
         })
     }
 
+    /// Says that a frame begins, to the words kept of one frame. The lanes that split off a track share them, and
+    /// [Splits::follow](super::Splits::follow) says it once for all.
+    pub(super) fn begin_frame(&self) {
+        self.track.reads().words.frame();
+    }
+
     /// Reads what the lane shows now. Whether some of it is left for the next frame.
     fn read(&mut self, cx: &ViewCx<'_>, view: &ViewState, frame: &Frame) -> Result<bool, String> {
         let Some(facts) = cx.tracks.get(self.track.lane) else {
@@ -92,7 +105,10 @@ impl PartLane {
         let Reads { words, ends } = &mut *reads;
         match &mut self.body {
             Body::Graph(graph) => {
-                let read = with_lane(cx.store, facts, ends, |lane| Ok(graph.read(&self.track.source, lane, (cx, view, frame))));
+                let read = with_lane(cx.store, facts, ends, |lane| {
+                    let numbers = |run| self.track.source.numbers(run);
+                    Ok(graph.read(numbers, lane, (cx, view, frame), &ValueAxisState::default()))
+                });
                 read.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
             }
             Body::Bands(bands) => {
@@ -157,8 +173,22 @@ impl PartLane {
     }
 }
 
+/// The room of the lane of `cx` with what paints in it, and the line at its far edge.
+pub(super) fn begin(ui: &Ui, cx: &ViewCx<'_>) -> (Frame, Painter) {
+    let frame = Frame {
+        rect: cx.rect,
+        o: cx.orientation,
+        k: 1.0,
+        pixels: PixelGrid::POINTS,
+    };
+    let painter = ui.painter().with_clip_rect(cx.clip.intersect(cx.rect));
+    let edge = [frame.pt(0.0, frame.thick()), frame.pt(frame.len(), frame.thick())];
+    painter.line_segment(edge, Stroke::new(cx.theme.sizes.hairline_px, cx.theme.colors.line));
+    (frame, painter)
+}
+
 /// Writes `word` at the start of `room`, as much of it as fits; nothing where no word would read.
-fn write(painter: &Painter, (word, font, ink): (&str, FontId, Color32), (room, o): (egui::Rect, Orientation)) {
+pub(super) fn write(painter: &Painter, (word, font, ink): (&str, FontId, Color32), (room, o): (egui::Rect, Orientation)) {
     if room.width() < WORD_ROOM_MIN_PX || room.height() < font.size {
         return;
     }
@@ -239,15 +269,7 @@ impl LaneView for PartLane {
 
     fn paint(&mut self, ui: &mut Ui, cx: &ViewCx<'_>, view: &mut ViewState) {
         let theme = cx.theme;
-        let frame = Frame {
-            rect: cx.rect,
-            o: cx.orientation,
-            k: 1.0,
-            pixels: PixelGrid::POINTS,
-        };
-        let painter = ui.painter().with_clip_rect(cx.clip.intersect(cx.rect));
-        let edge = [frame.pt(0.0, frame.thick()), frame.pt(frame.len(), frame.thick())];
-        painter.line_segment(edge, Stroke::new(theme.sizes.hairline_px, theme.colors.line));
+        let (frame, painter) = begin(ui, cx);
         match self.read(cx, view, &frame) {
             Ok(true) => ui.ctx().request_repaint(),
             Ok(false) => {}
@@ -263,7 +285,10 @@ impl LaneView for PartLane {
         let lane = ui.interact(cx.rect, ui.scope_id().with(("sw-split-lane", &self.path)), Sense::hover());
         lane.widget_info(|| WidgetInfo::labeled(Role::Label, true, self.said()));
         match &self.body {
-            Body::Graph(graph) => graph.paint(&painter, theme, &frame),
+            Body::Graph(graph) => {
+                graph.bounds(&painter, theme, &frame);
+                graph.paint(&painter, theme, &frame);
+            }
             Body::Bands(bands) => {
                 let mut shown = bands.iter().peekable();
                 while let Some((band, (from, to))) = shown.next() {

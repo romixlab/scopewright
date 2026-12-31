@@ -390,6 +390,11 @@ impl Commands {
         self.process.splits.since(self.focused(), seen)
     }
 
+    /// The fields put into lanes and on axes in the project shown (TL-383).
+    pub fn fields_shown(&self) -> sw_session::FieldsShown {
+        sw_session::fields_shown(self.shown().tapes().captures())
+    }
+
     /// Another number once a track may be shown by another look than [Self::lane_decoders] gave.
     pub fn looks_revision(&self) -> u64 {
         self.process.looks.revision()

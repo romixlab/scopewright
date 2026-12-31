@@ -2,7 +2,7 @@
 id: TL-262
 title: XY view
 status: done
-related: [TL-307, TL-367]
+related: [TL-307, TL-367, TL-383]
 summary: An XY view beside the timeline draws two series channels on one clock as x and y, linked to its cursor and selection.
 code:
   - crates/domain/sw_jobs/src/xy.rs
@@ -54,7 +54,8 @@ cursor and selection; opened and closed by command.
 - Done: `layouts.set_xy_tube`, `layouts.set_xy_grid`, `layouts.set_xy_screen` and `layouts.set_xy_selection` set them on
   every open view of a pair, for agents too. A view
   the window has not opened yet gets them as it opens. A choice on a view stays on that view.
-- Missing: two values of a device, such as two channels of its converter: they are recorded as events, and the view reads
-  series alone.
+- An axis takes a field of any track, such as a value of a device recorded as events (TL-383). The view is still opened
+  from a pair of series.
+- Missing: opening the view on two values of a device, without a pair of series first.
 - Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor, the look comes back, commands
   change it), `src/xy_look.rs` (what is saved), `sw_commands_tests/tests/it/xy.rs`, `analyses.rs` and `layouts.rs`.

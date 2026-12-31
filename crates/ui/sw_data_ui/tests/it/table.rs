@@ -12,7 +12,8 @@ use eventfull_dataset_view::{ColumnLimit, Limits};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use sw_data_ui::{DraggedColumn, OpenTable, Picked, RowsView, TableTile};
+use sw_data_ui::{OpenTable, Picked, RowsView, TableTile};
+use sw_panels::field::DraggedField;
 
 const CTRL: Modifiers = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
 
@@ -404,8 +405,8 @@ fn a_head_is_dragged_out_as_its_column() {
     let mut h = rows_of(sweep());
     let head = h.get_by_label("gain (dB)").rect().center();
     drag(&mut h, head, egui::pos2(450.0, 595.0));
-    let dragged = DragAndDrop::payload::<DraggedColumn>(&h.ctx).expect("a column is dragged");
-    assert_eq!(*dragged, DraggedColumn { table: at("data/sweep"), column: "gain".to_owned() });
+    let dragged = DragAndDrop::payload::<DraggedField>(&h.ctx).expect("a column is dragged");
+    assert_eq!(dragged.column(), Some((&at("data/sweep"), "gain")));
 }
 
 #[test]

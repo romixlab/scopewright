@@ -16,6 +16,8 @@ test-support = []
 [dependencies]
 egui = { workspace = true }
 eventfull_gpu = { workspace = true }
+# the column of an event table that its head drags (TL-383)
+egui_tabular = { workspace = true }
 eventfull_table = { workspace = true }
 eventfull_time = { workspace = true }
 eventfull_timeline = { workspace = true }
@@ -44,6 +46,8 @@ ve_picture = { workspace = true }
 sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)
 sw_layouts = { workspace = true }
+# the fields put into lanes and on axes, as the project keeps them (TL-383)
+sw_items = { workspace = true, features = ["std"] }
 # which lanes a value of any type splits into (TL-381)
 sw_lane_split = { workspace = true }
 # the packets of a connection, opened in their panel (NET-6)
@@ -103,8 +107,6 @@ sw_data = { workspace = true, features = ["test-support"] }
 sw_decode = { workspace = true }
 sw_decode_net = { workspace = true }
 sw_i2c = { workspace = true }
-# an events track a test writes and seals itself (TL-330)
-sw_items = { workspace = true }
 sw_mcp = { workspace = true }
 # items of a type only their file defines (TL-381)
 sw_own_types_testkit = { workspace = true }
