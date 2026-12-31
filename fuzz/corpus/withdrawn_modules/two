@@ -1,0 +1,12 @@
+scopewright withdrawn modules v1
+number 18446744073709551615
+program aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+id org.example.made
+version 1.0.0
+since 2026-12-31
+reason It writes past the end of a table.
+program bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+id tech.vhrd.scopewright-raman
+version 0.37.0-beta.1
+since 2028-02-29
+reason Its fit never ends – stop it by hand.

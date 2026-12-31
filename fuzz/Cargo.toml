@@ -32,6 +32,7 @@ sw_link = { path = "../crates/domain/sw_link" }
 sw_net = { path = "../crates/domain/sw_net" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
+sw_programs = { path = "../crates/domain/sw_programs" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
 sw_sound_files = { path = "../crates/domain/sw_sound_files" }
@@ -151,6 +152,13 @@ bench = false
 [[bin]]
 name = "net_filter"
 path = "fuzz_targets/net_filter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "withdrawn_modules"
+path = "fuzz_targets/withdrawn_modules.rs"
 test = false
 doc = false
 bench = false
