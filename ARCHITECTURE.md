@@ -175,6 +175,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told |
 | [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
+| [`sw_own_tracks`](crates/domain/sw_own_tracks) | domain | Values of a program outside the app on tracks of its own: a queue any thread fills, sent over the command API, dropped and counted or waited for while the app is away |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pictures`](crates/domain/sw_pictures) | domain | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
 | [`sw_pipelines`](crates/domain/sw_pipelines) | domain | A decoder or an analysis of a program run on one track of a session: what it takes, its settings, the job that runs it and the run it writes |
@@ -263,6 +264,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
+| [`sw_app_testkit`](crates/tests/sw_app_testkit) | tests | The app's command API on a socket in a folder of its own, without a window, for the tests of programs that connect to it |
 | [`sw_benchmarks`](crates/tests/sw_benchmarks) | tests | Benchmarks of the session's commands beside a window that draws |
 | [`sw_commands_tests`](crates/tests/sw_commands_tests) | tests | The integration tests of the command API: every area of sw_commands through its gate, against fakes, and the export program they start |
 | [`sw_fake_agent`](crates/tests/sw_fake_agent) | tests | A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool |

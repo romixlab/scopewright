@@ -7941,6 +7941,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_app_testkit"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "serde_json",
+ "sw_actors",
+ "sw_api",
+ "sw_client",
+ "sw_commands",
+ "sw_data",
+ "sw_mcp",
+ "sw_serve",
+ "sw_session_host",
+ "sw_settings",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_areas"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10073,6 +10093,22 @@ dependencies = [
  "sw_sound_testkit",
  "symphonia-codec-vorbis",
  "symphonia-core",
+]
+
+[[package]]
+name = "sw_own_tracks"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_app_testkit",
+ "sw_capture_api",
+ "sw_client",
+ "tempfile",
+ "tokio",
+ "wire_weaver",
+ "ww_api",
+ "ww_quantity",
+ "ww_si",
 ]
 
 [[package]]
