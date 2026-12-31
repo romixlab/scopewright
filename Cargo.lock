@@ -5079,6 +5079,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -8221,6 +8222,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_capture_helper"
+version = "0.37.0-beta.2"
+dependencies = [
+ "libc",
+ "nix",
+ "rustix 1.1.6",
+ "seccompiler",
+ "socket2",
+ "sw_net_items",
+ "sw_os_traffic",
+ "sw_packet_socket",
+ "sw_pcap",
+ "tempfile",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_chart_board"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10076,6 +10094,23 @@ dependencies = [
  "sw_sound_testkit",
  "symphonia-codec-vorbis",
  "symphonia-core",
+]
+
+[[package]]
+name = "sw_os_traffic"
+version = "0.37.0-beta.2"
+dependencies = [
+ "rustix 1.1.6",
+ "tempfile",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_packet_socket"
+version = "0.37.0-beta.2"
+dependencies = [
+ "libc",
+ "nix",
 ]
 
 [[package]]

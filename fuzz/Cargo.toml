@@ -27,6 +27,7 @@ sw_import_csv = { path = "../crates/domain/sw_import_csv" }
 sw_import_labspec = { path = "../crates/domain/sw_import_labspec" }
 sw_items = { path = "../crates/contracts/sw_items" }
 sw_net_items = { path = "../crates/contracts/sw_net_items" }
+sw_os_traffic = { path = "../crates/foundation/sw_os_traffic" }
 sw_ogg = { path = "../crates/domain/sw_ogg" }
 sw_link = { path = "../crates/domain/sw_link" }
 sw_net = { path = "../crates/domain/sw_net" }
@@ -67,6 +68,13 @@ bench = false
 [[bin]]
 name = "pcap"
 path = "fuzz_targets/pcap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "capture_request"
+path = "fuzz_targets/capture_request.rs"
 test = false
 doc = false
 bench = false

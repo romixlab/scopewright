@@ -99,6 +99,8 @@ sw_data_api = { layer = "contracts", no_std = true, wasm = true, desc = "Data co
 sw_dbc = { layer = "foundation", no_std = true, wasm = true, desc = "DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units", deps = ["sw_can_items"] }
 sw_describe = { layer = "foundation", wasm = true, desc = "What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type", deps = [] }
 sw_dissect = { layer = "foundation", no_std = true, wasm = true, desc = "Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree", deps = ["sw_decode_api", "sw_net_items", "sw_usb_items"] }
+sw_os_traffic = { layer = "foundation", wasm = true, desc = "Live traffic of this PC: which sources the system has, why one can't be used, and the closed list of what the capture helper is asked for", deps = [] }
+sw_packet_socket = { layer = "foundation", unsafe = true, wasm = true, desc = "The three options of a Linux packet socket that no safe crate sets: packets for other PCs, the VLAN tag a card took off, and the count of losses", deps = [] }
 sw_paths = { layer = "foundation", wasm = true, desc = "Config, data and cache folders per release channel", deps = [] }
 sw_process = { layer = "foundation", wasm = true, desc = "Starts a program of ours over its standard input and output, limits its memory, confines it and ends it", deps = [] }
 sw_script_engine = { layer = "foundation", wasm = true, desc = "The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults", deps = [] }
@@ -261,6 +263,7 @@ sw_web_cli = { layer = "product", desc = "Makes the folder of the web build, wit
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_actors", "sw_api", "sw_commands", "sw_paths", "sw_session_api", "sw_session_host", "sw_sound_testkit", "sw_data", "sw_decode_api", "sw_items", "sw_link", "sw_modules", "sw_readers", "sw_process", "sw_script_process", "sw_script_rhai", "sw_decode_net", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 sw_labspec_reader = { layer = "product", desc = "The reader of LabSpec files as a module program: the same reader the app has, in a process of its own", deps = ["sw_readers"] }
 sw_raman = { layer = "product", desc = "Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift", deps = ["sw_step_run", "sw_steps"] }
+sw_capture_helper = { layer = "product", desc = "The one program with a right to capture: opens network cards and USB buses, gives the right up and writes their packets one way as pcapng", deps = ["sw_os_traffic", "sw_packet_socket", "sw_pcap", "sw_net_items"] }
 
 # --- tests
 sw_fake_agent = { layer = "tests", tiers = ["ui", "egui"], desc = "A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool", deps = ["sw_actors", "sw_agent", "sw_agent_ui", "sw_panels", "sw_ui_testkit", "sw_serve", "sw_commands", "sw_mcp", "sw_api", "sw_settings", "sw_fake_device"] }
