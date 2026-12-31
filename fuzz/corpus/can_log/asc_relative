@@ -8,6 +8,6 @@ Begin Triggerblock Mit Dez 30 03:04:05.250 pm 2026
    0.250000 1  419365374x      Tx   d 9 1 2 3 4 5 6 7 8
    0.100000 2  ErrorFrame ECC: 10100010
    0.100000 2  801             TxRq d 1 7
-   0.100000 2  801             Rx   d 2 7
+   0.100000 2  801             Rx   d 1 7
    0.100000 2  801             Rx   r
 End TriggerBlock
