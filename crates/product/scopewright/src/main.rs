@@ -23,7 +23,8 @@ mod install;
 mod script_cli;
 
 /// The key lines of `deploy/release-keys/{release,backup}.pub`, when the build had both (`build.rs`), and of
-/// `nightly.pub` beside them, when it is there: the binary reads them once and hands them to the updater.
+/// `nightly.pub` beside them, when it is there: the binary reads them once and hands them to the updater. The first two also
+/// count for the signatures of module programs.
 #[cfg(not(target_arch = "wasm32"))]
 const RELEASE_KEYS: Option<scopewright::updates::KeyTexts<'_>> = match (option_env!("SW_RELEASE_KEY"), option_env!("SW_BACKUP_KEY")) {
     (Some(release), Some(backup)) => Some(scopewright::updates::KeyTexts { release, backup, nightly: option_env!("SW_NIGHTLY_KEY") }),

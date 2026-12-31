@@ -4,7 +4,7 @@
 use eventfull_module_api::{PermissionKindOwned, PermissionOwned};
 use eventfull_module_host::{Confinement, Grants, ModuleFile, OpenPart, Place, Standing, closes_files, stays_open};
 use std::path::PathBuf;
-use sw_export_programs::{ProgramRow, Work, WorkRow};
+use sw_export_programs::{ProgramRow, Signature, Work, WorkRow};
 use ve_theme::props::Switch;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Bytes;
@@ -169,7 +169,11 @@ impl Asking {
 
     /// What is known of who made the program.
     fn who(&self, ui: &mut egui::Ui) {
-        ui.label("Scopewright can't tell who made this program. Allow it only when you know where it comes from.");
+        ui.label(if matches!(self.row.signature, Signature::Fits(_)) {
+            "It is signed by Scopewright: these very files come from who makes Scopewright."
+        } else {
+            "Scopewright can't tell who made this program. Allow it only when you know where it comes from."
+        });
         for allowed in &self.like {
             ui.horizontal_wrapped(|ui| {
                 ui.badge("Another program", Tone::Warn, "Its id looks like that of a program you allowed");
