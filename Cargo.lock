@@ -7179,6 +7179,7 @@ dependencies = [
  "sw_paths",
  "sw_portwright_ui",
  "sw_portwright_update",
+ "sw_project_file",
  "sw_project_reader",
  "sw_py_testkit",
  "sw_record_ui",
@@ -8657,6 +8658,7 @@ dependencies = [
  "sw_picture_api",
  "sw_pictures",
  "sw_pipelines",
+ "sw_project_file",
  "sw_questions",
  "sw_reader",
  "sw_recording",
@@ -8787,6 +8789,7 @@ dependencies = [
  "sw_paths",
  "sw_picture_api",
  "sw_program_testkit",
+ "sw_project_file",
  "sw_questions",
  "sw_reader",
  "sw_readers",
@@ -11050,6 +11053,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_project_file"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_store",
+ "tempfile",
+]
+
+[[package]]
 name = "sw_project_reader"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -11145,6 +11156,7 @@ dependencies = [
  "sw_capture",
  "sw_describe",
  "sw_items",
+ "sw_project_file",
  "sw_session_clock",
  "tempfile",
  "ww_api",

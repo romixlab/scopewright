@@ -218,7 +218,7 @@ fn a_project_without_its_folder_of_files_says_so() {
     captures.close().expect("closed");
     drop(captures);
 
-    std::fs::remove_dir_all(sw_capture::project_file::files_dir(&path)).expect("its samples lie beside it");
+    std::fs::remove_dir_all(sw_project_file::files_dir(&path)).expect("its samples lie beside it");
     let alone = Captures::open_still(&path, clock).expect("the project itself reads");
     let opened = SampleReader::open(alone.store(), run, track);
     assert!(matches!(opened, Err(SamplesError::NoFile)), "{opened:?}");

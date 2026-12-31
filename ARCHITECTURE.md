@@ -201,6 +201,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_portwright_update`](crates/domain/sw_portwright_update) | domain | Updates the firmware of a Portwright over USB with Portwright's own update code; empty on the web |
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_programs`](crates/domain/sw_programs) | domain | The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one |
+| [`sw_project_file`](crates/domain/sw_project_file) | domain | A project on disk: its file and its folder of files, found, measured and removed together |
 | [`sw_project_reader`](crates/domain/sw_project_reader) | domain | A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written |
 | [`sw_questions`](crates/domain/sw_questions) | domain | The answers of capture.ask as an agent can afford them: evenly spaced rows as columns, tones over time, a size limit with a cursor, rounded numbers |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |

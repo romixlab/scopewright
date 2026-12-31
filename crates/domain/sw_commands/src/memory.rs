@@ -33,7 +33,7 @@ use ww_si::exact_units::prefix::One;
 use ww_si::exact_units::units::Second;
 use ww_si::{Millis, Nanos, Secs};
 #[cfg(not(target_arch = "wasm32"))]
-use {sw_capture::project_file, sw_session_api::ProjectPathOwned, ww_api::prelude::MaxLen};
+use {sw_session_api::ProjectPathOwned, ww_api::prelude::MaxLen};
 
 /// What the log says of an untitled project that could not be kept at the end of its session.
 #[cfg(not(target_arch = "wasm32"))]
@@ -492,7 +492,7 @@ fn on_files(_project: &Project) -> KeptOwned {
 fn kept(captures: &Captures, saved: bool, note: Option<SpillNote>) -> (KeptOwned, u64) {
     let spilled = captures.spilled_to();
     let disk = spilled.clone().or_else(|| captures.store().path().map(std::path::Path::to_path_buf));
-    let on_disk = disk.as_deref().map_or(0, project_file::bytes);
+    let on_disk = disk.as_deref().map_or(0, sw_project_file::bytes);
     let path = spilled.and_then(|file| file.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok()));
     let kept = match path {
         _ if saved => KeptOwned::Saved,

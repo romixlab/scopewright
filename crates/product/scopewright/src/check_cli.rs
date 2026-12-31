@@ -24,7 +24,6 @@ use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{SessionTime, TimeRange};
 use sw_api::sw_session_api::{History as _, ProjectPathOwned, Session as _, TapeInfoOwned, Tapes as _};
-use sw_capture::project_file;
 use sw_commands::{Commands, Limits, Served};
 use sw_paths::Folders;
 use sw_script_api::entries::Entries as _;
@@ -203,9 +202,9 @@ fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
 /// Copies the project in `file` to `to`, and the files beside it.
 fn copy_project(file: &Path, to: &Path) -> io::Result<()> {
     copy_file(file, to)?;
-    let files = project_file::files_dir(file);
+    let files = sw_project_file::files_dir(file);
     if files.is_dir() {
-        copy_folder(&files, &project_file::files_dir(to), DEPTH_MAX)?;
+        copy_folder(&files, &sw_project_file::files_dir(to), DEPTH_MAX)?;
     }
     Ok(())
 }

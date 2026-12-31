@@ -3,7 +3,8 @@
 //!
 //! [Captures] is the session's eventfull [Store] on the session's own clock ([SessionClock]): in memory, kept whole
 //! and spilled to a project file on disk ([Captures::kept], [Captures::spill]), or, natively, in a project file
-//! ([Captures::open], [Captures::transfer]). [project_file] keeps a project's file and its folder of files together.
+//! ([Captures::open], [Captures::transfer]). The crate `sw_project_file` keeps a project's file and its folder of files
+//! together.
 //! [Capture] is one run being written, to which a track is added at any time: one of the session's own items
 //! ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples on a fixed grid, such as a sound
 //! file's ([Capture::add_series]).
@@ -20,7 +21,6 @@ mod head;
 mod kept_off;
 mod lanes;
 mod origin;
-pub mod project_file;
 mod record;
 mod remove;
 mod series;
@@ -437,6 +437,19 @@ impl Captures {
         let graph = self.store.clock_graph()?;
         let on = graph.convert(At::new(clock, tick), self.session.key(), Rounding::NearestEven);
         Ok(on.ok().map(|on| on.mapped.at.tick))
+    }
+
+    /// Closes this store of a project kept as a folder of pieces, saved by 0.28 and earlier, and joins the folder into the
+    /// new project file `to`, which reads every run as the folder did. The folder stays as it was; the project opens from
+    /// `to` ([Self::open]). A `to` beside the folder under the same name, once the folder is gone, keeps its folder of
+    /// files.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] for a store not of a folder, one open to read, or with a run of its own still open: the
+    /// store stays open. A join that fails closes the store and leaves nothing at `to`.
+    pub fn join_into(&self, to: &std::path::Path) -> Result<(), CaptureError> {
+        Ok(self.store().join_into(to)?)
     }
 
     /// The store, for readers and the timeline.
