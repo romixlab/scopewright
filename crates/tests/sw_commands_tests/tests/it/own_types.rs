@@ -10,7 +10,7 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// A closed run of one item: a [Status], or a text of the app's own when `text`.
-fn recorded(bench: &Bench, label: &str, text: bool) -> TrackId {
+pub(crate) fn recorded(bench: &Bench, label: &str, text: bool) -> TrackId {
     let captures = bench.commands.captures();
     let mut capture = captures.begin(1).expect("a run");
     let own = item_crate();

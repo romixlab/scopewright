@@ -4,13 +4,15 @@ use crate::keep::until;
 use crate::opens_on_span::HourClock;
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_on, open_inspector};
+use egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{CursorId, SelectionOwned, SessionTime, TimeRange, TrackRef};
+use sw_api::sw_api_types::{CursorId, FieldRefOwned, SelectionOwned, SessionTime, TimeRange, TrackRef};
 use sw_api::sw_capture_api::{Capture as _, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind};
+use sw_api::sw_session_api::{Fields as _, Session as _};
 use sw_api::sw_view_api::View as _;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -118,4 +120,46 @@ fn a_click_selects_the_track_and_keeps_the_mark_the_difference_counts_from() {
         view.selection.tracks.to_vec() == [made[0]] && view.selection.range == Some(range)
     };
     until(&mut h, "the track is selected", selected);
+}
+
+fn button(h: &mut Window, pos: Pos2, pressed: bool) {
+    h.event(Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    h.step();
+}
+
+#[test]
+fn a_row_dragged_past_the_last_lane_shows_its_number_in_a_new_lane() {
+    let (session, mut h, made) = bench();
+    let label = label_of(&h, "rail, ");
+    let from = h.get_by_label(&label).rect().center();
+    let shown = || block_on(session.served().session().fields().list(&CallContext::local())).expect("read").lanes;
+    h.hover_at(from);
+    h.step();
+    button(&mut h, from, true);
+    // the timeline is left of the Inspector: down its middle until the room past the lanes takes the field
+    let does = "Shows it in a new lane";
+    let window = h.ctx.content_rect();
+    let places = (1_u8..40).map(|n| Pos2::new(window.center().x, f32::from(n).mul_add(window.height() / 40.0, window.top())));
+    let mut to = None;
+    for at in places {
+        h.hover_at(at);
+        h.run_steps(2);
+        if h.query_by_label(does).is_some() {
+            to = Some(at);
+            break;
+        }
+    }
+    let to = to.expect("the timeline has room for a new lane");
+    assert!(shown().is_empty(), "nothing before the drop");
+    button(&mut h, to, false);
+    until(&mut h, "a lane of its own", |_| shown().len() == 1);
+    let lanes = shown();
+    let first = lanes.first().and_then(|lane| lane.fields.first()).expect("one field");
+    let rail = made[1].track;
+    assert!(matches!(first, FieldRefOwned::Track { track, .. } if *track == rail), "{first:?}");
 }

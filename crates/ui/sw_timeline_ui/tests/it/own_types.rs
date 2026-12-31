@@ -49,6 +49,11 @@ fn items() -> [Status; 3] {
 
 /// A timeline of [items], its track and its session.
 fn with_items() -> (Bench, Harness<'static, State>, TrackId) {
+    with_items_in(TALL)
+}
+
+/// [with_items] in a window of `size`.
+pub(crate) fn with_items_in(size: [f32; 2]) -> (Bench, Harness<'static, State>, TrackId) {
     let bench = Bench::new();
     let mut capture = bench.commands.captures().begin(1).expect("a run");
     capture.carry(item_crate()).expect("the file defines the type");
@@ -68,7 +73,7 @@ fn with_items() -> (Bench, Harness<'static, State>, TrackId) {
     drop(writer);
     capture.close().expect("closed");
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
-    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
+    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (size, 1.0 / 60.0));
     settle(&mut h);
     (bench, h, track)
 }
@@ -110,7 +115,7 @@ fn showing(bench: &Bench, track: TrackId) -> Vec<String> {
 }
 
 /// Has the lanes of `track` show as `choice` says, as a script or an agent does.
-fn choose_by_command(bench: &Bench, track: TrackId, choice: SplitChoiceOwned) {
+pub(crate) fn choose_by_command(bench: &Bench, track: TrackId, choice: SplitChoiceOwned) {
     let served = bench.commands.clone().served();
     bench
         .run(async { served.session().splits().choose(&CallContext::local(), track, choice).await })

@@ -11,6 +11,7 @@ mod comments;
 mod cursor;
 mod demo;
 mod export;
+mod field_drag;
 mod folds;
 mod graphs;
 mod heat_map;
