@@ -14,8 +14,8 @@ use ww_can_bus::CanId;
 
 const IDENTIFIER: usize = 0;
 const LENGTH: usize = 1;
-const COUNT: usize = 2;
-const PERIOD: usize = 3;
+const RECEIVED: usize = 2;
+const EVERY: usize = 3;
 const CHANGE: usize = 4;
 const DATA: usize = 5;
 const MESSAGE: usize = 6;
@@ -134,14 +134,14 @@ impl ById {
         let before = row.before.as_ref().map(|before| before.data.len()).filter(|before| *before != data.len());
         let about = before.map_or_else(|| "Bytes of data".to_owned(), |before| format!("Bytes of data; the frame before had {before}"));
         Tip::new("Length").text(about).show(length);
-        let count = grid.cell(ui, line, COUNT, mono(format!("{:>8}", row.count.get())));
+        let count = grid.cell(ui, line, RECEIVED, mono(format!("{:>8}", row.count.get())));
         Tip::new("Count").text("Frames since the table was cleared").show(count);
         let about = if row.period.is_some() {
             "The time from the frame before to the last one"
         } else {
             "Not known: it takes two frames with times and no loss between them"
         };
-        Tip::new("Period").text(about).show(grid.cell(ui, line, PERIOD, mono(format!("{period:>11}"))));
+        Tip::new("Period").text(about).show(grid.cell(ui, line, EVERY, mono(format!("{period:>11}"))));
         let change = grid.cell(ui, line, CHANGE, mono(format!("{:>13}", time_text(row.changed_at))));
         Tip::new("Last change")
             .text("When a frame last differed from the one before it, in seconds of the device's clock")

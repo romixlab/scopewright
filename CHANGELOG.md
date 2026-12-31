@@ -21,7 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.can.send_every` sends a CAN frame on a timer until stopped, or its caller, project or device goes (CAN-7).
 - The state of a CAN bus and its error counters are recorded, where the device offers them to observers (CAN-9).
 - The CAN table sorts and filters identifiers, and a fold opens the signals of a DBC file (CAN-5).
-- The CAN panel sends a frame on a timer, lists the timers of the bus, and stops its own on closing (CAN-7).
+- The CAN panel sends frames on a timer, lists those of the bus, and stops its own on closing (CAN-7).
 - The CAN panel saves frames in the project, to name, send, remove and put back (CAN-7).
 - The CAN panel takes a DBC file, tells its mistakes and puts ticked signals on the timeline (CAN-6).
 - The CAN panel shows the state, error counters and bit rate of the bus (CAN-5).

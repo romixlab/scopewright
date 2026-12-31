@@ -301,7 +301,7 @@ impl FakeCanBus {
         Self::with_model(|model| {
             let status = can_level(model).items.iter_mut().find(|item| item.ident == "status");
             let ApiItemKindOwned::Property { access, .. } = &mut status.expect("a bus has a status").kind else {
-                panic!("the status of a bus is a property");
+                unreachable!("the status of a bus is a property");
             };
             *access = PropertyAccess::ReadOnly { observe: is_observed };
         })
@@ -318,7 +318,7 @@ impl FakeCanBus {
             let errors = errors.expect("a bus can have a stream of errors").id;
             let buses = model.root.items.iter_mut().find(|item| item.ident == "can");
             let ApiItemKindOwned::Trait { omitted, .. } = &mut buses.expect("the adapter has buses").kind else {
-                panic!("the buses serve a trait");
+                unreachable!("the buses serve a trait");
             };
             omitted.get_or_insert_default().push(errors);
         })

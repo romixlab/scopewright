@@ -16,7 +16,7 @@ use ww_si::{Millis, Nanos};
 /// Bytes of the longest value: a state's name or a unit's definition.
 const VALUE_MAX: usize = 1_024;
 /// How many cycles of a message may pass without a frame of it before its signals are unknown.
-const SILENT_CYCLES: i64 = 3;
+const PATIENCE: i64 = 3;
 
 /// What the items of a lane are.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,7 +74,7 @@ impl Lane {
             port: Cow::Owned(port),
             kind,
             held: Vec::new(),
-            patience: cycle.map(|cycle| cycle.saturating_mul(SILENT_CYCLES)),
+            patience: cycle.map(|cycle| cycle.saturating_mul(PATIENCE)),
             deadline: None,
             written: None,
         })
