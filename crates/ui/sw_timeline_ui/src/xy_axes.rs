@@ -83,7 +83,7 @@ impl Axes {
         ui.horizontal_wrapped(|ui| {
             for (axis, name, shown, channel) in &put {
                 let about = format!("The {name} axis shows {shown}. A click shows {channel} there again; undo brings the field back.");
-                if ui.add(ActionButton::new(&format!("{name}: {shown} ✕"), &about)).clicked() {
+                if ui.add(ActionButton::new(&format!("{name}: {shown} ×"), &about)).clicked() {
                     cleared = Some(*axis);
                 }
             }

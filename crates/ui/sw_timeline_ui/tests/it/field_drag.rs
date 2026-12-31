@@ -298,7 +298,7 @@ fn a_field_dropped_on_an_axis_of_an_xy_view_draws_there_until_a_click_or_an_undo
         first_across(h).is_some_and(|x| (x - 20.0).abs() < 0.01)
     });
 
-    h.get_by_label_contains("limit ✕").click();
+    h.get_by_label_contains("limit ×").click();
     until(&mut h, &bench, "the channel is back", |_| views(&bench).axes.is_empty());
     until(&mut h, &bench, "and drawn", |h| first_across(h).is_some_and(|x| (x - 1.0).abs() < 0.01));
     undo(&bench);
