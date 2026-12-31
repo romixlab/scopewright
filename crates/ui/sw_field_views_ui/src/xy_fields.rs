@@ -7,6 +7,8 @@ use eventfull_timeline::xy::XyLayer;
 use eventfull_view::xy::XyPath;
 use std::collections::VecDeque;
 use std::sync::Arc;
+use sw_api_types::ww_si::Count;
+use sw_api_types::ww_si::units::Item;
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
 use sw_capture::eventfull_store::{LaneTrack, TrackShape};
 use sw_capture::{Captures, Tick};
@@ -15,7 +17,7 @@ use sw_lane_split::{Field, Fields, Numbers, RunEnds, with_lane};
 use sw_settings::XySamplesMax;
 
 /// The most items of a track that a frame reads for a side.
-const STEP_ITEMS_MAX: u64 = 1 << 13;
+const STEP_ITEMS_MAX: Count<Item, u64> = Count::new(1 << 13);
 
 /// What an axis shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,7 +198,7 @@ impl Items {
                 return Ok(None);
             }
             // the last item again: only now is it told until when it held
-            fields.read(lane, field, (taken.next.saturating_sub(1), STEP_ITEMS_MAX)).map(Some)
+            fields.read(lane, field, (taken.next.saturating_sub(1), STEP_ITEMS_MAX.get())).map(Some)
         })?;
         let Some(read) = read else { return Ok(false) };
         taken.take(read, changes, grows);
@@ -327,7 +329,7 @@ impl FieldPath {
         let is_full = path.len() as u64 >= u64::from(max.samples().get());
         for side in &mut self.sides {
             // a full path takes no more, and what waits for it is not to grow
-            if !is_full && side.changes.ahead.len() as u64 <= 2 * STEP_ITEMS_MAX {
+            if !is_full && side.changes.ahead.len() as u64 <= 2 * STEP_ITEMS_MAX.get() {
                 self.moved |= !side.read(captures, (grows, max))?;
             }
         }
