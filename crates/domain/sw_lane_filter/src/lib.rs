@@ -8,23 +8,24 @@ mod fields;
 mod judge;
 mod results;
 mod todo;
+mod tried;
 mod worker;
 
 pub use fields::{Fields, Keep, NotFilterable, Offered};
 pub use results::{Counts, LaneResult};
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::Store;
 use sw_dbc::Database;
-use sw_looks::Wakes;
 pub use sw_looks::{Listening, Wake};
 use sw_script::Language;
 use sw_session_host::lock::locked;
 use sw_track_reads::Placed;
+use tried::Changes;
+pub use tried::TriedFilter;
 use worker::Worker;
 
 /// Most lanes with a filter in one project: each has a thread.
@@ -61,11 +62,9 @@ pub trait Source: Send + Sync {
 #[derive(Default)]
 pub struct LaneFilters {
     lanes: Mutex<HashMap<(SessionId, TrackId), Worker>>,
-    /// Counts what may change the filters of a project.
-    revision: AtomicU64,
     /// The revision, and the version of the project, that the lanes of a session follow.
     followed: Mutex<HashMap<SessionId, (u64, u64)>>,
-    wakes: Arc<Wakes>,
+    changes: Arc<Changes>,
 }
 
 /// How the filter of a lane stands.
@@ -91,27 +90,33 @@ impl LaneFilters {
         kept: impl FnOnce() -> BTreeMap<TrackId, String>,
         source: impl FnOnce() -> Arc<dyn Source>,
     ) {
-        let now = (self.revision.load(Ordering::Acquire), version);
+        let now = (self.changes.revision(), version);
         if locked(&self.followed).get(&session) == Some(&now) {
             return;
         }
-        let (kept, source) = (kept(), source());
+        let (mut kept, source) = (kept(), source());
+        self.changes.put_tried(session, &mut kept, LANES_MAX);
         let mut lanes = locked(&self.lanes);
         lanes.retain(|(of, track), worker| *of != session || kept.get(track).is_some_and(|text| *text == *worker.text()));
         for (track, text) in kept.iter().take(LANES_MAX) {
-            let begin = || Worker::start(*track, text, Arc::clone(&source), Arc::clone(&self.wakes));
+            let begin = || Worker::start(*track, text, Arc::clone(&source), Arc::clone(&self.changes.wakes));
             // one that waits, as for a language the app got since, looks again
             lanes.entry((session, *track)).and_modify(|worker| worker.look_again()).or_insert_with(begin);
         }
         drop(lanes);
         locked(&self.followed).insert(session, now);
-        self.wakes.wake();
+        self.changes.wakes.wake();
+    }
+
+    /// Has the lane of `track` show `text` in place of the filter it has, until what this returns is dropped. No project
+    /// keeps it, so it is no step to undo: it is a filter while a person types it.
+    pub fn try_text(&self, session: SessionId, track: TrackId, text: String) -> TriedFilter {
+        TriedFilter::new(&self.changes, (session, track), text)
     }
 
     /// Says that a filter was set, taken off, undone, or may be read otherwise now.
     pub fn moved(&self) {
-        self.revision.fetch_add(1, Ordering::AcqRel);
-        self.wakes.wake();
+        self.changes.moved();
     }
 
     /// How the filter of the lane of `track` stands; `None` for a lane without one.
@@ -144,11 +149,11 @@ impl LaneFilters {
     pub fn forget(&self, session: SessionId) {
         locked(&self.lanes).retain(|(of, _), _| *of != session);
         locked(&self.followed).remove(&session);
-        self.wakes.wake();
+        self.changes.wakes.wake();
     }
 
     /// Runs `wake` after each new result, on any thread, until the [Listening] is dropped.
     pub fn listen(&self, wake: Wake) -> Listening {
-        self.wakes.listen(wake)
+        self.changes.wakes.listen(wake)
     }
 }

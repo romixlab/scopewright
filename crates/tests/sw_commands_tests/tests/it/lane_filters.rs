@@ -141,6 +141,35 @@ async fn a_filter_is_undone_and_done_again() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn texts_tried_while_typing_show_on_the_lane_and_make_no_step() {
+    let bench = Bench::new();
+    let news = News::of(&bench);
+    let track = with_capture(&bench).await.track;
+    set(&bench, track, "tcp").await.expect("set");
+    let first = bench.commands.try_filter(track, "udp".to_owned());
+    let second = bench.commands.try_filter(track, "not tcp".to_owned());
+    drop(first);
+    news.until(&bench, |info| info.text.as_str() == "not tcp").await;
+    assert_eq!(news.counted(&bench, 6).await, 2, "a tried text is judged");
+    set(&bench, track, "not tcp").await.expect("kept");
+    drop(second);
+    news.until(&bench, |info| info.text.as_str() == "not tcp").await;
+    bench.served.session().history().undo(&Bench::person()).await.expect("one step");
+    news.until(&bench, |info| info.text.as_str() == "tcp").await;
+    a_try_leaves_a_bare_lane_bare(&bench, track).await;
+}
+
+/// A try of a lane without a filter leaves it without one.
+async fn a_try_leaves_a_bare_lane_bare(bench: &Bench, track: TrackId) {
+    bench.served.session().lane_filters().clear(&Bench::person(), track).await.expect("taken off");
+    let tried = bench.commands.try_filter(track, "udp".to_owned());
+    assert_eq!(listed(bench).await.len(), 1);
+    assert!(!bench.commands.keeps_filter(track));
+    drop(tried);
+    assert!(listed(bench).await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_saved_filter_is_judged_again_once_the_project_opens() {
     let bench = Bench::on_files();
     let news = News::of(&bench);

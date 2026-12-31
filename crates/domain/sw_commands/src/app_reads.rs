@@ -380,6 +380,17 @@ impl Commands {
         crate::session::lane_filters_of(&self.process, &session).states(session.id)
     }
 
+    /// Has the lane of `track` of the session shown filtered by `text` until what this returns is dropped, as while a person types
+    /// it. The project keeps nothing of it: `session.lane_filters.set` does that once the text is whole.
+    pub fn try_filter(&self, track: TrackId, text: String) -> sw_lane_filter::TriedFilter {
+        self.process.lane_filters.try_text(self.shown().id, track, text)
+    }
+
+    /// Whether the project shown keeps a filter of the lane of `track`; one only tried is not kept.
+    pub fn keeps_filter(&self, track: TrackId) -> bool {
+        self.shown().tapes().lane_filters().contains_key(&track)
+    }
+
     /// Has the filters of the session shown judge what lies in `range` first: the window shows it.
     pub fn filters_look_first(&self, range: &Range<Tick>) {
         self.process.lane_filters.look_first(self.shown().id, range);

@@ -111,6 +111,12 @@ impl FilterLine {
         self.offers.take().is_none()
     }
 
+    /// Whether the keyboard writes in the line, or will once it is drawn; a list of names it shows belongs to it.
+    pub fn has_keys(&self, ctx: &Context) -> bool {
+        let is_focused = |id| ctx.memory(|memory| memory.has_focus(id));
+        self.takes_keys || self.offers.is_some() || self.id.is_some_and(is_focused)
+    }
+
     /// The text as it is typed, right or wrong.
     pub fn typed(&self) -> &str {
         &self.typed
