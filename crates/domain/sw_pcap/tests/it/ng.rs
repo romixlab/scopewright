@@ -44,6 +44,15 @@ fn name(text: &[u8]) -> Option<String> {
 }
 
 #[test]
+fn a_section_alone_is_known_in_both_byte_orders() {
+    for order in [Order::BIG, Order::LITTLE] {
+        let file = order.section();
+        assert_eq!(read(&file), (vec![], None));
+        assert_eq!(read_whole(&file).unknown_sections().get(), 0);
+    }
+}
+
+#[test]
 fn times_of_any_resolution_are_read() {
     check(captures::resolutions());
 }

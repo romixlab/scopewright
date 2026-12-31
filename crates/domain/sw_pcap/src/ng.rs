@@ -98,7 +98,7 @@ impl Ng {
     /// Reads a section's block, which begins at `at`; the file has `before` interfaces so far.
     fn section(&mut self, source: &mut Source, (at, before): (Bytes<u64>, usize)) -> Result<(), Stop> {
         let head = source.front(SECTION_HEAD, at)?;
-        let order = match head.get(8..).unwrap_or_default() {
+        let order = match head.get(8..12).unwrap_or_default() {
             [0x1a, 0x2b, 0x3c, 0x4d] => Order::Big,
             [0x4d, 0x3c, 0x2b, 0x1a] => Order::Little,
             _ => return Err(PcapError::Damaged { at, why: "a section in no byte order" }.into()),
