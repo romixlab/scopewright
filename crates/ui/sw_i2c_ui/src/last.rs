@@ -4,7 +4,6 @@
 //! Missing: who sent a transaction, which the lane does not say.
 
 use crate::bus::TileBus;
-use crate::calls::source;
 use crate::draft::{self, spelled};
 use crate::lane::{self, News, Seen};
 use crate::line::OneLine;
@@ -18,7 +17,7 @@ use sw_i2c::ChipAddress;
 use sw_i2c::bench::RegisterTimer;
 use sw_i2c::sent::again;
 use sw_i2c::text::bytes_text;
-use sw_panels::{Changes, Failed, clock};
+use sw_panels::{Changes, Failed, bus_source, clock};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::{Tip, Tone, UiExt as _, props};
@@ -82,7 +81,7 @@ impl LastSent {
             self.lines.regroup(&timers);
             self.timers = timers;
         }
-        let source = match source(bus.bus().role(), bus.bus().path()) {
+        let source = match bus_source(bus.bus().role(), bus.bus().path()) {
             Ok(source) => source,
             Err(why) => {
                 self.failed = Some(why);

@@ -4,7 +4,6 @@
 
 use crate::frames::Shown;
 use crate::panel::CanPanel;
-use crate::request;
 use crate::sections::Sections;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
@@ -61,7 +60,7 @@ impl CanWidget {
 
     /// The panel as the layout names it.
     fn named(&self) -> Option<WidgetRefOwned> {
-        let source = request::source(&self.role, &self.bus).ok()?;
+        let source = sw_panels::bus_source(&self.role, &self.bus).ok()?;
         let kind = MaxLen::new(CAN_BUS.to_owned()).ok()?;
         Some(WidgetRefOwned {
             kind,

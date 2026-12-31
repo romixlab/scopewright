@@ -12,12 +12,15 @@ use wire_weaver::by_path::PathOp;
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
 use ww_api::prelude::DeserializeShrinkWrapOwned;
 use ww_can_bus::{CanConfig, CapabilitiesOwned, ErrorState, Mode, Status, Timing};
+use ww_si::exact_units::Exact;
 use ww_si::prefix::One;
-use ww_si::units::Baud;
+use ww_si::units::{Baud, BitPerSecond};
 use ww_si::{Fixed, Hertz, Micros, Millis, Overflow, Prefix, Rounding};
 
 /// A bit rate in whole bits a second.
 type Rate = Fixed<Baud, One, u32>;
+/// From this rate on it is told in Mbit/s.
+const MEGABIT: Rate = Fixed::new(1_000_000);
 
 /// How long after the state stopped coming it is asked for again.
 const AGAIN: Millis<u64> = Millis::new(5_000);
@@ -70,12 +73,9 @@ fn rate(timing: &Timing, clock: Option<Hertz>) -> Option<Rate> {
 
 /// `rate` in words: "500 kbit/s".
 fn rate_text(rate: Rate) -> String {
-    let bits = f64::from(rate.get());
-    if bits >= 1e6 {
-        format!("{} Mbit/s", bits / 1e6)
-    } else {
-        format!("{} kbit/s", bits / 1e3)
-    }
+    let prefix = if rate >= MEGABIT { Prefix::Mega } else { Prefix::Kilo };
+    // on a CAN bus a symbol is a bit
+    Exact::<BitPerSecond>::int(rate.get().into()).in_prefix(prefix).to_string()
 }
 
 const fn mode_text(mode: Mode) -> &'static str {
@@ -287,5 +287,9 @@ mod tests {
         assert_eq!(told(None), None, "without the clock nobody knows");
         assert_eq!(rate_text(Fixed::new(2_000_000)), "2 Mbit/s");
         assert_eq!(rate_text(Fixed::new(83_333)), "83.333 kbit/s");
+        assert_eq!(rate_text(Fixed::new(1_000_000)), "1 Mbit/s");
+        assert_eq!(rate_text(Fixed::new(999_999)), "999.999 kbit/s");
+        assert_eq!(rate_text(Fixed::new(500)), "0.5 kbit/s");
+        assert_eq!(rate_text(Fixed::new(0)), "0 kbit/s");
     }
 }

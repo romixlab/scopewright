@@ -45,7 +45,9 @@ pub use closed::{closed_project, outlived_project};
 pub use closing::{Closing, ask_to_close, take_closing};
 pub use failed::Failed;
 pub use home::Home;
-pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds};
+pub use kinds::{
+    DEVICE_API, TraitName, WidgetKind, bus_source, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds,
+};
 pub use lanes::{LaneHost, LaneLooks};
 pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show};

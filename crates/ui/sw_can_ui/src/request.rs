@@ -5,7 +5,7 @@ use egui::{Context, Id};
 use futures_lite::{Stream, StreamExt as _, stream};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::Caller;
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, RoleOwned, SourceRefOwned};
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SourceRefOwned};
 use sw_api::sw_data_api::{Data as _, DataError, NewPartOwned, PART_BYTES_MAX, PartContentOwned, PartWanted, PathError};
 use sw_api::sw_session_api::{AttachmentId, Can as _, Session as _};
 use sw_can::{BusItem, item_path};
@@ -53,13 +53,6 @@ pub(crate) enum Done {
     Stopped(Result<(), String>),
     /// The signals are on the timeline: the decoder, and what else is to be said.
     Attached(Result<(AttachmentId, String), String>),
-}
-
-/// The source `path` of the device of `role`, as the session names it.
-pub(crate) fn source(role: &str, path: &str) -> Result<SourceRefOwned, String> {
-    let role = MaxLen::new(role.to_owned()).map_err(|_long| "the role's name is too long".to_owned())?;
-    let path = MaxLen::new(path.to_owned()).map_err(|_long| "the path of the bus is too long".to_owned())?;
-    Ok(SourceRefOwned { role: RoleOwned(role), path })
 }
 
 /// Reaches the bus at `path` ("can\[0\]") of the device of `role`.

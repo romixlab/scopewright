@@ -17,7 +17,7 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_can::bench::{BusFile, BusFileError, FILE_MAX, FRAMES_MAX, LANES_MAX, SavedFrame};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
-use ve_basics::calls::im_promise::Spec;
+use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::{Tip, Tone, props};
 
 /// Width of the field of a frame's name, in points.
@@ -64,6 +64,22 @@ impl Stood {
         let found = frames.iter().position(|frame| *frame == self.frame);
         found.ok_or_else(|| format!("another window or an agent changed the saved frame {} meanwhile", called(&self.frame)))
     }
+
+    /// Names it `name` where it stands in `frames` now.
+    fn rename(&self, name: String, frames: &mut [SavedFrame]) -> Result<(), String> {
+        let at = self.find(frames)?;
+        if let Some(frame) = frames.get_mut(at) {
+            frame.name = name;
+        }
+        Ok(())
+    }
+
+    /// Takes it out of `frames`, where it stands in them now.
+    fn remove(&self, frames: &mut Vec<SavedFrame>) -> Result<(), String> {
+        let at = self.find(frames)?;
+        drop(frames.remove(at));
+        Ok(())
+    }
 }
 
 impl Edit {
@@ -74,29 +90,44 @@ impl Edit {
     /// Why it cannot be made there, for the person; the file is as it was.
     fn apply(self, file: &mut BusFile) -> Result<(), String> {
         match self {
-            Self::Add(frame) if is_full(file) => return Err(format!("{} was not saved: {}", called(&frame), full())),
-            Self::Add(frame) => file.frames.push(frame),
-            Self::Rename(stood, name) => {
-                let at = stood.find(&file.frames)?;
-                if let Some(frame) = file.frames.get_mut(at) {
-                    frame.name = name;
-                }
+            Self::Add(frame) => {
+                let at = file.frames.len();
+                insert(file, Stood { at, frame }, "saved")
             }
-            Self::Remove(stood) => drop(file.frames.remove(stood.find(&file.frames)?)),
-            Self::PutBack(stood) if is_full(file) => return Err(format!("{} was not put back: {}", called(&stood.frame), full())),
-            Self::PutBack(stood) => file.frames.insert(stood.at.min(file.frames.len()), stood.frame),
-            Self::Dbc(path) => file.dbc = Some(path),
-            Self::Lane(lane, is_on) => {
-                file.lanes.retain(|other| *other != lane);
-                if is_on && file.lanes.len() >= LANES_MAX.get() as usize {
-                    return Err(format!("{lane} gets no lane: a bus has at most {}", LANES_MAX.get()));
-                }
-                file.lanes.extend(is_on.then_some(lane));
+            Self::Rename(stood, name) => stood.rename(name, &mut file.frames),
+            Self::Remove(stood) => stood.remove(&mut file.frames),
+            Self::PutBack(stood) => insert(file, stood, "put back"),
+            Self::Dbc(path) => {
+                file.dbc = Some(path);
+                Ok(())
             }
-            Self::NoLanes => file.lanes.clear(),
+            Self::Lane(lane, is_on) => set_lane(file, lane, is_on),
+            Self::NoLanes => {
+                file.lanes.clear();
+                Ok(())
+            }
         }
-        Ok(())
     }
+}
+
+/// Puts the frame of `stood` into `file` at its place, or at the end of a shorter list. `done` is what a full file says was
+/// not done with it: "saved".
+fn insert(file: &mut BusFile, stood: Stood, done: &str) -> Result<(), String> {
+    if is_full(file) {
+        return Err(format!("{} was not {done}: {}", called(&stood.frame), full()));
+    }
+    file.frames.insert(stood.at.min(file.frames.len()), stood.frame);
+    Ok(())
+}
+
+/// Gives the signal `lane` a lane of its own in `file`, or takes it away.
+fn set_lane(file: &mut BusFile, lane: String, is_on: bool) -> Result<(), String> {
+    file.lanes.retain(|other| *other != lane);
+    if is_on && file.lanes.len() >= LANES_MAX.get() as usize {
+        return Err(format!("{lane} gets no lane: a bus has at most {}", LANES_MAX.get()));
+    }
+    file.lanes.extend(is_on.then_some(lane));
+    Ok(())
 }
 
 fn is_full(file: &BusFile) -> bool {
@@ -199,22 +230,7 @@ impl Kept {
         let is_changed = !done.is_empty() || !self.pending.is_empty();
         for done in done {
             let is_write = !matches!(done, Ok(FileDone::Read(..)));
-            match done {
-                Ok(FileDone::Read(file, naming)) => {
-                    is_renamed |= !naming.is_same(&self.naming);
-                    self.naming = Arc::new(naming);
-                    // the write on its way tells the file it left
-                    if self.pending.is_empty() {
-                        self.file = Some(file);
-                    }
-                }
-                Ok(FileDone::Kept(Ok((file, refused)))) => {
-                    self.file = Some(Ok(file));
-                    self.problem = (!refused.is_empty()).then(|| refused.join("; "));
-                }
-                Ok(FileDone::Kept(Err(why))) => self.problem = Some(format!("The bus's file was not written: {why}")),
-                Err(failure) => self.problem = Some(format!("The bus's file was not written: {failure}")),
-            }
+            is_renamed |= self.take(done);
             if is_write {
                 self.feed.read_within(ctx, Duration::ZERO);
             }
@@ -230,6 +246,28 @@ impl Kept {
             self.see();
         }
         is_renamed
+    }
+
+    /// Takes the answer `done` to a read or a write. True when the signals are named by another file, or otherwise.
+    fn take(&mut self, done: Result<FileDone, Failure<Failed>>) -> bool {
+        match done {
+            Ok(FileDone::Read(file, naming)) => {
+                let is_renamed = !naming.is_same(&self.naming);
+                self.naming = Arc::new(naming);
+                // the write on its way tells the file it left
+                if self.pending.is_empty() {
+                    self.file = Some(file);
+                }
+                return is_renamed;
+            }
+            Ok(FileDone::Kept(Ok((file, refused)))) => {
+                self.file = Some(Ok(file));
+                self.problem = (!refused.is_empty()).then(|| refused.join("; "));
+            }
+            Ok(FileDone::Kept(Err(why))) => self.problem = Some(format!("The bus's file was not written: {why}")),
+            Err(failure) => self.problem = Some(format!("The bus's file was not written: {failure}")),
+        }
+        false
     }
 
     /// Starts a write of the changes that wait, if any do.
