@@ -2162,6 +2162,7 @@ dependencies = [
  "sw_script_process",
  "sw_sound_files",
  "sw_sound_testkit",
+ "sw_waves",
  "symphonia-core",
  "ww_api",
  "ww_i2c",
@@ -3297,6 +3298,7 @@ dependencies = [
  "sw_pcap",
  "sw_sound_files",
  "sw_sound_reader",
+ "sw_waves",
  "ww_api",
  "ww_can_bus",
  "ww_self",
@@ -3622,6 +3624,23 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_waves"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_reader_module",
+ "eventfull_time",
+ "inventory",
+ "shrink_wrap",
+ "sw_can_items",
+ "sw_describe",
+ "sw_items",
+ "sw_pcap",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

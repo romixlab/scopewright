@@ -1,6 +1,7 @@
 //! What the file holds, and which of it is taken in under which name.
 
 use super::super::target::path_of;
+use super::tracks::{self, Tracks};
 use super::words::length;
 use eventfull_reader_api::{PartOwned, PartShapeOwned};
 use eventfull_table_api::ConditionOwned;
@@ -9,7 +10,6 @@ use sw_api_types::{DataPathOwned, DataRoot};
 use sw_data::import::Looked;
 use sw_data::names::check;
 use sw_data_api::CONDITIONS_MAX;
-use sw_sound::FoundSound;
 use ww_si::units::Item;
 use ww_si::{Count, Index};
 
@@ -52,8 +52,8 @@ pub(super) enum Change {
 /// What the last look found, and what the person picked of it.
 pub(super) struct Holds {
     pub looked: Looked,
-    /// The sound the file is, or why its recordings can't be taken in; `None` for a file of tables.
-    pub sound: Option<Result<FoundSound, String>>,
+    /// What of the file goes onto the timeline, or why its recordings can't be taken in; `None` for a file of tables.
+    pub tracks: Option<Result<Tracks, String>>,
     picks: Vec<Pick>,
     problems: Vec<Option<String>>,
     /// The names of the conditions of the tables taken, each with the place of the first that has it.
@@ -82,13 +82,14 @@ fn kept(part: &PartOwned, added: Count<Item, u64>) -> usize {
 impl Holds {
     /// What a look found in a file called `stem`. What was picked `before` stays where the parts are the same.
     pub fn new(looked: Looked, stem: &str, before: Option<Self>) -> Self {
+        let tracks = tracks::of(&looked.found, before.as_ref().and_then(|before| before.tracks.as_ref()));
         let before = before.filter(|before| {
             let (old, new) = (before.parts(), &looked.found.parts);
             old.len() == new.len() && old.iter().zip(new).all(|(old, new)| old.name == new.name && off(old) == off(new))
         });
         let (picks, shown) = before.map_or_else(|| (picks(&looked.found.parts, stem), 0), |before| (before.picks, before.shown));
         let mut holds = Self {
-            sound: super::sound::of(&looked.found),
+            tracks,
             looked,
             picks,
             problems: Vec::new(),
@@ -136,7 +137,7 @@ impl Holds {
             return Some(format!("Table {}: {why}", at.saturating_add(1)));
         }
         match self.tables() {
-            (0, _) if self.sound.is_some() => Some("The file is a sound. Import it on its own".to_owned()),
+            (0, _) if self.tracks.is_some() => Some("The file goes onto the timeline. Import it on its own".to_owned()),
             (0, _) => Some("The file holds no table that can be taken in".to_owned()),
             (_, 0) => Some("No table is taken. Take at least one".to_owned()),
             _ => None,

@@ -20,6 +20,7 @@ use sw_data::import::{FileBytes as _, Looked, ReadAs, Recorded, RestOwned};
 use sw_data::import::{ReaderId, RecordingOwned, StartOwned};
 use sw_imports::SourceFile;
 use sw_items::tape::{FILE_DIMENSION, FILE_NAME_MAX, FileDate};
+use sw_items::wave::WAVE_SCOPES_PATH;
 use sw_jobs::{Ended, Stop};
 use sw_net_items::FRAMES_LABEL;
 use sw_session::{FileImport, Import, ImportRun, ItemsImport, Joins, is_no_items};
@@ -41,14 +42,18 @@ const HEAD: Bytes<u32> = Bytes::new(64 << 10);
 /// What is said of a file of which its reader left anything out.
 const LEFT_OUT: &str = "some of it is left out";
 
-/// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap` and `sw_mcap`.
-const WORDS: [FewWords; 6] = [
+/// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap`, `sw_mcap` and
+/// `sw_waves`.
+const WORDS: [FewWords; 9] = [
     (&[LEFT_OUT], LEFT_OUT),
     (&["packets are longer than"], "long packets are cut"),
     (&["The comments of", "The names or comments of"], "long texts are cut"),
     (&["lie far behind later ones"], "some packets stand late"),
     (&["whose checksum is wrong"], "some of it may be damaged"),
     (&["are not drawn"], "values that are no number are missing"),
+    (&["does not say in what unit"], "its times are taken for nanoseconds"),
+    (&["Times that go back"], "some changes stand late"),
+    (&["than their signal"], "long values are cut"),
 ];
 
 /// What a session command answers.
@@ -63,6 +68,8 @@ pub(crate) enum ItemsFile {
     CanLog,
     /// An MCAP file (FILE-28).
     Mcap,
+    /// The waveforms of a VCD file (FILE-38).
+    Vcd,
 }
 
 impl ItemsFile {
@@ -74,12 +81,15 @@ impl ItemsFile {
         if sw_imports::MCAP_EXTENSIONS.contains(&extension) {
             return Some(Self::Mcap);
         }
+        if sw_imports::VCD_EXTENSIONS.contains(&extension) {
+            return Some(Self::Vcd);
+        }
         sw_imports::PACKETS_EXTENSIONS.contains(&extension).then_some(Self::Packets)
     }
 
     /// The kind of `source`, whose extension says it is `self`: a capture may hold CAN frames instead of packets.
     fn by_head(self, source: &SourceFile) -> Reply<Self> {
-        if self == Self::Mcap {
+        if matches!(self, Self::Mcap | Self::Vcd) {
             return Ok(self);
         }
         let head = source.head(HEAD).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
@@ -88,7 +98,8 @@ impl ItemsFile {
 
     /// The kind of file that `reader` reads; `None` for one that reads no items.
     fn read_by(reader: &ReaderId) -> Option<Self> {
-        [Self::Packets, Self::CanLog, Self::Mcap].into_iter().find(|kind| kind.reader() == *reader)
+        let kinds = [Self::Packets, Self::CanLog, Self::Mcap, Self::Vcd];
+        kinds.into_iter().find(|kind| kind.reader() == *reader)
     }
 
     /// The app's own reader of it.
@@ -97,15 +108,17 @@ impl ItemsFile {
             Self::Packets => sw_imports::packets_reader(),
             Self::CanLog => sw_imports::can_log_reader(),
             Self::Mcap => sw_imports::mcap_reader(),
+            Self::Vcd => sw_imports::vcd_reader(),
         }
     }
 
-    /// What dates its run where the file says its time.
-    fn date(self) -> FileDate {
+    /// What dates its run where the file says its time; none for a simulation, whose time is that of no day.
+    fn date(self) -> Option<FileDate> {
         match self {
-            Self::Packets => FileDate::Packets,
-            Self::CanLog => FileDate::CanLog,
-            Self::Mcap => FileDate::Mcap,
+            Self::Packets => Some(FileDate::Packets),
+            Self::CanLog => Some(FileDate::CanLog),
+            Self::Mcap => Some(FileDate::Mcap),
+            Self::Vcd => None,
         }
     }
 
@@ -114,7 +127,7 @@ impl ItemsFile {
     fn decoder(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Packets => Some(("net", FRAMES_LABEL)),
-            Self::CanLog | Self::Mcap => None,
+            Self::CanLog | Self::Mcap | Self::Vcd => None,
         }
     }
 }
@@ -267,14 +280,15 @@ fn started<S: SoundSession>(session: &S, (found, kind): (&RecordingOwned, ItemsF
         _ => None,
     };
     match said {
-        Some(at) => Start { at, dated: Some(kind.date()) },
+        Some(at) => Start { at, dated: kind.date() },
         None => Start::undated(session.clock().now()),
     }
 }
 
 /// Begins the import of the file of `plan`, of so many bytes, and the job of `who` that reads it.
 fn begin<S: SoundSession>(session: &Arc<S>, who: Who, (plan, bytes): (Plan, Bytes<u64>), decoding: Decoding) -> Reply<OpenedFile> {
-    let about = plan.found.about.clone();
+    // the scopes of a simulation are there to pick from, and nothing that a run keeps
+    let about = plan.found.about.clone().filter(|about| about.ty.path != WAVE_SCOPES_PATH);
     let (import, run) = session.tapes().begin_import(&Joins::Gathering, about, plan.start.at).map_err(tape_error)?;
     let id = run.run;
     let phase = if plan.spill_first { SPILLING } else { READING };

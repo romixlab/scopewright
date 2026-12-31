@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).
 - `picture.take` and `picture.video.render` draw a robot at recorded times, also with a lane below it (FILE-36).
 - "Export…" in the Robot view writes a picture, a video or the joints' data (FILE-36).
 - "Row" in the Robot view shows the robot on the timeline as a row of small pictures (FILE-36).

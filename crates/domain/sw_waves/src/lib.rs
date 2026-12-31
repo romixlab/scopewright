@@ -1,0 +1,22 @@
+//! The waveforms of simulations and logic analyzers (FILE-38): VCD files read into a track for each signal.
+//!
+//! - [vcd] reads the format in pieces, first its definitions and then its changes.
+//! - [Levels] is the value of a signal, each bit with one of nine levels.
+//! - [keep] is where the changes go: items on tracks.
+//! - [add] puts the reader into a module of file readers.
+//!
+//! A file is untrusted: every length is checked before its use and every count has a limit named `_MAX`. A damaged or cut
+//! file is read as far as it goes, and whatever is not read is told with the reason.
+
+mod describe;
+mod import;
+pub mod keep;
+mod levels;
+pub mod vcd;
+
+pub use describe::{LevelsDescriber, TextDescriber};
+pub use import::{SCOPES_FIELD, SCOPES_GROUP, VCD, VcdSettings, VcdSettingsOwned, add};
+pub use levels::{Level, Levels};
+
+/// The extensions of VCD files, in lower case.
+pub const VCD_EXTENSIONS: &[&str] = &["vcd"];

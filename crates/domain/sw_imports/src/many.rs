@@ -10,7 +10,7 @@ use crate::job::{Go, begin};
 use crate::listing::{Batch, Later, Read};
 use crate::picked::{From, Imports, Picked, TakeIn};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::picked::{can_log_reader, mcap_reader, packets_reader, raw_sound_reader, sound_reader};
+use crate::picked::{can_log_reader, mcap_reader, packets_reader, raw_sound_reader, sound_reader, vcd_reader};
 use crate::running::{NOTHING, Running, Told, away};
 use crate::several::{Several, Shared};
 use core::cell::RefCell;
@@ -223,6 +223,7 @@ fn knows(reader: &ReaderOffer, name: &str) -> bool {
         packets_reader(),
         can_log_reader(),
         mcap_reader(),
+        vcd_reader(),
     ]
     .contains(&reader.id)
     {

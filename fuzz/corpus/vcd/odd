@@ -1,0 +1,1 @@
+$timescale 1 s $end $var wire 4 ab n $end $var port 1 < p $end $var wire 9999 = w $end $enddefinitions $end #5 b10101 ab #3 0ab 1zz pH 6 6 < rnan ab b12 ab ? #9223372036 1ab #9223372037 0ab 

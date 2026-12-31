@@ -21,7 +21,7 @@ tests:
   - crates/product/sw_worker/tests/it/readers.rs
   - crates/domain/sw_imports/tests/it
   - crates/product/scopewright/tests/it/data_import.rs
-related: [DATA-6, DATA-13, DATA-14, FILE-28]
+related: [DATA-6, DATA-13, DATA-14, FILE-28, FILE-38]
 agents:
   area: data
   can: Import many files or a folder at once, after a preview of each file.
@@ -38,7 +38,7 @@ files and no network; elsewhere its memory and time are limited.
 - Done: the recordings of a file, whose samples come over the feed of that link, taken in by the app's own readers: sound
   files (FILE-23). A program's recordings are refused with the reason. Of a file with both, the tables are taken in and
   the recordings named. A sound among many files is named, to be imported on its own.
-- Done: robot recordings in MCAP (FILE-28).
+- Done: robot recordings in MCAP (FILE-28), and the signals of simulations in VCD (FILE-38).
 - Done: who takes a file. The first bytes go before the extension, and where two fit the person chooses.
 - Done: bytes at an offset, progress, cancel and the limit of the disk. A reader that dies leaves nothing half.
 - Done: a program with the network gets a file only once the person chose it, and a look can be stopped.

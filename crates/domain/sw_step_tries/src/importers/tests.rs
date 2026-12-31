@@ -155,7 +155,7 @@ fn a_command_chooses_one_by_its_id_with_its_settings() {
     assert_eq!(raw.settings.len(), 1, "it has one group");
     let bad = r#"{"no.such.group": {}}"#;
     assert_eq!(chosen(&own, &named(MODULE, CSV), (bad, false)), Err(ImporterError::Settings));
-    assert_eq!(chosen(&own, &named(MODULE, "vcd"), ("", false)), Err(ImporterError::NoSuchImporter));
+    assert_eq!(chosen(&own, &named(MODULE, "punched-cards"), ("", false)), Err(ImporterError::NoSuchImporter));
 
     let sends = program(vec![reader("lines", "Lines")]).with_network(true);
     assert_eq!(
