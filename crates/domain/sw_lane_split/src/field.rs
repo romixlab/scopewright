@@ -3,17 +3,19 @@
 
 use crate::bands::Items as _;
 use crate::layers::{Lane, RunEnds, with_lane};
-use crate::part::Kind;
+use crate::part::{Kind, Part};
 use crate::source::Source;
-use eventfull_core::RunId;
+use eventfull_core::{RunId, TrackId};
 use eventfull_store::{Store, StoreError, TrackFacts, TrackShape};
 use eventfull_time::Tick;
 use eventfull_view::decode::{Decoders, TrackDecoder};
 use std::collections::BTreeMap;
 use std::fmt;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most items at the start of a track that are read for the numbers a decoder tells of them.
-pub const ITEMS_READ_MAX: u64 = 256;
+pub const ITEMS_READ_MAX: Count<Item, u64> = Count::new(256);
 
 /// A field of the items of a track.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +29,15 @@ pub struct Field {
 }
 
 impl Field {
+    /// The field that is the part `part` of an item.
+    fn of_part(part: &Part) -> Self {
+        Self {
+            path: part.path.clone(),
+            unit: part.unit.clone(),
+            kind: part.kind,
+        }
+    }
+
     /// Whether it is a number: it draws as a graph, over others of its unit, and goes on an axis.
     pub fn is_number(&self) -> bool {
         matches!(self.kind, Kind::Graph | Kind::Number)
@@ -65,6 +76,23 @@ impl fmt::Debug for Fields {
     }
 }
 
+/// What tells the numbers of the items of `track` in `run`; `None` where the run has no such track.
+fn decoder_in((store, decoders): (&Store, &Decoders), track: TrackId, run: RunId) -> Result<Option<TrackDecoder>, StoreError> {
+    let described = store.described(run)?;
+    Ok(described.track_by_id(track).map(|def| decoders.for_described_def(def, &described)))
+}
+
+/// [decoder_in] each run of `track`.
+fn decoders_of(from: (&Store, &Decoders), track: TrackId) -> Result<BTreeMap<RunId, TrackDecoder>, StoreError> {
+    let mut of_runs = BTreeMap::new();
+    for layer in &from.0.timeline()?.track(track)?.layers {
+        if let Some(decoder) = decoder_in(from, track, layer.run)? {
+            of_runs.insert(layer.run, decoder);
+        }
+    }
+    Ok(of_runs)
+}
+
 impl Fields {
     /// The fields of `facts`, a track of `store` whose items `decoders` show. `None` for a track of samples.
     ///
@@ -75,32 +103,17 @@ impl Fields {
         if !matches!(facts.kind, TrackShape::Events { .. }) {
             return Ok(None);
         }
-        let in_run = |run: RunId| -> Result<Option<TrackDecoder>, StoreError> {
-            let described = store.described(run)?;
-            Ok(described.track_by_id(facts.id).map(|def| decoders.for_described_def(def, &described)))
-        };
-        let Some(newest) = in_run(facts.run)? else {
+        let Some(newest) = decoder_in((store, decoders), facts.id, facts.run)? else {
             return Ok(None);
         };
-        let mut of_runs = BTreeMap::new();
-        for layer in &store.timeline()?.track(facts.id)?.layers {
-            if let Some(decoder) = in_run(layer.run)? {
-                of_runs.insert(layer.run, decoder);
-            }
-        }
-        let source = Source::of(store, decoders, facts)?;
-        let mut fields = Self { list: Vec::new(), source, decoders: of_runs, newest };
+        let mut fields = Self {
+            list: Vec::new(),
+            source: Source::of(store, decoders, facts)?,
+            decoders: decoders_of((store, decoders), facts.id)?,
+            newest,
+        };
         fields.list = match &fields.source {
-            Some(source) => source
-                .split
-                .parts
-                .iter()
-                .map(|part| Field {
-                    path: part.path.clone(),
-                    unit: part.unit.clone(),
-                    kind: part.kind,
-                })
-                .collect(),
+            Some(source) => source.split.parts.iter().map(Field::of_part).collect(),
             None => with_lane(store, facts, &mut RunEnds::default(), |lane| fields.told(lane))?,
         };
         Ok(Some(fields))
@@ -110,7 +123,7 @@ impl Fields {
     fn told(&self, lane: &Lane<'_>) -> Result<Vec<Field>, StoreError> {
         let mut told: Vec<Field> = Vec::new();
         let (first, end) = lane.places();
-        for place in first..end.min(first.saturating_add(ITEMS_READ_MAX)) {
+        for place in first..end.min(first.saturating_add(ITEMS_READ_MAX.get())) {
             let decoder = lane.run_of(place).map_or(&self.newest, |run| self.own(run));
             let numbers = lane.with_payload(place, |payload| decoder.numbers(payload, 0))?;
             for number in numbers.unwrap_or_default() {
