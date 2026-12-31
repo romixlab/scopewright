@@ -111,7 +111,7 @@ pub(super) struct Following {
     untold: Option<String>,
     /// The jobs of this text that did not end done.
     unsettled: Vec<JobId>,
-    /// The project may hold what the same decoder made before the project was opened.
+    /// The project may hold what the same decoder made before the project was opened, not yet decoded again.
     may_have_left: bool,
 }
 
@@ -198,7 +198,6 @@ impl Following {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
                 self.replace(&turn).await;
-                self.drop_left((&turn, pass.run())).await;
                 self.steps((&turn, pass), &mut decoded, stopped).await
             }
             Err(how) => (how, None),
@@ -208,7 +207,9 @@ impl Following {
             self.plan.shared.halt.ask(Why::Stopped);
         }
         let how = self.end((&turn, how), pass, &mut decoded, stopped).await;
-        if !matches!(how, How::Done) {
+        if matches!(how, How::Done) {
+            self.drop_left(&turn, &decoded).await;
+        } else {
             self.unsettled.push(turn.job);
             self.plan.shared.set_settled(false);
         }

@@ -1,26 +1,34 @@
 //! A project that keeps the signals of its CAN bus shows them by themselves as the bus is recorded (CAN-6): after a new
 //! start and on another PC, but not once the person took them away. Nothing is sent on the way.
 
+use crate::data::path;
 use crate::data_files::{part, put};
 use crate::project::at;
 use crate::record::{TURNS_MAX, record, recorded, sources};
 use crate::{Bench, WALL_ZERO};
-use std::path::Path;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, NewPartOwned};
 use sw_api_types::TapeRun;
 use sw_capture::eventfull_store::describe::track_def_id;
+use sw_capture::{RunId, Tick};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::Limits;
 use sw_decode::OUTPUT_DIMENSION;
+use sw_decode_api::{
+    About, BadFile, BadParams, DecodeFile, Decoder, DecoderKind, FileDecoder, Input, ItemType, MakeDecoder, NotAnItem, Output, Params,
+    Port, no_params,
+};
 use sw_fake_can_bus::FakeCanBus;
 use sw_items::can::CanMessageOwned;
-use sw_session_api::{AttachmentId, JobStateOwned, Jobs as _, Project as _, Session as _, SourceKind, Sources as _};
+use sw_session_api::{AttachmentId, Can as _, JobStateOwned, Jobs as _, Project as _, Session as _, SourceKind, Sources as _, Tapes as _};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_can_bus::{CanId, FrameKind, FrameOwned};
-use ww_si::Second;
+use ww_si::units::Item;
+use ww_si::{Count, Second};
 
 const ENGINE: &str = "files/can/engine.dbc";
 const DBC: &str = r#"VERSION ""
@@ -45,6 +53,64 @@ const FRAMES: &str = "can[0].rx";
 const ERRORS: &str = "can[0].bus_errors";
 /// The outputs of the decoder that the file of the bus asks for.
 const SIGNALS: [&str; 2] = ["messages", "Engine.Speed"];
+
+/// A file whose decoder gives each frame back, and crashes after it where the file says "broken".
+const BRITTLE: &str = "files/can/engine.brittle";
+
+static BRITTLE_FILES: FileDecoder = FileDecoder { extension: "brittle", make: brittle };
+
+inventory::submit!(sw_decode::LinkedFile(&BRITTLE_FILES));
+
+fn brittle(file: &DecodeFile<'_>) -> Result<DecoderKind, BadFile> {
+    let about = About {
+        id: Cow::Owned(format!("brittle:{}", file.name)),
+        name: Cow::Owned(file.name.to_owned()),
+        description: Cow::Borrowed("Gives each frame back."),
+        inputs: Cow::Owned(vec![Port::linked("frames", ItemType::linked("ww_can_bus", "RxFrame"))]),
+        outputs: Cow::Owned(vec![Port::linked(SIGNALS[0], ItemType::linked("sw_items", "Text"))]),
+    };
+    Ok(DecoderKind::made(about, Arc::new(Brittle { is_broken: file.bytes == b"broken" })))
+}
+
+#[derive(Clone, Copy)]
+struct Brittle {
+    is_broken: bool,
+}
+
+impl MakeDecoder for Brittle {
+    fn params(&self) -> Params {
+        no_params()
+    }
+
+    fn make(&self, _params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
+        Ok(Box::new(*self))
+    }
+}
+
+impl Decoder for Brittle {
+    fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
+        out.put(SIGNALS[0], input.span, input.item);
+        assert!(!self.is_broken, "the test's crash");
+        Ok(())
+    }
+
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
+
+    fn finish(&mut self, _out: &mut dyn Output) {}
+}
+
+/// The file [BRITTLE] decodes the first bus.
+async fn attach_brittle(bench: &Bench) {
+    let frames = sources("nb0", &[FRAMES]).into_inner().remove(0);
+    let lanes = MaxLen::new(Vec::new()).expect("none");
+    bench
+        .served
+        .session()
+        .can()
+        .attach_dbc(&Bench::person(), frames, path(BRITTLE), lanes)
+        .await
+        .expect("it attaches");
+}
 
 /// A CAN adapter as `nb0` of `bench`.
 fn adapter(bench: &Bench) -> Arc<FakeCanBus> {
@@ -135,19 +201,19 @@ async fn decoded(bench: &Bench) -> Vec<String> {
     panic!("no message was decoded");
 }
 
-/// How many messages the timeline shows of the runs that ended, those of an earlier start too.
-fn messages_shown(bench: &Bench) -> u64 {
+/// The runs that ended and show messages on the timeline, those of an earlier start too, each with how many.
+fn messages_shown(bench: &Bench) -> Vec<(RunId, u64)> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let state = store.project().state();
-    let mut shown = 0;
+    let mut shown = Vec::new();
     for run in sw_capture::runs_on_timeline(store, &state) {
         let described = store.described(run).expect("the run reads");
         let mut outputs = described.tracks.values();
         let made = outputs.find(|def| def.dimensions.iter().any(|name| name.name == OUTPUT_DIMENSION && name.value == SIGNALS[0]));
         let Some(track) = made.map(track_def_id) else { continue };
         let held = store.read_run(run).expect("the run ended");
-        shown += held.chain_of(track).event_reads(track).expect("the track reads").len();
+        shown.push((run, held.chain_of(track).event_reads(track).expect("the track reads").len()));
     }
     shown
 }
@@ -232,29 +298,90 @@ async fn the_signals_come_back_after_a_new_start_and_on_another_pc() {
     opened_and_recorded(&other, &taken).await;
 }
 
+/// The first bus is recorded with one frame, its decoding comes to its end and the project is saved as the file given back;
+/// with the run of the messages.
+async fn saved_with_signals(bench: &Bench, device: &FakeCanBus) -> (PathBuf, RunId) {
+    records_a_frame(bench, device).await;
+    decodings_end(bench, 1).await;
+    let shown = messages_shown(bench);
+    let [(run, 1)] = shown.as_slice() else {
+        panic!("one message: {shown:?}")
+    };
+    let file = bench.root.path().join("engine.wwt");
+    bench.served.session().project().save_as(&Bench::person(), at(&file)).await.expect("saved");
+    (file, *run)
+}
+
+/// The first bus is recorded, receives a frame and stops.
+async fn records_a_frame(bench: &Bench, device: &FakeCanBus) {
+    let tape = records(bench, FRAMES).await;
+    receive(device);
+    recorded(bench, tape, 1).await;
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+}
+
+/// The app started again an hour later on the project `file`, whose messages are the run `saved`; with the adapter there.
+async fn started_again(bench: Bench, file: &Path, saved: RunId) -> (Bench, Arc<FakeCanBus>) {
+    let later = Tick(WALL_ZERO.0 + 3_600_000_000_000);
+    let again = Bench::on_files_again(ended(bench), [9; 16], later, Limits::default());
+    again.served.session().open(&Bench::person(), at(file)).await.expect("it opens");
+    assert_eq!(messages_shown(&again), [(saved, 1)], "saved with the project");
+    let device = adapter(&again);
+    (again, device)
+}
+
 #[tokio::test(start_paused = true)]
 async fn signals_saved_with_the_project_are_not_there_twice_after_a_new_start() {
     let (bench, device) = with_bus_file(Some(DBC)).await;
-    let tape = records(&bench, FRAMES).await;
-    receive(&device);
-    recorded(&bench, tape, 1).await;
-    assert_eq!(decoded(&bench).await, ["Engine 800"]);
-    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
-    decodings_end(&bench, 1).await;
-    let file = bench.root.path().join("engine.wwt");
-    bench.served.session().project().save_as(&Bench::person(), at(&file)).await.expect("saved");
-    let root = ended(bench);
-
-    let again = Bench::on_files_again(root, [7; 16], WALL_ZERO, Limits::default());
-    again.served.session().open(&Bench::person(), at(&file)).await.expect("it opens");
-    assert_eq!(messages_shown(&again), 1, "saved with the project");
-    let device = adapter(&again);
-    let tape = records(&again, FRAMES).await;
-    receive(&device);
-    recorded(&again, tape, 1).await;
-    again.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    let (file, saved) = saved_with_signals(&bench, &device).await;
+    let (again, device) = started_again(bench, &file, saved).await;
+    records_a_frame(&again, &device).await;
     decodings_end(&again, 2).await;
-    assert_eq!(messages_shown(&again), 2, "one of each recording");
+    let shown = messages_shown(&again);
+    assert_eq!(shown.iter().map(|(_, count)| *count).collect::<Vec<_>>(), [1, 1], "one of each recording");
+    assert!(shown.iter().all(|(run, _)| *run != saved), "the new one took its place");
+    assert_untouched(&device);
+}
+
+#[tokio::test(start_paused = true)]
+async fn signals_whose_frames_were_removed_stay() {
+    let (bench, device) = with_bus_file(Some(DBC)).await;
+    let (file, saved) = saved_with_signals(&bench, &device).await;
+    let (again, device) = started_again(bench, &file, saved).await;
+    let person = Bench::person();
+    let session = again.served.session();
+    let tapes = session.tapes().list(&person).await.expect("listed").into_inner();
+    for tape in tapes {
+        session.tapes().remove(&person, tape.tape).await.expect("a tape of the project");
+    }
+    records_a_frame(&again, &device).await;
+    decodings_end(&again, 1).await;
+    let shown = messages_shown(&again);
+    assert_eq!(shown.len(), 2, "the saved one and that of the new recording: {shown:?}");
+    assert!(shown.contains(&(saved, 1)), "nothing decodes it again");
+    assert_untouched(&device);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_decoding_that_fails_keeps_the_signals_saved() {
+    let bench = Bench::on_files();
+    let device = adapter(&bench);
+    put(&bench, &Bench::person(), BRITTLE, "whole").await;
+    attach_brittle(&bench).await;
+    let (file, saved) = saved_with_signals(&bench, &device).await;
+    let (again, device) = started_again(bench, &file, saved).await;
+    let broken = NewPartOwned { replace: true, ..part(BRITTLE, 0, "broken", true) };
+    again
+        .served
+        .data()
+        .put_file(&Bench::person(), broken)
+        .await
+        .expect("it takes the place of the other");
+    attach_brittle(&again).await;
+    decodings_end(&again, 1).await;
+    let jobs = again.served.session().jobs().list(&Bench::person()).await.expect("listed").into_inner();
+    assert!(jobs.iter().any(|job| matches!(job.state, JobStateOwned::Failed { .. })), "{jobs:?}");
+    assert!(messages_shown(&again).contains(&(saved, 1)), "what was decoded before the start stays");
     assert_untouched(&device);
 }
 

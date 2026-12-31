@@ -8,6 +8,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod apart;
 mod inputs;
+mod left;
 mod outputs;
 mod pass;
 mod rate;
@@ -17,6 +18,7 @@ mod tracks;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use apart::AppError;
+pub use left::{Left, left_of};
 pub use pass::{DecodeError, Pass, Recipe, Stepped};
 pub use rate::{Arrived, Counts, Rate, arrived};
 pub use running::{Host, Place};
@@ -25,7 +27,7 @@ pub use sw_decode_api::{About, BadFile, BadParams, DecodeFile, DecoderKind, File
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};
-pub use tracks::{DECODER_DIMENSION, FILE_ROLE, OUTPUT_DIMENSION, Source, file_source, find_inputs, items_held, runs_of, sources_of};
+pub use tracks::{DECODER_DIMENSION, FILE_ROLE, OUTPUT_DIMENSION, Source, file_source, find_inputs, items_held, sources_of};
 
 use std::sync::Arc;
 
