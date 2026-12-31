@@ -68,6 +68,7 @@ mod last_frame;
 mod levels;
 mod linked;
 mod live;
+mod logic_rows;
 mod looked;
 mod marks;
 mod menus;
@@ -184,6 +185,7 @@ pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
 pub use kept::missing_ui;
 pub use linked::{Bound, Drawing, Follow, draws, view_context};
 pub use live::Growth;
+pub use logic_rows::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET, ROW_RENAME, TRIGGER_LABEL};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
@@ -476,6 +478,7 @@ impl Widget for TimelinePanel {
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
         drawn.marks.send(ui.ctx(), self.api.as_ref());
+        drawn.rows.send(ui.ctx(), self.api.as_ref());
         let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)), &mut self.scripts.asker);
         if self.start.frame(ui, id, (&session, &mut ask), &drawn.view) {
             hints::tell_start(ui.ctx(), session.id);
