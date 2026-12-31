@@ -138,6 +138,8 @@ async fn a_device_that_was_away_leaves_a_gap_in_the_frames_and_an_unknown_state(
     }
     tokio::time::advance(Duration::from_millis(18)).await;
     let back = Arc::new(FakeCanBus::with_status(true));
+    // another state than before: the same one would end the gap without an item of its own
+    back.buses()[0].set_status(status(ErrorState::Warning, 0, 96));
     bench.commands.mount("nb0", back.clone()).expect("nb0 is a role");
     recorded(&bench, tape, 3).await;
     // it started anew, and so did its clock
@@ -151,7 +153,7 @@ async fn a_device_that_was_away_leaves_a_gap_in_the_frames_and_an_unknown_state(
             "1 ms can[0].rx: 0x100 01",
             "1 ms can[0].rx: lost until 21 ms",
             "2 ms can[0].status: lost until 20 ms",
-            "20 ms can[0].status: active",
+            "20 ms can[0].status: warning, TEC 0, REC 96",
             "21 ms can[0].rx: 0x100 02",
         ]
     );
