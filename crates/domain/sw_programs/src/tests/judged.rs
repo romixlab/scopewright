@@ -3,10 +3,10 @@
 use super::made::{allowed, found, group, shape};
 use crate::agreed::{Agreed, agree};
 use crate::held::waiting_readers;
-use crate::judge::{One, Own, ProgramRow, rows};
+use crate::judge::{One, Own, Place, ProgramRow, rows};
 use crate::{APP, Work};
 use eventfull_module_api::{DeviceKind, DeviceOwned, PermissionKindOwned, PermissionOwned};
-use eventfull_module_host::{AllowList, Found, Place, Standing, read_module};
+use eventfull_module_host::{self as host, AllowList, Found, Standing, read_module};
 use sw_modules::InUse;
 
 const MODULE: &str = "org.example.made";
@@ -170,7 +170,7 @@ fn a_program_of_no_known_contract_or_without_a_shape_is_listed_with_the_reason()
     let module = read_module(&program);
     let ones = [
         found(root.path(), "one", &says),
-        One::from(Found { program, place: Place::App, module }),
+        One::from(Found { program, place: host::Place::App, module }),
     ];
     let [unknown, bare] = judged(&ones, &AllowList::default()).try_into().expect("two rows");
     assert!(unknown.works.is_empty() && unknown.refusal.is_some_and(|why| why.contains("nothing this version")));

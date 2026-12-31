@@ -2,9 +2,9 @@
 //! leaves open to it whatever is answered, and two buttons.
 
 use eventfull_module_api::{PermissionKindOwned, PermissionOwned};
-use eventfull_module_host::{Confinement, Grants, ModuleFile, OpenPart, Place, Standing, closes_files, stays_open};
+use eventfull_module_host::{Confinement, Grants, ModuleFile, OpenPart, Standing, closes_files, stays_open};
 use std::path::PathBuf;
-use sw_export_programs::{ProgramRow, Signature, Work, WorkRow};
+use sw_export_programs::{Place, ProgramRow, Signature, Work, WorkRow};
 use ve_theme::props::Switch;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Bytes;
@@ -149,7 +149,7 @@ impl Asking {
     /// What the program calls itself, where it lies, and what it does.
     fn what(&self, ui: &mut egui::Ui) {
         let shape = &self.file.shape;
-        let facts = format!("It calls itself “{}”, version {}, and lies {}.", shape.label, shape.version, lies(self.row.place));
+        let facts = format!("It calls itself “{}”, version {}, and lies {}.", shape.label, shape.version, lies(&self.row));
         ui.label(facts);
         ui.muted_label("The name, the version and the reasons below are the program's own words. Nobody checked them.");
         ui.section_header("It does", "You allow all of this together");
@@ -264,11 +264,15 @@ pub(super) const fn gets(work: Work) -> &'static str {
     }
 }
 
-/// Where a program of the folder of `place` lies.
-pub(super) const fn lies(place: Place) -> &'static str {
-    match place {
-        Place::App => "beside Scopewright",
-        Place::Person => "in your Scopewright folder",
+/// Where the program of `row` lies.
+pub(super) fn lies(row: &ProgramRow) -> String {
+    match row.place {
+        Place::App => "beside Scopewright".to_owned(),
+        Place::Person => "in your Scopewright folder".to_owned(),
+        Place::Path => match &row.real {
+            Some(real) => format!("on PATH, in {}, as a link to {real}", row.folder()),
+            None => format!("on PATH, in {}", row.folder()),
+        },
     }
 }
 

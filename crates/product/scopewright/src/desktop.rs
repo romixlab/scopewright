@@ -164,7 +164,7 @@ fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf
     let (held, last_run) = (projects.clone(), display::told(folder.as_deref()));
     let make = move |cx: &ve_native::WindowCx<'_>| -> Result<Box<dyn ve_native::WindowApp>, ve_native::AppError> {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
-        app.use_programs(crate::RELEASE_KEYS);
+        app.use_programs(crate::RELEASE_KEYS, std::env::var_os("PATH"));
         held.hold(app.session().commands().clone());
         says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
         if let Some(projects) = last_run {

@@ -68,7 +68,8 @@ The sources give the places as approximate values. The widths of the ranges are 
 
 ## How the module gets into the app
 
-The app looks for modules in the folder `modules` beside its own program and in `~/Scopewright/modules`. Each module lies in a folder of its own: the program, and beside it a file that describes it, the program's name with `.shape` at the end.
+The app looks for modules in the folder `modules` beside its own program and in `~/Scopewright/modules`; programs named
+`scopewright-NAME` on PATH count too. Each module in `modules` lies in a folder of its own: the program, and beside it a file that describes it, the program's name with `.shape` at the end.
 
 On Linux and macOS, run this in the repository:
 

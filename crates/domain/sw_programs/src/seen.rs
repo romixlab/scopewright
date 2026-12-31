@@ -1,5 +1,6 @@
 //! What the last look for programs saw of the folders, so that another one soon after need not read every program again.
 
+use crate::on_path::Listing;
 use crate::places::Places;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,10 +28,11 @@ struct Mark {
 pub(crate) struct Marks(Vec<Mark>);
 
 impl Marks {
-    /// Of the folders of `places`, the list of what the person allowed and what they turned off; `None` where there is too much
-    /// to mark.
-    pub(crate) fn of(places: &Places) -> Option<Self> {
+    /// Of the folders of `places`, the list of what the person allowed, what they turned off and what `on_path` lists; `None`
+    /// where there is too much to mark.
+    pub(crate) fn of(places: &Places, on_path: &Listing) -> Option<Self> {
         let mut marks = vec![mark(places.list()), mark(places.switched())];
+        marks.extend(on_path.files().map(mark));
         for folder in places.modules() {
             marks.push(mark(folder.path.clone()));
             for module in entries(&folder.path)? {
@@ -80,7 +82,7 @@ impl Seen {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEPT, Marks, Places, Seen};
+    use super::{KEPT, Listing, Marks, Places, Seen};
     use std::time::{Duration, SystemTime};
     use sw_api_types::{SessionSpan, SessionTime};
     use sw_paths::Folders;
@@ -94,7 +96,7 @@ mod tests {
         let program = module.join("export_a");
         std::fs::write(&program, "one").expect("written");
         let places = Places::of(&folders);
-        let marks = || Marks::of(&places).expect("few files");
+        let marks = || Marks::of(&places, &Listing::default()).expect("few files");
         let at = |nanos: i64| SessionTime::new(SessionSpan::new(nanos));
         let seen = Seen { marks: marks(), at: at(7) };
 
