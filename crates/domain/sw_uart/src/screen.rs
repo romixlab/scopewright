@@ -156,8 +156,8 @@ mod tests {
     fn each_line_gets_the_time_its_first_byte_came() {
         let mut screen = Screen::default();
         assert!(screen.set(Look { stamps: true, hex: false }).is_empty());
-        assert_eq!(text(&mut screen, b"bo", "1"), "\x1b[2m1\x1b[22m bo");
-        assert_eq!(text(&mut screen, b"ot\r\n", "2"), "ot\r\n", "the line goes on");
+        assert_eq!(text(&mut screen, b"rea", "1"), "\x1b[2m1\x1b[22m rea");
+        assert_eq!(text(&mut screen, b"dy\r\n", "2"), "dy\r\n", "the line goes on");
         assert_eq!(text(&mut screen, b"ok\n\n", "3"), "\x1b[2m3\x1b[22m ok\n\x1b[2m3\x1b[22m \n");
     }
 

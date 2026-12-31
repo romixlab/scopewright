@@ -167,26 +167,32 @@ impl Live {
         self.takes_keys = !matches!(ask, Ask::Options(_) | Ask::Find | Ask::Ports);
         match ask {
             Ask::Line(config) => self.panel.set_line(config),
-            Ask::Options(options) => {
-                self.options = options;
-                self.panel.set_options(options);
-                if let Some(name) = &self.kept_as {
-                    keeper.change(name, |kept| kept.options = options);
-                }
-            }
+            Ask::Options(options) => self.set_options(options, keeper),
             Ask::Record => self.recording.switch(),
             Ask::Break => self.panel.send_break(),
-            Ask::Copy => {
-                if let Some(text) = self.panel.selected() {
-                    ctx.copy_text(text);
-                }
-            }
+            Ask::Copy => self.copy(ctx),
             Ask::Paste => self.panel.paste(ctx),
             Ask::Find => self.panel.find(),
             Ask::Connect => return Some(Wish::Connect),
             Ask::Ports => return Some(Wish::Ports),
         }
         None
+    }
+
+    /// Sends and shows as `options` say from now on, and keeps them for the port.
+    fn set_options(&mut self, options: Options, keeper: &mut Keeper) {
+        self.options = options;
+        self.panel.set_options(options);
+        if let Some(name) = &self.kept_as {
+            keeper.change(name, |kept| kept.options = options);
+        }
+    }
+
+    /// Copies the text selected on the screen.
+    fn copy(&self, ctx: &Context) {
+        if let Some(text) = self.panel.selected() {
+            ctx.copy_text(text);
+        }
     }
 
     /// The keyboard goes to the screen in the next frame.
