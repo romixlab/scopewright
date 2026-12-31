@@ -164,7 +164,7 @@ impl<'a> Track<'a> {
         let mut held = reader.last_at(range.start).map_err(|error| unread(&error))?;
         // the one in effect at the start is read already
         let after = Tick(range.start.0.saturating_add(1))..range.end;
-        for (item, nth) in reader.items(&after).map_err(|error| unread(&error))?.zip(1_u32..) {
+        for (item, nth) in reader.items(&after).map_err(|error| unread(&error))?.zip(0_u32..) {
             if nth % STOP_EVERY == 0 && within.stop.load(Ordering::Relaxed) {
                 return Err(Error::unavailable("the read was stopped".to_owned()).into());
             }
@@ -199,5 +199,28 @@ impl<'a> Track<'a> {
         holds.push(from..until);
         let inside = holds.into_iter().map(|held| held.start.max(range.start)..held.end.min(until));
         inside.filter(|held| held.start < held.end).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::placed;
+
+    /// Reads a short track to its end, or until `stop` is seen.
+    fn read(stop: bool) -> Reply<()> {
+        let placed = placed(3);
+        let opened = Opened::new(&placed).expect("readable");
+        let track = Track { opened, recording: 0, gaps: Vec::new(), last: None };
+        let stop = AtomicBool::new(stop);
+        let range = TimeRange { start: time(Tick(0)), end: time(Tick(10)) };
+        let within = Within { run: None, range, items_max: Count::new(10), stop: &stop };
+        track.steps((&[], &within), &mut |_: Step<'_>| {})
+    }
+
+    #[test]
+    fn a_read_of_a_short_track_stops_too() {
+        read(false).expect("nobody stops it");
+        assert!(matches!(read(true), Err(CallError::Common(_))), "it was told to stop");
     }
 }
