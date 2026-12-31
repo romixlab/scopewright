@@ -2,9 +2,11 @@
 //!
 //! Every call comes through the gate of the app that serves it first. No command here configures a bus.
 
+mod bus;
+mod failure;
+mod frame;
+mod place;
+mod track;
 mod watch;
 
 pub use watch::watch;
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_spi as _;
