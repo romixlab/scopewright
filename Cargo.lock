@@ -12297,6 +12297,7 @@ dependencies = [
 name = "sw_track_reads"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_time",
  "futures-lite",
  "logweaver_marks",
  "serde_json",
@@ -12304,6 +12305,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_capture_api",
+ "sw_delay",
  "sw_describe",
  "sw_devices",
  "sw_items",
