@@ -162,7 +162,7 @@ pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
-pub use lane_list::{ListedLane, bring_lane, lanes_of, point_at_lane, pointed_lane};
+pub use lane_list::{LanePointer, ListedLane, bring_lane, lanes_of, pointed_lane};
 pub use levels::give_levels;
 pub use looked::{Look, Looked, Shows, keep_looking, look_at, looked};
 pub use marks::{

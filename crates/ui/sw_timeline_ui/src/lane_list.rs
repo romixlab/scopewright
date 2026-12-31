@@ -175,8 +175,23 @@ fn pointed(ctx: &egui::Context, on: On, project: SessionId) -> Option<TrackId> {
 }
 
 /// Outlines the lanes of `track` of `project` in its timelines, the row of a list under the pointer; `None` once none is.
-pub fn point_at_lane(ctx: &egui::Context, project: SessionId, track: Option<TrackId>) {
+fn point_at_lane(ctx: &egui::Context, project: SessionId, track: Option<TrackId>) {
     point(ctx, On::List, track.map(|track| (project, track)));
+}
+
+/// What one list of tracks points at. A list that points at nothing leaves alone what a list beside it points at.
+#[derive(Debug, Default)]
+pub struct LanePointer {
+    has_pointed: bool,
+}
+
+impl LanePointer {
+    /// Says each frame that the pointer is over the row of `track` of `project`, or over none.
+    pub fn point(&mut self, ctx: &egui::Context, project: SessionId, track: Option<TrackId>) {
+        if core::mem::replace(&mut self.has_pointed, track.is_some()) || track.is_some() {
+            point_at_lane(ctx, project, track);
+        }
+    }
 }
 
 /// The track of `project` whose lane is under the pointer.
@@ -306,5 +321,17 @@ mod tests {
             (7, HIDDEN, false),
         ];
         assert_eq!(told, expected);
+    }
+
+    #[test]
+    fn a_list_that_points_at_nothing_leaves_the_lane_of_another() {
+        let (ctx, project) = (egui::Context::default(), SessionId(1));
+        let held = || Across::of(&ctx).with(|held: &mut Pointed| held.0.map(|(_, track, _)| track));
+        let (mut one, mut other) = (LanePointer::default(), LanePointer::default());
+        one.point(&ctx, project, Some(TrackId(4)));
+        other.point(&ctx, project, None);
+        assert_eq!(held(), Some(TrackId(4)));
+        one.point(&ctx, project, None);
+        assert_eq!(held(), None, "the list that pointed takes it back");
     }
 }

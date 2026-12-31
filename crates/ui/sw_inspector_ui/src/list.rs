@@ -19,7 +19,7 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
 use sw_panels::field::{DraggedField, Put};
 use sw_panels::{Api, Changes, Failed, Started, clock, notice};
-use sw_timeline_ui::ListedLane;
+use sw_timeline_ui::{LanePointer, ListedLane};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::props::{ToggleChip, filter_field};
@@ -85,6 +85,7 @@ pub(crate) struct List {
     picks: Started<()>,
     /// Where the playhead stood in the last frame.
     stood: Option<SessionTime>,
+    pointer: LanePointer,
 }
 
 /// Where the values are read in this frame.
@@ -120,6 +121,7 @@ impl List {
             copied: None,
             picks: Started::with_max(1),
             stood: None,
+            pointer: LanePointer::default(),
         }
     }
 
@@ -365,7 +367,7 @@ impl List {
             seen
         });
         self.seen = seen.inner;
-        sw_timeline_ui::point_at_lane(ui.ctx(), self.project, did.hovered);
+        self.pointer.point(ui.ctx(), self.project, did.hovered);
         if let Some(track) = did.clicked {
             self.pick(ui.ctx(), track);
         }
