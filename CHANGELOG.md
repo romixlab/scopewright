@@ -8,9 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- Copy link, in the menus of a selection and a lane, copies a link that finds the place in later sessions too (PLAT-86).
-- `scopewright LINK` and File, Open link… open a recording at a link's place; a file it names only after a question (PLAT-86).
-- The web build shows the place of a link after `#` in its address; `?project=` opens its own server's file (PLAT-86).
+- Copy link, in the menus of selections and lanes, copies a link that later sessions find too (PLAT-86).
+- `scopewright LINK` and File, Open link… open a recording at a place, and new files only after a question (PLAT-86).
+- The web build shows the place of a link after `#`; `?project=` opens its own server's file (PLAT-86).
+- The Linux and Windows installs open `scopewright:` links with Scopewright; macOS has a script for it (PLAT-86).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).

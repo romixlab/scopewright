@@ -454,6 +454,27 @@ mod tests {
     }
 
     #[test]
+    fn each_system_hands_a_link_over_as_one_argument() {
+        let scheme = sw_address::SCHEME;
+        let entry = include_str!("../../../../deploy/scopewright.desktop");
+        assert!(entry.contains(&format!("\nMimeType=x-scheme-handler/{scheme};\n")), "{entry}");
+        assert!(entry.contains("\nExec=scopewright %u\n"), "one address: {entry}");
+
+        let iss = include_str!("../../../../deploy/scopewright.iss");
+        let key = format!(r"Software\Classes\{scheme}");
+        assert!(iss.contains(&format!("Subkey: \"{key}\"; ValueType: string; ValueName: \"URL Protocol\"")));
+        let command = r#"ValueData: """{app}\Scopewright.exe"" ""%1""""#;
+        assert!(iss.contains(command), "the address in quotes");
+        assert!(iss.contains("Flags: uninsdeletekey"), "an uninstall takes it away");
+
+        let script = include_str!("../../../../deploy/macos/links.applescript");
+        assert!(script.contains(&format!("does not start with \"{scheme}:\"")), "nothing else is passed on");
+        assert!(script.contains("quoted form of link"), "one word for the shell");
+        let register = include_str!("../../../../deploy/macos/register-links.sh");
+        assert!(register.contains(&format!("\"CFBundleURLSchemes\":[\"{scheme}\"]")));
+    }
+
+    #[test]
     fn a_folder_without_the_program_is_refused() {
         let scratch = tempfile::tempdir().expect("a scratch folder");
         let pkg = scratch.path().join("pkg");
