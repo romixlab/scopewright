@@ -46,8 +46,7 @@ pub(crate) fn show(
         Err(why) => (&[][..], why.as_str()),
     };
     let offered = offered(&decoder.lines, lanes);
-    let mut chosen = Vec::new();
-    let mut missing = None;
+    let mut pins = Vec::new();
     for (line, offered) in decoder.lines.iter().zip(offered) {
         let name = line.name.as_str();
         let key = (decoder.info.id.as_str().to_owned(), name.to_owned());
@@ -60,19 +59,35 @@ pub(crate) fn show(
         if let Some((_, why)) = refused.filter(|(refused, _)| *refused == name) {
             ve_theme::props::notice(ui, Tone::Crit, why);
         }
+        pins.push((line, pin));
+    }
+    if none.is_empty() {
+        connected(pins, lanes)
+    } else {
+        Err(none.to_owned())
+    }
+}
+
+/// The lines of `pins` that have a channel of `lanes`, by their names.
+///
+/// # Errors
+///
+/// The first line that lacks one, or that none has any.
+fn connected(pins: Vec<(&LineInfoOwned, Option<Pin>)>, lanes: &[Lane]) -> Result<Vec<(String, Pin)>, String> {
+    let mut connected = Vec::new();
+    for (line, pin) in pins {
+        let name = line.name.as_str();
         match pin {
-            Some(pin) if channel_of(lanes, &pin).is_some() => chosen.push((name.to_owned(), pin)),
-            Some(_) => missing = missing.or_else(|| Some(format!("The channel of {name} is gone: choose another."))),
-            None if line.needed => missing = missing.or_else(|| Some(format!("Choose a channel for {name} first."))),
+            Some(pin) if channel_of(lanes, &pin).is_some() => connected.push((name.to_owned(), pin)),
+            Some(_) => return Err(format!("The channel of {name} is gone: choose another.")),
+            None if line.needed => return Err(format!("Choose a channel for {name} first.")),
             None => {}
         }
     }
-    match missing {
-        _ if !none.is_empty() => Err(none.to_owned()),
-        Some(missing) => Err(missing),
-        None if chosen.is_empty() => Err("Choose a channel for one line at least.".to_owned()),
-        None => Ok(chosen),
+    if connected.is_empty() {
+        return Err("Choose a channel for one line at least.".to_owned());
     }
+    Ok(connected)
 }
 
 /// The lane and the channel that `pin` is; `None` once the lane is gone or has fewer channels.
@@ -231,6 +246,19 @@ mod tests {
         let lane = lane("logic:0-1", &["SCK", ""]);
         let texts: Vec<_> = lane.channels.iter().map(|channel| text_of(&lane, channel)).collect();
         assert_eq!(texts, ["SCK, channel 0 of la0 logic:0-1", "channel 1 of la0 logic:0-1"]);
+    }
+
+    #[test]
+    fn a_decoder_is_ready_once_each_needed_line_has_a_channel() {
+        let lanes = [lane("logic:0-1", &["", ""])];
+        let pin = |channel| Pin { source: lanes[0].source.clone(), channel: Index::new(channel) };
+        let (cs, sck) = (line("cs"), LineInfoOwned { needed: true, ..line("sck") });
+        let ready = connected(vec![(&cs, None), (&sck, Some(pin(1)))], &lanes);
+        assert_eq!(ready, Ok(vec![("sck".to_owned(), pin(1))]));
+        let why = |pins| connected(pins, &lanes).expect_err("it is not ready");
+        assert_eq!(why(vec![(&cs, Some(pin(0))), (&sck, None)]), "Choose a channel for sck first.");
+        assert_eq!(why(vec![(&sck, Some(pin(2)))]), "The channel of sck is gone: choose another.");
+        assert_eq!(why(vec![(&cs, None)]), "Choose a channel for one line at least.");
     }
 
     #[test]
