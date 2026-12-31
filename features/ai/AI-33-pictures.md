@@ -38,5 +38,6 @@ agents:
 - An agent of a tile takes the tiles of every open project and its own terminal without asking. The window, another terminal
   and a tile of no project ask the person each time, or need a grant.
 - Password fields, and what floats over a tile, are blanked. The answer names what is blanked.
+- The lane and the view of a camera are blank for an agent until the person lets it see frames (CAM-3).
 - No picture goes to a log or to the disk, but for `picture.save`, which asks and writes inside the project's folder alone.
 - Over MCP the picture is image content with a limit of its own; its text is marked as data. A `batch` refuses pictures.

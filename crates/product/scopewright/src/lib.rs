@@ -72,6 +72,7 @@ pub use shells::ICON_PNG;
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;
 use sw_adc as _;
+use sw_camera_ui as _;
 use sw_can_ui as _;
 use sw_chart_ui as _;
 use sw_decode_ui as _;

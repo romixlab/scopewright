@@ -18,6 +18,7 @@ mod asked;
 mod asking;
 mod blocks;
 mod bus_calls;
+mod camera;
 mod capture;
 mod charts;
 mod colour;
@@ -159,7 +160,7 @@ pub use settled_tasks::SettledTasks;
 pub use spilling::TASK as SPILL_TASK;
 pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageDesk, StageShown, StageState, StageStop, StartStage};
 pub use state::PRESENCE_WATCHERS_MAX;
-pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
+pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, NoCameras, ReportPngs};
 pub use sw_capture::Tick;
 pub use sw_entries::EditTold;
 pub use sw_jobs::Ended;
@@ -192,8 +193,8 @@ pub use sw_sound_commands::READ_TASK;
 #[cfg(feature = "test-support")]
 pub use sw_tiling::FakeTiler;
 pub use sw_tiling::{
-    Desk, DeskKey, HANDS_WAIT_MAX, HandsOn, Order, RUN_PAUSE_MAX, RUNS_MAX, TILES_WAIT_MAX, Teller, Terminal, TileHere, TileSeen, Tiler,
-    TilesTold, Viewer,
+    CameraLeave, Desk, DeskKey, HANDS_WAIT_MAX, HandsOn, Order, RUN_PAUSE_MAX, RUNS_MAX, TILES_WAIT_MAX, Teller, Terminal, TileHere,
+    TileSeen, Tiler, TilesTold, Viewer,
 };
 pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};

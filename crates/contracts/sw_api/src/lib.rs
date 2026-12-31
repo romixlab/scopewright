@@ -13,6 +13,7 @@
 pub use sw_actors_api;
 pub use sw_api_types;
 pub use sw_areas_api;
+pub use sw_camera_api;
 pub use sw_capture_api;
 pub use sw_charts_api;
 pub use sw_data_api;
@@ -73,6 +74,8 @@ pub trait ScopewrightApi {
     ww_impl!(net: sw_net_api::NetApi);
     /// The firmware of the devices: the latest release, and the update of one or several (DEV-4).
     ww_impl!(firmware: sw_firmware_api::FirmwareApi);
+    /// The frames of recorded cameras, and the view that shows them (CAM-1).
+    ww_impl!(camera: sw_camera_api::CameraApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

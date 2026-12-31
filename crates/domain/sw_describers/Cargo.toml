@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# registers the describer of its packets by itself
+sw_camera = { workspace = true }
 sw_can = { workspace = true }
 sw_describe = { workspace = true }
 # registers the describer of its edges by itself, as the two below do of their items

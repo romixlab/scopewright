@@ -16,6 +16,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - While a field is dragged, places that take it light up; the others say why not (TL-383).
 - Menus of fields offer Show as a lane, Put on the X axis and Put on the Y axis (TL-383).
 - `session.fields` lists a track's fields, shows them in lanes and puts them on XY axes; each is one undo (TL-383).
+- A track of video packets shows as a camera's lane: frames, key frames by colour, gaps empty (CAM-1).
+- `camera.step` and `camera.jump` move the playhead from frame to frame; `camera.frame` tells the frame at a time (CAM-1).
+- The Camera view tells the frame at the playhead, stepped by buttons and keys; pictures are not decoded yet (CAM-2).
+- Cameras are blank in an agent's pictures and films until the person allows `camera.see_frames`, once for each project (CAM-3).
 - `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).

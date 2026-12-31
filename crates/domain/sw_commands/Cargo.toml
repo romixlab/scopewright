@@ -116,6 +116,8 @@ sw_track_reads = { workspace = true }
 # the answers to the questions in their shape (AI-36)
 sw_questions = { workspace = true }
 # charts of numbers from their descriptions (AI-43)
+sw_camera = { workspace = true }
+sw_camera_api = { workspace = true, features = ["local"] }
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["local"] }
 sw_charts = { workspace = true }

@@ -88,6 +88,9 @@ pub trait PictureHost: Send + Sync + 'static {
     /// The tile the caller on `connection` runs in; `None` for one outside the app.
     fn tile_of(&self, connection: Connection) -> Option<TileId>;
 
+    /// Whether the person let the agent or script on `connection` see the frames of the cameras of `project` (CAM-3).
+    fn sees_frames(&self, connection: Connection, project: ProjectKey) -> bool;
+
     /// The app's folders; `None` for an app without files.
     #[cfg(not(target_arch = "wasm32"))]
     fn folders(&self) -> Option<Folders>;

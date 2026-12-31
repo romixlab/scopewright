@@ -10,7 +10,7 @@ use sw_api_types::{AreaId, AreaOwned, SessionId, TileNumber, TimeRange, TrackRef
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned};
 use sw_picture_api::PictureOwned;
 use sw_session_host::lock::locked;
-use sw_tiling::{TileSeen, Viewer};
+use sw_tiling::{CameraLeave, TileSeen, Viewer};
 use sw_view_api::LinkId;
 
 /// Most bytes the pictures of the kept areas have together: past it the oldest that agents alone hold go.
@@ -35,8 +35,19 @@ pub struct AreaPictures {
     pub shown: Arc<PictureOwned>,
     /// For any other agent; `None` when no tile on it is closed to one.
     pub for_agents: Option<ForAgents>,
+    /// `shown` for an agent that may not see the cameras on it; `None` when none is.
+    pub no_cameras: Option<NoCameras>,
     /// For a bug report; `None` where the app made none.
     pub for_report: Option<Arc<ReportPngs>>,
+}
+
+/// A picture with the frames of its cameras blank (CAM-3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoCameras {
+    /// The projects of the cameras on it; `None` for one of no project.
+    pub of: Vec<Option<SessionId>>,
+    /// The picture.
+    pub picture: Arc<PictureOwned>,
 }
 
 /// What an agent gets of an area that shows a tile it does not see by itself: a terminal, or a tile of no project.
@@ -46,6 +57,8 @@ pub struct ForAgents {
     pub closed: Vec<TileSeen>,
     /// The picture with all of them blank and nothing of them in its texts.
     pub picture: Arc<PictureOwned>,
+    /// The same for one that may not see the cameras on it either; `None` when none is.
+    pub no_cameras: Option<NoCameras>,
 }
 
 /// The pictures a report of an area may show, as PNG files: one for each setting of its two switches (PLAT-80). A widget
@@ -64,7 +77,7 @@ pub struct ReportPngs {
 
 impl From<Arc<PictureOwned>> for AreaPictures {
     fn from(shown: Arc<PictureOwned>) -> Self {
-        Self { shown, for_agents: None, for_report: None }
+        Self { shown, for_agents: None, no_cameras: None, for_report: None }
     }
 }
 
@@ -75,8 +88,10 @@ impl AreaPictures {
             let all = [&pngs.recorded, &pngs.neither, &pngs.terminals, &pngs.both];
             all.iter().map(|png| png.len()).sum()
         });
-        let for_agents = self.for_agents.as_ref().map_or(0, |some| some.picture.png.len());
-        self.shown.png.len() + for_agents + for_report
+        let blank = |some: &Option<NoCameras>| some.as_ref().map_or(0, |some| some.picture.png.len());
+        let for_agents = self.for_agents.as_ref();
+        let for_agents = for_agents.map_or(0, |some| some.picture.png.len() + blank(&some.no_cameras));
+        self.shown.png.len() + blank(&self.no_cameras) + for_agents + for_report
     }
 }
 
@@ -87,8 +102,32 @@ pub struct AreaKept {
     pub area: AreaOwned,
     /// Its picture.
     pub picture: Arc<PictureOwned>,
+    /// Its picture with the cameras on it blank; `None` when none is.
+    pub no_cameras: Option<NoCameras>,
     /// Its pictures for a bug report. No command answers with them.
     pub for_report: Option<Arc<ReportPngs>>,
+}
+
+impl AreaKept {
+    /// Its picture for one who sees the cameras that `leave` says.
+    pub fn picture_for(&self, leave: CameraLeave) -> &PictureOwned {
+        self.blank_for(leave).unwrap_or(&self.picture)
+    }
+
+    /// It with what [Self::picture_for] shows told beside it.
+    pub fn area_for(&self, leave: CameraLeave) -> AreaOwned {
+        let mut area = self.area.clone();
+        if let Some(blank) = self.blank_for(leave) {
+            area.about = blank.about.clone();
+        }
+        area
+    }
+
+    /// The picture with its cameras blank, for one who does not see all of them.
+    fn blank_for(&self, leave: CameraLeave) -> Option<&PictureOwned> {
+        let blank = self.no_cameras.as_ref().filter(|blank| !blank.of.iter().all(|of| leave.sees(*of)))?;
+        Some(&blank.picture)
+    }
 }
 
 /// The part of an area an agent gets that does not see every tile on it.
@@ -99,7 +138,7 @@ struct Reduced {
 
 impl Reduced {
     /// `whole` with nothing of the tiles closed to an agent. What is in no known tile stays out too.
-    fn of(whole: &AreaKept, ForAgents { closed, picture }: ForAgents) -> Self {
+    fn of(whole: &AreaKept, ForAgents { closed, picture, no_cameras }: ForAgents) -> Self {
         let is_open = |tile: &Option<TileNumber>| tile.is_some_and(|tile| closed.iter().all(|seen| seen.tile != tile));
         let widgets: Vec<_> = whole.area.widgets.iter().filter(|widget| is_open(&widget.tile)).cloned().collect();
         let area = AreaOwned {
@@ -109,7 +148,7 @@ impl Reduced {
             time: None,
             ..whole.area.clone()
         };
-        let kept = Arc::new(AreaKept { area, picture, for_report: None });
+        let kept = Arc::new(AreaKept { area, picture, no_cameras, for_report: None });
         Self { closed, kept }
     }
 }
@@ -196,8 +235,8 @@ impl Areas {
         }
         self.drawn = self.drawn.checked_add(1).expect("no person draws four billion areas");
         area.id = AreaId(self.drawn);
-        let AreaPictures { shown, for_agents, for_report } = pictures;
-        let kept = Arc::new(AreaKept { area, picture: shown, for_report });
+        let AreaPictures { shown, for_agents, no_cameras, for_report } = pictures;
+        let kept = Arc::new(AreaKept { area, picture: shown, no_cameras, for_report });
         let reduced = for_agents.map(|for_agents| Reduced::of(&kept, for_agents));
         self.kept.push_back(Held {
             kept: Arc::clone(&kept),

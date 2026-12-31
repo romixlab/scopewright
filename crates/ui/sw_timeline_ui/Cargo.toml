@@ -50,6 +50,8 @@ sw_layouts = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # which lanes a value of any type splits into (TL-381)
 sw_lane_split = { workspace = true }
+# which lanes are cameras, for what an agent may see of them (CAM-3)
+sw_camera = { workspace = true }
 # the packets of a connection, opened in their panel (NET-6)
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["std"] }

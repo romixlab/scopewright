@@ -7118,6 +7118,8 @@ dependencies = [
  "sw_areas_ui",
  "sw_audio_in",
  "sw_audio_in_ui",
+ "sw_camera",
+ "sw_camera_ui",
  "sw_can_items",
  "sw_can_ui",
  "sw_capture",
@@ -7976,6 +7978,7 @@ dependencies = [
  "sw_actors_api",
  "sw_api_types",
  "sw_areas_api",
+ "sw_camera_api",
  "sw_can_items",
  "sw_capture_api",
  "sw_charts_api",
@@ -8208,6 +8211,61 @@ dependencies = [
  "sw_session_host",
  "wire_weaver",
  "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_camera"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "inventory",
+ "sw_api_types",
+ "sw_camera_api",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_describe",
+ "sw_reader",
+ "sw_track_reads",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
+name = "sw_camera_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_layouts_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_camera_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_api",
+ "sw_api_types",
+ "sw_camera",
+ "sw_camera_api",
+ "sw_commands",
+ "sw_panel_testkit",
+ "sw_panels",
+ "sw_timeline_ui",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
  "ww_si",
 ]
 
@@ -8528,6 +8586,8 @@ dependencies = [
  "sw_areas_api",
  "sw_attach",
  "sw_calls",
+ "sw_camera",
+ "sw_camera_api",
  "sw_can",
  "sw_capture",
  "sw_capture_api",
@@ -8653,6 +8713,8 @@ dependencies = [
  "sw_api",
  "sw_api_types",
  "sw_areas_api",
+ "sw_camera",
+ "sw_camera_api",
  "sw_can",
  "sw_can_items",
  "sw_capture",
@@ -9152,6 +9214,7 @@ dependencies = [
 name = "sw_describers"
 version = "0.37.0-beta.2"
 dependencies = [
+ "sw_camera",
  "sw_can",
  "sw_describe",
  "sw_gpio",
@@ -9835,6 +9898,7 @@ dependencies = [
  "eventfull_view",
  "logweaver_marks",
  "sw_api_types",
+ "sw_camera",
  "sw_can",
  "sw_capture",
  "sw_chart_tracks",
@@ -11951,6 +12015,7 @@ dependencies = [
  "sw_api",
  "sw_api_types",
  "sw_areas_ui",
+ "sw_camera",
  "sw_capture",
  "sw_capture_api",
  "sw_chart_tracks",

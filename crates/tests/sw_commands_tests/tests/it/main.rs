@@ -10,6 +10,7 @@ mod asking;
 mod big;
 mod boards;
 mod bursts;
+mod camera;
 mod can;
 mod can_health;
 mod can_logs;

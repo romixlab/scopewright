@@ -10,6 +10,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod alone;
+pub(crate) mod cameras;
 pub(crate) mod develop;
 pub(crate) mod floats;
 
@@ -20,13 +21,14 @@ use std::time::Duration;
 use sw_across::{Across, WindowId, time};
 use sw_api::sw_api_types::{SessionId, TileNumber, TrackId};
 use sw_api::sw_picture_api::PictureError;
-use sw_commands::{AreaPictures, Commands, Develop, Framed, Photographer, TileSeen, Wanted};
+use sw_commands::{AreaPictures, CameraLeave, Commands, Develop, Framed, Photographer, TileSeen, Wanted};
 use sw_timeline_ui::{Look, Looked, look_at, looked};
 use ve_picture::{Outline, Shot, Ticket};
 use wire_weaver::call::BoxFuture;
 use ww_si::{Millis, Percent};
 
 use crate::scene::{self, Shown, Tile};
+use cameras::Cameras;
 use develop::{Closed, Cut, develop, develop_area};
 
 /// Most asks waiting for a frame.
@@ -63,6 +65,9 @@ struct Exposed {
     title: String,
     scale: Percent<u8>,
     closed: Closed,
+    cameras: Cameras,
+    /// Whose cameras it may show.
+    leave: CameraLeave,
 }
 
 impl Answer {
@@ -77,12 +82,17 @@ impl Answer {
     fn send(self, exposed: Result<Exposed, PictureError>) {
         match self {
             Self::Picture(answer) => {
-                let work = exposed.map(|of| Box::new(move || develop(&of.shot, &of.cut, of.looked, (of.title, of.scale))) as Develop);
+                let work = exposed.map(|of| {
+                    let hidden = of.cameras.hidden_from(of.leave);
+                    Box::new(move || develop(&of.shot, &of.cut, of.looked, (of.title, of.scale), &hidden)) as Develop
+                });
                 let _unheard = answer.send(work);
             }
             Self::Area(answer) => {
-                let work = exposed
-                    .map(|of| Box::new(move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale), of.closed)) as DevelopArea);
+                let work = exposed.map(|of| {
+                    let blank = move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale), (of.closed, &of.cameras));
+                    Box::new(blank) as DevelopArea
+                });
                 let _unheard = answer.send(work);
             }
         }
@@ -125,6 +135,8 @@ pub(crate) struct Aim {
     pub(crate) scale: Percent<u8>,
     /// The tiles on it that some agent of its project does not see.
     pub(crate) closed: Closed,
+    /// The Camera views and the timelines on it.
+    pub(crate) cameras: Cameras,
 }
 
 /// An order for the window that shows what it is of.
@@ -327,12 +339,20 @@ impl Here<'_> {
         let Taking { sent, aim, look, .. } = taking;
         let seen = looked(self.ctx, look);
         let now = self.scene.aim(&sent.order);
+        let leave = match &sent.order {
+            Order::Of(wanted) => wanted.cameras,
+            // the person drew it: what an agent gets of it is made beside it
+            Order::Lasso(_) => CameraLeave::All,
+        };
         let exposed = match shot.map_err(develop::why).and_then(|shot| Ok((shot, now?))) {
             // between the ask and the pixels it stood still: they show it and nothing else
             Ok((shot, now)) if aim.stayed(&now) => {
                 aim.narrowed(&seen).map(|(cut, title)| Exposed {
                     shot,
                     cut,
+                    // as of the closed ones, where they were at the ask and where they are now
+                    cameras: aim.cameras.and(now.cameras).told(&seen),
+                    leave,
                     looked: seen,
                     title,
                     scale: aim.scale,
@@ -369,6 +389,7 @@ impl Scene<'_> {
                     title: under.map_or("Window", |tile| &tile.seen.title).to_owned(),
                     scale: Percent::new(100),
                     closed: shown.map(|shown| Closed::on(shown, outline)).unwrap_or_default(),
+                    cameras: shown.map(|shown| Cameras::on(shown, None)).unwrap_or_default(),
                 })
             }
             Order::Of(wanted) => match &wanted.view {
@@ -392,6 +413,7 @@ impl Scene<'_> {
             title: "Window".to_owned(),
             scale: wanted.scale,
             closed: Closed::default(),
+            cameras: Cameras::on(shown, None),
         })
     }
 
@@ -435,6 +457,7 @@ fn aim_at(shown: &Shown, tile: &Tile, wanted: &Wanted) -> Result<Aim, PictureErr
         title: tile.seen.title.clone(),
         scale: wanted.scale,
         closed: Closed::default(),
+        cameras: Cameras::on(shown, Some(place.layer)),
     })
 }
 

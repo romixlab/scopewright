@@ -757,6 +757,10 @@
           "description": "Something that is not of the tile was over it."
         },
         {
+          "const": "Camera",
+          "description": "The frames of a camera, which the person did not let the caller see: `camera.see_frames` asks."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."

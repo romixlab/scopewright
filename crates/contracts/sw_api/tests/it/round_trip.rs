@@ -215,6 +215,7 @@ fn the_root_has_the_nine_areas_and_the_devices_mount() {
             "charts",
             "net",
             "firmware",
+            "camera",
             "devices",
             "devices_keys"
         ]

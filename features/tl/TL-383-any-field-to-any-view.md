@@ -23,6 +23,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/field_drag.rs
   - crates/ui/sw_tree_ui/tests/it/fields.rs
   - crates/product/scopewright/tests/it/at_playhead.rs
+agents:
+  area: views
+  can: Put a field of an item, a device or a table onto a lane, a new lane or an axis.
+  reach: [session.fields]
+  words: [drag, column, field, axis]
 ---
 
 Written, not yet compiled or run. A field of a source is a track with a path in its items, or a table with a column

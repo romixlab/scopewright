@@ -350,7 +350,11 @@ async fn an_agent_gets_an_area_without_the_tiles_closed_to_it() {
     area_of.about = shown.about.clone();
     area_of.widgets = cut_list([under(4, "the other's text"), under(1, "the timeline")]);
     let closed: Vec<TileSeen> = tiles(session).into_iter().filter(|tile| tile.tile == TileNumber(4)).collect();
-    let for_agents = Some(ForAgents { closed, picture: Arc::new(picture("Timeline", 3)) });
+    let for_agents = Some(ForAgents {
+        closed,
+        picture: Arc::new(picture("Timeline", 3)),
+        no_cameras: None,
+    });
     let held = bench.commands.keep_area(area_of, AreaPictures { for_agents, ..Arc::new(shown).into() });
     let id = held.as_ref().expect("room for it").id();
     let link = bench.commands.give_area(id, OWN).expect("the agent runs");

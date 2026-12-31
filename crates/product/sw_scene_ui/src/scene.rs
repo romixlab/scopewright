@@ -44,7 +44,7 @@ pub struct Tile {
     /// Where its widget is held in memory.
     pub(crate) held: usize,
     /// The name its kind is saved by.
-    kind: &'static str,
+    pub(crate) kind: &'static str,
 }
 
 impl Tile {

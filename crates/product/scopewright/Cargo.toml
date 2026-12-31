@@ -48,6 +48,7 @@ sw_actors_ui = { workspace = true }
 sw_agent = { workspace = true }
 sw_agent_ui = { workspace = true }
 sw_adc = { workspace = true }
+sw_camera_ui = { workspace = true }
 sw_can_ui = { workspace = true }
 sw_logic_ui = { workspace = true }
 sw_spi_ui = { workspace = true }
@@ -260,6 +261,8 @@ sw_hub_testkit = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync"] }
 # the mock dongle, whose panels open for a page about it (PLAT-6)
 sw_panel_testkit = { workspace = true }
+# a camera made up in memory, whose pictures an agent may not see (CAM-3)
+sw_camera = { workspace = true, features = ["test-support"] }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }

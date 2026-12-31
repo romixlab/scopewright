@@ -24,7 +24,7 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
 - Files: a project, or sound files (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) placed on the timeline by their date or by hand, also several on one lane.
   Topic `sound`; `session.tapes.open_file`, `session.tapes.move_runs`; projects are under `session.project`.
 - Network captures (pcap, pcapng): packets by a filter, one packet as a tree, headers and connections as tracks. Topic
-  `network`; `net`.
+  `network`; `net`. Cameras: `cameras`; `camera`.
 - MCAP files (`.mcap`, of ROS 2 or Foxglove): numbers, states, logs and CAN frames as tracks, by `session.tapes.open_file`.
 - Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV, MCAP, raw IQ and more), as a job. Topic `sound`;
   `session.exports`.

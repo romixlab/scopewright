@@ -97,6 +97,8 @@ pub enum BlankedWhy {
     Secret,
     /// Something that is not of the tile was over it.
     Over,
+    /// The frames of a camera, which the person did not let the caller see: `camera.see_frames` asks.
+    Camera,
 }
 
 /// A timeline on a picture.

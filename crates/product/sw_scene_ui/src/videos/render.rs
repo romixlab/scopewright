@@ -361,6 +361,9 @@ fn await_fonts(shared: &Shared, wanted: &RenderWanted) -> Result<(), Halt> {
 /// The view that is `wanted`, its data read.
 fn portrait(shared: &Shared, commands: &Commands, wanted: &RenderWanted) -> Result<Portrait, Halt> {
     let mut portrait = Portrait::of_scene(&shared.ctx, commands, &wanted.scene)?;
+    if !wanted.cameras.sees(Some(wanted.session)) {
+        portrait = portrait.without_cameras();
+    }
     while !portrait.read_on()? {
         shared.goes_on(wanted)?;
     }

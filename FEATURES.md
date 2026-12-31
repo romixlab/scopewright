@@ -444,6 +444,12 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [SPI-3 Sending SPI transfers](features/spi/SPI-3-send-transfers.md): Transfers sent on an SPI bus of a device, by a person, a script or an agent.
 - 🚧 [SPI-4 SPI panel](features/spi/SPI-4-panel.md): An SPI bus has a panel with its transfers, bytes to send, a watch and the configuration.
 
+## Cameras (`CAM`)
+
+- 🚧 [CAM-1 Camera lane](features/cam/CAM-1-camera-lane.md): A track of compressed video packets is a camera; its frames, key frames and gaps show, and commands go frame by frame.
+- 🚧 [CAM-2 Camera view](features/cam/CAM-2-camera-view.md): The frame at the playhead with its number and time, and buttons and keys that go frame by frame.
+- 🚧 [CAM-3 An agent's leave to see frames](features/cam/CAM-3-agents-see-frames.md): Cameras are blank in every picture and film an agent takes until the person lets it see the frames of a project.
+
 ## Dropped and superseded
 
 - ❌ [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets. Superseded by DATA-1.

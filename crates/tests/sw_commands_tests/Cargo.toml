@@ -107,6 +107,9 @@ sw_devices_api = { workspace = true, features = ["local"] }
 sw_dfu = { workspace = true, features = ["test-support"] }
 sw_export_programs = { workspace = true }
 sw_fake_box = { workspace = true }
+# a camera made up in memory (CAM-1)
+sw_camera = { workspace = true, features = ["test-support"] }
+sw_camera_api = { workspace = true, features = ["local"] }
 sw_can = { workspace = true }
 sw_fake_can_bus = { workspace = true }
 # an analyzer, its lanes and the SPI on them (LA-1, SPI-1)

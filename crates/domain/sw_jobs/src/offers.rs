@@ -80,6 +80,7 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
         entries.extend(crate::packets::frames_entries());
     }
     entries.extend(holds(crate::can::is_frames).then(crate::can::entry));
+    entries.extend(holds(sw_camera::is_camera).then(crate::camera::entry));
     entries.extend(crate::recompute::entry(store, known, track));
     entries.extend(crate::respan::offers(captures, track, (known, selection)));
     entries.extend(analyse_entries(captures, track));

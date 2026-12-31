@@ -90,7 +90,7 @@ fn taken() -> Photo {
         length: Bytes::new(3),
     };
     let shown = Arc::new(PictureOwned { size, about, png: cut_list([1, 2, 3]) });
-    Photo::Taken(AreaPictures { shown, for_report: None, for_agents: None })
+    Photo::Taken(AreaPictures::from(shown))
 }
 
 /// The selection of a timeline.

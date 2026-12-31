@@ -7,7 +7,7 @@ use egui::{Rect, Vec2};
 use egui_wgpu::RenderState;
 use futures_channel::oneshot;
 use std::collections::VecDeque;
-use sw_api::sw_api_types::{PICTURE_BLANKS_MAX, PictureAboutOwned, cut_list, cut_text};
+use sw_api::sw_api_types::{Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PictureAboutOwned, cut_list, cut_text};
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
 use sw_commands::{Commands, Develop, Framed, Wanted};
 use sw_export_ui::{Photo, PhotoSize, Pixels, write_png};
@@ -34,6 +34,8 @@ struct Drawing {
     photo: Photo,
     /// The pixels of a point.
     scale: f32,
+    /// Whoever gets it may not see the frames of cameras.
+    hides_cameras: bool,
     answer: oneshot::Sender<Taken>,
 }
 
@@ -55,7 +57,10 @@ impl Alone {
             && let Some((wanted, answer)) = self.waiting.pop_front()
         {
             match state.ok_or(PictureError::NotDrawn).and_then(|state| begin((ctx, state), commands, &wanted)) {
-                Ok((portrait, photo, scale)) => self.drawing = Some(Drawing { portrait, photo, scale, answer }),
+                Ok((portrait, photo, scale)) => {
+                    let hides_cameras = !wanted.cameras.sees(Some(wanted.session));
+                    self.drawing = Some(Drawing { portrait, photo, scale, hides_cameras, answer });
+                }
                 Err(why) => {
                     let _unheard = answer.send(Err(why));
                 }
@@ -81,7 +86,8 @@ impl Drawing {
     fn done(self, ctx: &egui::Context, pixels: Pixels) {
         let looked = self.portrait.looked(ctx);
         let (title, scale) = (self.portrait.title().to_owned(), self.scale);
-        let develop: Develop = Box::new(move || packed(pixels, looked, (&title, scale)));
+        let cameras: Vec<Rect> = looked.iter().filter(|_| self.hides_cameras).flat_map(Looked::cameras).collect();
+        let develop: Develop = Box::new(move || packed(pixels, (looked, &cameras), (&title, scale)));
         let _unheard = self.answer.send(Ok(develop));
     }
 }
@@ -109,7 +115,10 @@ fn portrait(ctx: &egui::Context, commands: &Commands, wanted: &Wanted) -> Result
         Framed::Xy(xy) => (Portrait::of_xy(ctx, commands, (xy.pair, xy.at)), (xy.width, xy.height)),
         Framed::Track(_) | Framed::Tile { .. } | Framed::Window => return Err(PictureError::NotDrawn),
     };
-    let portrait = made.map_err(|why| not_drawn(&why))?;
+    let mut portrait = made.map_err(|why| not_drawn(&why))?;
+    if !wanted.cameras.sees(Some(wanted.session)) {
+        portrait = portrait.without_cameras();
+    }
     Ok((portrait, egui::vec2(f32::from(size.0), f32::from(size.1)), wanted.scale))
 }
 
@@ -126,8 +135,13 @@ fn not_drawn(why: &str) -> PictureError {
     PictureError::NotDrawn
 }
 
-/// `pixels` as a picture headed `title`, half as large as often as it takes to fit the limit of its PNG.
-fn packed(mut pixels: Pixels, looked: Option<Looked>, (title, mut scale): (&str, f32)) -> Result<PictureOwned, PictureError> {
+/// `pixels` as a picture headed `title`, half as large as often as it takes to fit the limit of its PNG. The `cameras` on it are
+/// blank.
+fn packed(
+    mut pixels: Pixels,
+    (looked, cameras): (Option<Looked>, &[Rect]),
+    (title, mut scale): (&str, f32),
+) -> Result<PictureOwned, PictureError> {
     loop {
         let mut png = Vec::new();
         write_png(&mut png, &pixels, scale, &[], &|_| std::ops::ControlFlow::Continue(())).map_err(|why| not_drawn(&why.to_string()))?;
@@ -137,7 +151,7 @@ fn packed(mut pixels: Pixels, looked: Option<Looked>, (title, mut scale): (&str,
             let percent = Percent::new((scale * 100.0).round().clamp(1.0, 100.0) as u8);
             return Ok(PictureOwned {
                 size: PictureSize { width, height, scale: percent, length },
-                about: about(looked, (title, scale)),
+                about: about(looked, cameras, (title, scale)),
                 png,
             });
         }
@@ -147,12 +161,15 @@ fn packed(mut pixels: Pixels, looked: Option<Looked>, (title, mut scale): (&str,
 }
 
 /// What the picture shows, a point being `scale` pixels.
-fn about(looked: Option<Looked>, (title, scale): (&str, f32)) -> PictureAboutOwned {
+fn about(looked: Option<Looked>, cameras: &[Rect], (title, scale): (&str, f32)) -> PictureAboutOwned {
     let at = |rect: Rect| rect.is_positive().then(|| on_picture(rect * scale));
     PictureAboutOwned {
         title: cut_text(title),
         timelines: cut_list(looked.and_then(|looked| looked.told(at))),
-        blanked: cut_list::<_, PICTURE_BLANKS_MAX>([]),
+        blanked: cut_list::<_, PICTURE_BLANKS_MAX>(cameras.iter().filter_map(|rect| {
+            let rect = at(*rect)?;
+            Some(Blanked { rect, why: BlankedWhy::Camera })
+        })),
         widgets_left_out: Count::new(0),
         widgets: cut_list([]),
     }
