@@ -98,7 +98,7 @@ fn class_of(transfer: &SpiTransferOwned) -> u8 {
     }
 }
 
-/// Tells a [LineNoteOwned] in shrink_wrap bytes: pulses taken out, or lines sampled too slowly for the signal or the filter.
+/// Tells a [LineNoteOwned] in shrink_wrap bytes: pulses taken out, lines sampled too slowly, or words not read.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoteDescriber;
 
@@ -138,6 +138,13 @@ impl Describe for NoteDescriber {
             LineNoteWhatOwned::FilterIdle { shortest, sample } => {
                 let text = format!("sampled every {} ns, so the filter of {} ns takes nothing out", sample.get(), shortest.get());
                 Some(Description::new(text, "filter idle".to_owned(), 1))
+            }
+            LineNoteWhatOwned::NotRead { line, words } => {
+                let line = line.as_str();
+                let text = format!("{line}: {} words not read, as a level inside them is not known", words.get());
+                let mut told = Description::new(text, format!("{line} not read"), 1);
+                told.text("line", line.to_owned());
+                Some(told)
             }
             _ => None,
         }
@@ -205,5 +212,16 @@ mod tests {
         let note = LineNoteOwned { start: Nanos::new(0), end: Nanos::new(5), what };
         let told = NoteDescriber.describe(&note.to_ww_bytes_owned().unwrap(), 0, 3).unwrap();
         assert_eq!(told.line, "sampled every 100 ns, so the filter of 50 ns takes nothing out");
+    }
+
+    #[test]
+    fn a_note_says_how_many_words_were_not_read() {
+        let what = LineNoteWhatOwned::NotRead {
+            line: MaxLen::new("rx".to_owned()).unwrap(),
+            words: Count::new(2),
+        };
+        let note = LineNoteOwned { start: Nanos::new(0), end: Nanos::new(5), what };
+        let told = NoteDescriber.describe(&note.to_ww_bytes_owned().unwrap(), 0, 3).unwrap();
+        assert_eq!((told.line.as_str(), told.class), ("rx: 2 words not read, as a level inside them is not known", 1));
     }
 }

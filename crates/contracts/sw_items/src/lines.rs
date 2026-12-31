@@ -49,4 +49,11 @@ pub enum LineNoteWhat<'i> {
         /// The time from one sample to the next.
         sample: Nanos<u64>,
     },
+    /// Words were left out of what was decoded, as a level inside them is not known. None of their bits is guessed.
+    NotRead {
+        /// The line, as the decoder names it: `rx`.
+        line: MaxLen<&'i str, LINE_NAME_MAX>,
+        /// How many.
+        words: Count<Item, u64>,
+    },
 }
