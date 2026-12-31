@@ -11,6 +11,7 @@ use crate::{APP, Work};
 use eventfull_module_api::{DeviceKind, DeviceOwned, PermissionKindOwned, PermissionOwned, ShapeOwned};
 use eventfull_module_host::{AllowList, Found, Grants, ModuleFile, Place, Standing, read_module};
 use minisign::{KeyAlgorithm, KeyPair};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use sw_modules::InUse;
 use ww_si::Bytes;
@@ -158,6 +159,7 @@ const ALL: Grants = Grants {
     temporary_files: Some(Bytes::new(1 << 20)),
     gpu: true,
     network: true,
+    openers: BTreeSet::new(),
     unprotected: false,
 };
 

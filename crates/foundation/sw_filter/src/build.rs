@@ -24,11 +24,11 @@ pub struct Builder {
 
 /// A check of the filter it was made for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Nth(pub(crate) Index<Item, usize>);
+pub struct Nth(pub(crate) Index<Item, u32>);
 
 /// A leaf of the filter it was made for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NthLeaf(pub(crate) Index<Item, usize>);
+pub struct NthLeaf(pub(crate) Index<Item, u32>);
 
 /// What an item has to be. Who makes one limits how deep it lies in another to [DEPTH_MAX](crate::DEPTH_MAX).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +83,11 @@ fn joined(tests: &[Test], ends: bool, each: impl Fn(&Test) -> Option<bool>) -> O
     all
 }
 
+/// The place of what is added next to `list`. A filter ends long before the places do, by [COMPARISONS_MAX].
+fn next_of<T>(list: &[T]) -> Index<Item, u32> {
+    Index::new(u32::try_from(list.len()).unwrap_or(u32::MAX))
+}
+
 impl Builder {
     /// Counts a comparison, which stands at the byte `at`: each value of a set is one, and each name alone.
     ///
@@ -100,7 +105,7 @@ impl Builder {
 
     /// The test that `name`, which stands for `named`, is what `asks` says.
     pub fn check(&mut self, name: &str, named: Named, asks: Asks) -> Test {
-        let nth = Nth(Index::new(self.checks.len()));
+        let nth = Nth(next_of(&self.checks));
         let is_whole = matches!(named, Named::Field(Kind::Natural | Kind::Whole | Kind::Flag));
         self.checks.push(Check { name: name.to_owned(), is_whole, asks });
         Test::Passes(nth)
@@ -109,7 +114,7 @@ impl Builder {
     /// The test that `evaluate` works out from a value of each of `names`; `is_unequal` where it tells whether two values
     /// differ, which holds for a name of several fields only where all of them do.
     pub fn leaf(&mut self, names: Vec<String>, is_unequal: bool, evaluate: Arc<dyn Evaluate>) -> Test {
-        let nth = NthLeaf(Index::new(self.leaves.len()));
+        let nth = NthLeaf(next_of(&self.leaves));
         self.leaves.push(Leaf { names, is_unequal, evaluate });
         Test::Asks(nth)
     }

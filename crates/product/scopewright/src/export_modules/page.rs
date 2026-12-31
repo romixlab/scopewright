@@ -323,6 +323,7 @@ fn grant(kind: &PermissionKindOwned) -> Option<Grant> {
         PermissionKindOwned::TemporaryFiles(_) => Some(Grant::TemporaryFiles),
         PermissionKindOwned::Gpu => Some(Grant::Gpu),
         PermissionKindOwned::Network => Some(Grant::Network),
+        PermissionKindOwned::Opener(opener) => Some(Grant::Opener(opener.clone())),
         PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => None,
     }
 }

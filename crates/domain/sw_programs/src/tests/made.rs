@@ -9,6 +9,7 @@ use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned 
 use eventfull_step_module::api::{FindingsOwned, InputInfoOwned, PlanOwned, RequestOwned, RoleNeeded, StepInfoOwned};
 use eventfull_step_module::{Step, need};
 use shrink_wrap::SerializeShrinkWrapOwned as _;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use sw_modules::InUse;
 
@@ -20,6 +21,7 @@ pub(super) const GRANTS: Grants = Grants {
     temporary_files: None,
     gpu: false,
     network: false,
+    openers: BTreeSet::new(),
     unprotected: true,
 };
 

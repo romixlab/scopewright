@@ -56,7 +56,7 @@ impl Day {
         if text.len() != 10 || !text.bytes().enumerate().all(is_formed) {
             return None;
         }
-        let part = |range| text.get(range)?.parse::<u16>().ok();
+        let part = |range: core::ops::Range<usize>| text.get(range)?.parse::<u16>().ok();
         let (year, month, day) = (part(0..4)?, part(5..7)?, part(8..10)?);
         let is_leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         let days = match month {

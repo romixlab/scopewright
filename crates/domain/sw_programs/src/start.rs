@@ -291,9 +291,12 @@ impl Drop for Host {
 /// Whether `now` lets a program do anything that `known` does not.
 fn grants_more(now: &Grants, known: &Grants) -> bool {
     // each by name, so that a new one is compared too
-    let Grants { memory, temporary_files, gpu, network, unprotected } = *now;
-    let is_new = [(gpu, known.gpu), (network, known.network), (unprotected, known.unprotected)];
-    memory > known.memory || temporary_files > known.temporary_files || is_new.iter().any(|(now, known)| *now && !known)
+    let Grants { memory, temporary_files, gpu, network, openers, unprotected } = now;
+    let is_new = [(*gpu, known.gpu), (*network, known.network), (*unprotected, known.unprotected)];
+    *memory > known.memory
+        || *temporary_files > known.temporary_files
+        || !openers.is_subset(&known.openers)
+        || is_new.iter().any(|(now, known)| *now && !known)
 }
 
 /// Tells `tell` once `stopping` says to stop or `is_barred` that the program must not run, as long as anybody listens.
@@ -335,6 +338,7 @@ pub(crate) fn with_causes(error: &(dyn core::error::Error + 'static)) -> String 
 #[cfg(test)]
 mod tests {
     use super::{Grants, grants_more, watch_for_stop};
+    use std::collections::BTreeSet;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::runtime::Builder;
@@ -365,17 +369,19 @@ mod tests {
             temporary_files: Some(Bytes::new(2)),
             gpu: true,
             network: true,
+            openers: ["a card".to_owned()].into(),
             unprotected: true,
         };
         let none = Grants::default();
         assert!(!grants_more(&some, &some));
         assert!(!grants_more(&none, &some));
         for less in [
-            Grants { memory: Some(Bytes::new(1)), ..some },
-            Grants { temporary_files: None, ..some },
-            Grants { gpu: false, ..some },
-            Grants { network: false, ..some },
-            Grants { unprotected: false, ..some },
+            Grants { memory: Some(Bytes::new(1)), ..some.clone() },
+            Grants { temporary_files: None, ..some.clone() },
+            Grants { gpu: false, ..some.clone() },
+            Grants { network: false, ..some.clone() },
+            Grants { openers: BTreeSet::new(), ..some.clone() },
+            Grants { unprotected: false, ..some.clone() },
         ] {
             assert!(grants_more(&some, &less), "{less:?}");
         }

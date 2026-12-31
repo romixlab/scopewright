@@ -23,7 +23,7 @@ pub struct NumberRange<'f> {
 
 /// The range that `test` over `checks` is; `None` where it is none, or lets nothing through.
 pub(crate) fn of<'f>(test: &Test, checks: &'f [Check]) -> Option<NumberRange<'f>> {
-    let one = |nth: &Index<Item, usize>| of_check(checks.get(nth.get())?);
+    let one = |nth: &Index<Item, u32>| of_check(checks.get(nth.get() as usize)?);
     let range = match test {
         Test::Passes(Nth(nth)) => one(nth)?,
         Test::All(tests) => {

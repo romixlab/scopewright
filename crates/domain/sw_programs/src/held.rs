@@ -13,8 +13,7 @@ use crate::withdrawals::{Withdrawals, WithdrawnState};
 use crate::work::Offers;
 use crate::{Programs, Work};
 use eventfull_module_host::{
-    AllowList, Confinement, Grant, Grants, KeptList, ModuleFile, OpenPart, PersonsAct, Relay, Standing, clear_work, closes_files, find,
-    stays_open,
+    Confinement, Grant, Grants, KeptList, ModuleFile, OpenPart, PersonsAct, Relay, Standing, clear_work, closes_files, find, stays_open,
 };
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -132,7 +131,7 @@ fn usable(one: &One, row: &ProgramRow) -> Vec<Usable> {
     let offers = one.offers.iter().filter(|(work, _)| *work != Work::Export && row.is_in_use(*work));
     let usable = |offers: &Offers| Usable {
         file: file.clone(),
-        grants: *grants,
+        grants: grants.clone(),
         has_network: connects(file, grants),
         offers: offers.clone(),
     };
@@ -477,7 +476,7 @@ impl Programs {
         self.change(
             Way::Takes,
             Box::new(move |list| {
-                list.take_back(&module, grant);
+                list.take_back(&module, &grant);
                 Ok(())
             }),
         );

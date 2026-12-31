@@ -144,7 +144,7 @@ impl Modules {
                 }
             };
             let grants = if let Standing::Allowed(grants) = &standing {
-                *grants
+                grants.clone()
             } else {
                 Grants::default()
             };

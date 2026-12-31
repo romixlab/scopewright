@@ -73,7 +73,7 @@ impl Asking {
             Standing::New | Standing::Lacking { .. } | Standing::Allowed(_) => (&[], &[]),
         };
         let grants = match standing {
-            Standing::Allowed(grants) => *grants,
+            Standing::Allowed(grants) => grants.clone(),
             _ => Grants::default(),
         };
         let ask = |permission: &PermissionOwned| Ask {
@@ -131,7 +131,7 @@ impl Asking {
             if let Some(withdrawn) = &self.row.withdrawn {
                 super::withdrawn::asked(ui, withdrawn);
             }
-            let before = self.grants;
+            let before = self.grants.clone();
             self.permissions(ui);
             self.left_open(ui);
             if self.grants != before {
@@ -207,6 +207,7 @@ impl Asking {
             ui.horizontal_wrapped(|ui| {
                 let never = match kind {
                     PermissionKindOwned::Device(_) => Some("Scopewright gives no device to a module program"),
+                    PermissionKindOwned::Opener(_) => Some("This version of Scopewright opens nothing for a module program"),
                     PermissionKindOwned::Newer(_) => Some("This version of Scopewright does not know it"),
                     _ => None,
                 };
@@ -286,7 +287,7 @@ fn set(grants: &mut Grants, kind: &PermissionKindOwned, is_on: bool) {
         PermissionKindOwned::TemporaryFiles(most) => grants.temporary_files = is_on.then_some(*most),
         PermissionKindOwned::Gpu => grants.gpu = is_on,
         PermissionKindOwned::Network => grants.network = is_on,
-        PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => {}
+        PermissionKindOwned::Opener(_) | PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => {}
     }
 }
 
@@ -298,6 +299,7 @@ pub(super) fn asked(kind: &PermissionKindOwned) -> String {
         PermissionKindOwned::Gpu => "Compute on the graphics processor".to_owned(),
         PermissionKindOwned::Network => "Use the network".to_owned(),
         PermissionKindOwned::Device(device) => format!("Use a device: {}", device.label),
+        PermissionKindOwned::Opener(opener) => format!("Have Scopewright open for it: {opener}"),
         PermissionKindOwned::Newer(_) => "Something this version does not know".to_owned(),
     }
 }
@@ -319,6 +321,9 @@ pub(super) const fn tip(kind: &PermissionKindOwned) -> &'static str {
              already tells it the names of the columns; it learns the title and the origin only when an export starts"
         }
         PermissionKindOwned::Device(_) => "A device of this PC",
+        PermissionKindOwned::Opener(_) => {
+            "Something the app opens in its place, such as a network card. It gets the bytes and not the source"
+        }
         PermissionKindOwned::Newer(_) => "A newer Scopewright may know it",
     }
 }

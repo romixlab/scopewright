@@ -98,7 +98,7 @@ fn a_permission_an_older_version_takes_back_leaves_the_rest() {
     agree(&mut list, &file, &Work::ALL).expect("the list takes it");
 
     let mut list = older(&list);
-    list.take_back(MODULE, Grant::Network);
+    list.take_back(MODULE, &Grant::Network);
     let agreed = Agreed::of(older(&list));
     for work in Work::ALL {
         assert_eq!(agreed.standing(&file, work), Standing::Allowed(GRANTS), "{work:?}");

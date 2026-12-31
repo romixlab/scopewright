@@ -32,7 +32,7 @@ impl Usable {
     /// Adds it to `modules`, each start of it by `host`.
     pub(crate) fn add_to(&self, modules: &mut InUse, host: &Arc<Host>) {
         let shape = self.file.shape.clone();
-        let (host, file, known) = (Arc::clone(host), self.file.clone(), self.grants);
+        let (host, file, known) = (Arc::clone(host), self.file.clone(), self.grants.clone());
         match &self.offers {
             Offers::Formats => {}
             Offers::Readers(readers) => {

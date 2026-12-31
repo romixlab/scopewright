@@ -87,13 +87,13 @@ impl<'f> Found<'f> {
     }
 
     /// What the leaf `nth` says of the item.
-    pub(crate) fn asks(&self, nth: Index<Item, usize>) -> Option<bool> {
-        self.leaves.get(nth.get())?.passes(self.values.get(nth.get())?)
+    pub(crate) fn asks(&self, nth: Index<Item, u32>) -> Option<bool> {
+        self.leaves.get(nth.get() as usize)?.passes(self.values.get(nth.get() as usize)?)
     }
 
     /// Whether the item passes the check `nth`.
-    pub(crate) fn passes(&self, nth: Index<Item, usize>) -> bool {
-        let (Some(check), Some(state)) = (self.checks.get(nth.get()), self.states.get(nth.get())) else {
+    pub(crate) fn passes(&self, nth: Index<Item, u32>) -> bool {
+        let (Some(check), Some(state)) = (self.checks.get(nth.get() as usize), self.states.get(nth.get() as usize)) else {
             return false;
         };
         match check.asks {

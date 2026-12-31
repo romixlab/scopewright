@@ -232,7 +232,7 @@ fn entry_of_all(file: &ModuleFile, is_unprotected: bool) -> String {
         PermissionKindOwned::TemporaryFiles(most) => Some(format!("{INDENT}temporary-files asked {0} granted {0}", most.get())),
         PermissionKindOwned::Gpu => Some(format!("{INDENT}gpu granted")),
         PermissionKindOwned::Network => Some(format!("{INDENT}network granted")),
-        PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => None,
+        PermissionKindOwned::Opener(_) | PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => None,
     }));
     lines.push(format!("{INDENT}unprotected {}\n", if is_unprotected { "granted" } else { "refused" }));
     lines.join("\n")
