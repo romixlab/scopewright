@@ -1,0 +1,160 @@
+//! From a pose set to its text.
+
+use super::{DIRECTIONS, WORLDS, word_of};
+use crate::units::UNITS;
+use crate::{Answer, unfit};
+use std::fmt::Write as _;
+use sw_api_types::is_hidden;
+use sw_poses_api::{
+    BaseBindingOwned, JointBindingOwned, NumberPickOwned, POSE_TEXT_MAX, PoseAmount, PoseSetOwned, PoseUnit, Sense, TurnNumbersOwned,
+};
+
+/// The zero of a joint whose text gives none, and an angle a mounting does not name.
+pub(super) const NO_ZERO: PoseAmount = PoseAmount { number: 0.0, unit: PoseUnit::Radian };
+
+/// The text of `set`, one line for each joint.
+///
+/// # Errors
+///
+/// [sw_poses_api::PoseErrorOwned::BadBinding] for a set with something of a later version, or one longer than a text may be.
+pub fn write(set: &PoseSetOwned) -> Answer<String> {
+    let mut text = format!("pose-set model={} {{\n", quoted(set.robot.0.as_str()));
+    let written = set.base.as_ref().map_or(Some(()), |base| base_line(&mut text, base));
+    let written = written.and_then(|()| set.joints.iter().try_for_each(|joint| joint_line(&mut text, joint)));
+    written.ok_or_else(|| unfit("it holds something of a later version"))?;
+    text.push_str("}\n");
+    if text.len() > POSE_TEXT_MAX {
+        return Err(unfit("the text of the pose set would be longer than 64 KiB"));
+    }
+    Ok(text)
+}
+
+/// Adds ` name=value` to `text`.
+fn add(text: &mut String, name: &str, value: &str) {
+    text.push(' ');
+    text.push_str(name);
+    text.push('=');
+    text.push_str(value);
+}
+
+/// Adds the line of `joint`; `None` where it holds something of a later version.
+fn joint_line(text: &mut String, joint: &JointBindingOwned) -> Option<()> {
+    text.push_str("    joint ");
+    text.push_str(&quoted(joint.joint.as_str()));
+    add(text, "track", &track(joint.source.role.0.as_str(), joint.source.path.as_str()));
+    add_number(text, &joint.number)?;
+    if let Some(unit) = joint.unit {
+        add(text, "unit", word(&UNITS, unit)?);
+    }
+    if let Some(counts) = joint.counts_per_turn {
+        add(text, "counts-per-turn", &counts.get().to_string());
+    }
+    if joint.ratio != 1.0 {
+        add(text, "ratio", &number(joint.ratio));
+    }
+    match joint.sense {
+        Sense::With => {}
+        Sense::Against => add(text, "sign", "-1"),
+        Sense::Unknown(_) => return None,
+    }
+    if joint.zero != NO_ZERO {
+        add(text, "zero", &amount(joint.zero)?);
+    }
+    text.push('\n');
+    Some(())
+}
+
+/// Adds which number of its track moves a joint.
+fn add_number(text: &mut String, pick: &NumberPickOwned) -> Option<()> {
+    match pick {
+        NumberPickOwned::Whole => {}
+        NumberPickOwned::Field(name) => add(text, "field", &quoted(name.as_str())),
+        NumberPickOwned::Channel(channel) => add(text, "channel", &channel.get().to_string()),
+        NumberPickOwned::Unknown(_) => return None,
+    }
+    Some(())
+}
+
+/// Adds the lines of `base`; `None` where it holds something of a later version.
+fn base_line(text: &mut String, base: &BaseBindingOwned) -> Option<()> {
+    text.push_str("    base");
+    add(text, "track", &track(base.source.role.0.as_str(), base.source.path.as_str()));
+    if let TurnNumbersOwned::ChannelsFrom(first) = &base.numbers {
+        add(text, "channel", &first.get().to_string());
+    }
+    add(text, "order", &word_of(base.order)?);
+    if let Some(unit) = base.unit {
+        add(text, "unit", word(&UNITS, unit)?);
+    }
+    add(text, "direction", word(&DIRECTIONS, base.direction)?);
+    add(text, "world", word(&WORLDS, base.world)?);
+    base_block(text, base)
+}
+
+/// Ends the line of `base` with the block of its fields and its mounting, where it has either.
+fn base_block(text: &mut String, base: &BaseBindingOwned) -> Option<()> {
+    let fields = match &base.numbers {
+        TurnNumbersOwned::Fields(fields) => Some(fields),
+        TurnNumbersOwned::ChannelsFrom(_) => None,
+        TurnNumbersOwned::Unknown(_) => return None,
+    };
+    if fields.is_none() && base.mounting.is_none() {
+        text.push('\n');
+        return Some(());
+    }
+    text.push_str(" {\n");
+    if let Some(fields) = fields {
+        text.push_str("        fields");
+        for field in fields.iter() {
+            text.push(' ');
+            text.push_str(&quoted(field.0.as_str()));
+        }
+        text.push('\n');
+    }
+    if let Some(mounting) = base.mounting {
+        text.push_str("        mount");
+        for (name, angle) in [("roll", mounting.roll), ("pitch", mounting.pitch), ("yaw", mounting.yaw)] {
+            add(text, name, &amount(angle)?);
+        }
+        text.push('\n');
+    }
+    text.push_str("    }\n");
+    Some(())
+}
+
+fn track(role: &str, path: &str) -> String {
+    quoted(&format!("{role}/{path}"))
+}
+
+/// The word for `meaning` among `words`.
+fn word<'w, T: PartialEq>(words: &[(&'w str, T)], meaning: T) -> Option<&'w str> {
+    words.iter().find(|(_, own)| *own == meaning).map(|(word, _)| *word)
+}
+
+fn amount(amount: PoseAmount) -> Option<String> {
+    Some(format!("({}){}", word(&UNITS, amount.unit)?, number(amount.number)))
+}
+
+/// The shortest digits that read back as `number`.
+fn number(number: f64) -> String {
+    format!("{number:?}")
+}
+
+/// `text` as a KDL string. What shows nothing or turns the direction of the text is written by its number, so that a text reads
+/// as what it is.
+fn quoted(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len().saturating_add(2));
+    quoted.push('"');
+    for letter in text.chars() {
+        match letter {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\t' => quoted.push_str("\\t"),
+            _ if letter.is_control() || is_hidden(letter) => write!(quoted, "\\u{{{:x}}}", u32::from(letter)).expect("a String takes all"),
+            _ => quoted.push(letter),
+        }
+    }
+    quoted.push('"');
+    quoted
+}

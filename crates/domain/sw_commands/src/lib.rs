@@ -76,6 +76,7 @@ mod opened_elsewhere;
 mod opening;
 mod page_files;
 mod pictures_host;
+mod poses;
 mod process;
 mod program_starts;
 mod programs;

@@ -15,6 +15,8 @@ default-members = ["crates/product/scopewright"]
 # dates in UTC: a session time shown and typed as a date (FILE-13)
 jiff = { version = "1.1", default-features = false, features = ["alloc"] }
 # robot files (FILE-30): pure Rust, reads without copying, and knows the line of an element
+# the text of a pose set (FILE-31): the parser of the panels of ww_stdlib; its spans tell the line of an error
+kdl = { version = "6.7.1", default-features = false, features = ["span"] }
 roxmltree = { version = "0.21.3", default-features = false }
 # The characters of Windows code pages in files of other programs (DATA-13)
 encoding_rs = { version = "0.8", default-features = false, features = ["alloc"] }
@@ -517,6 +519,7 @@ sw_report = { path = "crates/domain/sw_report" }
 sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false }
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
 sw_net_api = { path = "crates/contracts/sw_net_api", default-features = false }
+sw_poses_api = { path = "crates/contracts/sw_poses_api", default-features = false }
 sw_camera_api = { path = "crates/contracts/sw_camera_api", default-features = false }
 sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = false }
 sw_pictures = { path = "crates/domain/sw_pictures" }
@@ -531,6 +534,8 @@ sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_camera = { path = "crates/domain/sw_camera" }
+sw_poses = { path = "crates/domain/sw_poses" }
+sw_robot = { path = "crates/foundation/sw_robot" }
 sw_camera_ui = { path = "crates/ui/sw_camera_ui" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_filter_ui = { path = "crates/ui/sw_filter_ui" }

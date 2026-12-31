@@ -1,0 +1,293 @@
+//! The numbers in effect at one time on many sources, each found by the role of its device and its path there (FILE-31).
+//!
+//! Of the recordings that hold a source, the one whose last item at or before the time is the latest counts, so a session of
+//! several recordings reads as one. The recordings are listed once, however many sources are asked for.
+
+use super::clocks::Clocks;
+use super::held::{Found, HeldRun, PlacedRun};
+use super::values::{Missing, in_effect};
+use super::{Held, Reply, TrackHost, marks, tick, time, too_many};
+use std::collections::HashMap;
+use sw_api_types::{SessionTime, SourceRefOwned};
+use sw_capture::Tick;
+use sw_reader::{FieldCell, ItemColumns, ItemDecoder, ItemValue};
+use wire_weaver::call::CallError;
+use ww_si::units::Channel;
+use ww_si::{Index, Nanos};
+
+/// Most sources one read names.
+pub const WANTED_MAX: usize = 256;
+
+/// Some numbers of the items of one source.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NumbersWanted {
+    /// The source.
+    pub source: SourceRefOwned,
+    /// Which numbers of an item, answered in this order.
+    pub picks: Vec<NumberPick>,
+}
+
+/// Which number of an item is wanted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NumberPick {
+    /// The one number the item is.
+    Whole,
+    /// The field of this name.
+    Field(String),
+    /// The channel of a series, 0 the first.
+    Channel(Index<Channel, u16>),
+}
+
+/// What a source says at a time.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NumbersAt {
+    /// The numbers of the last item at or before the time.
+    Held(HeldNumbers),
+    /// There are none.
+    Missing(NoNumbers),
+}
+
+/// The numbers of an item in effect.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldNumbers {
+    /// Each wanted one; `None` where the item has no such number.
+    pub numbers: Vec<Option<HeldNumber>>,
+    /// When the item started.
+    pub since: SessionTime,
+    /// How far that time may be off; `None` where nobody knows.
+    pub clock_error: Option<Nanos<u64>>,
+}
+
+/// A number with its unit as the track tells it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldNumber {
+    /// The number.
+    pub number: f64,
+    /// The symbol of the unit it counts in, with its prefix; empty where the track tells none.
+    pub unit: String,
+}
+
+/// Why a source has no numbers at a time. The later ones tell more: they win over the earlier ones of another recording.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NoNumbers {
+    /// No recording has the source.
+    NoTrack,
+    /// Its track does not read.
+    Unreadable,
+    /// Its first item comes later, or it has none.
+    BeforeFirst,
+    /// Its recording ended before.
+    Ended,
+    /// Items are missing there.
+    Gap,
+}
+
+impl NumbersAt {
+    /// Whether it says more than `other` of another recording: more numbers, then a later item.
+    fn is_better_than(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Held(held), Self::Held(other)) => (held.found(), held.since) > (other.found(), other.since),
+            (Self::Held(_), Self::Missing(_)) => true,
+            (Self::Missing(_), Self::Held(_)) => false,
+            (Self::Missing(why), Self::Missing(other)) => why > other,
+        }
+    }
+}
+
+impl HeldNumbers {
+    /// How many of the wanted numbers the item has.
+    fn found(&self) -> usize {
+        self.numbers.iter().flatten().count()
+    }
+}
+
+/// What the sources `wanted` say at `at`, in their order. It reads from disk where the project is a file: a window calls it
+/// off its thread.
+///
+/// # Errors
+///
+/// More than [WANTED_MAX] sources; an internal error when the store does not read. A track that does not read says so in its
+/// place.
+pub fn numbers_at(session: &impl TrackHost, at: SessionTime, wanted: &[NumbersWanted]) -> Reply<Vec<NumbersAt>> {
+    if wanted.len() > WANTED_MAX {
+        return Err(CallError::Api(too_many(WANTED_MAX)));
+    }
+    let mut held = Held::of(session)?;
+    let mut read = Read {
+        clocks: held.clocks(session)?,
+        at: tick(at),
+        wanted,
+        by_source: HashMap::new(),
+        said: vec![NumbersAt::Missing(NoNumbers::NoTrack); wanted.len()],
+    };
+    for (index, wanted) in wanted.iter().enumerate() {
+        read.by_source.entry(&wanted.source).or_default().push(index);
+    }
+    for run in held.runs_from(None)? {
+        read.run(session, &held, run);
+    }
+    Ok(read.said)
+}
+
+/// One read of many sources.
+struct Read<'w> {
+    clocks: Clocks,
+    at: Tick,
+    wanted: &'w [NumbersWanted],
+    /// Which of `wanted` name each source.
+    by_source: HashMap<&'w SourceRefOwned, Vec<usize>>,
+    /// What each of `wanted` says so far.
+    said: Vec<NumbersAt>,
+}
+
+impl Read<'_> {
+    /// Takes what the tracks of `run` say. One that does not read is logged, and the others still answer.
+    fn run(&mut self, session: &impl TrackHost, held: &Held, mut run: HeldRun) {
+        if let Some(why) = run.outside(self.at) {
+            // no item of it is in effect: which sources it has is all there is to know
+            if self.said.iter().any(|said| NumbersAt::Missing(why).is_better_than(said)) {
+                match held.tracks(&mut run, session.describers()) {
+                    Ok(found) => found.iter().for_each(|found| self.miss(found, why)),
+                    Err(error) => marks::not_read(&error),
+                }
+            }
+            return;
+        }
+        match held.place(session, run) {
+            Ok(placed) => placed.found.iter().for_each(|found| self.track(held, (&placed, found))),
+            Err(error) => marks::not_read(&error),
+        }
+    }
+
+    /// The places in `wanted` of those the track `found` is the source of.
+    fn wants(&self, found: &Found) -> Vec<usize> {
+        let source = found.info.source.as_ref();
+        source.and_then(|source| self.by_source.get(source)).cloned().unwrap_or_default()
+    }
+
+    /// Notes that the track `found` has nothing at the time, for `why`.
+    fn miss(&mut self, found: &Found, why: NoNumbers) {
+        for index in self.wants(found) {
+            self.say(index, NumbersAt::Missing(why));
+        }
+    }
+
+    /// Takes what the track `found` of `run` says.
+    fn track(&mut self, held: &Held, (run, found): (&PlacedRun, &Found)) {
+        let wants = self.wants(found);
+        if wants.is_empty() {
+            return;
+        }
+        // what does not read is logged where it fails
+        let (opened, item) = match in_effect(held, (run, found), self.at) {
+            Ok(Ok(effect)) => effect,
+            Ok(Err(missing)) => return self.miss(found, missing.into()),
+            Err(_) => return self.miss(found, NoNumbers::Unreadable),
+        };
+        let own = held.shift(found).map(|shift| Tick(item.start.0.saturating_sub(shift.0)));
+        let clock_error = own.ok().and_then(|own| self.clocks.error(found, (own, item.start)));
+        let value = opened.decoder.decode(&item);
+        let mut fields = Fields { decoder: opened.decoder, value: &value, cells: None };
+        for index in wants {
+            let Some(wanted) = self.wanted.get(index) else { continue };
+            let numbers = wanted.picks.iter().map(|pick| fields.number(pick)).collect();
+            let held = HeldNumbers { numbers, since: time(item.start), clock_error };
+            self.say(index, NumbersAt::Held(held));
+        }
+    }
+
+    /// Notes `says` of the wanted source at `place`, where it says more than what is known.
+    fn say(&mut self, place: usize, says: NumbersAt) {
+        if let Some(said) = self.said.get_mut(place)
+            && says.is_better_than(said)
+        {
+            *said = says;
+        }
+    }
+}
+
+impl From<Missing> for NoNumbers {
+    fn from(missing: Missing) -> Self {
+        match missing {
+            Missing::Empty | Missing::BeforeFirst(_) => Self::BeforeFirst,
+            Missing::Ended(_) => Self::Ended,
+            Missing::Gap(..) => Self::Gap,
+        }
+    }
+}
+
+/// The numbers of one item. Its fields are taken apart once, and only when one is asked for.
+struct Fields<'a> {
+    decoder: &'a ItemDecoder,
+    value: &'a ItemValue<'a>,
+    cells: Option<(ItemColumns, Vec<FieldCell>)>,
+}
+
+impl Fields<'_> {
+    /// The number `pick` names; `None` where the item has none there, or an infinite one.
+    fn number(&mut self, pick: &NumberPick) -> Option<HeldNumber> {
+        let number = match pick {
+            NumberPick::Whole => self.value.whole_number().map(told)?,
+            NumberPick::Channel(channel) => self.value.channel(*channel).map(told)?,
+            NumberPick::Field(name) => self.field(name)?,
+        };
+        number.number.is_finite().then_some(number)
+    }
+
+    /// The number of the field `name`: one its type declares, else one the item tells of itself.
+    fn field(&mut self, name: &str) -> Option<HeldNumber> {
+        let (columns, cells) = self.cells.get_or_insert_with(|| {
+            let columns = self.decoder.fields();
+            let cells = columns.cells(self.value);
+            (columns, cells)
+        });
+        let mut declared = columns.columns().iter().zip(cells);
+        let declared = declared.find(|(column, _)| column.name == name);
+        if let Some((number, column)) = declared.and_then(|(column, cell)| Some((number_of(cell)?, column))) {
+            return Some(HeldNumber { number, unit: column.unit.clone() });
+        }
+        let told = self.value.told_cells();
+        let (_, cell) = told.iter().find(|(told, _)| *told == name)?;
+        Some(HeldNumber { number: number_of(cell)?, unit: String::new() })
+    }
+}
+
+fn told(number: sw_reader::ItemNumber<'_>) -> HeldNumber {
+    HeldNumber { number: number.number, unit: number.unit.into_owned() }
+}
+
+/// The number in `cell`; `None` for a yes or no, a text and bytes.
+fn number_of(cell: &FieldCell) -> Option<f64> {
+    match cell {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a number of more than 53 bits is told to the digits an f64 holds"
+        )]
+        FieldCell::Int(whole) => Some(*whole as f64),
+        FieldCell::F32(number) => Some(f64::from(*number)),
+        FieldCell::F64(number) => Some(*number),
+        FieldCell::Empty | FieldCell::Bool(_) | FieldCell::Text(_) | FieldCell::Bytes(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn held(since: i64, numbers: &[Option<f64>]) -> NumbersAt {
+        let number = |number: f64| HeldNumber { number, unit: String::new() };
+        NumbersAt::Held(HeldNumbers {
+            numbers: numbers.iter().map(|found| found.map(number)).collect(),
+            since: time(Tick(since)),
+            clock_error: None,
+        })
+    }
+
+    #[test]
+    fn the_recording_with_the_number_and_the_latest_item_counts() {
+        assert!(held(9, &[Some(1.0)]).is_better_than(&held(5, &[Some(2.0)])), "the later item");
+        assert!(held(5, &[Some(1.0)]).is_better_than(&held(9, &[None])), "a track without the number is another one");
+        assert!(held(5, &[None]).is_better_than(&NumbersAt::Missing(NoNumbers::Gap)));
+        assert!(!NumbersAt::Missing(NoNumbers::Ended).is_better_than(&NumbersAt::Missing(NoNumbers::Gap)));
+    }
+}

@@ -5,12 +5,14 @@
 //!
 //! The tapes are locked only to find a track and take a snapshot of its run; the reading itself holds no lock.
 
+mod clocks;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod held;
 mod items;
 mod live;
 pub mod marks;
+mod numbers;
 mod samples;
 mod stats;
 mod values;
@@ -36,6 +38,7 @@ use held::Found;
 pub use held::{Held, Placed};
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
+pub use numbers::{HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, WANTED_MAX, numbers_at};
 pub use samples::samples;
 pub use stats::{measure, summary};
 pub use values::values_at;

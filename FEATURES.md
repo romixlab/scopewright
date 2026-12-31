@@ -122,6 +122,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-41 Agents and modules](features/ai/AI-41-agents-and-modules.md): An agent lists readers and steps and runs those in use. It can never allow a module.
 - ✅ [AI-42 Always on this PC](features/ai/AI-42-always-on-this-pc.md): A person's yes to an agent's question can be kept on this PC, in every project, until taken back.
 - 🚧 [AI-43 Charts by command](features/ai/AI-43-charts-by-command.md): An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
+- ✅ [AI-44 Job runs for agents](features/ai/AI-44-job-runs.md): A program gives an agent 20 jobs on a bench of made-up devices, checks each, and writes the counts into a table.
+- 🐛 [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART ends with one byte too many, its length.
 - 🚧 [AI-46 Skill for agents](features/ai/AI-46-skill-for-agents.md): An agent that has no connection to the app learns from a short skill which command, script or package does a job.
 
 ## Devices (`DEV`)
@@ -380,6 +382,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
 - 🚧 [FILE-29 Meshes from files](features/file/FILE-29-meshes-from-files.md): Read STL, glTF, OBJ, 3MF and COLLADA files of solids, with their parts, colours, unit and size.
 - 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
+- 🚧 [FILE-31 Joints bound to tracks](features/file/FILE-31-pose-sets.md): A pose set says which track moves which joint of a robot, and commands tell how the robot stands at any time.
 
 ## Data of a project (`DATA`)
 

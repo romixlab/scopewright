@@ -25,6 +25,7 @@ pub use sw_layouts_api;
 pub use sw_library_api;
 pub use sw_net_api;
 pub use sw_picture_api;
+pub use sw_poses_api;
 pub use sw_report_api;
 pub use sw_script_api;
 pub use sw_session_api;
@@ -76,6 +77,8 @@ pub trait ScopewrightApi {
     ww_impl!(firmware: sw_firmware_api::FirmwareApi);
     /// The frames of recorded cameras, and the view that shows them (CAM-1).
     ww_impl!(camera: sw_camera_api::CameraApi);
+    /// Pose sets: which track moves which joint of a robot, and its pose at a time (FILE-31).
+    ww_impl!(poses: sw_poses_api::PosesApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

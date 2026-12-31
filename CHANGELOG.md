@@ -41,6 +41,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - While the app is away, `sw.live` drops and counts values, `sw.record` waits up to a limit (SCR-3).
 - Python logs structs, arrays, lines and its logging as tracks, and reconnects when the app is back (SCR-3).
 - `session.now` tells the session's time (SCR-3).
+- `poses` binds the joints of a URDF or MJCF robot in the project to tracks; each change is undone (FILE-31).
+- `poses.pose` tells every joint at a time, with age, clock error and what is beyond a limit (FILE-31).
+- `poses.text` and `poses.write` give and take a pose set as KDL text (FILE-31).
 - Tracks with a time export as MCAP, which Foxglove, Rerun and ROS 2 tools open (FILE-27).
 - MCAP files open on the timeline: numbers, states, log lines and CAN frames, a group for each topic (FILE-28).
 - The Record panel shows how far each input is behind its device, "12 ms behind", the parts on hover (REC-26).

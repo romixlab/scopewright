@@ -3,6 +3,8 @@
 //!
 //! The tapes are locked only to note which runs there are ([Held::of]); their definitions are read after.
 
+use super::clocks::Clocks;
+use super::numbers::NoNumbers;
 use super::{TrackHost, marks, name, tick, unknown, unread};
 use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
@@ -63,7 +65,7 @@ pub struct Found {
     pub info: TrackInfoOwned,
     pub(super) decoder: ItemDecoder,
     /// The key of the clock its items count; `None` for one its run does not define.
-    clock: Option<ClockKey>,
+    pub(super) clock: Option<ClockKey>,
     /// Whether it holds a series of numbers, not events.
     series: bool,
     /// Whether its items come at a pace, so that a late one is worth a word: samples, and not a number a device tells
@@ -84,6 +86,16 @@ impl HeldRun {
             open: run.is_written(),
             written: Some(tick(run.opened())..run.end().map_or(now, tick)),
             apis: named.map(|device| (device.source.hash.clone(), Some(Arc::clone(&device.source.api)))).collect(),
+        }
+    }
+
+    /// Why no item of the run is in effect at `at`, as far as the time it was written tells; `None` where one may be.
+    pub(super) fn outside(&self, at: Tick) -> Option<NoNumbers> {
+        let written = self.written.as_ref()?;
+        if at < written.start {
+            Some(NoNumbers::BeforeFirst)
+        } else {
+            (!self.open && at > written.end).then_some(NoNumbers::Ended)
         }
     }
 
@@ -260,6 +272,21 @@ impl Held {
         let needs_stored = written.is_none() || found.iter().any(|found| found.series);
         let stored = needs_stored.then(|| self.stored(run.id)).transpose()?;
         Ok(Sources { written, stored })
+    }
+
+    /// How well the clocks of its tracks are known, against the clock of `session`.
+    ///
+    /// # Errors
+    ///
+    /// An internal error when the project's clocks do not read.
+    pub(super) fn clocks(&self, session: &impl TrackHost) -> super::Reply<Clocks> {
+        let (key, delays) = {
+            let tapes = session.tapes();
+            (tapes.captures().session().key(), tapes.captures().delays().clone())
+        };
+        let graph = self.store.clock_graph().map_err(|error| unread(&error))?;
+        let now = Tick(session.clock().now().raw());
+        Ok(Clocks { graph, key, delays, now })
     }
 
     /// The ticks from the clock of the track `found` to the session's.

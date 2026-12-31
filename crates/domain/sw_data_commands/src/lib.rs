@@ -31,6 +31,7 @@ pub use area::DataArea;
 pub use desk::Desk;
 #[cfg(not(target_arch = "wasm32"))]
 pub use desk::{Drives, Opener};
+pub use files::write_entry;
 pub use filled::Filled;
 #[cfg(not(target_arch = "wasm32"))]
 pub use filled::end_all;

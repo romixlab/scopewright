@@ -202,23 +202,49 @@ fn json_size(value: &TrackValueOwned) -> usize {
 /// What the track `found` of `run` says at `at`: nothing past the end of a recording that ended, nor where items are
 /// missing.
 fn value_of(held: &Held, (run, found): (&PlacedRun, &Found), at: Tick) -> Reply<ValueAtOwned> {
+    Ok(match in_effect(held, (run, found), at)? {
+        Ok((opened, item)) => ValueAtOwned::Held(opened.held_value(&item, found.paced)?),
+        Err(Missing::Empty) => ValueAtOwned::Empty,
+        Err(Missing::BeforeFirst(first)) => ValueAtOwned::BeforeFirst { first: time(first) },
+        Err(Missing::Ended(at)) => ValueAtOwned::Ended { at: time(at) },
+        Err(Missing::Gap(from, to)) => ValueAtOwned::Gap { from: time(from), to: to.map(time) },
+    })
+}
+
+/// Why no item of a track is in effect at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Missing {
+    /// It has no items.
+    Empty,
+    /// Its first item starts then.
+    BeforeFirst(Tick),
+    /// Its recording ended then.
+    Ended(Tick),
+    /// Items are missing from then on, until the next one where it came.
+    Gap(Tick, Option<Tick>),
+}
+
+/// The item of the track `found` of `run` in effect at `at`, with the track opened to tell it.
+pub(super) fn in_effect<'a>(
+    held: &Held,
+    (run, found): (&'a PlacedRun, &'a Found),
+    at: Tick,
+) -> Reply<Result<(Opened<'a>, PlacedItem), Missing>> {
     let source = run.source(found).ok_or_else(|| unknown(LookupError::UnknownTrack))?;
     let shift = held.shift(found)?;
     let opened = Opened::open(found, (source, shift), run.written.as_ref())?;
     let Some(item) = opened.reader.last_at(at).map_err(|e| unread(&e))? else {
-        return opened.before_first();
+        return Ok(Err(opened.before_first()?));
     };
-    // nobody says how long the last event of a run on no tape holds
-    let has_end = run.written.is_some() || opened.reader.period().is_some();
-    if has_end && !found.info.open && at > opened.written.end {
-        return Ok(ValueAtOwned::Ended { at: time(opened.written.end) });
+    if let Some(end) = opened.ended(run, found).filter(|end| at > *end) {
+        return Ok(Err(Missing::Ended(end)));
     }
     let missing = opened.reader.missing_after(&item).filter(|missing| at > missing.start);
     let missing = missing.map(|missing| (missing.start, Some(missing.end)));
     if let Some((from, to)) = missing.or_else(|| lost(held, (found, shift), (item.start, at))) {
-        return Ok(ValueAtOwned::Gap { from: time(from), to: to.map(time) });
+        return Ok(Err(Missing::Gap(from, to)));
     }
-    opened.held_value(&item, found.paced).map(ValueAtOwned::Held)
+    Ok(Ok((opened, item)))
 }
 
 /// The gap the recorder marked on the track `found` in which `at` lies, after its item of `start`; its clock is `shift`
@@ -231,11 +257,18 @@ fn lost(held: &Held, (found, shift): (&Found, Ticks), (start, at): (Tick, Tick))
 }
 
 impl Opened<'_> {
-    /// What the track says before its first item, or without one.
-    fn before_first(&self) -> Reply<ValueAtOwned> {
+    /// When its recording ended; `None` while it is written, and for the events of a run on no tape: nobody says how long the
+    /// last of them holds.
+    fn ended(&self, run: &PlacedRun, found: &Found) -> Option<Tick> {
+        let has_end = run.written.is_some() || self.reader.period().is_some();
+        (has_end && !found.info.open).then_some(self.written.end)
+    }
+
+    /// Why nothing is in effect before its first item, or without one.
+    fn before_first(&self) -> Reply<Missing> {
         let first = self.reader.items(&ALL_TIME).map_err(|e| unread(&e))?.next();
         let first = first.transpose().map_err(|e| unread(&e))?;
-        Ok(first.map_or(ValueAtOwned::Empty, |first| ValueAtOwned::BeforeFirst { first: time(first.start) }))
+        Ok(first.map_or(Missing::Empty, |first| Missing::BeforeFirst(first.start)))
     }
 
     /// `item` as the value in effect; on a track that `is_paced`, with when the next one is due.

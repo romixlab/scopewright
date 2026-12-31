@@ -66,6 +66,7 @@ eventfull_core = { workspace = true, features = ["std"] }
 eventfull_follow = { workspace = true }
 eventfull_query = { workspace = true }
 # how items are shown, as a look answers (SCR-12)
+eventfull_time = { workspace = true }
 eventfull_show_api = { workspace = true, features = ["std"] }
 eventfull_view = { workspace = true }
 eventfull_table_testkit = { workspace = true }
@@ -114,6 +115,9 @@ sw_fake_box = { workspace = true }
 # a camera made up in memory (CAM-1)
 sw_camera = { workspace = true, features = ["test-support"] }
 sw_camera_api = { workspace = true, features = ["local"] }
+# a robot on two devices with two clocks (FILE-31)
+sw_poses = { workspace = true, features = ["test-support"] }
+sw_poses_api = { workspace = true, features = ["local"] }
 sw_can = { workspace = true }
 sw_fake_can_bus = { workspace = true }
 # an analyzer, its lanes and the SPI on them (LA-1, SPI-1)
@@ -158,6 +162,7 @@ sw_script_rhai = { workspace = true }
 sw_session = { workspace = true }
 sw_exports_api = { workspace = true, features = ["local"] }
 sw_session_api = { workspace = true, features = ["local"] }
+sw_session_clock = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_settings = { workspace = true }
 sw_sound = { workspace = true }
