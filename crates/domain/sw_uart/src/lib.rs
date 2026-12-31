@@ -5,14 +5,18 @@
 //! - [mod@send]: typed text or hex as the items of the port's `tx` sink;
 //! - [mod@port]: the calls of `ww_uart::Uart` that drive a port, found by path in a device's API;
 //! - [mod@line]: the line settings, each checked against what the port can do;
+//! - [mod@screen]: what a terminal's screen is fed: the bytes, with the time before each line, or as hex;
+//! - [mod@kept]: what this PC keeps of each port, such as the line settings that worked;
 //! - [mod@timing]: when each byte of a received chunk arrived;
 //! - [mod@chunks]: received chunks as spans on the port's `rx` track;
 //! - [ChunkDescriber]: a received chunk told as text, for a person and an agent (AI-20).
 
 pub mod chunks;
 mod describe;
+pub mod kept;
 pub mod line;
 pub mod port;
+pub mod screen;
 pub mod send;
 pub mod timing;
 

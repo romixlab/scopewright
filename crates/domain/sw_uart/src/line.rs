@@ -25,6 +25,24 @@ pub const BAUD_RATES: [Baud; 15] = [
     rate(3_000_000),
 ];
 
+/// The data widths the terminal lists.
+pub const DATA_BITS: [DataBits; 5] = [DataBits::Five, DataBits::Six, DataBits::Seven, DataBits::Eight, DataBits::Nine];
+
+/// The parities the terminal lists.
+pub const PARITIES: [Parity; 3] = [Parity::None, Parity::Odd, Parity::Even];
+
+/// The stop bits the terminal lists.
+pub const STOP_BITS: [StopBits; 2] = [StopBits::Stop1, StopBits::Stop2];
+
+/// The modes the terminal lists.
+pub const MODES: [Mode; 5] = [
+    Mode::Asynchronous,
+    Mode::HardwareFlowControl,
+    Mode::SoftwareFlowControl,
+    Mode::HighZ,
+    Mode::Test,
+];
+
 /// A whole number of baud.
 const fn rate(whole: u32) -> Baud {
     Baud::from_parts(Prefix::Unit, NumericValue::U32(whole))
@@ -80,6 +98,44 @@ pub fn stop(stop: StopBits) -> Fixed<Bit, One, u8> {
     match stop {
         StopBits::Stop1 => Fixed::new(1),
         StopBits::Stop2 => Fixed::new(2),
+    }
+}
+
+/// The number of data bits, as the terminal lists it.
+#[must_use]
+pub fn data_name(bits: DataBits) -> String {
+    data(bits).map_or_else(|| "?".to_owned(), |bits| bits.get().to_string())
+}
+
+/// The number of stop bits, as the terminal lists it.
+#[must_use]
+pub fn stop_name(bits: StopBits) -> String {
+    stop(bits).get().to_string()
+}
+
+/// The name of a parity, as the terminal lists it.
+#[must_use]
+pub fn parity_name(parity: Parity) -> &'static str {
+    match parity {
+        Parity::None => "none",
+        Parity::Odd => "odd",
+        Parity::Even => "even",
+        Parity::Unknown(_) => "unknown",
+    }
+}
+
+/// Reads a rate a person typed, a whole number of baud: "250000" or "250 000".
+///
+/// # Errors
+///
+/// Why it is no rate, in words.
+pub fn parse_baud(typed: &str) -> Result<Baud, String> {
+    let digits: String = typed.chars().filter(|ch| !ch.is_whitespace() && *ch != '_').collect();
+    match digits.parse::<u32>() {
+        Ok(0) => Err("A rate is above 0 Bd".to_owned()),
+        Ok(whole) => Ok(rate(whole)),
+        Err(_) if digits.is_empty() => Err("Type a rate in baud, such as 250000".to_owned()),
+        Err(error) => Err(format!("{typed} is no whole number of baud: {error}")),
     }
 }
 
@@ -154,7 +210,7 @@ pub fn unsupported(config: &UartConfig, capabilities: &CapabilitiesOwned) -> Vec
 
 #[cfg(test)]
 mod tests {
-    use super::{baud_unavailable, default_config, mode_unavailable, short, unsupported};
+    use super::{baud_unavailable, default_config, mode_unavailable, parse_baud, short, unsupported};
     use ww_api::prelude::MaxLen;
     use ww_si::Volt;
     use ww_uart::{Baud, Bytes, CapabilitiesOwned, Mode, Parity, StopBits, UartConfig};
@@ -185,6 +241,14 @@ mod tests {
             ..default_config()
         };
         assert_eq!(short(&odd), "115200 8O2");
+    }
+
+    #[test]
+    fn a_typed_rate_is_a_whole_number_of_baud() {
+        assert_eq!(parse_baud(" 250 000 "), Ok(Baud::base(250_000u32)));
+        for typed in ["", "0", "-9600", "9k6", "99999999999"] {
+            assert!(parse_baud(typed).is_err(), "{typed}");
+        }
     }
 
     #[test]
