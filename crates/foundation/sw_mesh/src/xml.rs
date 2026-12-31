@@ -1,13 +1,15 @@
 //! XML element by element, so that a file of any length takes no more memory than its text.
 
 use crate::{Limits, MeshError, Spot};
-use exact_units::Index;
+use exact_units::{Bytes, Index};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 use std::borrow::Cow;
 
 /// Most attributes of an element.
 const ATTRIBUTES_MAX: usize = 64;
+/// Longest name of an element: a reader compares it at every look.
+const NAME_MAX: Bytes<u64> = Bytes::new(256);
 /// Levels of elements that every file may have, whatever the depth of the tree in it.
 const LEVELS: u32 = 32;
 
@@ -70,6 +72,18 @@ impl<'x> Xml<'x> {
         Spot::Byte(Index::new(self.reader.buffer_position()))
     }
 
+    /// Counts an element that begins, unless it lies too deep or its name is too long.
+    fn begin(&mut self, start: &BytesStart<'_>) -> Result<(), MeshError> {
+        if self.open >= self.open_max {
+            return Err(MeshError::TooMany { what: "elements inside of each other", most: self.open_max });
+        }
+        if start.name().into_inner().len() as u64 > NAME_MAX.get() {
+            return Err(MeshError::TooLong { what: "the name of an element", most: NAME_MAX });
+        }
+        self.open += 1;
+        Ok(())
+    }
+
     /// The next thing that counts; none at the end of the file.
     pub(crate) fn next(&mut self) -> Result<Option<Next<'x>>, MeshError> {
         if std::mem::take(&mut self.ends) {
@@ -83,10 +97,7 @@ impl<'x> Xml<'x> {
             self.ends = matches!(event, Event::Empty(_));
             match event {
                 Event::Start(start) | Event::Empty(start) => {
-                    if self.open >= self.open_max {
-                        return Err(MeshError::TooMany { what: "elements inside of each other", most: self.open_max });
-                    }
-                    self.open += 1;
+                    self.begin(&start)?;
                     return Ok(Some(Next::Start(Element { start, spot })));
                 }
                 Event::End(_) => {
@@ -107,6 +118,11 @@ impl Element<'_> {
     /// Its name without the short name of its namespace.
     pub(crate) fn name(&self) -> &str {
         self.start.local_name().into_inner()
+    }
+
+    /// The bytes of its start: what a search for an attribute reads.
+    pub(crate) fn len(&self) -> Bytes<u64> {
+        Bytes::new(self.start.len() as u64)
     }
 
     /// Gives `take` each attribute: its name without the short name of a namespace, and its text.

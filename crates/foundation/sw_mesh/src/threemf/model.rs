@@ -6,6 +6,7 @@ use crate::place::Transform;
 use crate::raw::number;
 use crate::xml::{Element, Next, Xml};
 use crate::{Colour, Limits, MeshError, Note, Unit};
+use exact_units::Bytes;
 use std::collections::HashMap;
 
 /// How much more the model files of a package may hold together.
@@ -283,6 +284,9 @@ fn unit(name: &str) -> Option<Unit> {
     names.iter().zip(Unit::NAMED).find(|(known, _)| **known == name).map(|(_, unit)| unit)
 }
 
+/// Longest path of another model file: it is looked up each time its object is put somewhere.
+const PATH_MAX: Bytes<u64> = Bytes::new(1024);
+
 /// Most notes of one model file.
 const NOTES_MAX: usize = 32;
 
@@ -311,6 +315,9 @@ fn placed(element: &Element<'_>, room: &mut Room) -> Result<Placed, MeshError> {
         Some(text) => transform(&text).ok_or_else(|| element.expected("twelve numbers of a transform"))?,
     };
     let file = element.text("path")?.map(std::borrow::Cow::into_owned);
+    if file.as_ref().is_some_and(|path| path.len() as u64 > PATH_MAX.get()) {
+        return Err(MeshError::TooLong { what: "the path of a model file", most: PATH_MAX });
+    }
     Ok(Placed { object, file, place })
 }
 
