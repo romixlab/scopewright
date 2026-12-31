@@ -2,29 +2,38 @@
 //! answers each line of its input with one line of JSON.
 
 use serde_json::{Value, json};
-use std::io::{BufRead as _, Write as _};
+use std::io::Write as _;
 use sw_app_testkit::{App, Failed, Shown};
 
 fn main() -> Result<(), Failed> {
     let app = App::start(&sw_client::socket_dir()?)?;
-    let mut out = std::io::stdout().lock();
-    writeln!(out, "ready")?;
-    out.flush()?;
-    for line in std::io::stdin().lock().lines() {
-        let answer = match line?.as_str() {
-            "tracks" => Value::Array(app.tracks()?.iter().map(told).collect()),
-            "actors" => json!(app.actors()),
-            "ask" => {
-                app.ask_for_edits()?;
-                json!("asked from now on")
-            }
-            other => return Err(format!("no such question: {other}").into()),
-        };
-        writeln!(out, "{answer}")?;
-        out.flush()?;
+    say("ready")?;
+    for line in std::io::stdin().lines() {
+        say(&answer(&app, &line?)?.to_string())?;
     }
     app.close();
     Ok(())
+}
+
+/// Writes `line` at once: whoever asked waits for it.
+fn say(line: &str) -> Result<(), Failed> {
+    let mut out = std::io::stdout();
+    writeln!(out, "{line}")?;
+    out.flush()?;
+    Ok(())
+}
+
+/// What `app` answers to `question`.
+fn answer(app: &App, question: &str) -> Result<Value, Failed> {
+    match question {
+        "tracks" => Ok(app.tracks()?.iter().map(told).collect()),
+        "actors" => Ok(json!(app.actors())),
+        "ask" => {
+            app.ask_for_edits()?;
+            Ok(json!("asked from now on"))
+        }
+        other => Err(format!("no such question: {other}").into()),
+    }
 }
 
 /// `track` as JSON, its times in nanoseconds of the session.

@@ -26,7 +26,8 @@ pub(crate) struct Quantity {
 impl Quantity {
     // numpy's operators leave a quantity alone in place of making an array of objects of it
     #[classattr]
-    const __array_ufunc__: Option<bool> = None;
+    #[pyo3(name = "__array_ufunc__")]
+    const ARRAY_UFUNC: Option<bool> = None;
 
     #[new]
     fn new(py: Python<'_>, text: &str) -> PyResult<Self> {

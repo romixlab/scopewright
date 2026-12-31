@@ -22,9 +22,9 @@ pub(crate) struct Pace {
 impl Pace {
     /// The pace of `samples` for the track `name`.
     pub(crate) fn of(name: &str, samples: &Samples) -> Result<Self, LogError> {
-        let period = SECOND / samples.rate.to_f64();
+        let period = Nanos::<f64>::bounded(SECOND / samples.rate.to_f64());
         // NaN is in no range
-        let is_pace = (nanos(MADE_PERIOD_MIN)..=nanos(MADE_PERIOD_MAX)).contains(&period);
+        let is_pace = (float(MADE_PERIOD_MIN)..=float(MADE_PERIOD_MAX)).contains(&period);
         if !is_pace {
             return Err(LogError::Rate(name.to_owned()));
         }
@@ -49,9 +49,9 @@ impl Pace {
     /// How long `count` samples take.
     fn length(&self, count: Count<Sample, u64>) -> Nanos<i64> {
         #[expect(clippy::cast_precision_loss, reason = "2^53 samples are 104 days at 1 GHz")]
-        let nanos = count.get() as f64 * SECOND / self.rate.to_f64();
+        let length = count.get() as f64 * SECOND / self.rate.to_f64();
         #[expect(clippy::cast_possible_truncation, reason = "a cast of a float stops at the ends of i64")]
-        Nanos::new(nanos.floor() as i64)
+        Nanos::new(length.floor() as i64)
     }
 
     /// Half the time from one sample to the next: a time given closer than that to where the samples go on means that place.
@@ -60,11 +60,11 @@ impl Pace {
     }
 }
 
-/// `limit` as the plain number a period is compared with.
-fn nanos(limit: Nanos<u64>) -> f64 {
+/// `limit` as a period is computed: in floats.
+fn float(limit: Nanos<u64>) -> Nanos<f64> {
     #[expect(clippy::cast_precision_loss, reason = "a day in nanoseconds fits the 53 bits of an f64")]
-    let nanos = limit.get() as f64;
-    nanos
+    let limit = limit.get() as f64;
+    Nanos::<f64>::bounded(limit)
 }
 
 /// The samples of a track since its start or the last gap a caller asked for.
@@ -165,7 +165,6 @@ mod tests {
     use crate::{LogError, Samples, Unit};
     use core::num::NonZeroU16;
     use sw_capture_api::MADE_NUMBERS_MAX;
-
     use ww_si::{Count, Hertz, Nanos};
 
     /// A pace of 1 kHz with `channels`.

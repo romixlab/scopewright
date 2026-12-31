@@ -23,9 +23,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).
-- The Python package puts a program's values on the timeline: `sw.live("supply test")`, then `bench.log("setpoint", 3.3 * sw.V)` (SCR-3).
-- `sw.record` in Python waits for the app and never loses a value in silence; `sw.live` drops and counts (SCR-3).
-- Python logs structs, arrays, lines and its own logging as tracks, and connects again when the app is back (SCR-3).
+- The Python package puts values of a program on the timeline of the running app, by name (SCR-3).
+- While the app is away, `sw.live` drops and counts values, `sw.record` waits up to a limit (SCR-3).
+- Python logs structs, arrays, lines and its logging as tracks, and reconnects when the app is back (SCR-3).
 - `session.now` tells the session's time (SCR-3).
 - Tracks with a time export as MCAP, which Foxglove, Rerun and ROS 2 tools open (FILE-27).
 - MCAP files open on the timeline: numbers, states, log lines and CAN frames, a group for each topic (FILE-28).

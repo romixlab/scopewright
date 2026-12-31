@@ -10,7 +10,6 @@ use sw_api_types::WallTime;
 use sw_client::Options;
 use sw_own_tracks::{LogError, Mode, OpenError, OwnTracks, Samples, Unit, Value};
 use ww_quantity::{DynQuantity, float_number, parse_quantity};
-
 use ww_si::{Hertz, Millis, Nanos};
 
 /// The tracks of a program.
@@ -24,6 +23,7 @@ impl Tracks {
     /// Connects as `name`. With `wait_ms` a call waits that long for the app, without it drops what the app does not take.
     #[new]
     #[pyo3(signature = (name, version, project, wait_ms))]
+    // spirit-level: allow(exact-units-quantity) Python gives an int, its unit in the name
     fn new(py: Python<'_>, name: &str, version: &str, project: Option<&str>, wait_ms: Option<u32>) -> PyResult<Self> {
         let mut options = Options::new(name).version(version);
         if let Some(project) = project {
@@ -35,6 +35,7 @@ impl Tracks {
     }
 
     /// Puts each value, a float, a text or a quantity, on the track of its name, all at `at_ns` or now.
+    // spirit-level: allow(exact-units-quantity) Python gives an int, its unit in the name
     fn log(&self, py: Python<'_>, values: Vec<(String, Bound<'_, PyAny>)>, at_ns: Option<i64>) -> PyResult<()> {
         let values = values.iter().map(|(name, value)| Ok((name.as_str(), value_of(value)?)));
         let values = values.collect::<PyResult<Vec<_>>>()?;
@@ -61,6 +62,7 @@ impl Tracks {
     }
 
     /// Puts `values` on the track `name` as samples. `pace` is the rate in Hz and the channels, whose samples take turns.
+    // spirit-level: allow(exact-units-quantity) Python gives an int, its unit in the name
     fn log_samples(
         &self,
         py: Python<'_>,
@@ -83,6 +85,7 @@ impl Tracks {
     }
 
     /// Puts the line `text` on the track `name`, or on `log`.
+    // spirit-level: allow(exact-units-quantity) Python gives an int, its unit in the name
     fn line(&self, py: Python<'_>, name: Option<&str>, text: String, at_ns: Option<i64>) -> PyResult<()> {
         self.done(py, |of| of.line(name, text, at_ns.map(wall)))
     }
@@ -106,11 +109,13 @@ impl Tracks {
     }
 
     /// Waits until nothing waits any more, at most `limit_ms`: whether all of it arrived.
+    // spirit-level: allow(exact-units-quantity) Python gives an int, its unit in the name
     fn flush(&self, py: Python<'_>, limit_ms: u32) -> bool {
         py.detach(|| self.of.flush(Millis::new(limit_ms)))
     }
 
     /// Sends what waits, at most for `limit_ms`, and ends the connection: whether all of it arrived.
+    // spirit-level: allow(exact-units-quantity) Python gives an int, its unit in the name
     fn close(&self, py: Python<'_>, limit_ms: u32) -> bool {
         py.detach(|| self.of.close(Millis::new(limit_ms)))
     }

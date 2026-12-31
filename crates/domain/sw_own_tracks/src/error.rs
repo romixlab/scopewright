@@ -77,13 +77,6 @@ pub enum LogError {
 
 impl Display for LogError {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
-        let shown = |unit: &str| {
-            if unit.is_empty() {
-                "plain numbers".to_owned()
-            } else {
-                unit.to_owned()
-            }
-        };
         match self {
             Self::Name(name) => write!(f, "a name has 1 to {NAME_MAX} bytes, not {name:?}"),
             Self::TooManyNames => write!(f, "a program has at most {NAMES_MAX} names"),
@@ -91,17 +84,32 @@ impl Display for LogError {
             Self::Unit { name, given, track } => {
                 write!(f, "{name:?} holds {}, as its first value did; {} does not convert", shown(track), shown(given))
             }
-            Self::Kind(name) => write!(f, "{name:?} holds either samples at a rate or single values, as its first ones were"),
-            Self::Rate(name) => write!(f, "{name:?}: a rate is above 0, one sample a day to 1 GHz, and stays the same for a name"),
-            Self::Channels(name) => {
-                write!(f, "{name:?}: samples come in whole rows of 1 to {MADE_CHANNELS_MAX} channels, as many each time")
+            Self::Kind(name) | Self::Rate(name) | Self::Channels(name) | Self::Order(name) => {
+                write!(f, "{name:?}: ")?;
+                self.write_misfit(f)
             }
-            Self::Order(name) => write!(f, "{name:?}: the time given is before the last value"),
             Self::Waited(limit) => write!(f, "Scopewright took no values for {limit}"),
             Self::Lost(why) => write!(f, "values were lost: {why}"),
             Self::Closed => f.write_str("the connection to Scopewright was closed by this program"),
         }
     }
+}
+
+impl LogError {
+    /// Why the values do not go on their track, after its name.
+    fn write_misfit(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Kind(_) => f.write_str("it holds either samples at a rate or single values, as its first ones were"),
+            Self::Rate(_) => f.write_str("a rate is above 0, one sample a day to 1 GHz, and stays the same for a name"),
+            Self::Channels(_) => write!(f, "samples come in whole rows of 1 to {MADE_CHANNELS_MAX} channels, as many each time"),
+            _ => f.write_str("the time given is before the last value"),
+        }
+    }
+}
+
+/// The unit `symbol` in a text; an empty one stands for plain numbers.
+fn shown(symbol: &str) -> &str {
+    if symbol.is_empty() { "plain numbers" } else { symbol }
 }
 
 impl core::error::Error for LogError {}
