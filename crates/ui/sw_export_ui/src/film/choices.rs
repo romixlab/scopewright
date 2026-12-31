@@ -38,7 +38,10 @@ impl FilmPart {
         self.scale_ui(ui);
         self.rate_ui(ui, asked);
         self.speed_ui(ui);
-        if !asked.is_xy() {
+        if let Some(lanes) = asked.lanes() {
+            self.beside_ui(ui, (lanes, self.beside(asked)));
+        }
+        if self.has_lane(asked) {
             self.follows_ui(ui, asked);
         }
         self.sound_ui(ui, asked);
@@ -108,6 +111,28 @@ impl FilmPart {
         });
     }
 
+    /// The lane drawn below a robot, one of `lanes`: `chosen` now.
+    fn beside_ui(&mut self, ui: &mut Ui, (lanes, chosen): (&[(TrackId, String)], Option<TrackId>)) {
+        const NONE: &str = "None";
+        PropertyRow::new("Lane below").tooltip("The lane drawn below the robot").inline().show(ui, |ui| {
+            let name = lanes.iter().find(|(track, _)| Some(*track) == chosen).map_or(NONE, |(_, name)| name.as_str());
+            let list = ComboBox::from_id_salt("sw_export_ui.film.beside").width(LIST_WIDTH);
+            let list = list.selected_text(name).show_ui(ui, |ui| {
+                let all = lanes
+                    .iter()
+                    .map(|(track, name)| (Some(*track), name.as_str(), "Its playhead stands at the time of the pose"));
+                for (track, name, about) in [(None, NONE, "The robot alone fills the video")].into_iter().chain(all) {
+                    let option = ui.selectable_label(chosen == track, name);
+                    if option.clicked() {
+                        self.beside = Some(track);
+                    }
+                    Tip::new(name).text(about).show(option);
+                }
+            });
+            Tip::new("Lane below").text("Opens the list of the lanes of the project").show(list.response);
+        });
+    }
+
     /// Whether the view of a lane stands still or moves along, and how much it shows then.
     fn follows_ui(&mut self, ui: &mut Ui, asked: &Asked<'_>) {
         let before = (self.follows, self.shown);
@@ -146,7 +171,7 @@ impl FilmPart {
         let mut heard = if other_speed.is_some() { Heard::Nothing } else { chosen };
         let not_own = if asked.across().is_some() {
             "The view shows two lanes: choose one of them as another lane's"
-        } else if asked.is_xy() {
+        } else if asked.is_xy() || asked.lanes().is_some() {
             "The view shows no sound"
         } else {
             "This lane is no sound"

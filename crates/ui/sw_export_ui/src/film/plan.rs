@@ -3,10 +3,10 @@
 use crate::request::{FilmView, PictureOf};
 use egui::Vec2;
 use sw_api::sw_picture_api::LanePicture;
-use sw_api::sw_picture_api::video::{CLIP_FRAMES_MAX, ClipSpan, RENDERED_PIXELS_MAX, Rendering, Scene, SceneSound, Speed};
+use sw_api::sw_picture_api::video::{CLIP_FRAMES_MAX, ClipSpan, RENDERED_PIXELS_MAX, Rendering, SceneOwned, SceneSound, Speed};
 use sw_api_types::ww_si::units::Frame;
 use sw_api_types::ww_si::{Count, Nanos, Percent};
-use sw_api_types::{SessionTime, TimeRange, TrackId};
+use sw_api_types::{SessionTime, TimeRange, TrackId, cut_text};
 
 /// A second.
 const SECOND: Nanos<u64> = Nanos::new(1_000_000_000);
@@ -38,10 +38,10 @@ pub(super) enum Moment {
 }
 
 /// A video as it is chosen.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Plan {
     /// What it shows.
-    pub(super) scene: Scene,
+    pub(super) scene: SceneOwned,
     /// How it is drawn.
     pub(super) how: Rendering,
     /// What the playhead moves over.
@@ -53,11 +53,20 @@ impl Plan {
     pub(super) fn new(view: FilmView, (span, follows): (TimeRange, Option<Nanos<u64>>), points: Vec2, how: Rendering) -> Self {
         let (width, height) = (points.x.round() as u16, points.y.round() as u16);
         let scene = match view {
-            FilmView::Lane(track) => Scene::Lane {
+            FilmView::Lane(track) => SceneOwned::Lane {
                 picture: LanePicture { track, span: Some(span), width, height },
                 follows,
             },
-            FilmView::Xy(pair) => Scene::Xy { pair, span, width, height },
+            FilmView::Xy(pair) => SceneOwned::Xy { pair, span, width, height },
+            FilmView::Robot { set, beside, .. } => SceneOwned::Robot {
+                // the project keeps no set with a longer name
+                set: cut_text(&set),
+                beside,
+                span,
+                follows,
+                width,
+                height,
+            },
         };
         Self { scene, how, span }
     }
@@ -86,9 +95,9 @@ impl Plan {
     /// Width and height of a frame: whole pairs of pixels, as the video's format takes them.
     pub(super) fn pixels(&self) -> [u32; 2] {
         let points = match self.scene {
-            Scene::Lane { picture, .. } => [picture.width, picture.height],
-            Scene::Xy { width, height, .. } => [width, height],
-            Scene::Unknown(_) => [0, 0],
+            SceneOwned::Lane { picture, .. } => [picture.width, picture.height],
+            SceneOwned::Xy { width, height, .. } | SceneOwned::Robot { width, height, .. } => [width, height],
+            SceneOwned::Unknown(_) => [0, 0],
         };
         points.map(|side| (u32::from(side) * u32::from(self.how.scale.get()) / 100).max(SIDE_MIN) & !1)
     }
@@ -129,10 +138,15 @@ impl Plan {
         let at = self.span.start.raw().saturating_add(passed).min(self.span.end.raw());
         let at = SessionTime::new(Nanos::new(at));
         let span = match self.scene {
-            Scene::Lane { follows, .. } => Some(seen(self.span, follows, at)),
-            Scene::Xy { .. } | Scene::Unknown(_) => None,
+            SceneOwned::Lane { follows, .. } | SceneOwned::Robot { follows, .. } => Some(seen(self.span, follows, at)),
+            SceneOwned::Xy { .. } | SceneOwned::Unknown(_) => None,
         };
-        PictureOf { view: 0, span, at: Some(at) }
+        let beside = if let SceneOwned::Robot { beside, .. } = self.scene {
+            beside
+        } else {
+            None
+        };
+        PictureOf { view: 0, span, at: Some(at), beside }
     }
 }
 

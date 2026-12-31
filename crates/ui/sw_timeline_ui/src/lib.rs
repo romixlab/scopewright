@@ -53,6 +53,7 @@ mod exporting;
 mod facts;
 mod folds;
 mod frequency;
+mod given_lanes;
 mod glide;
 mod head;
 mod hints;
@@ -161,6 +162,9 @@ pub use app_bar::{AppBar, WindowTools, app_bar, has_timeline, settle_app_bar, wi
 pub use dbc_onto::frames_at;
 pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
+#[cfg(not(target_arch = "wasm32"))]
+pub use exporting::{Exported, exported};
+pub use given_lanes::{GivenLane, give_lane};
 pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;

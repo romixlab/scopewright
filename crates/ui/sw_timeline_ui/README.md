@@ -32,4 +32,7 @@ A field that is dragged by its name (`sw_fields_ui`) goes over the numbers of a 
 one, or onto an axis of an XY view. The names in a pinned card and the heads of the event table are places to drag from.
 The lanes, the drops on them and the reading of an XY path are in `sw_field_views_ui`.
 
+Another view gives the timelines of its project a lane with `give_lane`, such as the Robot view its row of small pictures.
+The lane shows in every window as long as the view holds it.
+
 A series lane of several channels offers Operators ▸ Split channels: a lane per channel under it, saved with the project.

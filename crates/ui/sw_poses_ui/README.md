@@ -21,6 +21,9 @@ process, read off the window's thread. Drawing, camera and picking are `ve_view3
 | `ghosts` | The second robot: what the measured one is compared with, its pose, its parts |
 | `legend` | Which robot is which, the worst joint, the buttons to the largest error |
 | `worst` | The search for the largest error |
+| `portrait` | The robot drawn on no screen, for pictures and films, with a lane below it |
+| `export` | What the export window gets of the view |
+| `row` | The robot as small pictures: their thread, their limit, the lane of the timeline |
 | `offers` | The tracks a joint can be bound to |
 | `wizard` | The wizard that finds the track, sign, ratio and zero of a joint from a move, with its ghost |
 | `words` | Values, ages and reasons in words |

@@ -1,6 +1,6 @@
 //! The view in a tile: its kind, and what a layout saves of it.
 
-use crate::panel::RobotPanel;
+use crate::panel::{RobotPanel, Saved};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api_types::{DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
@@ -43,6 +43,8 @@ pub struct RobotWidget {
     is_list_shut: bool,
     /// Visual: the robot is shown beside its setpoints.
     is_setpoint_shown: bool,
+    /// Visual: the timelines show the robot as a row of small pictures.
+    is_row_shown: bool,
     #[serde(skip)]
     panel: Option<RobotPanel>,
     #[serde(skip)]
@@ -82,7 +84,11 @@ impl Widget for RobotWidget {
             ve_theme::props::notice(ui, Tone::Crit, text);
             return;
         }
-        let saved = (&mut self.is_list_shut, &mut self.is_setpoint_shown);
+        let saved = Saved {
+            is_list_shut: &mut self.is_list_shut,
+            is_setpoint_shown: &mut self.is_setpoint_shown,
+            is_row_shown: &mut self.is_row_shown,
+        };
         sw_panels::show(self.panel.as_mut(), ui, |panel, ui| panel.ui(ui, saved));
     }
 

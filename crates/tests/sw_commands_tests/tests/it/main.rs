@@ -119,6 +119,7 @@ mod refused;
 mod rename;
 mod reports;
 mod resume;
+mod robot_pictures;
 mod samples;
 mod save_span;
 mod saving;

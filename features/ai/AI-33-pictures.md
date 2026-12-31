@@ -21,7 +21,7 @@ tests:
   - crates/product/scopewright/tests/it/pictures_alone.rs
 agents:
   area: views
-  can: Take a picture of a tile, a lane, an XY view or the window, with its text.
+  can: Take a picture of a tile, a lane, an XY view, a robot or the window, with its text.
   reach: [picture.tiles, picture.take, picture.window, picture.save]
   words: [screenshot, PNG, see]
 ---
@@ -30,7 +30,7 @@ agents:
   area the person drew (AI-34, PLAT-79), `picture.window` the whole window, `picture.private_tile` a tile the agent may not see by itself.
 - The picture is a frame the app drew, read back from the GPU, never the desktop. A scale of 1 to 100 % makes it smaller.
 - `picture.take` of a `Lane` draws any track of the caller's project over any span at a size asked; of an `Xy` two series
-  with the playhead at a time. Both are drawn off screen: no view has to show them, and none moves. A track of another
+  with the playhead at a time; of a `Robot` a pose set at a time (FILE-36). All are drawn off screen: no view has to show them, and none moves. A track of another
   project is unknown to the caller.
 - With it comes text: each widget's kind, name, value and rectangle; each timeline's range and cursor; each lane's track,
   items and lowest and highest values. A list cut at its limit says how many are left out.

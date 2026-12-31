@@ -16,7 +16,7 @@ use sw_api::sw_api_types::{
     ActorKind, AreaId, AreaOwned, Face, PictureAboutOwned, PictureRect, SelectionOwned, SessionTime, TargetOwned, TimeRange, cut_list,
 };
 use sw_api::sw_areas_api::Areas as _;
-use sw_api::sw_picture_api::{PictureOwned, Pictures as _, Subject, TileInfoOwned};
+use sw_api::sw_picture_api::{PictureOwned, Pictures as _, SubjectOwned, TileInfoOwned};
 use sw_api::sw_session_api::{Session as _, Threads as _};
 use sw_api::sw_view_api::{LinkId, View as _};
 use wire_weaver::{CallContext, ConnectionId};
@@ -159,7 +159,7 @@ fn tiles(h: &mut App, session: &TestSession) -> Vec<TileInfoOwned> {
 }
 
 /// The person's picture of `what`.
-fn taken(h: &mut App, session: &TestSession, what: Subject) -> PictureOwned {
+fn taken(h: &mut App, session: &TestSession, what: SubjectOwned) -> PictureOwned {
     let cx = CallContext::local();
     while_drawn(h, session.served().picture().take(&cx, what, FULL)).expect("it is on the screen")
 }
@@ -222,13 +222,13 @@ fn a_picture_of_the_timeline_says_its_lanes() {
         .iter()
         .find(|tile| tile.is_shown && tile.title.as_str().contains("Timeline"))
         .expect("it is open");
-    let picture = taken(&mut h, &session, Subject::Tile(timeline.tile));
+    let picture = taken(&mut h, &session, SubjectOwned::Tile(timeline.tile));
     assert!(picture.png.starts_with(b"\x89PNG"), "a PNG file");
     assert!(picture.size.width > 100 && picture.size.height > 100, "{:?}", picture.size);
     let seen = &picture.about.timelines[0];
     let track = seen.tracks.iter().find(|track| track.name.as_str().starts_with("Sound")).expect("the hum's lane");
     assert!(seen.range.is_some(), "the time range");
-    let lane = taken(&mut h, &session, Subject::Track(track.track[0].track));
+    let lane = taken(&mut h, &session, SubjectOwned::Track(track.track[0].track));
     assert!(lane.size.height < picture.size.height, "the lane alone");
     assert_eq!(h.state().app().shell().widgets().count(), tiles.len(), "no tile opened or closed for it");
 }
@@ -268,7 +268,7 @@ fn a_lasso_goes_to_the_one_agent_and_the_person_types_on() {
         .map(|track| track.name.as_str())
         .collect();
     assert_eq!(tracks, ["Sound"], "what lay under it");
-    let picture = taken(&mut h, &session, Subject::Area(AreaId(1)));
+    let picture = taken(&mut h, &session, SubjectOwned::Area(AreaId(1)));
     assert!(picture.png.starts_with(b"\x89PNG"), "its picture is kept");
 
     h.key_press(Key::Enter);
@@ -326,7 +326,7 @@ pub(crate) fn give(h: &mut App, session: &TestSession, (on, of): (Rect, u32)) ->
         block_on(session.served().areas().list(&cx)).is_ok_and(|areas| !areas.is_empty())
     });
     let area = block_on(session.served().areas().list(&cx)).expect("readable")[0].area;
-    let picture = block_on(session.served().picture().take(&cx, Subject::Area(area), FULL)).expect("its own");
+    let picture = block_on(session.served().picture().take(&cx, SubjectOwned::Area(area), FULL)).expect("its own");
     let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
     (block_on(session.served().areas().look(&cx, area)).expect("its own"), image.rgba)
 }
@@ -517,7 +517,7 @@ fn a_lasso_over_a_table_keeps_its_rows() {
         .iter()
         .find(|tile| tile.is_shown && tile.title.as_str().contains("Table of"))
         .expect("it shows");
-    let whole = taken(&mut h, &session, Subject::Tile(table.tile));
+    let whole = taken(&mut h, &session, SubjectOwned::Tile(table.tile));
     // below the head, right of the edge: a text of a row
     let head = whole
         .about

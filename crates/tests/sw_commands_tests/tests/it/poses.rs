@@ -86,7 +86,8 @@ async fn with_arm(bench: &Bench) {
     put(bench, &Bench::person(), ARM, ARM_FILE).await;
 }
 
-async fn crane(bench: &Bench) {
+/// The arm, and the pose set `crane` on it.
+pub(crate) async fn crane(bench: &Bench) {
     with_arm(bench).await;
     let text = MaxLen::new(CRANE.to_owned()).expect("short");
     bench.served.poses().write(&Bench::agent(), name("crane"), text).await.expect("a pose set");

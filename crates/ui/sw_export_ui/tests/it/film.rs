@@ -14,7 +14,7 @@ use sw_actors::{Actors, Settings as ActorSettings};
 use sw_api::sw_api_types::ww_si::{Count, Nanos, Percent};
 use sw_api::sw_api_types::{DataPathOwned, RunId, SeriesChannel, SessionTime, TimeRange, TrackId, TrackPair, cut_text};
 use sw_api::sw_capture_api::{MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind};
-use sw_api::sw_picture_api::video::{ClipEnd, ClipId, Rendering, Scene, SceneSound, Speed};
+use sw_api::sw_picture_api::video::{ClipEnd, ClipId, Rendering, SceneOwned, SceneSound, Speed};
 use sw_api::sw_picture_api::{LanePicture, PictureError};
 use sw_commands::{Commands, FilmWanted, Limits, RenderWanted, SettledTasks, Videographer};
 use sw_export_ui::{
@@ -39,7 +39,7 @@ struct Drawing(Mutex<Vec<(RenderWanted, ClipTeller)>>);
 
 impl Drawing {
     /// The scene, the way it is drawn and whether its job was stopped, of the one film asked for.
-    fn asked(&self) -> Option<(Scene, Rendering, bool)> {
+    fn asked(&self) -> Option<(SceneOwned, Rendering, bool)> {
         let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(held.len() <= 1, "one click asks for one film");
         held.first().map(|(wanted, _)| (wanted.scene, wanted.how, wanted.stop.asked()))
@@ -127,7 +127,7 @@ impl Bench {
     }
 
     /// The film the app was asked for once Export is clicked.
-    fn exported(&mut self) -> (Scene, Rendering) {
+    fn exported(&mut self) -> (SceneOwned, Rendering) {
         until(&mut self.h, "a video that can be made", |h| ready(h, "Export"));
         // the choices grow the window: the click goes where the button stands then
         self.h.run_steps(3);
@@ -266,7 +266,7 @@ fn a_lane_is_drawn_as_the_window_says() {
     };
     assert_eq!(
         scene,
-        Scene::Lane { picture, follows: Some(Nanos::new(400_000_000)) },
+        SceneOwned::Lane { picture, follows: Some(Nanos::new(400_000_000)) },
         "a tenth of the span at once"
     );
     let as_chosen = Rendering {

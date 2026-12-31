@@ -250,7 +250,9 @@ impl Pictures {
         let mut shown = Vec::new();
         for (order, answer) in wanted {
             match (order, answer) {
-                (Order::Of(wanted), Answer::Picture(answer)) if matches!(wanted.view, Framed::Lane(_) | Framed::Xy(_)) => {
+                (Order::Of(wanted), Answer::Picture(answer))
+                    if matches!(wanted.view, Framed::Lane(_) | Framed::Xy(_) | Framed::Robot(_)) =>
+                {
                     self.alone.add(wanted, answer);
                 }
                 on_screen => shown.push(on_screen),
@@ -406,7 +408,7 @@ impl Scene<'_> {
                 Framed::Window => self.window(wanted),
                 Framed::Tile { tile, title } => self.tile(wanted, (*tile, title.as_deref())),
                 Framed::Track(track) => self.lane(wanted, *track),
-                Framed::Lane(_) | Framed::Xy(_) => Err(PictureError::NotDrawn),
+                Framed::Lane(_) | Framed::Xy(_) | Framed::Robot(_) => Err(PictureError::NotDrawn),
             },
         }
     }

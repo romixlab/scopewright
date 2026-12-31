@@ -1,7 +1,7 @@
 //! How large a film of recorded time gets: its frames, and the pixels of each.
 
 use sw_api_types::TimeRange;
-use sw_picture_api::video::{CLIP_FRAMES_MAX, RENDERED_PIXELS_MAX, Rendering, Scene};
+use sw_picture_api::video::{CLIP_FRAMES_MAX, RENDERED_PIXELS_MAX, Rendering, SceneOwned};
 use ww_si::units::Frame;
 use ww_si::{Count, Percent};
 
@@ -16,11 +16,11 @@ pub(super) fn frames(span: TimeRange, how: &Rendering) -> Option<Count<Frame, u3
 }
 
 /// Whether a frame of `scene` at `scale` has more pixels than one drawn may have.
-pub(super) fn is_too_big(scene: &Scene, scale: Percent<u8>) -> bool {
+pub(super) fn is_too_big(scene: &SceneOwned, scale: Percent<u8>) -> bool {
     let (width, height) = match scene {
-        Scene::Lane { picture, .. } => (picture.width, picture.height),
-        Scene::Xy { width, height, .. } => (*width, *height),
-        Scene::Unknown(_) => return false,
+        SceneOwned::Lane { picture, .. } => (picture.width, picture.height),
+        SceneOwned::Xy { width, height, .. } | SceneOwned::Robot { width, height, .. } => (*width, *height),
+        SceneOwned::Unknown(_) => return false,
     };
     let scaled = |side: u16| (u64::from(side) * u64::from(scale.get())).div_ceil(100);
     scaled(width) * scaled(height) > u64::from(RENDERED_PIXELS_MAX)
@@ -31,7 +31,7 @@ mod tests {
     use super::{frames, is_too_big};
     use sw_api_types::{SessionTime, TimeRange, TrackId};
     use sw_picture_api::LanePicture;
-    use sw_picture_api::video::{Rendering, Scene, SceneSound, Speed};
+    use sw_picture_api::video::{Rendering, SceneOwned, SceneSound, Speed};
     use ww_si::{Count, Nanos, Percent};
 
     fn of(rate: u8, (times, over): (i16, u16)) -> Rendering {
@@ -62,9 +62,9 @@ mod tests {
     #[test]
     fn a_frame_has_a_limit_of_pixels() {
         let picture = LanePicture { track: TrackId(1), span: None, width: 1920, height: 1080 };
-        let scene = Scene::Lane { picture, follows: None };
+        let scene = SceneOwned::Lane { picture, follows: None };
         assert!(!is_too_big(&scene, Percent::new(200)), "3840 x 2160");
-        let wider = Scene::Lane { picture: LanePicture { width: 1921, ..picture }, follows: None };
+        let wider = SceneOwned::Lane { picture: LanePicture { width: 1921, ..picture }, follows: None };
         assert!(is_too_big(&wider, Percent::new(200)));
     }
 }

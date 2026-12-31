@@ -4,7 +4,7 @@
 use egui::{Area, Context, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, ViewportId};
 use egui::{Role, WidgetInfo};
 use std::collections::BTreeSet;
-use sw_api::sw_picture_api::Subject;
+use sw_api::sw_picture_api::SubjectOwned;
 use ve_picture::{Outline, Tool};
 use ve_theme::{Tip, Tokens};
 
@@ -12,7 +12,7 @@ use ve_theme::{Tip, Tokens};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Target {
     /// What it is.
-    pub of: Subject,
+    pub of: SubjectOwned,
     /// Where a click takes it: a tile, or the head of a lane.
     pub hit: Rect,
     /// What lights up while the pointer is there: all that is filmed.
@@ -25,7 +25,7 @@ pub struct Target {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Aimed {
     /// They clicked the target.
-    Target(Subject),
+    Target(SubjectOwned),
     /// They dragged an area.
     Area(Outline),
     /// They gave the tool back: Esc, or a click beside every target.
@@ -60,7 +60,7 @@ fn over(ui: &mut Ui, id: Id, (screen, targets): (Rect, &[Target])) -> Option<Aim
     if layer.clicked() {
         let at = layer.interact_pointer_pos()?;
         let hit = targets.iter().find(|target| target.hit.contains(at));
-        return Some(hit.map_or(Aimed::Back, |target| Aimed::Target(target.of)));
+        return Some(hit.map_or(Aimed::Back, |target| Aimed::Target(target.of.clone())));
     }
     let t = Tokens::of_ui(ui);
     let stroke = Stroke::new(t.stroke.thick, t.colors.accent);

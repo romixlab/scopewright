@@ -17,9 +17,9 @@ use sw_devices::VoiceCard;
 use sw_paths::{Folders, Trash};
 use sw_picture_api::video::{
     ClipEnd, ClipId, ClipSound, ClipSpan, ClipStateOwned, ClipTime, FILMING_MAX, Filming, RENDERS_WAITING_MAX, Rendering, SavedSounds,
-    Scene, SceneSound, SheetTimesOwned, Speed, VideoError, Videos as _, WAIT_MAX,
+    SceneOwned, SceneSound, SheetTimesOwned, Speed, VideoError, Videos as _, WAIT_MAX,
 };
-use sw_picture_api::{LanePicture, PictureError, Pictures as _, Subject};
+use sw_picture_api::{LanePicture, PictureError, Pictures as _, SubjectOwned};
 use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _};
 use sw_video::FakeVoices;
 use tokio::task::JoinHandle;
@@ -45,21 +45,21 @@ const HOW: Filming = Filming {
 };
 
 /// Drawn at the speed of the recording, without a sound.
-const DRAWN: Rendering = Rendering {
+pub(crate) const DRAWN: Rendering = Rendering {
     rate: Count::new(30),
     speed: Speed::RECORDED,
     scale: Percent::new(100),
     sound: SceneSound::Silent,
 };
 
-fn tile(number: u32) -> Subject {
-    Subject::Tile(TileNumber(number))
+fn tile(number: u32) -> SubjectOwned {
+    SubjectOwned::Tile(TileNumber(number))
 }
 
 /// The bench with its agent in [OWN], and the app that films.
 ///
 /// Its disk has room, so that a save asks nothing.
-fn filmed(bench: &Bench) -> (sw_agent::Shown, Arc<FakeVideographer>) {
+pub(crate) fn filmed(bench: &Bench) -> (sw_agent::Shown, Arc<FakeVideographer>) {
     bench.commands.answer_disk_left(KEPT_FREE);
     let (seat, app) = shown(bench);
     let films = FakeVideographer::new(app);
@@ -69,9 +69,9 @@ fn filmed(bench: &Bench) -> (sw_agent::Shown, Arc<FakeVideographer>) {
 }
 
 /// The whole lane of `track`.
-fn lane(track: TrackId) -> Scene {
+fn lane(track: TrackId) -> SceneOwned {
     let picture = LanePicture { track, span: None, width: 640, height: 200 };
-    Scene::Lane { picture, follows: None }
+    SceneOwned::Lane { picture, follows: None }
 }
 
 fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
@@ -500,7 +500,7 @@ async fn an_agent_draws_its_own_project_and_waits_for_the_film() {
         panic!("one film, not {}", drawing.len())
     };
     assert_eq!((wanted.job, wanted.connection), (drawn.job, cx.connection));
-    let Scene::Lane { picture: LanePicture { span: Some(span), .. }, .. } = wanted.scene else {
+    let SceneOwned::Lane { picture: LanePicture { span: Some(span), .. }, .. } = wanted.scene else {
         panic!("the app is told the span of the whole lane: {:?}", wanted.scene)
     };
     assert!(span.start < span.end);
@@ -563,7 +563,7 @@ async fn what_cannot_be_drawn_is_refused_before_a_job_starts() {
     let heard = Rendering { sound: SceneSound::Of(nowhere), ..DRAWN };
     assert_eq!(refused(video.render(&cx, lane(own), heard).await), unknown, "nor is one heard");
     let picture = LanePicture { track: own, span: None, width: 4096, height: 4096 };
-    let large = video.render(&cx, Scene::Lane { picture, follows: None }, DRAWN).await;
+    let large = video.render(&cx, SceneOwned::Lane { picture, follows: None }, DRAWN).await;
     assert_eq!(refused(large), Some(VideoError::Picture { picture: PictureError::TooBig }));
     let none = Rendering { rate: Count::new(0), ..DRAWN };
     let none = video.render(&cx, lane(own), none).await.expect_err("no rate");

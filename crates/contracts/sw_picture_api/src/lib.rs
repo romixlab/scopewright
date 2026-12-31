@@ -2,8 +2,8 @@
 //!
 //! [PictureApi] is the `picture` area of the command API root (`sw_api`). A picture is the app's own frame read back,
 //! never the desktop, and taking one moves, raises and focuses nothing: a tile that is not on screen has no picture, and
-//! the error says why. A lane over a span and an XY view at a time are drawn for the picture alone: they need no view on
-//! screen. Password fields are blanked.
+//! the error says why. A lane over a span, an XY view and a robot at a time are drawn for the picture alone: they need no view
+//! on screen. Password fields are blanked.
 //!
 //! An agent sees the tiles of every open project and its own terminal by itself. The whole window, any other terminal and a
 //! tile of no project can show what the agent was not given, so those are commands of their own, which ask the person.
@@ -14,6 +14,7 @@ pub mod video;
 #[cfg(feature = "std")]
 use sw_api_types::PictureAboutOwned;
 use sw_api_types::{AreaId, LookupError, PictureAbout, SessionId, SessionTime, TILE_TITLE_MAX, TileNumber, TimeRange, TrackId, TrackPair};
+use sw_poses_api::POSE_NAME_MAX;
 use ww_api::prelude::*;
 use ww_si::{Bytes, Percent};
 
@@ -37,10 +38,10 @@ pub trait PictureApi {
     #[effect(read)]
     fn tiles() -> Result<MaxLen<RefVec<'i, TileInfo<'i>>, TILES_MAX>, PictureError>;
 
-    /// A picture of a lane, an XY view, a tile of the caller's project or an area the person drew, scaled to `scale` of its
+    /// A picture of a lane, an XY view, a robot, a tile of the caller's project or an area the person drew, scaled to `scale` of its
     /// size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.
     #[effect(read)]
-    fn take(what: Subject, scale: Percent<u8>) -> Result<Picture<'i>, PictureError>;
+    fn take(what: Subject<'i>, scale: Percent<u8>) -> Result<Picture<'i>, PictureError>;
 
     /// A picture of the whole window that shows the caller's project, as it is once the person allows it.
     #[effect(outbound)]
@@ -54,15 +55,15 @@ pub trait PictureApi {
     /// Writes the picture `take` would answer to the PNG file `path`: an agent's lies in the projects folder. A file
     /// already there is not replaced.
     #[effect(persist)]
-    fn save(what: Subject, scale: Percent<u8>, path: MaxLen<&'i str, PICTURE_PATH_MAX>) -> Result<PictureSize, PictureError>;
+    fn save(what: Subject<'i>, scale: Percent<u8>, path: MaxLen<&'i str, PICTURE_PATH_MAX>) -> Result<PictureSize, PictureError>;
 
     /// Films of what the app shows, and of recorded time (PLAT-82, PLAT-83).
     ww_impl!(video: crate::video::VideoApi);
 }
 
 /// What a picture shows.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32)]
-pub enum Subject {
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
+pub enum Subject<'i> {
     /// The lane of a track with its head, as the caller's project's timeline shows it now.
     Track(TrackId),
     /// A tile.
@@ -74,6 +75,8 @@ pub enum Subject {
     Lane(LanePicture),
     /// Two series of the caller's project against each other, drawn for the picture: no XY view has to be open.
     Xy(XyPicture),
+    /// A robot of the caller's project in its pose at a time, drawn for the picture: no Robot view has to be open (FILE-36).
+    Robot(RobotPicture<'i>),
 }
 
 /// A lane to draw for a picture alone, with its head and the time axis.
@@ -103,6 +106,20 @@ pub struct XyPicture {
     pub height: u16,
 }
 
+/// A robot to draw for a picture alone, seen from where a view of the set looked at it last; where none did, all of it from the corner
+/// above.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct RobotPicture<'i> {
+    /// Its pose set, as `poses.sets` names it.
+    pub set: MaxLen<&'i str, POSE_NAME_MAX>,
+    /// The time of the pose; `None`: as its file has it, with no track read. A part whose joint has no value there is grey.
+    pub at: Option<SessionTime>,
+    /// Its width in points, a pixel each at a scale of 100 %: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX].
+    pub width: u16,
+    /// Its height in points, as `width`.
+    pub height: u16,
+}
+
 /// Why a picture of these sides, in points, draws nothing.
 fn side_fault(sides: [u16; 2]) -> Option<&'static str> {
     let fits = |side: u16| (PICTURE_SIDE_MIN..=PICTURE_SIDE_MAX).contains(&side);
@@ -120,6 +137,14 @@ impl LanePicture {
 
 impl XyPicture {
     /// Why it draws nothing: a side no axis has room in or longer than a window is.
+    pub fn fault(&self) -> Option<&'static str> {
+        side_fault([self.width, self.height])
+    }
+}
+
+#[cfg(feature = "std")]
+impl RobotPictureOwned {
+    /// Why it draws nothing: a side longer than a window is, or too short for a robot.
     pub fn fault(&self) -> Option<&'static str> {
         side_fault([self.width, self.height])
     }
@@ -202,8 +227,8 @@ pub enum PictureError {
     PathRefused,
     /// The file was not written: it is there already, or the disk refused it.
     NotWritten,
-    /// The lane or the XY view cannot be drawn: the track holds no recording, the span has no length, the two series are on
-    /// two clocks, or the window has no GPU.
+    /// The lane, the XY view or the robot cannot be drawn: the track holds no recording, the span has no length, the two
+    /// series are on two clocks, the project has no such pose set or not its robot, or the window has no GPU.
     NotDrawn,
 }
 ww_api::api_error!(PictureError);

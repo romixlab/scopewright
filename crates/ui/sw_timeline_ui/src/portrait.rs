@@ -6,7 +6,7 @@ use crate::exporting::ticks;
 use crate::lanes_picture::Lanes;
 use crate::looked::{Looked, On, whole};
 use crate::xy::Path;
-use sw_api::sw_picture_api::video::Scene;
+use sw_api::sw_picture_api::video::SceneOwned;
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackPair};
 use sw_capture::Tick;
@@ -72,7 +72,7 @@ impl Portrait {
             commands: commands.clone(),
             title: lanes.lane_name(),
             view: View::Lane(Box::new(lanes)),
-            of: PictureOf { view: 0, span: Some(span), at: None },
+            of: PictureOf { view: 0, span: Some(span), at: None, beside: None },
             film: None,
             is_blank: false,
         })
@@ -90,7 +90,7 @@ impl Portrait {
             commands: commands.clone(),
             title: format!("{} XY", path.name()),
             view: View::Xy(Box::new(path)),
-            of: PictureOf { view: 0, span: None, at: None },
+            of: PictureOf { view: 0, span: None, at: None, beside: None },
             film: None,
             is_blank: false,
         })
@@ -102,17 +102,18 @@ impl Portrait {
     /// # Errors
     ///
     /// In words, when there is nothing to draw, as of [Self::of_lane] and [Self::of_xy].
-    pub fn of_scene(ctx: &egui::Context, commands: &Commands, scene: &Scene) -> Result<Self, String> {
+    pub fn of_scene(ctx: &egui::Context, commands: &Commands, scene: &SceneOwned) -> Result<Self, String> {
         let (made, span, follows) = match scene {
-            Scene::Lane { picture, follows } => (Self::of_lane(ctx, commands, (picture.track, picture.span))?, picture.span, *follows),
-            Scene::Xy { pair, span, .. } => (Self::of_xy(ctx, commands, (*pair, Some(span.start)))?, Some(*span), None),
-            Scene::Unknown(_) => return Err("A kind of scene this version does not know".to_owned()),
+            SceneOwned::Lane { picture, follows } => (Self::of_lane(ctx, commands, (picture.track, picture.span))?, picture.span, *follows),
+            SceneOwned::Xy { pair, span, .. } => (Self::of_xy(ctx, commands, (*pair, Some(span.start)))?, Some(*span), None),
+            SceneOwned::Robot { .. } => return Err("A robot is drawn by the Robot view".to_owned()),
+            SceneOwned::Unknown(_) => return Err("A kind of scene this version does not know".to_owned()),
         };
         let span = span.or(made.of.span).ok_or("The film has no span")?;
         ticks(span).filter(|span| !span.is_instant()).ok_or("The span has no length")?;
         let film = Film { span, follows };
         let shown = made.of.span.map(|_| film.window(span.start));
-        let of = PictureOf { view: 0, span: shown, at: Some(span.start) };
+        let of = PictureOf { view: 0, span: shown, at: Some(span.start), beside: None };
         Ok(Self { of, film: Some(film), ..made })
     }
 
@@ -169,8 +170,12 @@ impl Portrait {
             View::Lane(lanes) => Some(lanes.track()),
             View::Xy(path) => path.track(),
         };
-        let lane = other.or_else(own)?;
-        sw_jobs::spectrogram::sound_of(self.commands.captures().store(), lane).map(|sound| sound.track)
+        Self::heard(&self.commands, other.or_else(own)?)
+    }
+
+    /// The track that is heard of `lane` in the session of `commands`; `None` where it is no sound.
+    pub fn heard(commands: &Commands, lane: TrackId) -> Option<TrackId> {
+        sw_jobs::spectrogram::sound_of(commands.captures().store(), lane).map(|sound| sound.track)
     }
 
     /// What it is called: the name on the lane, or the two series.

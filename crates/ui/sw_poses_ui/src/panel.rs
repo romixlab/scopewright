@@ -6,7 +6,7 @@ use crate::legend::Around;
 use crate::model::{Ask, Model};
 use crate::picking::Picking;
 use crate::rows::{Foot, row_of_part};
-use crate::scene::{Built, Colours, Tints, marks};
+use crate::scene::{Built, colours_of, marks, tints_of};
 use crate::wizard::{Done, Reads, Wizard};
 use crate::words;
 use egui::{Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
@@ -32,6 +32,20 @@ const NOTES_HEIGHT: f32 = 100.0;
 /// How high the foot is before it was drawn once, in points.
 const FOOT: f32 = 60.0;
 
+/// The size of a picture of a robot that was on no screen yet, in points.
+#[cfg(not(target_arch = "wasm32"))]
+const PICTURE: egui::Vec2 = vec2(640.0, 480.0);
+
+/// What a layout saves of the view.
+pub(crate) struct Saved<'a> {
+    /// The list of the joints is folded away.
+    pub(crate) is_list_shut: &'a mut bool,
+    /// The setpoints show.
+    pub(crate) is_setpoint_shown: &'a mut bool,
+    /// The timelines have a lane with the robot in small pictures.
+    pub(crate) is_row_shown: &'a mut bool,
+}
+
 /// The view on one pose set.
 pub(crate) struct RobotPanel {
     commands: Commands,
@@ -51,6 +65,12 @@ pub(crate) struct RobotPanel {
     lit: Option<usize>,
     /// How high the foot was in the last frame, in points.
     foot: f32,
+    /// The export windows, and the window they are in.
+    #[cfg(not(target_arch = "wasm32"))]
+    exports: (sw_export_ui::ExportWindows, Home),
+    /// The row of small pictures on the timelines, and the project it is of; why it is not there.
+    #[cfg(not(target_arch = "wasm32"))]
+    row: (sw_api_types::SessionId, Option<Result<crate::row::ShownRow, String>>),
 }
 
 impl RobotPanel {
@@ -58,6 +78,8 @@ impl RobotPanel {
     pub(crate) fn new((api, commands): (Api, Commands), name: String, home: &Home) -> Self {
         let mut view = home.render_state().as_ref().map_or_else(View3d::without_gpu, View3d::new);
         view.view(ViewPreset::Iso);
+        #[cfg(not(target_arch = "wasm32"))]
+        let row = (commands.focused(), None);
         Self {
             picking: Picking::new(api.clone(), commands.focused()),
             ghosts: Ghosts::new((api.clone(), commands.clone())),
@@ -71,12 +93,22 @@ impl RobotPanel {
             pointer: LanePointer::default(),
             lit: None,
             foot: FOOT,
+            #[cfg(not(target_arch = "wasm32"))]
+            exports: (sw_export_ui::ExportWindows::default(), home.clone()),
+            #[cfg(not(target_arch = "wasm32"))]
+            row,
         }
     }
 
     /// The view is in the window of `home` now.
     pub(crate) fn moved(&mut self, home: &Home) {
         self.view.moved(home.render_state().as_ref());
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.exports.1 = home.clone();
+            // it draws on the GPU of the window it is in
+            self.row.1 = None;
+        }
     }
 
     /// What the frame of the tile says of the robot.
@@ -86,19 +118,24 @@ impl RobotPanel {
         vec![("joints with a value".to_owned(), format!("{held} of {}", rows.len()))]
     }
 
-    /// Draws a frame. What a layout saves: whether the list is folded away, and whether the setpoints show.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, (is_list_shut, is_setpoint_shown): (&mut bool, &mut bool)) {
+    /// Draws a frame.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, saved: Saved<'_>) {
+        let Saved { is_list_shut, is_setpoint_shown, is_row_shown } = saved;
         let tokens = Tokens::of_ui(ui);
-        let colours = Colours {
-            part: tokens.colors.text_muted,
-            ground: tokens.colors.line_strong,
-        };
+        let colours = colours_of(&tokens);
         let head = self.model.follow(ui.ctx(), colours);
         self.follow_wizard(ui.ctx(), head);
         let unread = self.picking.follow(ui.ctx(), self.model.project(), self.model.rows());
         self.selected = (self.picking.of(self.model.rows()), unread);
         self.ghosts.follow(ui.ctx(), (&self.model, head), *is_setpoint_shown);
-        self.head(ui, is_list_shut);
+        self.head(ui, (is_list_shut, is_row_shown), head);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.follow_row(*is_row_shown);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (windows, home) = &mut self.exports;
+            windows.show(ui.ctx(), (self.model.api(), home));
+        }
         let gap = ui.spacing().item_spacing.y;
         let height = (ui.available_height() - self.foot - gap).max(HEIGHT_LEAST);
         let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
@@ -129,8 +166,8 @@ impl RobotPanel {
         }
     }
 
-    /// The standard views, and the button of the list.
-    fn head(&mut self, ui: &mut Ui, is_list_shut: &mut bool) {
+    /// The standard views, and the buttons of the list, of the row on the timeline and of the export.
+    fn head(&mut self, ui: &mut Ui, (is_list_shut, is_row_shown): (&mut bool, &mut bool), head: Option<SessionTime>) {
         ui.horizontal_wrapped(|ui| {
             if ui.add(ActionButton::new("Fit", "Shows the whole robot, from where it is looked at now")).clicked() {
                 self.view.fit();
@@ -145,7 +182,60 @@ impl RobotPanel {
             if Tip::new("Joints").text(about).show(list).clicked() {
                 *is_list_shut = !*is_list_shut;
             }
+            self.row_button(ui, is_row_shown);
+            self.export(ui, head);
         });
+    }
+
+    /// The button that has the timelines show the robot in small pictures.
+    fn row_button(&self, ui: &mut Ui, is_row_shown: &mut bool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let off = crate::row::why_not(&self.exports.1);
+        #[cfg(target_arch = "wasm32")]
+        let off = Some("The web app draws no small pictures: use the app on a computer");
+        let button = ui.add_enabled(off.is_none(), egui::Button::selectable(*is_row_shown && off.is_none(), "Row"));
+        let about = "Shows the robot on the timeline as a row of small pictures, one at as many moments as fit, or takes it away";
+        if Tip::new("Row on the timeline").text(off.unwrap_or(about)).show(button).clicked() {
+            *is_row_shown = !*is_row_shown;
+        }
+    }
+
+    /// Has the timelines of the project in front show the row, if it `is_shown`.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn follow_row(&mut self, is_shown: bool) {
+        let (project, row) = &mut self.row;
+        if core::mem::replace(project, self.model.project()) != self.model.project() {
+            *row = None;
+        }
+        crate::row::follow(row, (&self.exports.1, &self.commands), &self.model, is_shown);
+    }
+
+    /// The button that exports the robot as it stands at `head`.
+    fn export(&mut self, ui: &mut Ui, head: Option<SessionTime>) {
+        let about = "Writes a file: a picture of the robot, a video of it over a span, or the data of its joints. Asks which and where to.";
+        let off = if cfg!(target_arch = "wasm32") {
+            Some("The web app writes no files of views: use the app on a computer")
+        } else {
+            self.built.is_none().then_some("The robot is not read yet")
+        };
+        if !ui.add(ActionButton::new("Export…", about).disabled_because(off)).clicked() {
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let asked = crate::export::Exports {
+                commands: &self.commands,
+                set: self.model.name(),
+                rows: self.model.rows(),
+                selected: &self.selected.0,
+                head,
+                points: self.view.rect().map_or(PICTURE, |rect| rect.size()),
+            };
+            let (request, view) = asked.asked(ui.ctx());
+            self.exports.0.open(request, Box::new(view));
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _unused = head;
     }
 
     /// The robot in the room of `ui`; the row of the joint whose part is under the pointer.
@@ -158,6 +248,8 @@ impl RobotPanel {
         self.place(&posed, &built, tokens);
         let seat = self.steer(ui);
         let shown = self.view.show_sized(ui, size);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::portrait::tell_camera(ui.ctx(), (self.model.project(), self.model.name()), self.view.camera);
         seat.drawn(ui, shown.response.rect);
         let row_of = |pick: Pick| row_of_part(&posed.reading.robot, self.model.rows(), pick.part()?);
         if let Some(row) = shown.clicked.and_then(row_of).and_then(|row| self.model.rows().get(row)) {
@@ -174,11 +266,7 @@ impl RobotPanel {
             self.view.set_model(&built.model);
             self.built = Some(Arc::clone(built));
         }
-        let tints = Tints {
-            unknown: tokens.colors.off,
-            beyond: tokens.colors.crit,
-            lit: tokens.colors.accent,
-        };
+        let tints = tints_of(tokens);
         let rows = (self.model.rows(), self.lit);
         let robot = &posed.reading.robot;
         let mut parts: Vec<Part> = built.parts(robot, self.model.moment(), rows, tints);
@@ -291,7 +379,11 @@ impl RobotPanel {
 
     /// What is said under the robot.
     fn under(&self, ui: &mut Ui, head: Option<SessionTime>) {
-        for why in self.model.failures().chain(self.selected.1.clone()) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let row = crate::row::ShownRow::failed(self.row.1.as_ref());
+        #[cfg(target_arch = "wasm32")]
+        let row = None;
+        for why in self.model.failures().chain(self.selected.1.clone()).chain(row) {
             ve_theme::props::notice(ui, Tone::Crit, why);
         }
         let is_loading = self.model.is_loading(ui.ctx(), head) || self.model.built().is_none();
