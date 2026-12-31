@@ -21,6 +21,11 @@ media:
   - crates/ui/sw_portwright_ui/tests/snapshots/power_auto_off-dark.png
   - crates/ui/sw_portwright_ui/tests/snapshots/power_auto_off-light.png
 related: [PLAT-75]
+agents:
+  area: power
+  can: Switch or cycle plug VBUS, header VBUS and relay, and set current limits, by the dongle's own commands.
+  reach: [hub.connect, layouts.open_widget#portwright-power]
+  words: [power cycle, reset the board, supply, over-current]
 ---
 
 The Power panel shows the way of the power from the computer to the device. The plug's switch, the three limits of its

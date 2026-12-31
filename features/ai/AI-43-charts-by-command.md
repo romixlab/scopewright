@@ -14,6 +14,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/charts.rs
   - crates/product/scopewright/tests/it/chart_cli.rs
 related: [AI-9, AI-31, AI-33, DATA-21]
+agents:
+  area: charts
+  can: Draw a chart of numbers as SVG, PDF or PNG and get the values read from it.
+  reach: [charts.kinds, charts.describe, charts.draw, charts.read, scopewright chart]
+  lacks: A chart in a file takes numbers, CSV files or a table, not a recorded track.
+  words: [Bode plot, fit, eye diagram, report]
 ---
 
 - Done: `charts.kinds` lists the kinds, `charts.describe` tells the fields of one with an example.

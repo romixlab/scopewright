@@ -9,6 +9,8 @@ tests:
   - crates/ui/sw_module_form/tests/it
   - crates/ui/sw_export_ui/src/settings/tests.rs
 related: [FILE-15, DATA-15, DATA-17]
+agents:
+  inside: the form for the settings of a module in the window
 ---
 
 - Done: `ModuleForm`: names, units, ranges and docs from the model, a reset per value, a refusal at its row.

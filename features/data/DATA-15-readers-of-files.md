@@ -22,6 +22,11 @@ tests:
   - crates/domain/sw_imports/tests/it
   - crates/product/scopewright/tests/it/data_import.rs
 related: [DATA-6, DATA-13, DATA-14, FILE-28]
+agents:
+  area: data
+  can: Import many files or a folder at once, after a preview of each file.
+  reach: [window]
+  words: [batch import, reader]
 ---
 
 A reader never opens a file: it asks for bytes at an offset, in a process of its own. On Linux that process has no

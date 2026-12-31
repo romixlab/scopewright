@@ -8,6 +8,8 @@ code:
 tests:
   - crates/contracts/sw_api/tests/it
 related: [AI-7]
+agents:
+  inside: the command API that every other ability is made of
 ---
 
 The panels, the palette, the command line and MCP all call it (`sw_commands`). The shared types (`sw_api_types`), the

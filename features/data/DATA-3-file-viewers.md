@@ -8,6 +8,12 @@ code:
   - crates/domain/sw_modules/src/viewers.rs
 tests:
   - crates/ui/sw_data_ui/tests/it/viewers.rs
+agents:
+  area: data
+  can: Show a picture, a text or the bytes of a file of the project in a tile.
+  reach: [layouts.open_widget#data-entry]
+  lacks: WebP, TIFF and GIF are kept but not drawn.
+  words: [image, Markdown, hex, viewer]
 ---
 
 - Done: pictures (PNG, JPEG), text, Markdown and bytes. A large picture waits for a click; a note loads nothing from the web.

@@ -19,6 +19,11 @@ tests:
   - crates/faces/sw_mcp/tests/it/pictures.rs
   - crates/product/scopewright/tests/it/lasso.rs
   - crates/product/scopewright/tests/it/pictures_alone.rs
+agents:
+  area: views
+  can: Take a picture of a tile, a lane, an XY view or the window, with its text.
+  reach: [picture.tiles, picture.take, picture.window, picture.save]
+  words: [screenshot, PNG, see]
 ---
 
 - `picture.tiles` lists the open tiles with their numbers. `picture.take` gives the picture of a tile, a track's lane or an

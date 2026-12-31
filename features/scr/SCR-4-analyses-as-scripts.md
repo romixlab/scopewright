@@ -14,6 +14,11 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/analyses.rs
   - crates/tests/sw_commands_tests/tests/it/scripted.rs
 related: [SCR-1, DEC-6, TL-330]
+agents:
+  area: scripts
+  can: Write an analysis as a script and run it on a track or a span.
+  reach: [scripts.create, session.analyses.start#Script, session.analyses.start_span#Script]
+  words: [custom analysis, Rhai]
 ---
 
 It reads its input and writes its result, and has no commands.

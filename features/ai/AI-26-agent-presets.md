@@ -13,6 +13,8 @@ code:
   - crates/ui/sw_agent_ui/src/start/shared.rs
 tests:
   - crates/tests/sw_fake_agent/tests/it/tile.rs
+agents:
+  inside: how the tile that AI-25 tells finds and starts a program
 ---
 
 - The start page lists every preset: Claude, Codex, Gemini, Shell, Command. One whose program is not found stays listed,

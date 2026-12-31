@@ -12,6 +12,12 @@ tests:
   - crates/domain/sw_net/tests/it/filter.rs
   - crates/tests/sw_commands_tests/tests/it/packets.rs
 related: [NET-1, NET-2, NET-3]
+agents:
+  area: network
+  can: Open a USB capture of usbmon or USBPcap and read each transfer with its request and result.
+  reach: [session.tapes.open_file, net.packets]
+  lacks: Descriptors and the protocols of device classes show as bytes.
+  words: [URB, endpoint, USB sniffer]
 ---
 
 A USB packet is a frame like any other, with a link type of USB. So the Packets panel lists it, its fields are filtered, and

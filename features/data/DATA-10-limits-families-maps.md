@@ -12,6 +12,11 @@ tests:
   - crates/ui/sw_data_ui/tests/it/family.rs
   - crates/ui/sw_data_ui/tests/it/limits.rs
 related: [DATA-4, DATA-5]
+agents:
+  area: data
+  can: Show a grid as a map with cuts, and hold a table to limits or compare it with others.
+  reach: [layouts.open_widget#data-entry, data.set, window]
+  words: [heat map, tolerance, family, contour]
 ---
 
 The models are DATA-4 to DATA-6 of eventfull.

@@ -15,6 +15,8 @@ tests:
   - crates/decoders/sw_decode_spi/tests/it/noise.rs
   - crates/tests/sw_commands_tests/tests/it/logic.rs
 related: [DEC-1, DEC-9, SPI-1]
+agents:
+  inside: the common part of the decoders of digital lanes that SPI-1 and DEC-9 tell
 ---
 
 - A decoder names the lines it reads. Each is a channel of one lane or of several lanes, and some may be missing.

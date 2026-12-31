@@ -15,6 +15,12 @@ tests:
   - crates/ui/sw_data_ui/tests/it/places.rs
   - crates/ui/sw_data_ui/tests/it/entry.rs
 related: [PLAT-12, SCR-1]
+agents:
+  area: data
+  can: Keep files, tables and scripts on this PC for every project, and attach folders to read.
+  reach: [data.places, data.keep_on_pc, data.take_from_pc, data.attach]
+  lacks: Only the person renames or removes what this PC keeps.
+  words: [library, shared, reuse]
 ---
 
 This PC keeps files, tables, grids and scripts in the app's folder `library`. A folder or the data of another project is

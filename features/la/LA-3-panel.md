@@ -8,6 +8,8 @@ code:
 tests:
   - crates/ui/sw_logic_ui/tests/it
 related: [LA-1, LA-2, LA-4]
+agents:
+  inside: the panel for the captures and streams that LA-1 and LA-2 tell
 ---
 
 - The device view opens it on an analyzer. Channels show by the names the device gives, each with a tick and a condition

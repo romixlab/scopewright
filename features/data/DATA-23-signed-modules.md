@@ -16,6 +16,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/export_modules/signed.rs
   - crates/product/scopewright/tests/it/export_modules/signed.rs
 related: [DATA-14, DATA-22, DATA-24, FILE-15, PLAT-50]
+agents:
+  inside: how a signed module is allowed without a question
 ---
 
 The signature lies beside the program, `PROGRAM.minisig`. It is made over a text that names its purpose, the module, its

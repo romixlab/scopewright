@@ -5,6 +5,12 @@ status: done
 summary: Two example programs send tracks of a project to the Rerun viewer and move the playheads of both together.
 code: [examples/rerun_bridge.py, examples/to_rerun.py]
 related: [SCR-3, SCR-11, AI-5, AI-12, FILE-13]
+agents:
+  area: scripts
+  can: Show tracks of a project in the Rerun viewer and move both playheads together.
+  reach: [uv run examples/to_rerun.py, uv run examples/rerun_bridge.py]
+  lacks: Both programs lie in the source repository, not in the app.
+  words: [3D, robot, ROS]
 ---
 
 The Rerun viewer shows 3D scenes and robot models. Two programs put it beside Scopewright at the same moment. Neither

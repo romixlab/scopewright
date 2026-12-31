@@ -11,6 +11,11 @@ tests:
 media:
   - crates/ui/sw_portwright_ui/tests/snapshots/meter.png
 related: [PLAT-75]
+agents:
+  area: power
+  can: Measure voltage, current and power of the plug live, record them, and reset the totals.
+  reach: [capture.record, session.inputs.reading, hub.connect, layouts.open_widget#portwright-meter]
+  words: [consumption, charge, energy, ammeter]
 ---
 
 The Meter panel shows the values, follows them live, resets the totals and sets the averaging window and the deadband.

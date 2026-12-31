@@ -14,6 +14,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/export_modules/on_path.rs
   - crates/product/scopewright/tests/it/export_modules/on_path.rs
 related: [DATA-14, DATA-23, FILE-15]
+agents:
+  inside: where the module programs that DATA-14 lists are found
 ---
 
 A package manager or a person puts a module where all programs lie. The page Module programs lists it with its folder.

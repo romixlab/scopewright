@@ -14,6 +14,11 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/decoders.rs
   - crates/tests/sw_commands_tests/tests/it/script_decoders.rs
 related: [DEC-1, DEC-4, SCR-1, SCR-4]
+agents:
+  area: scripts
+  can: Write a decoder for a protocol of your own as a script and attach it to tracks.
+  reach: [scripts.create, session.sources.attach_decoder, session.sources.decoder_rate]
+  words: [custom protocol, Rhai]
 ---
 
 It keeps the contract of the Rust decoders (`sw_decode_api`): items in, items out, gaps and an end.

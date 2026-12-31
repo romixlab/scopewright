@@ -15,6 +15,12 @@ tests:
   - crates/domain/sw_adc/tests/it/converter.rs
   - crates/domain/sw_adc/tests/it/edges.rs
   - crates/tests/sw_commands_tests/tests/it/adc.rs
+agents:
+  area: record
+  can: Record the ADC channels of a device as tracks in volts, each read again and again.
+  reach: [capture.record, session.sources.list]
+  lacks: A recording of every source leaves the channels out, so name them.
+  words: [analog, voltage, converter, oscilloscope]
 ---
 
 - Done: each channel of a converter at the root of a device's API is a source, `adc.vdda`, listed beside the device's

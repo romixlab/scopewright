@@ -18,6 +18,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/looks.rs
   - crates/ui/sw_timeline_ui/tests/it/looks.rs
 related: [SCR-1, SCR-4, DEC-6, AI-1]
+agents:
+  area: scripts
+  can: "Show the items of a track by a script: label, colour, row and card."
+  reach: [scripts.create, session.looks.choose, session.looks.list]
+  words: [custom look, format]
 ---
 
 A script with the use `Look` has `show(item)`, which gives a map: label, short label, colour, row, value, severity and the

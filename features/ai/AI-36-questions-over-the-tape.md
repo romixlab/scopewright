@@ -15,6 +15,11 @@ tests:
   - crates/faces/sw_mcp/tests/it/cost.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
 related: [AI-31, AI-35, TL-7]
+agents:
+  area: read
+  can: Ask a project for statistics, histograms, spectra, tones or the source of a result.
+  reach: [capture.questions, capture.ask]
+  words: [average, distribution, FFT, provenance]
 ---
 
 - The questions are those of `eventfull_query`, and `tones`. `sw_api` names no question, so a new one there is asked here

@@ -12,6 +12,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/logic_stream.rs
   - fuzz/fuzz_targets/logic_stream.rs
 related: [LA-1]
+agents:
+  area: buses
+  can: Record the channels of a logic analyzer without an end, until the job is cancelled.
+  reach: [session.logic.stream, session.jobs.cancel]
+  words: [stream, continuous]
 ---
 
 `session.logic.stream` opens the stream of an analyzer and answers with a job. The lane shows while it grows. Stopping the

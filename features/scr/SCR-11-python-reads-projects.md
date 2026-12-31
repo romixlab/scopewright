@@ -6,6 +6,12 @@ summary: The Python package `scopewright` opens a project and gives its samples,
 code: [crates/faces/sw_py/src/lib.rs, crates/domain/sw_project_reader/src/lib.rs, crates/domain/sw_reader/src/samples.rs]
 tests: [crates/domain/sw_project_reader/tests/it/main.rs, crates/faces/sw_py/tests/test_samples.py, crates/faces/sw_py/tests/test_events.py]
 related: [SCR-3, DATA-1, AI-20]
+agents:
+  area: scripts
+  can: Read a saved project in Python as arrays and tables, without the app.
+  reach: ["python -c \"import scopewright\""]
+  lacks: The package is built from the source and is not on PyPI.
+  words: [numpy, pandas, Polars, Arrow, notebook]
 ---
 
 `scopewright.open(path)` reads a project with the reader of the app. It never writes, repairs or locks the file, also

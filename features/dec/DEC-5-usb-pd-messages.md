@@ -11,6 +11,11 @@ code:
 tests:
   - crates/decoders/sw_decode_usb_pd/tests/it
 related: [PWR-4, DEC-1]
+agents:
+  area: power
+  can: Decode the USB PD log of a device into messages with offers, requests and receipts.
+  reach: [session.sources.attach_decoder#usb-pd]
+  words: [Power Delivery, PDO, vendor message]
 ---
 
 - Done: the decoder writes an item per message with its sender, its offers, requests or vendor command, its receipt,

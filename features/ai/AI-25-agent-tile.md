@@ -20,6 +20,12 @@ tests:
   - crates/product/scopewright/tests/it/agent_panel.rs
   - crates/product/scopewright/tests/it/agent_tiles.rs
   - crates/domain/sw_agent/tests/it/life.rs
+agents:
+  area: agents
+  can: Open a tile in which a coding agent, a shell or any command runs.
+  reach: [layouts.open_widget#agent, window]
+  lacks: The person picks the program in the tile and starts it.
+  words: [terminal, Claude, Codex, Gemini]
 ---
 
 The widget `agent` holds one agent. What it draws under its title is an `Area`: a terminal, `ve_terminal` over `ve_pty`.

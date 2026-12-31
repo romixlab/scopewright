@@ -17,6 +17,11 @@ tests:
   - crates/ui/sw_data_ui/tests/it/entry.rs
   - crates/ui/sw_data_ui/tests/it/inspect.rs
 related: [FILE-16]
+agents:
+  area: data
+  can: "Make a table from a span of a track: its events, samples, a histogram or a spectrum."
+  reach: [data.derive]
+  words: [selection, extract]
 ---
 
 A right-click on a selection of the timeline offers "Make a table": the events or the samples of the span, a histogram, or a

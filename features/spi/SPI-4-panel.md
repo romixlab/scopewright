@@ -8,6 +8,8 @@ code:
 tests:
   - crates/ui/sw_spi_ui/tests/it
 related: [SPI-2, SPI-3]
+agents:
+  inside: the panel for the transfers and watches that SPI-2 and SPI-3 tell
 ---
 
 - The device view opens it on a bus. Opening it changes nothing on the device.

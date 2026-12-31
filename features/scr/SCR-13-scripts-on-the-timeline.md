@@ -62,6 +62,12 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/start_script.rs
   - crates/product/scopewright/tests/it/start_page.rs
 related: [SCR-1, TL-286, AI-1, PLAT-8, PLAT-56, PLAT-60]
+agents:
+  area: scripts
+  can: Start scripts when play or a recording reaches their place, and check lanes of numbers by script.
+  reach: [scripts.entries.put, scripts.entries.list, scripts.entries.verify]
+  lacks: Only the person agrees that play may start them.
+  words: [trigger, limit check, start page, pass or fail]
 ---
 
 A script of the project is put at a time from a lane's menu, "Run a script here". The Scripts lane shows a flag there with its

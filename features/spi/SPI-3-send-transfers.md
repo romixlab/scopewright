@@ -11,6 +11,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/spi_send.rs
 related: [SPI-1, SPI-2, SPI-4, AI-1]
+agents:
+  area: buses
+  can: Send SPI transfers by the device's own commands, each kept on the bus's lane with its answer.
+  reach: [hub.connect, layouts.open_widget#spi-bus]
+  words: [flash, full duplex]
 ---
 
 - A send acts on a real bus, so an agent is asked as for an I2C write, and the act stands on the Who track.

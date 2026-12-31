@@ -14,6 +14,11 @@ tests:
   - fuzz/fuzz_targets/i2c_lines.rs
   - fuzz/fuzz_targets/uart_lines.rs
 related: [DEC-8, UART-1, I2C-2]
+agents:
+  area: buses
+  can: Decode UART characters or I2C calls from channels of digital lanes.
+  reach: [session.sources.attach_lines#uart, session.sources.attach_lines#i2c]
+  words: [logic analyzer, serial, SDA, SCL]
 ---
 
 - UART: each bit is a majority of 7 points around its middle, and timing starts anew at each start bit. The start bit is

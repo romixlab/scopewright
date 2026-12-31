@@ -10,6 +10,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/analyses.rs
 related: [AI-22]
+agents:
+  area: analyse
+  can: Ask what a lane offers to analyse, as its menu shows it.
+  reach: [session.analyses.offers]
+  words: [lane menu]
 ---
 
 `session.analyses.offers(track)` answers the exact entries a track's lane menu offers: its own settings and Remove where

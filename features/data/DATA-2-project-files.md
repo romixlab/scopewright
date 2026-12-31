@@ -16,6 +16,11 @@ tests:
   - crates/domain/sw_data/tests/it/outside.rs
   - crates/tests/sw_commands_tests/tests/it/data_files.rs
 related: [FILE-1]
+agents:
+  area: data
+  can: Put any file into a project, read it in parts, and write it out again.
+  reach: [data.put_file, data.read_file, data.take_out]
+  words: [attach, attachment, document]
 ---
 
 - Done: `data.put_file` puts a file in part by part; `read_file` reads it by bytes or lines.

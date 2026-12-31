@@ -21,4 +21,10 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/decoders.rs
   - crates/product/sw_worker/tests/it/main.rs
   - crates/ui/sw_decode_ui/tests/it/decoders.rs
+agents:
+  area: analyse
+  can: Attach a decoder to sources, which decodes recordings and follows live ones.
+  reach: [library.decoders, session.sources.attach_decoder, session.sources.detach_decoder]
+  lacks: A project does not keep its attached decoders.
+  words: [protocol, parse]
 ---
