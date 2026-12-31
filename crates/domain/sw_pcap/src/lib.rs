@@ -22,7 +22,7 @@ mod reader;
 mod source;
 
 pub use error::PcapError;
-pub use module::{PACKETS, add};
+pub use module::{PACKETS, add, share_read};
 pub use packet::{Interface, Packet};
 pub use reader::{Reader, Step};
 pub use sw_items::net::LinkType;

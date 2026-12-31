@@ -111,7 +111,7 @@ async fn write(mut out: eventfull_reader_module::Recording<'_>, (mut queue, star
         }
         if piece.payload.len() >= PIECE || is_last {
             out.item_columns(FRAMES, core::mem::take(&mut piece)).await?;
-            out.rest(Some(done(&queue))).await;
+            out.rest(Some(share_read(queue.read()))).await;
         }
         if is_last {
             break;
@@ -131,9 +131,8 @@ fn put(piece: &mut EventItems, due: &Due, start: Nanos<i64>) {
     piece.payload.extend_from_slice(&due.item);
 }
 
-/// How much of the file of `queue` is read.
-fn done(queue: &Queue) -> Ppm<u32> {
-    let (read, size) = queue.read();
+/// How much of a file of `size` is read, of which `read` is.
+pub fn share_read((read, size): (Bytes<u64>, Bytes<u64>)) -> Ppm<u32> {
     let done = u128::from(read.get()) * 1_000_000 / u128::from(size.get().max(1));
     Ppm::new(u32::try_from(done).unwrap_or(1_000_000).min(1_000_000))
 }
