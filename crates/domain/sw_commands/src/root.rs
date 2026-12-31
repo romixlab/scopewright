@@ -6,9 +6,9 @@ use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
+use crate::slot_acts;
 use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
-use std::sync::Arc;
 use sw_layout_commands::layouts::LayoutsArea;
 use sw_library::LibraryArea;
 use sw_pictures::PictureArea;
@@ -16,7 +16,7 @@ use sw_recording::firmware::FirmwareArea;
 use sw_recording::hub::HubArea;
 use sw_scripts::ScriptsArea;
 use wire_weaver::call::{Error, ItemStream};
-use wire_weaver::slot::{MountBackend, SlotView};
+use wire_weaver::slot::SlotView;
 use wire_weaver::ww_api::mount::MountNameOwned;
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_keyed::KeyEvent;
@@ -105,7 +105,7 @@ impl sw_api::Scopewright for Commands {
 
     async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {
         let cell = self.process.devices.slot(index)?;
-        Ok(SlotView::new(cell as Arc<dyn MountBackend>))
+        Ok(SlotView::new(slot_acts::around(&self.process, index, cell)))
     }
 
     async fn devices_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {

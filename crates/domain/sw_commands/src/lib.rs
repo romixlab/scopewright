@@ -99,6 +99,7 @@ mod settings;
 mod settled_tasks;
 mod show_target;
 mod similar;
+mod slot_acts;
 mod sound_host;
 mod source_names;
 mod span;
