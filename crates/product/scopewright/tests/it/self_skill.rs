@@ -6,7 +6,7 @@ use crate::ui::app;
 use egui_kittest::kittest::Queryable as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use sw_agent_skill::{PersonsHand, SKILL_FOLDER, Skill};
+use sw_agent_skill::{SKILL_FOLDER, Skill};
 
 const RELEASE: &str = "0.1.0-aaaaaaa";
 
@@ -97,8 +97,9 @@ fn the_persons_hand_is_made_by_the_button_and_at_the_terminal_alone() {
 
 #[cfg(target_os = "linux")]
 mod program {
-    use super::{Path, PathBuf, PersonsHand, SKILL_FOLDER, Skill, fs};
+    use super::{Path, PathBuf, SKILL_FOLDER, Skill, fs};
     use std::process::{Command, Output, Stdio};
+    use sw_agent_skill::PersonsHand;
     use ve_launch::{Install, ReleaseId};
 
     /// An unpacked release with this program and a skill, in `dir`; the program.

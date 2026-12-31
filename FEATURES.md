@@ -125,6 +125,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-44 Job runs for agents](features/ai/AI-44-job-runs.md): A program gives an agent 20 jobs on a bench of made-up devices, checks each, and writes the counts into a table.
 - 🐛 [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART ends with one byte too many, its length.
 - 🚧 [AI-46 Skill for agents](features/ai/AI-46-skill-for-agents.md): An agent that has no connection to the app learns from a short skill which command, script or package does a job.
+- 🚧 [AI-47 Install the skill for agents](features/ai/AI-47-skill-install.md): A click or `scopewright self skill install` puts the skill into the folders of the person's agents and keeps it at the release in use.
 
 ## Devices (`DEV`)
 

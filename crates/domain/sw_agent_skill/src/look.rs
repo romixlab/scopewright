@@ -288,18 +288,22 @@ fn state(skill: &Skill, record: &Record, (reader, path): (Reader, &Path)) -> Res
         }
         Found::NoRight => return Ok(State::Closed(Closed::NoRight(path.to_owned()))),
         Found::Other => Foreign::File,
-        Found::Link(leads_to) => match made(&|made| made.means == Means::Link && made.from == leads_to) {
-            Some(made) => return Ok(made_state(skill, &made, true)),
-            None => Foreign::Link(leads_to),
-        },
-        Found::Folder { .. } => match made(&|made| made.means == Means::Copy && copy::is_as_made(path, &made.files)) {
-            Some(made) => {
+        Found::Link(leads_to) => {
+            let ours = made(&|made| made.means == Means::Link && made.from == leads_to);
+            if let Some(made) = ours {
+                return Ok(made_state(skill, &made, true));
+            }
+            Foreign::Link(leads_to)
+        }
+        Found::Folder { .. } => {
+            let ours = made(&|made| made.means == Means::Copy && copy::is_as_made(path, &made.files));
+            if let Some(made) = ours {
                 let is_whole = made.files.iter().all(|file| path.join(&file.name).is_file());
                 return Ok(made_state(skill, &made, is_whole));
             }
-            None if made(&|made| made.means == Means::Copy).is_some() => Foreign::ChangedCopy,
-            None => Foreign::Folder,
-        },
+            let was_ours = made(&|made| made.means == Means::Copy).is_some();
+            if was_ours { Foreign::ChangedCopy } else { Foreign::Folder }
+        }
     };
     Ok(State::Foreign(foreign))
 }
