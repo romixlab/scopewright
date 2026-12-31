@@ -187,8 +187,8 @@ pub(crate) fn tell_left_out(process: &Process, of: (sw_api_types::ActorId, Sessi
     if let Some(words) = words
         && let Err(error) = crate::notify::tell(process, of, words)
     {
-        // the log has the words
-        crate::marks::project_failed("told of the decoders left out", &error);
+        // the log has the words already
+        crate::session::decoders::not_attached(&error);
     }
 }
 

@@ -19,7 +19,7 @@ use ww_api::prelude::MaxLen;
 /// The name of the work that attaches decoders again.
 const TASK: &str = "sw-decoders-again";
 
-/// Most decoders left out that a notice names; the others are counted.
+/// Most decoders left out that a notice names; the log names them all.
 const NAMED_MAX: usize = 3;
 
 /// Has the project of `session` keep the decoder `id` that the caller of `cx` attached, with those it reads from: one edit of
@@ -76,9 +76,8 @@ pub(crate) fn opened(process: &Process, session: &Arc<Session>, actor: ActorId) 
     if !decoders.is_empty() {
         left_out.extend(attach_again((process, session), (actor, true), decoders));
     }
-    let words = words(&left_out)?;
-    not_attached(&words);
-    Some(words)
+    left_out.iter().for_each(|one| not_attached(one));
+    words(&left_out)
 }
 
 /// Has the decoders attached in `session` follow an edit of `actor` that took one back or did it again.
@@ -111,11 +110,7 @@ pub(super) async fn follow(process: &Arc<Process>, session: &Arc<Session>, actor
         left_out
     };
     match blocking(&*session.tasks, TASK, work).await {
-        Ok(left_out) => {
-            if let Some(words) = words(&left_out) {
-                not_attached(&words);
-            }
-        }
+        Ok(left_out) => left_out.iter().for_each(|one| not_attached(one)),
         Err(error) => not_attached(&error),
     }
 }
@@ -152,13 +147,13 @@ fn words(left_out: &[String]) -> Option<String> {
     let named = left_out.iter().take(NAMED_MAX).map(String::as_str).collect::<Vec<_>>().join("; ");
     let words = match more {
         0 => format!("Decoders of the project left out: {named}"),
-        more => format!("Decoders of the project left out, {more} more than these: {named}"),
+        more => format!("Decoders of the project left out, {more} more in the app's log: {named}"),
     };
     (!left_out.is_empty()).then(|| cut(&words, NOTICE_MAX).to_owned())
 }
 
 /// Decoders that a project keeps are not attached because of `why`.
-fn not_attached(why: &dyn core::fmt::Display) {
+pub(crate) fn not_attached(why: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "decoder.not_attached_again",
         "decoders that the project keeps are not attached: {why}",
@@ -178,7 +173,7 @@ mod tests {
         assert_eq!(few, "Decoders of the project left out: decoder-1: it cannot be read");
         let many: Vec<_> = (1..=9).map(one).collect();
         let told = words(&many).expect("many are left out");
-        assert!(told.starts_with("Decoders of the project left out, 6 more than these: decoder-1:"), "{told}");
+        assert!(told.starts_with("Decoders of the project left out, 6 more in the app's log: decoder-1:"), "{told}");
         assert!(!told.contains("decoder-4"), "{told}");
     }
 }

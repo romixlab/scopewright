@@ -47,10 +47,7 @@ impl Following {
         let stores = session.store();
         let moved = core::mem::replace(&mut self.stores, stores) != stores;
         let is_off = self.off.is_some();
-        // of one that is off nothing makes again what goes now
-        let is_changed = |old: &Decoded| !is_off && (moved || has_more(&captures, old));
-        let is_there = |old: &Decoded| runs.contains(&old.input) || (is_off && moved);
-        let is_old = |old: &mut Decoded| !is_there(old) || is_changed(old);
+        let is_old = |old: &mut Decoded| is_old((&captures, old), runs.contains(&old.input), (is_off, moved));
         let old: Vec<Decoded> = self.decoded.extract_if(.., is_old).collect();
         if !old.is_empty() {
             // a decoder that reads them stops first
@@ -110,6 +107,16 @@ impl Following {
     /// Whether the decoder that wrote what it read took any of it back: what was made of that is not current any more.
     pub(super) fn is_outdated(&self, session: &dyn SessionHost) -> bool {
         self.decoded.iter().any(|decoded| self.is_withdrawn(session, decoded.input))
+    }
+}
+
+/// Whether what was made of `old` goes, whose run `is_there` or not: it is decoded again where the run got more or the store
+/// `moved`. Of a decoder that `is_off` nothing makes that again, so it goes with its run alone.
+fn is_old((captures, old): (&Captures, &Decoded), is_there: bool, (is_off, moved): (bool, bool)) -> bool {
+    if is_off {
+        !is_there && !moved
+    } else {
+        !is_there || moved || has_more(captures, old)
     }
 }
 

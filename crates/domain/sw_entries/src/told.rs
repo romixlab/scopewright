@@ -194,6 +194,16 @@ fn of_items(edits: &[ItemEditOwned]) -> String {
     }
 }
 
+/// What an item is by the path of its type, for the types that a path tells.
+const BY_PATH: [(&str, &str); 6] = [
+    (sw_items::project_script::PROJECT_SCRIPT_PATH, "a script"),
+    (sw_items::track_look::TRACK_LOOK_PATH, "the look of a track"),
+    (sw_items::row_name::ROW_NAME_PATH, "the name of a row"),
+    (sw_items::field_view::FIELD_LANE_PATH, "a lane of fields"),
+    (sw_items::field_view::FIELD_ON_AXIS_PATH, "the field of an axis"),
+    (sw_items::attached_decoder::ATTACHED_DECODER_PATH, "an attached decoder"),
+];
+
 /// What an item is, by its type alone.
 fn of_item(item: &UserItemOwned) -> &'static str {
     let ty = &item.payload.ty;
@@ -205,18 +215,8 @@ fn of_item(item: &UserItemOwned) -> &'static str {
         "a comment"
     } else if is_clip(ty) {
         "a clip"
-    } else if ty.path == sw_items::project_script::PROJECT_SCRIPT_PATH {
-        "a script"
-    } else if ty.path == sw_items::track_look::TRACK_LOOK_PATH {
-        "the look of a track"
-    } else if ty.path == sw_items::row_name::ROW_NAME_PATH {
-        "the name of a row"
-    } else if ty.path == sw_items::field_view::FIELD_LANE_PATH {
-        "a lane of fields"
-    } else if ty.path == sw_items::field_view::FIELD_ON_AXIS_PATH {
-        "the field of an axis"
-    } else if ty.path == sw_items::attached_decoder::ATTACHED_DECODER_PATH {
-        "an attached decoder"
+    } else if let Some((_, told)) = BY_PATH.iter().find(|(path, _)| ty.path == *path) {
+        told
     } else if is_marker() {
         "a marker"
     } else {
