@@ -40,8 +40,23 @@ impl FreeSpace {
     }
 }
 
+/// The space left on the disk of a session's data.
+pub(crate) struct Disk {
+    /// What tells it, one for the process.
+    space: Arc<FreeSpace>,
+    /// What the file system last told.
+    last: Mutex<Option<Answered>>,
+}
+
+impl Disk {
+    /// A disk nothing was told of yet, whose space `space` tells.
+    pub(crate) fn new(space: Arc<FreeSpace>) -> Self {
+        Self { space, last: Mutex::default() }
+    }
+}
+
 /// What a file system answered.
-pub(crate) struct Answered {
+struct Answered {
     /// The folder it is about; `None` for an answer a test gives, which is about any.
     folder: Option<PathBuf>,
     at: SessionTime,
@@ -55,10 +70,10 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
     if let Some(known) = standing(session, &folder, now) {
         return Ok(known);
     }
-    let (asked, free_space) = (folder.clone(), session.free_space.clone());
+    let (asked, free_space) = (folder.clone(), session.disk.space.clone());
     let answer = sw_session_host::host::blocking(&*session.tasks, DISK_TASK, move || free_space.of(&asked)).await?;
     let left = told(answer);
-    *locked(&session.disk) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
+    *locked(&session.disk.last) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
     Ok(left)
 }
 
@@ -78,10 +93,10 @@ pub(crate) fn beside(session: &Session) -> Option<Bytes<u64>> {
     let folder = folder(session)?;
     let now = session.clock.now();
     // an answer that a test gave is of no time yet to come
-    let given = standing(session, &folder, now).filter(|_| locked(&session.disk).as_ref().is_some_and(|last| last.at > now));
+    let given = standing(session, &folder, now).filter(|_| locked(&session.disk.last).as_ref().is_some_and(|last| last.at > now));
     let left = given.unwrap_or_else(|| {
-        let left = told(session.free_space.of(&folder));
-        *locked(&session.disk) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
+        let left = told(session.disk.space.of(&folder));
+        *locked(&session.disk.last) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
         left
     });
     match left {
@@ -104,7 +119,7 @@ impl crate::Commands {
         for session in self.process.sessions() {
             if folder(&session).is_some() {
                 let (at, left) = (SessionTime::new(Nanos::new(i64::MAX)), DiskLeftOwned::Free { free });
-                *locked(&session.disk) = Some(Answered { folder: None, at, left });
+                *locked(&session.disk.last) = Some(Answered { folder: None, at, left });
             }
         }
     }
@@ -120,7 +135,7 @@ fn folder(session: &Session) -> Option<PathBuf> {
 
 /// The last answer, while it is about `folder` and not older than [STANDS].
 fn standing(session: &Session, folder: &Path, now: SessionTime) -> Option<DiskLeftOwned> {
-    let last = locked(&session.disk);
+    let last = locked(&session.disk.last);
     let last = last.as_ref().filter(|last| last.folder.as_deref().is_none_or(|of| of == folder))?;
     let age = now.raw().saturating_sub(last.at.raw());
     (age < STANDS.get()).then(|| last.left.clone())

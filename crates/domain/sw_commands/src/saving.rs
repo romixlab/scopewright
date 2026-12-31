@@ -101,9 +101,9 @@ where
     let (answer, answered) = futures_channel::oneshot::channel();
     let task = Arc::clone(session);
     // one runs at a time, so it is free here
-    let claim = Claim::new(session, |session| &session.saving);
+    let claim = Claim::new(session, |session| &session.moves.save);
     let whole = Box::pin(async move {
-        let done = match task.spilling.ended().await {
+        let done = match task.moves.spill.ended().await {
             Ok(()) => work(Arc::clone(&task), job).await,
             Err(error) => Err(error),
         };

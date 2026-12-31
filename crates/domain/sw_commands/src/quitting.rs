@@ -77,7 +77,7 @@ fn end_open(session: &Session) {
 /// Waits until neither a save nor a spill of `session` runs.
 #[cfg(not(target_arch = "wasm32"))]
 fn moves_ended(session: &Session) {
-    for moves in [&session.saving, &session.spilling] {
+    for moves in [&session.moves.save, &session.moves.spill] {
         if let Err(error) = futures_lite::future::block_on(moves.ended()) {
             marks::project_failed("waited for", &error);
         }

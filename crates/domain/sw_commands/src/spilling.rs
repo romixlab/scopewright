@@ -84,6 +84,15 @@ impl Moving {
     }
 }
 
+/// The moves of a session's store.
+#[derive(Default)]
+pub(crate) struct Moves {
+    /// A spill to disk.
+    pub(crate) spill: Moving,
+    /// A save of its project.
+    pub(crate) save: Moving,
+}
+
 /// A move of a session's store claimed, released when dropped.
 pub(crate) struct Claim {
     session: Arc<Session>,
@@ -121,8 +130,8 @@ struct Move {
 /// Unavailable without a disk; [SessionError::Io](sw_session_api::SessionError::Io) when the file cannot be made
 /// or written, the data left in RAM.
 pub(crate) async fn spill(session: &Arc<Session>, why: SpillWhy) -> Reply<bool> {
-    let Some(claim) = Claim::new(session, |session| &session.spilling) else {
-        session.spilling.ended().await?;
+    let Some(claim) = Claim::new(session, |session| &session.moves.spill) else {
+        session.moves.spill.ended().await?;
         return Ok(false);
     };
     let Some(to) = begun(session, why)? else { return Ok(false) };

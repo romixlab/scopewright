@@ -131,21 +131,15 @@ pub struct Session {
     pub(crate) outside: sw_data::outside::Copies,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
-    /// Whether a spill runs, one at a time ([crate::spilling]).
+    /// Whether a spill or a save of it runs, one of each at a time ([crate::spilling]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) spilling: crate::spilling::Moving,
-    /// Whether a save of it runs.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) saving: crate::spilling::Moving,
+    pub(crate) moves: crate::spilling::Moves,
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) takes: sw_recording::sound_take::Takes,
-    /// What the file system of its data last told of the space left (REC-1).
+    /// The space left on the disk of its data (REC-1).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
-    /// What tells that space, one for the process.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) free_space: Arc<crate::disk::FreeSpace>,
+    pub(crate) disk: crate::disk::Disk,
     /// Whether the store closes as soon as files are deleted from it, for a test of what fails then ([crate::freeing]).
     #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
     pub(crate) closes_after_freeing: AtomicBool,
@@ -269,17 +263,13 @@ impl Session {
             outside: sw_data::outside::Copies::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            spilling: crate::spilling::Moving::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            saving: crate::spilling::Moving::default(),
+            moves: crate::spilling::Moves::default(),
             #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
             closes_after_freeing: AtomicBool::new(false),
             #[cfg(not(target_arch = "wasm32"))]
             takes: sw_recording::sound_take::Takes::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            disk: Mutex::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            free_space,
+            disk: crate::disk::Disk::new(free_space),
             record,
             name: Mutex::new(name),
             standing: crate::standing::Standing::default(),
