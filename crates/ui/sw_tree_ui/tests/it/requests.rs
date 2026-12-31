@@ -2,7 +2,8 @@
 
 use crate::{Bench, METER, NUMBERS, click, disabled, type_in};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use sw_fake_device::{Mode, Supply, TICKS, sample_time};
+use std::sync::Arc;
+use sw_fake_device::{FakePortwright, Hashed, Mode, Supply, TICKS, sample_time};
 
 #[test]
 fn a_call_sends_its_arguments_and_shows_the_answer() {
@@ -174,4 +175,26 @@ fn a_count_that_gains_a_digit_moves_nothing_beside_it() {
     h.run_steps(20);
     assert_eq!(items(&h, "console[0].received"), "12 items");
     assert_eq!(clear(&h), before);
+}
+
+#[test]
+fn a_write_to_other_firmware_is_not_done_and_the_api_is_read_anew() {
+    let bench = Bench::new(true);
+    let inner = Arc::new(FakePortwright::new());
+    let device = Arc::new(Hashed::new(inner.clone(), 1));
+    bench.hub.plug("swapped", "0D4E", device.clone());
+    bench.connect_to("swapped0");
+    let mut h = bench.view_of("swapped0");
+    type_in(&mut h, "Value of bank[0].threshold", "700");
+    device.becomes(2);
+    click(&mut h, "Write bank[0].threshold");
+    h.run_steps(20);
+    let told = "The device or its firmware changed since this was read, so the last request was not done. It is read anew.";
+    h.get_by_label(told);
+    assert_eq!(inner.bank_threshold(0), Some(0), "refused, and not sent again");
+
+    type_in(&mut h, "Value of bank[0].threshold", "700");
+    click(&mut h, "Write bank[0].threshold");
+    assert_eq!(inner.bank_threshold(0), Some(700), "built for the firmware there now");
+    assert!(h.query_by_label(told).is_none(), "the person went on");
 }

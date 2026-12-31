@@ -171,11 +171,11 @@ impl CanPanel {
     fn follow(&mut self, ctx: &Context) {
         if let Some(Ok(Reach::Up(bus))) = &self.reached {
             if self.receiving.wants_open(ctx) {
-                let (caller, role, rx) = (sw_panels::caller(&self.api), self.role.clone(), bus.rx.clone());
-                let open = move || request::rx(caller.clone(), role.clone(), rx.clone());
+                let (caller, target, rx) = (sw_panels::caller(&self.api), bus.target.clone(), bus.rx.clone());
+                let open = move || request::rx(caller.clone(), target.clone(), rx.clone());
                 self.receiving.open(Follow::spawn(self.api.runtime(), "can.rx", open));
             }
-            if self.status.logic(ctx, &self.api, (self.role.as_str(), bus)) {
+            if self.status.logic(ctx, &self.api, bus) {
                 // a bus that was started, stopped or set up anew may run at another bit rate
                 self.feed.read_within(ctx, Duration::ZERO);
             }
@@ -216,7 +216,7 @@ impl CanPanel {
 
     fn loaded(&mut self, reached: Result<Reach, String>) {
         let paths = |reached: &Result<Reach, String>| match reached {
-            Ok(Reach::Up(bus)) => Some((bus.rx.clone(), bus.status.clone())),
+            Ok(Reach::Up(bus)) => Some((bus.target.clone(), bus.rx.clone(), bus.status.clone())),
             Ok(Reach::Absent) | Err(_) => None,
         };
         let now = paths(&reached);

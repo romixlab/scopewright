@@ -219,7 +219,7 @@ impl Member {
         match news {
             News::Reached(device) => {
                 let known = self.device.replace(device);
-                let is_same = known.is_some_and(|known| Some(known.api()) == self.device.as_ref().map(Device::api));
+                let is_same = known.zip(self.device.as_ref()).is_some_and(|(known, now)| known.is_same_api(now));
                 self.keeps = is_same && self.live.link == Link::Live;
                 self.is_old = false;
             }

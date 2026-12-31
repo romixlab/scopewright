@@ -11,11 +11,12 @@ use crate::value::Value;
 use core::fmt;
 use serde_json::Value as Json;
 use std::sync::Arc;
-use sw_api::Caller;
+use sw_api::{Caller, DeviceChanged};
 use wire_weaver::ValidIndicesOwned;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, item_at};
 use wire_weaver::call::{Error, ErrorKind, ItemStream, MessageKind, item_source};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
+use wire_weaver::slot::TaggedApi;
 use wire_weaver::stream::Positioned;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_json::JsonError;
@@ -68,6 +69,8 @@ impl CallFailed {
     pub(crate) fn may_have_been_done(&self) -> bool {
         match self {
             Self::Unread(_) => true,
+            // the slot refused it before the device saw it
+            Self::Call(error) if DeviceChanged::is_in(error) => false,
             Self::Call(error) => match error.kind() {
                 ErrorKind::Unavailable | ErrorKind::DeadlineExceeded | ErrorKind::Cancelled | ErrorKind::Internal => true,
                 ErrorKind::MessageTooBig(over) => over.message == MessageKind::Reply,
@@ -76,6 +79,16 @@ impl CallFailed {
             _ => false,
         }
     }
+
+    /// Whether the device or its firmware changed since the commands were read: they are read anew before the next call.
+    pub(crate) fn is_changed(&self) -> bool {
+        matches!(self, Self::Call(error) if DeviceChanged::is_in(error))
+    }
+}
+
+/// Why a request, or an item of a stream, failed.
+fn call_failed(error: Error) -> CallFailed {
+    CallFailed::Call(DeviceChanged::told(error))
 }
 
 impl fmt::Display for CallFailed {
@@ -165,17 +178,17 @@ impl Api {
             let entry = self.caller.devices_key(&cx, index).await?;
             let name = entry.0.as_str();
             // a slot of a device has its name after the device's role
-            let model = if name.contains('.') {
-                self.loaded(Index::new(index)).await?.map(|(hash, model)| {
+            let api = if name.contains('.') {
+                self.loaded(Index::new(index)).await?.map(|(hash, api)| {
                     table.note_loaded(index, hash);
-                    model
+                    api
                 })
             } else {
-                self.caller.devices(&cx, index).await?.api(&cx).await?
+                self.caller.devices(&cx, index).await?.api_with_tag(&cx).await?
             };
-            if let Some(model) = model {
+            if let Some(api) = api {
                 let ids = [devices.id.0, index, ww_self::mount::API];
-                table.add(&format!("{DEVICES}.{name}."), &ids, &model);
+                table.add_tagged(&format!("{DEVICES}.{name}."), &ids, &api);
             }
         }
         Ok(table)
@@ -183,13 +196,13 @@ impl Api {
 
     /// The hash and the model of what is loaded in the slot at `index`; `None` for an empty one, and for one read while its
     /// module changes: it has none of the commands of either.
-    async fn loaded(&self, index: Index<Item, u32>) -> Result<Option<(Vec<u8>, Arc<ApiBundleOwned>)>, Error> {
+    async fn loaded(&self, index: Index<Item, u32>) -> Result<Option<(Vec<u8>, TaggedApi)>, Error> {
         let cx = self.caller.cx();
         let slot = self.caller.devices(&cx, index.get()).await?;
         let before = hash_of(slot.presence(&cx).await?);
-        let model = slot.api(&cx).await?;
+        let api = slot.api_with_tag(&cx).await?;
         let now = hash_of(slot.presence(&cx).await?);
-        Ok(before.filter(|before| now.as_ref() == Some(before)).zip(model))
+        Ok(before.filter(|before| now.as_ref() == Some(before)).zip(api))
     }
 
     /// Does `call`, whose path `table` holds.
@@ -201,7 +214,7 @@ impl Api {
         let Found { command, ids } = table.find(&call.path).ok_or_else(|| CallFailed::Unknown(call.path.clone()))?;
         let (op, answer) = plan(command, call)?;
         self.is_still_loaded(table, &call.path, &ids).await?;
-        let answered = self.root.request(&self.caller.cx(), &ids, op).await.map_err(CallFailed::Call)?;
+        let answered = self.root.request(&self.caller.cx(), &ids, command.tagged(op)).await.map_err(call_failed)?;
         answer.read(&command.model, answered).map_err(|error| match error {
             CallFailed::Value(_) | CallFailed::Model(_) => CallFailed::Unread(Box::new(error)),
             error => error,
@@ -235,7 +248,8 @@ impl Api {
         let model = &command.model;
         let Opening { args, ty, return_ty } = opening(command, path, args)?;
         self.is_still_loaded(table, path, &ids).await?;
-        let items = match self.root.request(&self.caller.cx(), &ids, PathOp::Open(args)).await.map_err(CallFailed::Call)? {
+        let op = command.tagged(PathOp::Open(args));
+        let items = match self.root.request(&self.caller.cx(), &ids, op).await.map_err(call_failed)? {
             PathAnswer::Stream { items, .. } => Source::Plain(items),
             PathAnswer::Positioned { items, .. } => Source::Positioned(items),
             // a stream function answers bytes when it refused to open
@@ -264,9 +278,9 @@ impl Items {
         use futures_lite::StreamExt as _;
         let Some(source) = &mut self.items else { return Ok(None) };
         let encoded = match source {
-            Source::Plain(items) => items.next().await.transpose().map_err(CallFailed::Call)?,
+            Source::Plain(items) => items.next().await.transpose().map_err(call_failed)?,
             Source::Positioned(items) => loop {
-                match items.next().await.transpose().map_err(CallFailed::Call)? {
+                match items.next().await.transpose().map_err(call_failed)? {
                     Some(Positioned::Item { value, .. }) => break Some(value),
                     Some(Positioned::Gap { units, .. }) => self.lost = self.lost.saturating_add(units),
                     Some(_) => {}
@@ -447,6 +461,7 @@ fn value(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wire_weaver::slot::MountChanged;
     use ww_self::PropertyAccess;
 
     #[test]
@@ -463,6 +478,8 @@ mod tests {
         for kind in [ErrorKind::Denied, ErrorKind::Unimplemented, ErrorKind::Overloaded] {
             assert!(!CallFailed::Call(Error::new(kind, "refused".to_owned())).may_have_been_done(), "{kind:?}");
         }
+        let changed = call_failed(MountChanged::new(None, None).into());
+        assert!(changed.is_changed() && !changed.may_have_been_done(), "the device never saw it");
         let model = || CallFailed::Model("odd".to_owned());
         assert!(!model().may_have_been_done(), "it was not sent");
         assert!(CallFailed::Unread(Box::new(model())).may_have_been_done(), "it was answered");

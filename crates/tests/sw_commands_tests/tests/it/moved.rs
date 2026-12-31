@@ -5,6 +5,7 @@ use crate::Bench;
 use crate::hub::{key, plug, role};
 use crate::record::{of_pw0, record};
 use crate::session::name;
+use std::sync::Arc;
 use sw_actors_api::{Actors as _, ActorsError};
 use sw_api::Scopewright as _;
 use sw_api_types::{
@@ -12,13 +13,14 @@ use sw_api_types::{
 };
 use sw_commands::SESSION;
 use sw_devices_api::Hub as _;
-use sw_fake_device::{vbus_cycle_args, vbus_cycle_path};
+use sw_fake_device::{FakePortwright, Hashed, vbus_cycle_args, vbus_cycle_path};
 use sw_session_api::{Project as _, Session as _, Tapes as _};
 use sw_view_api::View as _;
 use tokio::task::JoinHandle;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize as _, Place, Resource, Step, Verdict};
 use wire_weaver::call::{CallError, Error, ErrorKind};
+use wire_weaver::slot::MountChanged;
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Millis};
@@ -40,9 +42,21 @@ async fn cycles(bench: &Bench) -> Cycle {
     tokio::spawn(async move {
         let cx = Bench::agent();
         let slot = served.devices(&cx, index).await?;
+        let built_for = slot.api_with_tag(&cx).await?.expect("the device has a model").tag;
+        let slot = match built_for {
+            Some(tag) => slot.for_tag(tag),
+            None => slot,
+        };
         let args = vbus_cycle_args(Millis::new(100)).expect("the arguments serialize");
         slot.call(&cx, &vbus_cycle_path(), args).await
     })
+}
+
+/// A Portwright of `serial` whose API has a hash, as that of a real one, plugged into the bench's hub; its key.
+fn plug_hashed(bench: &Bench, serial: &str) -> (String, Arc<FakePortwright>) {
+    let device = Arc::new(FakePortwright::new());
+    let key = bench.hub.plug("portwright", serial, Arc::new(Hashed::new(device.clone(), 1)));
+    (key, device)
 }
 
 /// The device of `key` gets [ROLE] and is connected, by the person.
@@ -129,12 +143,12 @@ async fn a_waiting_call_is_withdrawn_when_its_role_gets_another_device() {
     assert!(first.cycles().is_empty() && second.cycles().is_empty());
 }
 
-/// The person answers, and before the caller wakes the role has another device.
+/// The person answers, and before the caller wakes the role has another device with the same firmware.
 #[tokio::test(start_paused = true)]
 async fn an_approved_call_does_not_run_on_a_device_that_came_since() {
     let bench = Bench::new();
-    let (b1, first) = plug(&bench, "B1");
-    let (b2, second) = plug(&bench, "B2");
+    let (b1, first) = plug_hashed(&bench, "B1");
+    let (b2, second) = plug_hashed(&bench, "B2");
     seat(&bench, &b1).await;
     let call = cycles(&bench).await;
     let approval = bench.pending().await.remove(0);
@@ -154,6 +168,23 @@ async fn an_approved_call_does_not_run_on_a_device_that_came_since() {
     let acts = bench.acts().await;
     let act = acts.iter().find(|act| act.actor == Bench::agent_id()).expect("it leaves an act");
     assert_eq!((act.outcome.clone(), act.via), (OutcomeOwned::Denied, Authority::Approval(approval.id)));
+}
+
+/// The same with two devices whose APIs have no hash: the slot itself refuses, as nothing says that they are the same.
+#[tokio::test(start_paused = true)]
+async fn an_approved_call_does_not_run_on_another_device_without_a_hash() {
+    let bench = Bench::new();
+    let (b1, first) = plug(&bench, "B1");
+    let (b2, second) = plug(&bench, "B2");
+    seat(&bench, &b1).await;
+    let call = cycles(&bench).await;
+    let approval = bench.pending().await.remove(0);
+    let yes = bench.served.actors().answer(&Bench::person(), approval.id, AnswerOwned::Once).await;
+    yes.expect("answered");
+    seat(&bench, &b2).await;
+    let refused = call.await.expect("the task ends").expect_err("it does not run");
+    assert!(MountChanged::of(&refused).is_some(), "{refused}");
+    assert!(first.cycles().is_empty() && second.cycles().is_empty());
 }
 
 /// The person marks session 1, so it stays open, and opens another.

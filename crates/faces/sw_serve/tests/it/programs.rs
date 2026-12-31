@@ -14,11 +14,12 @@ use sw_api::sw_api_types::{ActorInfoOwned, ActorKind, AnswerOwned, DeviceMatchOw
 use sw_api::sw_capture_api::TrackFilterOwned;
 use sw_client::hello::{Answer, Hello, Refusal};
 use sw_client::{Client, ConnectError, Options, TileToken, connect};
-use sw_fake_device::{vbus_cycle_args, vbus_cycle_path};
+use sw_fake_device::{FakePortwright, Hashed, vbus_cycle_args, vbus_cycle_path};
 use sw_serve::PROGRAMS_MAX;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use wire_weaver::by_path::PathOp;
 use wire_weaver::call::ErrorKind;
+use wire_weaver::slot::MountChanged;
 use wire_weaver::ww_api::mount::MountNameOwned;
 use wire_weaver::ww_version::WireVersion;
 use ww_api::prelude::MaxLen;
@@ -158,6 +159,31 @@ async fn a_program_asks_the_person_as_an_agent_does() {
     let (done, ()) = tokio::join!(cycle(&app), answered(&bench, AnswerOwned::Once));
     done.expect("the device answers");
     assert_eq!(bench.device.cycles().len(), 1, "it ran once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_reaches_only_the_firmware_its_request_was_built_for() {
+    let bench = Bench::new();
+    let inner = Arc::new(FakePortwright::new());
+    let device = Arc::new(Hashed::new(inner.clone(), 1));
+    let index = bench.commands.mount("pw1", device.clone()).expect("pw1 is a role");
+    let _host = bench.host();
+    let app = program(&bench).await;
+    let slot = app.devices(&app.cx(), index).await.expect("pw1 is there");
+    // bank[0].threshold
+    let path = [1, 0, 1];
+    let unnamed = slot.request(&app.cx(), &path, PathOp::Read).await;
+    assert!(unnamed.is_err(), "it does not say which API it was built for");
+    assert!(!device.asked().contains(&path.to_vec()), "the device saw nothing");
+
+    let old = device.tag().expect("its hash is known");
+    slot.for_tag(old).read(&app.cx(), &path).await.expect("the device answers");
+    let reached = device.asked().len();
+    device.becomes(2);
+    let slot = app.devices(&app.cx(), index).await.expect("pw1 is there").for_tag(old);
+    let refused = slot.read(&app.cx(), &path).await.expect_err("built for the old firmware");
+    assert!(MountChanged::of(&refused).is_some(), "{refused}");
+    assert_eq!(device.asked().len(), reached, "the device saw nothing");
 }
 
 #[tokio::test(flavor = "multi_thread")]

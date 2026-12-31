@@ -24,6 +24,8 @@ is `sw_client`: `connect` finds the window and answers with the command API as t
 - The window is the one named, the tile's, or the one that had the focus last. A named project must be open there.
 - A program whose wire version does not fit is refused with the versions of both sides.
 - A closed window ends every call and stream; the program connects again itself.
+- A request to a device names the API it was built for. One for another API is refused. One that names none is refused where
+  the device's API has a hash, with a text that says to build the program with a newer wire_weaver.
 - Devices answer calls, reads and writes. Their streams, sinks and observed values are refused; recorded ones are read as
   live tracks.
 
