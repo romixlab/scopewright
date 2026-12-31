@@ -12,8 +12,10 @@ use sw_capture_api::{Capture as _, Detail, ItemFilterOwned, ItemQueryOwned, Trac
 use sw_mock_portwright::MockPortwright;
 use sw_session_api::{InputState, Inputs as _, Session as _};
 use sw_uart::port::{Method, answer, configure_args, port};
+use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
 use wire_weaver::call::{ItemStream, item_source};
+use wire_weaver::slot::SlotView;
 use wire_weaver::stream::Positioned;
 use ww_si::{Baud, Millis, Nanos};
 use ww_uart::{RxChunkOwned, Second, UartConfig};
@@ -121,10 +123,19 @@ async fn the_inspector_says_an_end_is_estimated() {
     );
 }
 
+/// `slot`, its requests with the tag of the API the device has now, as a panel sends them.
+async fn built_for<'a>(slot: SlotView<'a>, cx: &CallContext) -> SlotView<'a> {
+    let tag = slot.api_with_tag(cx).await.expect("the API is read").and_then(|tagged| tagged.tag);
+    match tag {
+        Some(tag) => slot.for_tag(tag),
+        None => slot,
+    }
+}
+
 /// Opens `rx` of the port at `path` under role `index`, as the terminal does.
 async fn terminal(bench: &Bench, index: u32, path: &[u32]) -> ItemStream<Positioned<Vec<u8>>> {
     let cx = Bench::person();
-    let slot = bench.served.devices(&cx, index).await.expect("the role is there");
+    let slot = built_for(bench.served.devices(&cx, index).await.expect("the role is there"), &cx).await;
     let answer = slot.request(&cx, path, PathOp::Open(Vec::new())).await.expect("rx opens");
     answer.into_positioned().expect("a counted stream")
 }
@@ -185,7 +196,7 @@ async fn two_readers_of_a_dongles_port_get_every_byte() {
     let mut first = terminal(&bench, index, header.path(Method::Rx)).await;
     let mut second = terminal(&bench, index, header.path(Method::Rx)).await;
     let cx = Bench::person();
-    let slot = bench.served.devices(&cx, index).await.expect("pw1 is there");
+    let slot = built_for(bench.served.devices(&cx, index).await.expect("pw1 is there"), &cx).await;
     let sent = b"boot\r\nok".to_vec();
     let op = PathOp::Sink(item_source(futures_lite::stream::iter([sent.clone()])));
     slot.request(&cx, header.path(Method::Tx), op).await.expect("sent");
