@@ -6033,7 +6033,7 @@ dependencies = [
 [[package]]
 name = "portwright-core"
 version = "0.40.0"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
  "anyhow",
  "futures-core",
@@ -6084,7 +6084,7 @@ dependencies = [
 [[package]]
 name = "portwright_api"
 version = "0.13.3"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
  "ww_adc",
  "ww_api",
@@ -6107,7 +6107,7 @@ dependencies = [
 [[package]]
 name = "portwright_api_host"
 version = "0.40.0"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
  "portwright_api",
  "portwright_board",
@@ -6118,7 +6118,7 @@ dependencies = [
 [[package]]
 name = "portwright_api_update"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
  "ww_api",
  "ww_board_info",
@@ -6130,8 +6130,9 @@ dependencies = [
 [[package]]
 name = "portwright_board"
 version = "0.40.0"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
+ "heapless",
  "portwright_api",
  "portwright_boot",
  "shrink_wrap",
@@ -6147,17 +6148,20 @@ dependencies = [
 [[package]]
 name = "portwright_boot"
 version = "0.40.0"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 
 [[package]]
 name = "portwright_dap"
 version = "0.40.0"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
+dependencies = [
+ "heapless",
+]
 
 [[package]]
 name = "portwright_mock"
 version = "0.40.0"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
  "portwright_api",
  "portwright_api_host",

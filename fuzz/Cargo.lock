@@ -1548,7 +1548,7 @@ dependencies = [
 [[package]]
 name = "portwright_api"
 version = "0.13.3"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
  "ww_adc",
  "ww_api",
