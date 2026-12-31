@@ -8705,6 +8705,7 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_snapshots",
+ "ww_spi",
  "ww_tape",
  "ww_tape_fs",
  "ww_tape_mux",
