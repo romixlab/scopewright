@@ -1079,6 +1079,24 @@ fn one_curve_needs_no_legend_and_a_free_right_axis_is_offered() {
     assert_eq!(spec(&h).curves.last(), Some(&curve("offset", Side::Right, Drawn::Line)));
 }
 
+/// The chart cuts a name that its axis has no room for, and the button over it hides the chart's own tooltip.
+#[test]
+fn the_tooltip_of_an_axis_has_the_whole_of_a_name_that_is_cut() {
+    let long = "output voltage of the amplifier behind the first filter";
+    let columns = vec![
+        ("supply", "V", Role::Independent, vec![0.0, 1.0]),
+        (long, "V", Role::Measured, vec![2.0, 3.0]),
+    ];
+    let spec = along("supply", vec![curve(long, Side::Left, Drawn::Line)]);
+    let mut h = window(table("long", numbers(columns)), Some(spec));
+    h.set_size(vec2(300.0, 300.0));
+    h.run_steps(4);
+    h.get_by_label(&format!("Left: {long} (V)")).hover();
+    h.run_steps(8);
+    let said = format!("{long} (V)\nOpens its columns");
+    assert!(h.query_all_by_label_contains(&said).next().is_some(), "the tooltip has all of it");
+}
+
 #[test]
 fn the_menu_of_an_axis_opens_by_the_keyboard() {
     let mut h = window(table("ten", ten()), Some(single()));

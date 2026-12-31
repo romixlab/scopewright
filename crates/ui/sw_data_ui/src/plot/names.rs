@@ -80,7 +80,7 @@ impl PlotView {
 
     /// Makes `button` the one that opens the menu of `axis`.
     fn axis_menu(&self, button: Response, spec: &PlotSpec, axis: AxisName, changes: &mut Vec<Change>) {
-        let button = menu::axis_tip(axis).show(button);
+        let button = menu::axis_tip(spec, self.table.source.columns(), axis).show(button);
         Popup::menu(&button).show(|ui| {
             let columns = self.table.source.columns();
             menu::axis(ui, spec, columns, axis, changes, &|ui, more, changes| self.more(ui, spec, more, changes));
