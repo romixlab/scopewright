@@ -8,6 +8,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
+- `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
+- A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
+- A 3D mouse pans and zooms charts too: plots, maps, histograms, spectra and chart tiles, the one used last (TL-247).
+- A line along the top shows which chart or timeline a 3D mouse moves, where several are open (TL-247).
+- File, Import has Any file… and every importer there is, those of modules in use too (FILE-26).
+- A file that only an importer reads opens its import window when dropped on the timeline (FILE-26).
+- `data.importers` lists the importers, `data.import` takes a file in with one by its id (FILE-26).
+- File, Import has Picture…, Note… and Text…, which keep a file in the project as it is (FILE-26).
+- "Signals of a DBC file…" in the menu of a CAN lane opens the CAN panel without a device (CAN-6).
+- The CAN panel shows the frames of an imported log; sending and timers say why they are off (CAN-5).
+- A DBC file dropped or picked together with a CAN log is offered for its buses (CAN-8).
+- A DBC file dropped on a lane of CAN frames names its signals; elsewhere it goes into the project (CAN-6).
+- The signals of a DBC file list messages with frames first, with their counts, and are found by identifier (CAN-6).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).
@@ -34,6 +48,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The CAN panel sends frames on a timer, lists those of the bus, and stops its own on closing (CAN-7).
 - The CAN panel saves frames in the project, to name, send, remove and put back (CAN-7).
 - The CAN panel takes a DBC file, tells its mistakes and puts ticked signals on the timeline (CAN-6).
+- DBC files: more units are known, as mph, bar, m/s² and `meters/sec`, and temperatures show in °C (CAN-6).
 - The CAN panel shows the state, error counters and bit rate of the bus (CAN-5).
 - CAN logs of candump, Vector ASC and pcapng open as frame tracks, a bus each, with bus errors (CAN-8).
 - The CAN panel folds timers, saved frames and signals under counted heads and keeps which are open (CAN-7).
@@ -393,6 +408,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The tables of a family are ticked in the legend of their plot (DATA-10).
 - The menus of a map stand at its axes and its colour bar, the sliders under it (DATA-10).
 - The numbers of a band or a region stand under the chart, and Remove all in the list (DATA-18).
+- Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
+- Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
+- The details of an entry picked on the Data page show in the Inspector; the page is wider (DATA-1).
 - Takes wire_weaver 0.30.0 and ww_stdlib 0.32.0; older projects open as before (DEV-1).
 - A project file with a damaged index opens without loss, and deleting files on the Storage page repairs it (FILE-24).
 - A step gets the columns named as it asks for them, also those it can do without (DATA-16).
@@ -420,6 +438,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
+- Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
+- Importing a picture or a text says what it becomes, no longer "No reader takes this file" (FILE-26, DATA-3).
+- DBC files whose identifiers above 0x7FF lack the 29-bit mark are read, and the panel says so once (CAN-6).
+- A DBC signal named twice or past its message's end is kept, and values may lack their semicolon (CAN-6).
+- The `deg` of a temperature in a DBC file is no angle any more (CAN-6).
 - Stop also holds for an input that is still opening; it no longer starts a recording of its own (REC-21).
 - Packets between 96 KiB and 256 KiB are decoded instead of showing as a gap (NET-2).
 - The import of a capture says when packets or texts were cut, left out or stand late (NET-2).
@@ -542,6 +566,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A saved state file that was cut short no longer resets everything (PLAT-81).
 - A device connected without a hub, as in the browser, has its clock steered, so `clock.time_map` has points (PLAT-6).
 - The device list no longer shows an older state when two changes come at the same moment (PLAT-10, DEV-19).
+
+### Removed
+
+- File, Import no longer has CSV… and Device log…, which never worked; Data file… reads CSV as tables (FILE-26).
 
 ## [0.37.0-beta.2] - 2026-12-25
 

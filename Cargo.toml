@@ -352,6 +352,8 @@ numpy = { version = "0.29", default-features = false }
 pyo3 = { version = "0.29", default-features = false }
 # a test pair of release keys, as minisign makes them
 minisign = { version = "0.11", default-features = false }
+# checks the signature beside a module program (DATA-23), as ve_release checks that of a release
+minisign-verify = { version = "0.3.2", default-features = false }
 # Values of any WireWeaver type to and from JSON, and the JSON Schema of the command API
 serde_json = { version = "1", default-features = false, features = ["std", "preserve_order"] }
 ww_json = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }

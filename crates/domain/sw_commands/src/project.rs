@@ -578,11 +578,12 @@ fn unsaved() -> CallError<SessionError> {
     wrong_state("the session has unsaved changes: save or discard them first")
 }
 
-/// Tells the callers that follow the session that its tapes, capture state and storage are others now.
+/// Tells the callers that follow the session that its tapes, capture state, storage and data are others now.
 pub(crate) fn moved(session: &Session) {
     session.note(ChangeKind::Tapes);
     session.note(ChangeKind::Capture);
     session.note(ChangeKind::Storage);
+    session.note(ChangeKind::Data);
 }
 
 /// A file of the project could not be `what`, for `error`, which the log keeps.

@@ -1,7 +1,7 @@
 //! Files read in parts.
 
-use super::media::{LOOKED_AT_MAX, media_type};
 use super::{find, locked};
+use crate::media::{LOOKED_AT_MAX, media_type};
 use crate::rows::{cut, json_len, json_len_of};
 use crate::tables::store_error;
 use eventfull_core::BlobRef;

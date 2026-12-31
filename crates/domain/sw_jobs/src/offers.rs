@@ -14,7 +14,7 @@ use crate::offer::{ANALYSE, Offer};
 use crate::program::ProgramSource;
 use crate::{bursts, rate};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
-use sw_capture::eventfull_store::Store;
+use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Captures, Tick};
 use sw_producers::series::Series;
 use sw_script_api::ScriptInfoOwned;
@@ -73,9 +73,13 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
     let store = captures.store();
     let mut entries = own_entries(known, store, track);
     let runs = runs_over(store, track);
-    if runs.into_iter().any(|run| sw_net::is_frames(store, TrackRef { run, track }).unwrap_or(false)) {
+    let holds = |is_of: fn(&Store, TrackRef) -> Result<bool, StoreError>| {
+        runs.iter().any(|run| is_of(store, TrackRef { run: *run, track }).unwrap_or(false))
+    };
+    if holds(sw_net::is_frames) {
         entries.extend(crate::packets::frames_entries());
     }
+    entries.extend(holds(crate::can::is_frames).then(crate::can::entry));
     entries.extend(crate::recompute::entry(store, known, track));
     entries.extend(crate::respan::offers(captures, track, (known, selection)));
     entries.extend(analyse_entries(captures, track));

@@ -40,4 +40,5 @@ The model and its layout are DATA-3 of eventfull.
   the size of the tile change, never by a zoom. Without a free place it is one button, such as "4 curves".
 - Done: the numbers of what is drawn stand in a line under the chart, which scrolls where it is narrow.
 - Done: the menus of tables and columns are as high as the window has room for, and a field finds a table by its path.
+- Done: a 3D mouse moves the plot used last, as the wheel does; "Fit all" takes it back (TL-247).
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

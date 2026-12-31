@@ -2,6 +2,7 @@
 
 mod detail;
 mod holds;
+mod kept;
 mod look;
 mod many;
 mod notes;
@@ -23,6 +24,7 @@ use sw_api_types::DataRoot;
 use sw_data::import::{Looked, Offered, ReadAs, ReaderId, Seen};
 use sw_data_api::{ConditionSaysOwned, ImportAsOwned, NewImportOwned};
 use sw_module_form::Groups;
+use sw_modules::Kept;
 use ve_theme::loading::RunningBar;
 use ve_theme::props::{PropertyRow, Segmented, hint, notice};
 use ve_theme::{ActionButton, Answers, Tip, Tokens, Tone};
@@ -260,7 +262,7 @@ impl FileImportWindow {
     /// Why what the file holds can't be taken in as it stands.
     fn no_tables(&self) -> Option<String> {
         if let Some(why) = self.readers.problem() {
-            return Some(why.to_owned());
+            return Some(why);
         }
         if self.look.is_busy() {
             return Some("The file is being looked at".to_owned());
@@ -363,22 +365,16 @@ impl FileImportWindow {
             self.import_ui(ui);
             return;
         }
-        self.becomes_ui(ui);
-        if self.becomes == Becomes::File {
-            self.target.name_ui(ui, DataRoot::Files);
+        let has_ways = self.has_ways();
+        if has_ways {
+            self.becomes_ui(ui);
         }
-        let size = ve_basics::trim::bytes_text(self.source.size.get());
-        hint(
-            ui,
-            match self.becomes {
-                Becomes::File => format!("It adds {size} to the project."),
-                Becomes::Tables => format!("The file has {size}."),
-            },
-        );
+        self.file_ui(ui);
         let space = Tokens::of_ui(ui).space;
         ui.add_space(space.m);
-        // who says no is told also where the file is only kept
-        if (self.becomes == Becomes::Tables || !self.readers.any_takes()) && self.readers.choice_ui(ui) {
+        // who says no is told where nobody knows the file; what a picture is needs no reader to say
+        let is_unknown = !has_ways && self.readers.kept == Kept::Unknown;
+        if (self.becomes == Becomes::Tables || is_unknown) && self.readers.choice_ui(ui) {
             // what another reader found says nothing about this one
             self.holds = None;
             self.look.forget();
@@ -394,9 +390,32 @@ impl FileImportWindow {
         }
     }
 
+    /// Asks what a file that is kept is called there, and says how long the file is and what the project does with it.
+    fn file_ui(&mut self, ui: &mut Ui) {
+        if self.becomes == Becomes::File {
+            self.target.name_ui(ui, DataRoot::Files);
+        }
+        let size = ve_basics::trim::bytes_text(self.source.size.get());
+        let kept = self.readers.kept;
+        match self.becomes {
+            Becomes::File if kept != Kept::Unknown => kept::show(ui, kept, &size),
+            Becomes::File => {
+                hint(ui, format!("It adds {size} to the project."));
+            }
+            Becomes::Tables => {
+                hint(ui, format!("The file has {size}."));
+            }
+        }
+    }
+
+    /// Whether the file can come in more than one way. Where it can't, there is nothing to choose.
+    fn has_ways(&self) -> bool {
+        self.readers.any_takes() || self.source.no_file().is_some()
+    }
+
     fn becomes_ui(&mut self, ui: &mut Ui) {
         let no_file = self.source.no_file();
-        let no_tables = (!self.readers.any_takes()).then_some("No reader takes this file");
+        let no_tables = (!self.readers.any_takes()).then(|| kept::no_tables(self.readers.kept));
         let (label, about) = if self.is_sound() {
             ("As a sound", "A track of the timeline, which plays")
         } else {

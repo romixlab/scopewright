@@ -1,5 +1,6 @@
 //! Files of a project put in, read, changed, removed and taken out by the commands of the area `data` (DATA-2).
 
+use crate::changes::Follower;
 use crate::data::{answer_next, in_project, path, use_asks};
 use crate::{AGENT, Bench};
 use std::sync::{Arc, Mutex};
@@ -8,7 +9,7 @@ use sw_api::sw_api_types::AnswerOwned;
 use sw_api::sw_data_api::{
     Data as _, DataError, DiskError, EntryChangeOwned, NewPartOwned, PartContentOwned, PartWanted, PathError, TakeOutOwned,
 };
-use sw_session_api::{FilePathOwned, JobStateOwned, Project as _, Session as _};
+use sw_session_api::{ChangeKind, FilePathOwned, JobStateOwned, Project as _, Session as _};
 use sw_settings::project_keys::Base;
 use sw_settings::{DataAsk, Settings};
 use wire_weaver::CallContext;
@@ -221,4 +222,16 @@ async fn the_person_opens_a_copy_outside_that_goes_as_the_project_closes() {
     assert_eq!(std::fs::read_to_string(copy).expect("readable"), "text");
     bench.served.session().project().discard_and_close(&person).await.expect("closed");
     assert!(!copy.exists());
+}
+
+/// The last project closes to an empty one in the same session: what lists its data reads again.
+#[tokio::test(start_paused = true)]
+async fn a_closed_project_tells_that_its_data_is_gone() {
+    let bench = Bench::new();
+    let cx = Bench::person();
+    put(&bench, &cx, NOTES, "one").await;
+    let mut follower = Follower::on(&bench, &cx).await;
+    bench.served.session().project().discard_and_close(&cx).await.expect("discarded");
+    assert!(read(&bench, &cx, NOTES).await.is_err(), "it went with the project");
+    assert!(follower.seen().contains(&ChangeKind::Data));
 }

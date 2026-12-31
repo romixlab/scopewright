@@ -6,13 +6,14 @@ use super::module_error::{ended, name_of, run_error};
 use super::opened::{Offered, ReaderId, ReaderOffer};
 use super::together::{Came, together};
 use super::wait::{Go, Whole, wait_for};
+use crate::media::media_type;
 use core::cmp::Reverse;
 use core::ops::ControlFlow;
 use eventfull_reader_api::{FileHeadOwned, GuessOwned, ReaderInfoOwned, SignatureOwned, Sure};
 use eventfull_table_api::sentence;
 use eventfull_table_host::recognise;
 use std::io;
-use sw_modules::ReaderModule;
+use sw_modules::{Kept, ReaderModule, kept_as};
 use wire_weaver::CallContext;
 use ww_si::Index;
 
@@ -84,6 +85,14 @@ impl Seen {
     }
 }
 
+/// What the file that `head` begins is to a project that keeps it. An empty one is nothing that could be shown.
+fn kept(head: &FileHeadOwned) -> Kept {
+    if head.head.is_empty() {
+        return Kept::Unknown;
+    }
+    kept_as(media_type(&head.file.name, &head.head))
+}
+
 /// Whether the bytes of `signature` are at their place in `head`. One without bytes says nothing.
 fn is_in(signature: &SignatureOwned, head: &[u8]) -> bool {
     let from = usize::try_from(signature.at).unwrap_or(usize::MAX);
@@ -129,6 +138,7 @@ impl Importer {
         Ok(Offered {
             readers: ranked.into_iter().map(|(_, offer)| offer).collect(),
             best,
+            kept: kept(head),
         })
     }
 

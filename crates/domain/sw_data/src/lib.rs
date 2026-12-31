@@ -15,6 +15,7 @@ pub mod files;
 #[cfg(feature = "test-support")]
 pub mod fixtures;
 pub mod import;
+mod media;
 pub mod names;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod on_pc;

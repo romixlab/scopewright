@@ -22,6 +22,7 @@ mod closed_tiles;
 mod data_import;
 mod data_outside;
 mod dated;
+mod dbc;
 mod demo_loop;
 mod demo_tiles;
 mod demo_tour;
@@ -35,6 +36,8 @@ mod first_device;
 mod guide;
 mod headless;
 mod import;
+mod import_menu;
+mod inspector;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;

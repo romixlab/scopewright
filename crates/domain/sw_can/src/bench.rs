@@ -125,11 +125,38 @@ impl core::error::Error for BusFileError {
     }
 }
 
+/// The names of devices of Windows, which no file has there, also with an ending.
+const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "com", "lpt"];
+
+/// `name` as one part of a path: what separates parts or is not seen becomes `_`.
+fn segment(name: &str) -> String {
+    let is_plain = |c: char| c.is_alphanumeric() || " ._-[]()+#@,=&".contains(c);
+    let mut part: String = name.chars().map(|c| if is_plain(c) { c } else { '_' }).collect();
+    let stem = part.split('.').next().unwrap_or_default().trim_end();
+    let stem = stem.trim_end_matches(|c: char| c.is_numeric()).to_lowercase();
+    if DEVICES.contains(&stem.as_str()) {
+        part.insert(0, '_');
+    }
+    if part.is_empty() || part.ends_with(['.', ' ']) {
+        part.push('_');
+    }
+    part
+}
+
 impl BusFile {
     /// The path in a project of the file of the bus at `bus` (`can[0]`) of the device of `role`.
     #[must_use]
     pub fn path(role: &str, bus: &str) -> String {
         format!("files/can/{role}/{bus}.toml")
+    }
+
+    /// The path in a project of the file of a recorded bus, `source` its role and path as a decoder reads it: the one of the
+    /// device's bus for a stream of its frames (`pw0`, `can[0].rx`), one of its own for a log (`drive.log`, `can0`), whose
+    /// names come from outside and are mended to be parts of a path on every system.
+    #[must_use]
+    pub fn path_of_recorded((role, bus): (&str, &str)) -> String {
+        let bus = bus.strip_suffix(".rx").filter(|bus| !bus.is_empty()).unwrap_or(bus);
+        Self::path(&segment(role), &segment(bus))
     }
 
     /// The file `text` holds.
@@ -176,6 +203,16 @@ impl BusFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recorded_bus_has_the_file_of_its_device_or_one_of_its_log() {
+        let of = |role, bus| BusFile::path_of_recorded((role, bus));
+        assert_eq!(of("pw0", "can[0].rx"), BusFile::path("pw0", "can[0]"));
+        assert_eq!(of("drive.log", "can0"), "files/can/drive.log/can0.toml");
+        assert_eq!(of("..", "a/b:c\\d\n"), "files/can/.._/a_b_c_d_.toml");
+        assert_eq!(of("COM1.log", ".rx"), "files/can/_COM1.log/.rx.toml");
+        assert_eq!(of("", "nul"), "files/can/_/_nul.toml");
+    }
 
     #[test]
     fn a_file_is_read_as_it_was_written() {

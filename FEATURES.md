@@ -253,7 +253,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-243 A second source's spectrogram landed on the first's lane](features/tl/TL-243-a-second-source-s.md): A spectrogram of a second sound track landed on the first's heat-map lane and hid its result.
 - ✅ [TL-244 An analysis follows its lane](features/tl/TL-244-an-analysis-follows-its.md): A spectrogram, bursts or rate is of a lane, not of one run.
 - ✅ [TL-246 The timeline meets its tile's edges](features/tl/TL-246-the-timeline-meets-its.md): The gap between tiles was gone, but the timeline sat 8 points inside its tile.
-- ✅ [TL-247 A 3D mouse steers the timeline](features/tl/TL-247-a-3d-mouse-steers.md): With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms.
+- ✅ [TL-247 A 3D mouse steers the timeline and the charts](features/tl/TL-247-a-3d-mouse-steers.md): With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms. A chart used last moves the same way.
 - ✅ [TL-248 A lane's info window has a compact header](features/tl/TL-248-a-lane-s-info.md): The i button on a lane opened a window with a large title.
 - ✅ [TL-249 A track takes an analysis several times](features/tl/TL-249-a-track-takes-an.md): Running a spectrogram, bursts or rate again on a track adds a result lane with its own settings, so results compare side by side.
 - 🚧 [TL-252 Spectrogram FFT up to 8M points](features/tl/TL-252-spectrogram-fft-up-to.md): A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
@@ -362,6 +362,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-23 Sound files as a module of readers](features/file/FILE-23-sound-reader-module.md): Sound files of every format, and raw samples, are read by a module behind the reader contract, as recordings.
 - ✅ [FILE-24 Give back the space of files taken off the timeline](features/file/FILE-24-free-space.md): The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 - 🧪 [FILE-25 Raw IQ and SigMF export](features/file/FILE-25-raw-iq-sigmf-export.md): Recorded samples, real or complex, are written as they are stored to a raw file or to SigMF, for radio tools.
+- 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
 
 ## Data of a project (`DATA`)
 
@@ -387,6 +388,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-20 Recipes of steps](features/data/DATA-20-recipes-of-steps.md): Steps on a table in their order, kept in the project, tried and run on one table or many; a result knows its recipe.
 - 🚧 [DATA-21 Charts of the sciences from a table](features/data/DATA-21-charts-of-tables.md): A table shows as a fit, a spectrum, a voltammogram or another chart of the sciences that also reads its values.
 - 🚧 [DATA-22 Raman spectra as a module](features/data/DATA-22-raman-module.md): A module program names the bands of a Raman spectrum and gives ratios, tube diameters and offsets, each with its source.
+- 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off.
 
 ## Network (`NET`)
 

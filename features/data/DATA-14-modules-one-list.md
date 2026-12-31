@@ -14,7 +14,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/export_modules
   - crates/product/scopewright/tests/it/export_modules.rs
   - crates/domain/sw_modules/tests/it
-related: [FILE-15, DATA-15, DATA-16]
+related: [FILE-15, DATA-15, DATA-16, DATA-23]
 ---
 
 A module is an export format, a reader of files or a step on tables, the app's own or a program in a folder.
@@ -24,6 +24,7 @@ A module is an export format, a reader of files or a step on tables, the app's o
 - Done: one dialog that allows a program and one set of grants. What was allowed for exports stays allowed.
 - Done: Scopewright allows a program by the person's click in its window alone. None of its commands does, so no agent and no
   script can through Scopewright. A program that runs as the person, such as an agent with a terminal, can change the list's file.
+- Done: a program signed by Scopewright needs no click (DATA-23).
 - Done: a list that belongs to another user, or that other users could change, allows nothing. It is put aside, and the page
   says so.
 - Done: the page says what the list still allows, which kinds of work are new, and why a program can't be allowed.

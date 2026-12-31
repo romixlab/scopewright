@@ -1,5 +1,6 @@
 //! What the page reads: the entries of a place, page after page, and one entry in full.
 
+use crate::acts::Act;
 use crate::finder::{Look, Place};
 use crate::picks::Picks;
 use crate::settings;
@@ -45,6 +46,16 @@ impl Shown {
     /// The entries that `picks` has, in the order of the list.
     pub(crate) fn picked(&self, picks: &Picks) -> Vec<&EntryInfoOwned> {
         self.entries.iter().filter(|entry| picks.has(entry.path.0.as_str())).collect()
+    }
+
+    /// Why `act` is off for the entry at `path`, together with those that `picks` has where it is one of them.
+    pub(crate) fn off(&self, act: Act, path: &DataPathOwned, picks: &Picks) -> Option<&'static str> {
+        let entries = if picks.has(path.0.as_str()) {
+            self.picked(picks)
+        } else {
+            self.entries.iter().filter(|entry| entry.path == *path).collect()
+        };
+        act.off_for_all(&entries, &self.place)
     }
 }
 

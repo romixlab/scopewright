@@ -16,7 +16,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{Session as _, Tapes as _};
 use sw_api_types::TrackRef;
 use sw_capture_api::{Capture as _, MadeItemOwned, MadeValueOwned, NewTracksOwned, TrackKind};
-use sw_timeline_ui::{HistogramWidget, TimelinePanel};
+use sw_timeline_ui::{HistogramWidget, Puck, TimelinePanel, give_puck};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::SIExprOwned;
@@ -155,4 +155,35 @@ fn the_keyboard_zooms_the_values_and_brings_them_all_back() {
     h.key_press_modifiers(Modifiers::NONE, Key::Home);
     h.run_steps(30);
     assert!(whole(&h), "all of it");
+}
+
+/// The timeline has a 3D mouse until the histogram beside it is clicked, and has it back after a click of its own
+/// (TL-247).
+#[test]
+fn a_puck_moves_the_histogram_once_it_is_clicked() {
+    let (mut h, _commands, _) = shown(false);
+    let push = |h: &mut Harness<'_, State>| {
+        give_puck(&h.ctx, Puck { pan_px_per_s: egui::Vec2::ZERO, zoom_per_s: 2.0 });
+        h.step();
+        h.run_steps(2);
+    };
+    let window = |h: &Harness<'_, State>| h.state().panel.window().expect("the view is drawn");
+    let before = window(&h);
+    push(&mut h);
+    let nearer = window(&h);
+    assert!(nearer.span().get() < before.span().get(), "the timeline has it");
+    assert!(histogram(&h).shows_every_bin());
+
+    let bars = middle(&h);
+    click(&mut h, bars);
+    let kept = window(&h);
+    push(&mut h);
+    assert!(!histogram(&h).shows_every_bin(), "the histogram has it");
+    assert_eq!(window(&h), kept, "and the timeline stays");
+
+    // the timeline is the left half of the window
+    click(&mut h, pos2(WIDE[0] * 0.25, WIDE[1] * 0.6));
+    let kept = window(&h);
+    push(&mut h);
+    assert!(window(&h).span().get() < kept.span().get(), "the timeline has it back");
 }

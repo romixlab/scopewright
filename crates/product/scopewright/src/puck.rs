@@ -1,8 +1,8 @@
 //! The 3D mouse (TL-247). vhrd_egui's ve_spacemouse reads spacenavd's socket on a thread of its own; each frame the
-//! app hands the timelines what the puck asks ([sw_timeline_ui::give_puck]): along time it pans, across it scrolls the
-//! lanes, a push or pull zooms. The axes, signs, dead zone and speeds are the settings every ve_spacemouse app shares
-//! (`spacemouse.toml`), on the Settings window's 3D mouse page. Without spacenavd or the device nothing moves, and the
-//! page says why.
+//! app hands the timelines and charts what the puck asks ([sw_panels::puck]), and the one used last takes it. On a
+//! timeline it pans along time and scrolls the lanes across it, on a chart it pans both axes; a push or pull zooms. The
+//! axes, signs, dead zone and speeds are the settings every ve_spacemouse app shares (`spacemouse.toml`), on the
+//! Settings window's 3D mouse page. Without spacenavd or the device nothing moves, and the page says why.
 //!
 //! The app's windows share one [Puck]. The window that had the focus last drives it: it reads the device, wakes for its
 //! events and shows the calibrate step.
@@ -16,9 +16,13 @@ use ve_theme::Tip;
 use ve_theme::settings::SettingsUi;
 
 /// The Settings window's page: its key, title and what it is about.
-const PAGE: (&str, &str, &str) = ("spacemouse", "3D mouse", "How a 3D mouse (SpaceMouse) moves the timeline, through spacenavd");
+const PAGE: (&str, &str, &str) = (
+    "spacemouse",
+    "3D mouse",
+    "How a 3D mouse (SpaceMouse) moves the timeline and the charts, through spacenavd",
+);
 /// The words that find the page's panel in the Settings window's search.
-const KEYWORDS: [&str; 7] = ["3D mouse", "SpaceMouse", "puck", "spacenavd", "speed", "axis", "calibrate"];
+const KEYWORDS: [&str; 8] = ["3D mouse", "SpaceMouse", "puck", "spacenavd", "speed", "axis", "calibrate", "chart"];
 /// Why a build without a Unix socket has no 3D mouse.
 #[cfg(not(unix))]
 const NO_SPACENAVD: &str = "A 3D mouse works through spacenavd's socket, on Linux and macOS: this build has none.";
@@ -69,8 +73,8 @@ impl Puck {
         Self::start(ctx, ve_spacemouse::DEFAULT_SOCKET.into(), ve_spacemouse::Config::load())
     }
 
-    /// Reads the puck for this frame of the window that drives it and gives the timelines what it asks while the app has
-    /// the focus; draws the calibrate step's window while it runs.
+    /// Reads the puck for this frame of the window that drives it and gives the timelines and charts what it asks while
+    /// the app has the focus; draws the calibrate step's window while it runs.
     fn frame(&mut self, ctx: &egui::Context) {
         // where the windows share a context, another one may have it
         let focused = ctx.input(|i| i.raw.viewports.values().filter_map(|v| v.focused).reduce(|a, b| a || b));
@@ -83,7 +87,7 @@ impl Puck {
         let Some(mouse) = self.mouse.as_ref().filter(|_| self.driver == window) else {
             return;
         };
-        sw_timeline_ui::forget_puck(ctx);
+        sw_panels::puck::forget(ctx);
         let events = mouse.poll();
         self.panel.feed(&events, ctx.input(|i| i.time));
         self.panel.calibration_window(ctx);
@@ -95,7 +99,7 @@ impl Puck {
         if nav.is_zero() {
             return;
         }
-        sw_timeline_ui::give_puck(ctx, sw_timeline_ui::Puck { pan_px_per_s: nav.pan_screen(), zoom_per_s: nav.zoom });
+        sw_panels::puck::give(ctx, sw_panels::puck::Puck { pan_px_per_s: nav.pan_screen(), zoom_per_s: nav.zoom });
         // the puck held still sends nothing: the view moves on while it is pushed
         ctx.request_repaint();
     }
@@ -109,6 +113,7 @@ impl Puck {
         let about = format!("The socket {}; the client tries again every 2 s", mouse.socket().display());
         Tip::new("spacenavd").text(about).show(ui.label(format!("spacenavd: {}", status.line())));
         let axes = mouse.axes();
+        ui.label("The puck moves the timeline or chart that was clicked, scrolled or used with the keys last.");
         self.panel.ui(ui, Some(&axes));
     }
 }
@@ -152,7 +157,7 @@ mod tests {
     use std::time::{Duration, Instant};
     use ve_spacemouse::{Config, Event, FakeSpacenavd};
 
-    /// A push of the puck through a fake spacenavd reaches the timelines as the content's motion: the real client,
+    /// A push of the puck through a fake spacenavd reaches the timelines and charts as the content's motion: the real client,
     /// the shared default mapping.
     #[test]
     fn a_push_of_the_puck_reaches_the_timelines() {
@@ -164,7 +169,7 @@ mod tests {
         let step = |ctx: &egui::Context| {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| frame(ui.ctx()));
             out.textures_delta.clear(); // no painter here
-            sw_timeline_ui::given_puck(ctx)
+            sw_panels::puck::given(ctx)
         };
         assert_eq!(step(&ctx), None, "a puck at rest asks nothing");
         daemon.send(Event::Motion { axes: [300, 0, 0, 0, 0, 0], period_ms: 16 });

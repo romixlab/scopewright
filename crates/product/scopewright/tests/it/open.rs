@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{Session as _, Tapes as _};
-use sw_session_ui::{PickKind, Picker};
+use sw_session_ui::{Ask, PickKind, Picker};
 use sw_sound_testkit::{Clip, ogg};
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
@@ -39,9 +39,9 @@ impl egui::DroppedFile for Dropped {
     }
 }
 
-/// A picker that answers its paths at once, and records the kind each question asked for and the folder its dialog
+/// A picker that answers its paths at once, and records what each question asked for and the folder its dialog
 /// opened in.
-pub(crate) struct Answers(Vec<PathBuf>, Mutex<Vec<(PickKind, Option<PathBuf>)>>, Mutex<Vec<PathBuf>>);
+pub(crate) struct Answers(Vec<PathBuf>, Mutex<Vec<(Ask, Option<PathBuf>)>>, Mutex<Vec<PathBuf>>);
 
 impl Answers {
     pub(crate) fn new(path: PathBuf) -> Self {
@@ -55,7 +55,12 @@ impl Answers {
 
     /// The kinds asked for, oldest first.
     pub(crate) fn asked(&self) -> Vec<PickKind> {
-        self.1.lock().expect("not poisoned").iter().map(|(kind, _)| *kind).collect()
+        self.1.lock().expect("not poisoned").iter().map(|(ask, _)| ask.kind).collect()
+    }
+
+    /// What the last question asked for: its title and its filters.
+    pub(crate) fn last(&self) -> Ask {
+        self.1.lock().expect("not poisoned").last().expect("one was asked").0.clone()
     }
 
     /// The names the save dialogs suggested, oldest first.
@@ -70,8 +75,8 @@ impl Answers {
 }
 
 impl Picker for Answers {
-    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
-        self.1.lock().expect("not poisoned").push((kind, from));
+    fn pick(&self, ask: Ask, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+        self.1.lock().expect("not poisoned").push((ask, from));
         let paths = self.0.clone();
         Box::pin(async move { Ok(paths) })
     }
@@ -87,7 +92,7 @@ impl Picker for Answers {
 pub(crate) struct TakesSuggested;
 
 impl Picker for TakesSuggested {
-    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+    fn pick(&self, _ask: Ask, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
@@ -100,7 +105,7 @@ impl Picker for TakesSuggested {
 struct Stuck;
 
 impl Picker for Stuck {
-    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+    fn pick(&self, _ask: Ask, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         Box::pin(async { Err("The file dialog did not open".to_owned()) })
     }
 

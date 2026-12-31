@@ -157,7 +157,8 @@ enum FileDone {
 
 /// The bus's file as last read, with the changes on their way into it.
 pub(crate) struct Kept {
-    path: String,
+    /// Where it lies in the project, or why nothing is kept now.
+    path: Result<String, &'static str>,
     feed: Feed<FileDone, Failed, Changes>,
     /// The file; `None` until it was read.
     file: Option<Result<BusFile, String>>,
@@ -172,10 +173,11 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    /// The file of the bus `bus` of the device of `role`, over `api`.
-    pub(crate) fn new(api: Api, role: &str, bus: &str) -> Self {
+    /// The file at `path` of the project, over `api`: of the bus of a device, or of a recorded track. An error is why nothing
+    /// is kept until [Self::at] says where.
+    pub(crate) fn new(api: Api, path: Result<String, &'static str>) -> Self {
         Self {
-            path: BusFile::path(role, bus),
+            path,
             feed: sw_panels::following(api, |kind| matches!(kind, ChangeKind::Data)),
             file: None,
             seen: BusFile::default(),
@@ -184,6 +186,19 @@ impl Kept {
             naming: Arc::default(),
             problem: None,
         }
+    }
+
+    /// The file lies at `path` from now on; it is read when that is another place than before.
+    pub(crate) fn at(&mut self, ctx: &Context, path: Result<String, &'static str>) {
+        if self.path != path {
+            self.path = path;
+            self.feed.read_within(ctx, Duration::ZERO);
+        }
+    }
+
+    /// Whether the file was read, or why not.
+    pub(crate) const fn is_read(&self) -> bool {
+        self.file.is_some()
     }
 
     /// The file as it will be once every change is written.
@@ -198,6 +213,9 @@ impl Kept {
 
     /// Why nothing can be changed in the file now; `None` when it can.
     pub(crate) fn off(&self) -> Option<&str> {
+        if let Err(why) = &self.path {
+            return Some(why);
+        }
         match &self.file {
             None => Some("The bus's file is not read yet"),
             Some(Err(_)) => Some("The bus's file in the project cannot be read"),
@@ -221,7 +239,8 @@ impl Kept {
     /// Takes the answers that came and writes the changes that wait, one write at a time. True when the DBC file that names
     /// the signals is another one, or says something else.
     pub(crate) fn logic(&mut self, ctx: &Context, api: &Api) -> bool {
-        let (path, last) = (self.path.clone(), Arc::clone(&self.naming));
+        let Ok(path) = self.path.clone() else { return false };
+        let last = Arc::clone(&self.naming);
         let read = || sw_panels::run(api, Spec::read("can.file"), move |api| sw_panels::answered(read(api, path.clone(), last.clone())));
         let mut is_renamed = false;
         let done = self.feed.poll(ctx, read);
@@ -274,7 +293,8 @@ impl Kept {
             self.pending.clear();
             return;
         }
-        let (path, queue) = (self.path.clone(), Arc::clone(&self.queue));
+        let Ok(path) = self.path.clone() else { return };
+        let queue = Arc::clone(&self.queue);
         let keep = |api| sw_panels::answered(keep(api, path, queue));
         if let Err(full) = self.feed.send(|| sw_panels::spawn(api, "can.keep", keep)) {
             self.problem = Some(full.to_string());
@@ -304,8 +324,8 @@ impl Kept {
 
     /// Says why the file is not read or was not written.
     pub(crate) fn trouble(&self, ui: &mut Ui) {
-        if let Some(Err(why)) = &self.file {
-            props::notice(ui, Tone::Crit, format!("{} cannot be read, so nothing is saved there: {why}", self.path));
+        if let (Ok(path), Some(Err(why))) = (&self.path, &self.file) {
+            props::notice(ui, Tone::Crit, format!("{path} cannot be read, so nothing is saved there: {why}"));
         }
         if let Some(why) = &self.problem {
             props::notice(ui, Tone::Crit, why.as_str());

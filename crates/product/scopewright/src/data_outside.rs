@@ -10,7 +10,7 @@ mod keeping;
 
 pub use clipboard::{Clipboard, Pasted};
 
-use crate::data_import::{DataImports, LOOK_AGAIN, Opens};
+use crate::data_import::{DataImports, First, LOOK_AGAIN, Opens};
 use eframe::egui::Context;
 use futures_channel::oneshot::{self, Receiver};
 use keeping::Keeping;
@@ -61,7 +61,7 @@ impl Pile {
     /// Opens the window of its next file, where one is left; why it did not open.
     fn open_next(&mut self, commands: &Commands, imports: &mut DataImports) -> Result<(), String> {
         let Some(path) = self.next() else { return Ok(()) };
-        imports.open(commands, PickedData { files: vec![path], is_kept: false })
+        imports.open(commands, PickedData { files: vec![path], is_kept: false, importer: None })
     }
 
     /// Reads the sizes of its files anew.
@@ -145,9 +145,9 @@ impl DataOutside {
         let session = commands.focused();
         let pile = self.piles.iter().position(|pile| pile.session == session);
         if pile.is_none() && files.len() == 1 && !imports.is_open(session) {
-            let opened = files
-                .pop()
-                .map_or(Ok(()), |path| imports.open(commands, PickedData { files: vec![path], is_kept: false }));
+            let opened = files.pop().map_or(Ok(()), |path| {
+                imports.open(commands, PickedData { files: vec![path], is_kept: false, importer: None })
+            });
             return opened.err().into_iter().collect();
         }
         let mut pile = match pile {
@@ -237,11 +237,11 @@ impl DataOutside {
             Ok(Pasted::Text(text)) => {
                 // without a name the window asks for one
                 let from = From::Held(SourceFile::held("", text.into_bytes().into()));
-                opened(imports, commands, Opens { name: PASTED_TEXT.to_owned(), from, is_kept: false })
+                opened(imports, commands, Opens { name: PASTED_TEXT.to_owned(), from, first: First::Best })
             }
             Ok(Pasted::Picture(png)) => {
                 let from = From::Held(SourceFile::held(PASTED_PICTURE, png.into()));
-                opened(imports, commands, Opens { name: PASTED_PICTURE.to_owned(), from, is_kept: true })
+                opened(imports, commands, Opens { name: PASTED_PICTURE.to_owned(), from, first: First::Kept })
             }
             Err(why) => vec![format!("Nothing was pasted: {why}")],
         };
@@ -282,7 +282,7 @@ impl DataOutside {
     /// Opens one window for every file of `pile`.
     fn together(&mut self, (commands, imports): (&Commands, &mut DataImports), pile: Pile, notices: &mut Vec<Notice>) {
         let files = pile.files.clone();
-        if let Err(why) = imports.open(commands, PickedData { files, is_kept: false }) {
+        if let Err(why) = imports.open(commands, PickedData { files, is_kept: false, importer: None }) {
             notices.push(Notice::new(Tone::Warn, why));
             // the card stays with all of them
             self.piles.push(pile);

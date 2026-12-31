@@ -1548,7 +1548,7 @@ dependencies = [
 [[package]]
 name = "portwright_api"
 version = "0.13.3"
-source = "git+https://github.com/vhrdtech/portwright#b84262c05bd82a12ae0883b42a9d42bab6973f4e"
+source = "git+https://github.com/vhrdtech/portwright#094613d105e23073fa6ec6468e0cd16d67249fce"
 dependencies = [
  "ww_adc",
  "ww_api",
@@ -3182,7 +3182,7 @@ dependencies = [
 [[package]]
 name = "ve_chart"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#e606f7a1141e4133c35aec0860e5f62a103f6bfe"
+source = "git+https://github.com/vhrdtech/vhrd_egui#f6072e24fb5955b671c64ff16e8300ee2deb6757"
 dependencies = [
  "exact_units",
  "libm",

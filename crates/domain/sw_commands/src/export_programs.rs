@@ -7,8 +7,10 @@ use crate::process::Process;
 use eventfull_module_host::Relay;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
+use sw_data_api::ImporterEntryOwned;
+use sw_export_programs::Revision;
 #[cfg(not(target_arch = "wasm32"))]
-use sw_export_programs::{ExportModules, Programs};
+use sw_export_programs::{ExportModules, ModuleKeys, Programs};
 use sw_modules::InUse;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::ChangeKind;
@@ -29,6 +31,16 @@ impl Commands {
         self.process.modules_in_use()
     }
 
+    /// Which modules those are now, for one who keeps what they made of them: it is asked in every frame.
+    pub fn modules_revision(&self) -> Revision {
+        self.process.export_modules.programs().revision()
+    }
+
+    /// Every importer there is, with what a module that waits calls its own: for the menus of the app's own window (FILE-26).
+    pub fn importers(&self) -> Vec<ImporterEntryOwned> {
+        sw_data_commands::all_importers(&self.modules_in_use())
+    }
+
     /// The decoders and analyses of the programs the person allowed, for the menus of the lanes (DEC-7).
     pub fn track_programs(&self) -> Vec<sw_jobs::program::ProgramSource> {
         sw_pipelines::sources(self.modules_in_use())
@@ -43,6 +55,12 @@ impl Commands {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Commands {
+    /// Takes `keys` as those whose signatures allow a module program (DATA-23). Called once, by the app, before
+    /// [Self::use_export_programs]; without it none does.
+    pub fn trust_module_keys(&self, keys: ModuleKeys) {
+        self.process.export_modules.programs().trust(keys);
+    }
+
     /// Uses the module programs of this PC, of every contract, each started through `relay`. Called once, at the app's
     /// start; nothing where the process has no folders.
     pub fn use_export_programs(&self, relay: Relay) {

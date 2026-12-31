@@ -198,6 +198,8 @@ mod hover {
             }
             let (hovered, count, dropped) = ui.ctx().input(|input| {
                 let first = input.raw.hovered_files.first().and_then(|file| file.path.clone());
+                // a DBC file is no sound: it names the signals of a lane of CAN frames
+                let first = first.filter(|file| !crate::dbc_onto::is_dbc(file));
                 (first, input.raw.hovered_files.len(), !input.raw.dropped_files.is_empty())
             });
             // The drop reads the zones of the frame before: it comes with nothing hovered.
@@ -257,16 +259,7 @@ mod hover {
 
     /// The sound track whose lane body holds `pos`, and the body.
     fn lane_under(timeline: &Timeline, store: &Store, pos: Pos2) -> Option<(TrackRef, Rect)> {
-        let groups = timeline.lanes().groups.iter();
-        let entries = groups.flat_map(|group| group.pinned.iter().chain(&group.entries));
-        let lanes = entries.filter_map(|entry| match entry {
-            // A lane of a project kept apart, or pinned to one run, is no track a file joins.
-            eventfull_view::lanes::Entry::Track { track, .. } if track.project.is_none() && track.run.is_none() => Some(track.track),
-            _ => None,
-        });
-        let (track, body) = lanes
-            .filter_map(|track| Some((track, timeline.lane_rect(track)?)))
-            .find(|(_, body)| body.contains(pos))?;
+        let (track, body) = crate::dbc_onto::lane_under(timeline, pos)?;
         Some((sw_jobs::spectrogram::sound_of(store, track)?, body))
     }
 

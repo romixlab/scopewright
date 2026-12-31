@@ -17,6 +17,7 @@ use shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _
 use sw_data::import::{FileBytes, FileVersion, Importer, Looked, Offered, ReadAs, ReaderId, ReaderOffer};
 use sw_data_api::{ImportAsOwned, ImportFromOwned};
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource};
+use sw_modules::{Kept, kept_as};
 use sw_ui_testkit::writes_in;
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Index, Ppm, Second};
@@ -89,7 +90,7 @@ pub(super) fn program(name: &str) -> ReaderOffer {
 
 /// `readers`, the first the best.
 pub(super) fn offered(readers: Vec<ReaderOffer>) -> Offered {
-    Offered { readers, best: Some(Index::new(0)) }
+    Offered { readers, best: Some(Index::new(0)), kept: Kept::Unknown }
 }
 
 pub(super) fn column(name: &str, unit: &str, role: ColumnRole) -> ColumnOwned {
@@ -308,7 +309,7 @@ fn the_best_reader_looks_at_once_and_enter_takes_its_table_in() {
 #[test]
 fn where_none_is_the_best_the_person_is_asked() {
     let readers = vec![reader("Magnet", Sure::Perhaps), reader("Laser", Sure::Perhaps)];
-    let mut h = open_named("sweep.dat", Offered { readers, best: None });
+    let mut h = open_named("sweep.dat", Offered { readers, best: None, kept: Kept::Unknown });
     assert!(wishes(&mut h).is_empty(), "nothing is chosen for the person");
     assert!(!is_on(&h, "Magnet files") && !is_on(&h, "Laser files"));
     assert!(says(&h, "2 readers may take this file, and none is sure to be the right one"));
@@ -321,7 +322,7 @@ fn where_none_is_the_best_the_person_is_asked() {
 #[test]
 fn where_more_than_one_is_sure_the_text_does_not_say_that_none_is() {
     let readers = vec![reader("Magnet", Sure::Sure), reader("Laser", Sure::Sure)];
-    let h = open_named("sweep.dat", Offered { readers, best: None });
+    let h = open_named("sweep.dat", Offered { readers, best: None, kept: Kept::Unknown });
     assert!(says(&h, "2 readers may take this file, and more than one fits it well. Choose one."));
     assert!(!says(&h, "none is sure"));
 }
@@ -388,7 +389,7 @@ fn readers_that_say_no_are_folded_with_their_reason() {
 #[test]
 fn many_readers_are_folded_and_none_is_lost() {
     let readers = (1..=8).map(|at| reader(&format!("Kind {at}"), Sure::Perhaps)).collect();
-    let mut h = open_named("sweep.dat", Offered { readers, best: None });
+    let mut h = open_named("sweep.dat", Offered { readers, best: None, kept: Kept::Unknown });
     assert!(h.query_by_label("Kind 5 files").is_some() && h.query_by_label("Kind 6 files").is_none());
     unfold(&mut h, "3 readers that may take it too");
     click(&mut h, "Kind 8 files");
@@ -397,14 +398,58 @@ fn many_readers_are_folded_and_none_is_lost() {
 
 #[test]
 fn a_file_no_reader_takes_is_kept_as_it_is() {
-    let mut h = open_named("notes.bin", Offered { readers: vec![reader("Magnet", Sure::No)], best: None });
+    let mut h = open_named(
+        "notes.bin",
+        Offered {
+            readers: vec![reader("Magnet", Sure::No)],
+            best: None,
+            kept: Kept::Unknown,
+        },
+    );
     assert!(wishes(&mut h).is_empty());
-    assert!(says(&h, "No reader takes this file.") && is_off(&h, "As tables"));
+    assert!(says(&h, "No reader takes this file. It is kept as it is, and its bytes can be looked at."));
+    assert!(h.query_by_label("As tables").is_none(), "with one way in there is nothing to choose");
     click(&mut h, "Add the file");
     let FileImportWish::KeepAsIs(new) = wish(&mut h) else {
         panic!("the file is kept");
     };
     assert_eq!((new.becomes, new.path.0.as_str()), (ImportAsOwned::File, "files/notes.bin"));
+}
+
+/// The window of the file `name` of `media_type`, which no reader takes.
+fn only_kept(name: &str, media_type: &str) -> Open {
+    let readers = vec![reader("Magnet", Sure::No)];
+    open_named(name, Offered { readers, best: None, kept: kept_as(media_type) })
+}
+
+#[test]
+fn a_picture_says_what_it_becomes_and_offers_no_choice() {
+    let mut h = only_kept("setup.png", "image/png");
+    assert!(says(&h, "A picture, 8") && says(&h, "The project keeps it as it is and shows it."));
+    assert!(!says(&h, "No reader takes this file"), "it is no warning");
+    for gone in ["As tables", "Keep as it is", "1 reader for other files"] {
+        assert!(h.query_by_label(gone).is_none(), "{gone}");
+    }
+    click(&mut h, "Add the file");
+    let FileImportWish::KeepAsIs(new) = wish(&mut h) else {
+        panic!("the picture is kept");
+    };
+    assert_eq!((new.becomes, new.path.0.as_str()), (ImportAsOwned::File, "files/setup.png"));
+    assert!(says(&only_kept("notes.md", "text/markdown"), "A note, 8"));
+}
+
+#[test]
+fn a_picture_nothing_draws_says_so() {
+    let h = only_kept("setup.webp", "image/webp");
+    assert!(says(&h, "A WebP picture, 8") && says(&h, "can't draw this format"));
+    assert!(!says(&h, "No reader takes this file"));
+}
+
+#[test]
+fn a_picture_that_a_reader_takes_too_has_the_choice() {
+    let readers = vec![reader("Curves of pictures", Sure::Perhaps)];
+    let h = open_named("plot.png", Offered { readers, best: Some(Index::new(0)), kept: kept_as("image/png") });
+    assert!(!is_off(&h, "As tables") && !is_off(&h, "Keep as it is"));
 }
 
 #[test]
@@ -901,7 +946,8 @@ fn cut(name: &str) -> String {
 #[test]
 fn a_text_for_the_reader_of_the_app_keeps_its_own_window() {
     let csv = id("csv");
-    let is_for = |readers, best: Option<u32>| FileImportWindow::is_for(&Offered { readers, best: best.map(Index::new) }, &csv);
+    let is_for =
+        |readers, best: Option<u32>| FileImportWindow::is_for(&Offered { readers, best: best.map(Index::new), kept: Kept::Unknown }, &csv);
     assert!(!is_for(vec![reader("csv", Sure::Sure)], Some(0)));
     assert!(is_for(vec![reader("Magnet", Sure::Sure), reader("csv", Sure::Perhaps)], Some(0)));
     assert!(is_for(vec![reader("csv", Sure::Perhaps)], None), "the person has to choose");

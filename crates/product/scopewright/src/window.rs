@@ -8,6 +8,7 @@
 mod desks;
 mod films;
 mod follow;
+mod inspecting;
 mod recording;
 
 use eframe::egui;
@@ -25,6 +26,7 @@ use crate::agent_panel::Starter;
 use crate::anchor::{Anchor, anchor};
 use crate::data_import::DataImports;
 use crate::data_outside::DataOutside;
+use crate::dbc::DbcFiles;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::example_data::PutExampleData;
 use crate::inputs::Inputs;
@@ -83,6 +85,8 @@ pub(crate) struct Window {
     undo: UndoMenu,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
+    /// The DBC files dropped or picked, and the logs they came with (CAN-6).
+    pub(crate) dbc: DbcFiles,
     /// Save as…, Open projects folder and the recent projects.
     pub(crate) projects: Projects,
     /// The window's project tabs.
@@ -93,6 +97,8 @@ pub(crate) struct Window {
     pub(crate) outside: DataOutside,
     /// The example data on its way into a project (DATA-1).
     example_data: PutExampleData,
+    /// The modules in use when the importers of the menu were listed (FILE-26).
+    importers_of: Option<sw_export_programs::Revision>,
     /// The files taken into the project's data in windows of their own (DATA-6).
     data_imports: DataImports,
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
@@ -157,10 +163,12 @@ impl Window {
             storage_page: StoragePage::new(caller.clone()),
             undo: UndoMenu::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
+            dbc: DbcFiles::new(caller.clone()),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
             outside: DataOutside::default(),
             example_data: PutExampleData::new(caller.clone()),
+            importers_of: None,
             data_imports: DataImports::new(choices),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
@@ -332,6 +340,7 @@ impl Window {
         let goes_on = self.follow_starter(ui.ctx());
         let out = self.show(ui, settings, waits);
         sw_timeline_ui::settle_app_bar(ui.ctx());
+        self.settle_inspector(ui.ctx());
         self.drawn = scene::drawn(ui.ctx(), &self.commands, &self.shell);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
@@ -340,7 +349,10 @@ impl Window {
         #[cfg(not(target_arch = "wasm32"))]
         self.follow_update_offer(ui.ctx(), &out.bottom);
         let closes = self.follow_fired(ui.ctx(), &out.fired);
+        self.follow_importer(&out);
+        self.take_dbc_drops(ui.ctx());
         self.take_drops(ui.ctx());
+        self.follow_dbc(ui.ctx());
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
         asked.extend(closes);
         asked.extend(goes_on);
@@ -380,14 +392,14 @@ impl Window {
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
         self.shell.actions_mut().set_dynamic(self.projects.menu());
+        self.follow_importers();
         for (id, why) in [
             (sw_session_ui::OPEN_FOLDER, self.projects.folder_blocked()),
             (sw_session_ui::OPEN, self.files.blocked(PickKind::Project)),
+            (sw_session_ui::IMPORT_ANY, self.files.blocked(PickKind::Any)),
             (sw_session_ui::IMPORT_AUDIO, self.files.blocked(PickKind::Audio)),
             (sw_session_ui::IMPORT_DATA, self.files.blocked(PickKind::Data)),
-            (sw_session_ui::IMPORT_CSV, Some(sw_session_ui::NO_CSV)),
             (sw_session_ui::IMPORT_PCAP, self.files.blocked(PickKind::Packets)),
-            (sw_session_ui::IMPORT_LOG, Some(sw_session_ui::NO_LOG)),
         ] {
             let may = why.map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
             // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
@@ -416,6 +428,7 @@ impl Window {
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
         sw_areas_ui::tools::tell(ui.ctx(), self.shell.actions_mut(), sw_timeline_ui::has_timeline(ui.ctx()));
         let ctx = ui.ctx().clone();
+        let details = sw_panels::inspected::begin(&ctx, self.shell.chrome().scope());
         let slots = Slots::new()
             .documents(self.tabs.strip(ui))
             .nav(PAGES_TITLE, places, pages::empty)
@@ -427,13 +440,14 @@ impl Window {
                     starter.ui(ui);
                 }
             })
-            .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
+            .right(sw_inspector_ui::INSPECTOR_TITLE, |ui| inspecting::ui(ui, details.as_ref()))
             .settings(|s| {
                 settings.shared().declare(&ctx, s);
                 project_settings.declare(s, settings.values());
                 storage_page.declare(s);
             })
-            .palette_group(PAGES_GROUP, '@', pages::palette());
+            .palette_group(PAGES_GROUP, '@', pages::palette())
+            .palette_group(sw_session_ui::IMPORTERS_GROUP, '+', self.files.importer_items());
         // the first of the bar's left, on every page
         let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, record_open));
         let slots = slots
@@ -451,7 +465,8 @@ impl Window {
             .chain(edit::writing_item(&commands.track_writers()))
             .chain(crate::drawing::item(&ctx))
             .fold(slots, Slots::bottom_right);
-        let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
+        let asked = self.files.bar_items().into_iter().chain(self.dbc.bar_items(commands.focused()));
+        let slots = asked.fold(slots, Slots::bottom_left);
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),
             None => slots,

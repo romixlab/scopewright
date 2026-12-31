@@ -15,7 +15,18 @@ sw_can_items = { workspace = true }
 # the identifier of a frame
 ww_can_bus = { workspace = true }
 # bits, bytes and lines, and the units a file can name
-ww_si = { workspace = true, features = ["angle", "counting", "dimensionless", "electrical", "f64", "information", "mechanical", "time"] }
+ww_si = { workspace = true, features = [
+    "angle",
+    "counting",
+    "customary",
+    "dimensionless",
+    "electrical",
+    "f64",
+    "information",
+    "mechanical",
+    "thermal",
+    "time",
+] }
 # the number of a quantity
 ww_numeric = { workspace = true, features = ["f64"] }
 

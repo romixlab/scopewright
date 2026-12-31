@@ -1,6 +1,6 @@
 //! What a DBC file says of a bus: its messages and their signals.
 
-use crate::{Layout, Problem};
+use crate::{Layout, Problem, Unmarked};
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
@@ -29,6 +29,8 @@ pub struct Database {
     pub problems: Vec<Problem>,
     /// How many problems more there are.
     pub more_problems: Count<Item, u32>,
+    /// The messages whose identifiers are read as 29 bits long though the file does not mark them so; `None` for none.
+    pub unmarked: Option<Unmarked>,
 }
 
 impl Database {

@@ -430,7 +430,8 @@ impl MapView {
         self.make_name_room();
 
         let mut child = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("map"));
-        let shown = self.view.show_dressed(&mut child, &read.chart, &mut chart::Told(read));
+        let shown =
+            sw_panels::puck::chart(&mut child, &mut self.view, |ui, view| view.show_dressed(ui, &read.chart, &mut chart::Told(read)));
         let origin = shown.response.rect.min.to_vec2();
         let area = self.view.scene().panes().first()?.rect;
         let area = Rect::from_min_max(area.min.into(), area.max.into()).translate(origin);

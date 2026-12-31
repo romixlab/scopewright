@@ -15,6 +15,7 @@ mod error;
 mod file;
 mod grid;
 mod import;
+mod importers;
 mod plot;
 pub mod recipes;
 mod series;
@@ -28,6 +29,7 @@ pub use error::*;
 pub use file::*;
 pub use grid::*;
 pub use import::*;
+pub use importers::*;
 pub use plot::*;
 pub use recipes::*;
 pub use series::*;
@@ -202,6 +204,11 @@ pub trait DataApi {
     /// A grid takes all its cells.
     #[effect(edit)]
     fn create_whole(new: NewDataset<'i>, cells: NewCells<'i>) -> Result<(), DataError>;
+
+    /// The importers there are, those of enabled modules too: what each reads and makes. `data.import` takes a file in with
+    /// one of them by its id. `from` is the `next` of the page before.
+    #[effect(read)]
+    fn importers(from: Option<Index<Item, u32>>) -> Result<ImporterPage<'i>, DataError>;
 }
 
 /// `Data`, the area as an async trait that `sw_commands` implements.

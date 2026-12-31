@@ -1,6 +1,7 @@
 //! The list of module programs, each with what it does, how it stands and what it may do.
 
 use super::ask::{Answer, Asking, asked, does, gets, lies, tip};
+use super::signed::{self, BY_SIGNATURE};
 use core::time::Duration;
 use eventfull_module_api::PermissionKindOwned;
 use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Standing};
@@ -26,6 +27,8 @@ enum Act {
     TakeBack(String, Grant),
     Forget(String),
     ForgetOthers(Box<ModuleFile>),
+    TurnOff(String),
+    TurnOn(String),
 }
 
 /// The page's body, in any window of the app.
@@ -56,18 +59,24 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
             }
         });
     }
-    if act.is_some() {
-        commands.module_programs().acted();
+    if let Some(act) = act {
+        clicked(&commands, act, &mut asking_now);
+        Across::of(ctx).wake_all();
     }
+}
+
+/// Does what a click asked for. A question goes to `asking_now`, and nothing is allowed before its answer.
+fn clicked(commands: &Commands, act: Act, asking_now: &mut Option<Asking>) {
+    commands.module_programs().acted();
     match act {
-        Some(Act::Look) => commands.module_programs().look_again(),
-        Some(Act::Ask(asking)) => *asking_now = Some(asking),
-        Some(Act::TakeBack(module, grant)) => commands.module_programs().take_back(module, grant),
-        Some(Act::Forget(module)) => commands.module_programs().forget(module),
-        Some(Act::ForgetOthers(file)) => commands.module_programs().forget_others(*file),
-        None => return,
+        Act::Look => commands.module_programs().look_again(),
+        Act::Ask(asking) => *asking_now = Some(asking),
+        Act::TakeBack(module, grant) => commands.module_programs().take_back(module, grant),
+        Act::Forget(module) => commands.module_programs().forget(module),
+        Act::ForgetOthers(file) => commands.module_programs().forget_others(*file),
+        Act::TurnOff(module) => commands.module_programs().turn_off(module),
+        Act::TurnOn(module) => turn_on(commands, module),
     }
-    Across::of(ctx).wake_all();
 }
 
 /// What there is to say of `shown` above the list: its notice, and why the list is empty.
@@ -105,12 +114,23 @@ fn allow(commands: &Commands, asking: Asking) {
     commands.module_programs().allow(PersonsAct::by_the_person(), row, grants);
 }
 
+/// Lets the signatures of `module` allow it again, by a click on “Turn on”: the one place that says the person did.
+fn turn_on(commands: &Commands, module: String) {
+    commands.module_programs().turn_on(PersonsAct::by_the_person(), module);
+}
+
+/// A line for each signed program that came into use, once each, for the app to tell.
+pub(super) fn take_news(commands: &Commands) -> Vec<String> {
+    commands.module_programs().take_news()
+}
+
 /// What the page is about, and the button that reads the folders again.
 fn head(ui: &mut egui::Ui, off: Option<&str>) -> Option<Act> {
     ui.muted_label(
         "A program lies in a folder of its own in “modules”, beside Scopewright or in your Scopewright folder. None is started \
-         before you allow it. No command of Scopewright changes this list, so no agent and no script can through Scopewright. A \
-         program that runs as you, such as an agent with a terminal, can change the files of it.",
+         before you allow it, except those signed by Scopewright, which are allowed until you turn them off. No command of Scopewright \
+         changes this list, so no agent and no script can through Scopewright. A program that runs as you, such as an agent with \
+         a terminal, can change the files of it.",
     );
     let look = ActionButton::new("Look again", "Reads the folders of module programs again").disabled_because(off);
     ui.add(look).clicked().then_some(Act::Look)
@@ -145,6 +165,7 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
     if let Some(why) = &row.refusal {
         ui.label(why);
     }
+    signed::said(ui, &row.signature);
     if row.is_listed_for_exports() {
         ui.label("The list still allows its exports, so another version of Scopewright may use them. “Forget” takes that back.");
     }
@@ -157,7 +178,7 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
         }
     }
     let taken = match standing {
-        Standing::Allowed(grants) => allowed(ui, file, grants),
+        Standing::Allowed(grants) => allowed(ui, (file, grants), row.is_by_signature().then_some(BY_SIGNATURE)),
         _ => None,
     };
     let taken = others(ui, row, file).or(taken);
@@ -200,8 +221,8 @@ fn state(standing: &Standing, is_refused: bool) -> (&'static str, Tone, &'static
     }
 }
 
-/// What the program of `file` has of what it asks for, each with a button that takes it back.
-fn allowed(ui: &mut egui::Ui, file: &ModuleFile, grants: &Grants) -> Option<Act> {
+/// What the program of `file` has of what it asks for, each with a button that takes it back, off for the reason `off`.
+fn allowed(ui: &mut egui::Ui, (file, grants): (&ModuleFile, &Grants), off: Option<&str>) -> Option<Act> {
     let asked_for = file.shape.needs.permissions.iter().filter(|permission| grants.covers(&permission.kind));
     let given = asked_for.filter_map(|permission| Some((asked(&permission.kind), tip(&permission.kind), grant(&permission.kind)?)));
     let everything = grants.unprotected.then(|| {
@@ -216,7 +237,7 @@ fn allowed(ui: &mut egui::Ui, file: &ModuleFile, grants: &Grants) -> Option<Act>
         ui.push_id(("grant", at), |ui| {
             ui.horizontal_wrapped(|ui| {
                 Tip::new("Allowed").text(about).show(ui.label(&what));
-                let button = ActionButton::new("Take back", format!("{what}: not from the program's next start on"));
+                let button = ActionButton::new("Take back", format!("{what}: not from the program's next start on")).disabled_because(off);
                 if ui.add(button).clicked() {
                     taken = Some(Act::TakeBack(file.shape.module.clone(), grant));
                 }
@@ -258,8 +279,10 @@ fn grant(kind: &PermissionKindOwned) -> Option<Grant> {
     }
 }
 
-/// The buttons under the program of `row`: to be asked about it, off where it can't be used, and to forget it.
+/// The buttons under the program of `row`: to be asked about it, off where it can't be used, to forget it, and to turn a signed
+/// one off or on. What a signature allows is turned off first: then the person answers as for any other program.
 fn buttons(ui: &mut egui::Ui, row: &ProgramRow, (file, standing): (&ModuleFile, &Standing)) -> Option<Act> {
+    let by_signature = row.is_by_signature().then_some(BY_SIGNATURE);
     let ask = match standing {
         Standing::Allowed(_) if !row.not_asked().is_empty() => {
             ActionButton::new("Allow…", "Shows what it does that you were not asked about, and what it asks for")
@@ -268,11 +291,16 @@ fn buttons(ui: &mut egui::Ui, row: &ProgramRow, (file, standing): (&ModuleFile, 
         _ => ActionButton::new("Allow…", "Shows what it asks for, before anything is started"),
     };
     let ask = ui
-        .add(ask.disabled_because(row.refusal.as_deref()))
+        .add(ask.disabled_because(row.refusal.as_deref().or(by_signature)))
         .clicked()
         .then(|| Asking::new(row).map(Act::Ask))
         .flatten();
-    let why = (!row.is_known()).then_some("You have not allowed it");
+    let why = by_signature.or((!row.is_known()).then_some("You have not allowed it"));
     let forget = ActionButton::new("Forget", "Takes back all you allowed of this id; the program is new again").disabled_because(why);
-    ui.add(forget).clicked().then(|| Act::Forget(file.shape.module.clone())).or(ask)
+    let forget = ui.add(forget).clicked().then(|| Act::Forget(file.shape.module.clone()));
+    let turned = signed::switch(ui, &row.signature).map(|turned| match turned {
+        signed::Turned::Off => Act::TurnOff(file.shape.module.clone()),
+        signed::Turned::On => Act::TurnOn(file.shape.module.clone()),
+    });
+    turned.or(forget).or(ask)
 }

@@ -1,4 +1,4 @@
-//! What the Inspector's place tells of the entry picked, from made answers and from a real table.
+//! What the details tell of the entry picked, from made answers and from a real table.
 
 use crate::bench::{PAGE, api_on, settled};
 use crate::made;

@@ -7,7 +7,8 @@
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
 //! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
-//! opens on a source, such as a device's view. [Opener] hands the app each widget the layout gained. What the panels of
+//! opens on a source, such as a device's view. [Opener] hands the app each widget the layout gained. What a widget gives
+//! the window's Inspector to show goes through [inspected]. What the panels of
 //! a device share on top of this is in `sw_device_panels`.
 
 pub mod carry;
@@ -15,7 +16,9 @@ pub mod clock;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dialog;
 pub mod every;
+pub mod inspected;
 pub mod notice;
+pub mod puck;
 pub mod tile;
 
 mod changes;

@@ -12,6 +12,8 @@ use std::fmt::Display;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use sw_api::Scopewright as _;
+use sw_api::sw_data_api::{Data as _, ImporterEntryOwned, ImporterState};
 use sw_export_programs::{ProgramRow, StartedBy, Stopping};
 use sw_modules::{ReaderModule, StepModule};
 use wire_weaver::CallContext;
@@ -246,4 +248,36 @@ async fn a_test_puts_other_modules_in_the_place_of_those_in_use() {
     none.steps.clear();
     bench.commands.use_modules(none);
     assert!(bench.commands.modules_in_use().steps.is_empty());
+}
+
+/// The importers of the module of readers, as the window has them and as any caller lists them.
+async fn importers(bench: &Bench) -> [Vec<ImporterEntryOwned>; 2] {
+    let is_its = |entry: &ImporterEntryOwned| entry.importer.module.as_str() == READERS;
+    let shown = bench.commands.importers().into_iter().filter(is_its).collect();
+    let page = bench.served.data().importers(&Bench::agent(), None).await.expect("it lists them");
+    [shown, page.importers.into_inner().into_iter().filter(is_its).collect()]
+}
+
+#[tokio::test]
+async fn the_importers_of_a_program_come_and_go_with_it() {
+    let (bench, _) = installed();
+    let first = bench.commands.modules_revision();
+    let [shown, listed] = importers(&bench).await;
+    assert!(!shown.is_empty(), "the person sees them before they allow any");
+    assert!(shown.iter().chain(&listed).all(|entry| entry.state == ImporterState::Waits));
+    assert!(shown.iter().all(|entry| !entry.says_label.is_empty()));
+    assert!(listed.iter().all(|entry| entry.says_label.is_empty()), "nobody has looked at its texts yet");
+
+    allow(&bench, READERS, GRANTS);
+    let allowed = bench.commands.modules_revision();
+    assert_ne!(allowed, first, "the menu hears of it");
+    let [shown, listed] = importers(&bench).await;
+    assert_eq!(shown, listed, "the menu and the command agree");
+    assert!(shown.iter().all(|entry| entry.state == ImporterState::Ready));
+
+    let id = READERS.to_owned();
+    bench.commands.module_programs().forget(id);
+    assert_ne!(bench.commands.modules_revision(), allowed);
+    let [shown, _] = importers(&bench).await;
+    assert!(shown.iter().all(|entry| entry.state == ImporterState::Waits), "it waits again");
 }

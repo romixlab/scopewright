@@ -1,7 +1,7 @@
 //! Files taken in.
 
-use super::media::{LOOKED_AT_MAX, media_type};
 use super::{check_new, locked};
+use crate::media::{LOOKED_AT_MAX, media_type};
 use crate::seen::{Let, Lying, Mark};
 use crate::tables::{check_kept, store_error};
 use eventfull_core::{

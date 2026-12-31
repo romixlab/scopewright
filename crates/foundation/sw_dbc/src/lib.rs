@@ -30,6 +30,6 @@ mod unit;
 
 pub use bits::{ByteOrder, Layout, SignalBits};
 pub use model::{Database, LABELS_MAX, Limits, MESSAGES_MAX, Message, Multiplex, NumberKind, RANGES_MAX, Selection, Signal, lane_name};
-pub use problem::{Fault, LineNumber, Missing, PROBLEMS_MAX, Problem};
+pub use problem::{Fault, LineNumber, Missing, PROBLEMS_MAX, Problem, SignalFault, Unmarked};
 pub use read::{FILE_MAX, parse};
-pub use unit::{KnownUnit, known_unit};
+pub use unit::{CELSIUS, KnownUnit, known_unit};

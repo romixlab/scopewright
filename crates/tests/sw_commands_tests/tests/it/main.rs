@@ -26,6 +26,7 @@ mod data;
 mod data_derive;
 mod data_files;
 mod data_import;
+mod data_importers;
 mod data_places;
 mod data_settings;
 mod data_shown;

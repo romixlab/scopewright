@@ -343,7 +343,7 @@ fn drawn(ui: &mut Ui, view: &mut ChartView, (table, made, missing): (&OpenTable,
             let mut shown = view.view().clone();
             shown.fine_lines = Some(has_fine_lines(ui.ctx()));
             view.set_view(shown);
-            if let Some(error) = view.show(ui, &made.chart).error {
+            if let Some(error) = sw_panels::puck::chart(ui, view, |ui, view| view.show(ui, &made.chart)).error {
                 notice(ui, Tone::Crit, format!("The chart cannot be drawn: {error}"));
             }
         }

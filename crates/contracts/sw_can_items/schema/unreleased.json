@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_can_items",
   "description": "What a signal file makes of the frames of a CAN bus as items on tracks: messages with their signals, and the value of one signal.",
-  "wire": "w1.0",
+  "wire": "w1.1",
   "items": {
     "sw_can_items::CanMessage": {
       "description": "A frame that a message of a signal file describes, decoded: a span item over its frame.",

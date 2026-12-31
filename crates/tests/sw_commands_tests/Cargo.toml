@@ -53,6 +53,8 @@ eventfull_feed_store = { workspace = true }
 eventfull_table_program = { workspace = true }
 sw_readers = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
+# signatures of programs by throwaway keys (DATA-23)
+minisign = { workspace = true }
 # a sound card that a test feeds
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 eventfull_audio_record = { workspace = true }

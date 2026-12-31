@@ -3,6 +3,7 @@
 
 mod can_log;
 mod csv;
+mod importers;
 mod labspec;
 
 use eventfull_reader_module::{Group as _, Module};
@@ -11,6 +12,8 @@ use eventfull_reader_module::{Group as _, Module};
 pub const MODULE: &str = "tech.vhrd.scopewright-readers";
 /// The id of the reader of a text with a table.
 pub const CSV: &str = "csv";
+/// The id of the reader of a LabSpec spectrum.
+pub const LABSPEC: &str = "labspec-ngs";
 
 pub use sw_pcap::{EXTENSIONS as PACKETS_EXTENSIONS, PACKETS};
 pub use sw_sound_reader::{FILES as SOUND, RAW as SOUND_RAW};
@@ -20,6 +23,7 @@ pub use csv::{
     CsvColumn, CsvColumnOwned, CsvDecimal, CsvEncoding, CsvKind, CsvLine, CsvQuote, CsvRole, CsvRoleOwned, CsvSeparator, CsvSettings,
     CsvSettingsOwned,
 };
+pub use importers::{IMPORTERS, Makes, OwnImporter};
 pub use labspec::{LabspecSettings, TextCodePage};
 
 /// The app's own readers.

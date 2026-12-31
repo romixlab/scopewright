@@ -1,4 +1,4 @@
-//! The headings of the Inspector's place and what stands under them.
+//! The headings of the details and what stands under them.
 
 use crate::map::number;
 use crate::reads::Detail;

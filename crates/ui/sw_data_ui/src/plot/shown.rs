@@ -10,7 +10,7 @@ use crate::limits;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use egui::layers::ShapeIdx;
-use egui::{Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, vec2};
+use egui::{Label, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, vec2};
 use eventfull_dataset::{RowCount, RowIndex, RowSet};
 use eventfull_dataset_view::{Area, Place, PlotSpec, Side, Size};
 use eventfull_timeline::input::input_map;
@@ -109,7 +109,8 @@ impl PlotView {
         };
         let (says, scene) = self.plotted(ui, room, (own, spec, scene), changes);
         self.drawn_line(ui);
-        ui.label(says.unwrap_or_else(|| self.hint(ui)));
+        // always one line: the room under the plot would change with what is pointed at, and the tile would scroll
+        ui.add(Label::new(says.unwrap_or_else(|| self.hint(ui))).truncate());
         self.notes_of(&scene)
     }
 
@@ -220,7 +221,7 @@ impl PlotView {
             under: None,
         };
         let mut child = ui.new_child(UiBuilder::new().max_rect(inner).id_salt("chart"));
-        let shown = self.view.show_dressed(&mut child, &chart.chart, &mut dress);
+        let shown = sw_panels::puck::chart(&mut child, &mut self.view, |ui, view| view.show_dressed(ui, &chart.chart, &mut dress));
         let under = dress.under;
 
         let mut marks = shown.response;
