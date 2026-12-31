@@ -157,6 +157,26 @@ fn lost_samples_are_a_gap_and_the_level_after_it_is_no_change() {
 }
 
 #[test]
+fn lost_samples_are_a_gap_on_the_track_of_the_decoder() {
+    let mut lanes = Lanes::new(&[0]);
+    lanes.push(0, &[1, 1, 0]);
+    lanes.writers[0].gap(Tick(1_000)).expect("a gap");
+    lanes.push(0, &[1, 0]);
+    let run = lanes.close();
+    let mut pass = Pass::begin(&run.0, &recipe(vec![wire(0, 0, 0)]), (run.1, &run.2), 2).expect("it begins");
+    let output = pass.run();
+    read_all(&mut pass, None);
+    pass.finish().expect("it ends");
+    let text = [Port::linked("in", ItemType::of(&sw_items::ITEMS, "Text"))];
+    let source = [Source { role: "decoder-1".to_owned(), path: "text".to_owned() }];
+    let track = find_inputs(&run.0, output, (&text, &source)).expect("it reads").expect("it is there").remove(0);
+    let gaps = run.0.store().gaps(output, track);
+    let gaps: Vec<_> = gaps.iter().map(|gap| (gap.start().0, gap.end().0)).collect();
+    // the decoder's own item says at 30 that the levels are not known
+    assert_eq!(gaps, [(31, 1_000)]);
+}
+
+#[test]
 fn a_run_that_grows_is_read_on_from_where_it_was() {
     let mut lanes = Lanes::new(&[0]);
     lanes.push(0, &[0; 100]);

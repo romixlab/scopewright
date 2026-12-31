@@ -23,12 +23,13 @@ pub const DECODER_DIMENSION: &str = "decoder";
 /// The dimension of a decoder's tracks that names the output: `messages`.
 pub const OUTPUT_DIMENSION: &str = "output";
 
-/// A source a decoder reads: a stream or a bus of the device under a role, or a track read from a file ([file_source]).
+/// A source a decoder reads: a stream or a bus of the device under a role, a track read from a file ([file_source]), or an
+/// output of another decoder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
-    /// The role: `pw0`.
+    /// The role, `pw0`, or the name of the decoder that wrote it, `decoder-1`.
     pub role: String,
-    /// The path of the stream or the bus in the device's API: `i2c[0]`.
+    /// The path of the stream or the bus in the device's API, `i2c[0]`, or the name of the decoder's output.
     pub path: String,
 }
 
@@ -44,7 +45,7 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
     for (port, source) in ports.iter().zip(sources) {
         let def = described.tracks.values().find(|def| source_of(def).as_ref() == Some(source));
         let Some(def) = def else { return Ok(None) };
-        if !may_hold(&def.items, &port.item) {
+        if !may_hold(&def.items, &port.item) || is_held_output(def) {
             return Err(DecodeError::WrongItems { port: port.name.clone().into_owned() });
         }
         found.push(track_def_id(def));
@@ -82,7 +83,7 @@ pub const FILE_ROLE: &str = "file";
 const PATH_MAX: usize = 128;
 
 /// The source that `track` of `run` is, for a decoder that is to read just that track; `None` for a track that names neither
-/// a device nor a file, which no decoder can be attached to.
+/// a device nor a file nor a decoder, which no decoder can be attached to.
 ///
 /// # Errors
 ///
@@ -91,9 +92,26 @@ pub fn source_of_track(captures: &Captures, run: RunId, track: TrackId) -> Resul
     Ok(captures.store().described(run)?.track_by_id(track).and_then(source_of))
 }
 
-/// The source of a track: by the device, the stream or the bus that `def` names, or by the file it was read from; `None`
-/// for one of neither, and for the sound of a file.
+/// The decoder and the output that `def` names, for a track as a decoder writes it: what is made of such a track has more
+/// dimensions.
+pub fn decoded_by(def: &TrackDefOwned) -> Option<(&str, &str)> {
+    let [decoder, output] = def.dimensions.as_slice() else {
+        return None;
+    };
+    (decoder.name == DECODER_DIMENSION && output.name == OUTPUT_DIMENSION).then_some((&*decoder.value, &*output.value))
+}
+
+/// Whether `def` is an output of a decoder whose values hold until the next: it repeats them, so it is no row of messages.
+fn is_held_output(def: &TrackDefOwned) -> bool {
+    decoded_by(def).is_some() && def.repeat.state().is_some()
+}
+
+/// The source of a track: by the device, the stream or the bus that `def` names, by the file it was read from, or by the
+/// decoder that wrote it; `None` for one of none of them, and for the sound of a file.
 fn source_of(def: &TrackDefOwned) -> Option<Source> {
+    if let Some((decoder, output)) = decoded_by(def) {
+        return Some(Source { role: decoder.to_owned(), path: output.to_owned() });
+    }
     let value = |name: &str| def.dimensions.iter().find(|dimension| dimension.name == name).map(|dimension| &dimension.value);
     let Some(role) = value(DEVICE_DIMENSION) else {
         let is_sound = matches!(def.items, ItemsOwned::Numbers { .. });
