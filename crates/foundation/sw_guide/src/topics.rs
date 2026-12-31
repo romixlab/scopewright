@@ -4,7 +4,8 @@
 //! an object with a `tool` and its `arguments`; `sw_mcp`'s tests run every one. A string in capitals, `"TRACK"`, stands
 //! for a value of an earlier answer.
 
-/// What an agent is told when its session opens: what the app is, its words, how values are written, the commonest jobs.
+/// What an agent is told when its session opens: what the app is, its tools and areas, its words, how values
+/// are written, the first calls.
 pub const START: &str = include_str!("../guide/start.md");
 
 /// A topic of the guide.

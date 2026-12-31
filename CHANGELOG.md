@@ -471,6 +471,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
+- The start text of agents tells what each tool does, how to ask `guide`, and the areas in one line (AI-31).
 - An agent or program refused for moving the view is told where the person switches "Follow" on (AI-5).
 - Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).

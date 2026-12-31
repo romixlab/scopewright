@@ -10,7 +10,7 @@ use sw_api::sw_actors_api::Actors as _;
 use sw_api::sw_view_api::View as _;
 use sw_api_types::AnswerOwned;
 use sw_commands::FakeReportDesk;
-use sw_guide::{START, TOPICS};
+use sw_guide::{AREAS, START, TOPICS};
 use wire_weaver::CallContext;
 
 /// Most characters of the start text: a client may cut a server's instructions there, as Claude Code does by default.
@@ -421,20 +421,17 @@ fn under<'a>(text: &'a str, heading: &str) -> &'a str {
     after.split("\n## ").next().unwrap_or_default()
 }
 
-/// Each topic, prefix and command the maps of the app name is one, so a reader of them goes nowhere in vain.
+/// Each topic, prefix and command the map of the app names is one, so a reader of it goes nowhere in vain.
 #[tokio::test(start_paused = true)]
 async fn every_place_the_map_of_the_app_names_is_there() {
     let bench = Bench::new().await;
-    let start = under(START, "What the app can do");
-    let more = under(sw_guide::topic("app").expect("a topic").text, "What the app can do");
-    for map in [start, more] {
-        let mut words: Vec<&str> = map.split('`').skip(1).step_by(2).collect();
-        words.retain(|word| !["guide", "list", "scopewright config show"].contains(word));
-        assert!(words.len() > 10, "the areas name their places: {words:?}");
-        for word in words {
-            if TOPICS.iter().all(|topic| topic.name != word) {
-                is_there(&bench, word).await;
-            }
+    let map = under(sw_guide::topic("app").expect("a topic").text, "What the app can do");
+    let mut words: Vec<&str> = map.split('`').skip(1).step_by(2).collect();
+    words.retain(|word| !["guide", "list", "scopewright config show"].contains(word));
+    assert!(words.len() > 10, "the areas name their places: {words:?}");
+    for word in words {
+        if TOPICS.iter().all(|topic| topic.name != word) {
+            is_there(&bench, word).await;
         }
     }
 }
@@ -446,7 +443,8 @@ async fn the_guide_lists_its_topics_and_gives_one() {
     for topic in TOPICS {
         assert!(listed.contains(&format!("{}: {}", topic.name, topic.about)), "{listed}");
         assert_eq!(text(&bench.call("guide", json!({ "topic": topic.name })).await), topic.text);
-        assert!(START.contains(&format!("`{}`", topic.name)), "the start text names {}", topic.name);
+        let is_offered = offered.as_array().is_some_and(|names| names.iter().any(|name| name == topic.name));
+        assert!(is_offered, "an agent sees {} before its first call: {offered}", topic.name);
     }
     let unknown = bench.error("guide", json!({ "topic": "cooking" })).await;
     assert!(unknown.contains("no such topic") && unknown.contains("find: "), "{unknown}");
@@ -459,10 +457,22 @@ async fn the_guide_finds_what_the_app_can_do() {
     let bench = Bench::new().await;
     let found = text(&bench.call("guide", json!({ "find": "filter a CAN bus by id" })).await);
     assert!(found.contains("`session.analyses.start` (`Filter`)"), "{found}");
+/// The start text names each area, in the order `guide` lists them, and no other.
+#[test]
+fn the_start_text_names_every_area() {
+    let (_, areas) = START.split_once("\nAreas: ").expect("a line of the areas");
+    let areas = areas.split("\n\n").next().expect("its end");
+    let named: Vec<&str> = areas.split('`').skip(1).step_by(2).collect();
+    assert_eq!(named, AREAS.iter().map(|area| area.name).collect::<Vec<_>>());
+}
+
     assert!(found.len() <= sw_guide::FOUND_MAX, "{} bytes", found.len());
     let undone = text(&bench.call("guide", json!({ "find": "undo" })).await);
     assert!(undone.contains("session.history"), "a command without a line of its own: {undone}");
     let area = text(&bench.call("guide", json!({ "area": "can" })).await);
+    let tools = bench.client.peer().list_all_tools().await.expect("the tools");
+    let tool = tools.iter().find(|tool| tool.name == "guide").expect("the guide is a tool");
+    let offered = &tool.input_schema["properties"]["topic"]["enum"];
     assert!(
         area.starts_with("can: CAN buses and logs. Worked calls: ") && area.contains("`session.can.dbc`"),
         "{area}"

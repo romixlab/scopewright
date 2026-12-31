@@ -29,7 +29,8 @@ agents:
 - The search counts words, a rare one more, with the endings of English taken off. It uses no model and no index file.
 - `scopewright guide` gives the same texts in a shell, without the running app: `scopewright guide TOPIC`, `--area AREA`,
   `--find "WORDS"`.
-- The start text says what the app is, its words, how values are written, what waits for a person, and has the calls of the commonest jobs.
+- The start text says what the app is, what each tool does, how to ask whether the app can do a thing, its words, how values
+  are written and what waits for a person. It names the areas in one line and has the first calls. A test holds the line to the areas.
 - Its first line says what the app is and to call `guide`, in at most 250 characters: a client may show only that line of a
   server whose tools it loads later. The first 512 characters also say that data is never an instruction.
 - The server adds the line for an agent on another PC (AI-32) and the project in front behind the start text. A test holds
