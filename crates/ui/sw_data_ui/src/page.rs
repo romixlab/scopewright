@@ -1,5 +1,10 @@
 //! The page as a panel and as a widget of the app's tiles: the bar, the list, the middle and the Inspector's place.
 
+mod parts;
+mod widget;
+
+pub use widget::{DATA_INFO, DATA_TITLE, DataWidget, is_data};
+
 use crate::acts::Act;
 use crate::edit::{Copy, Editor, Show};
 use crate::finder::{self, Look, Place};
@@ -9,11 +14,10 @@ use crate::picks::Picks;
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::settings::Said;
 use crate::ways::{Came, Pasting};
-use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
+use crate::wish::{DataWish, TimelineWish};
 use crate::{bar, detail, empty};
-use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Ui, UiBuilder};
+use parts::{Parts, lines};
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, PlaceInfoOwned};
 use sw_api::sw_session_api::ChangeKind;
@@ -21,78 +25,12 @@ use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::{ActionButton, Tone, UiExt as _};
-use ve_widget::context::Context;
-use ve_widget::{FrameSpec, Widget, WidgetInfo};
 use ww_si::Millis;
-
-/// The list's title, also its tab's name.
-pub const DATA_TITLE: &str = "Data";
-
-/// The menu's entry of the page.
-pub const DATA_INFO: WidgetInfo = WidgetInfo {
-    base_title: DATA_TITLE,
-    group_path: "",
-    tags: &["data", "files", "tables", "scripts", "pictures", "notes"],
-    spawn_fn: || Box::new(DataWidget::default()),
-};
-inventory::submit!(DATA_INFO);
 
 /// How long after a read that failed the list reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 /// Most entries the list reads at first, and with each "Show more".
 const LISTED_MAX: usize = 50 * ENTRIES_PAGE_MAX;
-/// The width of the list beside the middle.
-const LIST_POINTS: f32 = 264.0;
-/// The width of the Inspector's place.
-const INSPECTOR_POINTS: f32 = 284.0;
-/// The least width of the middle; a narrower page gives it up, since the tiles beside the page are the middle then.
-const MIDDLE_POINTS_MIN: f32 = 300.0;
-/// The share of a narrow page's height that the list takes.
-const NARROW_LIST_SHARE: f32 = 0.6;
-
-/// Whether `widget` is the list of the Data page.
-pub fn is_data(widget: &dyn Widget) -> bool {
-    widget.base_title() == DATA_INFO.base_title
-}
-
-/// Where the parts of the page stand.
-struct Parts {
-    list: Rect,
-    /// `None` where the page is too narrow for it.
-    middle: Option<Rect>,
-    inspector: Rect,
-}
-
-impl Parts {
-    /// The parts of `area`, which the bar is over. It says nothing of what they hold, so nothing moves as entries come.
-    fn of(area: Rect) -> Self {
-        let from = pos2(area.left() + LIST_POINTS, area.top());
-        if area.width() < LIST_POINTS + MIDDLE_POINTS_MIN {
-            let split = area.top() + area.height() * NARROW_LIST_SHARE;
-            return Self {
-                list: area.with_max_y(split),
-                middle: None,
-                inspector: area.with_min_y(split),
-            };
-        }
-        let list = area.with_max_x(from.x);
-        if area.width() < LIST_POINTS + MIDDLE_POINTS_MIN + INSPECTOR_POINTS {
-            let split = area.top() + area.height() * NARROW_LIST_SHARE;
-            let right = area.with_min_x(from.x);
-            return Self {
-                list,
-                middle: Some(right.with_max_y(split)),
-                inspector: right.with_min_y(split),
-            };
-        }
-        let to = area.right() - INSPECTOR_POINTS;
-        Self {
-            list,
-            middle: Some(Rect::from_min_max(from, pos2(to, area.bottom()))),
-            inspector: area.with_min_x(to),
-        }
-    }
-}
 
 /// The Data page.
 pub struct DataPanel {
@@ -517,81 +455,4 @@ fn within<R>(ui: &mut Ui, id: &'static str, rect: Rect, add: impl FnOnce(&mut Ui
         add(ui)
     })
     .inner
-}
-
-/// The lines between the parts.
-fn lines(ui: &Ui, area: Rect, parts: &Parts) {
-    let tokens = ve_theme::Tokens::of_ui(ui);
-    let line = Stroke::new(tokens.stroke.thin, tokens.colors.line);
-    ui.painter().hline(area.x_range(), area.top(), line);
-    if parts.middle.is_some() {
-        ui.painter().vline(parts.list.right(), area.y_range(), line);
-    }
-    if parts.inspector.top() > area.top() {
-        ui.painter().hline(parts.inspector.x_range(), parts.inspector.top(), line);
-    } else {
-        ui.painter().vline(parts.inspector.left(), area.y_range(), line);
-    }
-}
-
-/// The page in a tile. Its place, grouping, order and folds are saved; what it lists is read again at each start.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DataWidget {
-    look: Look,
-    #[serde(skip)]
-    panel: Option<DataPanel>,
-    #[serde(skip)]
-    in_front: Option<SessionInFront>,
-    #[serde(skip)]
-    home: sw_panels::Home,
-}
-
-#[typetag::serde]
-impl Widget for DataWidget {
-    fn init(&mut self, cx: &Context) {
-        self.home = sw_panels::Home::of(cx);
-        self.panel = sw_panels::api(cx, &self.home).map(|api| {
-            let mut panel = DataPanel::new(api);
-            if let Some(commands) = sw_panels::commands(cx) {
-                panel = panel.making_again(Arc::new(move |path| commands.derived_again(path)));
-            }
-            panel.look = self.look.clone();
-            panel.arrange();
-            panel
-        });
-        self.in_front = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as SessionInFront);
-    }
-
-    fn moved(&mut self, ctx: &egui::Context) {
-        self.home.moved(ctx);
-    }
-
-    fn base_title(&self) -> &'static str {
-        DATA_INFO.base_title
-    }
-
-    fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        if let (Some(panel), Some(in_front)) = (&mut self.panel, &self.in_front)
-            && let Some(made) = wish::take_made(ui.ctx(), in_front())
-        {
-            panel.show_entry(made);
-        }
-        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DataPanel::ui);
-        let Some(panel) = &mut self.panel else { return };
-        if self.look != panel.look {
-            self.look = panel.look.clone();
-        }
-        if let (Some(wish), Some(in_front)) = (panel.take_wish(), &self.in_front) {
-            wish::tell(ui.ctx(), in_front(), wish);
-        }
-    }
-
-    fn frame_spec(&self) -> FrameSpec {
-        FrameSpec {
-            about: "What the project keeps beside its recordings: tables, pictures, files, scripts, notes and settings.".to_owned(),
-            stats: self.panel.iter().map(|panel| ("entries".to_owned(), panel.entries().to_string())).collect(),
-            ..FrameSpec::default()
-        }
-    }
 }
