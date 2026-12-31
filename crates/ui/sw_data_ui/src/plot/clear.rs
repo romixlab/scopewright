@@ -1,6 +1,8 @@
 //! Finds a place in a chart where no curve runs, for what lies over it.
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
+use ww_si::Count;
+use ww_si::units::{Item, Step};
 
 /// The side of a cell that a curve covers or leaves free, in points.
 const CELL: f32 = 8.0;
@@ -9,7 +11,7 @@ const MARGIN: f32 = 6.0;
 /// How far one place that is tried is from the next, in points.
 const STEP: f32 = 24.0;
 /// The most cells of curves that may be covered.
-const COVERED_MAX: usize = 2;
+const COVERED_MAX: Count<Item, u32> = Count::new(2);
 /// The most of the area's width and height that is taken.
 const SHARE_MAX: Vec2 = vec2(0.55, 0.62);
 
@@ -21,8 +23,8 @@ pub(super) struct Covered {
 }
 
 /// How many cells `length` points take.
-fn count(length: f32) -> usize {
-    (length / CELL).ceil().max(1.0) as usize
+fn cells(length: f32) -> Count<Item, u32> {
+    Count::new((length / CELL).ceil().max(1.0) as u32)
 }
 
 /// The part of the line from `a` to `b` in an area of `size`.
@@ -45,8 +47,12 @@ fn within(a: Pos2, b: Pos2, size: Vec2) -> Option<(Pos2, Pos2)> {
 impl Covered {
     /// An area of `size` without a curve.
     pub(super) fn new(size: Vec2) -> Self {
-        let columns = count(size.x);
-        Self { size, columns, cells: vec![false; columns * count(size.y)] }
+        let columns = cells(size.x).get() as usize;
+        Self {
+            size,
+            columns,
+            cells: vec![false; columns * cells(size.y).get() as usize],
+        }
     }
 
     /// Covers what the line from `a` to `b` runs through, both measured from the upper left corner.
@@ -54,7 +60,7 @@ impl Covered {
         let Some((a, b)) = within(a, b, self.size) else {
             return;
         };
-        let steps = count((b - a).length() * 2.0);
+        let steps = cells((b - a).length() * 2.0).get();
         for step in 0..=steps {
             let at = a + (b - a) * (step as f32 / steps as f32);
             let (column, row) = ((at.x / CELL) as usize, (at.y / CELL) as usize);
@@ -65,13 +71,13 @@ impl Covered {
     }
 
     /// How many covered cells `rect` lies over.
-    fn under(&self, rect: Rect) -> usize {
+    fn under(&self, rect: Rect) -> Count<Item, u32> {
         let from = |at: f32| (at / CELL).floor().max(0.0) as usize;
-        let columns = from(rect.left())..count(rect.right()).min(self.columns);
-        let rows = from(rect.top())..count(rect.bottom());
-        rows.flat_map(|row| columns.clone().map(move |column| row * self.columns + column))
-            .filter(|at| self.cells.get(*at).copied().unwrap_or_default())
-            .count()
+        let columns = from(rect.left())..(cells(rect.right()).get() as usize).min(self.columns);
+        let rows = from(rect.top())..cells(rect.bottom()).get() as usize;
+        let places = rows.flat_map(|row| columns.clone().map(move |column| row * self.columns + column));
+        let covered = places.filter(|at| self.cells.get(*at).copied().unwrap_or_default());
+        Count::new(covered.map(|_| 1).sum())
     }
 
     /// The places along the upper and the lower edge, the corners first.
@@ -79,7 +85,7 @@ impl Covered {
         let (left, right) = (MARGIN, (self.size.x - size.x - MARGIN).max(0.0));
         let (top, bottom) = (MARGIN + above, (self.size.y - size.y - MARGIN).max(0.0));
         let corners = [pos2(right, top), pos2(left, top), pos2(right, bottom), pos2(left, bottom)];
-        let between = count_steps(right - left);
+        let between = steps(right - left).get();
         let along = move |y: f32| (1..between).map(move |step| pos2(right - step as f32 * STEP, y));
         corners.into_iter().chain(along(top)).chain(along(bottom))
     }
@@ -110,8 +116,8 @@ impl Covered {
 }
 
 /// How many places that are [STEP] apart fit in `length`.
-fn count_steps(length: f32) -> usize {
-    (length / STEP).ceil().max(1.0) as usize
+fn steps(length: f32) -> Count<Step, u32> {
+    Count::new((length / STEP).ceil().max(1.0) as u32)
 }
 
 #[cfg(test)]
@@ -146,7 +152,7 @@ mod tests {
         beside.line(pos2(-50.0, -50.0), pos2(500.0, -50.0));
         assert!(covered.is_free(pos2(294.0, 234.0), SIZE) && !covered.is_free(pos2(294.0, 6.0), SIZE));
         assert!(!covered.is_free(pos2(350.0, 234.0), SIZE), "it reaches out of the area");
-        assert_eq!(beside.under(Rect::from_min_size(Pos2::ZERO, AREA)), 0);
+        assert_eq!(beside.under(Rect::from_min_size(Pos2::ZERO, AREA)), Count::new(0));
     }
 
     #[test]
