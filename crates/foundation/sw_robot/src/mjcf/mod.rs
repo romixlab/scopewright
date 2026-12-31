@@ -105,6 +105,11 @@ impl<'a> World<'a> {
                 "frame" => self.frame(element, context)?,
                 // read with their body
                 "joint" | "freejoint" => continue,
+                // these make bodies, and what hangs on them would be missing
+                "replicate" | "composite" | "flexcomp" | "attach" => {
+                    let what = format!("what <{}> makes", element.tag());
+                    return Err(element.refuse(Why::Needs { what }));
+                }
                 _ => {
                     notes.unread(element);
                     continue;

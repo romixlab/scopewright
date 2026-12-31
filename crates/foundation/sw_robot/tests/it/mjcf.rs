@@ -377,6 +377,22 @@ fn what_would_take_long_together_has_a_limit() {
 }
 
 #[test]
+fn what_makes_more_bodies_is_refused_with_its_name() {
+    for tag in ["replicate", "composite", "flexcomp", "attach"] {
+        let error = world(&format!("<body>\n<{tag}/></body>")).expect_err(tag);
+        assert!(matches!(error.why, Why::Needs { .. }), "{error}");
+        assert!(error.to_string().contains(&format!("<{tag}>")), "{error}");
+        assert_eq!(error.line, Some(2));
+    }
+}
+
+#[test]
+fn a_setting_that_is_not_used_is_told() {
+    let reading = mjcf("<mujoco><compiler fusestatic='true' discardvisual='false'/></mujoco>").expect("a robot");
+    assert_eq!(told(&reading), ["fusestatic is not used"]);
+}
+
+#[test]
 fn an_empty_world_is_one_part() {
     let reading = world("").expect("a robot");
     assert_eq!((reading.robot.parts().len(), reading.robot.joints().len()), (1, 0));

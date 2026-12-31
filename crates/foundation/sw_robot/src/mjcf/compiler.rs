@@ -44,8 +44,10 @@ impl<'a> Compiler<'a> {
             meshes = element.attribute("meshdir").or(meshes);
             read.drops_folders = flag(element, "strippath")?.unwrap_or(read.drops_folders);
             read.limits_by_range = flag(element, "autolimits")?.unwrap_or(read.limits_by_range);
-            if flag(element, "alignfree")? == Some(true) {
-                notes.tell(What::Setting { name: "alignfree" }, element);
+            for name in ["alignfree", "fusestatic", "discardvisual"] {
+                if flag(element, name)? == Some(true) {
+                    notes.tell(What::Setting { name }, element);
+                }
             }
         }
         read.mesh_folder = meshes.or(assets).filter(|folder| !folder.is_empty());

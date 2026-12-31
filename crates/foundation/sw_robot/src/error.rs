@@ -46,6 +46,11 @@ pub enum Why {
     NotARobot,
     /// It holds expressions of xacro, which would have to be run.
     Xacro,
+    /// It needs something that is not read, and without which the robot would be another one.
+    Needs {
+        /// What.
+        what: String,
+    },
     /// Something is missing.
     Missing {
         /// What.
@@ -112,6 +117,7 @@ impl fmt::Display for Why {
                 "it holds expressions of xacro, which are not run here; expand it with xacro first, \
                  as in \"xacro robot.urdf.xacro > robot.urdf\", and open the result",
             ),
+            Self::Needs { what } => write!(f, "it needs {what}, which is not read, and the robot would be another one without it"),
             Self::Missing { what } => write!(f, "{what} is missing"),
             Self::Bad { what, value } => write!(f, "{what} cannot be {value:?}"),
             // told above, by [Self::cause]
