@@ -173,6 +173,15 @@ async fn listed(bench: &Bench) -> Vec<String> {
     paths.filter(|path| path.starts_with("can[0].")).collect()
 }
 
+#[test]
+fn a_device_tells_its_frames_and_errors_as_they_happen() {
+    let model = FakeCanBus::default().api().expect("the fake describes itself");
+    let bus = first_bus(&model);
+    for item in [BusItem::Rx, BusItem::BusErrors] {
+        assert_eq!(told(&model, &bus, item), Ok(()), "{} is a counted stream", item.name());
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_device_without_bus_errors_says_so_and_records_its_frames() {
     let (bench, device) = with(FakeCanBus::without_bus_errors());
