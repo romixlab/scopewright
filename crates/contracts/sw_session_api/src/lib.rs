@@ -51,6 +51,7 @@ use ww_si::units::{Byte, Channel, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
+mod delays;
 mod filter;
 mod heat_map;
 mod missing;
@@ -64,6 +65,9 @@ mod spectrogram;
 mod stray;
 mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
+#[cfg(feature = "std")]
+pub use delays::SourceDelayOwned;
+pub use delays::{DELAYS_MAX, DelaySpread, SourceDelay};
 pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
 #[cfg(feature = "std")]
 pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};

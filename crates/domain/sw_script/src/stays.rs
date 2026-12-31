@@ -140,6 +140,7 @@ pub const STAYS: &[&str] = &[
     "session.similar",
     "session.sources.attach_decoder",
     "session.sources.decoder_rate",
+    "session.sources.delays",
     "session.sources.detach_decoder",
     "session.sources.lay_out",
     "session.sources.list",

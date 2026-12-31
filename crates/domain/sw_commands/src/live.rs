@@ -2,6 +2,8 @@
 
 use crate::Commands;
 use crate::state::Session;
+use std::sync::Arc;
+use sw_capture::Tick;
 use sw_live::{Live, LiveError};
 use sw_session_host::lock::locked;
 use ww_si::Count;
@@ -26,7 +28,8 @@ impl Session {
         if let Some(live) = live.as_ref().filter(|live| live.captures().session() == clock) {
             return Ok(live.clone());
         }
-        let made = Live::new(Count::new(memory.get()), clock)?;
+        let host = Arc::clone(&self.clock);
+        let made = Live::new(Count::new(memory.get()), clock)?.timed(Arc::new(move || Tick(host.now().raw())));
         *live = Some(made.clone());
         Ok(made)
     }

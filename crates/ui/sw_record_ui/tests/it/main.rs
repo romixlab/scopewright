@@ -7,6 +7,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
 mod asked;
+mod delays;
 mod lanes;
 mod list;
 mod meter;
