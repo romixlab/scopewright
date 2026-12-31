@@ -91,6 +91,7 @@ impl Samples {
 
     /// When frame `number` is, from the zero of the file.
     fn time(&self, number: u64) -> Option<i64> {
+        // spirit-level: allow(exact-units-in-bodies) a product of up to 128 bits, which no type with a unit holds
         let nanos = i128::from(number) * i128::from(self.rate.den) * 1_000_000_000;
         let rate = i128::from(self.rate.num.max(1));
         // to the nearest: no error adds up over the frames
@@ -185,17 +186,28 @@ fn scaled(stored: f64, scale: Scale) -> f64 {
 // spirit-level: allow(exact-units-plain-number) a place in the interleaved samples of the export's contract
 fn number(values: &ValuesOwned, place: usize) -> f64 {
     let number = match values {
-        ValuesOwned::I8(all) => all.get(place).map(|value| f64::from(*value)),
-        ValuesOwned::U8(all) => all.get(place).map(|value| f64::from(*value)),
-        ValuesOwned::I16(all) => all.get(place).map(|value| f64::from(*value)),
-        ValuesOwned::U16(all) => all.get(place).map(|value| f64::from(*value)),
-        ValuesOwned::I32(all) => all.get(place).map(|value| f64::from(*value)),
-        ValuesOwned::U32(all) => all.get(place).map(|value| f64::from(*value)),
         ValuesOwned::I64(all) => all.get(place).map(|value| *value as f64),
         ValuesOwned::U64(all) => all.get(place).map(|value| *value as f64),
-        ValuesOwned::F32(all) => all.get(place).map(|value| f64::from(*value)),
         ValuesOwned::F64(all) => all.get(place).copied(),
-        _ => None,
+        _ => exact(values, place),
     };
     number.unwrap_or(f64::NAN)
+}
+
+/// The number at `place` of a type whose every value a double holds; none for another type.
+// spirit-level: allow(exact-units-plain-number) a place in the interleaved samples of the export's contract
+fn exact(values: &ValuesOwned, place: usize) -> Option<f64> {
+    fn at<T: Copy + Into<f64>>(all: &[T], place: usize) -> Option<f64> {
+        all.get(place).map(|value| (*value).into())
+    }
+    match values {
+        ValuesOwned::I8(all) => at(all, place),
+        ValuesOwned::U8(all) => at(all, place),
+        ValuesOwned::I16(all) => at(all, place),
+        ValuesOwned::U16(all) => at(all, place),
+        ValuesOwned::I32(all) => at(all, place),
+        ValuesOwned::U32(all) => at(all, place),
+        ValuesOwned::F32(all) => at(all, place),
+        _ => None,
+    }
 }

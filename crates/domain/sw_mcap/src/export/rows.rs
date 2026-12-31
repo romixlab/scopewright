@@ -212,7 +212,7 @@ impl Rows {
         for field in &self.fields {
             let cell = self.cell(columns, field.column, row);
             let cell = match cell {
-                Cell::Time(end) if field.is_end => self.times.seconds(tick, end).map_or(Cell::NotRecorded, Cell::F64),
+                Cell::Time(end) if field.is_end => self.times.between(tick, end).map_or(Cell::NotRecorded, |lasts| Cell::F64(lasts.get())),
                 Cell::Time(at) => self.times.signed(at).map_or(Cell::NotRecorded, |at| Cell::Int(at.into())),
                 cell => cell,
             };
@@ -288,18 +288,24 @@ fn double(cell: Cell<'_>) -> f64 {
     }
 }
 
+/// `cell` as a number of single precision, as the column holds it.
+fn single(cell: Cell<'_>) -> f32 {
+    match cell {
+        Cell::F32(value) => value,
+        _ => f32::NAN,
+    }
+}
+
 /// Adds `cell` as `field`; whether it has a place there. A number that was not recorded is NaN.
 fn value(out: &mut Vec<u8>, field: &Field, cell: Cell<'_>) -> bool {
     let value = match (field.holds, cell) {
         // nothing is there, which an absent field says
         (_, Cell::Empty) => return true,
         (Holds::Double, cell) => Value::Fixed64(double(cell).to_bits()),
-        (Holds::Float, Cell::F32(value)) => Value::Fixed32(value.to_bits()),
-        (Holds::Float, _) => Value::Fixed32(f32::NAN.to_bits()),
+        (Holds::Float, cell) => Value::Fixed32(single(cell).to_bits()),
         (Holds::Bool, Cell::Bool(value)) => Value::Varint(value.into()),
         // the bits of a number below 0 are those of its 64
-        (Holds::Int64, Cell::Int(value)) => Value::Varint(value as i64 as u64),
-        (Holds::Uint64, Cell::Int(value)) => Value::Varint(value as u64),
+        (Holds::Int64 | Holds::Uint64, Cell::Int(value)) => Value::Varint(value as u64),
         (Holds::Text, Cell::Text(text)) => Value::Bytes(text.as_bytes()),
         (Holds::Text, Cell::Int(value)) => {
             put(out, field.number, Value::Bytes(value.to_string().as_bytes()));

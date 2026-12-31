@@ -9,7 +9,7 @@ use sw_can_items::{CAN_LABEL_MAX, RawNumber, SignalNumber, SignalQuantity, Signa
 use sw_dbc::{KnownUnit, known_unit};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrap as _};
 use ww_si::units::Item;
-use ww_si::{Count, Nanos};
+use ww_si::{Count, Nanos, Rounding, prefix};
 
 /// Most fields of a file that are remembered, those without a track among them: a message in JSON may name new ones in
 /// every line.
@@ -176,8 +176,9 @@ impl Sink for Finding<'_> {
         });
     }
 
-    fn long(&mut self, path: &str, items: usize) {
-        self.note(path, |_| Field::Left(format!("it is a list of {items} values, more than {ELEMENTS_MAX}")));
+    fn long(&mut self, path: &str, length: Count<Item, u64>) {
+        let length = length.get();
+        self.note(path, |_| Field::Left(format!("it is a list of {length} values, more than {ELEMENTS_MAX}")));
     }
 }
 
@@ -216,13 +217,14 @@ impl Sink for Putting<'_> {
         lane.instant(self.at, item.expect("ITEM_BYTES_MAX holds a number with its unit"), &mut self.counts.late);
     }
 
-    fn long(&mut self, _path: &str, _items: usize) {}
+    fn long(&mut self, _path: &str, _length: Count<Item, u64>) {}
 }
 
 /// `leaf` as a number; none for a value of another kind.
 fn number(leaf: Leaf<'_>, counts: &mut Counts) -> Option<f64> {
     Some(match leaf {
-        Leaf::Number(value) | Leaf::Lasts(value) => value,
+        Leaf::Number(value) => value,
+        Leaf::Lasts(span) => span.to_rounded::<prefix::One, f64>(Rounding::NearestEven)?.get(),
         Leaf::Whole(value) => {
             if value.abs() > WHOLE_MAX {
                 count(&mut counts.rounded);

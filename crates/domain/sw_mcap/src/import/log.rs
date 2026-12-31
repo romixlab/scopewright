@@ -5,7 +5,8 @@ use super::topic::{Counts, cut};
 use crate::decode::{Decoder, Fault, Leaf, Sink};
 use sw_items::script::{FieldValueOwned, NAME_MAX, ScriptFieldOwned, ScriptItemOwned, TEXT_MAX, TITLE_MAX, Verdict};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
-use ww_si::Nanos;
+use ww_si::units::Item;
+use ww_si::{Count, Nanos};
 
 /// The levels of Foxglove, by their numbers.
 const FOXGLOVE: [(i64, &str); 6] = [
@@ -62,7 +63,7 @@ impl Sink for Line {
         }
     }
 
-    fn long(&mut self, _path: &str, _items: usize) {}
+    fn long(&mut self, _path: &str, _length: Count<Item, u64>) {}
 }
 
 impl Log {

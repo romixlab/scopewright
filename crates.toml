@@ -332,6 +332,7 @@ eventfull_chart_inputs = { git = "https://github.com/vhrdtech/eventfull", role =
 eventfull_edges = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_export_testkit = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_export_arrow = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }

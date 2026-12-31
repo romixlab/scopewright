@@ -21,6 +21,8 @@ lz4_flex = { workspace = true }
 ruzstd = { workspace = true }
 # messages in JSON
 serde_json = { workspace = true }
+# a CAN frame as an item with its whole definition
+shrink_wrap = { workspace = true, features = ["std"] }
 sw_api_types = { workspace = true, features = ["std"] }
 # how a bus is named on a track
 sw_can = { workspace = true }
@@ -33,6 +35,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_pcap = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_can_bus = { workspace = true, features = ["std"] }
+# the hash that names the type of a CAN frame
+ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "information", "time"] }
 ww_tape = { workspace = true, features = ["std"] }
 

@@ -2616,6 +2616,7 @@ dependencies = [
  "lz4_flex",
  "ruzstd",
  "serde_json",
+ "shrink_wrap",
  "sw_api_types",
  "sw_can",
  "sw_can_items",
@@ -2624,6 +2625,7 @@ dependencies = [
  "sw_pcap",
  "ww_api",
  "ww_can_bus",
+ "ww_self",
  "ww_si",
  "ww_tape",
 ]

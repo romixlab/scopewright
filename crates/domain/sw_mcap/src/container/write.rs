@@ -4,7 +4,7 @@ use super::{MAGIC, compress, op, put};
 use crc32fast::Hasher;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
-use ww_si::Nanos;
+use ww_si::{Bytes, Nanos};
 
 /// Bytes of messages after which a chunk is closed.
 const CHUNK_BYTES: usize = 1 << 20;
@@ -53,7 +53,7 @@ struct ChunkIndex {
     indexes_length: u64,
     compression: &'static str,
     packed: u64,
-    size: u64,
+    size: Bytes<u64>,
 }
 
 /// Writes a file into `W`.
@@ -177,14 +177,14 @@ impl<W: Write> Writer<W> {
     fn close_chunk(&mut self) -> io::Result<()> {
         let Filling { records, places, span } = core::mem::take(&mut self.filling);
         let Some(span) = span else { return Ok(()) };
-        let (size, crc) = (records.len() as u64, crc32fast::hash(&records));
+        let (size, crc) = (Bytes::new(records.len() as u64), crc32fast::hash(&records));
         let (compression, packed) = compress::packed(records)?;
         let at = self.at;
         let mut out = Vec::with_capacity(packed.len() + 64);
         put::record(&mut out, op::CHUNK, |out| {
             put::u64(out, span.0);
             put::u64(out, span.1);
-            put::u64(out, size);
+            put::u64(out, size.get());
             put::u32(out, crc);
             put::text(out, compression);
             put::u64(out, packed.len() as u64);
@@ -324,6 +324,6 @@ impl ChunkIndex {
         put::u64(out, self.indexes_length);
         put::text(out, self.compression);
         put::u64(out, self.packed);
-        put::u64(out, self.size);
+        put::u64(out, self.size.get());
     }
 }
