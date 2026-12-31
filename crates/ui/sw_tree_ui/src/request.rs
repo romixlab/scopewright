@@ -44,6 +44,8 @@ pub(crate) enum Ask {
     Stop(Path),
     /// Opens these dedicated views.
     Views(Vec<Opening>),
+    /// Opens a terminal on the serial port of this name in the API, "uart\[0\]" (UART-5).
+    Terminal(String),
     /// Opens a dedicated view for every place of a known trait, reading the arrays on the way first.
     OpenAll,
     /// Answers the person's question of a held call: run it once, or cancel it.

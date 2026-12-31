@@ -11,7 +11,7 @@ use sw_panels::views_of;
 use sw_tree::walk::trait_of;
 use sw_tree::{Path, TraitRef, walk};
 use ve_theme::icons::ph;
-use ve_theme::{Tip, UiExt as _};
+use ve_theme::{ActionButton, Tip, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemOwned, ApiLevelOwned};
 
 /// Whether a `_ui` crate shows trait `name` on its own.
@@ -74,6 +74,26 @@ pub(crate) fn menu(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level:
             draw.asks.push(Ask::Views(openings(draw.model, &name, elements)));
         }
     });
+}
+
+/// The button that opens a terminal on the serial port `level` of `item` at `path`; nothing for another trait.
+pub(crate) fn terminal(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level: &ApiLevelOwned, path: &Path) {
+    let is_port = trait_of(level, draw.model).is_ok_and(|name| sw_panels::is_serial_port(&name.krate, &name.name));
+    if !is_port || (item.is_array() && !path.is_element()) {
+        return;
+    }
+    let in_slot = draw
+        .slot
+        .map(|_| "A terminal opens on a port of the device itself, not on what is loaded in a slot of it");
+    let port = path.named(draw.model).ok();
+    let nameless = port.is_none().then_some("The API gives this port no name to open it by");
+    let help = "Opens a terminal on this port: what you type goes to it, with the line settings used last";
+    let button = ActionButton::new("Open terminal", help).disabled_because(sw_panels::why_no_terminal().or(in_slot).or(nameless));
+    let button = ui.add(button);
+    label::name(&button, Role::Button, &format!("Open terminal of {}", label::named(draw, path)));
+    if let (true, Some(port)) = (button.clicked(), port) {
+        draw.asks.push(Ask::Terminal(port));
+    }
 }
 
 /// How far "open all" got.

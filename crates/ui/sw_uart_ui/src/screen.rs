@@ -9,7 +9,7 @@ use ve_terminal::{NoLinks, SharedTerminal, TerminalView};
 use ve_theme::UiExt as _;
 use ve_theme::{Tip, Tone};
 use ww_si::units::Item;
-use ww_si::{Bytes, Count};
+use ww_si::{Bytes, Count, Millis};
 use ww_uart::UartConfig;
 
 /// Most bytes of keys and answers that wait for the port; what comes past it is refused, and the screen says so.
@@ -46,6 +46,21 @@ pub(crate) struct Outbox {
     trouble: Option<String>,
     /// The pieces of keys that were ahead when the trouble came: the port taking them says nothing of what was lost.
     ahead: Count<Item, u32>,
+    /// The keys on their way end a line, after which the port rests ([Pace]).
+    ends_line: bool,
+    /// The port rests until this time of the window's clock.
+    rests_until: Option<Millis<u64>>,
+}
+
+/// How fast lines of keys follow each other.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pace {
+    /// What ends a line.
+    pub(crate) ending: &'static [u8],
+    /// How long the port rests once it took a line; none for no rest.
+    pub(crate) rest: Millis<u32>,
+    /// The time of the window's clock.
+    pub(crate) now: Millis<u64>,
 }
 
 impl Outbox {
@@ -80,6 +95,53 @@ impl Outbox {
             Piece::Line(_) | Piece::Configure(_) | Piece::Break => Sending::Request,
         });
         Some(piece)
+    }
+
+    /// As [Self::take_next], with the keys one line at a time and the rest of `pace` after each.
+    pub(crate) fn take_paced(&mut self, pace: Pace) -> Option<Piece> {
+        if pace.rest == Millis::new(0) || pace.ending.is_empty() {
+            (self.ends_line, self.rests_until) = (false, None);
+            return self.take_next();
+        }
+        if self.sending.is_some() {
+            return None;
+        }
+        // the port has the line now, so the rest begins
+        if std::mem::take(&mut self.ends_line) {
+            self.rests_until = Some(pace.now.saturating_add(Millis::new(pace.rest.get().into())));
+        }
+        if self.rests_until.is_some_and(|until| pace.now < until) {
+            return None;
+        }
+        self.rests_until = None;
+        let mut bytes = match self.take_next()? {
+            Piece::Keys(bytes) => bytes,
+            request => return Some(request),
+        };
+        let Some(at) = bytes.windows(pace.ending.len()).position(|window| window == pace.ending) else {
+            return Some(Piece::Keys(bytes));
+        };
+        let rest = bytes.split_off(at.saturating_add(pace.ending.len()));
+        self.ends_line = true;
+        if !rest.is_empty() {
+            self.sending = Some(Sending::Keys(size(&bytes)));
+            self.pieces.push_front(Piece::Keys(rest));
+            if self.ahead.get() > 0 {
+                self.ahead = Count::new(self.ahead.get().saturating_add(1));
+            }
+        }
+        Some(Piece::Keys(bytes))
+    }
+
+    /// How long the port still rests after a line at the time `now`, while something waits for it.
+    pub(crate) fn rests(&self, now: Millis<u64>) -> Option<Millis<u64>> {
+        let left = self.rests_until?.saturating_sub(now);
+        (!self.pieces.is_empty()).then_some(left)
+    }
+
+    /// Why keys did not reach the port; none once keys typed after them did.
+    pub(crate) fn trouble(&self) -> Option<&str> {
+        self.trouble.as_deref()
     }
 
     /// The port answered the piece on its way; keys it took.
@@ -215,7 +277,8 @@ pub(crate) fn show(ui: &mut Ui, (view, terminal): (&mut TerminalView, &SharedTer
 
 #[cfg(test)]
 mod tests {
-    use super::{Outbox, Piece, WAITING_MAX};
+    use super::{Outbox, Pace, Piece, WAITING_MAX};
+    use ww_si::Millis;
 
     fn keys(bytes: &[u8]) -> Option<Piece> {
         Some(Piece::Keys(bytes.to_vec()))
@@ -311,6 +374,26 @@ mod tests {
         assert_eq!(outbox.take_next(), keys(b"d"));
         outbox.sent();
         assert_eq!(outbox.trouble, None, "keys reach the port again");
+    }
+
+    #[test]
+    fn with_a_delay_each_line_of_a_paste_waits_for_the_rest_after_the_one_before() {
+        let pace = |now: u64| Pace { ending: b"\r\n", rest: Millis::new(20), now: Millis::new(now) };
+        let mut outbox = Outbox::default();
+        outbox.keys(b"one\r\ntwo\r\nth".to_vec());
+        assert_eq!(outbox.take_paced(pace(0)), keys(b"one\r\n"));
+        assert_eq!(outbox.take_paced(pace(100)), None, "the port has not answered");
+        outbox.sent();
+        assert_eq!(outbox.take_paced(pace(100)), None, "the rest begins with the answer");
+        assert_eq!(outbox.rests(Millis::new(105)), Some(Millis::new(15)));
+        assert_eq!(outbox.take_paced(pace(120)), keys(b"two\r\n"));
+        outbox.sent();
+        assert_eq!(outbox.take_paced(pace(121)), None);
+        outbox.keys(b"ree".to_vec());
+        assert_eq!(outbox.take_paced(pace(141)), keys(b"three"), "no line ended: nothing to rest after");
+        outbox.sent();
+        outbox.keys(b"x".to_vec());
+        assert_eq!(outbox.take_paced(pace(142)), keys(b"x"));
     }
 
     #[test]

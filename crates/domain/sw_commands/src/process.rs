@@ -60,6 +60,9 @@ pub struct Process {
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) folders: Mutex<Option<sw_paths::Folders>>,
+    /// The file of the serial ports' settings (UART-6); none for sessions in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) terminals: Mutex<Option<std::path::PathBuf>>,
     /// The spilled untitled projects left in the untitled folder at start, offered back by `session.untitled`
     /// (PLAT-20).
     #[cfg(not(target_arch = "wasm32"))]
@@ -180,6 +183,8 @@ impl Process {
             sessions: Mutex::new(Sessions::new(first.id, Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            terminals: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             recoverable: Mutex::default(),
             page_files: Mutex::default(),

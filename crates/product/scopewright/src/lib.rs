@@ -51,6 +51,7 @@ mod starts;
 #[cfg(unix)]
 mod stop;
 mod storage_page;
+mod terminals;
 mod tiler;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]
@@ -82,4 +83,3 @@ use sw_portwright_ui as _;
 use sw_regmap_ui as _;
 use sw_timeline_ui as _;
 use sw_tree_ui as _;
-use sw_uart_ui as _;

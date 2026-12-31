@@ -1,12 +1,13 @@
 ---
 id: UART-1
 title: Terminal
-status: wip
+status: done
 summary: Received bytes as text with escape codes, send, line settings.
 code:
   - crates/domain/sw_uart/src/port.rs
   - crates/ui/sw_uart_ui/src/receiving.rs
   - crates/ui/sw_uart_ui/src/screen.rs
+related: [UART-5, UART-6]
 ---
 
 - Done: the `uart-terminal` widget, the dedicated view of `ww_uart::Uart`, sets the line, each option the port
@@ -19,4 +20,5 @@ code:
   waiting at most; bytes that are not sent are counted and the reason is said (`Outbox` in `screen.rs`, `panel.rs`).
 - Done: the terminal reads the port together with the Record panel, recordings and agents (DEV-37). Why receiving
   stopped stays in the status line until the stream was open for 2 s; the line keeps its height.
-- Missing: select, copy and find.
+- Done: text is selected, copied, pasted and found on its screen with the keys of an agent's tile (`ve_terminal`).
+- The Terminal tile (UART-5) opens a port in one step; this widget stays the dedicated view and for saved layouts.

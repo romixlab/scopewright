@@ -11,9 +11,9 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, HubError, LABEL_MAX};
-use sw_panels::{DEVICE_API, Failed, WidgetKind, open_widget, views_of, views_of_crate};
-use sw_tree::Reached;
+use sw_panels::{DEVICE_API, Failed, TERMINAL, WidgetKind, open_widget, views_of, views_of_crate};
 use sw_tree::walk::trait_of;
+use sw_tree::{Reached, TraitRef, walk};
 use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -33,7 +33,7 @@ pub(crate) struct Shown {
     /// The session's roles, in the order they were added.
     pub(crate) roles: Vec<RoleBindingOwned>,
     /// The kinds of the dedicated views each open device has no place for, by its hub's key: its firmware leaves the
-    /// trait out. A device that is not open tells it only once it is connected.
+    /// trait out; [TERMINAL] for one without a serial port. A device that is not open tells it only once it is connected.
     pub(crate) lacking: BTreeMap<String, Vec<&'static str>>,
     /// What the API of each open device says of itself, by its hub's key (DEV-38).
     pub(crate) says: BTreeMap<String, Says>,
@@ -175,12 +175,19 @@ fn lacking(devices: &[DeviceInfoOwned], says: &BTreeMap<String, Says>) -> BTreeM
         let key = device.key.0.as_str();
         let Some(says) = says.get(key) else { continue };
         let is_left_out = |kind: &&'static str| place_of(&says.model, kind) == Ok(None);
-        let without: Vec<_> = views_of_crate(api_crate(device)).map(|view| view.kind).filter(is_left_out).collect();
+        let mut without: Vec<_> = views_of_crate(api_crate(device)).map(|view| view.kind).filter(is_left_out).collect();
+        without.extend(lacks_serial_port(&says.model).then_some(TERMINAL));
         if !without.is_empty() {
             lacking.insert(key.to_owned(), without);
         }
     }
     lacking
+}
+
+/// Whether the API of `model` has no serial port, also none inside an array, whatever elements that has.
+fn lacks_serial_port(model: &ApiBundleOwned) -> bool {
+    let is_port = |name: &TraitRef| sw_panels::is_serial_port(&name.krate, &name.name);
+    walk(model, &is_port, &|_array| Some(&[0])).is_ok_and(|found| found.open.is_empty())
 }
 
 /// Sends `command`, said in words as `what`, to the device of `key`.

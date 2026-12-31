@@ -7,7 +7,7 @@ use sw_agent_ui::{StartAsk, tile_of};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_commands::{Anchor, Placement, Reveal};
-use sw_panels::Finder;
+use sw_panels::{Finder, TerminalAsk};
 use ve_app::prelude::Widget;
 
 use super::App;
@@ -106,6 +106,11 @@ impl App {
                 self.run_in(Some(hunt.session), move |window| window.open_widget(None, (asked.widget(), None)));
                 self.host.main.request_repaint();
             }
+            Of::Terminal(ask) => {
+                let ask = ask.clone();
+                self.run_in(Some(hunt.session), move |window| window.open_terminal(&ask));
+                self.host.main.request_repaint();
+            }
             Of::Agent(_) => {}
         }
     }
@@ -120,6 +125,8 @@ pub(super) enum Of {
     Agent(TileId),
     /// The tile the person clicked in an Agent panel to go on in (AI-38). Its window comes to the front with it.
     GoOn(StartAsk),
+    /// The terminal of a port the person asked for (UART-5). Its window comes to the front with it.
+    Terminal(TerminalAsk),
     /// The timeline on the project's own desk.
     Timeline,
     /// The tile of a widget of the layout.
@@ -155,7 +162,7 @@ impl Hunt {
     /// A hunt for the tile of `of` through `places`, on the desk of `session` first.
     pub(super) fn new(session: SessionId, of: Of, places: Vec<Place>) -> Self {
         let ways: &[By] = match of {
-            Of::Agent(_) | Of::GoOn(_) | Of::Noted(_) | Of::Timeline => &[By::Itself],
+            Of::Agent(_) | Of::GoOn(_) | Of::Terminal(_) | Of::Noted(_) | Of::Timeline => &[By::Itself],
             Of::Widget { .. } => &[By::Itself, By::Look],
         };
         let places = ways.iter().flat_map(|by| places.iter().map(|place| (*by, *place))).collect();
@@ -164,7 +171,7 @@ impl Hunt {
 
     /// Whether the window that has the tile comes to the front too: the person clicked, no agent asked.
     fn raises(&self) -> bool {
-        matches!(self.of, Of::GoOn(_))
+        matches!(self.of, Of::GoOn(_) | Of::Terminal(_))
     }
 
     /// Brings the tile to the front in `window`; whether that has it.
@@ -180,6 +187,7 @@ impl Hunt {
         bring(window, self.session, &|tile| match (&self.of, by) {
             (Of::Agent(agent), _) => tile_of(tile) == Some(*agent),
             (Of::GoOn(asked), _) => asked.is(tile),
+            (Of::Terminal(ask), _) => ask.is(tile),
             (Of::Noted(note), _) => context::is_noted_by(note, tile),
             (Of::Timeline, _) => sw_timeline_ui::is_timeline(tile),
             (Of::Widget { finder, .. }, By::Itself) => finder.is_built(tile),

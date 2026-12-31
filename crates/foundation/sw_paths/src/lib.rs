@@ -143,6 +143,11 @@ impl Folders {
         self.root.join("library").join("agents.json")
     }
 
+    /// The line settings of each serial port a terminal opened on this PC (UART-6): one file.
+    pub fn terminals(&self) -> PathBuf {
+        self.root.join("library").join("terminals.json")
+    }
+
     /// The projects the person opened from outside [Self::projects] (FILE-12): one file, in a folder only they open.
     pub fn opened_projects(&self) -> PathBuf {
         self.root.join("recent").join("opened.json")

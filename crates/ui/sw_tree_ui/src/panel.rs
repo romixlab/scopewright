@@ -240,6 +240,10 @@ impl TreePanel {
                     folding::fold(ui.ctx(), base, model, &self.places, &at, open);
                     self.slots.fold(ui.ctx(), base, &at, open);
                 }
+                Ask::Terminal(port) => {
+                    let role = self.role.clone();
+                    sw_panels::ask_for_terminal(ui.ctx(), sw_panels::TerminalAsk { role, port });
+                }
                 ask => self.ask(ask, model),
             }
         }
@@ -311,8 +315,8 @@ impl TreePanel {
             Ask::Views(views) => self.open_views(views),
             Ask::OpenAll => self.walk(model),
             Ask::Answer { .. } | Ask::Policy(_) => self.give(ask),
-            // The frame folds: it has the context the folds are kept in.
-            Ask::Fold { .. } => {}
+            // The frame does these: it has the context the folds and the terminal asked for are kept in.
+            Ask::Fold { .. } | Ask::Terminal(_) => {}
         }
     }
 

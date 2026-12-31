@@ -15,8 +15,10 @@ sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 sw_devices = { workspace = true }
 sw_items = { workspace = true }
-# the terminal's send settings, kept with its view
+# the terminal's send settings, kept with its view, and what this PC keeps of each port
+exact_units = { workspace = true, features = ["counting", "serde", "time"] }
 serde = { workspace = true }
+serde_json = { workspace = true }
 # counts and times with their units
 ww_si = { workspace = true, features = ["std"] }
 # the port's interface: its line settings, capabilities and received chunks
@@ -28,6 +30,7 @@ ww_self = { workspace = true, features = ["std"] }
 [dev-dependencies]
 futures-lite = { workspace = true }
 sw_fake_device = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 wire_weaver = { workspace = true, features = ["std"] }
 
