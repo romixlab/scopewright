@@ -83,6 +83,7 @@ mod start_page;
 mod stop;
 mod storage;
 mod tabs;
+mod terminals;
 mod tiles;
 mod timeline_bar;
 mod transport;

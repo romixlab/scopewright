@@ -201,7 +201,11 @@ impl TerminalPanel {
         let Some(Ok(Reach::Up(at, _))) = &self.reached else { return };
         let at = at.clone();
         let now = sw_panels::window_time(ctx);
-        let pace = Pace { ending: self.options.ending.bytes(), rest: self.options.line_delay, now };
+        let pace = Pace {
+            ending: self.options.ending.bytes(),
+            rest: self.options.line_delay,
+            now,
+        };
         let Some(piece) = self.outbox.take_paced(pace) else {
             if let Some(left) = self.outbox.rests(now) {
                 ctx.request_repaint_after(left.into());

@@ -36,9 +36,8 @@ pub(crate) struct Keeper {
 impl Keeper {
     /// Reads what is kept, in the window of `ctx`.
     pub(crate) fn new(ctx: &Context, api: Api, commands: Commands) -> Self {
-        let kept = Across::of(ctx).with(|Held(held)| {
-            Arc::clone(held.get_or_insert_with(|| Arc::new(KeptPorts::new(commands.terminals_file()))))
-        });
+        let kept =
+            Across::of(ctx).with(|Held(held)| Arc::clone(held.get_or_insert_with(|| Arc::new(KeptPorts::new(commands.terminals_file())))));
         let mut keeper = Self {
             api,
             commands,
@@ -100,6 +99,11 @@ impl Keeper {
     /// Whether what the file held is known; true too where it was not read.
     pub(crate) fn is_loaded(&self) -> bool {
         self.is_loaded
+    }
+
+    /// Whether a change is still on its way to the file: a tile that goes now would drop it.
+    pub(crate) fn is_saving(&self) -> bool {
+        self.is_saving
     }
 
     /// Why the settings hold until the app ends and no longer.

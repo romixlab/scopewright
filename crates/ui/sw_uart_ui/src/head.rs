@@ -74,9 +74,12 @@ pub(crate) fn ui(ui: &mut Ui, shown: &Shown<'_>, typed: &mut String) -> Vec<Ask>
         let (is_recorded, record_off) = &shown.recording;
         let short = shown.line.map(line::short);
         let rate = shown.line.map_or_else(|| "baud".to_owned(), |line| line.baud_rate.to_string());
-        let baud = Segment::text(rate, short.map_or_else(String::new, |short| format!("The line: {short}. Choose or type another rate; the text stays")))
-            .named("Baud rate")
-            .off_because(shown.off.clone());
+        let baud = Segment::text(
+            rate,
+            short.map_or_else(String::new, |short| format!("The line: {short}. Choose or type another rate; the text stays")),
+        )
+        .named("Baud rate")
+        .off_because(shown.off.clone());
         let record = if *is_recorded {
             Segment::text("Record", "Stops recording this port. The terminal goes on")
         } else {
@@ -85,7 +88,10 @@ pub(crate) fn ui(ui: &mut Ui, shown: &Shown<'_>, typed: &mut String) -> Vec<Ask>
         let out = Segments::new("uart.head")
             .menus([(Part::Baud, baud)])
             .toggles([(Part::Record, record.off_because(record_off.clone()), *is_recorded)])
-            .menus([(Part::Options, Segment::text("Options", "The other line settings, what Enter sends, how the text shows, copy, paste and find"))])
+            .menus([(
+                Part::Options,
+                Segment::text("Options", "The other line settings, what Enter sends, how the text shows, copy, paste and find"),
+            )])
             .in_bar(HEAD_PX)
             .show(ui);
         if out.picked == Some(Part::Record) {
@@ -114,7 +120,11 @@ pub(crate) fn ui(ui: &mut Ui, shown: &Shown<'_>, typed: &mut String) -> Vec<Ask>
 /// The line of `status`, cut to the row; the tooltip has it whole.
 fn said(ui: &mut Ui, status: &Status) {
     let tokens = ui.tokens();
-    let ink = if status.tone == Tone::Neutral { tokens.colors.text_muted } else { status.tone.ink(&tokens) };
+    let ink = if status.tone == Tone::Neutral {
+        tokens.colors.text_muted
+    } else {
+        status.tone.ink(&tokens)
+    };
     let text = status.text.as_str();
     let label = ui.add(Label::new(RichText::new(text).color(ink)).truncate().show_tooltip_when_elided(false));
     label.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
@@ -139,7 +149,10 @@ fn rates(ui: &mut Ui, shown: &Shown<'_>, typed: &mut String) -> Option<Ask> {
         let field = ui.add(TextEdit::singleline(typed).desired_width(RATE_PX).hint_text("other rate"));
         field.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Other baud rate"));
         let entered = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        Tip::new("Other baud rate").key("Enter").text("Any whole number of baud, such as 250000").show(field);
+        Tip::new("Other baud rate")
+            .key("Enter")
+            .text("Any whole number of baud, such as 250000")
+            .show(field);
         let rate = parse_baud(typed).and_then(|rate| {
             let why = shown.capabilities.and_then(|capabilities| line::baud_unavailable(&rate, capabilities));
             why.map_or(Ok(rate), Err)
@@ -169,7 +182,13 @@ fn options(ui: &mut Ui, shown: &Shown<'_>, asks: &mut Vec<Ask>) {
 }
 
 /// One of `all` as segments under the name `name`: each with its text and why it is off. The one chosen.
-fn choice<T: Copy + PartialEq>(ui: &mut Ui, (name, about): (&str, &str), now: T, all: &[(T, String, Option<String>)], off: Option<&str>) -> Option<T> {
+fn choice<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    (name, about): (&str, &str),
+    now: T,
+    all: &[(T, String, Option<String>)],
+    off: Option<&str>,
+) -> Option<T> {
     let mut picked = None;
     ui.horizontal(|ui| {
         Tip::new(name).text(about).show(ui.muted_label(name));
@@ -251,9 +270,13 @@ fn shows(ui: &mut Ui, now: Options) -> Option<Ask> {
     let about = "Local echo, for a device that does not send back what it gets";
     Tip::new("Show what is typed").text(about).off_because(hex_off).show(echo);
     let stamps = ui.checkbox(&mut options.stamps, "Time before each line");
-    Tip::new("Time before each line").text("The time of the timeline at which its first byte came, from now on").show(stamps);
+    Tip::new("Time before each line")
+        .text("The time of the timeline at which its first byte came, from now on")
+        .show(stamps);
     let hex = ui.checkbox(&mut options.hex, "Bytes as hex");
-    Tip::new("Bytes as hex").text("Writes each byte received as two hex digits, 16 in a row, from now on").show(hex);
+    Tip::new("Bytes as hex")
+        .text("Writes each byte received as two hex digits, 16 in a row, from now on")
+        .show(hex);
     (options != now).then_some(Ask::Options(options))
 }
 
@@ -263,10 +286,34 @@ fn acts(ui: &mut Ui, shown: &Shown<'_>, asks: &mut Vec<Ask>) {
     let long = crate::panel::break_length();
     let acts = [
         (Ask::Copy, "Copy", "Ctrl+Shift+C", "Copies the text selected".to_owned(), copy_off),
-        (Ask::Paste, "Paste", "Ctrl+Shift+V", "Sends the text of the clipboard, line by line".to_owned(), shown.off.clone()),
-        (Ask::Find, "Find", "Ctrl+Shift+F", "Finds in the text shown, also what scrolled away".to_owned(), None),
-        (Ask::Break, "Send a break", "", format!("Holds TX low for {long}, which resets many devices"), shown.off.clone()),
-        (Ask::Ports, "Other ports…", "", "Closes this port and lists everything a terminal can open".to_owned(), None),
+        (
+            Ask::Paste,
+            "Paste",
+            "Ctrl+Shift+V",
+            "Sends the text of the clipboard, line by line".to_owned(),
+            shown.off.clone(),
+        ),
+        (
+            Ask::Find,
+            "Find",
+            "Ctrl+Shift+F",
+            "Finds in the text shown, also what scrolled away".to_owned(),
+            None,
+        ),
+        (
+            Ask::Break,
+            "Send a break",
+            "",
+            format!("Holds TX low for {long}, which resets many devices"),
+            shown.off.clone(),
+        ),
+        (
+            Ask::Ports,
+            "Other ports…",
+            "",
+            "Closes this port and lists everything a terminal can open".to_owned(),
+            None,
+        ),
     ];
     for (ask, name, key, about, off) in acts {
         let button = ui.add_enabled(off.is_none(), egui::Button::new(name));

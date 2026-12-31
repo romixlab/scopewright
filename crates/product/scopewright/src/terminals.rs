@@ -47,12 +47,10 @@ impl Terminals {
 
     /// The ports as entries of the command palette.
     pub(crate) fn palette(&self) -> impl Iterator<Item = PaletteItem<'_>> {
-        let item = |entry| {
-            let Entry { id, title, row } = entry;
+        self.entries.iter().map(|Entry { id, title, row }| {
             let help = "Opens a terminal on this serial port, or brings the one open on it to the front";
             PaletteItem::new(id, title).icon(ph::TERMINAL_WINDOW).help(help).detail(&row.role)
-        };
-        self.entries.iter().map(item)
+        })
     }
 
     /// The terminal of the entry `id` of the palette.

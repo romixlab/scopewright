@@ -361,7 +361,11 @@ mod tests {
             io_level: Some(Volt::milli(1_800u32)),
             ..default_config()
         };
-        let options = Options { ending: LineEnding::CrLf, line_delay: Millis::new(20), ..Options::default() };
+        let options = Options {
+            ending: LineEnding::CrLf,
+            line_delay: Millis::new(20),
+            ..Options::default()
+        };
         let kept = KeptPorts::new(Some(file.clone()));
         kept.load().expect("none yet");
         kept.opened(PORT);

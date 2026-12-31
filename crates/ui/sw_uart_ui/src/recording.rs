@@ -92,7 +92,11 @@ impl Recording {
         self.trouble = None;
         let sent = self.feed.send(|| {
             sw_panels::spawn(api, "uart.record", |api| async move {
-                let done = if is_on { stop(&api, source).await } else { start(&api, source).await };
+                let done = if is_on {
+                    stop(&api, source).await
+                } else {
+                    start(&api, source).await
+                };
                 Ok(Done::Sent(done))
             })
         });

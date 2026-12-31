@@ -103,11 +103,17 @@ fn frame(ui: &mut Ui, config: &mut UartConfig) {
             }
         },
     );
-    combo(ui, ("stop", "Stop bits"), line::stop_name(config.stop_bits), "Stop bits after each character", |ui| {
-        for each in line::STOP_BITS {
-            choice(ui, &mut config.stop_bits, each, &line::stop_name(each), None);
-        }
-    });
+    combo(
+        ui,
+        ("stop", "Stop bits"),
+        line::stop_name(config.stop_bits),
+        "Stop bits after each character",
+        |ui| {
+            for each in line::STOP_BITS {
+                choice(ui, &mut config.stop_bits, each, &line::stop_name(each), None);
+            }
+        },
+    );
 }
 
 fn mode(ui: &mut Ui, config: &mut UartConfig, capabilities: Option<&CapabilitiesOwned>) {

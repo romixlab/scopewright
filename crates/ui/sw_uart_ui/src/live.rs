@@ -117,7 +117,9 @@ impl Live {
 
     /// Keeps the line settings once the port took them.
     fn keep_line(&mut self, keeper: &mut Keeper) {
-        let (Some(name), Some(worked)) = (&self.kept_as, self.panel.line_worked()) else { return };
+        let (Some(name), Some(worked)) = (&self.kept_as, self.panel.line_worked()) else {
+            return;
+        };
         if self.kept_line.as_ref() != Some(worked) {
             self.kept_line = Some(worked.clone());
             keeper.change(name, |kept| kept.set_line(worked));

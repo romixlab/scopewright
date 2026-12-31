@@ -148,9 +148,8 @@ fn rows(offer: &Offer<'_>) -> Vec<Row> {
             off: sw_panels::has_shell().err().map(str::to_owned),
         });
     }
-    let is_listed = |device: &&PortDevice| {
-        device.state != DeviceState::Gone && (offer.role.is_empty() || device.role.as_deref() == Some(offer.role))
-    };
+    let is_listed =
+        |device: &&PortDevice| device.state != DeviceState::Gone && (offer.role.is_empty() || device.role.as_deref() == Some(offer.role));
     for device in offer.list.devices().iter().filter(is_listed) {
         device_rows(&mut rows, device, offer.is_shown);
     }
@@ -185,7 +184,8 @@ fn device_rows(rows: &mut Vec<Row>, device: &PortDevice, is_shown: &dyn Fn(&str,
             title: format!("{} {}", device.name, device.place).trim_end().to_owned(),
             detail: detail("connects to list its ports"),
             help: "Connects this device and opens its serial port; with several, lists them".to_owned(),
-            off: off.or_else(|| (device.state == DeviceState::Busy).then(|| "Another program has this device open: close it there".to_owned())),
+            off: off
+                .or_else(|| (device.state == DeviceState::Busy).then(|| "Another program has this device open: close it there".to_owned())),
         }),
         Ports::Failed(why) => rows.push(Row {
             pick: None,
@@ -206,7 +206,11 @@ fn row_ui(ui: &mut Ui, row: &Row, is_marked: bool) -> Response {
     let size = egui::vec2(ui.available_width(), ROW_PX);
     let response = ui.add_enabled(row.off.is_none(), button.min_size(size));
     response.widget_info(|| WidgetInfo::labeled(Role::Button, row.off.is_none(), row.title.as_str()));
-    Tip::new(row.title.as_str()).text(row.help.as_str()).key("Enter").off_because(row.off.as_deref()).show(response)
+    Tip::new(row.title.as_str())
+        .text(row.help.as_str())
+        .key("Enter")
+        .off_because(row.off.as_deref())
+        .show(response)
 }
 
 #[cfg(test)]

@@ -133,7 +133,11 @@ pub fn has_shell() -> Result<(), &'static str> {
     if cfg!(target_arch = "wasm32") {
         return Err("A browser starts no program: a shell runs in the installed app only");
     }
-    inventory::iter::<ShellTile>.into_iter().next().map(drop).ok_or("This build has no tile that runs a shell")
+    inventory::iter::<ShellTile>
+        .into_iter()
+        .next()
+        .map(drop)
+        .ok_or("This build has no tile that runs a shell")
 }
 
 #[cfg(test)]

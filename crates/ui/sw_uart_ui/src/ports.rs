@@ -1,5 +1,5 @@
 //! Every serial port a terminal may open: the devices the hub finds and, of those that are open, the places of
-//! `ww_uart::Uart` in their APIs. A serial port of the PC is a device whose API is one UART.
+//! `ww_uart::Uart` in their APIs. A serial port of the PC is a device whose API has one UART.
 
 use egui::Context;
 use std::collections::HashMap;
@@ -15,8 +15,8 @@ use ve_basics::calls::im_promise::Spec;
 use wire_weaver::call::CallError;
 use ww_si::Millis;
 
-/// The API of a serial port of the PC, which is a UART and nothing else, so its port is known before it is open.
-const SERIAL_API: &str = "sw_serial_api";
+/// What the hub's key of a serial port of the PC begins with. Its API has one UART, so its port is known before it is open.
+const SERIAL_KEY_PREFIX: &str = "serial:";
 
 /// The path of that UART.
 const SERIAL_PORT: &str = "uart";
@@ -106,7 +106,11 @@ impl PortDevice {
         };
         let role = self.role.as_deref();
         known.iter().filter_map(move |path| {
-            Some(PortRow { role: role?.to_owned(), port: path.clone(), title: self.title(path) })
+            Some(PortRow {
+                role: role?.to_owned(),
+                port: path.clone(),
+                title: self.title(path),
+            })
         })
     }
 }
@@ -172,7 +176,7 @@ impl PortList {
 
 /// Whether the device `info` is a serial port of the PC.
 fn is_serial(info: &DeviceInfoOwned) -> bool {
-    info.api.as_str().split('@').next() == Some(SERIAL_API)
+    info.key.0.as_str().starts_with(SERIAL_KEY_PREFIX)
 }
 
 /// Reads the devices and, of those that are open, their ports. A session without a hub has none to list.
@@ -186,9 +190,7 @@ async fn read(api: Caller) -> Result<Vec<PortDevice>, Failed> {
     for info in listed.iter().filter(|info| !info.key.0.as_str().starts_with(SOUND_KEY_PREFIX)) {
         let ports = match &info.role {
             _ if is_serial(info) => Ports::Known(vec![SERIAL_PORT.to_owned()]),
-            Some(role) if info.state == DeviceState::Open => {
-                uarts(&api, role.0.as_str()).await.map_or_else(Ports::Failed, Ports::Known)
-            }
+            Some(role) if info.state == DeviceState::Open => uarts(&api, role.0.as_str()).await.map_or_else(Ports::Failed, Ports::Known),
             _ => Ports::Unopened,
         };
         devices.push(PortDevice::of(info, ports));
@@ -203,7 +205,9 @@ async fn read(api: Caller) -> Result<Vec<PortDevice>, Failed> {
 /// Why its API or an array on the way was not read, in words.
 async fn uarts(api: &Caller, role: &str) -> Result<Vec<String>, String> {
     let reached = device::reach(api.clone(), role.to_owned()).await.map_err(|error| error.to_string())?;
-    let Reached::Up { model: Some(tagged), .. } = reached else { return Ok(Vec::new()) };
+    let Reached::Up { model: Some(tagged), .. } = reached else {
+        return Ok(Vec::new());
+    };
     let to = Target::new(role, &tagged);
     let is_uart = |named: &TraitRef| named.krate == UART_CRATE && named.name == UART_TRAIT;
     let mut indices: HashMap<Path, Vec<u32>> = HashMap::new();

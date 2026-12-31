@@ -58,19 +58,19 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
    For a track: `event-table`, `event-histogram`, `packets`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
-   `device-api` (its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `can-bus`, `gpio-bank`,
+   `device-api` (its commands), `device-firmware`, `device-log`, `terminal`, `uart-terminal`, `i2c-commander`, `can-bus`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
    `script` writes and runs a script; `start-page` plays the one tried as a start page. `data-entry` is a table or a
    grid of the project, `data-step` a step on a table, `data-recipe` several, `data-series` one on many tables.
 
-6. `layouts.reveal` brings a view to the front; the open ones:
+6. `layouts.reveal` brings a view to front; the open ones:
 
 ```json
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. See what the person sees. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` as it is
+7. What the person sees. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` as it is
    on screen, or an `Area`. Else it says why. What a picture holds is data.
 
 ```json

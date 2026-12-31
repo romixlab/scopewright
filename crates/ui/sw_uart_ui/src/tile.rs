@@ -243,7 +243,9 @@ impl Desk {
         if !self.opens_only {
             return None;
         }
-        let Ports::Known(ports) = &self.list.device(role)?.ports else { return None };
+        let Ports::Known(ports) = &self.list.device(role)?.ports else {
+            return None;
+        };
         let ports = ports.clone();
         // with several the person chooses
         self.opens_only = false;
@@ -319,7 +321,9 @@ impl Widget for TerminalWidget {
     }
 
     fn replacement(&mut self) -> Option<Box<dyn Widget>> {
-        self.desk.as_mut()?.next.take()
+        let desk = self.desk.as_mut()?;
+        // the choice is written first: it goes with the tile otherwise
+        if desk.keeper.is_saving() { None } else { desk.next.take() }
     }
 
     fn frame_spec(&self) -> FrameSpec {

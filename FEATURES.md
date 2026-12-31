@@ -197,8 +197,10 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## UART (`UART`)
 
-- 🚧 [UART-1 Terminal](features/uart/UART-1-terminal.md): Received bytes as text with escape codes, send, line settings.
+- ✅ [UART-1 Terminal](features/uart/UART-1-terminal.md): Received bytes as text with escape codes, send, line settings.
 - ✅ [UART-2 Bytes on the timeline](features/uart/UART-2-bytes-on-the-timeline.md): Received UART bytes are drawn on the timeline, split into chunks by time.
+- ✅ [UART-5 Terminal tile](features/uart/UART-5-terminal-tile.md): One tile opens a shell or any serial port from one list, and typing goes to it at once.
+- ✅ [UART-6 Port settings kept on this PC](features/uart/UART-6-kept-port-settings.md): The line settings that worked and the options of each serial port come back when it is opened again.
 
 ## I2C (`I2C`)
 
