@@ -16,7 +16,7 @@ use wire_weaver::stream::{Cause, Cursor, Positioned, Run, Session};
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_api::prelude::*;
 use ww_can_bus::{BusError, ErrorState, FrameOwned, RxFrameOwned, Status, TxFrameOwned};
-use ww_self::ApiBundleOwned;
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelLocationOwned, ApiLevelOwned, PropertyAccess};
 use ww_si::units::Item;
 use ww_si::{Count, Second};
 
@@ -237,9 +237,14 @@ impl CanByPath {
         Self { api, ..self }
     }
 
-    /// The name of the item `id` of a bus.
+    /// The name of the item `id` of a bus; `None` for one that its model leaves out.
     fn name(&self, id: u32) -> Option<String> {
         let level = self.api.root.items.iter().find(|item| item.ident == "can")?;
+        if let ApiItemKindOwned::Trait { omitted: Some(omitted), .. } = &level.kind
+            && omitted.contains(&UNib32(id))
+        {
+            return None;
+        }
         let item = level.get_as_level(&self.api).ok()?.items.iter().find(|item| item.id.0 == id)?;
         Some(item.ident.clone())
     }
@@ -287,10 +292,51 @@ pub struct FakeCanBus {
 crate::fake_device!(FakeCanBus, CanByPath, Served, api);
 
 impl FakeCanBus {
+    /// An adapter that tells a host each change of its buses' `status` when `is_observed`, else answers reads of it alone.
+    ///
+    /// # Panics
+    ///
+    /// When `ww_can_bus::Can` has no property `status` any more.
+    pub fn with_status(is_observed: bool) -> Self {
+        Self::with_model(|model| {
+            let status = can_level(model).items.iter_mut().find(|item| item.ident == "status");
+            let ApiItemKindOwned::Property { access, .. } = &mut status.expect("a bus has a status").kind else {
+                panic!("the status of a bus is a property");
+            };
+            *access = PropertyAccess::ReadOnly { observe: is_observed };
+        })
+    }
+
+    /// An adapter that leaves the optional `bus_errors` out.
+    ///
+    /// # Panics
+    ///
+    /// When `ww_can_bus::Can` has no stream `bus_errors` any more.
+    pub fn without_bus_errors() -> Self {
+        Self::with_model(|model| {
+            let errors = can_level(model).items.iter().find(|item| item.ident == "bus_errors");
+            let errors = errors.expect("a bus can have a stream of errors").id;
+            let buses = model.root.items.iter_mut().find(|item| item.ident == "can");
+            let ApiItemKindOwned::Trait { omitted, .. } = &mut buses.expect("the adapter has buses").kind else {
+                panic!("the buses serve a trait");
+            };
+            omitted.get_or_insert_default().push(errors);
+        })
+    }
+
     /// Its buses, `can[0]` first.
     pub fn buses(&self) -> &[FakeBus; CAN_BUSES] {
         &self.state.buses
     }
+}
+
+/// The trait of a bus in `model`.
+fn can_level(model: &mut ApiBundleOwned) -> &mut ApiLevelOwned {
+    let level = model.traits.iter_mut().find_map(|level| match level {
+        ApiLevelLocationOwned::InLine { level, .. } if level.trait_name == "Can" => Some(level),
+        _ => None,
+    });
+    level.expect("the model holds the trait of its buses")
 }
 
 /// The fake's model, decoded once.
