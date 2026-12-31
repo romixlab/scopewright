@@ -299,13 +299,19 @@ fn the_person_picks_one_of_two_agents() {
 
 /// Draws around `on` and gives that to agent `of`; what this agent reads there, and the pixels it gets.
 pub(crate) fn give(h: &mut App, session: &TestSession, (on, of): (Rect, u32)) -> (AreaOwned, Vec<u8>) {
-    let seat = session.commands().agents().seats()[of as usize].clone();
+    let seats = session.commands().agents().seats();
+    let seat = seats[of as usize].clone();
     lasso(h, on);
     until(h, "the menu", |h| h.query_by_label("Copy picture").is_some());
     h.run_steps(3);
-    h.get_by_label_contains(SEND).click();
-    h.run_steps(4);
-    choice(h, &seat.name).click();
+    if let [only] = seats.as_slice() {
+        // the entry names an agent alone in the project
+        h.get_by_label(&format!("Send to {}", only.name)).click();
+    } else {
+        h.get_by_label_contains(SEND).click();
+        h.run_steps(4);
+        choice(h, &seat.name).click();
+    }
     let (connection, commands) = (ConnectionId(of + 1), session.commands());
     let joining = Joining {
         name: "agent",

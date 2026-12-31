@@ -76,7 +76,7 @@ impl Camera {
         Tick(self.begins.0 + if self.is_reordered { FRAME.0 } else { 0 })
     }
 
-    /// Writes it as run `nonce` of `captures`, and ends that run.
+    /// Writes it as run `nonce` of `captures`, ends that run and puts it on the timeline, as a recording is.
     ///
     /// # Panics
     ///
@@ -85,6 +85,7 @@ impl Camera {
         let mut capture = captures.begin(nonce).expect("a run");
         let track = TrackRef { run: capture.id(), track: self.write(&mut capture) };
         capture.close().expect("the run closed");
+        captures.show(track.run).expect("the run shown");
         track
     }
 
