@@ -102,23 +102,12 @@ pub enum Fault {
     Unknown(Missing),
     /// Two messages have this identifier, or two tables or the same signal of a message this name; the first is kept.
     Twice(String),
-    /// Two signals of a message with other bits have one name; the second is kept under another.
-    Renamed {
-        /// The name in the file.
-        name: String,
-        /// The name it has here.
-        now: String,
-    },
-    /// No frame of its message has room for the signal.
-    Layout(String),
-    /// The signal lies past the end that the file gives its message; it is kept, for a longer frame.
-    PastEnd(String),
+    /// The signal of this name in the file is not as its message or its number needs it.
+    Signal(String, SignalFault),
     /// The comment is about a signal and names none; its message has it.
     UnnamedComment,
     /// There are more of these than a file may have.
     TooMany(&'static str),
-    /// The signal is said to be a float and has another length than one; it stays a whole number.
-    FloatLength(String),
     /// The file is longer than a file may be; its end is left out.
     TooLong,
 }
@@ -131,18 +120,40 @@ impl fmt::Display for Fault {
             Self::NoMessage => f.write_str("the signal stands in no message"),
             Self::Unknown(what) => fmt::Display::fmt(what, f),
             Self::Twice(name) => write!(f, "{name} is there twice; the first is kept"),
-            Self::Renamed { name, now } => write!(f, "{name} is there twice; the second is {now} here"),
-            Self::Layout(name) => write!(f, "{name} does not fit into its message"),
-            Self::PastEnd(name) => write!(f, "{name} lies past the end of its message; only a longer frame has it"),
+            Self::Signal(name, fault) => write!(f, "{name} {fault}"),
             Self::UnnamedComment => f.write_str("the comment names no signal; it stands with its message"),
             Self::TooMany(what) => write!(f, "too many {what}; this one is left out"),
-            Self::FloatLength(name) => write!(f, "{name} has not the length of a float; it stays a whole number"),
             Self::TooLong => f.write_str("the file is too long; its end is left out"),
         }
     }
 }
 
 impl core::error::Error for Fault {}
+
+/// What is wrong with a signal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignalFault {
+    /// Another signal of its message with other bits has its name; it is kept under this one.
+    Renamed(String),
+    /// No frame of its message has room for it.
+    Layout,
+    /// It lies past the end that the file gives its message; it is kept, for a longer frame.
+    PastEnd,
+    /// It is said to be a float and has another length than one; it stays a whole number.
+    FloatLength,
+}
+
+/// Says it after the name of the signal.
+impl fmt::Display for SignalFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Renamed(now) => write!(f, "is there twice; the second is {now} here"),
+            Self::Layout => f.write_str("does not fit into its message"),
+            Self::PastEnd => f.write_str("lies past the end of its message; only a longer frame has it"),
+            Self::FloatLength => f.write_str("has not the length of a float; it stays a whole number"),
+        }
+    }
+}
 
 /// What a statement names and the file does not have.
 #[derive(Debug, Clone, PartialEq, Eq)]

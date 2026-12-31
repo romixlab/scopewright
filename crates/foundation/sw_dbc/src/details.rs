@@ -3,7 +3,7 @@
 
 use crate::identifier::{id_of, is_no_message};
 use crate::model::{LABELS_MAX, Message, NumberKind, RANGES_MAX, Selection, Signal};
-use crate::problem::{Fault, Missing, Problems};
+use crate::problem::{Fault, Missing, Problems, SignalFault};
 use crate::text::name_of;
 use crate::token::{Kind, Tokens, is_keyword};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -274,7 +274,7 @@ fn set_float(signal: &mut Signal, code: u8) -> Result<(), Fault> {
         (0, _) => {}
         (1, 32) => signal.number = NumberKind::Single,
         (2, 64) => signal.number = NumberKind::Double,
-        (1 | 2, _) => return Err(Fault::FloatLength(signal.name.clone())),
+        (1 | 2, _) => return Err(Fault::Signal(signal.name.clone(), SignalFault::FloatLength)),
         _ => return Err(Fault::Expected("0, 1 or 2")),
     }
     Ok(())

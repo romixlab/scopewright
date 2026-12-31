@@ -20,6 +20,9 @@ trak = "trak"
 # the frames of an artist and of a year in an ID3 tag of an MP3 file
 TPE = "TPE"
 TYE = "TYE"
+# units of DBC files, as the program that writes them cuts their words: `Unit_Secon`, `Unit_Minut`
+Secon = "Secon"
+Minut = "Minut"
 
 [files]
 # names of parts and nets, as the circuit board has them

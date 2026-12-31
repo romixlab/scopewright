@@ -58,14 +58,14 @@ fn a_c_is_a_temperature_only_where_the_file_says_so() {
     for name in ["OilTemp", "BatTempTarget", "TEMP_ENG", "tempLeft"] {
         assert_eq!(text(name, "C", ""), "°C", "{name}");
     }
-    assert_eq!(text("ECT", "C", "Engine coolant temperature"), "°C");
-    for name in ["ECT", "Charge", "AttemptedCharge", "TemporaryCharge"] {
+    assert_eq!(text("Coolant", "C", "Engine coolant temperature"), "°C");
+    for name in ["Coolant", "Charge", "AttemptedCharge", "TemporaryCharge"] {
         assert_eq!(text(name, "C", ""), "C", "{name}");
     }
     for unit in ["degC", "deg C", "Unit_DegreCelsi", "°C"] {
-        assert_eq!(text("ECT", unit, ""), "°C", "{unit}");
+        assert_eq!(text("Coolant", unit, ""), "°C", "{unit}");
     }
-    assert_eq!(text("ECT", "V", ""), "V");
+    assert_eq!(text("Coolant", "V", ""), "V");
 }
 
 #[test]

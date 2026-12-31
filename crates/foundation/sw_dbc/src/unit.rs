@@ -63,7 +63,7 @@ impl Signal {
     /// Whether its name or its comment says that it is a temperature.
     fn is_temperature(&self) -> bool {
         // `BatTempTarget` is one, `Attempts` is none
-        const OTHER_WORDS: [&str; 6] = ["attempt", "Attempt", "ATTEMPT", "emplate", "emporar", "TEMPORAR"];
+        const OTHER_WORDS: [&str; 7] = ["attempt", "Attempt", "ATTEMPT", "emplate", "emporar", "TEMPORARY", "TEMPORARILY"];
         let is_named = self.name.to_ascii_lowercase().contains("temp") && !OTHER_WORDS.iter().any(|word| self.name.contains(word));
         is_named || self.comment.to_ascii_lowercase().contains("temperature")
     }
