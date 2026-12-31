@@ -180,7 +180,7 @@ fn an_expression_that_gives_no_answer_is_told_from_one_that_says_no() {
 fn an_expression_that_cannot_run_is_refused_with_its_place() {
     for (text, at, why) in [
         ("id == 1 && id + 1", 11, "gives yes or no"),
-        ("id == 1 && name.lenght() == 5", 16, "there is no function"),
+        ("id == 1 && name.size() == 5", 16, "there is no function"),
         ("id == 1 && id + speed > 1", 16, "no field is called speed"),
         ("id == 1 && body + 1 == 2", 11, "body is a layer"),
         ("id == 1 && if extended { true } else { false }", 11, "statements"),

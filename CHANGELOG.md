@@ -20,13 +20,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Fields are dragged from the Inspector, pinned cards, event table heads, device trees and small lanes of panels (TL-383).
 - While a field is dragged, places that take it light up; the others say why not (TL-383).
 - Menus of fields offer Show as a lane, Put on the X axis and Put on the Y axis (TL-383).
-- `session.fields` lists a track's fields, shows them in lanes and puts them on XY axes; each is one undo (TL-383).
+- `session.fields` lists a track's fields and shows them in lanes or on XY axes; each is one undo (TL-383).
 - A track of video packets shows as a camera's lane: frames, key frames by colour, gaps empty (CAM-1).
-- `camera.step` and `camera.jump` move the playhead from frame to frame; `camera.frame` tells the frame at a time (CAM-1).
+- `camera.step` and `camera.jump` move the playhead between frames; `camera.frame` tells the frame at a time (CAM-1).
 - The Camera view tells the frame at the playhead, stepped by buttons and keys; pictures are not decoded yet (CAM-2).
 - Cameras are blank in an agent's pictures and films until the person allows `camera.see_frames`, once for each project (CAM-3).
 - Without that leave an agent gets no camera frames from `capture.item`, exports, derived tables, scripts or programs (CAM-3).
-- `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
+- `session.logic.stream` records a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).
 - The Python package puts values of a program on the timeline of the running app, by name (SCR-3).
@@ -60,11 +60,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.importers` lists the importers, `data.import` takes a file in with one by its id (FILE-26).
 - File, Import has Picture…, Note… and Text…, which keep a file in the project as it is (FILE-26).
 - "Signals of a DBC file…" in the menu of a CAN lane opens the CAN panel without a device (CAN-6).
-- "Filter..." in a lane's menu dims what does not match; the head counts the matches, Alt+] and Alt+[ go through them (TL-380).
-- Lanes of CAN frames filter by identifier, data and the signals of their DBC file, such as `EngineSpeed > 3000` (TL-380).
+- "Filter..." in a lane's menu dims what does not match and counts matches; Alt+] and Alt+[ go through them (TL-380).
+- Lanes of CAN frames filter by identifier, data and the signals of their DBC file, as `EngineSpeed > 3000` (TL-380).
 - Filters of lanes take calculations and calls too, such as `data[0] == 1`; the head marks them as slower (TL-380).
 - `session.lane_filters` sets, reads and clears the filter of a lane (TL-380).
-- "Signals of a DBC file…" in the menu of a lane of CAN frames opens the CAN panel there, without a device (CAN-6).
+- "Signals of a DBC file…" in a CAN lane's menu opens the CAN panel, without a device (CAN-6).
 - The CAN panel shows the frames of an imported log; sending and timers say why they are off (CAN-5).
 - A DBC file dropped or picked together with a CAN log is offered for its buses (CAN-8).
 - A DBC file dropped on a lane of CAN frames names its signals; elsewhere it goes into the project (CAN-6).
@@ -484,7 +484,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- The start text of agents tells what each tool does, how to ask `guide`, and the areas in one line (AI-31).
+- The start text of agents tells what each tool does, how to ask `guide`, and the areas (AI-31).
 - Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
 - An agent or program refused for moving the view is told where the person switches "Follow" on (AI-5).
 - One slim bar of pictures stands over every plot, map and chart; what is off says why (DATA-5).

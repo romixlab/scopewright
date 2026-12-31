@@ -56,7 +56,7 @@ impl SessionClock {
     ///
     /// [ClockError] when the clock cannot be made.
     pub fn clock(&self) -> Result<Clock, ClockError> {
-        Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "host".into())
+        self.called("host")
     }
 
     /// The clock as a question names it: every session of a project calls its own "host", this one is "session".
@@ -65,11 +65,15 @@ impl SessionClock {
     ///
     /// [ClockError] when the clock cannot be made.
     pub fn named(&self) -> Result<Clock, ClockError> {
-        Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "session".into())
+        self.called("session")
+    }
+
+    fn called(&self, name: &str) -> Result<Clock, ClockError> {
+        Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), name.into())
     }
 
     /// Its map onto [WALL_CLOCK], from the Unix epoch on.
-    fn anchor(&self) -> ClockMap {
+    pub fn anchor(&self) -> ClockMap {
         ClockMap::offset(self.key, WALL_CLOCK, Tick(self.wall_zero.0.saturating_neg()), Tick(0))
     }
 }
