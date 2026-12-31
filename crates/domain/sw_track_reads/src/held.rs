@@ -67,7 +67,7 @@ pub struct Found {
     /// The key of the clock its items count; `None` for one its run does not define.
     pub(super) clock: Option<ClockKey>,
     /// Whether it holds a series of numbers, not events.
-    series: bool,
+    pub(super) series: bool,
     /// Whether its items come at a pace, so that a late one is worth a word: samples, and not a number a device tells
     /// when it changes.
     pub(super) paced: bool,

@@ -28,7 +28,7 @@ pub struct NumbersWanted {
 }
 
 /// Which number of an item is wanted.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum NumberPick {
     /// The one number the item is.
     Whole,
@@ -257,7 +257,7 @@ fn told(number: sw_reader::ItemNumber<'_>) -> HeldNumber {
 }
 
 /// The number in `cell`; `None` for a yes or no, a text and bytes.
-fn number_of(cell: &FieldCell) -> Option<f64> {
+pub(super) fn number_of(cell: &FieldCell) -> Option<f64> {
     match cell {
         #[expect(
             clippy::cast_precision_loss,
