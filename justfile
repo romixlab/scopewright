@@ -143,6 +143,7 @@ install:
     cargo build --profile deploy --locked -p scopewright -p sw_launch -p sw_worker
     rm -rf target/deploy/release && mkdir target/deploy/release
     cp target/deploy/scopewright target/deploy/scopewright-launch target/deploy/sw_worker deploy/scopewright.desktop deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE target/deploy/release/
+    cp -r skills target/deploy/release/
     target/deploy/release/scopewright self install --local
 
 # cargo puts it in ~/.cargo/bin (%USERPROFILE%\.cargo\bin on Windows), which rustup's installer adds to PATH. The

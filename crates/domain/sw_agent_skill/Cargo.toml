@@ -1,0 +1,23 @@
+[package]
+name = "sw_agent_skill"
+description = "Puts the skill for coding agents of an installed release into the folders those agents read, renews it and takes it away, and leaves what it did not make"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the record of what was made, kept in the install's folder
+serde = { workspace = true }
+toml = { workspace = true, features = ["parse"] }
+# whether a copy is still as it was written
+sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

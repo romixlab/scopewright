@@ -6,6 +6,7 @@ use crate::cli::{self, Command};
 use crate::display::{self, Display, Projects};
 use crate::export_cli::ExportArgs;
 use crate::link_cli::{self, Given};
+use crate::self_skill::AtStart;
 use crate::{chart_cli, check_cli, config, export_cli, guide_cli, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
@@ -167,11 +168,13 @@ fn window(info: BuildInfo, layered: Layered, (data, given): (Data, Option<Given>
     // on Wayland each window has a thread of its own, so a slow or hidden one holds no other up (vhrd_egui PLT-25)
     let (shown_on, projects, folder) = (Display::of_process(), Projects::default(), data.folder.clone());
     let (held, last_run) = (projects.clone(), display::told(folder.as_deref()));
+    let AtStart { skill, notices: renewed, warnings: not_renewed } = AtStart::of(launched.as_ref());
     let make = move |cx: &ve_native::WindowCx<'_>| -> Result<Box<dyn ve_native::WindowApp>, ve_native::AppError> {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
         app.use_programs((crate::RELEASE_KEYS, crate::WITHDRAWN_MODULES), std::env::var_os("PATH"));
         held.hold(app.session().commands().clone());
-        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
+        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch).chain(not_renewed), notices.into_iter().chain(renewed));
+        app.use_skill(&cx.egui_ctx, skill);
         if let Some(projects) = last_run {
             app.tell_desktop_ended(display::TOLD, projects);
         }

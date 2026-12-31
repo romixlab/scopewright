@@ -154,6 +154,7 @@ impl Shared {
             Across::of(ctx).wake_all();
         }
         crate::always::declare(ctx, s);
+        crate::skill_page::declare(ctx, s);
         crate::puck::declare(s);
         crate::drawing::declare(ctx, s);
         if let Some(is_on) = crate::export_modules::declare(ctx, s, on_path) {

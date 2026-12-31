@@ -118,7 +118,8 @@ data and projects stay where they are.
 Examples:
   scopewright self releases                 the kept releases, the current one marked
   scopewright self switch 0.27.0-ab12cd3    run that release from the next start
-  scopewright self install --local          add this build as a new release, on trial";
+  scopewright self install --local          add this build as a new release, on trial
+  scopewright self skill                    the skill for coding agents: where it is";
 
 /// What the arguments ask for.
 #[derive(Debug, Parser)]
@@ -259,6 +260,8 @@ pub enum SelfCommand {
         #[command(flatten)]
         root: Root,
     },
+    /// Say where the skill for coding agents is; install it into their folders or remove it
+    Skill(crate::self_skill::SkillArgs),
     /// Remove the install: the launcher on PATH, the menu entry, the icon and every kept release
     #[cfg(target_os = "linux")]
     #[command(

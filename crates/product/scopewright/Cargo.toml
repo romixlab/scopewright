@@ -140,6 +140,8 @@ eventfull_audio_in = { workspace = true }
 sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# `scopewright self skill`, and what the app made kept at its release (AI-47)
+sw_agent_skill = { workspace = true }
 # the checks of a project, for `scopewright check` (SCR-13)
 sw_script_track = { workspace = true }
 sw_serve = { workspace = true }
