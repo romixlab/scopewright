@@ -2,9 +2,9 @@
 //! of a signal with named values. The numbers of a signal are told by their type alone, so a timeline draws them as a curve.
 
 use std::sync::Arc;
+use sw_can_items::ITEMS_CRATE;
+use sw_can_items::{CAN_MESSAGE_PATH, CanMessageOwned, CanProblem, CanSignalOwned, RawNumber, SIGNAL_STATE_PATH, SignalStateOwned};
 use sw_describe::{DECIMALS, Describe, Description, FieldValue, Holds, ItemKind};
-use sw_items::ITEMS_CRATE;
-use sw_items::can::{CAN_MESSAGE_PATH, CanMessageOwned, CanProblem, CanSignalOwned, RawNumber, SIGNAL_STATE_PATH, SignalStateOwned};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
 /// Class of a message that is as the file describes it, and of a state the file names.

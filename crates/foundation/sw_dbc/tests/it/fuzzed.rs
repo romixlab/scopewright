@@ -1,7 +1,7 @@
 //! Any bytes as a DBC file, for the fuzz target `dbc` and the replay of its corpus.
 
+use sw_can_items::CAN_SIGNALS_MAX;
 use sw_dbc::{Database, LABELS_MAX, MESSAGES_MAX, PROBLEMS_MAX, RANGES_MAX, parse};
-use sw_items::can::CAN_SIGNALS_MAX;
 
 /// Reads `file`, then every signal of every message out of frames with nothing and with everything set.
 ///

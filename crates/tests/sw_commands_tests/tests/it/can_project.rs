@@ -13,6 +13,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, NewPartOwned};
 use sw_api_types::TapeRun;
+use sw_can_items::CanMessageOwned;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{RunId, Tick};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
@@ -23,7 +24,6 @@ use sw_decode_api::{
     Port, no_params,
 };
 use sw_fake_can_bus::FakeCanBus;
-use sw_items::can::CanMessageOwned;
 use sw_session_api::{AttachmentId, Can as _, JobStateOwned, Jobs as _, Project as _, Session as _, SourceKind, Sources as _, Tapes as _};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_can_bus::{CanId, FrameKind, FrameOwned};

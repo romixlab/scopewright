@@ -1,6 +1,6 @@
 //! What a capture holds: packets, and the interfaces they came from.
 
-use sw_items::net::LinkType;
+use sw_net_items::LinkType;
 use ww_si::{Bytes, Nanos};
 
 /// A packet as the file holds it, its bytes borrowed from the reader.

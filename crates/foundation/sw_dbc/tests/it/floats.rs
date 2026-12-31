@@ -1,7 +1,7 @@
 //! Signals that are floats: `SIG_VALTYPE_`.
 
+use sw_can_items::RawNumber;
 use sw_dbc::{Database, NumberKind, parse};
-use sw_items::can::RawNumber;
 
 /// What the bits of the signal `lane` of `database` are.
 fn number(database: &Database, lane: &str) -> NumberKind {

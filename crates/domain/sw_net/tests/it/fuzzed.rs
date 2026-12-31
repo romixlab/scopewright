@@ -2,8 +2,8 @@
 //!
 //! The first line is the filter, the rest an Ethernet frame.
 
-use sw_items::net::{Frame, FrameNumber, LinkType};
 use sw_net::{Filter, FilterError};
+use sw_net_items::{Frame, FrameNumber, LinkType};
 use ww_api::prelude::{MaxLen, RefVec};
 use ww_si::Bytes;
 

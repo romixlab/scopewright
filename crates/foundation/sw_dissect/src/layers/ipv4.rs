@@ -2,8 +2,8 @@
 
 use crate::{Checksum, Claim, Dissector, Field, Layer, Next, Stop, Value, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS;
-use sw_items::net::{IPV4_PATH, IpAddress, Ipv4, TroubleKind};
+use sw_net_items::ITEMS;
+use sw_net_items::{IPV4_PATH, IpAddress, Ipv4, TroubleKind};
 use ww_si::Bytes;
 
 /// The track of its headers.

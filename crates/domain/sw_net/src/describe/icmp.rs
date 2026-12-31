@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_items::net::{ICMP_PATH, Icmp, IpVersion};
+use sw_net_items::{ICMP_PATH, Icmp, IpVersion};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });
@@ -94,7 +94,7 @@ fn name(version: IpVersion, message_type: u8) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::{TOLD, tell};
-    use sw_items::net::{FrameNumber, Icmp, IcmpEcho, IpVersion};
+    use sw_net_items::{FrameNumber, Icmp, IcmpEcho, IpVersion};
     use ww_api::prelude::SerializeShrinkWrap as _;
 
     /// The line of a message, whose fields must be those declared.

@@ -2,8 +2,8 @@
 
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS;
-use sw_items::net::{ARP_PATH, Arp};
+use sw_net_items::ITEMS;
+use sw_net_items::{ARP_PATH, Arp};
 
 /// The track of its headers.
 pub(crate) const PORT: Port = Port::linked("arp", ItemType::of(&ITEMS, ARP_PATH));

@@ -1,7 +1,7 @@
 //! What a dissector is, and what it answers.
 
 use crate::{Field, Layer, Stop};
-use sw_items::net::LinkType;
+use sw_net_items::LinkType;
 
 /// A number that says which protocol comes next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -8,7 +8,7 @@ use crate::token::{Kind, Tokens};
 use alloc::borrow::ToOwned as _;
 use alloc::string::String;
 use alloc::vec::Vec;
-use sw_items::can::CAN_UNIT_MAX;
+use sw_can_items::CAN_UNIT_MAX;
 use ww_si::Index;
 
 /// The signal after the word `SG_`.

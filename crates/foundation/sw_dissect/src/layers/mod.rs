@@ -2,8 +2,8 @@
 
 use crate::Dissector;
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS;
-use sw_items::net::{CONNECTION_PATH, TROUBLE_PATH};
+use sw_net_items::ITEMS;
+use sw_net_items::{CONNECTION_PATH, TROUBLE_PATH};
 
 /// The track of the connections.
 pub const CONNECTIONS: Port = Port::linked("connections", ItemType::of(&ITEMS, CONNECTION_PATH));

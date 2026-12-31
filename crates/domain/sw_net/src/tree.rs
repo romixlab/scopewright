@@ -2,8 +2,8 @@
 
 use crate::input;
 use sw_dissect::{Dissector, FRAME_FIELDS, Field, Place, Sink, Value, dissect};
-use sw_items::net::{Frame, TroubleKind};
 use sw_net_api::{PACKET_ROWS_MAX, PacketRowKind, PacketRowOwned};
+use sw_net_items::{Frame, TroubleKind};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Index};
 

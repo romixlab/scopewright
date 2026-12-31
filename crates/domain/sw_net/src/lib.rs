@@ -18,7 +18,7 @@ pub use reads::{Reply, SCAN_MAX, check, packet, packets};
 pub use tree::{Tree, tree};
 
 use sw_dissect::Input;
-use sw_items::net::Frame;
+use sw_net_items::Frame;
 
 /// The stored `frame` as the dissectors take it.
 fn input<'f>(frame: &'f Frame<'_>) -> Input<'f> {

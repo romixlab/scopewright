@@ -2,8 +2,8 @@
 
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS;
-use sw_items::net::{ETHERNET_PATH, Ethernet, LinkType};
+use sw_net_items::ITEMS;
+use sw_net_items::{ETHERNET_PATH, Ethernet, LinkType};
 
 /// The track of its headers.
 pub(crate) const PORT: Port = Port::linked("ethernet", ItemType::of(&ITEMS, ETHERNET_PATH));

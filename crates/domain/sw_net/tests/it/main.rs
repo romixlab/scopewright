@@ -3,9 +3,9 @@
 mod filter;
 mod fuzzed;
 
-use sw_items::net::{Frame, FrameNumber, LinkType};
 use sw_net::{Line, fields, tree};
 use sw_net_api::PacketRowKind;
+use sw_net_items::{Frame, FrameNumber, LinkType};
 use ww_api::prelude::{MaxLen, RefVec};
 use ww_si::Bytes;
 

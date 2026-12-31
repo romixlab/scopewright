@@ -1,7 +1,7 @@
 //! The header of a TCP segment, told as text.
 
 use crate::told::{Told, bytes, told};
-use sw_items::net::LinkType;
+use sw_net_items::LinkType;
 
 /// Where the segment begins: after Ethernet and an IPv4 header without options.
 const SEGMENT: usize = 34;

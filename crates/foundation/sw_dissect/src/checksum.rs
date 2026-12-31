@@ -1,6 +1,6 @@
 //! The checksum of the internet protocols (RFC 1071).
 
-use sw_items::net::IpAddress;
+use sw_net_items::IpAddress;
 
 /// The sum of 16-bit words that IPv4, ICMP, TCP and UDP check themselves with.
 #[derive(Debug, Clone, Copy, Default)]

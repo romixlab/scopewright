@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_items::net::{IPV4_PATH, Ipv4};
+use sw_net_items::{IPV4_PATH, Ipv4};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 inventory::submit!(Linked { make: || TOLD.linked() });

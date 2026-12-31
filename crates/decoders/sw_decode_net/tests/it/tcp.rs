@@ -3,7 +3,7 @@
 use crate::{decode, of};
 use sw_decode_api::Decoded;
 use sw_decode_net::CONNECTIONS_MAX;
-use sw_items::net::{Connection, ConnectionState, Side, Tcp};
+use sw_net_items::{Connection, ConnectionState, Side, Tcp};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 const FIN: u8 = 0x01;

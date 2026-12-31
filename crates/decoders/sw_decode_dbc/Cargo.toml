@@ -13,7 +13,7 @@ publish = false
 # the file: messages, signals and their units
 sw_dbc = { workspace = true }
 sw_decode_api = { workspace = true }
-sw_items = { workspace = true }
+sw_can_items = { workspace = true }
 # the bytes of the items, in and out
 ww_api = { workspace = true }
 # the frames of the input
@@ -22,7 +22,7 @@ ww_si = { workspace = true, features = ["counting", "information", "time"] }
 
 [dev-dependencies]
 # the owned form of the items
-sw_items = { workspace = true, features = ["std"] }
+sw_can_items = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

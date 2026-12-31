@@ -3,9 +3,9 @@
 mod lanes;
 mod timeouts;
 
+use sw_can_items::{CanMessageOwned, CanProblem, RawNumber};
 use sw_decode_api::{BadFile, DecodeFile, Decoded, Decoder, DecoderKind, Input, NotAnItem, Span};
 use sw_decode_dbc::{DBC, FRAMES, MESSAGES};
-use sw_items::can::{CanMessageOwned, CanProblem, RawNumber};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, RefVec, SerializeShrinkWrap as _};
 use ww_can_bus::{CanId, Frame, FrameKind, RxFrame};
 use ww_si::{Bytes, Nanos};

@@ -1,7 +1,7 @@
 //! Where bits lie: both byte orders, signs, multiplexing.
 
+use sw_can_items::RawNumber;
 use sw_dbc::{Database, parse};
-use sw_items::can::RawNumber;
 
 /// A file of one message of 8 bytes with `signals`.
 fn file(signals: &str) -> Database {

@@ -1,0 +1,33 @@
+[package]
+name = "sw_net_items"
+description = "The frames of a network capture as items on tracks, the headers of their layers, the connections they make up and what is wrong with them"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the item types (wire_weaver docs/evolution/versions.md): tapes store them, so a stable line; a
+# change bumps it as the evolution test in tests/it asks
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
+[features]
+default = ["std"]
+# The owned forms of the items; off, the items need only core and alloc
+std = ["sw_items/std", "ww_api/std", "ww_si/std"]
+
+[dependencies]
+# how a crate of item types is named
+sw_items = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["information", "counting"] }
+
+[dev-dependencies]
+wire_weaver_evolution = { workspace = true, features = ["source"] }
+ww_self = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

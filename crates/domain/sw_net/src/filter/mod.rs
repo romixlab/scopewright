@@ -21,7 +21,7 @@ mod value;
 use crate::input;
 use check::{Check, Found};
 use sw_dissect::{FRAME_KEPT, FRAME_LENGTH, FRAME_NUMBER, Sink as _, Value, dissect};
-use sw_items::net::Frame;
+use sw_net_items::Frame;
 use ww_si::units::Item;
 use ww_si::{Bytes, Index};
 

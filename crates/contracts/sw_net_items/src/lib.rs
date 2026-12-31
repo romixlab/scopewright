@@ -7,10 +7,16 @@
 //! the frame's bytes again when somebody looks, so it is never stored.
 //!
 //! No item says its time: an item of a file stands where its run does, and moves with it.
+//!
+//! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes only as
+//! wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). A writer names the crate by [ITEMS].
+
+#![cfg_attr(not(feature = "std"), no_std)]
 
 mod address;
 mod arp;
 mod connection;
+pub mod definitions;
 mod ethernet;
 mod frame;
 mod icmp;
@@ -31,3 +37,26 @@ pub use transport::{TCP_PATH, Tcp, TcpFlags, UDP_PATH, Udp};
 #[cfg(feature = "std")]
 pub use trouble::TroubleOwned;
 pub use trouble::{TROUBLE_PATH, Trouble, TroubleKind};
+
+use sw_items::ItemCrate;
+use ww_api::ww_version::{FullVersion, WireVersion};
+
+/// The crate that names every item type here: the first half of an eventfull item type.
+pub const ITEMS_CRATE: &str = "sw_net_items";
+
+/// The crate's name and version, as a track names the crate of its item type.
+pub const ITEMS_VERSION: FullVersion<'static> = ww_api::full_version!();
+
+/// The wire version of every item type here, as `[package.metadata.wire_weaver]` in `Cargo.toml` declares it.
+pub const WIRE: WireVersion = ww_api::wire_version!();
+
+/// This crate, as a track and a run name it.
+pub const ITEMS: ItemCrate = ItemCrate {
+    version: ITEMS_VERSION,
+    wire: WIRE,
+    hash: &definitions::SOURCE_API_HASH,
+    bundle: definitions::SOURCE_BUNDLE,
+};
+
+/// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
+pub const VERSION: u32 = 1;

@@ -1,7 +1,7 @@
 //! UDP over IPv4 over Ethernet.
 
 use crate::told::{bytes, told};
-use sw_items::net::LinkType;
+use sw_net_items::LinkType;
 
 /// A datagram of 4 bytes from 192.0.2.1:12345 to 192.0.2.2:53000, padded to the 60 bytes of the shortest Ethernet frame.
 fn frame() -> Vec<u8> {

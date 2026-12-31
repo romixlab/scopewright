@@ -3,7 +3,7 @@
 
 use crate::told::{Told, bytes, told};
 use sw_dissect::{Input, Sink, dissect};
-use sw_items::net::{FrameNumber, Ipv6, LinkType};
+use sw_net_items::{FrameNumber, Ipv6, LinkType};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 use ww_si::Bytes;
 

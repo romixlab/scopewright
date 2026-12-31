@@ -2,7 +2,7 @@
 
 use alloc::borrow::{Cow, ToOwned as _};
 use alloc::string::String;
-use sw_items::can::CAN_NAME_MAX;
+use sw_can_items::CAN_NAME_MAX;
 
 /// The characters of `bytes`: UTF-8 where they are that, else Windows-1252, which has one for each byte.
 pub(crate) fn text_of(bytes: &[u8]) -> Cow<'_, str> {

@@ -1,7 +1,7 @@
 //! What a listener hears of a frame, as text, and frames made of bytes.
 
 use sw_dissect::{Dissector, Field, Input, Place, Segment, Sink, Value, dissect};
-use sw_items::net::{FrameNumber, LinkType, StreamNumber, TroubleKind};
+use sw_net_items::{FrameNumber, LinkType, StreamNumber, TroubleKind};
 use ww_si::{Bytes, Index};
 
 /// Writes down everything it hears, a line each.

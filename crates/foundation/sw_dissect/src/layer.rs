@@ -2,7 +2,7 @@
 
 use crate::{Field, Segment, Sink, Value};
 use alloc::vec;
-use sw_items::net::{FrameNumber, IpAddress, Ipv4Address, Ipv6Address, MacAddress, StreamNumber, TroubleKind};
+use sw_net_items::{FrameNumber, IpAddress, Ipv4Address, Ipv6Address, MacAddress, StreamNumber, TroubleKind};
 use ww_api::prelude::SerializeShrinkWrap;
 use ww_si::Bytes;
 

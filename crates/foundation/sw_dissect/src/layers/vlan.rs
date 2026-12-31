@@ -2,8 +2,8 @@
 
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, Value, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS;
-use sw_items::net::{VLAN_PATH, Vlan};
+use sw_net_items::ITEMS;
+use sw_net_items::{VLAN_PATH, Vlan};
 
 /// The track of its headers.
 pub(crate) const PORT: Port = Port::linked("vlan", ItemType::of(&ITEMS, VLAN_PATH));

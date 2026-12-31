@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_items::net::{VLAN_PATH, Vlan};
+use sw_net_items::{VLAN_PATH, Vlan};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// A number below this in the place of the EtherType is the length of the frame's data.
@@ -60,7 +60,7 @@ fn tell(payload: &[u8]) -> Option<Description> {
 mod tests {
     use super::{TOLD, tell};
     use sw_describe::{Description, FieldValue};
-    use sw_items::net::{FrameNumber, Vlan};
+    use sw_net_items::{FrameNumber, Vlan};
     use ww_api::prelude::SerializeShrinkWrap as _;
 
     fn told(drop_eligible: bool, ether_type: u16) -> Description {

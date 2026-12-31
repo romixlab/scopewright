@@ -17,7 +17,7 @@ mod vlan;
 
 use std::sync::Arc;
 use sw_describe::{Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
-use sw_items::ITEMS_CRATE;
+use sw_net_items::ITEMS_CRATE;
 
 /// Class of an item that is as it should be.
 const WELL: u8 = 0;
@@ -105,8 +105,8 @@ fn described((line, short, class): (String, String, u8), title: &str, fields: Ve
 #[cfg(test)]
 mod tests {
     use sw_describe::{Describers, FieldValue};
-    use sw_items::ITEMS_CRATE;
-    use sw_items::net::{FrameNumber, UDP_PATH, Udp};
+    use sw_net_items::ITEMS_CRATE;
+    use sw_net_items::{FrameNumber, UDP_PATH, Udp};
     use ww_api::prelude::SerializeShrinkWrap as _;
     use ww_si::Bytes;
 

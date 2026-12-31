@@ -18,7 +18,7 @@ toml = { workspace = true, features = ["parse"] }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 sw_devices = { workspace = true }
-sw_items = { workspace = true, features = ["std"] }
+sw_can_items = { workspace = true, features = ["std"] }
 # the frames: their identifiers, kinds and data, decoded from a track's items
 ww_can_bus = { workspace = true, features = ["std"] }
 # where a bus lies in its device's API

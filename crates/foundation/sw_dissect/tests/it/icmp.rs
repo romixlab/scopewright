@@ -3,7 +3,7 @@
 
 use crate::ipv6::{frame as of_ipv6, item, whole};
 use crate::told::{Told, bytes, told};
-use sw_items::net::{Icmp, IcmpEcho, IpVersion, LinkType};
+use sw_net_items::{Icmp, IcmpEcho, IpVersion, LinkType};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// A packet of IPv4 with a UDP datagram of 4 bytes, as an error quotes it.

@@ -2,7 +2,7 @@
 
 use alloc::string::String;
 use core::fmt;
-use sw_items::net::{Ipv4Address, Ipv6Address, MacAddress};
+use sw_net_items::{Ipv4Address, Ipv6Address, MacAddress};
 
 /// A field a dissector can tell, declared once in its module.
 #[derive(Debug, PartialEq, Eq)]

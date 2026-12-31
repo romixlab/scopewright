@@ -1,6 +1,6 @@
 //! The reader of captures behind the contract a reader module has: the worker runs it, so a damaged file ends no session.
 //!
-//! A capture is one recording with one track of [Frame](sw_items::net::Frame)s, in the order of their times. It starts at its
+//! A capture is one recording with one track of [Frame](sw_net_items::Frame)s, in the order of their times. It starts at its
 //! first packet and counts nanoseconds from there.
 
 use crate::queue::{Due, Queue};
@@ -12,10 +12,10 @@ use eventfull_reader_module::api::{
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, name, sentence};
 use eventfull_reader_module::{BundleOwned, Desk, EventItems, Module, Reader as FileReader, Result as ReadResult, Work, unfit};
 use eventfull_time::{ClockDefOwned, ClockKey, ClockOrigin, Rate, Tick};
-use sw_items::definitions::{SOURCE_API_HASH, SOURCE_BUNDLE};
-use sw_items::net::{FRAME_PATH, FRAMES_LABEL};
 use sw_items::tape::{FILE_DIMENSION, is_date};
-use sw_items::{ITEMS_VERSION, WIRE};
+use sw_net_items::definitions::{SOURCE_API_HASH, SOURCE_BUNDLE};
+use sw_net_items::{FRAME_PATH, FRAMES_LABEL};
+use sw_net_items::{ITEMS_VERSION, WIRE};
 use ww_si::{Bytes, Nanos, Ppm};
 use ww_tape::{
     ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, Magnitude, MagnitudeOf, Segment, TrackDefOwned, TrackKindOwned, TrackNum,

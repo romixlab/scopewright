@@ -4,7 +4,7 @@ mod tcp;
 
 use sw_decode_api::{Decoded, Input, NotAnItem, Span};
 use sw_decode_net::{DECODER, FRAMES};
-use sw_items::net::{Connection, Ethernet, Frame, FrameNumber, LinkType, Side, TroubleOwned, Udp};
+use sw_net_items::{Connection, Ethernet, Frame, FrameNumber, LinkType, Side, TroubleOwned, Udp};
 use ww_api::prelude::{DeserializeShrinkWrap as _, DeserializeShrinkWrapOwned as _, MaxLen, RefVec, SerializeShrinkWrap as _};
 use ww_si::{Bytes, Nanos};
 

@@ -2,8 +2,8 @@
 
 use crate::{Claim, Dissector, Field, Layer, Next, Segment, Stop, ValueKind};
 use sw_decode_api::{ItemType, Port};
-use sw_items::ITEMS;
-use sw_items::net::{Endpoint, FlowProtocol, TroubleKind, UDP_PATH, Udp};
+use sw_net_items::ITEMS;
+use sw_net_items::{Endpoint, FlowProtocol, TroubleKind, UDP_PATH, Udp};
 use ww_si::Bytes;
 
 /// The track of its headers.

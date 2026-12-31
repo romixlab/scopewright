@@ -8102,11 +8102,23 @@ dependencies = [
  "eventfull_core",
  "inventory",
  "serde",
+ "sw_can_items",
  "sw_capture",
  "sw_describe",
  "sw_devices",
- "sw_items",
  "toml",
+ "ww_api",
+ "ww_can_bus",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_can_items"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_items",
+ "wire_weaver_evolution",
  "ww_api",
  "ww_can_bus",
  "ww_self",
@@ -8488,6 +8500,7 @@ dependencies = [
  "sw_api_types",
  "sw_areas_api",
  "sw_can",
+ "sw_can_items",
  "sw_capture",
  "sw_capture_api",
  "sw_chart_board",
@@ -8750,7 +8763,7 @@ dependencies = [
 name = "sw_dbc"
 version = "0.37.0-beta.2"
 dependencies = [
- "sw_items",
+ "sw_can_items",
  "ww_can_bus",
  "ww_numeric",
  "ww_si",
@@ -8762,6 +8775,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_core",
  "inventory",
+ "sw_can_items",
  "sw_capture",
  "sw_decode_api",
  "sw_describe",
@@ -8796,9 +8810,9 @@ dependencies = [
 name = "sw_decode_dbc"
 version = "0.37.0-beta.2"
 dependencies = [
+ "sw_can_items",
  "sw_dbc",
  "sw_decode_api",
- "sw_items",
  "ww_api",
  "ww_can_bus",
  "ww_si",
@@ -8810,7 +8824,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "sw_decode_api",
  "sw_dissect",
- "sw_items",
+ "sw_net_items",
  "ww_api",
  "ww_si",
 ]
@@ -9070,7 +9084,7 @@ name = "sw_dissect"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_decode_api",
- "sw_items",
+ "sw_net_items",
  "ww_api",
  "ww_self",
  "ww_si",
@@ -9544,7 +9558,6 @@ dependencies = [
  "eventfull_core",
  "wire_weaver_evolution",
  "ww_api",
- "ww_can_bus",
  "ww_i2c",
  "ww_self",
  "ww_si",
@@ -9951,8 +9964,8 @@ dependencies = [
  "sw_capture_api",
  "sw_describe",
  "sw_dissect",
- "sw_items",
  "sw_net_api",
+ "sw_net_items",
  "sw_reader",
  "sw_session_host",
  "sw_track_reads",
@@ -9969,6 +9982,17 @@ dependencies = [
  "sw_capture_api",
  "wire_weaver",
  "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_net_items"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_items",
+ "wire_weaver_evolution",
+ "ww_api",
+ "ww_self",
  "ww_si",
 ]
 
@@ -10078,6 +10102,7 @@ dependencies = [
  "eventfull_reader_module",
  "eventfull_time",
  "sw_items",
+ "sw_net_items",
  "ww_api",
  "ww_si",
  "ww_tape",
@@ -11128,6 +11153,7 @@ dependencies = [
  "sw_items",
  "sw_jobs",
  "sw_modules",
+ "sw_net_items",
  "sw_paths",
  "sw_session",
  "sw_session_api",

@@ -25,7 +25,7 @@ pub use error::PcapError;
 pub use module::{PACKETS, add, share_read};
 pub use packet::{Interface, Packet};
 pub use reader::{Reader, Step};
-pub use sw_items::net::LinkType;
+pub use sw_net_items::LinkType;
 
 /// The extensions of the files it reads, in lower case.
 pub const EXTENSIONS: &[&str] = &["pcap", "pcapng", "cap"];

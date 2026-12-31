@@ -2,7 +2,7 @@
 
 use crate::{Dissector, Field, Value};
 use core::ops::Range;
-use sw_items::net::{Endpoint, FlowProtocol, StreamNumber, TcpFlags, TroubleKind};
+use sw_net_items::{Endpoint, FlowProtocol, StreamNumber, TcpFlags, TroubleKind};
 use ww_si::Bytes;
 
 /// Where in a frame something lies, in bytes from its first.

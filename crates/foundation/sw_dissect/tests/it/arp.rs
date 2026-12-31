@@ -2,7 +2,7 @@
 
 use crate::told::{bytes, told};
 use crate::vlan::items_on;
-use sw_items::net::{Arp, FrameNumber, Ipv4Address, LinkType, MacAddress};
+use sw_net_items::{Arp, FrameNumber, Ipv4Address, LinkType, MacAddress};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// 192.0.2.1 asks everybody for the MAC address of 192.0.2.2, padded to the 60 bytes of the shortest Ethernet frame.

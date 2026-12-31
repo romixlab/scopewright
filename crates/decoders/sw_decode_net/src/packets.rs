@@ -4,7 +4,7 @@ use crate::flows::Flows;
 use alloc::vec;
 use sw_decode_api::{Decoder, Input, NotAnItem, Output, Span};
 use sw_dissect::{CONNECTIONS, Segment, Sink, TROUBLES, dissect};
-use sw_items::net::{Frame, FrameNumber, StreamNumber, Trouble, TroubleKind};
+use sw_net_items::{Frame, FrameNumber, StreamNumber, Trouble, TroubleKind};
 use ww_api::prelude::{DeserializeShrinkWrap as _, MaxLen, SerializeShrinkWrap};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};

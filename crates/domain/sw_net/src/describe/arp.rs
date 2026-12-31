@@ -2,7 +2,7 @@
 
 use super::{Told, WELL, described, integer};
 use sw_describe::{Description, FieldDef, FieldValue, Holds, Linked};
-use sw_items::net::{ARP_PATH, Arp};
+use sw_net_items::{ARP_PATH, Arp};
 use ww_api::prelude::DeserializeShrinkWrap as _;
 
 /// The operation that asks for a MAC address.
@@ -60,7 +60,7 @@ fn tell(payload: &[u8]) -> Option<Description> {
 #[cfg(test)]
 mod tests {
     use super::{TOLD, tell};
-    use sw_items::net::{Arp, FrameNumber, Ipv4Address, MacAddress};
+    use sw_net_items::{Arp, FrameNumber, Ipv4Address, MacAddress};
     use ww_api::prelude::SerializeShrinkWrap as _;
 
     /// The line of `operation` that 192.0.2.`from` sends to 192.0.2.`to`.

@@ -4,7 +4,7 @@ use crate::packet::Packet;
 use crate::{PcapError, Reader, Step};
 use core::ops::Range;
 use std::collections::BTreeMap;
-use sw_items::net::{FRAME_BYTES_MAX, Frame, FrameNumber};
+use sw_net_items::{FRAME_BYTES_MAX, Frame, FrameNumber};
 use ww_api::prelude::{MaxLen, RefVec, SerializeShrinkWrap as _};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Nanos};
@@ -173,7 +173,7 @@ fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::{HELD_MAX, Queue};
-    use sw_items::net::FrameOwned;
+    use sw_net_items::FrameOwned;
     use ww_api::prelude::DeserializeShrinkWrapOwned as _;
     use ww_si::Bytes;
 

@@ -4,7 +4,7 @@
 use crate::packet::{FileClock, Interface, on_the_wire};
 use crate::source::{Order, Source, Stop, Values};
 use crate::{BLOCK_MAX, INTERFACES_MAX, NAME_MAX, Packet, PcapError};
-use sw_items::net::LinkType;
+use sw_net_items::LinkType;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Secs};
 
