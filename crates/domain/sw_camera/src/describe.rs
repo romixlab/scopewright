@@ -33,7 +33,10 @@ impl Describe for PacketDescriber {
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
-        let packet = Packet::from_ww_bytes(payload).ok()?;
+        let Ok(packet) = Packet::from_ww_bytes(payload) else {
+            // told as nothing, its bytes would show as they are
+            return Some(damaged(payload.len()));
+        };
         let (name, size) = (name_of(packet.frame_type), bytes_of(&packet));
         let class = if packet.keyframe { KEY } else { PREDICTED };
         let mut told = Description::new(format!("{name} {size} B"), name.to_owned(), class).titled(format!("{name} frame"));
@@ -60,6 +63,14 @@ impl Describe for PacketDescriber {
     fn about(&self, name: &str) -> Option<&str> {
         meaning(&ABOUT, name)
     }
+}
+
+/// What is told of `size` bytes that are no whole packet.
+fn damaged(size: usize) -> Description {
+    let mut told = Description::new(format!("damaged frame {size} B"), "damaged".to_owned(), PREDICTED).titled("Damaged frame".to_owned());
+    told.row("type", "damaged".to_owned());
+    told.text("type", "damaged".to_owned());
+    told
 }
 
 /// The short name of a type of frame.
@@ -94,5 +105,11 @@ mod tests {
                 assert_eq!(told.rows().len(), fields.len(), "a row for each field and no other, such as its bytes");
             }
         });
+    }
+
+    #[test]
+    fn a_damaged_packet_is_told_without_its_bytes_too() {
+        let told = PacketDescriber.describe(&[0xff, 0xee], 0, 5).expect("else its bytes would show");
+        assert_eq!(told.line, "damaged frame 2 B");
     }
 }

@@ -30,6 +30,7 @@ Whether your pictures and films show what a camera saw:
 {"tool":"query","arguments":{"path":"camera.sees_frames"}}
 ```
 
-Until the person allows it, a camera's lane and view are grey in all you take, and `blanked` says `Camera`. `camera.see_frames`
-asks them, for this project until it closes. Call it only when the job needs the pictures. If you run on a cloud model, what you
-see goes to the maker of that model; the question tells them so. This version does not decode the pictures yet.
+Until the person allows it, a camera's lane and view are grey in all you take, and `blanked` says `Camera`; `capture.item`
+gives an empty `payload`, and no export, derived table, script or program of yours gets the track. `camera.see_frames` asks them,
+for this project until it closes. Call it only when the job needs the frames. If you run on a cloud model, what you see goes to
+the maker of that model; the question tells them so. This version does not decode the pictures yet.

@@ -5,6 +5,7 @@ use crate::ExportModules;
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use sw_actors::Actors;
+use sw_api_types::TrackRef;
 use sw_data_api::DataError;
 use sw_describe::Describers;
 use sw_exports_api::{EXPORT_SETTINGS_MAX, ExportRefused};
@@ -103,6 +104,14 @@ pub trait ExportHost: Send + Sync + 'static {
     ///
     /// It was let run as one that keeps the data here, or as one that writes none of its instruction files.
     fn let_run(&self, cx: &CallContext, export: &Export<'_>) -> Result<(), Error>;
+
+    /// Refuses an export of `tracks` of `session` for the caller of `cx`, where one is a camera whose frames the caller may not
+    /// see (CAM-3).
+    ///
+    /// # Errors
+    ///
+    /// When one is.
+    fn let_read(&self, cx: &CallContext, session: &Self::Session, tracks: &[TrackRef]) -> Result<(), Error>;
 
     /// Why nothing is written where the app has no files.
     fn no_files() -> Error;

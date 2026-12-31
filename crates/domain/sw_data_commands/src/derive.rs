@@ -26,6 +26,7 @@ pub(crate) async fn derive(process: &Arc<impl DataHost>, cx: &CallContext, new: 
     let session = host.session();
     let captures = session.tapes().captures().clone();
     let checked = sw_derived::check(&captures, session.describers(), &new).map_err(refused)?;
+    process.let_read(cx, &**session, new.track)?;
     let seen = if new.replace {
         shown::held(&**process, cx, &**session, (DERIVING, new.path.0.as_str())).await?
     } else {
