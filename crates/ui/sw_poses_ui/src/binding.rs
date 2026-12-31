@@ -62,7 +62,7 @@ pub(crate) fn bound_to(row: &Row, (source, number): (SourceRefOwned, NumberPickO
 }
 
 /// Why `binding` is not sent yet.
-fn unfinished(binding: &JointBindingOwned) -> Option<&'static str> {
+pub(crate) fn unfinished(binding: &JointBindingOwned) -> Option<&'static str> {
     let has_counts = binding.counts_per_turn.is_some_and(|counts| counts.get() > 0);
     (binding.unit == Some(PoseUnit::Count) && !has_counts).then_some("Say how many counts make a turn: the unit is taken then.")
 }
@@ -113,53 +113,54 @@ impl Draft {
     fn track(&mut self, ui: &mut Ui, row: &Row, offers: Option<&Offers>) -> Option<Offer> {
         let Some(binding) = &row.binding else {
             ui.muted_label("Choose the number that moves this joint, or drag one here from the timeline.");
-            return self.list(ui, offers);
+            return list(ui, &mut self.search, offers);
         };
         let shown = source_text(&binding.source, &binding.number);
         Tip::new("Track")
             .value(shown.as_str())
             .text("The number that moves this joint")
             .show(ui.label(&shown));
-        let (head, chosen) = ve_basics::fold_rest(ui, ("robot.other tracks", &row.name), "Another track", |ui| self.list(ui, offers));
+        let (head, chosen) = ve_basics::fold_rest(ui, ("robot.other tracks", &row.name), "Another track", |ui| list(ui, &mut self.search, offers));
         Tip::new("Another track").text("Shows the numbers this joint can be bound to instead").show(head);
         chosen.flatten()
     }
+}
 
-    fn list(&mut self, ui: &mut Ui, offers: Option<&Offers>) -> Option<Offer> {
-        let Some(offers) = offers else {
-            ui.muted_label("Reading the tracks.");
-            return None;
-        };
-        if offers.list.is_empty() {
-            ui.muted_label("No device of this project has recorded a number.");
-            return None;
-        }
-        ve_theme::props::filter_field(ui, &mut self.search, "Search the tracks");
-        let wanted = self.search.trim().to_lowercase();
-        let found: Vec<&Offer> = offers.list.iter().filter(|offer| offer.name.to_lowercase().contains(&wanted)).collect();
-        if found.is_empty() {
-            ui.muted_label("No track is called so.");
-        }
-        let mut chosen = None;
-        let height = ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
-        let area = ScrollArea::vertical().id_salt("robot.tracks").max_height(LIST_HEIGHT);
-        area.show_rows(ui, height, found.len(), |ui, seen| {
-            for offer in found.get(seen).unwrap_or_default() {
-                let entry = ui.add(egui::Button::selectable(false, offer.name.as_str()).truncate());
-                let entry = Tip::new(offer.name.as_str())
-                    .text("Binds the joint to this number. Undo takes it back.")
-                    .show(entry);
-                if entry.clicked() {
-                    chosen = Some((*offer).clone());
-                }
-            }
-        });
-        if offers.is_cut {
-            let text = format!("Only the first {} numbers are listed. Drag the others from the timeline.", OFFERS_MAX.get());
-            ve_theme::props::notice(ui, Tone::Warn, text);
-        }
-        chosen
+/// The list of the numbers to choose from, searched for `search`; the one chosen.
+pub(crate) fn list(ui: &mut Ui, search: &mut String, offers: Option<&Offers>) -> Option<Offer> {
+    let Some(offers) = offers else {
+        ui.muted_label("Reading the tracks.");
+        return None;
+    };
+    if offers.list.is_empty() {
+        ui.muted_label("No device of this project has recorded a number.");
+        return None;
     }
+    ve_theme::props::filter_field(ui, search, "Search the tracks");
+    let wanted = search.trim().to_lowercase();
+    let found: Vec<&Offer> = offers.list.iter().filter(|offer| offer.name.to_lowercase().contains(&wanted)).collect();
+    if found.is_empty() {
+        ui.muted_label("No track is called so.");
+    }
+    let mut chosen = None;
+    let height = ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
+    let area = ScrollArea::vertical().id_salt("robot.tracks").max_height(LIST_HEIGHT);
+    area.show_rows(ui, height, found.len(), |ui, seen| {
+        for offer in found.get(seen).unwrap_or_default() {
+            let entry = ui.add(egui::Button::selectable(false, offer.name.as_str()).truncate());
+            let entry = Tip::new(offer.name.as_str())
+                .text("Binds the joint to this number. Undo takes it back.")
+                .show(entry);
+            if entry.clicked() {
+                chosen = Some((*offer).clone());
+            }
+        }
+    });
+    if offers.is_cut {
+        let text = format!("Only the first {} numbers are listed. Drag the others from the timeline.", OFFERS_MAX.get());
+        ve_theme::props::notice(ui, Tone::Warn, text);
+    }
+    chosen
 }
 
 /// Why no track is bound to the joint of `row` here.
@@ -173,7 +174,7 @@ fn refusal(row: &Row) -> Option<String> {
 }
 
 /// The unit, the gear, the direction and the zero of `binding`; whether no number is being dragged or typed.
-fn numbers(ui: &mut Ui, binding: &mut JointBindingOwned, moves: Moves) -> bool {
+pub(crate) fn numbers(ui: &mut Ui, binding: &mut JointBindingOwned, moves: Moves) -> bool {
     let mut is_settled = true;
     let mut field = |ui: &mut Ui, (name, about): (&str, &str), field: DragValue<'_>| {
         ui.horizontal(|ui| {

@@ -40,7 +40,7 @@ pub(crate) struct Colours {
 pub(crate) struct Built {
     pub(crate) model: Model,
     /// The mesh of each part of the robot; `None` for one without a shape.
-    meshes: Vec<Option<usize>>,
+    pub(crate) meshes: Vec<Option<usize>>,
     /// The mesh of the axes.
     axes: usize,
     /// What is drawn other than its file has it, a line each.
@@ -222,7 +222,7 @@ fn of_file(mesh: &sw_mesh::Mesh, colour: Color32, is_mirrored: bool) -> Mesh {
 }
 
 /// Where `place` is, and how it is turned.
-fn placed(place: Place) -> (Vec3, Quat) {
+pub(crate) fn placed(place: Place) -> (Vec3, Quat) {
     let [w, x, y, z] = place.turn.wxyz().map(|part| part as f32);
     (Vec3::new(short(place.at.x), short(place.at.y), short(place.at.z)), Quat::from_xyzw(x, y, z, w))
 }
@@ -246,7 +246,7 @@ fn size_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> f32 {
 }
 
 /// Where a part is drawn, and whether that is known.
-fn drawn_at(place: Placed) -> (Place, bool) {
+pub(crate) fn drawn_at(place: Placed) -> (Place, bool) {
     match place {
         Placed::Known(place) => (place, true),
         Placed::Unknown { drawn, .. } => (drawn, false),

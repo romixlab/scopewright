@@ -1,6 +1,8 @@
 //! A frame of the view: the head with the views, the robot, the list of its joints, and the foot.
 
+use crate::ghosts::Ghosts;
 use crate::joints::{Did, Joints, Shown, link};
+use crate::legend::Around;
 use crate::model::Model;
 use crate::picking::Picking;
 use crate::rows::{Foot, row_of_part};
@@ -38,6 +40,7 @@ pub(crate) struct RobotPanel {
     joints: Joints,
     pointer: LanePointer,
     picking: Picking,
+    ghosts: Ghosts,
     /// The rows whose joints are selected, and why the selection does not read.
     selected: (Vec<usize>, Option<String>),
     /// The row that was pointed at in the last frame, in the list, by its part, by its lane or in another view.
@@ -53,6 +56,7 @@ impl RobotPanel {
         view.view(ViewPreset::Iso);
         Self {
             picking: Picking::new(api.clone(), commands.focused()),
+            ghosts: Ghosts::new((api.clone(), commands.clone())),
             selected: (Vec::new(), None),
             model: Model::new((api, commands.clone()), name),
             commands,
@@ -77,7 +81,8 @@ impl RobotPanel {
         vec![("joints with a value".to_owned(), format!("{held} of {}", rows.len()))]
     }
 
-    pub(crate) fn ui(&mut self, ui: &mut Ui, is_list_shut: &mut bool) {
+    /// Draws a frame. What a layout saves: whether the list is folded away, and whether the setpoints show.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, (is_list_shut, is_setpoint_shown): (&mut bool, &mut bool)) {
         let tokens = Tokens::of_ui(ui);
         let colours = Colours {
             part: tokens.colors.text_muted,
@@ -86,6 +91,7 @@ impl RobotPanel {
         let head = self.model.follow(ui.ctx(), colours);
         let unread = self.picking.follow(ui.ctx(), self.model.project(), self.model.rows());
         self.selected = (self.picking.of(self.model.rows()), unread);
+        self.ghosts.follow(ui.ctx(), (&self.model, head), *is_setpoint_shown);
         self.head(ui, is_list_shut);
         let gap = ui.spacing().item_spacing.y;
         let height = (ui.available_height() - self.foot - gap).max(HEIGHT_LEAST);
@@ -97,7 +103,12 @@ impl RobotPanel {
         if let Some(asked) = did.asked {
             self.model.ask(asked);
         }
-        let foot = ui.vertical(|ui| self.under(ui, head)).response.rect.height();
+        let foot = ui.vertical(|ui| {
+            let around = Around { model: &self.model, picking: &self.picking, selected: &self.selected.0, head };
+            *is_setpoint_shown = self.ghosts.legend(ui, around);
+            self.under(ui, head);
+        });
+        let foot = foot.response.rect.height();
         if (foot - self.foot).abs() > 0.5 {
             self.foot = foot;
             ui.ctx().request_repaint();
@@ -140,8 +151,11 @@ impl RobotPanel {
             lit: tokens.colors.accent,
         };
         let rows = (self.model.rows(), self.lit);
-        let parts: Vec<Part> = built.parts(&posed.reading.robot, self.model.moment(), rows, tints);
+        let mut parts: Vec<Part> = built.parts(&posed.reading.robot, self.model.moment(), rows, tints);
         self.view.marks = marks(&parts, rows, &self.selected.0, tints);
+        let (ghost, named) = self.ghosts.drawn(&built, &self.model, tokens.colors.accent_alt);
+        parts.extend(ghost);
+        self.view.marks.extend(named);
         if self.view.parts.as_ref() != Some(&parts) {
             self.view.parts = Some(parts);
         }

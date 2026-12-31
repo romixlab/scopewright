@@ -10,7 +10,7 @@ code:
 tests:
   - crates/ui/sw_poses_ui/tests/it/picking.rs
   - crates/ui/sw_timeline_ui/src/lane_list.rs
-related: [FILE-32, FILE-31, TL-382, AI-28]
+related: [FILE-32, FILE-31, FILE-35, TL-382, AI-28]
 agents:
   area: data
   can: Select the lanes that move a joint of a robot, so that the Robot view marks its part.

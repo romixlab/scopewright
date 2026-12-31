@@ -131,6 +131,15 @@ impl Picking {
         }
     }
 
+    /// Where a search looks, and that in words: the marked range, else what the timeline shows, else all of the project.
+    pub(crate) fn searched(&self) -> (Option<TimeRange>, &'static str) {
+        if let Some(range) = self.range() {
+            return (Some(range), "the marked range");
+        }
+        let shown = self.view.as_ref().map(|view| view.visible.range).filter(|range| range.start.raw() < range.end.raw());
+        (shown, if shown.is_some() { "what the timeline shows" } else { "the whole project" })
+    }
+
     /// The range that is marked.
     fn range(&self) -> Option<TimeRange> {
         self.view.as_ref()?.selection.range

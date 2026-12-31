@@ -4,7 +4,7 @@ use crate::binding::{Draft, bound_to};
 use crate::model::Ask;
 use crate::offers::{self, Offers};
 use crate::rows::{Moves, Row, State, beyond_text, source_text};
-use crate::words;
+use crate::{setpoint, words};
 use egui::{Id, RichText, Sense, Ui};
 use sw_api_types::TrackId;
 use sw_commands::Commands;
@@ -17,6 +17,8 @@ pub(crate) struct Joints {
     /// The joint whose form is open.
     open: Option<String>,
     draft: Draft,
+    /// The setpoint in the form.
+    told: setpoint::Draft,
 }
 
 /// What the list is drawn from.
@@ -74,7 +76,10 @@ impl Joints {
             }
             did.asked = did.asked.or_else(|| dropped(ui, at, (nth, row), shown));
             if self.open.as_ref() == Some(&row.name) {
-                let form = ui.indent(("robot.form", nth), |ui| self.draft.ui(ui, row, shown.offers));
+                let form = ui.indent(("robot.form", nth), |ui| {
+                    let bound = self.draft.ui(ui, row, shown.offers);
+                    bound.or(self.told.ui(ui, row, shown))
+                });
                 did.asked = did.asked.or(form.inner);
             }
             ui.separator();

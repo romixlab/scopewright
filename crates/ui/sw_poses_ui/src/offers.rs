@@ -21,6 +21,9 @@ const LONG_NAME: &str = "The name of this track is longer than a binding holds."
 /// Why a field of a track that is gone is not taken.
 const GONE: &str = "The project does not have this track any more.";
 
+/// A number of a track, by the track's device and path.
+pub(crate) type Named = (SourceRefOwned, NumberPickOwned);
+
 /// A number of a track.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Offer {
@@ -104,7 +107,7 @@ fn field_number(path: &str) -> Option<NumberPickOwned> {
 /// # Errors
 ///
 /// Why it is bound to nothing by it.
-pub(crate) fn of_field(commands: &Commands, field: &DraggedField) -> Result<(SourceRefOwned, NumberPickOwned), &'static str> {
+pub(crate) fn of_field(commands: &Commands, field: &DraggedField) -> Result<Named, &'static str> {
     match field.kind {
         FieldKind::Column => return Err(COLUMN_HAS_NO_TIME),
         FieldKind::Words => return Err(WORDS),

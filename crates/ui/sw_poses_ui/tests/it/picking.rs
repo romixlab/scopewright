@@ -122,7 +122,7 @@ fn selected(view: &Viewed) -> Vec<TrackId> {
 }
 
 /// How often the last frame of the robot's window wrote `text` alone: a joint stands in the list, and at its part while it is lit.
-fn written(view: &Viewed, text: &str) -> usize {
+pub(crate) fn written(view: &Viewed, text: &str) -> usize {
     fn within(shape: &Shape, text: &str) -> usize {
         match shape {
             Shape::Vec(shapes) => shapes.iter().map(|shape| within(shape, text)).sum(),

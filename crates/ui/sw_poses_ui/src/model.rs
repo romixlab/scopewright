@@ -10,11 +10,11 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_poses_api::Poses as _;
 use sw_api::sw_session_api::ChangeKind;
-use sw_api_types::{SessionId, SessionTime, TrackRef};
+use sw_api_types::{SessionId, SessionTime, SourceRefOwned, TrackRef};
 use sw_commands::{Commands, Posed};
 use sw_panels::{Api, Changes, Failed, Started};
 use sw_poses::moment::Moment;
-use sw_poses_api::{JointBindingOwned, PoseMomentOwned};
+use sw_poses_api::{JointBindingOwned, PoseMomentOwned, SetpointOwned};
 use ve_basics::calls::Trigger as _;
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ww_api::prelude::MaxLen;
@@ -49,6 +49,9 @@ pub(crate) enum Ask {
     Bind(JointBindingOwned),
     /// The joint of this name loses its track.
     Unbind(String),
+    Setpoint(SetpointOwned),
+    /// The joint of this name loses its setpoint.
+    NoSetpoint(String),
 }
 
 /// One pose set as the view knows it.
@@ -78,8 +81,9 @@ pub(crate) struct Model {
     is_pose_stale: bool,
     /// Why the last read of a pose failed, and the time it was of.
     unread: Option<(SessionTime, String)>,
-    /// The tracks of the bindings of the set, in their order, each with all its takes; `None` until they are looked up anew.
-    bound: Option<Vec<Vec<TrackRef>>>,
+    /// The tracks of the bindings of the set, then those of its setpoints, in their order, each with all its takes; `None` until
+    /// they are looked up anew.
+    bound: Option<(Vec<Vec<TrackRef>>, Vec<Vec<TrackRef>>)>,
     rows: Vec<Row>,
     foot: Foot,
     offers: Option<Offers>,
@@ -93,7 +97,7 @@ pub(crate) struct Model {
 }
 
 /// Whether a change of `kind` can change what a track holds at a time.
-const fn moves(kind: &ChangeKind) -> bool {
+pub(crate) const fn moves(kind: &ChangeKind) -> bool {
     matches!(kind, ChangeKind::Items { .. } | ChangeKind::Tapes | ChangeKind::Capture | ChangeKind::Gap)
 }
 
@@ -103,7 +107,7 @@ const fn writes(kind: &ChangeKind) -> bool {
 }
 
 /// The answer of `call` once it is there; the call is gone then.
-fn answer<T>(call: &mut Option<Promise<T, Failed>>) -> Option<Result<T, String>> {
+pub(crate) fn answer<T>(call: &mut Option<Promise<T, Failed>>) -> Option<Result<T, String>> {
     if call.as_mut()?.is_waiting() {
         return None;
     }
@@ -289,16 +293,16 @@ impl Model {
             return;
         };
         if self.bound.is_none() {
-            let track = |binding: &JointBindingOwned| {
-                let source = &binding.source;
-                self.commands.recordings_of(source.role.0.as_str(), source.path.as_str())
-            };
-            self.bound = Some(posed.set.joints.iter().map(track).collect());
+            let tracks = |source: &SourceRefOwned| self.commands.recordings_of(source.role.0.as_str(), source.path.as_str());
+            let measured = posed.set.joints.iter().map(|bound| tracks(&bound.source)).collect();
+            let told = posed.set.setpoints.iter().map(|setpoint| tracks(&setpoint.source)).collect();
+            self.bound = Some((measured, told));
             self.rows.clear();
         }
         if self.rows.is_empty() {
             let read = self.read.as_ref().filter(|read| read.of.reading.robot == posed.reading.robot);
-            self.rows = rows::rows(posed, self.bound.as_deref().unwrap_or_default(), read.map(|read| (&read.moment, &read.told)));
+            let (measured, told) = self.bound.as_ref().map_or((&[][..], &[][..]), |(measured, told)| (measured.as_slice(), told.as_slice()));
+            self.rows = rows::rows(posed, (measured, told), read.map(|read| (&read.moment, &read.told)));
             self.foot = rows::foot(&self.rows, read.map(|read| &read.told));
         }
     }
@@ -314,6 +318,11 @@ impl Model {
                     Ask::Unbind(joint) => {
                         let joint = MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()))?;
                         caller.poses().unbind(&caller.cx(), name, joint).await
+                    }
+                    Ask::Setpoint(setpoint) => caller.poses().bind_setpoint(&caller.cx(), name, setpoint).await,
+                    Ask::NoSetpoint(joint) => {
+                        let joint = MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()))?;
+                        caller.poses().unbind_setpoint(&caller.cx(), name, joint).await
                     }
                 };
                 done.map_err(Failed::from)
