@@ -121,6 +121,8 @@ pub(crate) struct Window {
     agents: AgentsWindow,
     /// The Agent panel, which starts an agent in a tile.
     starter: Starter,
+    /// The right panel: what is picked, and every value at the playhead (TL-382).
+    inspector: sw_inspector_ui::Inspector,
     /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
     recoverer: Option<Recoverer>,
     /// How the last run ended, until it is read (PLAT-85); told in the main window alone.
@@ -181,6 +183,7 @@ impl Window {
             tiler: Tiler::new(caller.clone()),
             commands: commands.clone(),
             starter: Starter::new(commands, caller.clone()),
+            inspector: sw_inspector_ui::Inspector::new(caller.clone(), commands.clone()),
             last_run: LastRun::new(caller.clone()),
             agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
@@ -431,7 +434,7 @@ impl Window {
         let keeper = &mut self.keeper;
         let (panel, commands) = (&mut self.record, &self.commands);
         let recording = settings.values().record;
-        let starter = &mut self.starter;
+        let (starter, inspector) = (&mut self.starter, &mut self.inspector);
         let (project_settings, storage_page) = (&mut self.project_settings, &mut self.storage_page);
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
@@ -450,7 +453,7 @@ impl Window {
                     starter.ui(ui);
                 }
             })
-            .right(sw_inspector_ui::INSPECTOR_TITLE, |ui| inspecting::ui(ui, details.as_ref()))
+            .right(sw_inspector_ui::INSPECTOR_TITLE, |ui| inspector.ui(ui, details.as_ref()))
             .settings(|s| {
                 settings.shared().declare(&ctx, s);
                 project_settings.declare(s, settings.values());

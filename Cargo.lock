@@ -9578,9 +9578,16 @@ name = "sw_inspector_ui"
 version = "0.37.0-beta.2"
 dependencies = [
  "egui",
+ "eventfull_view",
  "sw_api",
  "sw_capture",
+ "sw_commands",
+ "sw_panels",
+ "sw_timeline_ui",
+ "ve_basics",
  "ve_theme",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
