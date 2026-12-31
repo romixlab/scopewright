@@ -14,12 +14,7 @@ use crate::units::{Metres, metres};
 const SHOWN_GROUP_MAX: f64 = 2.0;
 
 /// The shape in the frame of its element; `None` where it cannot be shown, which is noted.
-pub(super) fn read(
-    geom: &Styled<'_>,
-    compiler: &Compiler<'_>,
-    meshes: &Meshes<'_>,
-    notes: &mut Notes,
-) -> Result<Option<Shape>, RobotError> {
+pub(super) fn read(geom: &Styled<'_>, compiler: &Compiler<'_>, meshes: &Meshes, notes: &mut Notes) -> Result<Option<Shape>, RobotError> {
     let role = role(geom)?;
     let place = Place {
         at: geom.numbers("pos")?.map(Position::of).unwrap_or_default(),
@@ -39,7 +34,7 @@ pub(super) fn read(
 }
 
 /// The mesh that the element names; `None` where it cannot be shown.
-fn mesh(geom: &Styled<'_>, meshes: &Meshes<'_>) -> Result<Option<Mesh>, RobotError> {
+fn mesh(geom: &Styled<'_>, meshes: &Meshes) -> Result<Option<Mesh>, RobotError> {
     let name = geom.attribute("mesh").ok_or_else(|| geom.element.refuse(Why::Missing { what: "mesh" }))?;
     match meshes.get(name) {
         Some(Found::Shown(mesh)) => Ok(Some(mesh.clone())),

@@ -391,3 +391,19 @@ fn a_mesh_that_is_turned_and_scaled_unevenly_is_told() {
     assert_eq!(shapes(&reading.robot, "world"), []);
     assert_eq!(reading.notes.list[0].what, What::Skewed { path: "shapes/shell.stl".to_owned() });
 }
+
+#[test]
+fn a_mesh_without_a_name_has_that_of_its_file() {
+    let found = |geom: &str| {
+        let asset = "<asset><mesh file='shapes/shell.v2.stl'/></asset>";
+        let text = format!("<mujoco>{asset}<worldbody><geom type='mesh' mesh='{geom}'/></worldbody></mujoco>");
+        mjcf(&text).map(|reading| told(&reading))
+    };
+    assert_eq!(
+        found("shell.v2").expect("a robot"),
+        ["the mesh shapes/shell.v2.stl is not in the folder; its shape is left out"]
+    );
+    assert!(matches!(found("shell").expect_err("another name").why, Why::Bad { what: "mesh", .. }));
+    let twice = "<asset><mesh file='shapes/shell.stl'/><mesh name='shell' file='shapes/shell.stl'/></asset>";
+    assert!(matches!(refused(twice), Why::Bad { .. }));
+}

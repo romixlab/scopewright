@@ -79,11 +79,7 @@ impl<'a> Compiler<'a> {
     pub(super) fn mesh_file(&self, element: El<'_>, name: &str, main: &FilePath) -> Result<FilePath, RobotError> {
         // checked by itself first: behind the folder an absolute path would look like one inside it
         let file = element.path(name)?;
-        let name = if self.drops_folders {
-            file.names().last().unwrap_or_default()
-        } else {
-            file.as_str()
-        };
+        let name = if self.drops_folders { file.last() } else { file.as_str() };
         match self.mesh_folder {
             Some(folder) => element.beside(main, &format!("{folder}/{name}")),
             None => element.beside(main, name),

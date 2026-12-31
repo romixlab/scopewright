@@ -12,8 +12,8 @@ use crate::xml::El;
 use std::collections::HashMap;
 
 /// The meshes of a file by name.
-pub(super) struct Meshes<'a> {
-    named: HashMap<&'a str, Found>,
+pub(super) struct Meshes {
+    named: HashMap<String, Found>,
 }
 
 /// What a name of a mesh stands for.
@@ -31,9 +31,9 @@ pub(super) struct Mesh {
     pub(super) place: Place,
 }
 
-impl<'a> Meshes<'a> {
+impl Meshes {
     /// Reads the meshes among the assets, with the main file and its folder.
-    pub(super) fn read(
+    pub(super) fn read<'a>(
         assets: impl Iterator<Item = El<'a>>,
         (compiler, classes): (&Compiler<'a>, &Classes<'a>),
         (main, folder): (&FilePath, &dyn Folder),
@@ -46,19 +46,22 @@ impl<'a> Meshes<'a> {
                 notes.unread(asset);
                 continue;
             }
-            let name = asset.attribute("name").or_else(|| file.map(stem));
-            let name = name.ok_or_else(|| asset.refuse(Why::Missing { what: "name" }))?;
-            let mesh = if let Some(file) = file {
-                let path = compiler.mesh_file(asset, file, main)?;
+            let path = file.map(|file| compiler.mesh_file(asset, file, main)).transpose()?;
+            // without a name it has that of its file, up to the last dot
+            let of_file = path.as_ref().map(|path| path.last().rsplit_once('.').map_or(path.last(), |(name, _)| name));
+            let name = asset.attribute("name").or(of_file);
+            let name = name.ok_or_else(|| asset.refuse(Why::Missing { what: "name" }))?.to_owned();
+            if named.contains_key(&name) {
+                return Err(asset.bad("the name of a second mesh", &name));
+            }
+            let mesh = if let Some(path) = path {
                 mesh(&classes.style(asset, None)?, path, folder, notes)?
             } else {
                 // made of numbers in the file, or by a formula
                 notes.unread(asset);
                 Found::Hidden
             };
-            if named.insert(name, mesh).is_some() {
-                return Err(asset.bad("the name of a second mesh", name));
-            }
+            named.insert(name, mesh);
         }
         Ok(Self { named })
     }
@@ -67,12 +70,6 @@ impl<'a> Meshes<'a> {
     pub(super) fn get(&self, name: &str) -> Option<&Found> {
         self.named.get(name)
     }
-}
-
-/// The name of a file without folders and without what follows its last dot.
-fn stem(file: &str) -> &str {
-    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
-    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
 
 fn mesh(asset: &Styled<'_>, path: FilePath, folder: &dyn Folder, notes: &mut Notes) -> Result<Found, RobotError> {

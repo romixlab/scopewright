@@ -75,7 +75,7 @@ struct World<'a> {
     sources: &'a Sources<'a>,
     compiler: Compiler<'a>,
     classes: Classes<'a>,
-    meshes: Meshes<'a>,
+    meshes: Meshes,
     shapes: u32,
     parts: Vec<Part>,
     joints: Vec<Joint>,

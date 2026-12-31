@@ -95,6 +95,11 @@ impl FilePath {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.split('/')
     }
+
+    /// The last of its names, that of the file itself.
+    pub(crate) fn last(&self) -> &str {
+        self.names().last().unwrap_or_default()
+    }
 }
 
 impl fmt::Display for FilePath {
