@@ -13,6 +13,8 @@ tests:
   - crates/product/sw_capture_helper/tests/it
   - fuzz/fuzz_targets/capture_ring.rs
 related: [NET-8]
+agents:
+  inside: how the capture helper reads a card; live capture itself is NET-8
 ---
 
 The kernel puts the packets of a card into memory that the helper maps (`TPACKET_V3`), and hands over whole blocks of them.
