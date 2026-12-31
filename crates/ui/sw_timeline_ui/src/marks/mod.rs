@@ -23,7 +23,6 @@ use eventfull_timeline::widget::{LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::{Orientation, ViewState, Viewport};
 pub use key::give_marker_key;
 use lane::MarksLane;
-pub(crate) use lane::along as along_axis;
 pub(crate) use menu::on_selection;
 pub use menu::{MARKER_ENTRY, MARKER_REMOVE, MARKER_RENAME};
 pub use pin::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};

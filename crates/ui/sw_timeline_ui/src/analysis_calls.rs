@@ -33,6 +33,12 @@ pub(crate) enum Done {
 /// A command sent from a lane's menu.
 pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
 
+/// `sent`, a call that says how it ended, under the words `what` it is said in, as a call to send.
+pub(crate) fn told((what, sent): (String, crate::split::Choosing)) -> (String, Call) {
+    let said = what.clone();
+    (what, Box::pin(async move { Done::Sent { what: said, result: sent.await } }))
+}
+
 /// The call that opens the Spectrum view of the series of `track` for entry `id` Spectrum (TL-291); `None` for another
 /// entry, or a track that is no series of numbers. The view reads the timeline's selection, so the span entry opens the same.
 #[cfg(not(target_arch = "wasm32"))]

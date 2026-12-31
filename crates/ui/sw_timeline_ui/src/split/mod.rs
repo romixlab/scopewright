@@ -14,8 +14,9 @@ use eventfull_timeline::widget::{LaneNotes, Timeline};
 use eventfull_view::LayoutOwned;
 use eventfull_view::lanes::Entry;
 use lane::PartLane;
+pub use lane::along_axis;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use menu::command;
+pub use menu::{Choosing, command};
 use place::{Listed, Place};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -73,7 +74,7 @@ fn tracked(tracks: &Tracked) -> MutexGuard<'_, Vec<Arc<SplitTrack>>> {
 }
 
 /// The split lanes of one timeline.
-pub(crate) struct Splits {
+pub struct Splits {
     tracks: Tracked,
     /// The version of the timeline's tracks and of the looks that [Self::tracks] are of.
     of: Option<(u64, u64)>,
@@ -91,7 +92,7 @@ pub(crate) struct Splits {
 
 impl Splits {
     /// None yet. Made before the layout of the project of `commands` is read, so no choice is missed.
-    pub(crate) fn new(commands: &Commands) -> Self {
+    pub fn new(commands: &Commands) -> Self {
         Self {
             tracks: Tracked::default(),
             of: None,
@@ -104,7 +105,7 @@ impl Splits {
     }
 
     /// Takes the choices made through the command API since the last frame into `layout`.
-    pub(crate) fn take(&mut self, commands: &Commands, layout: &mut LayoutOwned) {
+    pub fn take(&mut self, commands: &Commands, layout: &mut LayoutOwned) {
         let (now, new) = commands.splits_since(self.taken);
         self.taken = now;
         for (track, choice) in new {
@@ -126,7 +127,7 @@ impl Splits {
 
     /// Follows the tracks and the lanes that `timeline` just drew with `layout`, on `clock`; `looks` counts the changes of
     /// what the tracks are shown by. A frame that shows other lanes is drawn again.
-    pub(crate) fn follow(
+    pub fn follow(
         &mut self,
         ctx: &egui::Context,
         (commands, store, looks): (&Commands, &Store, u64),
@@ -168,7 +169,7 @@ impl Splits {
 
     /// Lets the fields named in the pinned cards of `timeline` be dragged, offers its lanes, drawn in `area`, to one, and
     /// sends what a drop or the menu of a lane of fields asked for.
-    pub(crate) fn drops(
+    pub fn drops(
         &mut self,
         ui: &egui::Ui,
         what: (&Commands, &Store, Option<&sw_panels::Api>),
@@ -181,16 +182,12 @@ impl Splits {
 
     /// `rest` in the menu of a lane, and after them which parts of its items have a lane.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn on_lanes(
-        &self,
-        commands: Commands,
-        rest: eventfull_timeline::widget::LaneActions,
-    ) -> eventfull_timeline::widget::LaneActions {
+    pub fn on_lanes(&self, commands: Commands, rest: eventfull_timeline::widget::LaneActions) -> eventfull_timeline::widget::LaneActions {
         menu::offered_on_lane(Arc::clone(&self.tracks), commands, rest)
     }
 
     /// `rest` on a lane, and after them which parts of its items have no lane, and why.
-    pub(crate) fn noted(&self, rest: LaneNotes) -> LaneNotes {
+    pub fn noted(&self, rest: LaneNotes) -> LaneNotes {
         let tracks = Arc::clone(&self.tracks);
         Box::new(move |facts| {
             let note = rest(facts);
