@@ -21,7 +21,7 @@ pub mod table;
 mod track;
 pub mod wire;
 
-pub use describe::{FRAME_CRATE, FRAME_DATA, FRAME_FD, FRAME_PATH, FRAME_REMOTE, FrameDescriber, ID_FIELD, id_text};
+pub use describe::{FRAME_CRATE, FRAME_DATA, FRAME_FD, FRAME_PATH, FRAME_REMOTE, FrameDescriber, ID_FIELD, id_text, kind_text};
 pub use port::{BusItem, CAN_CRATE, CAN_TRAIT, CLASSIC_DATA_MAX, FrameFault, check, data_frame, item_path, tx_item};
 pub use track::{BUS_DIMENSION, FRAME_LABEL, carrying_frames, frame_track};
 

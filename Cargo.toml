@@ -441,6 +441,7 @@ sw_can_items = { path = "crates/contracts/sw_can_items", default-features = fals
 sw_net_items = { path = "crates/contracts/sw_net_items", default-features = false }
 sw_jobs = { path = "crates/domain/sw_jobs" }
 sw_launch = { path = "crates/product/sw_launch" }
+sw_lane_filter = { path = "crates/domain/sw_lane_filter" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library = { path = "crates/domain/sw_library" }

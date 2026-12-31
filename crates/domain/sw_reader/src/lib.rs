@@ -21,7 +21,7 @@ mod value;
 pub use columns::{ColumnKind, FIELDS_COLUMN, FieldCell, FieldColumn, ItemColumns, OTHER_FIELDS_COLUMN};
 pub use decoders::decoders;
 pub use eventfull_view::decode::Decoders;
-pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
+pub use read::{ALL_TIME, Grown, NumberedItem, Ordinals, PlacedItem, ReadError, TrackReader};
 pub use samples::{Number, PIECES_MAX, PointAxis, Reach, SamplePiece, SampleReader, SamplesError, is_numbers, unit_of};
 pub use signal::{Signal, length_of};
 pub use source::TrackSource;

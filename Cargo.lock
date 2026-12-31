@@ -9627,6 +9627,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_lane_filter"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_filter",
+ "eventfull_view",
+ "sw_api_types",
+ "sw_can",
+ "sw_can_items",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_dbc",
+ "sw_filter",
+ "sw_looks",
+ "sw_net",
+ "sw_net_items",
+ "sw_reader",
+ "sw_script",
+ "sw_script_rhai",
+ "sw_session_host",
+ "sw_track_reads",
+ "ww_api",
+ "ww_can_bus",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_lane_ui"
 version = "0.37.0-beta.2"
 dependencies = [
