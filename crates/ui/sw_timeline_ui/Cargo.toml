@@ -44,6 +44,9 @@ ve_picture = { workspace = true }
 sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)
 sw_layouts = { workspace = true }
+# the packets of a connection, opened in their panel (NET-6)
+sw_net = { workspace = true }
+sw_net_api = { workspace = true, features = ["std"] }
 sw_panels = { workspace = true }
 # the scripts tied to its places (SCR-13)
 sw_script_track_ui = { workspace = true }
@@ -94,6 +97,9 @@ sw_fake_device = { workspace = true }
 sw_paths = { workspace = true }
 # a file is read in place: no worker lies beside a test
 sw_data = { workspace = true, features = ["test-support"] }
+# the connections of a capture of packets (NET-6)
+sw_decode = { workspace = true }
+sw_decode_net = { workspace = true }
 sw_i2c = { workspace = true }
 # an events track a test writes and seals itself (TL-330)
 sw_items = { workspace = true }

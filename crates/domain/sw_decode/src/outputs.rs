@@ -46,9 +46,9 @@ struct Shown {
 }
 
 impl Outputs {
-    /// Begins a run told by `nonce` with a track for each output of `recipe`.
-    pub(crate) fn begin(captures: &Captures, recipe: &Recipe, nonce: u64) -> Result<Self, DecodeError> {
-        let mut capture = captures.begin(nonce)?;
+    /// Begins a run told by `nonce` with a track for each output of `recipe`; its record names the tracks `read`.
+    pub(crate) fn begin(captures: &Captures, recipe: &Recipe, read: (RunId, &[TrackId]), nonce: u64) -> Result<Self, DecodeError> {
+        let mut capture = captures.begin_from(nonce, read)?;
         let mut writers = Vec::new();
         for output in recipe.kind.about.outputs.iter() {
             let Some(items) = output.item.defined else {

@@ -7,6 +7,7 @@
 
 use sw_api_types::{LookupError, SessionTime, TrackRef};
 use sw_capture_api::ItemPlace;
+use sw_layouts_api::{OpenedWidget, WidgetPlace};
 use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Index, IndexFrom1};
@@ -43,6 +44,22 @@ pub trait NetApi {
         limit: u16,
     ) -> Result<PacketPage<'i>, NetError<'i>>;
 
+    /// Opens the Packets panel on the frames track `track` with `filter` in force. With `asks` it asks the person for the
+    /// filter of a lane: the filter line takes the keyboard, and a button beside it makes the lane of what they enter.
+    /// Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.
+    #[effect(edit)]
+    fn open(
+        track: TrackRef,
+        filter: MaxLen<&'i str, PACKET_FILTER_MAX>,
+        asks: bool,
+        place: Option<WidgetPlace>,
+    ) -> Result<OpenedWidget<'i>, NetError<'i>>;
+
+    /// The packets of the connection at `item`, an item of a track of connections: the frames track they are on and the
+    /// filter they pass, for `packets`, `open` and a lane of `session.analyses.start`.
+    #[effect(read)]
+    fn connection(item: ItemPlace) -> Result<PacketsOf<'i>, NetError<'i>>;
+
     /// One packet in full: its layers and their fields as a tree, each with its place in the bytes, and the bytes.
     #[effect(read)]
     fn packet(packet: ItemPlace) -> Result<PacketDetail<'i>, NetError<'i>>;
@@ -54,6 +71,15 @@ pub trait NetApi {
     /// The fields a filter can name, layer by layer.
     #[effect(read)]
     fn fields() -> Result<MaxLen<RefVec<'i, PacketField<'i>>, PACKET_FIELDS_MAX>, NetError<'i>>;
+}
+
+/// Packets of a frames track by what they have in common.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct PacketsOf<'i> {
+    /// The frames track they are on.
+    pub track: TrackRef,
+    /// The filter they pass, such as `tcp.stream == 3`.
+    pub filter: MaxLen<&'i str, PACKET_FILTER_MAX>,
 }
 
 /// One page of packets.
@@ -195,6 +221,18 @@ pub enum NetError<'i> {
         /// Which part.
         what: MaxLen<&'i str, PACKET_TEXT_MAX>,
     },
+    /// The filter asks for a connection by its number, as `tcp.stream`, and the numbers of these packets are not known.
+    NoConnections {
+        /// Why, and what to do.
+        why: MaxLen<&'i str, PACKET_TEXT_MAX>,
+    },
+    /// The item is no connection of a capture that is there.
+    NotAConnection,
+    /// The panel did not open.
+    NotOpened {
+        /// Why.
+        why: MaxLen<&'i str, PACKET_TEXT_MAX>,
+    },
 }
 ww_api::api_error!(NetError<'i>);
 #[cfg(feature = "std")]
@@ -208,6 +246,9 @@ impl core::fmt::Display for NetErrorOwned {
             Self::NotPackets => f.write_str("the track holds no captured frames"),
             Self::BadFilter { at, why } => write!(f, "no filter, at byte {}: {}", at.get(), **why),
             Self::NotYet { at, what } => write!(f, "this version does not filter by {} yet, at byte {}", **what, at.get()),
+            Self::NoConnections { why } => f.write_str(why),
+            Self::NotAConnection => f.write_str("the item is no connection of a capture that is there"),
+            Self::NotOpened { why } => write!(f, "the panel did not open: {}", **why),
             Self::Unknown(_) => f.write_str("no packets, for a reason this program does not know"),
         }
     }

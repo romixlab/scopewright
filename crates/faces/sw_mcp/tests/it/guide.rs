@@ -263,6 +263,23 @@ impl SoundFolder {
         std::fs::write(&file, wav).expect("the sound written");
         file
     }
+
+    /// Writes a network capture of one packet, a question to port 53, and gives the file's path.
+    fn packets(&self) -> PathBuf {
+        let ethernet = b"\x02\0\0\0\0\x01\x02\0\0\0\0\x02\x08\0";
+        let ip = b"\x45\0\0\x20\0\0\0\0\x40\x11\0\0\xC0\0\x02\x01\xC0\0\x02\x35";
+        let udp = b"\xC0\0\0\x35\0\x0C\0\0ping";
+        let frame = [ethernet.as_slice(), ip, udp].concat();
+        let length = u32::try_from(frame.len()).expect("a short frame").to_le_bytes();
+        let mut capture = b"\xD4\xC3\xB2\xA1\x02\0\x04\0\0\0\0\0\0\0\0\0\xFF\xFF\0\0\x01\0\0\0".to_vec();
+        capture.extend(b"\0\xF1\x53\x65\0\0\0\0");
+        capture.extend(length);
+        capture.extend(length);
+        capture.extend(frame);
+        let file = self.0.join("dump.pcap");
+        std::fs::write(&file, capture).expect("the capture written");
+        file
+    }
 }
 
 impl Drop for SoundFolder {
@@ -275,6 +292,20 @@ impl Drop for SoundFolder {
 fn tool_named(name: &str) -> &'static str {
     let tools = ["guide", "list", "describe", "query", "execute", "batch", "follow", "send"];
     tools.into_iter().find(|tool| *tool == name).unwrap_or_else(|| panic!("no tool {name}"))
+}
+
+/// Opens a network capture, as step 1 of topic `network` does, and gives the track of its packets.
+async fn captured(bench: &Bench, folder: &SoundFolder) -> Value {
+    let opening = json!({ "path": "session.tapes.open_file", "args": { "path": folder.packets(), "spill": "Ask" } });
+    let opened = bench.ok("execute", opening).await;
+    read_whole(bench, &opened["Ok"]["Items"]["job"]).await;
+    let tracks = json!({ "path": "capture.tracks", "args": { "filter": {}, "limit": 100 } });
+    let tracks = bench.ok("query", tracks).await;
+    let found = tracks["Ok"]["tracks"].as_array().expect("the tracks").iter();
+    let packets = found
+        .into_iter()
+        .find(|track| track["name"].as_str().is_some_and(|name| name.eq_ignore_ascii_case("packets")));
+    packets.unwrap_or_else(|| panic!("the capture's packets: {tracks}"))["track"].clone()
 }
 
 /// Runs each worked call of `guide` in order; none may fail.
@@ -291,6 +322,9 @@ async fn run_all(name: &str, guide: &str) {
         recorded(&bench).await;
     }
     let mut known = BTreeMap::from([("FILE", json!(folder.sound()))]);
+    if name == "network" {
+        known.insert("TRACK", captured(&bench, &folder).await);
+    }
     let calls = worked_calls(guide);
     assert!(!calls.is_empty(), "{name} has worked calls");
     for call in calls {

@@ -161,6 +161,18 @@ fn the_items_of_two_tracks_come_in_the_order_of_their_starts() {
 }
 
 #[test]
+fn the_run_of_a_decoder_names_the_tracks_it_read() {
+    let written = Written::new();
+    let run = written.pass().run();
+    let record = written.captures.store().run_record(run).expect("its record");
+    let [read] = record.inputs.as_slice() else {
+        panic!("one run read: {:?}", record.inputs)
+    };
+    let tracks: Vec<TrackId> = read.tracks.iter().map(|track| track.identity.id()).collect();
+    assert_eq!((read.run, tracks), (written.run(), written.tracks));
+}
+
+#[test]
 fn an_item_it_cannot_read_is_counted_and_the_next_is_decoded() {
     let mut written = Written::new();
     push(&mut written.a, 10, "?");

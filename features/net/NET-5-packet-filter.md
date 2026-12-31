@@ -6,6 +6,7 @@ summary: A filter such as tcp.port == 443 picks packets, by the field names peop
 code:
   - crates/domain/sw_net/src/filter
   - crates/domain/sw_net/src/reads.rs
+  - crates/domain/sw_net/src/streams.rs
   - crates/contracts/sw_net_api
   - fuzz/fuzz_targets/net_filter.rs
 tests:
@@ -21,5 +22,7 @@ names.
 - Done: comparisons of numbers, flags, addresses, networks and bytes, sets with ranges, `contains`, `and`, `or`, `not` and
   parentheses.
 - A text stands in quotes: `frame.interface_name == "eth0"`, `frame.comment contains "retry"`.
+- Done: `tcp.stream` and `udp.stream`, the number of the connection, from the header tracks of the decoder that read the
+  capture (`sw_net/src/streams.rs`). Without one the filter is refused with that reason.
 - A missing field passes no comparison, not even `!=`.
 - Open: `matches`, which answers `NotYet`.

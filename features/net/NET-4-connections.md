@@ -11,7 +11,8 @@ tests:
 related: [NET-1, NET-7]
 ---
 
-The two ends stand in one order whichever way a packet went. The number of a connection is that of `udp.stream`.
+The two ends stand in one order whichever way a packet went. The number of a connection is that of `tcp.stream` or
+`udp.stream`, by which a packet filter picks its packets (NET-5).
 
 - A connection of TCP or UDP has a row on the lane of the `connections` track.
 - TCP tells who opened it and whether it is opening, open, closing, closed or reset.

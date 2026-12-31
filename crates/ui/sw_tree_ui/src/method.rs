@@ -1,9 +1,9 @@
 //! A method's row: its signature with an editor for each argument, `(mode: Mode = Off, limit: Option<u16> = None)
 //! -> Result<Mode, FakeError>`, the Call button and the last answer.
 
+use crate::draw::Draw;
 use crate::editor::ValueEditor;
 use crate::label::{self, type_label};
-use crate::level::Draw;
 use crate::outcome;
 use crate::request::Ask;
 use crate::state::{Last, Op};

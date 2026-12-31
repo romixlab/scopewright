@@ -13,7 +13,7 @@ use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, texts, until, unt
 const LONG: u32 = 1_000;
 
 /// The panel on a capture of datagrams to `ports`, once its first packets show.
-fn panel(bench: &Bench, ports: impl Iterator<Item = u8>) -> Harness<'static, Opened> {
+pub(crate) fn panel(bench: &Bench, ports: impl Iterator<Item = u8>) -> Harness<'static, Opened> {
     // no worker lies beside a test
     bench.commands.use_importer(sw_data::import::Importer::in_place());
     let source = WidgetSourceOwned::Track(opened(bench, &capture(ports)));
@@ -24,7 +24,7 @@ fn panel(bench: &Bench, ports: impl Iterator<Item = u8>) -> Harness<'static, Ope
 }
 
 /// Writes `text` into the empty field of the filter.
-fn write(h: &mut Harness<'_, Opened>, text: &str) {
+pub(crate) fn write(h: &mut Harness<'_, Opened>, text: &str) {
     let field = h.get_by_label("Packet filter");
     field.click();
     field.type_text(text);

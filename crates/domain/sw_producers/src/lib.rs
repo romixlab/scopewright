@@ -2,7 +2,7 @@
 //!
 //! [bursts] finds the bursts of a series track; [operator] makes a series of a series track sample by sample, such as one
 //! of its channels; [follow] runs a producer over an events track: the rate ([rate]), the
-//! events whose field passes a filter ([filter]) and their counts per bin of a field ([heat_map]). `sw_jobs` runs them
+//! events whose field passes a filter ([filter]), the packets that pass a display filter ([packets]) and their counts per bin of a field ([heat_map]). `sw_jobs` runs them
 //! as a session's jobs, the start page's demo runs them in a store of its own. [recorded] finds a result again in a
 //! project opened later. [edge] says how far a result still written is complete. [series] says what a series track
 //! holds, for every analysis that reads one.
@@ -13,9 +13,14 @@ pub mod filter;
 pub mod follow;
 pub mod heat_map;
 pub mod operator;
+pub mod packets;
 pub mod rate;
 pub mod recorded;
 pub mod series;
+
+// The settings of the packet lanes, which their runs keep, defined in those runs: SOURCE_BUNDLE is made from this crate
+// when it compiles.
+ww_api::source_bundle!();
 
 use eventfull_core::{ClockSpan, RunId, TrackId};
 use eventfull_store::{Aborted, Store, StoreError};

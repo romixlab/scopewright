@@ -175,6 +175,8 @@ mod tests {
             "analysis.filter.added",
             "analysis.heat_map.save",
             "analysis.heat_map.added",
+            "analysis.packets.save",
+            "analysis.packets.added",
             "analysis.operator.save",
             "analysis.operator.added",
             "analysis.script.save",

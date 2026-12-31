@@ -3,8 +3,8 @@
 //! sends and what may be lost; Cancel is its default, under Enter and Escape. A switch in the header says whether
 //! reset and persist ask, as the person's rule in the policy.
 
+use crate::draw::Draw;
 use crate::effects;
-use crate::level::Draw;
 use crate::request::Ask;
 use crate::state::{Answer, Asked};
 use egui::{Button, Frame, Key, RichText, Role, Ui};

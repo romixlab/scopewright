@@ -1069,7 +1069,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here. - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track reaches it. Over a run still recorded it starts once that ends. One the person gave the network is sent the track's data, so its start counts as a call that sends data out, and nothing else starts it again.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends. - A packet lane holds the frames of a capture that pass a display filter (NET-7): the packets of one connection. A filter that is none is refused with the place and the reason. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here. - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track reaches it. Over a run still recorded it starts once that ends. One the person gave the network is sent the track's data, so its start counts as a call that sends data out, and nothing else starts it again.",
       "effects": [
         "edit",
         "job"
@@ -1256,7 +1256,7 @@
                 "items": {
                   "$ref": "#/$defs/AnalysisInfo"
                 },
-                "maxItems": 704
+                "maxItems": 768
               }
             },
             "required": [
@@ -1335,7 +1335,7 @@
       }
     },
     "session.analyses.keep": {
-      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's, heat map's or operator's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.  It writes no file: the next save of the project writes the data, a Save as in a project without a file.",
+      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's, heat map's, operator's or packet lane's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.  It writes no file: the next save of the project writes the data, a Save as in a project without a file.",
       "effects": [
         "edit"
       ],
@@ -16864,6 +16864,118 @@
         ]
       }
     },
+    "net.open": {
+      "description": "Opens the Packets panel on the frames track `track` with `filter` in force. With `asks` it asks the person for the filter of a lane: the filter line takes the keyboard, and a button beside it makes the lane of what they enter. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "filter": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          },
+          "asks": {
+            "type": "boolean"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WidgetPlace"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track",
+          "filter",
+          "asks"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OpenedWidget"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/NetError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "net.connection": {
+      "description": "The packets of the connection at `item`, an item of a track of connections: the frames track they are on and the filter they pass, for `packets`, `open` and a lane of `session.analyses.start`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/$defs/ItemPlace"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PacketsOf"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/NetError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "net.packet": {
       "description": "One packet in full: its layers and their fields as a tree, each with its place in the bytes, and the bytes.",
       "effects": [
@@ -17783,6 +17895,19 @@
           "description": "A part of the lane of a program."
         },
         {
+          "type": "object",
+          "properties": {
+            "Packets": {
+              "$ref": "#/$defs/PacketsInfo"
+            }
+          },
+          "required": [
+            "Packets"
+          ],
+          "additionalProperties": false,
+          "description": "A part of a packet lane."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -17824,6 +17949,10 @@
         {
           "const": "Program",
           "description": "What a program of this PC makes of a track (DEC-7): a lane per track it makes."
+        },
+        {
+          "const": "Packets",
+          "description": "The packets of a capture that pass a display filter (NET-7): a lane of frames."
         },
         {
           "type": "string",
@@ -18023,6 +18152,19 @@
           ],
           "additionalProperties": false,
           "description": "A program on a track it reads."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Packets": {
+              "$ref": "#/$defs/PacketsSettings"
+            }
+          },
+          "required": [
+            "Packets"
+          ],
+          "additionalProperties": false,
+          "description": "A packet lane of a frames track."
         },
         {
           "type": "string",
@@ -31005,6 +31147,58 @@
           "description": "The filter is right, but this version cannot run a part of it."
         },
         {
+          "type": "object",
+          "properties": {
+            "NoConnections": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Why, and what to do. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoConnections"
+          ],
+          "additionalProperties": false,
+          "description": "The filter asks for a connection by its number, as `tcp.stream`, and the numbers of these packets are not known."
+        },
+        {
+          "const": "NotAConnection",
+          "description": "The item is no connection of a capture that is there."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotOpened": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Why. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotOpened"
+          ],
+          "additionalProperties": false,
+          "description": "The panel did not open."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -32911,6 +33105,116 @@
       ],
       "description": "What a row of a packet's tree is.",
       "title": "PacketRowKind"
+    },
+    "PacketsInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The frames track it reads."
+        },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the packet lanes of `input`'s track it is a part of (TL-249)."
+        },
+        "settings": {
+          "$ref": "#/$defs/PacketsSettings",
+          "description": "What it passes."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that fills it: `session.jobs.one` tells how far it got. `None` for a result found again in an opened project."
+        },
+        "packets": {
+          "type": "string",
+          "description": "Packets written so far: those of the input that passed. A quantity of Event, written as text with its unit: `5 event`, in whole event (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as event.",
+          "x-quantity": "fixed",
+          "x-unit": "event",
+          "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more. `None` for one over every run whole."
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its frames track, which `net.packets` reads as it does the input. Its `tape` is the result's own run, which `session.tapes.list` does not list."
+        }
+      },
+      "required": [
+        "input",
+        "lane",
+        "settings",
+        "packets",
+        "output"
+      ],
+      "additionalProperties": false,
+      "description": "A part of a packet lane the session made: its input, its settings and the job that fills it.",
+      "title": "PacketsInfo"
+    },
+    "PacketsOf": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The frames track they are on."
+        },
+        "filter": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The filter they pass, such as `tcp.stream == 3`. At most 1024 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "track",
+        "filter"
+      ],
+      "additionalProperties": false,
+      "description": "Packets of a frames track by what they have in common.",
+      "title": "PacketsOf"
+    },
+    "PacketsSettings": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The display filter, as `net.packets` takes it: `udp.port == 53`, `tcp.stream == 3`. `net.fields` lists what it names. At most 1024 bytes of UTF-8."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The track's label, its lane's title: \"DNS\". `None`: the filter."
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "additionalProperties": false,
+      "description": "How a packet lane is made: the frames of a capture that pass a display filter, as they are.",
+      "title": "PacketsSettings"
     },
     "PanelLane": {
       "type": "object",

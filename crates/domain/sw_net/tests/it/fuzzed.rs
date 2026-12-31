@@ -33,10 +33,10 @@ pub fn check(data: &[u8]) -> Option<bool> {
         interface_name: Some(MaxLen::new("eth0").expect("short")),
         comment: None,
     };
-    let passes = filter.passes(&frame);
+    let passes = filter.passes(&frame, &[]);
     // an empty filter has no opposite, and one near a limit is past it with one more
     if let Ok(opposite) = Filter::parse(&format!("not ({text})")) {
-        assert_ne!(opposite.passes(&frame), passes, "{text:?} and its opposite agree");
+        assert_ne!(opposite.passes(&frame, &[]), passes, "{text:?} and its opposite agree");
     }
     Some(passes)
 }

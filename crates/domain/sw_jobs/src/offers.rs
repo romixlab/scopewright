@@ -19,8 +19,8 @@ use sw_capture::{Captures, Tick};
 use sw_producers::series::Series;
 use sw_script_api::ScriptInfoOwned;
 use sw_session_api::{
-    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, ProgrammedInfoOwned, RateInfoOwned,
-    ResultLane, ScriptedInfoOwned, SpectrogramInfo,
+    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, PacketsInfoOwned, ProgrammedInfoOwned,
+    RateInfoOwned, ResultLane, ScriptedInfoOwned, SpectrogramInfo,
 };
 
 /// The submenu of a selection's analyses (TL-255).
@@ -49,6 +49,8 @@ pub struct Known {
     pub filters: Vec<FilterInfoOwned>,
     /// The session's heat maps.
     pub heat_maps: Vec<HeatMapInfoOwned>,
+    /// The session's packet lanes.
+    pub packets: Vec<PacketsInfoOwned>,
     /// The session's operators on series tracks.
     pub operators: Vec<OperatorInfoOwned>,
     /// The session's results of analysis scripts.
@@ -70,6 +72,10 @@ pub struct Known {
 pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Option<TimeRange>)) -> Vec<Offer> {
     let store = captures.store();
     let mut entries = own_entries(known, store, track);
+    let runs = runs_over(store, track);
+    if runs.into_iter().any(|run| sw_net::is_frames(store, TrackRef { run, track }).unwrap_or(false)) {
+        entries.extend(crate::packets::frames_entries());
+    }
     entries.extend(crate::recompute::entry(store, known, track));
     entries.extend(crate::respan::offers(captures, track, (known, selection)));
     entries.extend(analyse_entries(captures, track));
@@ -186,6 +192,13 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
         let parts = parts(known.heat_maps.iter().map(|h| (h.input, h.lane)), (found.input.track, found.lane));
         let mut entries = crate::heat_map::settings_entries(found);
         let compute = (crate::heat_map::COMPUTE, &crate::heat_map::KIND);
+        entries.push(compute_entry(compute, (store, found.input.track), &parts));
+        return entries;
+    }
+    if let Some(found) = known.packets.iter().find(|p| p.output.track == track) {
+        let parts = parts(known.packets.iter().map(|p| (p.input, p.lane)), (found.input.track, found.lane));
+        let mut entries = crate::packets::settings_entries(found);
+        let compute = (crate::packets::COMPUTE, &crate::packets::KIND);
         entries.push(compute_entry(compute, (store, found.input.track), &parts));
         return entries;
     }

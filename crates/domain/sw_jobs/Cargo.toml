@@ -42,6 +42,8 @@ sw_chart_tracks = { workspace = true }
 sw_describe = { workspace = true }
 # the eventfull producers the analyses run (TL-15, TL-17, TL-263, TL-264)
 sw_producers = { workspace = true }
+# the filter of a packet lane (NET-7)
+sw_net = { workspace = true }
 # the items of a script's track, which name their fields themselves (SCR-1)
 sw_reader = { workspace = true }
 # the recipes of the derived tracks a save writes and an opened project computes again

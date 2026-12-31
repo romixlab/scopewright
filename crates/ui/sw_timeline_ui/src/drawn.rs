@@ -84,6 +84,9 @@ pub(crate) struct Drawn {
     pub(crate) marked: Vec<LaneTrack>,
     /// The project's markers (TL-366).
     pub(crate) marks: crate::marks::Marks,
+    /// The connection the menu of its lane is about (NET-6).
+    #[cfg(not(target_arch = "wasm32"))]
+    connection: crate::packets::Meant,
     /// What the menu of the selection and a drawing on the lanes keep (PLAT-79).
     pub(crate) own: crate::selected::Own,
 }
@@ -157,6 +160,10 @@ impl Drawn {
         let looks = commands.looks_revision();
         timeline.set_decoders(Arc::new(commands.lane_decoders()));
         let marks = crate::marks::Marks::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let connection = crate::packets::Meant::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let actions = actions.map(|rest| crate::packets::on_lanes(connection.clone(), captures.clone(), rest));
         timeline.set_lane_actions(Some(marks.on_lanes(actions)));
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));
@@ -195,6 +202,8 @@ impl Drawn {
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
             marks,
+            #[cfg(not(target_arch = "wasm32"))]
+            connection,
             own: crate::selected::Own::default(),
         })
     }
@@ -286,6 +295,8 @@ impl Drawn {
         let session = crate::marks::Session { commands, captures: &self.captures };
         let orientation = self.layout.arrangement.orientation;
         self.marks.before(ui, session, (&self.timeline, &self.view, self.lanes_area, orientation));
+        #[cfg(not(target_arch = "wasm32"))]
+        self.connection.follow(ui, self.marks.clicked_items(), self.view.selection());
         let frame = Frame {
             title: &self.name,
             clock_name: CLOCK_NAME,
@@ -317,6 +328,8 @@ impl Drawn {
         let picked = crate::selected::follow(ui, commands, self, picked);
         let session = crate::marks::Session { commands, captures: &self.captures };
         let on_lane = response.lane_action.or(switched);
+        #[cfg(not(target_arch = "wasm32"))]
+        let on_lane = on_lane.or_else(|| crate::packets::of_lane(picked.as_deref()));
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))

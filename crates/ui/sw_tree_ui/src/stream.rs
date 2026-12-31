@@ -2,7 +2,7 @@
 //! opening it, and for a property a host observes; the items watched below the row, the latest first and the earlier
 //! under a fold; Send for a sink.
 
-use crate::level::Draw;
+use crate::draw::Draw;
 use crate::property::Action;
 use crate::request::Ask;
 use crate::state::{Last, Op, Values};

@@ -73,7 +73,7 @@ pub(crate) fn ethernet(ether_type: u16, data: &[u8]) -> Vec<u8> {
 }
 
 /// The IPv4 packet of `protocol` that carries `data` from 192.0.2.1 to 192.0.2.2, or back.
-fn ipv4(is_answer: bool, protocol: u8, data: &[u8]) -> Vec<u8> {
+pub(crate) fn ipv4(is_answer: bool, protocol: u8, data: &[u8]) -> Vec<u8> {
     let (from, to) = if is_answer { (2, 1) } else { (1, 2) };
     let mut packet = vec![0x45, 0, 0, 20 + data.len() as u8, 0, 1, 0, 0, 64, protocol, 0, 0];
     packet.extend([192, 0, 2, from, 192, 0, 2, to]);
@@ -82,7 +82,7 @@ fn ipv4(is_answer: bool, protocol: u8, data: &[u8]) -> Vec<u8> {
 }
 
 /// The TCP segment from port `from` to `to` with the numbers `sequence` and `acknowledgement`, `flags` and `data`.
-fn segment((from, to): (u16, u16), (sequence, acknowledgement): (u32, u32), flags: u8, data: &[u8]) -> Vec<u8> {
+pub(crate) fn segment((from, to): (u16, u16), (sequence, acknowledgement): (u32, u32), flags: u8, data: &[u8]) -> Vec<u8> {
     let mut segment = [from.to_be_bytes(), to.to_be_bytes()].concat();
     segment.extend([sequence.to_be_bytes(), acknowledgement.to_be_bytes()].concat());
     // a header of 5 words, a window of 1024 bytes, no checksum and nothing urgent
@@ -124,7 +124,7 @@ fn one_of_each() -> Vec<Vec<u8>> {
 }
 
 /// Writes a pcap file of `frames` to `file`, one each millisecond; of each that says so, `kept` bytes.
-fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
+pub(crate) fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
     let mut all: Vec<u8> = [0xa1b2_c3d4_u32, 0x0004_0002, 0, 0, 65_535, 1]
         .iter()
         .flat_map(|value| value.to_le_bytes())

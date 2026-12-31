@@ -1,13 +1,15 @@
 //! The reads of the packets of a frames track.
 
+use crate::fields::{TCP_STREAM, UDP_STREAM};
 use crate::line::Line;
+use crate::streams::{self, NoStreams, Streams};
 use crate::tree::{cut, tree};
 use crate::{Filter, FilterError};
+use std::sync::Arc;
 use sw_api_types::{LookupError, TrackRef};
 use sw_capture_api::{CaptureError, ItemPlace};
-use sw_net_api::{NetErrorOwned, PACKET_BYTES_MAX, PACKETS_PAGE_MAX, PacketDetailOwned, PacketLineOwned, PacketPageOwned};
-use sw_net_items::ITEMS_CRATE;
-use sw_net_items::{FRAME_PATH, Frame};
+use sw_net_api::{NetErrorOwned, PACKET_BYTES_MAX, PACKETS_PAGE_MAX, PacketDetailOwned, PacketLineOwned, PacketPageOwned, PacketsOfOwned};
+use sw_net_items::{CONNECTION_PATH, Connection, FRAME_PATH, FlowProtocol, Frame, ITEMS_CRATE};
 use sw_reader::PlacedItem;
 use sw_session_host::calls::invalid;
 use sw_track_reads::{Opened, Placed, TrackHost, find, tick, time, unread};
@@ -26,26 +28,29 @@ pub type Reply<T> = Result<T, CallError<NetErrorOwned>>;
 /// # Errors
 ///
 /// [NetErrorOwned::BadFilter] and [NetErrorOwned::NotYet] for the filter, [NetErrorOwned::NotPackets] for another track, a
-/// [LookupError] for one that is not there.
+/// [LookupError] for one that is not there, [NetErrorOwned::NoConnections] for a filter of a connection where no decoder
+/// read the track.
 pub fn packets(session: &impl TrackHost, track: TrackRef, text: &str, (after, limit): (Option<ItemPlace>, u16)) -> Reply<PacketPageOwned> {
     let filter = Filter::parse(text).map_err(|error| refused(&error))?;
     let mut page = Page::new(track, after, limit)?;
     let placed = frames(session, track)?;
     let opened = Opened::new(&placed).map_err(of_capture)?;
     let from = page.after.map_or(sw_capture::Tick(i64::MIN), |(at, _)| at);
+    // the store's clones share it, so no lock of the tapes is held while it reads
+    let store = Arc::clone(session.tapes().captures().store());
+    let streams = filter.asks_streams().then(|| Streams::of(&store, track)).transpose().map_err(no_streams)?;
+    let headers = streams.as_ref().map(Streams::headers).transpose().map_err(|error| no_streams(error.into()))?;
+    let own = |at: sw_capture::Tick| sw_capture::Tick(at.0.saturating_sub(placed.shift.0));
+    let walk = headers.as_ref().map(|headers| headers.walk(own(from))).transpose();
+    let mut walk = walk.map_err(|error| no_streams(error.into()))?;
     let items = opened
         .reader
         .items(&(from..sw_capture::Tick(i64::MAX)))
         .map_err(|error| of_capture(unread(&error)))?;
-    let mut is_more = false;
-    for item in items {
-        let item = item.map_err(|error| of_capture(unread(&error)))?;
-        if page.is_full() {
-            is_more = true;
-            break;
-        }
-        page.look(&item, &filter)?;
-    }
+    let items = items.map(|item| item.map_err(|error| of_capture(unread(&error))));
+    let is_more = page.fill(items, |at, frame| {
+        streams::passes(&filter, (own(at), frame), walk.as_mut()).map_err(|error| no_streams(error.into()))
+    })?;
     Ok(PacketPageOwned {
         packets: MaxLen::new(page.lines).expect("at most PACKETS_PAGE_MAX"),
         next: page.last.filter(|_| is_more),
@@ -85,19 +90,33 @@ impl Page {
         self.lines.len() >= self.limit || self.looked_at as usize >= SCAN_MAX
     }
 
-    /// Looks at the packet `item`, unless an earlier page did, and takes it in where it passes `filter`.
-    fn look(&mut self, item: &PlacedItem, filter: &Filter) -> Reply<()> {
+    /// Takes the lines of `items` that `passes` says pass; whether it was full before their end.
+    fn fill(
+        &mut self,
+        items: impl Iterator<Item = Reply<PlacedItem>>,
+        mut passes: impl FnMut(sw_capture::Tick, &Frame<'_>) -> Reply<bool>,
+    ) -> Reply<bool> {
+        for item in items {
+            let item = item?;
+            if self.is_full() {
+                return Ok(true);
+            }
+            let Some(frame) = self.look(&item)? else { continue };
+            if passes(item.start, &frame)? {
+                self.lines.push(line(place(self.track, &item), &frame));
+            }
+        }
+        Ok(false)
+    }
+
+    /// Looks at the packet `item`; `None` for one that an earlier page looked at.
+    fn look<'i>(&mut self, item: &'i PlacedItem) -> Reply<Option<Frame<'i>>> {
         if self.after.is_some_and(|after| (item.start, item.nth) <= after) {
-            return Ok(());
+            return Ok(None);
         }
         self.looked_at += 1;
-        let place = place(self.track, item);
-        self.last = Some(place);
-        let frame = Frame::from_ww_bytes(&item.payload).map_err(|error| not_a_frame(&error))?;
-        if filter.passes(&frame) {
-            self.lines.push(line(place, &frame));
-        }
-        Ok(())
+        self.last = Some(place(self.track, item));
+        Frame::from_ww_bytes(&item.payload).map(Some).map_err(|error| not_a_frame(&error))
     }
 }
 
@@ -124,15 +143,65 @@ pub fn packet(session: &impl TrackHost, packet: ItemPlace) -> Reply<PacketDetail
     })
 }
 
-/// Whether the items of the track found are captured frames.
-fn is_of_track(placed: &Placed) -> bool {
-    placed.kind().is_some_and(|kind| kind.krate == ITEMS_CRATE && kind.path == FRAME_PATH)
+/// The packets of the connection at `item` of a track of connections: the frames track they are on and the filter they pass.
+///
+/// # Errors
+///
+/// [NetErrorOwned::NotAConnection] for an item that is none, or whose frames track is gone; a [LookupError] for one that is
+/// not there.
+pub fn connection(session: &impl TrackHost, item: ItemPlace) -> Reply<PacketsOfOwned> {
+    let none = || CallError::Api(NetErrorOwned::NotAConnection);
+    let placed = find(session, item.track).map_err(of_capture)?;
+    if !is_of(&placed, CONNECTION_PATH) {
+        return Err(none());
+    }
+    let opened = Opened::new(&placed).map_err(of_capture)?;
+    let found = opened.reader.item(tick(item.at), item.nth.get()).map_err(|error| of_capture(unread(&error)))?;
+    let found = found.ok_or(CallError::Api(NetErrorOwned::Lookup { lookup: LookupError::UnknownItem }))?;
+    let connection = Connection::from_ww_bytes(&found.payload).map_err(|error| not_a_frame(&error))?;
+    let filter = filter_of(&connection).ok_or_else(none)?;
+    let store = Arc::clone(session.tapes().captures().store());
+    let track = streams::frames_of(&store, item.track.run).map_err(|error| no_streams(error.into()))?;
+    Ok(PacketsOfOwned { track: track.ok_or_else(none)?, filter: cut(&filter) })
+}
+
+/// The filter that the packets of `connection` pass; `None` for a protocol that this version does not know.
+fn filter_of(connection: &Connection) -> Option<String> {
+    let name = match connection.protocol {
+        FlowProtocol::Tcp => TCP_STREAM.name,
+        FlowProtocol::Udp => UDP_STREAM.name,
+        FlowProtocol::Unknown(_) => return None,
+    };
+    Some(format!("{name} == {}", connection.stream.get()))
+}
+
+/// Whether a Packets panel can open on `track` with the filter `text`.
+///
+/// # Errors
+///
+/// As [packets].
+pub fn openable(session: &impl TrackHost, track: TrackRef, text: &str) -> Reply<()> {
+    check(text)?;
+    frames(session, track).map(|_| ())
+}
+
+/// The answer where the connections of the packets are not known.
+fn no_streams(error: NoStreams) -> CallError<NetErrorOwned> {
+    match error {
+        NoStreams::Store(error) => of_capture(unread(&error)),
+        error => CallError::Api(NetErrorOwned::NoConnections { why: cut(&error.to_string()) }),
+    }
+}
+
+/// Whether the items of the track found are those of `path` among this app's.
+fn is_of(placed: &Placed, path: &str) -> bool {
+    placed.kind().is_some_and(|kind| kind.krate == ITEMS_CRATE && kind.path == path)
 }
 
 /// Finds the frames track `track`.
 fn frames(session: &impl TrackHost, track: TrackRef) -> Reply<Placed> {
     let placed = find(session, track).map_err(of_capture)?;
-    if is_of_track(&placed) {
+    if is_of(&placed, FRAME_PATH) {
         Ok(placed)
     } else {
         Err(CallError::Api(NetErrorOwned::NotPackets))
@@ -177,9 +246,9 @@ pub fn check(text: &str) -> Reply<()> {
     Filter::parse(text).map(|_| ()).map_err(|error| refused(&error))
 }
 
-/// The answer to an item of a frames track that is no frame: the file is damaged.
+/// The answer to an item that is not what its track says: the file is damaged.
 fn not_a_frame(error: &impl core::fmt::Debug) -> CallError<NetErrorOwned> {
-    Error::internal(format!("an item of the track is no frame: {error:?}")).into()
+    Error::internal(format!("an item of the track does not read: {error:?}")).into()
 }
 
 /// A read of `capture` that failed, as this area tells it.

@@ -78,6 +78,8 @@ const KEYS: &[(&str, Side)] = &[
     ("analysis.filter.added", analysis!(filter.added)),
     ("analysis.heat_map.save", analysis!(heat_map.save)),
     ("analysis.heat_map.added", analysis!(heat_map.added)),
+    ("analysis.packets.save", analysis!(packets.save)),
+    ("analysis.packets.added", analysis!(packets.added)),
     ("analysis.operator.save", analysis!(operator.save)),
     ("analysis.operator.added", analysis!(operator.added)),
     ("analysis.script.save", analysis!(script.save)),

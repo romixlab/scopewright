@@ -2,8 +2,8 @@
 //! header that opens one on this place, or on every element of its array; "open all" opens one for every place
 //! of such a trait in the API. Each opens through `layouts.open_widget`, so an agent may do the same.
 
+use crate::draw::Draw;
 use crate::label;
-use crate::level::Draw;
 use crate::request::{Ask, Opening};
 use crate::state::{Indices, Places};
 use egui::{Button, Popup, RichText, Role, Ui};

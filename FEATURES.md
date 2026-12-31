@@ -396,7 +396,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [NET-4 Connections](features/net/NET-4-connections.md): Each connection is a row on the timeline with its packets, bytes, start, end and state.
 - 🚧 [NET-5 Packet filter](features/net/NET-5-packet-filter.md): A filter such as tcp.port == 443 picks packets, by the field names people know.
 - 🚧 [NET-6 Packets panel](features/net/NET-6-packets-panel.md): The packets of a capture as a table by a filter, with one packet as a tree and as bytes.
-- 📋 [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
+- ✅ [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
 
 ## Scripting (`SCR`)
 

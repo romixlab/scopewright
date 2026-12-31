@@ -17,6 +17,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Packet filters take `and`, `or`, `not`, parentheses, addresses, networks, bytes and sets (NET-5).
 - The Packets panel reads on while scrolling, completes filter names and copies a field as a filter (NET-6).
 - The fields of a packet and its bytes mark each other in the Packets panel (NET-6).
+- The packets that pass a filter become a lane under their capture, saved with the project (NET-7).
+- "Make a lane" in the Packets panel puts the packets of its filter on a lane (NET-7).
+- "Packets..." and "Lane of a filter..." in the menu of a capture's lane open the Packets panel (NET-6).
+- "Packets of this connection" on a connection, or its row in a table, opens the panel on its packets (NET-6).
+- `net.open` opens the Packets panel by a filter; `net.connection` gives the filter of a connection (NET-6).
+- The packet selected in the Packets panel and the item selected on the timeline follow each other (NET-6).
+- Packet filters take `tcp.stream` and `udp.stream`, the numbers of connections (NET-5).
 - DBC files: extended multiplexing, float signals, comments, cycle times and value tables are read (CAN-6).
 - A CAN signal turns unknown when its message misses three cycles or sends a float that is no number (CAN-6).
 - A CAN bus shows the signals its project keeps by themselves once it is recorded (CAN-6).
@@ -407,6 +414,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Packets between 96 KiB and 256 KiB are decoded instead of showing as a gap (NET-2).
 - The import of a capture says when packets or texts were cut, left out or stand late (NET-2).
 - A call approved for one device and refused since another took its place shows on the Who track (AI-4).
+- `capture.tracks` tells which tracks a decoder's track was computed from; hovering its lane points there (DEC-1).
 - Closing one of two equal panels closes that one alone (PLAT-9).
 - A recorded stream that goes on in another session of its device shows a gap, not silence (TL-3).
 - A recording goes on in memory when the disk has no room for it, and can be moved later (PLAT-39).

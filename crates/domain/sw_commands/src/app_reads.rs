@@ -209,6 +209,11 @@ impl Commands {
         &self.process.chart_board
     }
 
+    /// What the Packets panels that are about to open show, left by `net.open` (NET-7).
+    pub fn packet_panels(&self) -> &sw_net::Panels {
+        &self.process.packet_panels
+    }
+
     /// The open charts of tables, which commands open and set (DATA-21); a clone is the same board.
     pub fn table_board(&self) -> Arc<sw_chart_board::Board<sw_chart_board::TableSpec>> {
         Arc::clone(&self.process.table_board)

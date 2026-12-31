@@ -128,6 +128,8 @@ pub struct Process {
     pub(crate) panel_lanes: Mutex<sw_layout_commands::panel_lanes::PanelLanes>,
     /// The open chart tiles, and what commands want of them (TL-375).
     pub(crate) chart_board: sw_chart_board::Board,
+    /// What the Packets panels that are about to open show (NET-7).
+    pub(crate) packet_panels: sw_net::Panels,
     /// The open charts of tables (DATA-21).
     pub(crate) table_board: Arc<sw_chart_board::Board<sw_chart_board::TableSpec>>,
     /// The programs that run in tiles (AI-25).
@@ -215,6 +217,7 @@ impl Process {
             panel_lanes: Mutex::default(),
             table_board: Arc::new(chart_board.beside()),
             chart_board,
+            packet_panels: sw_net::Panels::default(),
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
             works: Mutex::default(),

@@ -8536,6 +8536,7 @@ dependencies = [
  "sw_library_api",
  "sw_mock_portwright",
  "sw_modules",
+ "sw_net",
  "sw_net_api",
  "sw_net_items",
  "sw_paths",
@@ -9589,6 +9590,7 @@ dependencies = [
  "sw_chart_tracks",
  "sw_describe",
  "sw_items",
+ "sw_net",
  "sw_producers",
  "sw_reader",
  "sw_script",
@@ -9961,6 +9963,8 @@ dependencies = [
 name = "sw_net"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_core",
+ "eventfull_time",
  "inventory",
  "sw_api_types",
  "sw_capture",
@@ -9975,6 +9979,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -9983,6 +9988,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
  "sw_capture_api",
+ "sw_layouts_api",
  "wire_weaver",
  "ww_api",
  "ww_si",
@@ -10004,15 +10010,20 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_view",
  "futures-lite",
  "inventory",
  "serde",
  "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_commands",
  "sw_data",
  "sw_net",
  "sw_net_api",
  "sw_panel_testkit",
  "sw_panels",
+ "sw_timeline_ui",
  "tempfile",
  "typetag",
  "ve_basics",
@@ -10361,12 +10372,17 @@ dependencies = [
  "eventfull_rate",
  "eventfull_series_op",
  "eventfull_store",
+ "sw_api_types",
  "sw_capture",
  "sw_items",
+ "sw_net",
+ "sw_net_items",
  "wire_weaver",
+ "ww_api",
  "ww_self",
  "ww_si",
  "ww_tape",
+ "ww_version",
 ]
 
 [[package]]
@@ -11405,6 +11421,8 @@ dependencies = [
  "sw_chart_tracks",
  "sw_commands",
  "sw_data",
+ "sw_decode",
+ "sw_decode_net",
  "sw_demo",
  "sw_describe",
  "sw_devices",
@@ -11416,6 +11434,8 @@ dependencies = [
  "sw_jobs",
  "sw_layouts",
  "sw_mcp",
+ "sw_net",
+ "sw_net_api",
  "sw_panels",
  "sw_paths",
  "sw_record_testkit",

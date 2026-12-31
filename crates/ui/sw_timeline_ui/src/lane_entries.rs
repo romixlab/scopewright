@@ -163,6 +163,9 @@ pub(crate) fn drawn(offers: Vec<Offer>, holds: LaneInput) -> Vec<LaneAction> {
 
 /// `offer` as an entry of the menu of a lane that `holds` samples or events, whose result reads one of `channels`.
 fn entry(offer: Offer, (channels, holds): (usize, LaneInput)) -> LaneAction {
+    if matches!(offer.id.as_str(), sw_jobs::packets::OPEN | sw_jobs::packets::ASK) {
+        return plain(offer);
+    }
     let outer = offer.menu.first().map(String::as_str);
     if matches!(outer, Some(ANALYSE | OPERATORS)) {
         let (input, picture) = tile(&offer, holds);
@@ -269,6 +272,7 @@ fn title(id: &str) -> Option<&'static str> {
         "rate" => Some("Rate"),
         "filter" => Some("Filter"),
         "heat_map" => Some("Heat map"),
+        "packets" => Some("Packet lane"),
         "operator" => Some("Split channel"),
         _ => None,
     }

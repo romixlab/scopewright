@@ -28,7 +28,7 @@ mod series;
 mod shown;
 mod stamp;
 
-use eventfull_core::{ProducerOwned, RunRecordOwned, TypedItemOwned};
+use eventfull_core::{InputReadOwned, ProducerOwned, RunRecordOwned, TrackIdentityOwned, TrackReadOwned, TypedItemOwned};
 use eventfull_store::{
     CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
     StoreOptions, StoreWriter, describe,
@@ -457,8 +457,28 @@ impl Captures {
     ///
     /// As [Self::begin].
     pub fn begin_holding(&self, nonce: u64, application: Option<TypedItemOwned>) -> Result<Capture, CaptureError> {
-        let options = self.run_options(nonce);
-        let mut writer = self.store.begin_run(&record(application), options)?;
+        self.begin_with(nonce, &record(application))
+    }
+
+    /// [Self::begin] of a run computed from `tracks` of run `input`, which its record names.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::begin], and when `input` does not read.
+    pub fn begin_from(&self, nonce: u64, (input, tracks): (RunId, &[TrackId])) -> Result<Capture, CaptureError> {
+        let described = self.store.described(input)?;
+        let identity = |track: &TrackId| {
+            let def = described.track_by_id(*track)?;
+            let dimensions = def.dimensions.iter().map(|dimension| (dimension.name.clone(), dimension.value.clone()));
+            TrackIdentityOwned::new(def.key.0, dimensions)
+        };
+        let tracks = tracks.iter().filter_map(identity).map(|identity| TrackReadOwned { identity, range: None });
+        let read = InputReadOwned { run: input, tracks: tracks.collect(), last_close: None };
+        self.begin_with(nonce, &RunRecordOwned { inputs: vec![read], ..record(None) })
+    }
+
+    fn begin_with(&self, nonce: u64, record: &RunRecordOwned) -> Result<Capture, CaptureError> {
+        let mut writer = self.store.begin_run(record, self.run_options(nonce))?;
         let clock = writer.add_clock(&self.clock)?;
         writer.add_clock(&self.wall)?;
         writer.add_map(&self.session.anchor())?;
