@@ -5,6 +5,7 @@ use crate::comments::Sending;
 use crate::facts::Facts;
 use crate::head::Heads;
 use crate::lane_folds::LaneFolds;
+use crate::lead::Stand;
 use crate::place::Put;
 use crate::play::Playback;
 use crate::{compared, folds, glide, hints, linked, notes, place, transport};
@@ -84,6 +85,8 @@ pub(crate) struct Drawn {
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
     pub(crate) marked: Vec<LaneTrack>,
+    /// Whose lead it follows (AI-5).
+    pub(crate) lead: crate::lead::Lead,
     /// The project's markers (TL-366).
     pub(crate) marks: crate::marks::Marks,
     /// The connection the menu of its lane is about (NET-6).
@@ -207,6 +210,7 @@ impl Drawn {
             splits,
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
+            lead: crate::lead::Lead::default(),
             marks,
             #[cfg(not(target_arch = "wasm32"))]
             connection,
@@ -295,6 +299,8 @@ impl Drawn {
         } else {
             commands.session_name()
         };
+        self.lead.strip(ui, commands);
+        let stood = Stand::of(&self.view, self.lanes_area);
         let mut rect = ui.available_rect_before_wrap();
         // the caption of a tour covers no lane
         rect.max.y -= sw_script_track_ui::ScriptTrack::caption_height(ui, commands);
@@ -331,6 +337,7 @@ impl Drawn {
         let clock = self.view.clock().key();
         self.splits
             .follow(ui.ctx(), (commands, &self.store, self.looks), (&mut self.timeline, &self.layout, clock));
+        self.lead.moved(stood, Stand::of(&self.view, self.lanes_area));
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);

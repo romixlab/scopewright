@@ -167,6 +167,7 @@ pub const STAYS: &[&str] = &[
     "session.threads.user_items",
     "view.captioned",
     "view.follow",
+    "view.following",
     "view.get",
     "view.glide",
     "view.jump_stretch",

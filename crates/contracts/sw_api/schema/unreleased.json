@@ -7920,7 +7920,7 @@
       }
     },
     "view.follow": {
-      "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
+      "description": "Switches \"Follow\" of an agent or a program on or off: only an actor followed may move the shared view. One at a time: following another ends the first. A hand of the person pauses it ([ViewApi::pause_follow]); switched on again it goes on. It ends when the actor leaves, and is never saved. Persons alone may call it.",
       "effects": [
         "edit"
       ],
@@ -8662,7 +8662,7 @@
       }
     },
     "view.take_over": {
-      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one. The window with the timeline calls it. Persons alone may call it.",
+      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one, and following pauses as by [ViewApi::pause_follow]. The window with the timeline calls it. Persons alone may call it.",
       "effects": [
         "edit"
       ],
@@ -8773,6 +8773,94 @@
                   "$ref": "#/$defs/TrackRef"
                 },
                 "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.following": {
+      "description": "Whom the person follows, and whether that is paused; `None` for nobody.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/Following"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.pause_follow": {
+      "description": "Tells that the person moved the playhead or the view by hand: whoever they follow moves it no more until [ViewApi::follow] switches it on again. The scripts that play started go on. The window with the timeline calls it. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -27948,6 +28036,26 @@
       ],
       "description": "What an update that failed left in the flash.",
       "title": "FlashLeft"
+    },
+    "Following": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The agent or program."
+        },
+        "is_paused": {
+          "type": "boolean",
+          "description": "The person moved the view by hand since: the actor's moves are refused until the person goes on."
+        }
+      },
+      "required": [
+        "actor",
+        "is_paused"
+      ],
+      "additionalProperties": false,
+      "description": "Whom the person follows.",
+      "title": "Following"
     },
     "Found": {
       "type": "object",
@@ -47422,7 +47530,7 @@
         },
         {
           "const": "NotFollowed",
-          "description": "Moving the person's view needs \"follow this agent\" switched on. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
+          "description": "The person does not follow you now, so you may not move their view. Only they switch it on: \"Follow\" in your row under Edit, Agents, or \"Go on\" over the timeline after they moved it by hand. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
         },
         {
           "type": "object",

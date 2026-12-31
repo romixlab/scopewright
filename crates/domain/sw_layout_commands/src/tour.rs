@@ -122,6 +122,21 @@ pub fn take_over<S: LayoutSession>(session: &S) {
     }
 }
 
+/// The person moved the playhead or the view of `session` by hand: whoever they follow leaves it to them until they go on.
+pub fn pause_follow<S: LayoutSession>(session: &S) {
+    let is_paused = session.view().pause_follow();
+    if is_paused {
+        follow_changed(session);
+    }
+}
+
+/// Tells that whom the person follows in `session` changed: the timeline and the Agents panel say it.
+pub fn follow_changed<S: LayoutSession>(session: &S) {
+    session.publish_presence();
+    session.note(ChangeKind::View);
+    session.note(ChangeKind::Actors);
+}
+
 /// The person moved a tile of project `session` by hand.
 pub(crate) fn hand_on<H: LayoutHost>(process: &H, session: SessionId) {
     let session = process.session_by_id(session);
