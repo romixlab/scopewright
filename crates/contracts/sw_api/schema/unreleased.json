@@ -2579,6 +2579,50 @@
         ]
       }
     },
+    "session.sources.delays": {
+      "description": "How far what is drawn of each source is behind, with its parts, over the last 10 s (REC-26): of those that record and those an open panel shows live, at most [DELAYS_MAX]. A source of which nothing came lately is not among them.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SourceDelay"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.inputs.list": {
       "description": "What each input is (REC-17): its state, its users, its scale, its rates and bits. A source of `session.sources.list` that is missing here is a property or a state, or its device has not told yet.",
       "effects": [
@@ -4938,6 +4982,292 @@
         ]
       }
     },
+    "session.splits.read": {
+      "description": "The parts of the type of `track`: those with a lane, whether each shows, and those without one, each with why. Both lists are empty for a track that is not split.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackSplitInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.splits.choose": {
+      "description": "Shows the lanes that `choice` names and hides the others, in every run of `track`. Kept in the layout of the project, as a lane hidden from its menu is, so undo does not take it back: choose again.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "choice": {
+            "$ref": "#/$defs/SplitChoice"
+          }
+        },
+        "required": [
+          "track",
+          "choice"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lane_filters.list": {
+      "description": "The filters there are, each with how many items match so far. Judging runs in the background: ask again until `is_final`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/LaneFilterInfo"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lane_filters.fields": {
+      "description": "The fields that a filter of `track` may name, with examples. Refused, with the reason, for a track that takes no filter.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/LaneFilterFields"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lane_filters.set": {
+      "description": "Filters the lane of `track` by `text`, in place of the filter it had. A text that is no filter is refused with the place in it, and the lane stays as it was. Kept with the project, and undone as any edit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lane_filters.clear": {
+      "description": "Takes the filter off the lane of `track`. Undone as any edit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.reset_demo": {
       "description": "Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project stays, and undo takes each step back.",
       "effects": [
@@ -5440,7 +5770,7 @@
       }
     },
     "session.logic.stream": {
-      "description": "Records the channels of `config` without an end, until `session.jobs.cancel` stops it. This version answers that it is not supported.",
+      "description": "Records the channels of `config` without an end, until `session.jobs.cancel` stops it. The lane shows while it grows, and the recording stays.",
       "effects": [
         "edit",
         "job"
@@ -5468,6 +5798,72 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.logic.name_row": {
+      "description": "Calls the row of a digital lane that shows `channel` of `track`, from 0, by `name`, in every capture on the lane. Without a name the row goes back to the one its capture gives it, or stays with that. The name is kept with the project, and an undo takes it back. The device is not told.  # Errors  [SessionError::Lookup] for a track that is not there, [SessionError::Limit] past [ROWS_NAMED_MAX] rows, an invalid argument with the reason for a track without levels, a channel it does not have and a blank name.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "channel": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "channel"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 32,
+                "description": "At most 32 bytes of UTF-8."
+              }
+            ]
+          }
+        },
+        "required": [
+          "track",
+          "channel"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -5535,7 +5931,7 @@
       }
     },
     "session.spi.watch": {
-      "description": "Records every transfer that the device sees on `bus`, read as `config` says, until `session.jobs.cancel` stops it. This version answers that it is not supported.",
+      "description": "Records every transfer that the device sees on `bus`, read as `config` says, until `session.jobs.cancel` stops it.",
       "effects": [
         "edit",
         "job"
@@ -5563,6 +5959,343 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.now": {
+      "description": "The time of the caller's session now, as `now()` of a script tells it: the time a value taken now has on a track. A program outside the app reads it once and counts on from there with a clock of its own.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.fields.of_track": {
+      "description": "The fields of `track` that a lane can show: those its items have, by path.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TrackFieldInfo"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.fields.list": {
+      "description": "The lanes and the axes with fields put there.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FieldViews"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.fields.show": {
+      "description": "Shows `field` on the timeline at `place` and returns the lane that draws it. A field drawn over another is a number of the same unit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "field": {
+            "$ref": "#/$defs/FieldRef"
+          },
+          "place": {
+            "$ref": "#/$defs/FieldPlace"
+          }
+        },
+        "required": [
+          "field",
+          "place"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntryRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.fields.remove_lane": {
+      "description": "Takes the lane `lane` of fields away; the tracks stay.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "lane": {
+            "$ref": "#/$defs/EntryRef"
+          }
+        },
+        "required": [
+          "lane"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.fields.put_on_axis": {
+      "description": "Puts `field`, a number, on `axis` of the XY views bound to `view`, in place of what the axis shows.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "view": {
+            "$ref": "#/$defs/TrackPair"
+          },
+          "axis": {
+            "$ref": "#/$defs/XyAxis"
+          },
+          "field": {
+            "$ref": "#/$defs/FieldRef"
+          }
+        },
+        "required": [
+          "view",
+          "axis",
+          "field"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.fields.clear_axis": {
+      "description": "Shows the channel that the XY views bound to `view` were opened with on `axis` again.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "view": {
+            "$ref": "#/$defs/TrackPair"
+          },
+          "axis": {
+            "$ref": "#/$defs/XyAxis"
+          }
+        },
+        "required": [
+          "view",
+          "axis"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -6870,6 +7603,52 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/Appended"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.values_at": {
+      "description": "What many tracks say at one time, a page at a time: the value in effect on each with its unit, since when it holds and when the next one is due, or why there is none. Name the tracks, or none for every track of the project.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/$defs/ValuesQuery"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ValuesPage"
               }
             },
             "required": [
@@ -17799,20 +18578,220 @@
         ]
       }
     },
-    "devices": {
-      "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
-    },
-    "devices_keys": {
-      "description": "Each connected device's own API, keyed by its role: `devices.pw0`.",
+    "camera.frame": {
+      "description": "What the camera `track` saw `at` a time, or at the playhead without one: the last frame that came before it, and the frames beside it. Its `frame` is `None` where none is: before the first, after the last, and in a gap, where the next frame is two frame times away or more.",
       "effects": [
         "read"
       ],
-      "value": {
-        "$ref": "#/$defs/MountName"
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CameraMoment"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     },
-    "session.now": {
-      "description": "The time of the caller's session now, as `now()` of a script tells it: the time a value taken now has on a track. A program outside the app reads it once and counts on from there with a clock of its own.",
+    "camera.step": {
+      "description": "Moves the playhead one frame of the camera `track` on or back, and answers with the frame it stands at. From a gap it goes to the frame at that end of the gap.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "way": {
+            "$ref": "#/$defs/FrameStep"
+          }
+        },
+        "required": [
+          "track",
+          "way"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CameraFrame"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.jump": {
+      "description": "Moves the playhead to the start of the frame of the camera `track` it stands in, and shows it on the timeline. In a gap it stays and answers `NoFrameHere`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CameraFrame"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.open": {
+      "description": "Opens the Camera view on the camera `track`: the frame at the playhead. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WidgetPlace"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OpenedWidget"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.sees_frames": {
+      "description": "Whether the pictures this caller takes of its project show the frames of cameras. An agent may not see them until the person allowed `see_frames`.",
       "effects": [
         "read"
       ],
@@ -17828,11 +18807,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "type": "string",
-                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
-                "x-quantity": "point",
-                "x-origin": "SessionZero",
-                "x-unit": "s"
+                "type": "boolean"
               }
             },
             "required": [
@@ -17844,7 +18819,7 @@
             "type": "object",
             "properties": {
               "Err": {
-                "$ref": "#/$defs/SessionError"
+                "$ref": "#/$defs/CameraError"
               }
             },
             "required": [
@@ -17853,6 +18828,145 @@
             "additionalProperties": false
           }
         ]
+      }
+    },
+    "camera.see_frames": {
+      "description": "Asks the person, once for each project, whether this agent may see the frames of the project's cameras. Until they say yes, a camera's lane and view are blank in every picture and film it takes, `capture.item` gives no payload of a frame, and no export, derived table, script or program gets the track. An agent on a cloud model sends what it sees to the maker of that model.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "traffic.sources": {
+      "description": "The network cards and USB buses of this PC, whether each can be captured now and else why not, the programs that make packets of them, and the capture that runs. It opens nothing.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrafficSources"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/TrafficError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "traffic.record": {
+      "description": "Records the packets of `spec` onto the current tape until `capture.stop`: it starts a recording, or joins the one that runs. The packets hold what people and programs send, passwords without encryption included. So the person is asked each time an agent calls this, and the system may ask for an administrator's password too. It answers before that: `sources` tells how the capture stands.",
+      "effects": [
+        "actuate"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/TrafficSpec"
+          }
+        },
+        "required": [
+          "spec"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrafficStarted"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/TrafficError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "devices": {
+      "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
+    },
+    "devices_keys": {
+      "description": "Each connected device's own API, keyed by its role: `devices.pw0`.",
+      "effects": [
+        "read"
+      ],
+      "value": {
+        "$ref": "#/$defs/MountName"
       }
     }
   },
@@ -19929,6 +21043,10 @@
           "description": "Something that is not of the tile was over it."
         },
         {
+          "const": "Camera",
+          "description": "The frames of a camera, which the person did not let the caller see: `camera.see_frames` asks."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -20567,6 +21685,215 @@
         "18446744073709551615"
       ],
       "title": "CallListId"
+    },
+    "CameraError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Lookup": {
+              "type": "object",
+              "properties": {
+                "lookup": {
+                  "$ref": "#/$defs/LookupError",
+                  "description": "What was not found."
+                }
+              },
+              "required": [
+                "lookup"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Lookup"
+          ],
+          "additionalProperties": false,
+          "description": "The track is not there."
+        },
+        {
+          "const": "NotACamera",
+          "description": "The track holds no frames of a camera."
+        },
+        {
+          "const": "NoPlayhead",
+          "description": "No time was given and the timeline has no playhead."
+        },
+        {
+          "const": "NoFrameHere",
+          "description": "The playhead stands where the camera has no frame."
+        },
+        {
+          "const": "NoFrameFurther",
+          "description": "No frame is further that way."
+        },
+        {
+          "const": "NotFollowed",
+          "description": "The person does not follow this agent, so the playhead stays."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotOpened": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Why. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotOpened"
+          ],
+          "additionalProperties": false,
+          "description": "The view did not open."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a camera command did nothing.",
+      "title": "CameraError"
+    },
+    "CameraFrame": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string",
+          "description": "Its number in the recording, from 1, in the order shown. A number counted from 1, never 0, written as text with its unit: `1 item` (from 1 to 18446744073709551615). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "start": {
+          "type": "string",
+          "description": "When it came. The light was seen earlier by the camera's delay, which nobody measured. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "end": {
+          "type": "string",
+          "description": "Until when it was on: the next frame, or one frame time after its start where a gap follows. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "is_key": {
+          "type": "boolean",
+          "description": "It can be decoded without the frames before it."
+        },
+        "size": {
+          "type": "string",
+          "description": "How large it is as compressed. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "How wide its picture is, in pixels; `None` where the recording does not say."
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "How high its picture is, in pixels; `None` where the recording does not say."
+        }
+      },
+      "required": [
+        "number",
+        "start",
+        "end",
+        "is_key",
+        "size"
+      ],
+      "additionalProperties": false,
+      "description": "A frame of a camera.",
+      "title": "CameraFrame"
+    },
+    "CameraMoment": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The time asked about. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CameraFrame"
+            }
+          ],
+          "description": "The frame that was on then; `None` where no frame is."
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "When the frame before it began; before the gap, where no frame is."
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "When the next frame began."
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "additionalProperties": false,
+      "description": "What a camera saw at a time.",
+      "title": "CameraMoment"
     },
     "CanId": {
       "oneOf": [
@@ -24124,6 +25451,32 @@
       "description": "A decoder's parameters: the bytes of its own parameters type and that type's hash.",
       "title": "DecoderParams"
     },
+    "DelaySpread": {
+      "type": "object",
+      "properties": {
+        "median": {
+          "type": "string",
+          "description": "Half of the samples took no longer. A quantity of Second, written as text with its unit: `5 µs`, in whole µs (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as µs. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "µs",
+          "x-storage": "u32"
+        },
+        "most": {
+          "type": "string",
+          "description": "95 % of the samples took no longer. A quantity of Second, written as text with its unit: `5 µs`, in whole µs (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as µs. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "µs",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "median",
+        "most"
+      ],
+      "additionalProperties": false,
+      "description": "The middle and the 95 % of a time over the last 10 s.",
+      "title": "DelaySpread"
+    },
     "DeriveWhat": {
       "oneOf": [
         {
@@ -27313,6 +28666,31 @@
       "description": "One decoded field.",
       "title": "Field"
     },
+    "FieldAxisInfo": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "$ref": "#/$defs/TrackPair",
+          "description": "What the XY view is bound to."
+        },
+        "axis": {
+          "$ref": "#/$defs/XyAxis",
+          "description": "The axis."
+        },
+        "field": {
+          "$ref": "#/$defs/FieldRef",
+          "description": "The field on it."
+        }
+      },
+      "required": [
+        "view",
+        "axis",
+        "field"
+      ],
+      "additionalProperties": false,
+      "description": "An axis with a field.",
+      "title": "FieldAxisInfo"
+    },
     "FieldFilter": {
       "type": "object",
       "properties": {
@@ -27402,6 +28780,30 @@
       "description": "A field of a track's events that reads as a number: what a filter, a rate's filter and a heat map take.",
       "title": "FieldInfo"
     },
+    "FieldLaneInfo": {
+      "type": "object",
+      "properties": {
+        "lane": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "Its number, for the other commands."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldRef"
+          },
+          "maxItems": 8,
+          "description": "What it draws."
+        }
+      },
+      "required": [
+        "lane",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "A lane of fields.",
+      "title": "FieldLaneInfo"
+    },
     "FieldOp": {
       "oneOf": [
         {
@@ -27433,6 +28835,135 @@
       "description": "How to compare a decoded field. A number or a quantity compares by its size, whatever the prefix: \"900 µs\" is less than \"1 ms\".",
       "title": "FieldOp"
     },
+    "FieldPlace": {
+      "oneOf": [
+        {
+          "const": "NewLane",
+          "description": "Into a lane of its own."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Over": {
+              "$ref": "#/$defs/EntryRef"
+            }
+          },
+          "required": [
+            "Over"
+          ],
+          "additionalProperties": false,
+          "description": "Over the fields that this lane of [FieldsApi::list] draws."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "With": {
+              "$ref": "#/$defs/FieldRef"
+            }
+          },
+          "required": [
+            "With"
+          ],
+          "additionalProperties": false,
+          "description": "Into a new lane, over this field: a graph the timeline draws by itself stays as it is."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a field goes on the timeline.",
+      "title": "FieldPlace"
+    },
+    "FieldRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Track": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackId",
+                  "description": "The track."
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Its names from the item down, joined by dots: `drive.Speed.rpm`, `cells.0`. Empty for the value itself: an item that is one, or the first channel of a series. The other channels of a series are `1`, `2` and on. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "track",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Track"
+          ],
+          "additionalProperties": false,
+          "description": "A field of the items of a track, in every run that has the track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Column": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/$defs/DataRef",
+                  "description": "The table."
+                },
+                "column": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "The name of the column. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "data",
+                "column"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Column"
+          ],
+          "additionalProperties": false,
+          "description": "A column of a table."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A field of a source, wherever its name is on screen.",
+      "title": "FieldRef"
+    },
+    "FieldShows": {
+      "oneOf": [
+        {
+          "const": "Number",
+          "description": "A graph: it goes over a field of its unit and on an axis too."
+        },
+        {
+          "const": "Words",
+          "description": "Bands with a state, a text or an error: it has a lane of its own alone."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a field shows as.",
+      "title": "FieldShows"
+    },
     "FieldTest": {
       "type": "object",
       "properties": {
@@ -27459,6 +28990,34 @@
       "additionalProperties": false,
       "description": "A test on one decoded field: \"msg.type == Request\".",
       "title": "FieldTest"
+    },
+    "FieldViews": {
+      "type": "object",
+      "properties": {
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldLaneInfo"
+          },
+          "maxItems": 64,
+          "description": "The lanes, the oldest first."
+        },
+        "axes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldAxisInfo"
+          },
+          "maxItems": 64,
+          "description": "The axes."
+        }
+      },
+      "required": [
+        "lanes",
+        "axes"
+      ],
+      "additionalProperties": false,
+      "description": "The fields put into views.",
+      "title": "FieldViews"
     },
     "FileOpened": {
       "oneOf": [
@@ -28291,6 +29850,25 @@
       "description": "Kind of a [Frame].",
       "title": "FrameKind"
     },
+    "FrameStep": {
+      "oneOf": [
+        {
+          "const": "Back",
+          "description": "To the frame before."
+        },
+        {
+          "const": "Forward",
+          "description": "To the next frame."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which way a step goes.",
+      "title": "FrameStep"
+    },
     "FramesExport": {
       "type": "object",
       "properties": {
@@ -28816,6 +30394,87 @@
       "additionalProperties": false,
       "description": "How the heat map of an events track is counted.",
       "title": "HeatMapSettings"
+    },
+    "HeldValue": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/ItemPlace",
+          "description": "The item."
+        },
+        "lasting": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemRef"
+            }
+          ],
+          "description": "The item as a selection or a link keeps it; `None` until what was recorded around it is final."
+        },
+        "since": {
+          "type": "string",
+          "description": "Since when it holds: the start of the item. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "When the item ended, for a span; it may lie before the time asked for."
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Its one-line text, with its unit. At most 256 bytes of UTF-8."
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ValueNumber"
+            }
+          ],
+          "description": "Its number, for an item that is one number."
+        },
+        "due": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "When the next item is due at the pace of the track: a value still held then is late. The pace of a series whose samples come at times of their own is the longest of its last steps. `None` for a track without a pace: events, states, a number a device tells when it changes."
+        }
+      },
+      "required": [
+        "item",
+        "since",
+        "line"
+      ],
+      "additionalProperties": false,
+      "description": "A value in effect.",
+      "title": "HeldValue"
     },
     "Holds": {
       "oneOf": [
@@ -30059,7 +31718,7 @@
               "maxItems": 16384
             }
           ],
-          "description": "The raw payload, cut at [ITEM_DETAIL_MAX]. At most 16384 bytes: a hex string of at most 32768 digits, or a list of at most 16384 numbers 0 to 255."
+          "description": "The raw payload, cut at [ITEM_DETAIL_MAX]. Empty for a frame of a camera that the person did not let the caller see. At most 16384 bytes: a hex string of at most 32768 digits, or a list of at most 16384 numbers 0 to 255."
         },
         "payload_size": {
           "type": "string",
@@ -31049,6 +32708,213 @@
       "additionalProperties": false,
       "description": "What a device's analyzer offers, see `LogicAnalyzer::capabilities`.",
       "title": "LaCapabilities"
+    },
+    "LaneFilterCount": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Items": {
+              "type": "object",
+              "properties": {
+                "matches": {
+                  "type": "string",
+                  "description": "The items that match. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "judged": {
+                  "type": "string",
+                  "description": "The items judged. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "unread": {
+                  "type": "string",
+                  "description": "Of them, the items that do not read, which never match. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "is_final": {
+                  "type": "boolean",
+                  "description": "Whether every item there is now is judged."
+                }
+              },
+              "required": [
+                "matches",
+                "judged",
+                "unread",
+                "is_final"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Items"
+          ],
+          "additionalProperties": false,
+          "description": "Of a lane of items."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Stretches": {
+              "type": "object",
+              "properties": {
+                "matches": {
+                  "type": "string",
+                  "description": "The stretches that match. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "judged": {
+                  "type": "string",
+                  "description": "The time judged. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "ns",
+                  "x-storage": "i64"
+                },
+                "is_final": {
+                  "type": "boolean",
+                  "description": "Whether all there is now is judged."
+                }
+              },
+              "required": [
+                "matches",
+                "judged",
+                "is_final"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Stretches"
+          ],
+          "additionalProperties": false,
+          "description": "Of a lane of samples."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How much of a lane matches.",
+      "title": "LaneFilterCount"
+    },
+    "LaneFilterField": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Its name, as a filter writes it. At most 256 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "What it holds, with its unit; empty where nothing tells. At most 1000 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "about"
+      ],
+      "additionalProperties": false,
+      "description": "A field a filter may name.",
+      "title": "LaneFilterField"
+    },
+    "LaneFilterFields": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LaneFilterField"
+          },
+          "maxItems": 256,
+          "description": "The fields, at most [LANE_FILTER_FIELDS_MAX]."
+        },
+        "total": {
+          "type": "string",
+          "description": "How many there are in all. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          },
+          "maxItems": 8,
+          "description": "Filters that this track takes."
+        }
+      },
+      "required": [
+        "fields",
+        "total",
+        "examples"
+      ],
+      "additionalProperties": false,
+      "description": "What a filter of a track may name.",
+      "title": "LaneFilterFields"
+    },
+    "LaneFilterInfo": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The track."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its text. At most 1024 bytes of UTF-8."
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/LaneFilterCount"
+            }
+          ],
+          "description": "What was judged so far; `None` before the first items were."
+        },
+        "is_slow": {
+          "type": "boolean",
+          "description": "Whether a part of it runs as a script for the items that its other parts do not settle, which takes far longer."
+        },
+        "fault": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "At most 1000 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it judges nothing, with the lane drawn as without a filter; `None` while it works."
+        }
+      },
+      "required": [
+        "track",
+        "text",
+        "is_slow"
+      ],
+      "additionalProperties": false,
+      "description": "The filter of a lane.",
+      "title": "LaneFilterInfo"
     },
     "LanePicture": {
       "type": "object",
@@ -40830,6 +42696,38 @@
           "description": "The analyzer takes a capture already: cancel its job, or wait until it ends."
         },
         {
+          "const": "NotSplit",
+          "description": "The items of the track do not split into lanes: they are plain numbers or texts, or a look shows them."
+        },
+        {
+          "const": "UnknownPart",
+          "description": "The items have no part with a lane of that path: `session.splits.read` lists them."
+        },
+        {
+          "const": "ColumnHasNoTime",
+          "description": "A column of a table has no time: it goes on an axis of the plot of a table."
+        },
+        {
+          "const": "OtherUnit",
+          "description": "The two fields have different units: only one of the same unit is drawn over another."
+        },
+        {
+          "const": "FieldNotNumber",
+          "description": "The field is no number: a state or a text has a lane of its own."
+        },
+        {
+          "const": "UnknownField",
+          "description": "The items of the track have no such field: `session.fields.of_track` lists them."
+        },
+        {
+          "const": "SamplesHaveLane",
+          "description": "The track holds samples, whose lane draws them already: put them on an axis of an XY view."
+        },
+        {
+          "const": "FieldOtherClock",
+          "description": "The track counts a clock of its own: only fields on the clock of the session share a view."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -41595,6 +43493,84 @@
       "description": "Whether the sound cards of the session's PC are listed beside the devices.",
       "title": "SoundCards"
     },
+    "SourceDelay": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The source."
+        },
+        "behind": {
+          "$ref": "#/$defs/DelaySpread",
+          "description": "The parts that are known, together: with `to_pc` or `to_frame` unknown it is at least so much."
+        },
+        "to_pc": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DelaySpread"
+            }
+          ],
+          "description": "From the device to the PC, by the device's own time; `None` where the device gives none or its clock is not read yet."
+        },
+        "clock_error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 µs`, in whole µs (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as µs. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "µs",
+              "x-storage": "u32"
+            }
+          ],
+          "description": "How far `to_pc` may be off either way, as the device's clock is known."
+        },
+        "to_store": {
+          "$ref": "#/$defs/DelaySpread",
+          "description": "From the arrival at the PC to the session's store."
+        },
+        "to_frame": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DelaySpread"
+            }
+          ],
+          "description": "From the store to the first frame that drew it; `None` while no frame does."
+        },
+        "grows": {
+          "type": "boolean",
+          "description": "It grows steadily: the PC does not keep up."
+        },
+        "track": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SourceRef"
+            }
+          ],
+          "description": "The source that records the delay as a track, for `capture.record` and `capture.stop`; `None` while the source itself does not record."
+        }
+      },
+      "required": [
+        "source",
+        "behind",
+        "to_store",
+        "grows"
+      ],
+      "additionalProperties": false,
+      "description": "How far what is drawn of a source is behind, over the last 10 s.",
+      "title": "SourceDelay"
+    },
     "SourceInfo": {
       "type": "object",
       "properties": {
@@ -42257,6 +44233,167 @@
       ],
       "description": "Why a session's data moved from RAM to the untitled folder (PLAT-8).",
       "title": "SpillWhy"
+    },
+    "SplitChoice": {
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "Every one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Only": {
+              "type": "object",
+              "properties": {
+                "paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "description": "At most 512 bytes of UTF-8."
+                  },
+                  "maxItems": 256,
+                  "description": "Their paths, as [SplitsApi::read] tells them."
+                }
+              },
+              "required": [
+                "paths"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Only"
+          ],
+          "additionalProperties": false,
+          "description": "Those of the parts named."
+        },
+        {
+          "const": "Items",
+          "description": "None: the lane of the items alone."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which lanes of a split track show beside the lane of its items.",
+      "title": "SplitChoice"
+    },
+    "SplitKind": {
+      "oneOf": [
+        {
+          "const": "Number",
+          "description": "A graph of a number. It is empty, never zero, where an item does not have the number."
+        },
+        {
+          "const": "State",
+          "description": "The name of an enum's variant, or whether a bool is set."
+        },
+        {
+          "const": "Text",
+          "description": "A text."
+        },
+        {
+          "const": "Errors",
+          "description": "A mark at each item that holds an error."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the lane of a part shows.",
+      "title": "SplitKind"
+    },
+    "SplitLeftOut": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Its path. At most 512 bytes of UTF-8."
+        },
+        "why": {
+          "$ref": "#/$defs/SplitWhy",
+          "description": "Why it has none."
+        }
+      },
+      "required": [
+        "path",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A part of the type of the items without a lane.",
+      "title": "SplitLeftOut"
+    },
+    "SplitPartInfo": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Its names from the item down, joined by dots: `drive.Speed.rpm`, `cells.0`. At most 512 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "What the type says of it; empty where it says nothing. At most 1000 bytes of UTF-8."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The unit of a number; empty without one. At most 64 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/SplitKind",
+          "description": "What its lane shows."
+        },
+        "shows": {
+          "type": "boolean",
+          "description": "Whether its lane shows."
+        }
+      },
+      "required": [
+        "path",
+        "about",
+        "unit",
+        "kind",
+        "shows"
+      ],
+      "additionalProperties": false,
+      "description": "A part of the type of the items, with a lane of its own.",
+      "title": "SplitPartInfo"
+    },
+    "SplitWhy": {
+      "oneOf": [
+        {
+          "const": "TooDeep",
+          "description": "It is nested too deep."
+        },
+        {
+          "const": "TooMany",
+          "description": "The track has the most lanes already."
+        },
+        {
+          "const": "Long",
+          "description": "It is a list, or an array of more than 8 places."
+        },
+        {
+          "const": "NoLane",
+          "description": "No lane shows its type, or the file does not define it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a part has no lane.",
+      "title": "SplitWhy"
     },
     "SpokenLayer": {
       "oneOf": [
@@ -44901,6 +47038,33 @@
       "description": "The column that says when each row was taken: such a text may be a track instead of a table.",
       "title": "TimesColumn"
     },
+    "TrackFieldInfo": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Its path, as [FieldRef::Track] takes it. At most 512 bytes of UTF-8."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The unit of a number; empty without one. At most 64 bytes of UTF-8."
+        },
+        "shows": {
+          "$ref": "#/$defs/FieldShows",
+          "description": "What it shows as."
+        }
+      },
+      "required": [
+        "path",
+        "unit",
+        "shows"
+      ],
+      "additionalProperties": false,
+      "description": "A field of the items of a track.",
+      "title": "TrackFieldInfo"
+    },
     "TrackFilter": {
       "type": "object",
       "properties": {
@@ -45250,6 +47414,34 @@
       "description": "A track on a picture.",
       "title": "TrackSeen"
     },
+    "TrackSplitInfo": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SplitPartInfo"
+          },
+          "maxItems": 256,
+          "description": "The parts with a lane, in the order of the type."
+        },
+        "left_out": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SplitLeftOut"
+          },
+          "maxItems": 256,
+          "description": "The parts that show in the card of an item only."
+        }
+      },
+      "required": [
+        "parts",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "How a track splits.",
+      "title": "TrackSplitInfo"
+    },
     "TrackSummary": {
       "type": "object",
       "properties": {
@@ -45362,6 +47554,477 @@
       "additionalProperties": false,
       "description": "How a track grew.",
       "title": "TrackTick"
+    },
+    "TrackValue": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name, as `tracks` lists it. At most 64 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/TrackKind",
+          "description": "How its items lie in time."
+        },
+        "value": {
+          "$ref": "#/$defs/ValueAt",
+          "description": "The value in effect, or why there is none."
+        }
+      },
+      "required": [
+        "track",
+        "name",
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "What one track says at a time.",
+      "title": "TrackValue"
+    },
+    "TrafficError": {
+      "oneOf": [
+        {
+          "const": "Running",
+          "description": "A capture runs in this project already: stop it first."
+        },
+        {
+          "const": "NoProgram",
+          "description": "No program is in use that makes packets of a capture, or not the one named."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Refused": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Its name in the spec. At most 128 bytes of UTF-8."
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why, and what to do. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "source",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Refused"
+          ],
+          "additionalProperties": false,
+          "description": "The source can't be captured now."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "BadSpec": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "BadSpec"
+          ],
+          "additionalProperties": false,
+          "description": "The sources or the settings can't be used."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotStarted": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotStarted"
+          ],
+          "additionalProperties": false,
+          "description": "The capture did not start."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a traffic command did nothing.",
+      "title": "TrafficError"
+    },
+    "TrafficProgram": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its id. At most 128 bytes of UTF-8."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name. At most 128 bytes of UTF-8."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its version. At most 128 bytes of UTF-8."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Why it asks for the traffic. At most 512 bytes of UTF-8."
+        },
+        "has_network": {
+          "type": "boolean",
+          "description": "It can open connections, so what it reads may leave this PC."
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "version",
+        "reason",
+        "has_network"
+      ],
+      "additionalProperties": false,
+      "description": "A program that makes packets of a capture. Its texts are its own words.",
+      "title": "TrafficProgram"
+    },
+    "TrafficRun": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "Its source in the recording, for `capture.stop`."
+        },
+        "at": {
+          "$ref": "#/$defs/TapeRun",
+          "description": "The tape it goes to."
+        },
+        "what": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What is captured, in words. At most 512 bytes of UTF-8."
+        },
+        "goes_to": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Where it goes, in words. At most 512 bytes of UTF-8."
+        },
+        "is_open": {
+          "type": "boolean",
+          "description": "Packets can come. Before, the program starts or the system asks for a password."
+        },
+        "items": {
+          "type": "string",
+          "description": "The items recorded: the packets, and one for each source. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "lost": {
+          "type": "string",
+          "description": "The packets that were lost. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "is_loss_unknown": {
+          "type": "boolean",
+          "description": "More were lost, and nobody knows how many."
+        }
+      },
+      "required": [
+        "source",
+        "at",
+        "what",
+        "goes_to",
+        "is_open",
+        "items",
+        "lost",
+        "is_loss_unknown"
+      ],
+      "additionalProperties": false,
+      "description": "A capture that runs.",
+      "title": "TrafficRun"
+    },
+    "TrafficSource": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name in a spec, `eth0` or `usb:1`. At most 128 bytes of UTF-8."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name as the system has it. At most 128 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What it is. At most 128 bytes of UTF-8."
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "What its packets begin with, such as Ethernet; `None` for a kind that can't be read."
+        },
+        "is_up": {
+          "type": "boolean",
+          "description": "Whether it is on. A capture of one that is off begins, and packets come once it is on."
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it can't be captured now, and what to do."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "about",
+        "is_up"
+      ],
+      "additionalProperties": false,
+      "description": "A network card or a USB bus.",
+      "title": "TrafficSource"
+    },
+    "TrafficSources": {
+      "type": "object",
+      "properties": {
+        "way": {
+          "$ref": "#/$defs/TrafficWay",
+          "description": "How a capture gets its rights here."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What that means for the person and for other programs, and what to do where a capture can't start. At most 512 bytes of UTF-8."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrafficSource"
+          },
+          "maxItems": 512,
+          "description": "The sources, network cards first."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Why the list is empty or not whole."
+        },
+        "programs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrafficProgram"
+          },
+          "maxItems": 32,
+          "description": "The programs in use that make packets of a capture. Without one nothing is captured."
+        },
+        "running": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrafficRun"
+            }
+          ],
+          "description": "The capture that runs in the caller's project."
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Why the last capture of this project ended by itself."
+        }
+      },
+      "required": [
+        "way",
+        "about",
+        "sources",
+        "programs"
+      ],
+      "additionalProperties": false,
+      "description": "What this PC can capture.",
+      "title": "TrafficSources"
+    },
+    "TrafficSpec": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "At most 128 bytes of UTF-8."
+          },
+          "maxItems": 16,
+          "description": "The sources by their `id` in the list: 1 or more."
+        },
+        "others": {
+          "type": "boolean",
+          "description": "Takes the packets for other PCs too, as far as they reach a card (promiscuous mode)."
+        },
+        "program": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "The program that makes packets of it, by its `id` in the list; the first one without."
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 16384,
+              "description": "At most 16384 bytes of UTF-8."
+            }
+          ],
+          "description": "Settings of the program, a JSON object by group and field, over its defaults. What is captured is not among them."
+        }
+      },
+      "required": [
+        "sources",
+        "others"
+      ],
+      "additionalProperties": false,
+      "description": "What is captured.",
+      "title": "TrafficSpec"
+    },
+    "TrafficStarted": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "Its source in the recording, for `capture.stop`."
+        },
+        "at": {
+          "$ref": "#/$defs/TapeRun",
+          "description": "The tape it goes to."
+        },
+        "what": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What is captured, in words. At most 512 bytes of UTF-8."
+        },
+        "goes_to": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Where it goes, in words. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "source",
+        "at",
+        "what",
+        "goes_to"
+      ],
+      "additionalProperties": false,
+      "description": "A capture that started.",
+      "title": "TrafficStarted"
+    },
+    "TrafficWay": {
+      "oneOf": [
+        {
+          "const": "Asks",
+          "description": "The system asks for an administrator's password at each start."
+        },
+        {
+          "const": "Group",
+          "description": "The members of a group capture without a question, and this user is one."
+        },
+        {
+          "const": "NotInGroup",
+          "description": "The same, but this user is not a member."
+        },
+        {
+          "const": "NotInstalled",
+          "description": "The helper is not installed."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a capture gets its rights.",
+      "title": "TrafficWay"
     },
     "Trigger": {
       "oneOf": [
@@ -47121,6 +49784,163 @@
       "description": "A chip that may sit at an address.",
       "title": "UsualChip"
     },
+    "ValueAt": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Held": {
+              "$ref": "#/$defs/HeldValue"
+            }
+          },
+          "required": [
+            "Held"
+          ],
+          "additionalProperties": false,
+          "description": "The last item at or before the time."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "BeforeFirst": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "description": "When that starts. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "x-quantity": "point",
+                  "x-origin": "SessionZero",
+                  "x-unit": "s"
+                }
+              },
+              "required": [
+                "first"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "BeforeFirst"
+          ],
+          "additionalProperties": false,
+          "description": "Its first item comes later."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Gap": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Since when. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "x-quantity": "point",
+                  "x-origin": "SessionZero",
+                  "x-unit": "s"
+                },
+                "to": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                      "x-quantity": "point",
+                      "x-origin": "SessionZero",
+                      "x-unit": "s"
+                    }
+                  ],
+                  "description": "When the next item came; `None` while none did."
+                }
+              },
+              "required": [
+                "from"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Gap"
+          ],
+          "additionalProperties": false,
+          "description": "Nothing was recorded then: items were lost, the link was down, or a series paused."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ended": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "description": "When. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "x-quantity": "point",
+                  "x-origin": "SessionZero",
+                  "x-unit": "s"
+                }
+              },
+              "required": [
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Ended"
+          ],
+          "additionalProperties": false,
+          "description": "Its recording ended before."
+        },
+        {
+          "const": "Empty",
+          "description": "It holds no item."
+        },
+        {
+          "const": "Unreadable",
+          "description": "It could not be read."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The value of a track at a time, as its lane shows it at the playhead.",
+      "title": "ValueAt"
+    },
+    "ValueNumber": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number, in `unit`. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The unit: `V`, or `mA` on a track made in it; empty for a plain number. At most 64 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "number",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "A number with its unit.",
+      "title": "ValueNumber"
+    },
     "ValueRange": {
       "type": "object",
       "properties": {
@@ -47204,6 +50024,90 @@
       "additionalProperties": false,
       "description": "The values a drawing's y runs between on a series lane: from `top` at y 0 to `bottom` at [Point::ONE].",
       "title": "ValueSpan"
+    },
+    "ValuesPage": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackValue"
+          },
+          "maxItems": 100,
+          "description": "What each track says, at most [VALUES_PAGE_MAX]."
+        },
+        "gone": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 100,
+          "description": "The tracks named that the session does not have, or whose run does not read."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackRef"
+            }
+          ],
+          "description": "The cursor of the next page; `None` after the last."
+        }
+      },
+      "required": [
+        "values",
+        "gone"
+      ],
+      "additionalProperties": false,
+      "description": "One page of values.",
+      "title": "ValuesPage"
+    },
+    "ValuesQuery": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 1024,
+          "description": "The tracks, answered in this order; one named twice is answered once. Empty: every track `tracks` lists, in its order."
+        },
+        "at": {
+          "type": "string",
+          "description": "The time. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackRef"
+            }
+          ],
+          "description": "The page starts after this track."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The most tracks to answer, at most [VALUES_PAGE_MAX]."
+        }
+      },
+      "required": [
+        "tracks",
+        "at",
+        "limit"
+      ],
+      "additionalProperties": false,
+      "description": "Which tracks to read the values of, and when.",
+      "title": "ValuesQuery"
     },
     "ValuesSeen": {
       "type": "object",
@@ -48130,6 +51034,25 @@
       ],
       "description": "What a widget of the layout is bound to.",
       "title": "WidgetSource"
+    },
+    "XyAxis": {
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "The one across."
+        },
+        {
+          "const": "Y",
+          "description": "The one up."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "An axis of an XY view.",
+      "title": "XyAxis"
     },
     "XyGrid": {
       "oneOf": [

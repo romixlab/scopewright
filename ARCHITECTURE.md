@@ -118,6 +118,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
+| [`sw_traffic_api`](crates/contracts/sw_traffic_api) | contracts | Live traffic commands: the network cards and USB buses of this PC, what a capture of them needs, and its start |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, pause, switch, follow and restart |
 | [`sw_usb_items`](crates/contracts/sw_usb_items) | contracts | The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
@@ -234,6 +235,8 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
+| [`sw_traffic`](crates/domain/sw_traffic) | domain | Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs |
+| [`sw_traffic_source`](crates/domain/sw_traffic_source) | domain | Live traffic of this PC as the source of a module: packets as the items that a capture file gives, with its settings and its filter |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
@@ -282,6 +285,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_spi_ui`](crates/ui/sw_spi_ui) | ui | The panel of an SPI bus: its transfers, and one to send |
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
+| [`sw_traffic_ui`](crates/ui/sw_traffic_ui) | ui | The Live traffic panel: the network cards and USB buses of this PC, what a capture of them sees and where it goes, and its start |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | Terminals on serial ports: a list of every port and a shell, received text with escape codes, send, line settings |
 | [`sw_video_ui`](crates/ui/sw_video_ui) | ui | Films from the window: the video tool with its menu and microphone, the outline and the chip of a recording, the note of a clip that is ready |
@@ -290,6 +294,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_serve`](crates/faces/sw_serve) | faces | The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_capture_helper`](crates/product/sw_capture_helper) | product | The one program with a right to capture: opens network cards and USB buses, gives the right up and writes their packets one way as pcapng |
+| [`sw_capture_module`](crates/product/sw_capture_module) | product | Live traffic of this PC as a module program: the source of sw_traffic_source, started by the app |
 | [`sw_labspec_reader`](crates/product/sw_labspec_reader) | product | The reader of LabSpec files as a module program: the same reader the app has, in a process of its own |
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
 | [`sw_raman`](crates/product/sw_raman) | product | Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift |
@@ -318,6 +323,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_record_testkit`](crates/tests/sw_record_testkit) | tests | A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel |
 | [`sw_sound_import_testkit`](crates/tests/sw_sound_import_testkit) | tests | Sound files on a track of a store, taken in as the app takes them, for the tests of what reads a sound track back |
 | [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips, written as WAV and FLAC files or encoded in Ogg files, for the tests of the code that opens and plays sound files |
+| [`sw_traffic_tests`](crates/tests/sw_traffic_tests) | tests | The end-to-end tests of live traffic: the module program, a made helper, the gate and the panel together |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 | [`sw_web_testkit`](crates/tests/sw_web_testkit) | tests | The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas |
 <!-- /spirit-level:crates -->

@@ -12,7 +12,13 @@ publish = false
 [features]
 # SettledTasks, background work a UI test waits for each frame; and
 # CountingUpdater, an app's updater that counts what it is asked to do
-test-support = ["sw_data_commands/test-support", "sw_tiling/test-support", "sw_export_programs/test-support", "sw_video/test-support"]
+test-support = [
+    "sw_data_commands/test-support",
+    "sw_traffic/test-support",
+    "sw_tiling/test-support",
+    "sw_export_programs/test-support",
+    "sw_video/test-support",
+]
 
 [dependencies]
 # what the gate leaves for a call until its command runs
@@ -121,6 +127,9 @@ sw_track_reads = { workspace = true }
 sw_questions = { workspace = true }
 # charts of numbers from their descriptions (AI-43)
 sw_camera = { workspace = true }
+# the packets of this PC's network cards and USB buses (NET-8)
+sw_traffic = { workspace = true }
+sw_traffic_api = { workspace = true, features = ["local"] }
 sw_camera_api = { workspace = true, features = ["local"] }
 sw_poses = { workspace = true }
 sw_poses_api = { workspace = true, features = ["local"] }

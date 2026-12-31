@@ -16,6 +16,9 @@ pub(crate) const TRANSPORT: &str = "transport";
 /// The id of the action that opens the Record panel.
 pub(crate) const OPEN: &str = "record.open";
 
+/// The id of the bottom bar's entry for live traffic.
+const TRAFFIC: &str = "live-traffic";
+
 /// Its place in the View menu, after the pages.
 const ORDER: i32 = 5;
 
@@ -44,6 +47,22 @@ pub(crate) fn key(commands: &Commands, open: bool) -> RecordKey {
         )
     };
     RecordKey { light, open, text: KeyText::new(tip) }
+}
+
+/// The bottom bar's entry while live traffic is captured, on every page: what is captured and where it goes (NET-8).
+pub(crate) fn traffic_item(commands: &Commands) -> Option<Item> {
+    let run = commands.live_traffic()?;
+    let label = if run.is_open {
+        "Captures live traffic"
+    } else {
+        "Starts to capture"
+    };
+    let hover = format!(
+        "{} {} Stop in the Record panel or in the Live traffic view ends it",
+        run.what.as_str(),
+        run.goes_to.as_str()
+    );
+    Some(Item::text(label).id(TRAFFIC).hover(hover))
 }
 
 /// The bottom bar's slot of `transport`, one piece with the bar.

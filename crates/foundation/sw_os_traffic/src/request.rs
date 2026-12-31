@@ -233,6 +233,24 @@ fn once<T>(name: &'static str, place: &mut Option<T>, value: Result<T, RequestEr
     Ok(())
 }
 
+impl Source {
+    /// The source that a setting names `id`: `eth0`, or `usb:1` for a USB bus. No card's name has a colon.
+    pub fn of_id(id: &str) -> Option<Self> {
+        match id.strip_prefix("usb:") {
+            Some(bus) => bus.parse().ok().map(Self::Usb).filter(|source| source.id() == id),
+            None => CardName::new(id).map(Self::Card),
+        }
+    }
+
+    /// Its name in a setting.
+    pub fn id(&self) -> String {
+        match self {
+            Self::Card(name) => name.0.clone(),
+            Self::Usb(bus) => format!("usb:{bus}"),
+        }
+    }
+}
+
 impl CardName {
     /// `name`, where a card may be called so.
     pub fn new(name: &str) -> Option<Self> {

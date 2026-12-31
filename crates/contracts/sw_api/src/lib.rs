@@ -29,6 +29,7 @@ pub use sw_poses_api;
 pub use sw_report_api;
 pub use sw_script_api;
 pub use sw_session_api;
+pub use sw_traffic_api;
 pub use sw_updates_api;
 pub use sw_view_api;
 use ww_api::prelude::*;
@@ -79,6 +80,9 @@ pub trait ScopewrightApi {
     ww_impl!(camera: sw_camera_api::CameraApi);
     /// Pose sets: which track moves which joint of a robot, and its pose at a time (FILE-31).
     ww_impl!(poses: sw_poses_api::PosesApi);
+
+    /// The packets of this PC's network cards and USB buses, recorded as they come (NET-8).
+    ww_impl!(traffic: sw_traffic_api::TrafficApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

@@ -1,15 +1,24 @@
-//! The corpus of the fuzz target `capture_request`, replayed.
+//! The corpora of the fuzz targets of this crate, replayed.
 
-use crate::fuzzed::check;
+use crate::{fuzzed, fuzzed_filter};
 use std::path::Path;
+
+/// How many files of the corpus of `target` hold for `check`.
+fn replayed(target: &str, check: fn(&[u8]) -> bool) -> usize {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fuzz/corpus").join(target);
+    let files = std::fs::read_dir(&folder).expect("the corpus");
+    files
+        .map(|file| check(&std::fs::read(file.expect("a file of the corpus").path()).expect("its bytes")))
+        .map(usize::from)
+        .sum()
+}
 
 #[test]
 fn the_corpus_of_capture_request_is_read() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fuzz/corpus/capture_request");
-    let mut requests = 0;
-    for entry in std::fs::read_dir(&folder).expect("the corpus") {
-        let path = entry.expect("a file of the corpus").path();
-        requests += usize::from(check(&std::fs::read(&path).expect("a file of the corpus")));
-    }
-    assert!(requests > 0, "no requests in {}", folder.display());
+    assert!(replayed("capture_request", fuzzed::check) > 0, "no request in it");
+}
+
+#[test]
+fn the_corpus_of_capture_filter_is_read() {
+    assert!(replayed("capture_filter", fuzzed_filter::check) > 0, "no filter in it");
 }

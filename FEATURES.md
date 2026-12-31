@@ -421,7 +421,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [NET-5 Packet filter](features/net/NET-5-packet-filter.md): A filter such as tcp.port == 443 picks packets, by the field names people know.
 - 🚧 [NET-6 Packets panel](features/net/NET-6-packets-panel.md): The packets of a capture as a table by a filter, with one packet as a tree and as bytes.
 - ✅ [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
-- 🚧 [NET-8 Live capture from the system](features/net/NET-8-live-capture.md): Network cards and USB buses of a Linux PC are captured by a small helper; the app offers no live source yet.
+- 🚧 [NET-8 Live capture from the system](features/net/NET-8-live-capture.md): Network cards and USB buses of a Linux PC are recorded from the Live traffic view, by a module and a small helper with rights.
 - ✅ [NET-9 USB packets](features/net/NET-9-usb-packets.md): USB captured on Linux or Windows opens as packets with device, transfer, request and how it ended.
 - ✅ [NET-10 Capture without loss at full rate](features/net/NET-10-capture-ring.md): A memory ring shared with the kernel lets the helper keep up with a gigabit of the smallest packets.
 

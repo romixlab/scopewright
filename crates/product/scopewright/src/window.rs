@@ -486,6 +486,7 @@ impl Window {
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage
             .into_iter()
+            .chain(record::traffic_item(commands))
             .chain(edit::waiting_item(waits))
             .chain(edit::writing_item(&commands.track_writers()))
             .chain(crate::drawing::item(&ctx))

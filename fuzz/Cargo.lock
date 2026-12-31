@@ -2460,6 +2460,7 @@ dependencies = [
  "sw_report_api",
  "sw_script_api",
  "sw_session_api",
+ "sw_traffic_api",
  "sw_updates_api",
  "sw_view_api",
  "wire_weaver",
@@ -3492,6 +3493,16 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_traffic_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

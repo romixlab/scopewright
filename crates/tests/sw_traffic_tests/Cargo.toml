@@ -1,0 +1,40 @@
+[package]
+name = "sw_traffic_tests"
+description = "The end-to-end tests of live traffic: the module program, a made helper, the gate and the panel together"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# the programs that the tests start; a browser starts none
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eventfull_module_host = { workspace = true }
+eventfull_pipeline_program = { workspace = true }
+sw_traffic_source = { workspace = true }
+
+[dev-dependencies]
+egui = { workspace = true }
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_commands = { workspace = true, features = ["test-support"] }
+sw_data = { workspace = true, features = ["test-support"] }
+sw_os_traffic = { workspace = true }
+sw_panel_testkit = { workspace = true }
+sw_panels = { workspace = true }
+sw_paths = { workspace = true }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+sw_traffic = { workspace = true }
+sw_traffic_ui = { workspace = true }
+tempfile = { workspace = true }
+wire_weaver = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

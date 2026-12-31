@@ -148,7 +148,7 @@ async fn write_interfaces(out: &mut eventfull_reader_module::Recording<'_>, inte
 }
 
 /// `interface`, the file's `number`, as an item of the interfaces track.
-fn item(number: u32, interface: &Interface) -> Vec<u8> {
+pub(crate) fn item(number: u32, interface: &Interface) -> Vec<u8> {
     /// What is kept of `text`, which the reader cuts to `MAX` bytes.
     fn kept<const MAX: usize>(text: Option<&Text>) -> Option<MaxLen<&str, MAX>> {
         text.map(|text| MaxLen::new(text.kept.as_str()).expect("the reader cuts it to MAX"))
@@ -278,6 +278,16 @@ fn clock() -> ClockDefOwned {
     }
 }
 
+/// The type `path` of the items of a capture: [FRAME_PATH] or [INTERFACE_PATH]. Its definition is [SOURCE_BUNDLE].
+pub fn items_of(path: &str) -> TypeRefOwned {
+    TypeRefOwned {
+        bundle: SOURCE_API_HASH.to_vec(),
+        krate: ITEMS_VERSION.make_owned(),
+        path: path.to_owned(),
+        wire: Some(WIRE),
+    }
+}
+
 /// The track `number` of the capture called `file_name`, as a session has it: its `label`, and the `path` of its items' type.
 fn track(file_name: &str, (number, label, path): (TrackNum, &str, &str)) -> TrackDefOwned {
     TrackDefOwned {
@@ -285,12 +295,7 @@ fn track(file_name: &str, (number, label, path): (TrackNum, &str, &str)) -> Trac
         key: track_key(TRACK_KEY_ROOT, &[Segment::Name(label), Segment::Name(file_name)]),
         clock: CLOCK,
         dimensions: vec![DimensionOwned { name: FILE_DIMENSION.to_owned(), value: file_name.to_owned() }],
-        items: ItemsOwned::ShrinkWrap(TypeRefOwned {
-            bundle: SOURCE_API_HASH.to_vec(),
-            krate: ITEMS_VERSION.make_owned(),
-            path: path.to_owned(),
-            wire: Some(WIRE),
-        }),
+        items: ItemsOwned::ShrinkWrap(items_of(path)),
         label: label.to_owned(),
         repeat: TrackRepeat::Stream,
         kind: TrackKindOwned::Events(EventsDef { ends: Ends::Instants, flags: false }),
