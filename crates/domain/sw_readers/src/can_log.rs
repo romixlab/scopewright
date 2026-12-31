@@ -214,7 +214,8 @@ impl Lanes {
             let key = (bus.clone(), what);
             if self.all.len() < TRACKS_MAX && !self.all.contains_key(&key) {
                 let lane = Lane {
-                    number: TrackNum::new(0),
+                    // until all are found and numbered
+                    number: TrackNum::MIN,
                     last: Nanos::new(0),
                     piece: EventItems::default(),
                 };
