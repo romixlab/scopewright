@@ -26,7 +26,6 @@ use sw_items::i2c::DEVICE_DIMENSION;
 use sw_items::tape::is_date;
 use sw_pcap::share_read;
 use sw_sound_files::written::Written;
-use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_can_bus::{BusError, FULL_VERSION, RxFrame, RxFrameOwned, Status, WIRE};
 use ww_self::hash::api_hash;
 use ww_si::units::Item;
@@ -57,7 +56,7 @@ const KNOWN_TO: Nanos<u64> = Nanos::new(1_000);
 
 /// The bundle of [LogItems], with every type they reach defined in it, those of other crates too: whoever reads the items
 /// needs no other.
-const BUNDLE: &[u8] = ww_api::type_bundle!(crate::can_log::LogItems);
+const BUNDLE: &[u8] = ww_api::type_bundle!(crate::LogItems);
 
 /// An item of each track a log can have. It is what [BUNDLE] is made from, and no value of it is written.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq))]

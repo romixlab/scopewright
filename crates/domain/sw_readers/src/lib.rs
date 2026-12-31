@@ -15,7 +15,7 @@ pub const CSV: &str = "csv";
 pub use sw_pcap::{EXTENSIONS as PACKETS_EXTENSIONS, PACKETS};
 pub use sw_sound_reader::{FILES as SOUND, RAW as SOUND_RAW};
 
-pub use can_log::{CAN_LOG, CAN_LOG_EXTENSIONS, is_can_log};
+pub use can_log::{CAN_LOG, CAN_LOG_EXTENSIONS, LogItems, LogItemsOwned, is_can_log};
 pub use csv::{
     CsvColumn, CsvColumnOwned, CsvDecimal, CsvEncoding, CsvKind, CsvLine, CsvQuote, CsvRole, CsvRoleOwned, CsvSeparator, CsvSettings,
     CsvSettingsOwned,
