@@ -17,7 +17,7 @@ wire = "w0.0"
 [features]
 default = ["std"]
 # std in the dependencies and the owned forms of the types; off, the types need only core and alloc
-std = ["ww_api/std", "ww_si/std", "sw_api_types/std", "sw_session_api/std"]
+std = ["ww_api/std", "ww_si/std", "sw_api_types/std", "sw_session_api/std", "sw_poses_api/std"]
 # The area as a local trait, `Pictures`, that sw_commands implements (AI-1)
 local = ["std", "dep:wire_weaver"]
 
@@ -25,6 +25,8 @@ local = ["std", "dep:wire_weaver"]
 wire_weaver = { workspace = true, features = ["std"], optional = true }
 sw_api_types = { workspace = true }
 ww_api = { workspace = true }
+# the name of a robot's pose set (FILE-36)
+sw_poses_api = { workspace = true }
 # the job that draws a film (PLAT-83)
 sw_session_api = { workspace = true }
 # the length of a picture file and how far it is scaled

@@ -72,6 +72,16 @@ pub fn list(store: &Store) -> PoseSetsOwned {
     }
 }
 
+/// Refuses a `name` that is no pose set of `store`.
+///
+/// # Errors
+///
+/// [PoseErrorOwned::NoSet] where there is none; [PoseErrorOwned::BadName] for a name no file has on every PC.
+pub fn check(store: &Store, name: &str) -> Answer<()> {
+    let path = path_of(name)?;
+    sw_data::files::find(store, &path).map(|_| ()).map_err(|_missing| PoseErrorOwned::NoSet)
+}
+
 /// The text of the pose set `name` of `store`, as it was written. It may wait for the disk.
 ///
 /// # Errors

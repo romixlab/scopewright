@@ -12,6 +12,8 @@ mod model;
 mod offers;
 mod panel;
 mod picking;
+#[cfg(not(target_arch = "wasm32"))]
+mod portrait;
 mod putting;
 mod rows;
 mod scene;
@@ -22,5 +24,7 @@ mod words;
 mod worst;
 
 pub use import::ModelImports;
+#[cfg(not(target_arch = "wasm32"))]
+pub use portrait::RobotPortrait;
 pub use sw_poses::import::{ROBOT_ENDINGS, is_model};
 pub use widget::{ROBOT_VIEW, RobotWidget};

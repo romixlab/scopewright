@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::TileNumber;
 use sw_api::sw_layouts_api::{TileStepOwned, WidgetPlace};
-use sw_api::sw_picture_api::Subject;
+use sw_api::sw_picture_api::SubjectOwned;
 use ve_app::prelude::{Context, Widget};
 
 use crate::keep::{FRAMES_MAX, until};
@@ -131,7 +131,7 @@ fn the_link_card_of_another_terminal_is_on_no_film_and_the_card_of_a_seen_tile_i
     let (on_red, middle) = (card.intersect(red_paint(&h)), red_paint(&h).center());
     assert!(on_red.is_positive(), "it lies over the red tile: {card:?}");
 
-    let films = [Subject::Tile(red), Subject::Area(held.id())].map(|what| film_as(&mut h, &session, &agent, (what, HOW)));
+    let films = [SubjectOwned::Tile(red), SubjectOwned::Area(held.id())].map(|what| film_as(&mut h, &session, &agent, (what, HOW)));
     let [tile, area] = films.map(|film| {
         go_on(&mut h, &session, film, 3);
         assert!(h.query_by_label(ADDRESS).is_some(), "it is still there");

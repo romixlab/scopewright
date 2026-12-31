@@ -6,7 +6,7 @@ use futures_lite::future::block_on;
 use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{ActorKind, Face, RunId, SeriesChannel, SessionTime, TimeRange, TrackId, TrackPair};
-use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, Subject, XyPicture};
+use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, SubjectOwned, XyPicture};
 use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -51,7 +51,7 @@ fn demo() -> (App, TestSession) {
 }
 
 /// The agent's picture of `what`, the app drawing meanwhile.
-fn taken(h: &mut App, session: &TestSession, what: Subject) -> PictureOwned {
+fn taken(h: &mut App, session: &TestSession, what: SubjectOwned) -> PictureOwned {
     let cx = CallContext::local().with_connection(ConnectionId(AGENT));
     while_drawn(h, session.served().picture().take(&cx, what, Percent::new(100))).unwrap_or_else(|why| panic!("{what:?}: {why:?}"))
 }
@@ -70,8 +70,8 @@ fn lanes(session: &TestSession) -> Vec<(TrackId, RunId, String)> {
     lanes.collect()
 }
 
-fn lane(track: TrackId, span: Option<TimeRange>) -> Subject {
-    Subject::Lane(LanePicture { track, span, width: SIZE.0, height: SIZE.1 })
+fn lane(track: TrackId, span: Option<TimeRange>) -> SubjectOwned {
+    SubjectOwned::Lane(LanePicture { track, span, width: SIZE.0, height: SIZE.1 })
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn a_picture_of_another_time_leaves_the_person_s_views_where_they_are() {
     let (other, ..) = lanes(&session).into_iter().find(|(_, _, name)| name == "Y out").expect("the other output");
     let channel = |track| SeriesChannel { run, track, channel: 0 };
     let pair = TrackPair { x: channel(track), y: channel(other) };
-    let xy = |at| Subject::Xy(XyPicture { pair, at, width: 400, height: 400 });
+    let xy = |at| SubjectOwned::Xy(XyPicture { pair, at, width: 400, height: 400 });
     let [none, early, late] = [None, Some(at(middle)), Some(at(middle + 300_000_000))].map(|at| taken(&mut h, &session, xy(at)));
     assert!(none.png.starts_with(PNG));
     assert_ne!(none.png, early.png, "the playhead is on the path");

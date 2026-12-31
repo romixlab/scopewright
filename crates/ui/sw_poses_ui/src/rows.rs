@@ -37,6 +37,17 @@ pub(crate) enum State {
     Missing(String),
 }
 
+impl State {
+    /// Its value with how far it is beyond its limits, or why it has none.
+    pub(crate) fn words(&self) -> String {
+        match self {
+            Self::Held { value, beyond: None, .. } => words::amount(*value),
+            Self::Held { value, beyond: Some(beyond), .. } => format!("{}, {}", words::amount(*value), beyond_text(*beyond)),
+            Self::Missing(why) => format!("no value: {why}"),
+        }
+    }
+}
+
 /// A joint in the list.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Row {

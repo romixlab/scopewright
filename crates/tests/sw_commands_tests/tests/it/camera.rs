@@ -13,7 +13,7 @@ use sw_camera_api::{Camera as _, CameraErrorOwned, FrameStep};
 use sw_capture_api::{Capture as _, Detail, ItemDetailOwned, ItemPlace, ItemQueryOwned};
 use sw_commands::CameraLeave;
 use sw_exports_api::{ExportWhatOwned, Exports as _, ItemsExport};
-use sw_picture_api::{Pictures as _, Subject};
+use sw_picture_api::{Pictures as _, SubjectOwned};
 use sw_session_api::{Analyses as _, AnalysisSettingsOwned, ProgrammedSettingsOwned, Session as _};
 use sw_view_api::View as _;
 use wire_weaver::CallContext;
@@ -156,7 +156,7 @@ async fn an_agent_sees_frames_once_the_person_said_yes_and_no_picture_before_sho
     let (_seat, app) = shown(&bench);
     recorded(&bench);
     let (camera, agent, pictures) = (bench.served.camera(), Bench::agent(), bench.served.picture());
-    let (tile, full) = (Subject::Tile(TileNumber(1)), Percent::new(100));
+    let (tile, full) = (SubjectOwned::Tile(TileNumber(1)), Percent::new(100));
     let leaves = || app.wanted().iter().map(|wanted| wanted.cameras).collect::<Vec<_>>();
     assert!(!camera.sees_frames(&agent).await.expect("a read"));
     assert!(camera.sees_frames(&Bench::person()).await.expect("a read"), "a person sees what they record");

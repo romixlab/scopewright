@@ -54,7 +54,7 @@ const SAYS: Says = Says {
 
 /// Why `request` has no video; `None` where it has one.
 pub(crate) fn off(request: &ExportRequest) -> Option<&'static str> {
-    NO_FILMS.or(request.film.err())
+    NO_FILMS.or(request.film.as_ref().err().copied())
 }
 
 /// What the video of `request` is called.
@@ -65,7 +65,7 @@ pub(crate) fn title(request: &ExportRequest) -> Option<&str> {
 /// What all of a video of `request` covers where that is more than the track.
 pub(crate) fn extent(request: &ExportRequest) -> Option<TimeRange> {
     match request.film {
-        Ok(FilmView::Xy(_)) => request.picture.views.first()?.extent,
+        Ok(FilmView::Xy(_) | FilmView::Robot { .. }) => request.picture.views.first()?.extent,
         Ok(FilmView::Lane(_)) | Err(_) => None,
     }
 }
@@ -85,20 +85,20 @@ impl<'a> Asked<'a> {
             Some(extent) => span.within(extent, source, &request.spans),
             None => span.whole(source, &request.spans),
         };
-        Self { view: request.film, span, heard: request.sources.first() }
+        Self { view: request.film.clone(), span, heard: request.sources.first() }
     }
 
     /// The track across of an XY view of two tracks: neither of them alone is what the video shows.
     fn across(&self) -> Option<TrackId> {
-        match self.view {
+        match &self.view {
             Ok(FilmView::Xy(pair)) => (pair.x.track != pair.y.track).then_some(pair.x.track),
-            Ok(FilmView::Lane(_)) | Err(_) => None,
+            Ok(FilmView::Lane(_) | FilmView::Robot { .. }) | Err(_) => None,
         }
     }
 
     /// Whether the video has a sound of its own.
     fn is_sound(&self) -> bool {
-        self.across().is_none() && self.heard.is_some_and(|source| source.is_sound)
+        self.lanes().is_none() && self.across().is_none() && self.heard.is_some_and(|source| source.is_sound)
     }
 
     /// The other lanes that are a sound.
@@ -107,6 +107,14 @@ impl<'a> Asked<'a> {
         let across = self.across().filter(|_| source.is_sound).map(|track| (track, source.name.as_str()));
         let others = source.sounds.iter().map(|(track, name)| (*track, name.as_str()));
         across.into_iter().chain(others).collect()
+    }
+
+    /// The lanes that can be drawn below a robot, with their names; `None` where the video is of something else.
+    fn lanes(&self) -> Option<&[(TrackId, String)]> {
+        match &self.view {
+            Ok(FilmView::Robot { lanes, .. }) => Some(lanes),
+            Ok(FilmView::Lane(_) | FilmView::Xy(_)) | Err(_) => None,
+        }
     }
 
     const fn is_xy(&self) -> bool {
@@ -150,6 +158,8 @@ pub(crate) struct FilmPart {
     other: Option<TrackId>,
     /// Whether the view of a lane moves along with the playhead.
     follows: bool,
+    /// The lane drawn below a robot; `None` until the person says: the one the view offers first.
+    beside: Option<Option<TrackId>>,
     /// The time a view that follows shows at once; `None` until the person says: a part of the span.
     shown: Option<Nanos<u64>>,
     /// Whether what was chosen last is read.
@@ -176,6 +186,7 @@ impl FilmPart {
             heard: None,
             other: None,
             follows: false,
+            beside: None,
             shown: None,
             remembered: false,
             moment: Moment::Middle,
@@ -241,6 +252,24 @@ impl FilmPart {
         Last::Format(FOLLOWS).keep(ctx, kept);
     }
 
+    /// The lane drawn below the robot of a video of one.
+    fn beside(&self, asked: &Asked<'_>) -> Option<TrackId> {
+        let first = if let Ok(FilmView::Robot { beside, .. }) = &asked.view {
+            *beside
+        } else {
+            None
+        };
+        self.beside.unwrap_or(first)
+    }
+
+    /// Whether the video has a lane, whose view can follow the playhead.
+    fn has_lane(&self, asked: &Asked<'_>) -> bool {
+        match &asked.view {
+            Ok(FilmView::Robot { .. }) => self.beside(asked).is_some(),
+            _ => !asked.is_xy(),
+        }
+    }
+
     /// The time a view that follows shows at once of `span`.
     fn shown_of(&self, span: TimeRange) -> Nanos<u64> {
         let length = u64::try_from(span.end.raw().saturating_sub(span.start.raw())).unwrap_or_default();
@@ -266,7 +295,10 @@ impl FilmPart {
 
     /// The video as chosen; why there is none.
     fn plan(&self, asked: &Asked<'_>) -> Result<Plan, String> {
-        let view = asked.view.map_err(ToOwned::to_owned)?;
+        let mut view = asked.view.clone().map_err(ToOwned::to_owned)?;
+        if let FilmView::Robot { beside, .. } = &mut view {
+            *beside = self.beside(asked);
+        }
         let span = asked.span.clone()?;
         let follows = self.follows.then(|| self.shown_of(span));
         let how = Rendering { sound: self.sound(asked), ..self.how };

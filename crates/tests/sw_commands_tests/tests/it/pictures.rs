@@ -16,7 +16,7 @@ use sw_commands::{
     AREA_BYTES_MAX, AreaHold, AreaNoRoom, AreaPictures, FakePhotographer, ForAgents, Framed, ReportPngs, Terminal, TileSeen, Viewer,
 };
 use sw_picture_api::{
-    LanePicture, PICTURE_BYTES_MAX, PICTURE_SIDE_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, Subject, XyPicture,
+    LanePicture, PICTURE_BYTES_MAX, PICTURE_SIDE_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, SubjectOwned, XyPicture,
 };
 use sw_session_api::Session as _;
 use sw_view_api::{LinkId, View as _};
@@ -114,12 +114,12 @@ pub(crate) fn shown(bench: &Bench) -> (Shown, Arc<FakePhotographer>) {
     (seat, app)
 }
 
-fn tile(number: u32) -> Subject {
-    Subject::Tile(TileNumber(number))
+fn tile(number: u32) -> SubjectOwned {
+    SubjectOwned::Tile(TileNumber(number))
 }
 
-fn area(id: AreaId) -> Subject {
-    Subject::Area(id)
+fn area(id: AreaId) -> SubjectOwned {
+    SubjectOwned::Area(id)
 }
 
 #[tokio::test(start_paused = true)]
@@ -560,7 +560,7 @@ async fn an_agent_has_a_lane_of_its_project_drawn_over_a_span_without_asking() {
     let TrackRef { track, run } = sound(&bench).await;
     let span = Some(TimeRange { start: at(0), end: at(1) });
     let area = bench.served.picture();
-    area.take(&Bench::agent(), Subject::Lane(lane(track, span)), FULL).await.expect("drawn");
+    area.take(&Bench::agent(), SubjectOwned::Lane(lane(track, span)), FULL).await.expect("drawn");
     let wanted = app.wanted().pop().expect("the picture");
     assert_eq!(wanted.view, Framed::Lane(lane(track, span)));
     assert_eq!(
@@ -572,7 +572,7 @@ async fn an_agent_has_a_lane_of_its_project_drawn_over_a_span_without_asking() {
     let channel = SeriesChannel { run, track, channel: 0 };
     let pair = TrackPair { x: channel, y: channel };
     let xy = XyPicture { pair, at: Some(at(1)), width: 400, height: 400 };
-    area.take(&Bench::agent(), Subject::Xy(xy), FULL).await.expect("drawn");
+    area.take(&Bench::agent(), SubjectOwned::Xy(xy), FULL).await.expect("drawn");
     assert_eq!(app.wanted().pop().expect("the picture").view, Framed::Xy(xy), "with the playhead at the time asked");
 }
 
@@ -585,11 +585,11 @@ async fn a_lane_the_agents_project_does_not_hold_and_a_picture_of_nothing_are_re
     let cx = Bench::agent();
     let unknown = TrackId(0xdead);
     let refusal = Some(PictureError::Lookup { lookup: LookupError::UnknownTrack });
-    assert_eq!(refused(area.take(&cx, Subject::Lane(lane(unknown, None)), FULL).await), refusal);
+    assert_eq!(refused(area.take(&cx, SubjectOwned::Lane(lane(unknown, None)), FULL).await), refusal);
     let channel = |track| SeriesChannel { run, track, channel: 0 };
     let pair = TrackPair { x: channel(track), y: channel(unknown) };
     let xy = XyPicture { pair, at: None, width: 400, height: 400 };
-    assert_eq!(refused(area.take(&cx, Subject::Xy(xy), FULL).await), refusal);
+    assert_eq!(refused(area.take(&cx, SubjectOwned::Xy(xy), FULL).await), refusal);
 
     let empty = Some(TimeRange { start: at(1), end: at(1) });
     let nothing = [
@@ -598,7 +598,7 @@ async fn a_lane_the_agents_project_does_not_hold_and_a_picture_of_nothing_are_re
         LanePicture { height: PICTURE_SIDE_MAX + 1, ..lane(track, None) },
     ];
     for lane in nothing {
-        let refused = area.take(&cx, Subject::Lane(lane), FULL).await.expect_err("nothing to draw");
+        let refused = area.take(&cx, SubjectOwned::Lane(lane), FULL).await.expect_err("nothing to draw");
         assert_eq!(refused.kind(), Some(ErrorKind::Common), "{lane:?}: {refused:?}");
     }
     assert!(app.wanted().is_empty(), "the app was asked for none of them");
@@ -615,13 +615,13 @@ async fn an_agent_gets_no_lane_of_another_project() {
     assert_ne!(mine, other);
     let area = bench.served.picture();
     assert!(
-        area.take(&Bench::agent(), Subject::Lane(lane(track, None)), FULL).await.is_ok(),
+        area.take(&Bench::agent(), SubjectOwned::Lane(lane(track, None)), FULL).await.is_ok(),
         "its own, behind the other"
     );
     assert_eq!(app.wanted().pop().expect("the picture").session, mine);
     let refusal = Some(PictureError::Lookup { lookup: LookupError::UnknownTrack });
     assert_eq!(
-        refused(area.take(&person, Subject::Lane(lane(track, None)), FULL).await),
+        refused(area.take(&person, SubjectOwned::Lane(lane(track, None)), FULL).await),
         refusal,
         "the person is in the other"
     );

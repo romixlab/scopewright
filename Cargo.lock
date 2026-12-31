@@ -10940,6 +10940,7 @@ name = "sw_picture_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
+ "sw_poses_api",
  "sw_session_api",
  "wire_weaver",
  "ww_api",
@@ -10965,6 +10966,7 @@ dependencies = [
  "sw_jobs",
  "sw_paths",
  "sw_picture_api",
+ "sw_poses",
  "sw_session",
  "sw_session_api",
  "sw_session_host",
@@ -11190,6 +11192,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_commands",
+ "sw_export_ui",
  "sw_imports",
  "sw_mesh",
  "sw_panel_testkit",
@@ -11653,6 +11656,7 @@ dependencies = [
  "sw_export_ui",
  "sw_layouts",
  "sw_panels",
+ "sw_poses_ui",
  "sw_session_host",
  "sw_timeline_ui",
  "sw_video",

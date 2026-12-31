@@ -12,7 +12,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_api_types::TileNumber;
 use sw_api::sw_layouts_api::TileStepOwned;
 use sw_api::sw_picture_api::video::{ClipId, ClipInfoOwned, ClipSound, ClipStateOwned, Videos as _};
-use sw_api::sw_picture_api::{Pictures as _, Subject};
+use sw_api::sw_picture_api::{Pictures as _, SubjectOwned};
 use sw_devices::{NoDevices, SoundPort};
 use wire_weaver::CallContext;
 
@@ -62,7 +62,7 @@ impl Bench {
         let served = self.session.served();
         let picture = served.picture();
         let video = picture.video();
-        let mut call = pin!(video.start_with_voice(&self.agent, Subject::Tile(self.red), HOW));
+        let mut call = pin!(video.start_with_voice(&self.agent, SubjectOwned::Tile(self.red), HOW));
         let opened = self.card.opens();
         assert!(block_on(poll_once(&mut call)).is_none(), "the person is asked");
         until(&mut self.h, "the call that waits", |h| h.query_by_label("1 call waits").is_some());

@@ -48,6 +48,8 @@ pub(crate) struct Built {
     pub(crate) said: Vec<String>,
     /// How large a square of the ground is, in words.
     pub(crate) square: String,
+    /// The radius of a ball around the root that holds the robot as its file draws it, in metres.
+    pub(crate) reach: f32,
 }
 
 /// How a part looks beside its own colours.
@@ -135,7 +137,8 @@ pub(crate) fn build(robot: &Robot, folder: &dyn Folder, colours: Colours) -> Bui
     if too_many > 0 {
         said.push(format!("{too_many} shapes are not drawn: the robot has too many triangles for this view"));
     }
-    let size = size_of(robot, &scene, &meshes);
+    let bounds = bounds_of(robot, &scene, &meshes);
+    let size = size_of(&bounds);
     let step = step_for(size);
     scene.lines.push(shapes::grid(step * SQUARES, step, colours.ground));
     let axes = scene.meshes.len();
@@ -146,6 +149,7 @@ pub(crate) fn build(robot: &Robot, folder: &dyn Folder, colours: Colours) -> Bui
         axes,
         said,
         square: square(step),
+        reach: reach_of(&bounds),
     }
 }
 
@@ -228,8 +232,8 @@ pub(crate) fn placed(place: Place) -> (Vec3, Quat) {
     (Vec3::new(short(place.at.x), short(place.at.y), short(place.at.z)), Quat::from_xyzw(x, y, z, w))
 }
 
-/// How far the robot reaches from its root as its file draws it, in metres.
-fn size_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> f32 {
+/// The box around the robot as its file draws it.
+fn bounds_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> Bounds {
     let pose = robot.pose(&[]).expect("no value is none that does not fit");
     let mut all = Bounds::EMPTY;
     for (mesh, place) in meshes.iter().zip(pose.parts()) {
@@ -239,11 +243,24 @@ fn size_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> f32 {
         let (at, turn) = placed(drawn_at(*place).0);
         own.corners().into_iter().for_each(|corner| all.add(at + turn * corner));
     }
+    all
+}
+
+/// How far a robot in the box `all` reaches from its root along an axis, in metres.
+fn size_of(all: &Bounds) -> f32 {
     if all.is_empty() {
         BARE_REACH
     } else {
         all.min.abs().max(all.max.abs()).max_element()
     }
+}
+
+/// The radius of the ball around the root that holds the box `all`, in metres.
+fn reach_of(all: &Bounds) -> f32 {
+    if all.is_empty() {
+        return BARE_REACH;
+    }
+    all.corners().into_iter().map(Vec3::length).fold(0.0, f32::max)
 }
 
 /// Where a part is drawn, and whether that is known.

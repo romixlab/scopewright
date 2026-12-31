@@ -10,6 +10,7 @@
 
 pub mod context;
 pub mod note_tiles;
+mod offstage;
 pub mod pictures;
 pub mod scene;
 pub mod videos;

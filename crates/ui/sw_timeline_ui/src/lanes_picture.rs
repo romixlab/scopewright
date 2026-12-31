@@ -114,7 +114,7 @@ impl Lanes {
             states: drawn.marked.iter().filter_map(state).collect(),
             live: now.records,
             lane,
-            of: PictureOf { view: LANE, span: None, at: None },
+            of: PictureOf { view: LANE, span: None, at: None, beside: None },
             is_film: false,
             built: None,
         })
@@ -163,7 +163,7 @@ impl Lanes {
             states: Vec::new(),
             live: now.records,
             lane: LaneTrack::of(track),
-            of: PictureOf { view: LANE, span, at: None },
+            of: PictureOf { view: LANE, span, at: None, beside: None },
             is_film: false,
             built: None,
             captures,

@@ -7,7 +7,7 @@ use sw_agent_ui::AgentWidget;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{TileNumber, WidgetRefOwned, cut_text};
 use sw_api::sw_layouts_api::{Layouts as _, TileStepOwned, Tiles as _, WidgetPlace};
-use sw_api::sw_picture_api::Subject;
+use sw_api::sw_picture_api::SubjectOwned;
 use sw_api::sw_picture_api::video::ClipId;
 use sw_commands::AreaHold;
 use ve_app::prelude::Widget;
@@ -70,7 +70,7 @@ impl Bench {
         let private = open(&mut h, &session, Box::new(AgentWidget::default()));
         starts(&mut h, folder.path(), "painted", "\\033[48;2;30;30;200m\\033[2J");
         let person = CallContext::local();
-        let seen = film_as(&mut h, &session, &person, (Subject::Tile(private), HOW));
+        let seen = film_as(&mut h, &session, &person, (SubjectOwned::Tile(private), HOW));
         go_on(&mut h, &session, seen, 2);
         stop(&mut h, &session, seen);
         let blue = pictures(&session, seen).last().map(|frame| part(frame, BLUE));
@@ -87,7 +87,7 @@ impl Bench {
         arrange(&mut h, &session, put(private, place, red));
         arrange(&mut h, &session, TileStepOwned::Front(red));
 
-        let films = [Subject::Tile(red), Subject::Area(held.id())].map(|what| film_as(&mut h, &session, &agent, (what, HOW)));
+        let films = [SubjectOwned::Tile(red), SubjectOwned::Area(held.id())].map(|what| film_as(&mut h, &session, &agent, (what, HOW)));
         Self { h, session, red, private, films, _area: held, _folder: folder }
     }
 

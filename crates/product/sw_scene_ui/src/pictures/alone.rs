@@ -1,17 +1,21 @@
-//! Pictures of a view drawn for them alone (AI-33): a lane over a span, or two series against each other with the playhead
-//! at a time. The main window lays one out at a time, a pass a frame, off screen: no view of the person moves.
+//! Pictures of a view drawn for them alone (AI-33): a lane over a span, two series against each other with the playhead
+//! at a time, or a robot in its pose at a time (FILE-36). The main window lays one out at a time, a pass a frame, off screen:
+//! no view of the person moves.
 
 use super::develop::on_picture;
 use super::{ASKS_MAX, Taken};
+use crate::offstage::Offstage;
 use egui::{Rect, Vec2};
 use egui_wgpu::RenderState;
 use futures_channel::oneshot;
 use std::collections::VecDeque;
-use sw_api::sw_api_types::{Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PictureAboutOwned, cut_list, cut_text};
+use sw_api::sw_api_types::{
+    Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, WidgetSeenOwned, cut_list, cut_text,
+};
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
 use sw_commands::{Commands, Develop, Framed, Wanted};
 use sw_export_ui::{Photo, PhotoSize, Pixels, write_png};
-use sw_timeline_ui::{Looked, Portrait};
+use sw_timeline_ui::Looked;
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Percent};
 
@@ -19,7 +23,7 @@ use ww_si::{Bytes, Count, Percent};
 const CHANNELS: usize = 4;
 
 /// A view to draw, its size in points and the scale asked.
-type Sized = (Portrait, Vec2, Percent<u8>);
+type Sized = (Offstage, Vec2, Percent<u8>);
 
 /// The pictures drawn off screen, in the order they were asked.
 #[derive(Default)]
@@ -30,7 +34,7 @@ pub(super) struct Alone {
 
 /// The one drawn now.
 struct Drawing {
-    portrait: Portrait,
+    portrait: Offstage,
     photo: Photo,
     /// The pixels of a point.
     scale: f32,
@@ -87,7 +91,11 @@ impl Drawing {
         let looked = self.portrait.looked(ctx);
         let (title, scale) = (self.portrait.title().to_owned(), self.scale);
         let cameras: Vec<Rect> = looked.iter().filter(|_| self.hides_cameras).flat_map(Looked::cameras).collect();
-        let develop: Develop = Box::new(move || packed(pixels, (looked, &cameras), (&title, scale)));
+        let joints = self.portrait.joints();
+        let develop: Develop = Box::new(move || {
+            let shown = Shown { looked, joints, cameras: &cameras };
+            packed(pixels, shown, (&title, scale))
+        });
         let _unheard = self.answer.send(Ok(develop));
     }
 }
@@ -97,24 +105,26 @@ fn begin(
     (ctx, state): (&egui::Context, &RenderState),
     commands: &Commands,
     wanted: &Wanted,
-) -> Result<(Portrait, Photo, f32), PictureError> {
+) -> Result<(Offstage, Photo, f32), PictureError> {
     // `None` once the project closed: what was checked is of that one
     let commands = commands.of_project(wanted.connection, wanted.project).ok_or(PictureError::Late)?;
     let (mut portrait, points, asked) = portrait(ctx, &commands, wanted)?;
     let scale = scale_of(points, asked);
     let size = PhotoSize { points, scale, theme: None };
-    let of = portrait.of();
+    let of = portrait.picture();
     let photo = Photo::begin((ctx, state), (of, size), String::new(), &mut portrait).map_err(|why| not_drawn(&why))?;
     Ok((portrait, photo, scale))
 }
 
 /// The view that is `wanted`.
 fn portrait(ctx: &egui::Context, commands: &Commands, wanted: &Wanted) -> Result<Sized, PictureError> {
-    let (made, size) = match &wanted.view {
-        Framed::Lane(lane) => (Portrait::of_lane(ctx, commands, (lane.track, lane.span)), (lane.width, lane.height)),
-        Framed::Xy(xy) => (Portrait::of_xy(ctx, commands, (xy.pair, xy.at)), (xy.width, xy.height)),
+    let size = match &wanted.view {
+        Framed::Lane(lane) => (lane.width, lane.height),
+        Framed::Xy(xy) => (xy.width, xy.height),
+        Framed::Robot(robot) => (robot.width, robot.height),
         Framed::Track(_) | Framed::Tile { .. } | Framed::Window => return Err(PictureError::NotDrawn),
     };
+    let made = Offstage::of(ctx, commands, &wanted.view).ok_or(PictureError::NotDrawn)?;
     let mut portrait = made.map_err(|why| not_drawn(&why))?;
     if !wanted.cameras.sees(Some(wanted.session)) {
         portrait = portrait.without_cameras();
@@ -135,13 +145,8 @@ fn not_drawn(why: &str) -> PictureError {
     PictureError::NotDrawn
 }
 
-/// `pixels` as a picture headed `title`, half as large as often as it takes to fit the limit of its PNG. The `cameras` on it are
-/// blank.
-fn packed(
-    mut pixels: Pixels,
-    (looked, cameras): (Option<Looked>, &[Rect]),
-    (title, mut scale): (&str, f32),
-) -> Result<PictureOwned, PictureError> {
+/// `pixels` as a picture headed `title`, half as large as often as it takes to fit the limit of its PNG.
+fn packed(mut pixels: Pixels, shown: Shown<'_>, (title, mut scale): (&str, f32)) -> Result<PictureOwned, PictureError> {
     loop {
         let mut png = Vec::new();
         write_png(&mut png, &pixels, scale, &[], &|_| std::ops::ControlFlow::Continue(())).map_err(|why| not_drawn(&why.to_string()))?;
@@ -151,7 +156,7 @@ fn packed(
             let percent = Percent::new((scale * 100.0).round().clamp(1.0, 100.0) as u8);
             return Ok(PictureOwned {
                 size: PictureSize { width, height, scale: percent, length },
-                about: about(looked, cameras, (title, scale)),
+                about: about(shown, (title, scale)),
                 png,
             });
         }
@@ -160,9 +165,30 @@ fn packed(
     }
 }
 
+/// What was drawn, in points.
+struct Shown<'a> {
+    /// The timeline.
+    looked: Option<Looked>,
+    /// The joints of a robot with their values, and where the robot is.
+    joints: Option<(Vec<(String, String)>, Rect)>,
+    /// The lanes of cameras that are blank.
+    cameras: &'a [Rect],
+}
+
 /// What the picture shows, a point being `scale` pixels.
-fn about(looked: Option<Looked>, cameras: &[Rect], (title, scale): (&str, f32)) -> PictureAboutOwned {
+fn about(shown: Shown<'_>, (title, scale): (&str, f32)) -> PictureAboutOwned {
+    let Shown { looked, joints, cameras } = shown;
     let at = |rect: Rect| rect.is_positive().then(|| on_picture(rect * scale));
+    let joints = joints.and_then(|(joints, room)| Some((joints, at(room)?)));
+    let (joints, room) = joints.map_or((Vec::new(), None), |(joints, room)| (joints, Some(room)));
+    let left_out = joints.len().saturating_sub(PICTURE_WIDGETS_MAX);
+    let joints = joints.into_iter().zip(room.into_iter().cycle()).map(|((name, value), rect)| WidgetSeenOwned {
+        kind: cut_text("Joint"),
+        name: cut_text(&name),
+        value: cut_text(&value),
+        rect,
+        is_enabled: true,
+    });
     PictureAboutOwned {
         title: cut_text(title),
         timelines: cut_list(looked.and_then(|looked| looked.told(at))),
@@ -170,8 +196,8 @@ fn about(looked: Option<Looked>, cameras: &[Rect], (title, scale): (&str, f32)) 
             let rect = at(*rect)?;
             Some(Blanked { rect, why: BlankedWhy::Camera })
         })),
-        widgets_left_out: Count::new(0),
-        widgets: cut_list([]),
+        widgets_left_out: Count::new(u32::try_from(left_out).unwrap_or(u32::MAX)),
+        widgets: cut_list(joints),
     }
 }
 

@@ -39,6 +39,11 @@ ve_theme = { workspace = true }
 ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 
+# the robot as a picture and as a film (FILE-36), drawn off screen
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-lite = { workspace = true }
+sw_export_ui = { workspace = true }
+
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 eventfull_time = { workspace = true }

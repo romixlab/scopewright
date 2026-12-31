@@ -6,7 +6,7 @@
 //! job of its project.
 
 use crate::host::{PictureHost, PicturedSession};
-use crate::pictures::{PICTURE_TASK, PictureArea, cameras, viewer, waited};
+use crate::pictures::{PICTURE_TASK, PictureArea, cameras, check_set, viewer, waited};
 use crate::voices_wanted;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,9 +19,10 @@ use sw_areas::Seen;
 use sw_jobs::{Ended, Stop};
 use sw_picture_api::video::{
     CLIPS_MAX, ClipEnd, ClipFileOwned, ClipFrameOwned, ClipId, ClipInfoOwned, ClipStateOwned, ClipTime, FILMING_MAX, Filming, Rendered,
-    Rendering, SHEET_CELLS_MAX, SHEET_WIDTH_MAX, SavedSounds, Scene, SceneSound, SheetOwned, SheetTimesOwned, VideoError, Videos, WAIT_MAX,
+    Rendering, SHEET_CELLS_MAX, SHEET_WIDTH_MAX, SavedSounds, SceneOwned, SceneSound, SheetOwned, SheetTimesOwned, VideoError, Videos,
+    WAIT_MAX,
 };
-use sw_picture_api::{LanePicture, PICTURE_PATH_MAX, PICTURE_SIDE_MIN, PictureError, Subject};
+use sw_picture_api::{LanePicture, PICTURE_PATH_MAX, PICTURE_SIDE_MIN, PictureError, SubjectOwned};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::calls::{connection, invalid, wrong_state};
 use sw_session_host::host::blocking;
@@ -126,7 +127,7 @@ pub struct RenderWanted {
     /// Whose cameras it may show the frames of; the others are blank (CAM-3).
     pub cameras: CameraLeave,
     /// What it shows.
-    pub scene: Scene,
+    pub scene: SceneOwned,
     /// Its rate, its speed and its size.
     pub how: Rendering,
     /// The folder its file goes in.
@@ -209,13 +210,15 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
     }
 
     /// What a film of `what` shows, for `viewer`.
-    fn subject(&self, what: Subject, viewer: &Viewer) -> Reply<FilmOf> {
+    fn subject(&self, what: SubjectOwned, viewer: &Viewer) -> Reply<FilmOf> {
         match what {
-            Subject::Area(area) => self.area(area, viewer),
-            Subject::Track(track) => Ok(FilmOf::Track(track)),
-            Subject::Tile(tile) => Ok(FilmOf::Tile { tile, title: None }),
-            Subject::Lane(_) | Subject::Xy(_) => Err(invalid(0, "`render` draws a view that is not on screen")),
-            Subject::Unknown(_) => Err(invalid(0, "a kind of subject this version does not know")),
+            SubjectOwned::Area(area) => self.area(area, viewer),
+            SubjectOwned::Track(track) => Ok(FilmOf::Track(track)),
+            SubjectOwned::Tile(tile) => Ok(FilmOf::Tile { tile, title: None }),
+            SubjectOwned::Lane(_) | SubjectOwned::Xy(_) | SubjectOwned::Robot(_) => {
+                Err(invalid(0, "`render` draws a view that is not on screen"))
+            }
+            SubjectOwned::Unknown(_) => Err(invalid(0, "a kind of subject this version does not know")),
         }
     }
 
@@ -277,7 +280,7 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
     }
 
     /// `scene` with its span, when a film of it made `how` is neither too long nor too big.
-    fn renderable(&self, session: &H::Session, scene: Scene, how: &Rendering) -> Reply<Scene> {
+    fn renderable(&self, session: &H::Session, scene: SceneOwned, how: &Rendering) -> Reply<SceneOwned> {
         let (scene, span) = self.spanned(session, scene, how.sound)?;
         frames(span, how).ok_or(CallError::Api(VideoError::TooLong))?;
         if is_too_big(&scene, how.scale) {
@@ -286,35 +289,49 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
         Ok(scene)
     }
 
-    /// `scene` with the span it is drawn over, when `session` holds its tracks.
-    fn spanned(&self, session: &H::Session, scene: Scene, sound: SceneSound) -> Reply<(Scene, TimeRange)> {
+    /// Refuses a `scene` that shows, and a `sound` that is of, what `session` does not hold.
+    fn check_held(session: &H::Session, scene: &SceneOwned, sound: SceneSound) -> Reply<()> {
         let tapes = session.tapes();
-        let runs = |track: TrackId| sw_jobs::runs_over(tapes.captures().store(), track);
-        let heard = if let SceneSound::Of(track) = sound { Some(track) } else { None };
+        let store = tapes.captures().store();
         let shown = match scene {
-            Scene::Lane { picture, .. } => vec![picture.track],
-            Scene::Xy { pair, .. } => vec![pair.x.track, pair.y.track],
-            Scene::Unknown(_) => Vec::new(),
+            SceneOwned::Lane { picture, .. } => vec![picture.track],
+            SceneOwned::Xy { pair, .. } => vec![pair.x.track, pair.y.track],
+            SceneOwned::Robot { set, beside, .. } => {
+                check_set(store, set).map_err(|why| CallError::Api(why.into()))?;
+                beside.iter().copied().collect()
+            }
+            SceneOwned::Unknown(_) => Vec::new(),
         };
-        if shown.into_iter().chain(heard).any(|track| runs(track).is_empty()) {
+        let heard = if let SceneSound::Of(track) = sound { Some(track) } else { None };
+        if shown.into_iter().chain(heard).any(|track| sw_jobs::runs_over(store, track).is_empty()) {
             let lookup = LookupError::UnknownTrack;
             return Err(CallError::Api(PictureError::Lookup { lookup }.into()));
         }
+        Ok(())
+    }
+
+    /// `scene` with the span it is drawn over, when `session` holds what it shows.
+    fn spanned(&self, session: &H::Session, scene: SceneOwned, sound: SceneSound) -> Reply<(SceneOwned, TimeRange)> {
+        Self::check_held(session, &scene, sound)?;
+        let tapes = session.tapes();
         match scene {
-            Scene::Lane { picture: LanePicture { span: Some(span), .. }, .. } | Scene::Xy { span, .. } => Ok((scene, span)),
-            Scene::Lane { picture, follows } => {
+            SceneOwned::Lane { picture: LanePicture { span: Some(span), .. }, .. }
+            | SceneOwned::Xy { span, .. }
+            | SceneOwned::Robot { span, .. } => Ok((scene, span)),
+            SceneOwned::Lane { picture, follows } => {
                 // from the start of its first run to the end of its last, up to now for one that is written
                 let now = self.process.clock().now();
-                let spans = runs(picture.track).into_iter().filter_map(|run| {
+                let runs = sw_jobs::runs_over(tapes.captures().store(), picture.track);
+                let spans = runs.into_iter().filter_map(|run| {
                     let (_, run) = tapes.run(run)?;
                     Some((run.start(), run.end().unwrap_or(now)))
                 });
                 let whole = spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1)));
                 let whole = whole.and_then(|(start, end)| TimeRange::new(start, end).ok()).filter(|span| span.start < span.end);
                 let span = whole.ok_or(CallError::Api(PictureError::NotDrawn.into()))?;
-                Ok((Scene::Lane { picture: LanePicture { span: Some(span), ..picture }, follows }, span))
+                Ok((SceneOwned::Lane { picture: LanePicture { span: Some(span), ..picture }, follows }, span))
             }
-            Scene::Unknown(_) => Err(invalid(0, "a kind of scene this version does not know")),
+            SceneOwned::Unknown(_) => Err(invalid(0, "a kind of scene this version does not know")),
         }
     }
 
@@ -379,23 +396,23 @@ fn check_filming(arg: u8, how: &Filming) -> Reply<()> {
 }
 
 /// Refuses to draw `what`, the first argument of the call, as `how`, the second, where nothing is drawn so.
-fn check_rendering(what: &Scene, how: &Rendering) -> Reply<()> {
+fn check_rendering(what: &SceneOwned, how: &Rendering) -> Reply<()> {
     let fault = how.fault().map(|fault| (1, fault)).or_else(|| Some((0, what.fault()?)));
     fault.map_or(Ok(()), |(arg, fault)| Err(invalid(arg, fault)))
 }
 
 impl<H: PictureHost> Videos for VideoArea<'_, H> {
-    async fn start(&self, cx: &CallContext, what: Subject, how: Filming) -> Reply<ClipId> {
+    async fn start(&self, cx: &CallContext, what: SubjectOwned, how: Filming) -> Reply<ClipId> {
         check_filming(1, &how)?;
         let viewer = viewer(&**self.process, cx)?;
         let of = self.subject(what, &viewer)?;
         self.film(cx, (of, viewer), (how, None)).await
     }
 
-    async fn start_with_voice(&self, cx: &CallContext, what: Subject, how: Filming) -> Reply<ClipId> {
+    async fn start_with_voice(&self, cx: &CallContext, what: SubjectOwned, how: Filming) -> Reply<ClipId> {
         check_filming(1, &how)?;
         let viewer = viewer(&**self.process, cx)?;
-        let of = self.subject(what, &viewer)?;
+        let of = self.subject(what.clone(), &viewer)?;
         self.check_begins(&of, &viewer).await?;
         let film = voices_wanted::Film {
             by: self.me(cx)?.id,
@@ -446,7 +463,7 @@ impl<H: PictureHost> Videos for VideoArea<'_, H> {
         clips.one(looks, clip).map_err(CallError::Api)
     }
 
-    async fn render(&self, cx: &CallContext, what: Scene, how: Rendering) -> Reply<Rendered> {
+    async fn render(&self, cx: &CallContext, what: SceneOwned, how: Rendering) -> Reply<Rendered> {
         check_rendering(&what, &how)?;
         let videographer = self.videographer()?;
         let me = self.me(cx)?;

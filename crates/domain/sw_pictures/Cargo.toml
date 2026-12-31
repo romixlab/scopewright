@@ -32,6 +32,8 @@ sw_devices = { workspace = true }
 sw_jobs = { workspace = true }
 sw_paths = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
+# whether a project has the pose set of a robot that is drawn (FILE-36)
+sw_poses = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
