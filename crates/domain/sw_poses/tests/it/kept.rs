@@ -140,7 +140,7 @@ fn the_joints_of_a_robot_are_numbered_from_1_and_come_by_pages() {
     put(&store, "files/chain.urdf", &chain(100));
     let long = robot::read(&store, "files/chain.urdf").expect("a robot");
     let first = robot::page(&long, &set, IndexFrom1::try_new(1).expect("from 1"));
-    assert_eq!((first.joints.len(), first.next), (64, Some(IndexFrom1::new(65))));
-    let rest = robot::page(&long, &set, IndexFrom1::new(65));
+    assert_eq!((first.joints.len(), first.next), (64, Some(IndexFrom1::try_new(65).expect("from 1"))));
+    let rest = robot::page(&long, &set, IndexFrom1::try_new(65).expect("from 1"));
     assert_eq!((rest.joints.len(), rest.joints[0].name.as_str(), rest.next), (36, "j65", None));
 }

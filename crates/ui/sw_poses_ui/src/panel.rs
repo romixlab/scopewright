@@ -5,7 +5,7 @@ use crate::model::Model;
 use crate::rows::{Foot, row_of_part};
 use crate::scene::{Built, Colours, Tints, marks};
 use crate::words;
-use egui::{Id, Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
+use egui::{Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
 use std::sync::Arc;
 use sw_api_types::SessionTime;
 use sw_commands::Commands;
@@ -139,7 +139,7 @@ impl RobotPanel {
         }
         // a click picks nothing here: the list is where a joint is chosen
         self.view.selected_parts.clear();
-        let seat = Seat::chart(ui.id().with("robot.puck"));
+        let seat = Seat::chart(ui.scope_id().with("robot.puck"));
         if let Some(puck) = seat.take(ui.ctx()) {
             self.view.navigate(Nav {
                 pan: vec2(puck.pan_px_per_s.x, -puck.pan_px_per_s.y),

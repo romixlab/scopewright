@@ -412,6 +412,7 @@ pub fn is_xy(widget: &dyn Widget) -> bool {
 
 #[typetag::serde]
 impl Widget for XyWidget {
+    // spirit-level: allow(near-duplicate-fns) the entry point of a trait: a widget asks the app for what it shares
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
         self.home = Home::of(cx);

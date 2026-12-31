@@ -147,12 +147,8 @@ fn source_row(ui: &mut Ui, source: &TrafficSourceOwned, chosen: &mut Chosen) {
     let id = source.id.as_str();
     let mut on = chosen.sources.contains(id);
     ui.horizontal_wrapped(|ui| {
-        let tick = ui.add_enabled(source.refused.is_none(), Checkbox::new(&mut on, source.name.as_str()));
-        let tick = tick.on_hover_text("Record captures the packets of the ticked sources");
-        let tick = match &source.refused {
-            Some(why) => tick.on_disabled_hover_text(why.as_str()),
-            None => tick,
-        };
+        let off = source.refused.as_ref().map(|why| why.as_str());
+        let tick = ui.add_enabled(off.is_none(), Checkbox::new(&mut on, source.name.as_str()));
         if tick.changed() {
             if on {
                 chosen.sources.insert(id.to_owned());
@@ -160,6 +156,10 @@ fn source_row(ui: &mut Ui, source: &TrafficSourceOwned, chosen: &mut Chosen) {
                 chosen.sources.remove(id);
             }
         }
+        Tip::new(source.name.as_str())
+            .text("Record captures the packets of the ticked sources")
+            .off_because(off)
+            .show(tick);
         ui.label(source.about.as_str());
         if let Some(link) = &source.link {
             Tip::new("Link type").text("What its packets begin with").show(ui.muted_label(link.as_str()));

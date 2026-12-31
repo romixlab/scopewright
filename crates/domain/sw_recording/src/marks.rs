@@ -11,6 +11,7 @@ use ww_si::units::Item;
 const PATH_HEAD_MAX: usize = 96;
 
 /// What is remembered of a device holds until the app closes and no longer (REC-22), because of `error`.
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 pub(crate) fn device_not_kept(error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "sources.not_kept",

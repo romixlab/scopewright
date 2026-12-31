@@ -11,7 +11,7 @@ use ww_si::units::Item;
 use ww_si::{Count, Index};
 
 /// Most numbers a list offers.
-pub(crate) const OFFERS_MAX: Count<Item, usize> = Count::new(2_000);
+pub(crate) const OFFERS_MAX: Count<Item, u32> = Count::new(2_000);
 /// Why a track is not taken that belongs to no device.
 const NO_DEVICE: &str = "This track belongs to no device, and a joint is bound to a device and a path in it.";
 /// Why a state or a text is not taken.
@@ -52,7 +52,7 @@ pub(crate) fn read(commands: &Commands) -> Result<Offers, String> {
         let Ok(source) = source_of(facts) else { continue };
         for number in numbers(commands.track_fields(facts.id)) {
             let offer = Offer { name: name(&source, &number), source: source.clone(), number };
-            if offers.list.len() == OFFERS_MAX.get() {
+            if offers.list.len() >= OFFERS_MAX.get() as usize {
                 offers.is_cut = true;
                 break;
             }

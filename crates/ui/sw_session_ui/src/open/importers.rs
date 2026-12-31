@@ -325,10 +325,9 @@ impl Importers {
 
     /// The filters for every file there is an importer for, all of them first.
     fn of_any(&self) -> Vec<Filter> {
-        let every = Filter::new(
-            "All that can be imported",
-            self.usable().flat_map(Row::endings).chain([DBC]).chain(sw_poses::import::endings()),
-        );
+        // a list, so that the endings live no longer than those of the rows
+        let models_too: Vec<&str> = sw_poses::import::endings().chain([DBC]).collect();
+        let every = Filter::new("All that can be imported", self.usable().flat_map(Row::endings).chain(models_too));
         let kinds = [every, self.sounds(), self.tables(), self.packets(), self.can_logs(), dbc_files()];
         let is_named = |row: &Row| [SOUND, PACKETS, CAN_LOG].into_iter().any(|id| row.is(id)) || row.makes_tables();
         let others = self.usable().filter(|row| row.is_own() && !is_named(row)).map(Row::filter);

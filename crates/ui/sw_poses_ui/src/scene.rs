@@ -16,9 +16,9 @@ use ve_view3d::{Bounds, Mark, Mesh, Model, Part, Scene, shapes};
 use ww_si::Count;
 
 /// Most triangles of one mesh; a larger one is drawn coarse.
-const MESH_TRIANGLES_MAX: Count<Triangle, usize> = Count::new(100_000);
+const MESH_TRIANGLES_MAX: Count<Triangle, u32> = Count::new(100_000);
 /// Most triangles of one robot; over it the largest meshes are drawn coarse, then shapes are left out.
-const ROBOT_TRIANGLES_MAX: Count<Triangle, usize> = Count::new(1_000_000);
+const ROBOT_TRIANGLES_MAX: Count<Triangle, u32> = Count::new(1_000_000);
 /// Corners around a round shape.
 const AROUND: usize = 32;
 /// Rings of a ball.
@@ -75,7 +75,7 @@ fn load(robot: &Robot, folder: &dyn Folder, said: &mut Vec<String>) -> BTreeMap<
             Ok(mesh) => {
                 // a robot file counts the numbers of a mesh in metres unless the mesh says its unit
                 let mesh = mesh.in_metres(mesh.unit().unwrap_or(Unit::METRE), UpAxis::Z);
-                let is_coarse = mesh.triangles().len() > MESH_TRIANGLES_MAX.get();
+                let is_coarse = mesh.triangles().len() > MESH_TRIANGLES_MAX.get() as usize;
                 let mesh = if is_coarse { mesh.coarse() } else { mesh };
                 all.insert(path.clone(), Loaded { mesh: Arc::new(mesh), is_coarse });
             }
@@ -84,7 +84,7 @@ fn load(robot: &Robot, folder: &dyn Folder, said: &mut Vec<String>) -> BTreeMap<
     }
     let count = |loaded: &Loaded, path: &FilePath| loaded.mesh.triangles().len() * uses.get(path).copied().unwrap_or(1);
     let mut total: usize = all.iter().map(|(path, loaded)| count(loaded, path)).sum();
-    while total > ROBOT_TRIANGLES_MAX.get() {
+    while total > ROBOT_TRIANGLES_MAX.get() as usize {
         let largest = all
             .iter_mut()
             .filter(|(_, loaded)| !loaded.is_coarse)
@@ -105,7 +105,7 @@ pub(crate) fn build(robot: &Robot, folder: &dyn Folder, colours: Colours) -> Bui
     let mut said = Vec::new();
     let loaded = load(robot, folder, &mut said);
     let mut scene = Scene::default();
-    let mut left = ROBOT_TRIANGLES_MAX.get();
+    let mut left = ROBOT_TRIANGLES_MAX.get() as usize;
     let (mut endless, mut too_many) = (0_usize, 0_usize);
     let mut meshes = Vec::with_capacity(robot.parts().len());
     for part in robot.parts() {

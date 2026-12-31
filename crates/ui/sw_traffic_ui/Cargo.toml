@@ -29,12 +29,6 @@ sw_traffic = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std"] }
-
-[dev-dependencies]
-egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
-sw_os_traffic = { workspace = true }
-sw_panel_testkit = { workspace = true }
 
 [lints]
 workspace = true

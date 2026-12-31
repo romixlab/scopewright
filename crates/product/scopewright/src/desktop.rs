@@ -4,6 +4,7 @@
 use crate::check_cli::CheckArgs;
 use crate::cli::{self, Command};
 use crate::display::{self, Display, Projects};
+use crate::export_cli::ExportArgs;
 use crate::link_cli::{self, Given};
 use crate::{chart_cli, check_cli, config, export_cli, guide_cli, install, script_cli};
 use core::error::Error;
@@ -62,30 +63,29 @@ fn run() -> ExitCode {
 /// Runs `command`, with the settings of `sources`.
 fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_settings::Tool<sw_settings::Settings>, &Sources)) -> ExitCode {
     let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
-    let ran: Result<(), Box<dyn Error>> = match command {
+    let done = |()| ExitCode::SUCCESS;
+    let ran: Result<ExitCode, Box<dyn Error>> = match command {
         // as text alone: `finish` ends quietly with 0 for a closed pipe, and to an agent that is a lost connection
-        Command::Mcp { window } => sw_serve::stdio(*window).map_err(|error| error.to_string().into()),
-        Command::Config { command } => config::config(tool, sources, command, out, err).map_err(Into::into),
-        Command::Check(args) => match check(args, (tool, sources), (out, err)) {
-            Ok(code) => return code,
-            Err(error) => Err(error.into()),
-        },
-        Command::Script { command } => match script_cli::run(command, out, err) {
-            Ok(code) => return code,
-            Err(error) => Err(error.into()),
-        },
-        Command::Chart(args) => chart_cli::run(args, out, err).map_err(Into::into),
-        Command::Guide(args) => guide_cli::run(args, out).map_err(Into::into),
-        Command::Export(args) => {
-            let settings = config::load(tool, sources, err).map(|loaded| loaded.settings.exports);
-            match settings.and_then(|settings| export_cli::run(args, &settings, out, err)) {
-                Ok(code) => return code,
-                Err(error) => Err(error.into()),
-            }
-        }
-        Command::SelfManage { command } => install::run(command, build, out).map_err(Into::into),
+        Command::Mcp { window } => sw_serve::stdio(*window).map(done).map_err(|error| error.to_string().into()),
+        Command::Config { command } => config::config(tool, sources, command, out, err).map(done).map_err(Into::into),
+        Command::Check(args) => check(args, (tool, sources), (out, err)).map_err(Into::into),
+        Command::Script { command } => script_cli::run(command, out, err).map_err(Into::into),
+        Command::Chart(args) => chart_cli::run(args, out, err).map(done).map_err(Into::into),
+        Command::Guide(args) => guide_cli::run(args, out).map(done).map_err(Into::into),
+        Command::Export(args) => export(args, (tool, sources), (out, err)).map_err(Into::into),
+        Command::SelfManage { command } => install::run(command, build, out).map(done).map_err(Into::into),
     };
-    exit(ran)
+    ran.unwrap_or_else(|error| exit(Err(error)))
+}
+
+/// Runs the export that `args` name, with the settings of `sources`.
+fn export(
+    args: &ExportArgs,
+    (tool, sources): (&vc_settings::Tool<sw_settings::Settings>, &Sources),
+    (out, err): (&mut dyn Write, &mut dyn Write),
+) -> Result<ExitCode, ExitError> {
+    let settings = config::load(tool, sources, err)?.settings.exports;
+    export_cli::run(args, &settings, out, err)
 }
 
 /// Checks the project that `args` name, or the settings of `sources` when they name none.

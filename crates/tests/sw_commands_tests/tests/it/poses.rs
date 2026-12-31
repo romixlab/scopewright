@@ -105,7 +105,7 @@ fn held(moment: &PoseMomentOwned, nth: usize) -> (f64, i64, Option<f64>) {
         JointValue::Unknown(_) => panic!("neither an angle nor a length"),
     };
     match moment.joints[nth].state {
-        JointStateAt::Held { value, beyond, taken } => (number(value), taken.age.raw() / MILLISECOND, beyond.map(number)),
+        JointStateAt::Held { value, beyond, taken } => (number(value), taken.age.get() / MILLISECOND, beyond.map(number)),
         other => panic!("{} has no value: {other:?}", moment.joints[nth].joint.as_str()),
     }
 }
