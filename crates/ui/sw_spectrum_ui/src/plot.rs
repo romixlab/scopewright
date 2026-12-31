@@ -1,11 +1,11 @@
 //! The Spectrum view's chart with what stands around it: the cursors and the limits passed over it, the tones beside or
 //! under it; and what a click, the menu and the frequency pointed at elsewhere do to it.
 
-use super::chart::Drawn;
-use super::compute::{Lines, Shown};
-use super::look::Look;
-use super::readout;
-use super::toolbar::{self, Act, Now};
+use crate::chart::Drawn;
+use crate::compute::{Lines, Shown};
+use crate::look::Look;
+use crate::readout;
+use crate::toolbar::{self, Act, Now};
 use egui::{Rect, UiBuilder, Vec2, vec2};
 use sw_linked_ui::frequency::{self, On};
 use sw_sound::Spectrum;

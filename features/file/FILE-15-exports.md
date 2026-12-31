@@ -21,7 +21,7 @@ code:
   - crates/ui/sw_timeline_ui/src/exporting.rs
   - crates/ui/sw_timeline_ui/src/lanes_picture.rs
   - crates/ui/sw_timeline_ui/src/xy/picture.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/export.rs
+  - crates/ui/sw_spectrum_ui/src/export.rs
 tests:
   - crates/domain/sw_export/tests/it/main.rs
   - crates/domain/sw_export/tests/it/datasets.rs
@@ -79,7 +79,7 @@ its own, and commands call a format `module/format`.
 - Left: how programs are fetched, and an MF4 program beside the app (CORE-233 of eventfull).
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and
   source go along as facts, in Excel on a second sheet. Copy puts the same table on the clipboard
-  (`sw_timeline_ui/src/spectrum/export.rs`).
+  (`sw_spectrum_ui/src/export.rs`).
 - Done: one window for a lane's menu, the Spectrum view and the XY view, opened by "Export…". It lists every kind:
   picture, samples, items, frames, levels, spectrum, spectrogram; a kind that is off says why. The view's own kind is
   chosen first (`sw_linked_ui/src/exporting.rs`, `sw_export_ui/src/kinds.rs`).

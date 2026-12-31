@@ -1,10 +1,10 @@
 //! The toolbar of the Spectrum view: what is computed in its first row, what is drawn in its second; and the menu of the
 //! chart.
 
-use super::compute::Lines;
-use super::export::{Off, Take};
-use super::look::{FftSize, LIMITS_MAX, Limit, Look, OwnUnit, Reference, Window};
-use super::readout;
+use crate::compute::Lines;
+use crate::export::{Off, Take};
+use crate::look::{FftSize, LIMITS_MAX, Limit, Look, OwnUnit, Reference, Window};
+use crate::readout;
 use egui::{Popup, PopupCloseBehavior};
 use ve_theme::menu::LinkButton;
 use ve_theme::props::{ScalarField, hint};

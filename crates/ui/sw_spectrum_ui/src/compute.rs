@@ -2,8 +2,8 @@
 //! samples, the average and the highest level over those shown live, and the lines a chart draws of them, so a frame
 //! of the UI reads only what is ready.
 
-use super::look::{Limit, Reference};
-use super::{TASK, Target};
+use crate::look::{Limit, Reference};
+use crate::{TASK, Target};
 use std::sync::Arc;
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;

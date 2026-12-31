@@ -16,7 +16,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TickSpan, TrackHints};
-use sw_timeline_ui::{SPECTRUM_VIEW, SpectrumWidget, TimelinePanel, XY_VIEW, XyWidget};
+use sw_spectrum_ui::{SPECTRUM_VIEW, SpectrumWidget};
+use sw_timeline_ui::{TimelinePanel, XY_VIEW, XyWidget};
 use ww_si::{Magnitude, Nanos};
 use ww_tape::Element;
 

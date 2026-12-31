@@ -13,7 +13,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::path::Path;
 use sw_api_types::{SeriesChannel, TrackId, TrackPair};
-use sw_timeline_ui::{SpectrumWidget, TimelinePanel, XyWidget};
+use sw_spectrum_ui::SpectrumWidget;
+use sw_timeline_ui::{TimelinePanel, XyWidget};
 use ww_si::Nanos;
 
 /// What a PNG file starts with.

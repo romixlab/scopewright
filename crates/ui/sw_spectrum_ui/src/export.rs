@@ -2,7 +2,7 @@
 //! through the export window or to the clipboard. The export computes the spectrum again from the series, so another
 //! span is a choice of the window. The window offers all else of the track too, and a picture of the view (TL-61).
 
-use super::{compute::Read, compute::Shown, picture::Picture};
+use crate::{compute::Read, compute::Shown, picture::Picture};
 use sw_api::sw_exports_api::{ExportKind, ExportWhatOwned, SpectrumExportOwned};
 use sw_api::sw_session_api::SpectrumWindow;
 use sw_capture::Captures;

@@ -292,6 +292,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_script_track_ui`](crates/ui/sw_script_track_ui) | ui | The scripts tied to places of the timeline: their lane, their menus, and the card that asks before their first play |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |
+| [`sw_spectrum_ui`](crates/ui/sw_spectrum_ui) | ui | The Spectrum view: the level of a series against frequency over the selection or live, with its tones, cursors, limits and export |
 | [`sw_spi_ui`](crates/ui/sw_spi_ui) | ui | The panel of an SPI bus: its transfers, and one to send |
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
 | [`sw_terminal_ask`](crates/ui/sw_terminal_ask) | ui | The way to a terminal from any panel: what a control asks for, the tile that takes it up, and the tile of a shell on this PC |

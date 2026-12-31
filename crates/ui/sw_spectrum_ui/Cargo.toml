@@ -1,0 +1,46 @@
+[package]
+name = "sw_spectrum_ui"
+description = "The Spectrum view: the level of a series against frequency over the selection or live, with its tones, cursors, limits and export"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+eventfull_time = { workspace = true }
+# the keys that zoom and pan as on the timeline
+eventfull_timeline = { workspace = true }
+eventfull_view = { workspace = true }
+# the figures of the readout, with their units
+exact_units = { workspace = true }
+inventory = { workspace = true }
+serde = { workspace = true }
+sw_api = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+# the window that exports a spectrum (FILE-15)
+sw_export_ui = { workspace = true }
+sw_jobs = { workspace = true }
+# the selection it follows, its project and the frequency pointed at
+sw_linked_ui = { workspace = true }
+sw_panels = { workspace = true }
+# the FFT and the tones
+sw_sound = { workspace = true }
+typetag = { workspace = true }
+ve_basics = { workspace = true }
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
+ve_theme = { workspace = true }
+ve_widget = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -110,8 +110,6 @@ mod shown;
 mod sounds;
 #[cfg(not(target_arch = "wasm32"))]
 mod spans;
-#[cfg(not(target_arch = "wasm32"))]
-mod spectrum;
 mod spotlight;
 mod stage;
 mod stage_panel;
@@ -191,8 +189,6 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
 pub use logic_rows::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET, ROW_RENAME, TRIGGER_LABEL};
-#[cfg(not(target_arch = "wasm32"))]
-pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_field_views_ui::give_xy_samples_max;
 pub use sw_jobs::xy::XY_VIEW;
 pub use sw_panels::puck::{Puck, give as give_puck};

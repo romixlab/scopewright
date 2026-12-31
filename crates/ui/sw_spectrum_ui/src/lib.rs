@@ -7,6 +7,9 @@
 //! the tones and the lines are made on the session's pool for blocking work (module `compute`), never on the UI's
 //! thread; the chart core draws them (`ve_chart_ui`). The frequency under the pointer is shared with the spectrogram
 //! lanes (`sw_linked_ui::frequency`).
+//!
+//! The web build has none of it: no spectrum is computed there.
+#![cfg(not(target_arch = "wasm32"))]
 
 mod chart;
 mod compute;
@@ -566,5 +569,21 @@ mod tests {
         assert_eq!(heading, "Hall · Selection 0.0–10.0 s · 12 % of it read · 48000 Hz · 7 frames of 4096 points");
         spectrum.held = Count::new(12);
         assert!(!heading_of(&spectrum, "Hall", "Selection").contains('%'), "read whole");
+    }
+
+    /// A tile as Scopewright 0.36.1 saved it: a layout finds the view by this name, in whichever crate it is.
+    #[test]
+    fn a_tile_that_a_release_saved_opens_as_it_was() {
+        let saved = serde_json::json!({
+            "type": "SpectrumWidget",
+            "bound": { "record": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "nonce": 77, "track": 3 },
+            "look": { "fft": 4096, "window": "BlackmanHarris", "log_frequency": true, "hold": true },
+        });
+        let widget: Box<dyn Widget> = serde_json::from_value(saved.clone()).expect("the saved tile opens");
+        let again = serde_json::to_value(&widget).expect("it is saved");
+        assert_eq!((&again["type"], &again["bound"]), (&saved["type"], &saved["bound"]));
+        for (name, value) in saved["look"].as_object().expect("its look") {
+            assert_eq!(&again["look"][name], value, "{name}");
+        }
     }
 }

@@ -1,9 +1,9 @@
 //! The chart of the Spectrum view: the lines of the level, the average, the highest and the kept trace, the noise floor,
 //! the limits, the names of the tones and the cursors.
 
-use super::compute::{Lines, Shown};
-use super::look::{Limit, Look};
-use super::readout::{tone_name, words_of_excess};
+use crate::compute::{Lines, Shown};
+use crate::look::{Limit, Look};
+use crate::readout::{tone_name, words_of_excess};
 use sw_sound::channel_name;
 use ve_chart::{Axis, Chart, Dash, DecibelOf, Layer, Mark, Name, Pane, Role, Rule, Scale, Series, Span, Xy};
 

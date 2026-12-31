@@ -8,11 +8,11 @@ code:
   - crates/domain/sw_sound/src/spectrum.rs
   - crates/domain/sw_sound/src/tones.rs
   - crates/domain/sw_jobs/src/spectrum.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/mod.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/compute.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/chart.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/plot.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/readout.rs
+  - crates/ui/sw_spectrum_ui/src/lib.rs
+  - crates/ui/sw_spectrum_ui/src/compute.rs
+  - crates/ui/sw_spectrum_ui/src/chart.rs
+  - crates/ui/sw_spectrum_ui/src/plot.rs
+  - crates/ui/sw_spectrum_ui/src/readout.rs
   - crates/ui/sw_linked_ui/src/frequency.rs
   - crates/ui/sw_timeline_ui/src/frequency.rs
 tests:

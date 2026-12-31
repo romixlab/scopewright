@@ -7487,6 +7487,7 @@ dependencies = [
  "sw_settings",
  "sw_sound",
  "sw_sound_testkit",
+ "sw_spectrum_ui",
  "sw_spi_ui",
  "sw_step_ui",
  "sw_terminal_ask",
@@ -12655,6 +12656,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_spectrum_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "eventfull_time",
+ "eventfull_timeline",
+ "eventfull_view",
+ "exact_units",
+ "inventory",
+ "serde",
+ "serde_json",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_commands",
+ "sw_export_ui",
+ "sw_jobs",
+ "sw_linked_ui",
+ "sw_panels",
+ "sw_sound",
+ "typetag",
+ "ve_basics",
+ "ve_chart",
+ "ve_chart_ui",
+ "ve_theme",
+ "ve_widget",
+ "ww_api",
+]
+
+[[package]]
 name = "sw_spi"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -12918,6 +12949,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_import_testkit",
  "sw_sound_testkit",
+ "sw_spectrum_ui",
  "sw_uart",
  "sw_ui_testkit",
  "tempfile",
