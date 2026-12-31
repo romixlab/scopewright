@@ -19,6 +19,15 @@ serde = { workspace = true }
 # the command API's local traits: the devices through the gate, and session.can
 sw_api = { workspace = true, features = ["local"] }
 sw_can = { workspace = true }
+# a file waits for the panel of a track in whichever window it is
+sw_across = { workspace = true }
+# the frames of a recorded track, read from its project's store, and what the track is for a decoder
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_decode = { workspace = true }
+sw_jobs = { workspace = true }
+# the project of a track, followed as stores move
+sw_timeline_ui = { workspace = true }
 # the messages of a DBC file, which name the identifiers
 sw_dbc = { workspace = true }
 sw_panels = { workspace = true }
@@ -40,10 +49,12 @@ rfd = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+serde_json = { workspace = true }
 sw_actors = { workspace = true }
-sw_commands = { workspace = true }
+sw_data = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_can_bus = { workspace = true }
+sw_panel_testkit = { workspace = true }
 sw_paths = { workspace = true }
 sw_session_host = { workspace = true }
 sw_ui_testkit = { workspace = true }

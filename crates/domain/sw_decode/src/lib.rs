@@ -27,7 +27,7 @@ pub use sw_decode_api::{About, BadFile, BadParams, DecodeFile, DecoderKind, File
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};
-pub use tracks::{DECODER_DIMENSION, FILE_ROLE, OUTPUT_DIMENSION, Source, file_source, find_inputs, items_held, sources_of};
+pub use tracks::{DECODER_DIMENSION, FILE_ROLE, OUTPUT_DIMENSION, Source, file_source, find_inputs, items_held, source_of_track, sources_of};
 
 use std::sync::Arc;
 

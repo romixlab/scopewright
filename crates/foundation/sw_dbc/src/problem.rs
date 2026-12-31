@@ -12,7 +12,7 @@ pub type LineNumber = IndexFrom1<Line, u32>;
 /// Most problems a [Database](crate::Database) keeps; the others are counted.
 pub const PROBLEMS_MAX: usize = 200;
 
-/// A statement that was left out, with its line.
+/// A statement with a mistake, with its line. It was left out, unless the [Fault] says what was read of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
     /// The line of the mistake.
@@ -30,6 +30,30 @@ impl fmt::Display for Problem {
 impl core::error::Error for Problem {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         Some(&self.fault)
+    }
+}
+
+/// The messages whose identifiers need 29 bits and are not marked so in the file. They are read as 29-bit identifiers, as
+/// other programs do: a note about the file, no [Problem].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unmarked {
+    /// The line of the first.
+    pub line: LineNumber,
+    /// How many there are.
+    pub messages: Count<Item, u32>,
+}
+
+impl fmt::Display for Unmarked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let line = self.line.get();
+        match self.messages.get() {
+            1 => write!(f, "The identifier in line {line} is above 0x7FF and not marked as 29 bits long; it is read as such")?,
+            count => write!(
+                f,
+                "{count} identifiers, the first in line {line}, are above 0x7FF and not marked as 29 bits long; they are read as such"
+            )?,
+        }
+        Ok(())
     }
 }
 
@@ -76,10 +100,21 @@ pub enum Fault {
     NoMessage,
     /// The statement is about something that is not there.
     Unknown(Missing),
-    /// Two messages have this identifier, or two signals of a message this name; the first is kept.
+    /// Two messages have this identifier, or two tables or the same signal of a message this name; the first is kept.
     Twice(String),
-    /// The signal does not fit into its message.
+    /// Two signals of a message with other bits have one name; the second is kept under another.
+    Renamed {
+        /// The name in the file.
+        name: String,
+        /// The name it has here.
+        now: String,
+    },
+    /// No frame of its message has room for the signal.
     Layout(String),
+    /// The signal lies past the end that the file gives its message; it is kept, for a longer frame.
+    PastEnd(String),
+    /// The comment is about a signal and names none; its message has it.
+    UnnamedComment,
     /// There are more of these than a file may have.
     TooMany(&'static str),
     /// The signal is said to be a float and has another length than one; it stays a whole number.
@@ -96,7 +131,10 @@ impl fmt::Display for Fault {
             Self::NoMessage => f.write_str("the signal stands in no message"),
             Self::Unknown(what) => fmt::Display::fmt(what, f),
             Self::Twice(name) => write!(f, "{name} is there twice; the first is kept"),
+            Self::Renamed { name, now } => write!(f, "{name} is there twice; the second is {now} here"),
             Self::Layout(name) => write!(f, "{name} does not fit into its message"),
+            Self::PastEnd(name) => write!(f, "{name} lies past the end of its message; only a longer frame has it"),
+            Self::UnnamedComment => f.write_str("the comment names no signal; it stands with its message"),
             Self::TooMany(what) => write!(f, "too many {what}; this one is left out"),
             Self::FloatLength(name) => write!(f, "{name} has not the length of a float; it stays a whole number"),
             Self::TooLong => f.write_str("the file is too long; its end is left out"),

@@ -40,6 +40,7 @@ mod bursts;
 mod comments;
 mod compared;
 mod cursor;
+mod dbc_onto;
 mod demo;
 mod demo_leave;
 mod demo_xy;
@@ -149,6 +150,7 @@ use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
 // what a drawing offers, in the menus of the selection (PLAT-79)
 
 pub use app_bar::{AppBar, WindowTools, app_bar, has_timeline, settle_app_bar, window_tools};
+pub use dbc_onto::frames_at;
 pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
@@ -526,6 +528,8 @@ impl Widget for TimelinePanel {
             self.api.as_ref(),
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
+        #[cfg(not(target_arch = "wasm32"))]
+        dbc_onto::frame(ui, (&drawn.timeline, drawn.captures.store()));
         ask::dragged(ui, &commands, drawn);
         frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), drawn.layout.arrangement.orientation);
         #[cfg(target_arch = "wasm32")]

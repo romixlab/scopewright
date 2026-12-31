@@ -16,7 +16,7 @@ fn a_lane_holds_its_value_until_it_changes() {
         [
             ("messages", Shape::Spans),
             ("Engine.Speed", held),
-            ("Engine.Coolant (degC)", held),
+            ("Engine.Coolant (°C)", held),
             ("Engine.State", held)
         ]
     );
@@ -28,7 +28,7 @@ fn a_lane_holds_its_value_until_it_changes() {
     assert_eq!(speed.len(), 1, "the same value is not told again");
     let quantity = SignalQuantityOwned::from_ww_bytes_owned(speed[0].1).expect("a quantity");
     assert_eq!((speed[0].0, quantity.value.to_string().as_str()), (10, "1 rev/min"));
-    let coolant = of(&written, "Engine.Coolant (degC)");
+    let coolant = of(&written, "Engine.Coolant (°C)");
     let values: Vec<_> = coolant
         .iter()
         .map(|(at, item)| (*at, SignalNumber::from_ww_bytes_owned(item).expect("a number").value))
@@ -76,4 +76,21 @@ fn a_float_that_is_no_number_leaves_the_lane_unknown_and_stays_in_the_message() 
     assert_eq!(raws.len(), 5, "each frame is a message");
     assert!(matches!(raws[2], RawNumber::Float(number) if number.is_nan()), "{:?}", raws[2]);
     assert_eq!(raws[4], RawNumber::Float(1.5));
+}
+
+#[test]
+fn a_pressure_in_bar_is_a_quantity_and_a_temperature_in_c_says_so() {
+    const FILE: &[u8] =
+        b"BO_ 13274 Oil: 2 Ecu\n SG_ OilTemp : 0|8@1+ (1,-40) [0|0] \"C\" Dash\n SG_ OilPressure : 8|8@1+ (0.5,0) [0|0] \"bar\" Dash\n";
+    let kind = kind_of(FILE, &["Oil.OilTemp", "Oil.OilPressure"]);
+    let ports: Vec<_> = kind.about.outputs.iter().map(|port| port.name.as_ref()).collect();
+    assert_eq!(ports, ["messages", "Oil.OilTemp (°C)", "Oil.OilPressure"]);
+    let mut decoder = kind.make(&[]).expect("no parameters");
+    let mut written = Vec::new();
+    // the file does not mark the identifier as one of 29 bits
+    feed(&mut *decoder, (13_274, &[60, 5]), 0, &mut written);
+    let pressure = SignalQuantityOwned::from_ww_bytes_owned(of(&written, "Oil.OilPressure")[0].1).expect("a quantity");
+    assert_eq!(pressure.value.to_string(), "2.5 bar");
+    let units: Vec<_> = messages(&written)[0].signals.iter().map(|signal| signal.unit.as_str().to_owned()).collect();
+    assert_eq!(units, ["C", "bar"], "a message has them as the file writes them");
 }

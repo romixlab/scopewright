@@ -37,6 +37,8 @@ eventfull_view = { workspace = true }
 logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+# which lanes hold the frames of a CAN bus (CAN-6)
+sw_can = { workspace = true }
 # which charts a lane has (TL-375)
 sw_chart_tracks = { workspace = true }
 sw_describe = { workspace = true }

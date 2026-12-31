@@ -100,13 +100,13 @@ pub enum PickKind {
     Project,
     /// A sound file.
     Audio,
-    /// A network capture.
+    /// Network captures and CAN logs, with DBC files beside them.
     Packets,
     /// A file with tables, of any format.
     Data,
     /// Any file, for the project to keep as it is.
     File,
-    /// Sound files, files with tables, or both.
+    /// Files of any kind an import takes, several kinds at once.
     Any,
 }
 
@@ -117,6 +117,15 @@ pub struct PickedData {
     pub files: Vec<PathBuf>,
     /// The person wants the one file kept as it is; else the app looks for tables in them first.
     pub is_kept: bool,
+}
+
+/// The DBC files picked in one dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PickedDbc {
+    /// Where they are, at least one.
+    pub files: Vec<PathBuf>,
+    /// The files picked beside them that open now, logs among them; [Files::take_ended] says when each is read.
+    pub beside: Vec<PathBuf>,
 }
 
 /// The File menu's Open, and its Import submenu.
@@ -244,8 +253,15 @@ pub struct Files {
     reports: Vec<PathBuf>,
     /// What was picked for the project's data since the last [Files::take_data].
     data: Vec<PickedData>,
+    /// The DBC files picked since the last [Files::take_dbc].
+    signals: Vec<PickedDbc>,
+    /// The files whose open ended since the last [Files::take_ended], at most [ENDED_MAX].
+    ended: Vec<(PathBuf, Option<RunId>)>,
     notices: Vec<Notice>,
 }
+
+/// Most ended opens kept for [Files::take_ended]; an app that takes them every frame never meets it.
+const ENDED_MAX: usize = 256;
 
 impl Files {
     /// The opening of the session of `api`, the command API behind its gate, asking through `dialogs`.
@@ -266,6 +282,8 @@ impl Files {
             imported: Vec::new(),
             reports: Vec::new(),
             data: Vec::new(),
+            signals: Vec::new(),
+            ended: Vec::new(),
             notices: Vec::new(),
         }
     }
@@ -286,7 +304,7 @@ impl Files {
             OPEN => self.ask_project(),
             IMPORT_AUDIO => self.ask_audio(),
             IMPORT_DATA => self.ask_data(),
-            IMPORT_PCAP => self.ask(PickKind::Packets),
+            IMPORT_PCAP => self.ask_captures(),
             _ => return false,
         }
         true
@@ -339,10 +357,7 @@ impl Files {
 
     /// Opens `path`, starting a sound at `at` when it is known: the time under the pointer.
     pub fn open(&mut self, path: PathBuf, at: Option<SessionTime>) {
-        self.start(
-            "session.tapes.open_file",
-            model::open(self.caller(), Pick::Path(path), (How::New(at), Spill::Ask), Origin::Plain),
-        );
+        self.open_as(path, (How::New(at), Spill::Ask), Origin::Plain);
     }
 
     /// Opens each file dropped on the window since the last frame; `at` says where a drop at a point goes.
@@ -364,10 +379,22 @@ impl Files {
             }
         };
         for file in dropped {
-            self.start(
-                "session.tapes.open_file",
-                model::open(self.caller(), Pick::Path(file.path().to_path_buf()), (how, Spill::Ask), origin),
-            );
+            self.open_as(file.path().to_path_buf(), (how, Spill::Ask), origin);
+        }
+    }
+
+    /// Opens `file` as `how` says for `origin`.
+    fn open_as(&mut self, file: PathBuf, how: (How, Spill), origin: Origin) {
+        let call = model::open(self.caller(), Pick::Path(file.clone()), how, origin);
+        if !self.start("session.tapes.open_file", call) {
+            self.end(file, None);
+        }
+    }
+
+    /// Keeps that the open of `file` ended, with its `run` when it was read to its end.
+    fn end(&mut self, file: PathBuf, run: Option<RunId>) {
+        if self.ended.len() < ENDED_MAX {
+            self.ended.push((file, run));
         }
     }
 
@@ -424,7 +451,7 @@ impl Files {
         }
         match answer {
             import::Answer::Import { how, files, anchor: Some(moved) } => {
-                self.start("session.tapes.move_runs", model::anchor(self.caller(), moved, (how, files)))
+                self.start("session.tapes.move_runs", model::anchor(self.caller(), moved, (how, files)));
             }
             import::Answer::Import { how, files, anchor: None } => self.import_files(how, files),
             import::Answer::Skip => {}
@@ -434,10 +461,7 @@ impl Files {
     /// Reads `files` into the session as `how` says.
     fn import_files(&mut self, how: How, files: Vec<PathBuf>) {
         for file in files {
-            self.start(
-                "session.tapes.open_file",
-                model::open(self.caller(), Pick::Path(file), (how, Spill::Ask), Origin::Import),
-            );
+            self.open_as(file, (how, Spill::Ask), Origin::Import);
         }
     }
 
@@ -456,6 +480,16 @@ impl Files {
         std::mem::take(&mut self.data)
     }
 
+    /// The DBC files picked since the last call, one for each dialog: the app says what they name (CAN-6).
+    pub fn take_dbc(&mut self) -> Vec<PickedDbc> {
+        std::mem::take(&mut self.signals)
+    }
+
+    /// The files whose open ended since the last call, each with its run when it was read into one to its end.
+    pub fn take_ended(&mut self) -> Vec<(PathBuf, Option<RunId>)> {
+        std::mem::take(&mut self.ended)
+    }
+
     /// Takes the bottom bar's click on `clicked`; returns whether it answered a question.
     pub fn answer(&mut self, clicked: &str) -> bool {
         if self.offer.as_ref().is_some_and(|offer| offer.kept(clicked)) {
@@ -465,11 +499,9 @@ impl Files {
         let Some((ask, answer)) = self.asks.answer(clicked) else {
             return false;
         };
-        if let Answer::Open(spill) = answer {
-            self.start(
-                "session.tapes.open_file",
-                model::open(self.caller(), Pick::Path(ask.file), (ask.how, spill), ask.origin),
-            );
+        match answer {
+            Answer::Open(spill) => self.open_as(ask.file, (ask.how, spill), ask.origin),
+            Answer::Skip => self.end(ask.file, None),
         }
         true
     }
@@ -512,7 +544,10 @@ impl Files {
     ) {
         match result {
             Ok(opened) => self.opened(ctx, jobs, file, ((how, origin), opened)),
-            Err(error) => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            Err(error) => {
+                self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file)));
+                self.end(file, None);
+            }
         }
     }
 
@@ -526,14 +561,15 @@ impl Files {
     /// The reads followed, updated from the jobs `read` gave.
     fn jobs_read(&mut self, read: Vec<(JobId, Result<JobInfoOwned, String>)>) {
         for (job, listed) in read {
-            let Some((notice, run)) = self.reads.update(job, listed) else {
+            let Some(reads::Ended { notice, file, run, glides }) = self.reads.update(job, listed) else {
                 continue;
             };
             self.notices.push(notice);
             // one run per read followed: never more than the reads
-            if let Some(run) = run.filter(|_| self.imported.len() < reads::READS_MAX) {
+            if let Some(run) = run.filter(|_| glides && self.imported.len() < reads::READS_MAX) {
                 self.imported.push(run);
             }
+            self.end(file, run);
         }
     }
 
@@ -548,25 +584,33 @@ impl Files {
     fn opened(&mut self, ctx: &egui::Context, jobs: &Jobs, file: PathBuf, ((how, origin), opened): ((How, Origin), FileOpened)) {
         let name = name(&file);
         match opened {
-            FileOpened::Project(_) => self.notice(Tone::Good, format!("Opened the project {name}")),
+            FileOpened::Project(_) => {
+                self.notice(Tone::Good, format!("Opened the project {name}"));
+                self.end(file, None);
+            }
             FileOpened::Sound(opened) | FileOpened::Items(opened) => {
                 if let Some(current) = self.offer.as_mut().filter(|current| Some(current.key()) == origin.drop_key()) {
                     current.push(file.clone(), opened.run, opened.job);
                 }
-                if self.reads.push(jobs, (file, opened), origin == Origin::Import) {
+                if self.reads.push(jobs, (file.clone(), opened), origin == Origin::Import) {
                     self.feed.read_within(ctx, Duration::ZERO);
                 } else {
+                    self.end(file, None);
                     let text = format!("{name} is read, but not shown: {} reads are shown already", reads::READS_MAX);
                     self.notice(Tone::Warn, text);
                 }
             }
             FileOpened::SpillAsked { bytes } => {
-                if !self.asks.push(file, (how, origin), bytes) {
+                if !self.asks.push(file.clone(), (how, origin), bytes) {
+                    self.end(file, None);
                     let text = format!("{name} was not opened: {} files wait for an answer", asks::ASKS_MAX);
                     self.notice(Tone::Crit, text);
                 }
             }
-            FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
+            FileOpened::Unknown(_) => {
+                self.notice(Tone::Good, format!("Opened {name}"));
+                self.end(file, None);
+            }
         }
     }
 
@@ -610,10 +654,7 @@ impl Files {
         let anchors = !placing.dated && !placing.undated.is_empty() && picked.iter().any(Picked::has_header_time);
         if picked.iter().all(|one| one.tracks.is_empty()) && !undated_into_dated && !anchors {
             for one in picked {
-                self.start(
-                    "session.tapes.open_file",
-                    model::open(self.caller(), Pick::Path(one.file), (How::New(None), Spill::Ask), Origin::Import),
-                );
+                self.open_as(one.file, (How::New(None), Spill::Ask), Origin::Import);
             }
             return;
         }
@@ -632,10 +673,7 @@ impl Files {
         }
         let (files, how) = (offer.moved(), offer.how());
         for file in files {
-            self.start(
-                "session.tapes.open_file",
-                model::open(self.caller(), Pick::Path(file), (how, Spill::Ask), Origin::Drop(key)),
-            );
+            self.open_as(file, (how, Spill::Ask), Origin::Drop(key));
         }
     }
 
@@ -644,12 +682,14 @@ impl Files {
         sw_panels::caller(&self.api)
     }
 
-    /// Starts `call`, the command `name`, once.
-    fn start(&mut self, name: &'static str, call: impl Future<Output = Done> + Send + 'static) {
+    /// Starts `call`, the command `name`, once; whether it started.
+    fn start(&mut self, name: &'static str, call: impl Future<Output = Done> + Send + 'static) -> bool {
         let runtime = self.api.runtime();
-        if self.calls.start(|| Promise::spawn(runtime, name, sw_panels::answered(call))).is_err() {
+        let is_started = self.calls.start(|| Promise::spawn(runtime, name, sw_panels::answered(call))).is_ok();
+        if !is_started {
             self.notice(Tone::Crit, "A file was not opened: too many opens wait".to_owned());
         }
+        is_started
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
