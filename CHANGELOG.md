@@ -19,7 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A CAN signal turns unknown when its message misses three cycles or sends a float that is no number (CAN-6).
 - A CAN bus shows the signals its project keeps by themselves once it is recorded (CAN-6).
 - `session.can.send_every` sends a CAN frame on a timer until stopped, or its caller, project or device goes (CAN-7).
-- CAN frames sent once or on a timer show on the Who track, with who sent them and the outcome (CAN-7).
+- CAN frames sent once or on a timer show on the Who track, with sender and outcome (CAN-7).
 - The state of a CAN bus and its error counters are recorded, where the device offers them to observers (CAN-9).
 - The CAN table sorts and filters identifiers, and a fold opens the signals of a DBC file (CAN-5).
 - The CAN panel sends frames on a timer, lists those of the bus, and stops its own on closing (CAN-7).

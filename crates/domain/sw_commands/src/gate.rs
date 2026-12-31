@@ -262,10 +262,8 @@ impl Asked {
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let declared = declared(resource, is_on_a_persons_run);
         let effects = counted(declared);
-        // An item of a sink is part of the sink's open, which has the act.
-        let on_device = role.is_some() && !sink_item(resource);
         let sends_on = can_acts::sends_on(&path, args);
-        let on_hardware = on_device || sends_on.is_some();
+        let on_hardware = is_on_hardware(resource, role.is_some() || sends_on.is_some());
         let acting = on_hardware && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
         let asks = asks(process, cx, (resource, &path, args));
@@ -388,6 +386,12 @@ impl Asked {
             session.record(binding.act(role, &self.path, process.clock.now(), outcome));
         }
     }
+}
+
+/// Whether the call of `resource` acts on hardware that it `reaches`. An item of a sink is part of the sink's open, which has
+/// the act.
+fn is_on_hardware(resource: &Resource<'_>, reaches: bool) -> bool {
+    reaches && !sink_item(resource)
 }
 
 /// Whether the call at `path` finds what let it run: one of `on_hardware` effects on a device or a bus of it, one that checks
