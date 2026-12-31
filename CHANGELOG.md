@@ -543,6 +543,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An area over the Live traffic view tells what the view is, no longer an unknown terminal (NET-8).
 - A link that names a track without a lane, such as the acts of a closed run, finds it by its name (PLAT-86).
 - An area over the Live traffic view tells what the view is, no longer an unknown terminal (NET-8).
 - A link that names a track without a lane, such as the acts of a closed run, finds it by its name (PLAT-86).
