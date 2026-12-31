@@ -20,6 +20,11 @@ tests:
   - crates/ui/sw_record_ui/tests/it/missing.rs
   - crates/ui/sw_record_ui/tests/it/refused.rs
 related: [REC-2, REC-13, REC-24, DEV-19, DEV-20]
+agents:
+  area: record
+  can: Open the Record panel, which lists every input with its level and record button.
+  reach: [window]
+  words: [panel]
 ---
 
 - Record and Stop come first in the panel and stay in view while the inputs scroll. In a panel too low for them and a row, they scroll too. When Record is off, the reason stands beside it.

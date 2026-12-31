@@ -13,6 +13,8 @@ tests:
   - crates/product/scopewright/tests/it/ways_in.rs
   - crates/product/scopewright/tests/it/transport.rs
 related: [REC-1, DEV-20]
+agents:
+  inside: where the window offers the Record panel
 ---
 
 - None of them starts a recording. Record on the card on Devices connects the device and opens the panel at its input.

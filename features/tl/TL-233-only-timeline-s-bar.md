@@ -9,6 +9,8 @@ code:
 tests:
   - crates/product/scopewright/tests/it/timeline_bar.rs
 related: [TL-286]
+agents:
+  inside: where the timeline's bar sits
 ---
 
 While a window shows one timeline, its cursor readout sits at the left of the app's bottom bar and its

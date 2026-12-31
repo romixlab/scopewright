@@ -12,6 +12,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/ui/sw_record_ui/tests/it/setup.rs
+agents:
+  area: record
+  can: Choose a sound card's channels, on one track or a track each, continued or new.
+  reach: [session.sources.lay_out]
+  words: [channel, stereo, layout]
 ---
 
 How the channels a card delivers are put on tracks, set before a recording and kept per source.

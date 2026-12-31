@@ -10,6 +10,8 @@ code:
 tests:
   - crates/domain/sw_capture/src/record/tests.rs
   - crates/tests/sw_commands_tests/tests/it/reconnect.rs
+agents:
+  inside: REC-19 tells how a recording goes on after an unplug
 ---
 
 - Done: the stream is opened again when the device comes back under its role with the same API and, where known, the

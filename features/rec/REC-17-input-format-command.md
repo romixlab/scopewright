@@ -9,6 +9,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/readings.rs
 related: [REC-14, REC-16, AI-1]
+agents:
+  area: record
+  can: Tell each input's scale, users and state, and set the rate and bits it records at.
+  reach: [session.inputs.list, session.inputs.set_format, session.inputs.ask_rates]
+  words: [sample rate, format]
 ---
 
 - `session.inputs.list` tells it, a row per input; `session.sources.list` keeps the names.

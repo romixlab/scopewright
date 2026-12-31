@@ -12,6 +12,8 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/graphs.rs
   - crates/tests/sw_commands_tests/tests/it/adc.rs
+agents:
+  inside: how tracks of numbers draw; TL-381 tells how to choose the lanes
 ---
 
 The graphs are the timeline's own (eventfull TRK-9). Only the view splits a struct: the project keeps one track.

@@ -5,6 +5,8 @@ status: wip
 summary: A spectrogram took 22.7 KB per step in the store, 8 times the size of its sound.
 code:
   - crates/domain/sw_jobs/src/spectrogram.rs
+agents:
+  inside: how a spectrogram is stored
 ---
 
 A spectrogram took 22.7 KB per step in the store, 774 MB for 3 min of 192 kHz sound at the default settings, 8 times its

@@ -12,6 +12,8 @@ tests:
   - crates/ui/sw_audio_in_ui/tests/it/toasts.rs
   - crates/product/scopewright/tests/it/ways_in.rs
 related: [REC-1, REC-12, REC-19, REC-26]
+agents:
+  inside: lines of the Record panel for a person
 ---
 
 - While a recording runs without loss the row says "no gaps".

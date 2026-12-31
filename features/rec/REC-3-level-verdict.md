@@ -9,6 +9,8 @@ tests:
   - crates/ui/sw_record_ui/tests/it/meter.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-2, REC-10]
+agents:
+  inside: a line of the Record panel for a person
 ---
 
 - The words are: Too loud, Nearly too loud, Very quiet, Quiet, Level is fine.

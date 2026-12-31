@@ -15,6 +15,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/closed.rs
   - crates/tests/sw_commands_tests/tests/it/lane_list.rs
   - crates/domain/sw_reader/src/read.rs
+agents:
+  area: read
+  can: Read the tracks, items and statistics of a recording, live or saved, also without its device.
+  reach: [capture.tracks, capture.items, capture.summary, capture.measure]
+  words: [project, wwt, offline]
 ---
 
 - `capture.tracks` lists the tracks of each tape's runs, then those of the runs on no tape, such as an analysis's

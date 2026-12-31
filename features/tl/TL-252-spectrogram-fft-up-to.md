@@ -1,7 +1,7 @@
 ---
 id: TL-252
 title: Spectrogram FFT up to 8M points
-status: wip
+status: done
 summary: A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
 code:
   - crates/contracts/sw_session_api/src/spectrogram.rs
@@ -10,6 +10,8 @@ code:
   - crates/domain/sw_sound/src/spectrogram.rs
 tests:
   - crates/tests/sw_sound_import_testkit/tests/it/spectrogram.rs
+agents:
+  inside: a limit of the spectrogram's settings, which TL-10 tells
 ---
 
 A spectrogram's FFT takes up to 8 388 608 points (2^23), the menu's sizes from 256 up, each enabled; each size's hover
@@ -20,5 +22,4 @@ one frame keeps its heat-map lane, which says why it is empty ("shorter than one
   (`sw_jobs/src/spectrogram.rs`); `Spectrogram::finish` shows the empty track of a sound read whole
   (`sw_sound/src/spectrogram.rs`). Tests: `sw_jobs/src/spectrogram.rs`, `sw_sound_import_testkit/tests/it/spectrogram.rs`
   (`a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note`).
-- Missing: the eventfull pin. The 2^23 batch bound (eventfull AX-29) and the lane's note (eventfull AX-30) come
-  with it; until then the producer refuses an FFT over 65 536 points and the build lacks `Producer::end`.
+- Done: eventfull's producer takes an FFT of 2^23 points (its AX-29) and notes why a lane is empty (its AX-30).

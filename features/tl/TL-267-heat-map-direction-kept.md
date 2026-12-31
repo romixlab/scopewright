@@ -8,6 +8,8 @@ code:
   - crates/domain/sw_demo/src/scene/can.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/heat_map.rs
+agents:
+  inside: a bug fixed in how a heat map is saved
 ---
 
 - Done: eventfull's histogram settings keep `low_end_on_top` with the run (its AX-34), read back into the wire

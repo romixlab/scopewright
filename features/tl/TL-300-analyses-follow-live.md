@@ -19,6 +19,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
   - crates/tests/sw_commands_tests/tests/it/bursts.rs
+agents:
+  area: analyse
+  can: Analyse a track while it still records; the result grows with it.
+  reach: [session.analyses.start]
+  words: [live, follow]
 ---
 
 A spectrogram, the bursts, a rate, a filter and a heat map grow with the recording they read.

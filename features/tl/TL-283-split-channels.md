@@ -13,6 +13,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/split.rs
   - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/split.rs
+agents:
+  area: analyse
+  can: Split a series of several channels into a track per channel.
+  reach: [session.analyses.split]
+  words: [channel, stereo, operator]
 ---
 
 - Done: the lane menu's Operators ▸ Split channels, on every series lane; with one channel it is off and says why. The

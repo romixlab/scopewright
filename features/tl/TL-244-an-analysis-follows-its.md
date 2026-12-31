@@ -13,6 +13,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/lanes.rs
 related: [FILE-4]
+agents:
+  inside: how a result covers the runs of its lane; TL-10, TL-15 and TL-17 tell of the results
 ---
 
 It covers every run placed on its track, such as a file dropped onto it (FILE-4), a part per run over that run's own

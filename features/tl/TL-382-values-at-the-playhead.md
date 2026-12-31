@@ -15,6 +15,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/made/values.rs
   - crates/tests/sw_commands_tests/tests/it/observed.rs
   - crates/product/scopewright/tests/it/at_playhead.rs
+agents:
+  area: read
+  can: Read what every track says at one time, in one call.
+  reach: [capture.values_at]
+  words: [playhead, state, value]
 ---
 
 - `capture.values_at` tells what the tracks named say at a time, or every track of the project, at most 100 a page.

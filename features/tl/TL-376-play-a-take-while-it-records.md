@@ -13,6 +13,12 @@ tests:
   - crates/tests/sw_sound_import_testkit/tests/it/take.rs
   - crates/ui/sw_timeline_ui/tests/it/play_live.rs
 related: [TL-286, FILE-19, FILE-7, TL-279]
+agents:
+  area: sound
+  can: Play a take while it still records, a little behind its newest sample.
+  reach: [view.play]
+  lacks: The app never plays an input itself.
+  words: [monitor, live, listen]
 ---
 
 - The sound of a take that records has no end yet: its source reads on into what is recorded meanwhile. Frames the

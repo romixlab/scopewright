@@ -5,6 +5,8 @@ status: done
 summary: A spectrogram of a second sound track landed on the first's heat-map lane and hid its result.
 tests:
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
+agents:
+  inside: a bug fixed in where a result is shown
 ---
 
 Computing a spectrogram of a second sound track put its result on the first's heat-map lane, a layer that hid the

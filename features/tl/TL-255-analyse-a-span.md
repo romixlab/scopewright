@@ -12,6 +12,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/span.rs
   - crates/ui/sw_timeline_ui/tests/it/span.rs
+agents:
+  area: analyse
+  can: Run an analysis over a span of a track alone.
+  reach: [session.analyses.start_span]
+  words: [selection, range]
 ---
 
 The result is a new lane over that span alone, its head naming the span. Hovering its i icon dims the source lane

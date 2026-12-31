@@ -14,6 +14,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/readings.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-6, TL-4, DEV-19]
+agents:
+  area: record
+  can: Choose whether a recording goes on by itself when an unplugged device comes back.
+  reach: [session.inputs.when_back]
+  words: [reconnect, unplug, gap]
 ---
 
 - Only the same device on the same port goes on, and only if it recorded when it went.

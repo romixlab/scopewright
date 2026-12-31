@@ -12,6 +12,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/histogram_chart.rs
   - crates/ui/sw_data_ui/tests/it/puck.rs
 related: [DATA-5, TL-316]
+agents:
+  area: views
+  can: Steer the timeline and the charts with a 3D mouse.
+  reach: [window]
+  words: [SpaceMouse, spacenavd]
 ---
 
 One timeline or chart of all windows takes it: the one clicked, scrolled over or used with the keys last in the window

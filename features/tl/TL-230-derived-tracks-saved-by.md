@@ -16,6 +16,8 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/derived.rs
 related: [TL-242, TL-278]
+agents:
+  inside: a setting for what is saved; TL-242 tells how to keep one result
 ---
 
 A derived track (spectrogram, bursts, rate) keeps its recipe in the project, and its data is saved or not by a setting

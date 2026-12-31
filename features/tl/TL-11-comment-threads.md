@@ -10,6 +10,11 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/threads.rs
   - crates/ui/sw_timeline_ui/tests/it/comments.rs
+agents:
+  area: views
+  can: Comment on items, spans or tracks, reply, and resolve a thread.
+  reach: [session.threads.comment, session.threads.reply, session.threads.resolve, session.threads.list]
+  words: [note, annotation, thread]
 ---
 
 Comments are eventfull's threads (its MRK-5): a first comment on any number of targets, replies, a resolve or a reopen,

@@ -4,6 +4,8 @@ title: Spectrogram corner tile
 status: done
 summary: At some zoom levels a heat-map lane drew a block of another run's cells in one corner.
 related: [TL-252]
+agents:
+  inside: a bug fixed in how a heat map draws
 ---
 
 At some zoom levels a heat-map lane drew a block of the wrong run's cells in one corner: eventfull kept a lane's cells

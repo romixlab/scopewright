@@ -14,6 +14,11 @@ tests:
 media:
   - crates/ui/sw_timeline_ui/tests/snapshots/markers.png
 related: [AI-5]
+agents:
+  area: views
+  can: Put a named marker on a time, span or item, and list the project's markers.
+  reach: [view.mark, session.threads.user_items]
+  words: [bookmark, flag]
 ---
 
 - Every marker put with `view.mark` shows at once in each open timeline, in an untitled, a saved and a reopened project.

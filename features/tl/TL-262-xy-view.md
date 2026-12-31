@@ -16,6 +16,11 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/live.rs
   - crates/tests/sw_commands_tests/tests/it/analyses.rs
   - crates/tests/sw_commands_tests/tests/it/xy.rs
+agents:
+  area: views
+  can: Draw two channels against each other as an XY view, also with the light of a CRT.
+  reach: [layouts.open_widget#xy-view, layouts.set_xy_tube, layouts.set_xy_grid, layouts.set_xy_screen]
+  words: [Lissajous, phosphor, oscilloscope]
 ---
 
 A widget beside the timeline that draws two series channels as x and y, on eventfull's `XyView`, linked to the timeline's

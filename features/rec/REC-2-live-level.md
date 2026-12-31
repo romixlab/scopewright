@@ -11,6 +11,8 @@ tests:
   - crates/ui/sw_record_ui/tests/it/meter.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-1, REC-16, TL-301, DEV-37]
+agents:
+  inside: how the panel draws levels; REC-16 tells how to read them
 ---
 
 - Sound shows in dB below full scale, a power channel in V or A, an ADC in its unit, a bus in items a second.

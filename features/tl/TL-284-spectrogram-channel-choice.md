@@ -12,6 +12,8 @@ tests:
   - crates/tests/sw_sound_import_testkit/tests/it/spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
+agents:
+  inside: a setting of the spectrogram, which TL-10 tells
 ---
 
 - Done: the spectrogram's settings name a channel, from 0, and `session.analyses.start` refuses one the sound lacks.

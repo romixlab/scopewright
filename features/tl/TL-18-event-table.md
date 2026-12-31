@@ -9,6 +9,11 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/views.rs
   - crates/ui/sw_timeline_ui/tests/it/live.rs
+agents:
+  area: views
+  can: Open a table of a track's events, a row each with their fields.
+  reach: [layouts.open_widget#event-table]
+  words: [rows, list]
 ---
 
 Event table of any events track, from eventfull's table (its AX-1): a row per event with the fields its decoder gives,

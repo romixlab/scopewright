@@ -11,6 +11,11 @@ tests:
   - crates/tests/sw_sound_import_testkit/tests/it/spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
+agents:
+  area: analyse
+  can: Compute a spectrogram of any series of numbers, as a lane under it.
+  reach: [session.analyses.start#Spectrogram]
+  words: [FFT, STFT, waterfall]
 ---
 
 - Done: `session.analyses.start` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap

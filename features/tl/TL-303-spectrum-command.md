@@ -1,11 +1,11 @@
 ---
 id: TL-303
 title: Spectrum command
-status: planned
+status: dropped
+superseded_by: AI-36
 summary: An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
-related: [TL-291]
+related: [TL-291, AI-36]
 ---
 
-The Spectrum view (TL-291) computes in the UI, so an agent over MCP cannot read a spectrum (AI-1). A command of
-`sw_api` takes the track, the span, the FFT's size and its window, and answers with the strongest peaks per channel: a
-whole spectrum does not fit the capture API's limit on an answer.
+The question `spectrum` of `capture.ask` answers this (AI-36): the strongest peaks of a span, its noise floor and its
+level by band, one channel at a time, with an FFT of the size asked for and a Hann window.

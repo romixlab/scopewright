@@ -8,6 +8,8 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/record.rs
 related: [TL-261, TL-275]
+agents:
+  inside: a bug fixed in how a second recording draws
 ---
 
 A bug, fixed: a stream recorded a second time in one session drew nothing while it recorded, then its whole chunk at

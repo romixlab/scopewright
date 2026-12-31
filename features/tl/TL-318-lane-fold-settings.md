@@ -8,6 +8,8 @@ code:
   - crates/ui/sw_timeline_ui/src/lane_folds.rs
 tests:
   - crates/product/scopewright/tests/it/settings.rs
+agents:
+  inside: settings for the look of folded lanes
 ---
 
 - Done: `timeline.fold_lanes` (on by default) puts the fold arrow in every lane's head; `timeline.folded_height` is a

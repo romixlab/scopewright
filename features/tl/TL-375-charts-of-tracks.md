@@ -16,6 +16,11 @@ tests:
   - crates/ui/sw_chart_ui/tests/it
   - crates/tests/sw_commands_tests/tests/it/chart_tiles.rs
   - crates/product/scopewright/tests/it/charts.rs
+agents:
+  area: charts
+  can: Draw a lane as messages, bus load, timing, an eye or a constellation, linked with the timeline.
+  reach: [charts.open, charts.set, charts.tiles]
+  words: [eye diagram, jitter, ladder]
 ---
 
 One tile for every kind of chart. It says what it reads, over which span and what is missing.
