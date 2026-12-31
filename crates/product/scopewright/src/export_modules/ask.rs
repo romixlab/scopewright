@@ -128,6 +128,9 @@ impl Asking {
                 .show(ui.strong(format!("Allow {}?", self.file.shape.module)));
             self.what(ui);
             self.who(ui);
+            if let Some(withdrawn) = &self.row.withdrawn {
+                super::withdrawn::asked(ui, withdrawn);
+            }
             let before = self.grants;
             self.permissions(ui);
             self.left_open(ui);

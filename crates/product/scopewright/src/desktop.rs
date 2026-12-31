@@ -164,7 +164,7 @@ fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf
     let (held, last_run) = (projects.clone(), display::told(folder.as_deref()));
     let make = move |cx: &ve_native::WindowCx<'_>| -> Result<Box<dyn ve_native::WindowApp>, ve_native::AppError> {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
-        app.use_programs(crate::RELEASE_KEYS, std::env::var_os("PATH"));
+        app.use_programs((crate::RELEASE_KEYS, crate::WITHDRAWN_MODULES), std::env::var_os("PATH"));
         held.hold(app.session().commands().clone());
         says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
         if let Some(projects) = last_run {
@@ -276,5 +276,19 @@ mod tests {
         assert_eq!(keys.is_some(), there, "deploy/release-keys");
         let nightly = keys.is_some_and(|keys| keys.has(ve_release::manifest::Channel::Nightly));
         assert_eq!(nightly, there && dir.join("nightly.pub").is_file(), "deploy/release-keys/nightly.pub");
+    }
+
+    #[test]
+    fn the_build_carries_a_list_of_withdrawn_modules_that_its_keys_signed() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/withdrawn-modules");
+        let there = ["list.txt", "list.txt.minisig"].map(|name| dir.join(name).is_file());
+        assert_eq!(there[0], there[1], "a list and its signature go together");
+        assert_eq!(crate::WITHDRAWN_MODULES.is_some(), there[0], "deploy/withdrawn-modules");
+        let Some((list, signature)) = crate::WITHDRAWN_MODULES else {
+            return;
+        };
+        let keys = crate::RELEASE_KEYS.expect("a build with a list has the keys");
+        let keys = sw_export_programs::ModuleKeys::of(keys.release, keys.backup).expect("the build's key files read");
+        assert_eq!(keys.withdrawn(list, signature).map(|list| list.to_text()).as_deref(), Ok(list));
     }
 }

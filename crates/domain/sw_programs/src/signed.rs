@@ -9,6 +9,7 @@
 //!   A text counts only for files of that hash, so the program started is the one whose signature was checked.
 
 use crate::judge::One;
+use crate::withdrawn::{WITHDRAWN_BYTES_MAX, WithdrawnList};
 use core::fmt;
 use eventfull_module_api::{SHAPE_FILE_SUFFIX, SHAPE_MAX};
 use eventfull_module_host::{ModuleFile, ModuleHash, read_module};
@@ -30,6 +31,9 @@ pub(crate) const SIGNATURE_FILE_SUFFIX: &str = ".minisig";
 const SIGNATURE_BYTES_MAX: u64 = 4 << 10;
 /// The most bytes of a program that are read: the host of modules takes no larger one.
 const PROGRAM_BYTES_MAX: u64 = 1 << 30;
+
+/// Why a signature by the right key does not count for a program.
+const OF_OTHER_FILES: &str = "it is of other files, or of another module, version or system";
 
 /// The keys whose signatures allow a program: the release key and its backup.
 ///
@@ -53,17 +57,36 @@ impl ModuleKeys {
         })
     }
 
-    /// Whether one of the keys made `signature` over `text`, or why it does not count.
-    fn check(&self, text: &str, signature: &Minisign) -> Result<(), String> {
+    /// The list of withdrawn programs that `text` holds, where one of the keys made `signature`, the text of a minisign file,
+    /// over it.
+    ///
+    /// # Errors
+    ///
+    /// Why the list does not count, for a person.
+    pub fn withdrawn(&self, text: &str, signature: &str) -> Result<WithdrawnList, String> {
+        if text.len() > WITHDRAWN_BYTES_MAX {
+            return Err("it is too long".to_owned());
+        }
+        if signature.len() as u64 > SIGNATURE_BYTES_MAX {
+            return Err("its signature is too long for one".to_owned());
+        }
+        let signature = Minisign::decode(signature).map_err(|e| format!("its signature is no minisign signature: {e}"))?;
+        let checked = self.check(text, &signature, "it is of another text");
+        checked.map_err(|why| format!("its signature does not count: {why}"))?;
+        // read only now: nobody vouched for the text before
+        WithdrawnList::parse(text)
+    }
+
+    /// Whether one of the keys made `signature` over `text`, or why it does not count: `other` where one made it over
+    /// something else.
+    fn check(&self, text: &str, signature: &Minisign, other: &str) -> Result<(), String> {
         let mut why = "it is made with a key that is not Scopewright's".to_owned();
         for key in [&self.release, &self.backup] {
             // the old form, which signs without a hash first, does not count
             match key.verify(text.as_bytes(), signature, false) {
                 Ok(()) => return Ok(()),
                 Err(KeyError::UnexpectedKeyId) => {}
-                Err(KeyError::InvalidSignature) => {
-                    "it is of other files, or of another module, version or system".clone_into(&mut why);
-                }
+                Err(KeyError::InvalidSignature) => other.clone_into(&mut why),
                 Err(error) => why = format!("it does not count: {error}"),
             }
         }
@@ -99,6 +122,8 @@ pub enum Signature {
 pub enum BySignature {
     /// It does, all the program does and asks for.
     Used,
+    /// Scopewright withdrew the program.
+    Withdrawn,
     /// The person turned it off.
     Off,
     /// The person refused the program something before, or their old answer does not read: what they answered counts.
@@ -254,7 +279,7 @@ impl Trust {
             return Err("this build of Scopewright has no key to check it with".to_owned());
         };
         let text = text_of(file, &target()).map_err(|e| format!("it is not checked: {e}"))?;
-        keys.check(&text, &signature)?;
+        keys.check(&text, &signature, OF_OTHER_FILES)?;
         Ok(Some(text))
     }
 
@@ -265,7 +290,8 @@ impl Trust {
         let (Some(keys), Some(text)) = (&self.keys, text) else {
             return false;
         };
-        signature_of(&file.program).is_ok_and(|signature| signature.is_some_and(|signature| keys.check(&text, &signature).is_ok()))
+        let fits = |signature: Minisign| keys.check(&text, &signature, OF_OTHER_FILES).is_ok();
+        signature_of(&file.program).is_ok_and(|signature| signature.is_some_and(fits))
     }
 }
 

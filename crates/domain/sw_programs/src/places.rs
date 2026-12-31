@@ -1,5 +1,6 @@
 //! Where the programs of modules lie, and the file of what the person allowed.
 
+use crate::known::Known;
 use crate::switched::Switched;
 use core::time::Duration;
 use eventfull_module_host::{AllowList, KeptList, ModuleFolder, Place, path_text};
@@ -21,11 +22,17 @@ const ASIDE: &str = "allowed.txt.broken";
 const SWITCHED: &str = "signed.txt";
 /// What one that other users may have written is renamed to.
 const SWITCHED_ASIDE: &str = "signed.txt.broken";
+/// The file of the last good list of withdrawn programs, in [OWN].
+const WITHDRAWN: &str = "withdrawn.txt";
+/// The file of what the person knows of the withdrawn programs, in [OWN].
+const KNOWN: &str = "withdrawn-known.txt";
+/// What one that other users may have written is renamed to.
+const KNOWN_ASIDE: &str = "withdrawn-known.txt.broken";
 /// The file that is locked while the list or [SWITCHED] changes, in [OWN].
 const LOCK: &str = "allowed.lock";
 /// The folder the started programs work in, in [OWN].
 const WORK: &str = "running";
-/// The most bytes of the list's file, and of [SWITCHED], that are read.
+/// The most bytes of a file in [OWN] that are read.
 const LIST_BYTES_MAX: u64 = 4 << 20;
 
 /// The folders of the programs, and of what is kept of them.
@@ -55,6 +62,14 @@ impl Places {
 
     pub(crate) fn switched(&self) -> PathBuf {
         self.own.join(SWITCHED)
+    }
+
+    pub(crate) fn withdrawn(&self) -> PathBuf {
+        self.own.join(WITHDRAWN)
+    }
+
+    pub(crate) fn known(&self) -> PathBuf {
+        self.own.join(KNOWN)
     }
 
     pub(crate) fn work(&self) -> PathBuf {
@@ -124,6 +139,27 @@ pub(crate) fn read_switched(places: &Places) -> Result<Switched, String> {
     text.map_or_else(|| Ok(Switched::default()), |text| Switched::parse(&text).map_err(not_read))
 }
 
+/// The text of the last good list of withdrawn programs, from its file.
+pub(crate) fn read_withdrawn(places: &Places) -> io::Result<Option<String>> {
+    read_own(&places.withdrawn())
+}
+
+/// Writes the last good list of withdrawn programs, as [write_switched].
+pub(crate) fn write_withdrawn(places: &Places, text: &str) -> io::Result<()> {
+    sw_paths::write_private(&places.withdrawn(), text)
+}
+
+/// What the person knows of the withdrawn programs, from its file; nothing where it does not read: then they are asked again.
+pub(crate) fn read_known(places: &Places) -> Known {
+    let text = read_own(&places.known()).ok().flatten();
+    text.map_or_else(Known::default, |text| Known::parse(&text))
+}
+
+/// Writes what the person knows of the withdrawn programs, as [write_switched].
+pub(crate) fn write_known(places: &Places, known: &Known) -> io::Result<()> {
+    sw_paths::write_private(&places.known(), &known.to_text())
+}
+
 /// Waits up to `wait_max` for the turn to change the list, which ends when the answer is dropped. An error where the turn
 /// does not come, or the disk gives none.
 pub(crate) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File> {
@@ -134,12 +170,16 @@ pub(crate) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File>
 }
 
 /// Renames a list that other users may have written, so it never counts once its folder is private, and so what the person
-/// turned off. Whether there was one: every signed module is off then, as nobody knows which were. Whoever calls holds the
-/// turn.
+/// turned off and what they know of the withdrawn programs. Whether there was one: every signed module is off then, as nobody
+/// knows which were. The list of withdrawn programs stays: its signature says whether it counts. Whoever calls holds the turn.
 pub(crate) fn put_aside(places: &Places) -> io::Result<bool> {
     // both are judged before one is written, which makes the folder private
     let mut of_others = Vec::new();
-    for (file, aside) in [(places.list(), ASIDE), (places.switched(), SWITCHED_ASIDE)] {
+    for (file, aside) in [
+        (places.list(), ASIDE),
+        (places.known(), KNOWN_ASIDE),
+        (places.switched(), SWITCHED_ASIDE),
+    ] {
         if is_of_others(&file)? {
             of_others.push((file, aside));
         }

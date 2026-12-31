@@ -15,32 +15,36 @@ use std::path::{Path, PathBuf};
 use sw_modules::InUse;
 use ww_si::Bytes;
 
-const MODULE: &str = "org.example.made";
+pub(super) const MODULE: &str = "org.example.made";
 
-fn pair() -> KeyPair {
+pub(super) fn pair() -> KeyPair {
     KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("a throwaway key pair")
 }
 
 /// The keys of a build, and one it does not take: that of its nightlies.
-struct Keys {
-    release: KeyPair,
-    backup: KeyPair,
-    nightly: KeyPair,
+pub(super) struct Keys {
+    pub(super) release: KeyPair,
+    pub(super) backup: KeyPair,
+    pub(super) nightly: KeyPair,
 }
 
 impl Keys {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self { release: pair(), backup: pair(), nightly: pair() }
     }
 
-    fn trust(&self) -> Trust {
-        let keys = ModuleKeys::of(&self.release.pk.to_base64(), &self.backup.pk.to_base64());
-        Trust::new(Some(keys.expect("two public keys")))
+    /// The two that a build takes.
+    pub(super) fn of_build(&self) -> ModuleKeys {
+        ModuleKeys::of(&self.release.pk.to_base64(), &self.backup.pk.to_base64()).expect("two public keys")
+    }
+
+    pub(super) fn trust(&self) -> Trust {
+        Trust::new(Some(self.of_build()))
     }
 }
 
 /// The signature of `text` by `key`, as `minisign -S` writes it.
-fn signature(key: &KeyPair, text: &str) -> String {
+pub(super) fn signature(key: &KeyPair, text: &str) -> String {
     let made = minisign::sign(Some(&key.pk), &key.sk, text.as_bytes(), Some("timestamp:0\tfile:made"), None);
     made.expect("a signature").into_string()
 }
@@ -51,7 +55,7 @@ fn here() -> String {
 }
 
 /// The text the signature of `file` is made over.
-fn text(file: &ModuleFile) -> String {
+pub(super) fn text(file: &ModuleFile) -> String {
     module_text(&file.program, &here()).expect("its files read")
 }
 
@@ -61,12 +65,12 @@ fn signature_file(file: &ModuleFile) -> PathBuf {
     name.into()
 }
 
-fn put(file: &ModuleFile, signature: &str) {
+pub(super) fn put(file: &ModuleFile, signature: &str) {
     std::fs::write(signature_file(file), signature).expect("written");
 }
 
 /// The program at `program`, as a look finds it.
-fn found(program: &Path) -> One {
+pub(super) fn found(program: &Path) -> One {
     One::from(Found {
         program: program.to_owned(),
         place: Place::Person,

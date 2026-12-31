@@ -3,6 +3,7 @@
 
 use crate::Work;
 use crate::agreed::{Agreed, asks_for_device};
+use crate::known::Withdrawn;
 use crate::signed::{BySignature, Seal, Signature};
 use crate::start::with_causes;
 use crate::work::Offers;
@@ -116,6 +117,8 @@ pub struct ProgramRow {
     pub is_like_own: bool,
     /// What the signature beside it does for it.
     pub signature: Signature,
+    /// Why Scopewright withdrew these files, and whether the person allowed them since; `None` where it did not.
+    pub withdrawn: Option<Withdrawn>,
 }
 
 /// One thing a program does for Scopewright.
@@ -166,6 +169,11 @@ impl ProgramRow {
     /// Whether its signature allows it, so the person was not asked.
     pub const fn is_by_signature(&self) -> bool {
         matches!(self.signature, Signature::Fits(BySignature::Used))
+    }
+
+    /// Whether Scopewright withdrew it and the person did not allow it by hand since: it does not start.
+    pub fn is_barred(&self) -> bool {
+        self.withdrawn.as_ref().is_some_and(|withdrawn| !withdrawn.is_allowed)
     }
 
     /// Whether the list has anything of its id that can be forgotten.
@@ -336,5 +344,6 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
         refusal,
         is_like_own: false,
         signature: signature(one, agreed),
+        withdrawn: one.file.as_ref().ok().and_then(|file| agreed.withdrawn(file)),
     }
 }

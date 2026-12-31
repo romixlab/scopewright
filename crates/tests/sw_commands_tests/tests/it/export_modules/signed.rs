@@ -13,7 +13,7 @@ use sw_exports_api::ExportWhatOwned;
 use sw_session_api::JobStateOwned;
 use sw_settings::ExportsSettings;
 
-fn pair() -> KeyPair {
+pub(super) fn pair() -> KeyPair {
     KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("a throwaway key pair")
 }
 
@@ -27,8 +27,13 @@ fn signature_file(program: &Path) -> PathBuf {
 fn sign(program: &Path, key: &KeyPair) {
     let target = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     let text = module_text(program, &target).expect("its files read");
-    let signature = minisign::sign(Some(&key.pk), &key.sk, text.as_bytes(), Some("timestamp:0\tfile:made"), None);
-    std::fs::write(signature_file(program), signature.expect("a signature").into_string()).expect("written");
+    std::fs::write(signature_file(program), signature_over(&text, key)).expect("written");
+}
+
+/// The signature of `text` by `key`, as `minisign -S` writes it.
+pub(super) fn signature_over(text: &str, key: &KeyPair) -> String {
+    let made = minisign::sign(Some(&key.pk), &key.sk, text.as_bytes(), Some("timestamp:0\tfile:made"), None);
+    made.expect("a signature").into_string()
 }
 
 /// Starts the use of programs on `bench`, as a build with `keys` does.
@@ -41,7 +46,7 @@ fn uses(bench: &Bench, keys: &ModuleKeys) {
 }
 
 /// A bench whose one program is signed, with where it lies, the key that signed it, and the keys of the build.
-fn signed() -> (Bench, PathBuf, KeyPair, ModuleKeys) {
+pub(super) fn signed() -> (Bench, PathBuf, KeyPair, ModuleKeys) {
     let bench = Bench::on_files_on(Arc::new(ExportsApart(tokio::runtime::Handle::current())));
     let program = install(&bench, "bad", PROGRAM);
     let release = pair();
@@ -52,7 +57,7 @@ fn signed() -> (Bench, PathBuf, KeyPair, ModuleKeys) {
 }
 
 /// Another Scopewright of the person on the folder of `bench`.
-fn another(bench: &Bench, keys: &ModuleKeys) -> Bench {
+pub(super) fn another(bench: &Bench, keys: &ModuleKeys) -> Bench {
     let folders = sw_paths::Folders::under(bench.root.path().to_owned());
     let tasks = Arc::new(ExportsApart(tokio::runtime::Handle::current()));
     let other = Bench::made_on(tempfile::tempdir().expect("a scratch folder"), WALL_ZERO, |actors, clock, _root| {
@@ -63,7 +68,7 @@ fn another(bench: &Bench, keys: &ModuleKeys) -> Bench {
 }
 
 /// How the export by the program ends on `bench`; `None` where it does not begin.
-async fn exported(bench: &Bench, what: &ExportWhatOwned) -> Option<JobStateOwned> {
+pub(super) async fn exported(bench: &Bench, what: &ExportWhatOwned) -> Option<JobStateOwned> {
     let job = start(bench, what, "honest", &bench.root.path().join("out")).await.ok()?;
     Some(ended(bench, job).await)
 }

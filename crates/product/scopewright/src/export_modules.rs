@@ -11,6 +11,8 @@ mod ask;
 mod page;
 #[cfg(not(target_arch = "wasm32"))]
 mod signed;
+#[cfg(not(target_arch = "wasm32"))]
+mod withdrawn;
 
 use ve_theme::props::Switch;
 use ve_theme::settings::{Setting, SettingsUi};
@@ -25,7 +27,7 @@ const PAGE: (&str, &str, &str) = (
     "The programs that write more export formats, read more files or work on tables: which there are, and what each may do",
 );
 /// The words that find the page's panel in the Settings window's search.
-const KEYWORDS: [&str; 16] = [
+const KEYWORDS: [&str; 17] = [
     "export programs",
     "module",
     "plugin",
@@ -33,6 +35,7 @@ const KEYWORDS: [&str; 16] = [
     "permission",
     "allow",
     "signature",
+    "withdrawn",
     "network",
     "read",
     "reader",
@@ -60,13 +63,18 @@ pub fn relay(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<event
 
 /// Looks for module programs, of every contract, and lets `commands` start them, each through this very program. Those signed
 /// with the release or the backup key of `keys` are allowed by that. The key of the nightlies is not among them: it lies in a
-/// build service. What the person has to know where the keys do not read.
+/// build service. Those that `withdrawn` names, the signed list of the build and its signature, do not start. What the person
+/// has to know where the keys do not read.
 ///
 /// # Errors
 ///
 /// The system does not say where this program is. No program of a module is used then.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn start(commands: &sw_commands::Commands, keys: Option<crate::updates::KeyTexts<'_>>) -> std::io::Result<Option<String>> {
+pub(crate) fn start(
+    commands: &sw_commands::Commands,
+    keys: Option<crate::updates::KeyTexts<'_>>,
+    withdrawn: Option<(&str, &str)>,
+) -> std::io::Result<Option<String>> {
     let program = std::env::current_exe()?;
     let keys = keys.map(|keys| sw_export_programs::ModuleKeys::of(keys.release, keys.backup)).transpose();
     let warning = match keys {
@@ -78,11 +86,14 @@ pub(crate) fn start(commands: &sw_commands::Commands, keys: Option<crate::update
         }
         Err(error) => Some(format!("No signature of a module program counts: the build's release keys do not read: {error}")),
     };
+    if let Some((list, signature)) = withdrawn {
+        commands.module_programs().carry_withdrawn(sw_export_programs::WithdrawnTexts { list, signature });
+    }
     commands.use_export_programs(eventfull_module_host::Relay { program, command: RELAY.into() });
     Ok(warning)
 }
 
-/// A line for each signed program that came into use, once each.
+/// A line for each program that came into use by its signature or was withdrawn, once each.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn take_news(commands: &sw_commands::Commands) -> Vec<String> {
     page::take_news(commands)

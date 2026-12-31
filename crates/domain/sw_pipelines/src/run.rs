@@ -12,7 +12,7 @@ use eventfull_pipeline_api::RequestOwned;
 use eventfull_pipeline_client::PipelineProgram;
 use eventfull_pipeline_host::{Ended, HostError, Job, JobHandle, Place, Policy, Programs, State, View, offered};
 use std::error::Error;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::RunId;
 use sw_capture::eventfull_store::{Pressure, Store};
 use sw_jobs::program::ProgramJob;
@@ -54,15 +54,20 @@ fn on_runtime(pipeline: &Pipeline, job: &ProgramJob, stopped: &dyn Fn() -> bool)
     };
     let (request, runs) = prepared(pipeline, job, (store, run))?;
     let over = Arc::new(AtomicBool::new(false));
+    let of_program = Arc::new(Mutex::new(None::<Stopping>));
     let starts = Starts {
         module: Arc::clone(&pipeline.module),
         by: if job.by_person { StartedBy::Person } else { StartedBy::Other },
         over: Arc::clone(&over),
+        stopped: Arc::clone(&of_program),
         held: None,
     };
     // what a crash, a hang and a broken contract come to is the policy's: a few new starts, then a reason
     let (work, handle) = Job::new(Place::Program(starts), request, runs, Policy::default());
-    let watched = watch(&handle, job, (stopped, &over));
+    // the program that runs says so too: one that Scopewright withdraws meanwhile ends as by a stop
+    let is_ended = || of_program.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|stopped| stopped());
+    let stopped = || stopped() || is_ended();
+    let watched = watch(&handle, job, (&stopped, &over));
     let ended = runtime.block_on(futures_lite::future::or(work.run(), watched));
     outcome(ended, over.load(Ordering::Acquire))
 }
@@ -179,6 +184,8 @@ struct Starts {
     by: StartedBy,
     /// Set once the job is to end: a start that waits gives up.
     over: Arc<AtomicBool>,
+    /// Whether the program that runs is to end.
+    stopped: Arc<Mutex<Option<Stopping>>>,
     /// What the program that runs holds, such as its place among those that run at once.
     held: Option<Box<dyn Any + Send>>,
 }
@@ -191,8 +198,9 @@ impl Programs for Starts {
         let stopping: Stopping = Arc::new(move || over.load(Ordering::Acquire));
         let started = tokio::task::spawn_blocking(move || module.start_for(by, stopping)).await;
         let started = started.map_err(|error| HostError::Program(Box::new(error)))?;
-        let StartedPipeline { program, held } = *started.map_err(HostError::Program)?;
+        let StartedPipeline { program, held, stopped } = *started.map_err(HostError::Program)?;
         self.held = Some(held);
+        *self.stopped.lock().unwrap_or_else(PoisonError::into_inner) = Some(stopped);
         Ok(program)
     }
 }

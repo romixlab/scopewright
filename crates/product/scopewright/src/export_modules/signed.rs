@@ -46,6 +46,7 @@ pub(super) fn said(ui: &mut egui::Ui, signature: &Signature) {
 const fn follows(by: BySignature) -> &'static str {
     match by {
         BySignature::Used => "It is allowed by that, for all it does and asks for, and so are its later versions that are signed.",
+        BySignature::Withdrawn => "Scopewright withdrew it since, so its signature allows nothing.",
         BySignature::Off => "You turned it off, so its signature allows nothing. You are asked about it as about any other program.",
         BySignature::Refused => {
             "What you answered about it before counts more, so its signature allows nothing. “Turn on” forgets those answers and \
@@ -72,7 +73,7 @@ pub(super) fn switch(ui: &mut egui::Ui, signature: &Signature) -> Option<Turned>
             None,
             Turned::On,
         ),
-        BySignature::TooMuch | BySignature::Unread => {
+        BySignature::Withdrawn | BySignature::TooMuch | BySignature::Unread => {
             ("Turn on", "Its signature allows it: all it does and asks for", Some(follows(*by)), Turned::On)
         }
     };
