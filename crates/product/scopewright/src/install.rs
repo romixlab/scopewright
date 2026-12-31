@@ -13,7 +13,7 @@ use std::time::SystemTime;
 use std::{error, fmt, fs};
 
 use crate::cli::{Root, SelfCommand};
-use crate::self_skill;
+use crate::self_skill::{self, NotDone};
 use sw_agent_skill::SkillError;
 use ve_basics::BuildInfo;
 use ve_launch::{Launched, LaunchedError};
@@ -57,12 +57,8 @@ pub enum SelfError {
     Place(ve_release::install::InstallError),
     /// The variable that names the person's folders is not set.
     NoHome(&'static str),
-    /// The skill for coding agents could not be looked for or changed.
-    Skill(SkillError),
-    /// Not done, for this reason.
-    Refused(String),
-    /// The console could not be read or written.
-    Console(io::Error),
+    /// The skill for coding agents was not looked for or changed.
+    Skill(NotDone),
     /// This system has no install of its own.
     #[cfg(not(any(windows, target_os = "linux")))]
     Unsupported,
@@ -82,8 +78,6 @@ impl fmt::Display for SelfError {
             Self::Place(e) => write!(f, "{e}"),
             Self::NoHome(var) => write!(f, "{var} is not set, so the install folder is unknown"),
             Self::Skill(e) => write!(f, "{e}"),
-            Self::Refused(why) => f.write_str(why),
-            Self::Console(e) => write!(f, "the console: {e}"),
             #[cfg(not(any(windows, target_os = "linux")))]
             Self::Unsupported => f.write_str("this system has no install of its own; Linux and Windows have"),
         }
@@ -93,13 +87,13 @@ impl fmt::Display for SelfError {
 impl error::Error for SelfError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
-            Self::OwnPath(e) | Self::Folder { source: e, .. } | Self::Console(e) => Some(e),
+            Self::OwnPath(e) | Self::Folder { source: e, .. } => Some(e),
             Self::Skill(e) => Some(e),
             Self::Layout(e) => Some(e),
             Self::Launched(e) => Some(e),
             #[cfg(target_os = "linux")]
             Self::Place(e) => Some(e),
-            Self::Incomplete { .. } | Self::NoHome(_) | Self::Refused(_) => None,
+            Self::Incomplete { .. } | Self::NoHome(_) => None,
             #[cfg(not(any(windows, target_os = "linux")))]
             Self::Unsupported => None,
         }
@@ -114,6 +108,12 @@ impl From<LayoutError> for SelfError {
 
 impl From<SkillError> for SelfError {
     fn from(e: SkillError) -> Self {
+        Self::Skill(e.into())
+    }
+}
+
+impl From<NotDone> for SelfError {
+    fn from(e: NotDone) -> Self {
         Self::Skill(e)
     }
 }
@@ -199,12 +199,7 @@ fn switch(place: &Place, id: &str, out: &mut dyn Write) -> Result<(), SelfError>
 fn add_release(layout: &Layout, from: &Path, build: &BuildInfo, local: bool, now: SystemTime) -> Result<ReleaseId, SelfError> {
     let commit = (build.git_sha != "unknown").then_some(build.git_sha);
     if local {
-        let files = top_files(from)?;
-        let id = layout.add_local_build(&LocalBuild { files: &files, version: build.version, commit, now })?;
-        // the files at the top alone are kept so far
-        sw_agent_skill::carry(from, &layout.release_dir(&id))?;
-        layout.switch(&id)?;
-        return Ok(id);
+        return add_local(layout, from, (build.version, commit), now);
     }
     let info = ReleaseInfo {
         version: build.version.to_owned(),
@@ -218,6 +213,16 @@ fn add_release(layout: &Layout, from: &Path, build: &BuildInfo, local: bool, now
     }
     layout.switch(&id)?;
     ve_release::trial::mark_good(layout, &id)?;
+    Ok(id)
+}
+
+/// Adds the build in the folder `from`, of the given version and commit, as a new release on trial.
+fn add_local(layout: &Layout, from: &Path, (version, commit): (&str, Option<&str>), now: SystemTime) -> Result<ReleaseId, SelfError> {
+    let files = top_files(from)?;
+    let id = layout.add_local_build(&LocalBuild { files: &files, version, commit, now })?;
+    // the files at the top alone are kept so far
+    sw_agent_skill::carry(from, &layout.release_dir(&id))?;
+    layout.switch(&id)?;
     Ok(id)
 }
 
