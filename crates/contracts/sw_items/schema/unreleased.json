@@ -268,6 +268,12 @@
       "value": {
         "$ref": "#/$defs/TrackKeepRule"
       }
+    },
+    "sw_items::burst_group::GroupedBurst": {
+      "description": "A burst with its decay and its group. A span item of a result of the bursts of a series.",
+      "value": {
+        "$ref": "#/$defs/GroupedBurst"
+      }
     }
   },
   "$defs": {
@@ -5909,6 +5915,188 @@
       ],
       "description": "What of a track with a rule is written to disk. Since w1.26.",
       "title": "StoredKeepDisk"
+    },
+    "GroupedBurst": {
+      "type": "object",
+      "properties": {
+        "length": {
+          "type": "number",
+          "description": "The time from its start to its end, in seconds."
+        },
+        "peak": {
+          "type": "number",
+          "description": "The largest distance of a sample from the level before the burst, at full scale 1."
+        },
+        "rise": {
+          "type": "number",
+          "description": "From its start to its peak, in seconds."
+        },
+        "energy": {
+          "type": "number",
+          "description": "The square of the signal's distance from that level, integrated over the burst, at full scale 1, in seconds."
+        },
+        "decay": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The time in which its envelope falls to 1/e after the peak, in seconds; the shorter of the two where there are two."
+        },
+        "decay_error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The standard error of decay, in seconds."
+        },
+        "second_decay": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The longer decay time where the envelope has two, in seconds."
+        },
+        "second_decay_error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The standard error of second_decay, in seconds."
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The share of the envelope's variance that the decay explains, 1 for all of it."
+        },
+        "no_decay": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/NoDecayWhy"
+            }
+          ],
+          "description": "Why there is no decay; null where there is one."
+        },
+        "frequency": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The frequency it rings at, in hertz; null where it does not ring."
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "From the start of the burst before it to its own, in seconds; to the next one's for the first. Null for a single burst."
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            }
+          ],
+          "description": "Its group, 1 the largest; null for a burst that is in none."
+        },
+        "distance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Its distance to the middle of its group, 1 the usual distance there."
+        }
+      },
+      "required": [
+        "length",
+        "peak",
+        "rise",
+        "energy",
+        "decay",
+        "decay_error",
+        "second_decay",
+        "second_decay_error",
+        "quality",
+        "no_decay",
+        "frequency",
+        "spacing",
+        "group",
+        "distance"
+      ],
+      "additionalProperties": false,
+      "title": "GroupedBurst",
+      "description": "A burst, how it decays and which of the groups of its track it is in. Since w1.26."
+    },
+    "NoDecayWhy": {
+      "oneOf": [
+        {
+          "const": "Silent",
+          "description": "It does not stand out from what was before it."
+        },
+        {
+          "const": "Short",
+          "description": "Too few samples are after its peak."
+        },
+        {
+          "const": "Steady",
+          "description": "Its level stays or grows."
+        },
+        {
+          "const": "Irregular",
+          "description": "It falls, but not as an exponential."
+        },
+        {
+          "const": "Missing",
+          "description": "Its samples are not there, or not all."
+        },
+        {
+          "const": "Long",
+          "description": "It is longer than is read of one burst."
+        }
+      ],
+      "description": "Why a burst has no decay. Since w1.26.",
+      "title": "NoDecayWhy"
     }
   }
 }
