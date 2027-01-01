@@ -21,7 +21,7 @@ const DESKTOP_ENDED: &str = "The desktop ended the last run";
 
 /// Gives `commands` what lays tiles out, takes pictures and makes reports in the windows of `cc`.
 pub(super) fn give_desks(cc: &WindowCx<'_>, commands: &Commands) -> (Arrangements, Pictures, Reports) {
-    let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
+    let (arrangements, arranger) = Arrangements::new(cc);
     commands.use_arranger(arranger);
     let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
     commands.use_photographer(photographer);

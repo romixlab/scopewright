@@ -61,6 +61,22 @@ struct Before {
     came: Option<Shown>,
 }
 
+/// Where the layout can go from the text that shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextWays {
+    /// The last change can be taken back.
+    pub undo: bool,
+    /// The layout as it came can show again.
+    pub back: bool,
+}
+
+impl LayoutTexts {
+    /// Where the layout can go now.
+    pub fn ways(&self) -> TextWays {
+        TextWays { undo: self.before.is_some(), back: self.came.is_some() }
+    }
+}
+
 /// A layout as it was shown.
 #[derive(Clone)]
 struct Shown {

@@ -16,6 +16,7 @@ use sw_scene_ui::scene::project_of;
 use ve_app::prelude::Widget;
 
 use crate::agent_tiles::{self, Lifted, Which};
+use crate::kept_desk;
 use ve_app::{ArrangementError, At, Shell, Side, TileKey};
 
 /// The desk of session `id`'s project in `shell`, for its layout. A tile that shows another project stays out, as do
@@ -235,6 +236,27 @@ impl Desks {
             }
         }
         laid_out
+    }
+
+    /// Lays out the desk of session `id` as `kept` says, as [Self::lay_out_whole] does, but for the tiles that `kept` has as they
+    /// are now: each of them stays the one it is.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::lay_out_whole].
+    pub(crate) fn lay_out_kept(&mut self, shell: &mut Shell, id: SessionId, kept: Value) -> Result<(), ArrangementError> {
+        let key = id.to_string();
+        let Some(now) = taken(shell, &key, |_| true)? else {
+            return self.lay_out_whole(shell, id, vec![kept]);
+        };
+        match kept_desk::lay_out(shell, &key, (&now, &kept)) {
+            Ok(true) => {
+                self.note(id);
+                Ok(())
+            }
+            Ok(false) => self.lay_out_whole(shell, id, vec![kept]),
+            Err(why) => self.lay_out_whole(shell, id, vec![now]).and(Err(why)),
+        }
     }
 
     /// Closes the desk of session `id` in `shell`, which another window shows now. The agents' tiles there stay in this one.

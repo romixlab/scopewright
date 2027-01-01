@@ -552,7 +552,7 @@ impl Tile {
                 &mut split,
                 |ui| {
                     let mut view = view.borrow_mut();
-                    fault = tile::texts(ui, &mut view, both, |ui, view| editor.ui(ui, view, (table, &agents)));
+                    fault = tile::texts(ui, &mut view, both, |ui, view| editor.ui(ui, view, (table, Some(agents.as_slice()))));
                 },
                 |ui| said = output::ui(ui, &view.borrow()),
             );

@@ -535,8 +535,8 @@ impl WindowApp for App {
         }
         self.follow_settings();
         self.follow_asked(asked);
-        if let Some(arrangement) = self.arrangements.take() {
-            self.restore(&arrangement);
+        if let Some(asked) = self.arrangements.take(&ctx) {
+            self.restore(&asked);
         }
         self.follow_windows(&ctx);
         self.lay_out_late(&ctx);

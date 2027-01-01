@@ -209,6 +209,11 @@ impl Commands {
         project_files(&self.process)
     }
 
+    /// Whether a layout set as text can be undone, and the layout as it came can show again (PLAT-9).
+    pub fn layout_text_ways(&self) -> sw_layout_commands::text::TextWays {
+        locked(&self.process.layout_texts).ways()
+    }
+
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
     pub fn records(&self) -> bool {
         self.shown().recording().load(Ordering::Acquire)

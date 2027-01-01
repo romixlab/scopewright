@@ -16,7 +16,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api::sw_api_types::SessionId;
+use ve_native::WindowCx;
 
+use crate::monitors::{self, Screens};
 use crate::own_layout;
 use crate::project_window::{Kept, Placed, ProjectWindow};
 use crate::window::Window;
@@ -102,13 +104,20 @@ enum Wanted {
     Project(SessionId),
 }
 
+/// An arrangement to lay out.
+pub(crate) struct Asked {
+    pub(crate) arrangement: Arrangement,
+    /// Each open tile that it has as it is now stays the one it is; else all are built again.
+    pub(crate) keeps_tiles: bool,
+}
+
 /// What the app and its arranger share.
 #[derive(Default)]
 struct Shared {
     /// The asks for an arrangement, until the next frame answers them.
     wanted: Vec<(Wanted, oneshot::Sender<Option<Arrangement>>)>,
-    /// What a layout's load asked for, until the next frame takes it.
-    asked: Option<Arrangement>,
+    /// What a layout's load or its text asked for, until the next frame takes it.
+    asked: Option<Asked>,
     /// The arrangements of projects opened anew, until the next frame takes them.
     projects: Vec<(SessionId, Arrangement)>,
 }
@@ -116,19 +125,22 @@ struct Shared {
 /// The app's side: it answers the asks for arrangements at each frame and takes what a load or an open handed over.
 pub(crate) struct Arrangements {
     shared: Arc<Mutex<Shared>>,
+    screens: Screens,
 }
 
 impl Arrangements {
-    /// The app's side, and the arranger to give the session's commands, which wakes `ctx` at each ask.
-    pub(crate) fn new(ctx: &egui::Context) -> (Self, Arc<dyn sw_commands::Arranger>) {
+    /// The app's side, and the arranger to give the session's commands, which wakes the window `cc` at each ask.
+    pub(crate) fn new(cc: &WindowCx<'_>) -> (Self, Arc<dyn sw_commands::Arranger>) {
         let shared = Arc::new(Mutex::new(Shared::default()));
-        let arranger = WindowsArranger { shared: Arc::downgrade(&shared), ctx: ctx.clone() };
-        (Self { shared }, Arc::new(arranger))
+        let arranger = WindowsArranger { shared: Arc::downgrade(&shared), ctx: cc.egui_ctx.clone() };
+        (Self { shared, screens: Screens::of(cc) }, Arc::new(arranger))
     }
 
-    /// The arrangement a layout's load asked for since the last call.
-    pub(crate) fn take(&self) -> Option<Arrangement> {
-        self.shared.lock().ok()?.asked.take()
+    /// The arrangement a layout's load or its text asked for since the last call, its windows on the monitors of now.
+    pub(crate) fn take(&self, ctx: &egui::Context) -> Option<Asked> {
+        let mut asked = self.shared.lock().ok()?.asked.take()?;
+        monitors::bring_back(&mut asked.arrangement, &self.screens.now(ctx));
+        Some(asked)
     }
 
     /// Answers each ask since the last frame: a layout's with the tiles `main` shows and what the `windows` of projects told
@@ -206,7 +218,11 @@ impl sw_commands::Arranger for WindowsArranger {
     }
 
     fn arrange(&self, arrangement: Arrangement) {
-        self.hand(|shared| shared.asked = Some(arrangement));
+        self.hand(|shared| shared.asked = Some(Asked { arrangement, keeps_tiles: false }));
+    }
+
+    fn arrange_kept(&self, arrangement: Arrangement) {
+        self.hand(|shared| shared.asked = Some(Asked { arrangement, keeps_tiles: true }));
     }
 
     fn project_arrangement(&self, id: SessionId) -> Answer {

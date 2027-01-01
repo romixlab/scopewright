@@ -7,6 +7,7 @@ mod ask;
 mod card;
 mod drafts;
 mod editor;
+mod layout;
 mod left;
 mod manage;
 mod model;
@@ -19,6 +20,7 @@ mod widget;
 mod words;
 
 pub use ask::commands_list;
+pub use layout::{LAYOUT_TEXT, LayoutTextWidget};
 pub use model::{create, create_as};
 pub use quit::{QuitScripts, QuitStep, left_on_text};
 pub use start::{STAGE, TRY, USE, design, try_out};

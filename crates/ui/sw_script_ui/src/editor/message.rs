@@ -12,15 +12,16 @@ pub(crate) const ASK: &str = "Ask an agent about this";
 /// Why no agent can be asked.
 const NO_AGENT: &str = "no agent runs in this project: open an agent tile and start one";
 
-/// One fault in words and the button that asks one of the `agents` about it. Returns which one the person asks.
-pub(super) fn message(ui: &mut Ui, fault: &Fault, agents: &[Agent]) -> Option<TileId> {
+/// One fault in words and the button that asks one of the `agents` about it, where there may be
+/// one. Returns which one the person asks.
+pub(super) fn message(ui: &mut Ui, fault: &Fault, agents: Option<&[Agent]>) -> Option<TileId> {
     let inks = Look::of(ui).inks;
     let (ink, kind) = if fault.is_error {
         (inks.error, "Error")
     } else {
         (inks.warning, "Warning")
     };
-    let asked = ask(ui, agents);
+    let asked = agents.and_then(|agents| ask(ui, agents));
     let text = format!("{kind}: {}", sw_panels::shown(&fault.message));
     let label = ui.add(Label::new(RichText::new(&text).color(ink)).truncate());
     Tip::new(kind).text(text.as_str()).show(label);

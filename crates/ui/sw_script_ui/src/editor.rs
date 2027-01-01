@@ -1,12 +1,14 @@
 //! The text of a script: its colours, its line numbers, what may be written next, the docs of a command, and what is
 //! wrong with it below the line it is on.
 
+mod document;
 mod message;
 mod spot;
 
+pub(crate) use crate::editor::document::Document;
 use crate::editor::message::message;
 use crate::editor::spot::Spot;
-use crate::view::{Fault, ScriptView};
+use crate::view::Fault;
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
 use egui::text::{CCursor, CharIndex, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Margin, Modifiers, Order, Pos2, Rect, Response};
@@ -18,9 +20,6 @@ use sw_script::complete::{Completion, Offer, complete};
 use sw_script::help::{Help, help};
 use sw_script::{CommandKind, Table};
 use ve_theme::{Tip, Tokens, UiExt as _};
-
-/// The name of the text to a screen reader and to a test.
-pub(crate) const TEXT: &str = "Script text";
 
 /// The height of the list of what may be written next, in points; it scrolls.
 const OFFERS_HEIGHT_MAX: f32 = 220.0;
@@ -99,8 +98,8 @@ pub(crate) type Asked = (Fault, TileId);
 struct Marks<'a> {
     faults: &'a [Fault],
     look: &'a Look,
-    /// The agents that can be asked about a fault.
-    agents: &'a [Agent],
+    /// The agents that can be asked about a fault; `None` for a text that none is asked about.
+    agents: Option<&'a [Agent]>,
 }
 
 /// The lines of the text as they stand in the window. No line is broken, so each is one row.
@@ -124,7 +123,12 @@ struct Drawn {
 impl Editor {
     /// Draws the text of `view` and what is wrong with it. Returns the fault the person asks one of the
     /// `agents` about.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, view: &mut ScriptView, (table, agents): (Option<&Table>, &[Agent])) -> Option<Asked> {
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut Ui,
+        view: &mut impl Document,
+        (table, agents): (Option<&Table>, Option<&[Agent]>),
+    ) -> Option<Asked> {
         let faults = view.faults();
         let mut ask = None;
         for fault in faults.iter().filter(|fault| fault.at.is_none()) {
@@ -170,7 +174,7 @@ impl Editor {
     }
 
     /// The text with its line numbers and marks, and the messages below its lines.
-    fn text(&mut self, ui: &mut Ui, id: Id, view: &mut ScriptView, marks: &Marks<'_>) -> Drawn {
+    fn text(&mut self, ui: &mut Ui, id: Id, view: &mut impl Document, marks: &Marks<'_>) -> Drawn {
         let Marks { faults, look, .. } = *marks;
         let gutter = gutter(ui, view.text(), look);
         let wide = self.coloured.galley(ui, view.text(), (faults, look)).size().x + gutter.sum().x;
@@ -189,9 +193,10 @@ impl Editor {
             .layouter(&mut layouter)
             .show(ui);
         let response = output.response.response.clone();
-        response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, TEXT));
+        let name = view.name();
+        response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name));
         if response.changed() {
-            view.accept();
+            view.edited();
         }
         let rows = Rows {
             galley: output.galley,
@@ -212,7 +217,7 @@ impl Editor {
     }
 
     /// Keeps the list of what may be written next to the cursor, draws it, and writes what the person picks.
-    fn offer(&mut self, ui: &Ui, view: &mut ScriptView, table: Option<&Table>, (text, pick): (&Drawn, Option<Pick>)) {
+    fn offer(&mut self, ui: &Ui, view: &mut impl Document, table: Option<&Table>, (text, pick): (&Drawn, Option<Pick>)) {
         let is_asked = text.response.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::CTRL, Key::Space));
         if text.response.changed() || is_asked {
             self.offers = text.cursor.zip(table).and_then(|(at, table)| Offers::at(view, at, (table, is_asked)));
@@ -241,9 +246,9 @@ impl Editor {
 impl Offers {
     /// What may be written at the character `at` of the text; `None` when that is nothing. Unless the person asked for
     /// the list, something must be begun there.
-    fn at(view: &ScriptView, at: CharIndex, (table, is_asked): (&Table, bool)) -> Option<Self> {
+    fn at(view: &impl Document, at: CharIndex, (table, is_asked): (&Table, bool)) -> Option<Self> {
         let text = view.text();
-        let found = complete(text, place_of(text, at), view.info().used_as, table);
+        let found = complete(text, place_of(text, at), view.used_as()?, table);
         let from = index_of(text, found.from)?.min(at);
         let begun = &text[byte_of(text, from)..byte_of(text, at)];
         let is_begun = !begun.is_empty() || text[..byte_of(text, at)].ends_with('.');
@@ -302,10 +307,10 @@ fn kind_word(kind: Offer) -> &'static str {
 }
 
 /// Writes `name` in place of the characters `from` to `at`. Returns the character after it.
-fn write(view: &mut ScriptView, (from, at): (CharIndex, CharIndex), name: &str) -> CharIndex {
+fn write(view: &mut impl Document, (from, at): (CharIndex, CharIndex), name: &str) -> CharIndex {
     let bytes = byte_of(view.text(), from)..byte_of(view.text(), at);
     view.text_mut().replace_range(bytes, name);
-    view.accept();
+    view.edited();
     from + name.chars().count()
 }
 
@@ -377,11 +382,10 @@ fn gutter(ui: &Ui, text: &str, look: &Look) -> Margin {
 }
 
 /// The grounds of the lines that are marked: changed by another writer, running, wrong.
-fn grounds(ui: &Ui, view: &ScriptView, faults: &[Fault], rows: &Rows) -> Vec<Shape> {
+fn grounds(ui: &Ui, view: &impl Document, faults: &[Fault], rows: &Rows) -> Vec<Shape> {
     let tokens = Tokens::of_ui(ui);
     let colors = &tokens.colors;
-    let changed = view.changed().into_iter().flat_map(|changed| changed.lines.iter().copied());
-    let changed = changed.map(|line| (line, colors.accent_alt));
+    let changed = view.changed_lines().into_iter().map(|line| (line, colors.accent_alt));
     let wrong = faults.iter().filter(|fault| fault.is_error).filter_map(|fault| fault.at);
     let wrong = wrong.map(|at| (at.line, colors.crit));
     let running = view.running_line().map(|line| (line, colors.accent));
@@ -392,16 +396,16 @@ fn grounds(ui: &Ui, view: &ScriptView, faults: &[Fault], rows: &Rows) -> Vec<Sha
 }
 
 /// The numbers of the lines in view, with a sign at the line that runs and at those another writer changed.
-fn numbers(ui: &Ui, view: &ScriptView, rows: &Rows, look: &Look) {
+fn numbers(ui: &Ui, view: &impl Document, rows: &Rows, look: &Look) {
     let clip = ui.clip_rect();
     let digit = ui.fonts_mut(|fonts| fonts.glyph_width(&look.font, '0'));
-    let running = view.running_line();
+    let (running, changed) = (view.running_line(), view.changed_lines());
     let lines = 1..=u32::try_from(rows.galley.rows.len()).unwrap_or(u32::MAX);
     let in_view = lines.filter_map(|line| Some((line, rows.of_line(line)?)));
     for (line, rect) in in_view.filter(|(_, rect)| rect.intersects(clip)) {
         let right = pos2(rows.at.x - digit, rect.top());
         ui.painter().text(right, Align2::RIGHT_TOP, line, look.font.clone(), look.inks.comment);
-        let is_changed = view.changed().is_some_and(|changed| changed.lines.contains(&line));
+        let is_changed = changed.contains(&line);
         let (sign, says) = if running == Some(line) {
             ("▶", format!("Line {line} runs now"))
         } else if is_changed {
