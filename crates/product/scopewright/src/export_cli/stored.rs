@@ -2,9 +2,9 @@
 //! a program that writes it goes on.
 
 use super::output::{Forward, Output, writable};
-use super::told::{Told, far};
 use super::wanted::{Kind, Offer, Wanted, tracks};
 use super::{Ended, FORWARD_ONLY};
+use crate::told::{Told, far};
 use core::ops::ControlFlow;
 use std::io::Write;
 use std::path::{Path, PathBuf};

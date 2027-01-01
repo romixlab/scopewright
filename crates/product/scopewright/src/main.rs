@@ -4,6 +4,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(not(target_arch = "wasm32"))]
+mod agent;
+#[cfg(not(target_arch = "wasm32"))]
 mod chart_cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod check_cli;
@@ -29,6 +31,8 @@ mod script_cli;
 mod self_skill;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod skill;
+#[cfg(not(target_arch = "wasm32"))]
+mod told;
 
 /// The key lines of `deploy/release-keys/{release,backup}.pub`, when the build had both (`build.rs`), and of
 /// `nightly.pub` beside them, when it is there: the binary reads them once and hands them to the updater. The first two also

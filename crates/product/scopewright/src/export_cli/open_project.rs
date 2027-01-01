@@ -2,10 +2,10 @@
 //! this command brings it to where it is asked for.
 
 use super::Ended;
-use super::agent::{Agent, strange};
 use super::output::{Output, beside, writable};
-use super::told::Told;
 use super::wanted::{Kind, Offer, Wanted};
+use crate::agent::{Agent, strange};
+use crate::told::Told;
 use core::time::Duration;
 use exact_units::Nanos;
 use serde_json::{Value, json};

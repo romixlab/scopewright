@@ -1,8 +1,8 @@
 //! What the shell completes: projects, their tracks, formats. A project that does not open, or a window that does not
 //! answer in time, completes nothing.
 
-use super::told::Told;
 use super::{open_project, stored};
+use crate::told::Told;
 use clap_complete::engine::{CompletionCandidate, PathCompleter, ValueCompleter as _};
 use core::time::Duration;
 use std::ffi::OsStr;
