@@ -5,15 +5,14 @@ use egui::{Context, Id};
 use futures_lite::{Stream, StreamExt as _, stream};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::Caller;
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SourceRefOwned};
-use sw_api::sw_data_api::{Data as _, DataError, NewPartOwned, PART_BYTES_MAX, PartContentOwned, PartWanted, PathError};
+use sw_api::sw_api_types::{DataPathOwned, SourceRefOwned};
 use sw_api::sw_session_api::{AttachmentId, Can as _, Session as _};
 use sw_can::{BusItem, item_path};
 use sw_tree::Path;
 use sw_tree::device::{self, Reached, Target};
 use ve_basics::calls::im_promise::Promise;
 use wire_weaver::by_path::PathOp;
-use wire_weaver::call::{BoxFuture, CallError, Error};
+use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::stream::Positioned;
 use ww_api::prelude::MaxLen;
 use ww_can_bus::FrameOwned;
@@ -120,54 +119,16 @@ pub(crate) fn data_path(path: &str) -> Result<DataPathOwned, String> {
 /// The bytes of the file at `path` of the project; `None` when nothing lies there. A file longer than `len_max` is refused.
 pub(crate) fn read_file<'a>(api: &'a Caller, path: &'a str, len_max: Bytes<u64>) -> BoxFuture<'a, Result<Option<Vec<u8>>, String>> {
     Box::pin(async move {
-        let at = DataRefOwned { place: DataPlaceOwned::Project, path: data_path(path)? };
-        let mut bytes = Vec::new();
-        let mut wanted = Some(PartWanted::BytesFrom(Bytes::new(0)));
-        while let Some(part) = wanted {
-            let part = match api.data().read_file(&api.cx(), at.clone(), part).await {
-                Ok(part) => part,
-                Err(CallError::Api(DataError::Path { why: PathError::NothingThere })) => return Ok(None),
-                Err(why) => return Err(why.to_string()),
-            };
-            match &part.content {
-                PartContentOwned::Bytes(more) => bytes.extend_from_slice(more),
-                PartContentOwned::Text(more) => bytes.extend_from_slice(more.as_bytes()),
-                PartContentOwned::Unknown(_) => return Err("the file came in a form this version does not know".to_owned()),
-            }
-            if bytes.len() as u64 > len_max.get() {
-                return Err(format!("{path} is longer than {len_max}"));
-            }
-            wanted = part.next;
-        }
-        Ok(Some(bytes))
+        let read = sw_panels::read_file(api, &data_path(path)?, len_max).await;
+        read.map_err(|why| why.to_string())
     })
 }
 
 /// Puts `bytes` as the file at `path` of the project; unless it may `replace` what lies there, a path in use is refused.
 pub(crate) fn put_file<'a>(api: &'a Caller, path: &'a str, bytes: &'a [u8], replace: bool) -> BoxFuture<'a, Result<(), String>> {
     Box::pin(async move {
-        let path = data_path(path)?;
-        let mut at = 0_u64;
-        let mut rest = bytes;
-        loop {
-            // a file without a byte is one empty part
-            let (part, after) = rest.split_at(rest.len().min(PART_BYTES_MAX));
-            rest = after;
-            let content = MaxLen::new(part.to_vec()).map_err(|error| error.to_string())?;
-            let new = NewPartOwned {
-                path: path.clone(),
-                at: Bytes::new(at),
-                content: PartContentOwned::Bytes(content),
-                is_last: rest.is_empty(),
-                replace,
-                whole: (at == 0).then_some(Bytes::new(bytes.len() as u64)),
-            };
-            at = api.data().put_file(&api.cx(), new).await.map_err(|error| error.to_string())?.get();
-            if rest.is_empty() {
-                break;
-            }
-        }
-        Ok(())
+        let put = sw_panels::put_file(api, &data_path(path)?, bytes, replace).await;
+        put.map_err(|why| why.to_string())
     })
 }
 

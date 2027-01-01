@@ -34,6 +34,7 @@ mod kinds;
 mod lanes;
 mod opener;
 mod panel;
+mod project_file;
 mod started;
 mod still;
 mod take_layout;
@@ -60,6 +61,7 @@ pub use kinds::{
 pub use lanes::{LaneHost, LaneLooks};
 pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show, work};
+pub use project_file::{put_file, read_file};
 pub use started::Started;
 pub use still::image_of;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
