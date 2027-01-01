@@ -36,7 +36,7 @@ use crate::analysis_calls::{
     started,
 };
 use crate::spans::{respan_command, span_command, told};
-use crate::{bursts, operators, programmed, rate, scripted};
+use crate::{burst_groups, bursts, operators, programmed, rate, scripted};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, LaneInput, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -362,6 +362,7 @@ impl Analyses {
         let rates = known.rates.iter().map(|r| r.output);
         let follows = known.filters.iter().map(|f| f.output).chain(known.heat_maps.iter().map(|h| h.output));
         let follows = follows.chain(known.packets.iter().map(|p| p.output));
+        let follows = follows.chain(known.burst_groups.iter().map(|b| b.output));
         let follows = follows.chain(known.operators.iter().map(|o| o.output));
         let follows = follows.chain(known.scripted.iter().map(|s| s.output));
         let follows = follows.chain(known.programmed.iter().map(|p| p.output));
@@ -389,6 +390,9 @@ impl Analyses {
         }
         if let Some(found) = known.packets.iter().find(|p| p.output.run == run) {
             return Some(removed(api, Analysis::Packets, (found.input, found.lane)));
+        }
+        if let Some(found) = known.burst_groups.iter().find(|b| b.output.run == run) {
+            return Some(removed(api, Analysis::BurstGroups, (found.input, found.lane)));
         }
         if let Some(found) = known.operators.iter().find(|o| o.output.run == run) {
             return Some(removed(api, Analysis::Operator, (found.input, found.lane)));
@@ -443,8 +447,8 @@ impl Analyses {
         }
     }
 
-    /// The command of `chosen` on a result the session already holds: a burst, a rate, a filter, a heat map, an
-    /// operator's track or a spectrogram.
+    /// The command of `chosen` on a result the session already holds: a burst, a rate, groups of bursts, a filter, a heat
+    /// map, an operator's track or a spectrogram.
     fn of_result(&self, api: Caller, chosen: &LaneActionChosen) -> Option<(String, Call)> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let track = chosen.track.track;
@@ -456,16 +460,21 @@ impl Analyses {
             let found = known.rates.iter().find(|r| r.output.track == track)?;
             return rate::command(api, found, &chosen.id);
         }
+        if chosen.id.starts_with(sw_jobs::burst_groups::PREFIX) {
+            let found = known.burst_groups.iter().find(|b| b.output.track == track)?;
+            return burst_groups::command(api, found, &chosen.id);
+        }
         compute_or_remove_result(api.clone(), &chosen.id, &known, track).or_else(|| spectrogram_result(api, &chosen.id, &known, track))
     }
 }
 
-/// The call of entry `id` that begins the bursts, the rate, the split or a script of `track`; `None` for another entry's id, or
-/// where `track` no longer holds what it reads.
+/// The call of entry `id` that begins the bursts, the rate, the groups of bursts, the split or a script of `track`; `None`
+/// for another entry's id, or where `track` no longer holds what it reads.
 fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
     match id {
         sw_jobs::bursts::BURSTS => Some(begun(api, sw_jobs::series::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts")),
         sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
+        sw_jobs::burst_groups::BURST_GROUPS => burst_groups::start(api, store, track),
         sw_jobs::operator::SPLIT => Some(operators::split(api, sw_jobs::operator::series_of(store, track)?)),
         _ => scripted::start(api, store, (track, id)),
     }
@@ -572,6 +581,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         filters,
         heat_maps,
         packets,
+        burst_groups,
         operators,
         scripted,
         programmed,
@@ -593,6 +603,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         filters,
         heat_maps,
         packets,
+        burst_groups,
         operators,
         scripted,
         analysis_scripts,

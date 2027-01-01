@@ -587,6 +587,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - "Follow" in the row of an agent or program under Edit, Agents lets it move the playhead and view (AI-5).
 - The timeline says whom it follows; moving it by hand pauses that, one click goes on or ends it (AI-5).
 - `view.following` tells whom the person follows, `view.pause_follow` pauses it as a hand on the timeline does (AI-5).
+- The step "Decay of bursts" gives each burst's decay time with its error, ring frequency and fit quality (DATA-27).
+- The step "Groups of bursts" puts bursts alike in size or shape into groups, as many as asked or proposed (DATA-27).
+- A bursts lane's menu offers "Groups of bursts": a lane with each burst's decay and ring, coloured by group (TL-388).
+- `session.analyses.start` takes `BurstGroups`, with what bursts are compared by and how many groups (TL-388).
+- The settings `analysis.burst_groups.save` and `added` say whether groups of bursts are saved and computed by themselves (TL-388).
 
 ### Changed
 

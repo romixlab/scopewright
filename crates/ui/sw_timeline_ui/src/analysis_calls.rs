@@ -145,6 +145,8 @@ pub(crate) enum Analysis {
     HeatMap,
     /// The packets of a capture that pass a filter (NET-7).
     Packets,
+    /// The decays and the groups of bursts (TL-388).
+    BurstGroups,
     /// An operator on a series, such as one of its channels (TL-283).
     Operator,
     /// An analysis script of the project (SCR-4).
@@ -170,6 +172,7 @@ impl Analysis {
             Self::Filter => "filter",
             Self::HeatMap => "heat map",
             Self::Packets => "packet lane",
+            Self::BurstGroups => "burst group",
             Self::Operator => "operator track",
             Self::Script => "script track",
             Self::Program => "program track",
@@ -185,6 +188,7 @@ impl Analysis {
             Self::Filter => AnalysisKind::Filter,
             Self::HeatMap => AnalysisKind::HeatMap,
             Self::Packets => AnalysisKind::Packets,
+            Self::BurstGroups => AnalysisKind::BurstGroups,
             Self::Operator => AnalysisKind::Operator,
             Self::Script => AnalysisKind::Script,
             Self::Program => AnalysisKind::Program,

@@ -20,7 +20,7 @@ use ww_api::prelude::MaxLen;
 
 /// The settings of many ordered values, by the submenu that lists them: a slider each. "Window" is a rate's: a
 /// spectrogram's window function is a choice of three pictures.
-const SLIDERS: [&str; 7] = [
+const SLIDERS: [&str; 10] = [
     "FFT size",
     "Ratio on",
     "Ratio off",
@@ -28,6 +28,9 @@ const SLIDERS: [&str; 7] = [
     "Long window",
     "Min gap",
     "Step",
+    "Groups",
+    "Smallest group",
+    "Farthest in a group",
 ];
 /// Charts of a lane's messages (TL-375): two who talk, an arrow there and one back.
 const LADDER: LanePicture = LanePicture::new(
@@ -56,6 +59,8 @@ const CHANNEL: &str = "Channel";
 const CHANNELS_IN_ROW: usize = 6;
 /// The submenu of the user's own presets, whose names have any length: a list that unfolds.
 const PRESETS: &str = "Presets";
+/// The submenu of what bursts are compared by, several at once: a list with ticks.
+const COMPARE_BY: &str = "Compare by";
 
 /// The id of the entry that opens the Record panel at a lane's input.
 const RECORD_AGAIN: &str = "record.again";
@@ -197,7 +202,7 @@ fn entry(offer: Offer, (channels, holds): (usize, LaneInput)) -> LaneAction {
 /// The control of a result's own entry `offer`.
 fn control(offer: &Offer, channels: usize) -> LaneActionControl {
     match offer.menu.first().map(String::as_str) {
-        None | Some(PRESETS) => LaneActionControl::Text,
+        None | Some(PRESETS | COMPARE_BY) => LaneActionControl::Text,
         Some(CHANNEL) if channels > CHANNELS_IN_ROW => LaneActionControl::Stops,
         Some(menu) if SLIDERS.contains(&menu) || offer.id.starts_with("rate.window.") => LaneActionControl::Stops,
         Some(_) => LaneActionControl::Choice,
@@ -237,6 +242,7 @@ fn of_events(id: &str) -> Option<LanePicture> {
         sw_jobs::rate::RATE => Some(LanePicture::RATE),
         sw_jobs::filter::FILTER => Some(LanePicture::FILTER),
         sw_jobs::heat_map::HEAT_MAP => Some(LanePicture::HEAT),
+        sw_jobs::burst_groups::BURST_GROUPS => Some(LanePicture::BURSTS),
         sw_jobs::offers::TABLE => Some(LanePicture::TABLE),
         sw_jobs::offers::HISTOGRAM => Some(LanePicture::HISTOGRAM),
         id if id.starts_with(sw_jobs::charts::PREFIX) => Some(LADDER),
@@ -279,6 +285,7 @@ fn title(id: &str) -> Option<&'static str> {
         "filter" => Some("Filter"),
         "heat_map" => Some("Heat map"),
         "packets" => Some("Packet lane"),
+        "burst_groups" => Some("Groups of bursts"),
         "operator" => Some("Split channel"),
         _ => None,
     }
@@ -365,6 +372,18 @@ mod tests {
         assert_eq!(rate.group, LaneActionGroup::Computed("Rate".to_owned()));
         assert_eq!(spectrogram.control, LaneActionControl::Choice);
         assert_eq!(spectrogram.picture, Some(LanePicture::WINDOW_HANN));
+    }
+
+    #[test]
+    fn what_bursts_are_compared_by_is_a_list_and_the_number_of_groups_a_slider() {
+        let drawn = drawn_on_samples(vec![
+            offer("burst_groups.by.shape", &["Compare by"], "Shape"),
+            offer("burst_groups.groups.2", &["Groups"], "2"),
+            offer("burst_groups.decay.two", &["Decay"], "Two where it has them"),
+        ]);
+        let controls: Vec<_> = drawn.iter().map(|entry| entry.control).collect();
+        assert_eq!(controls, [LaneActionControl::Text, LaneActionControl::Stops, LaneActionControl::Choice]);
+        assert_eq!(drawn[0].group, LaneActionGroup::Computed("Groups of bursts".to_owned()));
     }
 
     #[test]

@@ -11,6 +11,7 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/bursts.rs
   - crates/ui/sw_timeline_ui/tests/it/bursts.rs
+related: [TL-388]
 agents:
   area: analyse
   can: Mark each burst of a series as a span with its peak, rise, energy and centroid.

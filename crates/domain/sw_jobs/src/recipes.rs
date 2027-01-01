@@ -29,6 +29,7 @@ fn producers() -> Vec<&'static str> {
         crate::filter::KIND.producer,
         crate::heat_map::KIND.producer,
         crate::packets::KIND.producer,
+        crate::burst_groups::KIND.producer,
         crate::operator::KIND.producer,
         crate::scripted::KIND.producer,
         crate::programmed::KIND.producer,
@@ -51,6 +52,7 @@ impl Recipes {
         recipes.extend(analysis::recipes(&crate::filter::KIND, session));
         recipes.extend(analysis::recipes(&crate::heat_map::KIND, session));
         recipes.extend(analysis::recipes(&crate::packets::KIND, session));
+        recipes.extend(analysis::recipes(&crate::burst_groups::KIND, session));
         recipes.extend(analysis::recipes(&crate::operator::KIND, session));
         recipes.extend(analysis::recipes(&crate::scripted::KIND, session));
         recipes.extend(analysis::recipes(&crate::programmed::KIND, session));
@@ -82,6 +84,7 @@ pub fn keep<H: Host>(session: &H) -> bool {
     saved |= analysis::keep(&crate::filter::KIND, session, &settings);
     saved |= analysis::keep(&crate::heat_map::KIND, session, &settings);
     saved |= analysis::keep(&crate::packets::KIND, session, &settings);
+    saved |= analysis::keep(&crate::burst_groups::KIND, session, &settings);
     saved |= analysis::keep(&crate::operator::KIND, session, &settings);
     saved |= analysis::keep(&crate::scripted::KIND, session, &settings);
     saved | analysis::keep(&crate::programmed::KIND, session, &settings)
@@ -102,6 +105,7 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
         .or_else(|| analysis::keep_one(&crate::filter::KIND, session, output))
         .or_else(|| analysis::keep_one(&crate::heat_map::KIND, session, output))
         .or_else(|| analysis::keep_one(&crate::packets::KIND, session, output))
+        .or_else(|| analysis::keep_one(&crate::burst_groups::KIND, session, output))
         .or_else(|| analysis::keep_one(&crate::operator::KIND, session, output))
         .or_else(|| {
             analysis::keep_one(
@@ -262,6 +266,11 @@ fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: Tra
     }
     if producer == crate::packets::KIND.producer {
         return output(&crate::packets::KIND, session, |s| crate::packets::again(s, (input, settings)));
+    }
+    if producer == crate::burst_groups::KIND.producer {
+        return output(&crate::burst_groups::KIND, session, |s| {
+            crate::follow::again::<sw_producers::burst_groups::Producer, _>(s, (input, settings))
+        });
     }
     if producer == crate::scripted::KIND.producer {
         return output(&crate::scripted::KIND, session, |s| crate::scripted::again(s, input, settings));

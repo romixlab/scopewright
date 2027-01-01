@@ -9998,6 +9998,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_burst_maths"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_dsp",
+ "exact_units",
+ "libm",
+]
+
+[[package]]
 name = "sw_calls"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -13379,6 +13388,7 @@ dependencies = [
  "eventfull_series_op",
  "eventfull_store",
  "sw_api_types",
+ "sw_burst_maths",
  "sw_capture",
  "sw_items",
  "sw_net",
@@ -14652,6 +14662,7 @@ dependencies = [
  "eventfull_table_testkit",
  "exact_units",
  "shrink_wrap",
+ "sw_burst_maths",
  "sw_step_run",
  "ww_api",
 ]

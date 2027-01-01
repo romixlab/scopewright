@@ -95,6 +95,8 @@ pub struct Work {
     pub(crate) heat_maps: Mutex<crate::analysis::Results<sw_analyses_api::HeatMapSettingsOwned>>,
     /// The packet lanes of frames tracks (NET-7).
     pub(crate) packets: Mutex<crate::analysis::Results<sw_analyses_api::PacketsSettingsOwned>>,
+    /// The bursts of bursts tracks with their groups (TL-388).
+    pub(crate) burst_groups: Mutex<crate::analysis::Results<sw_analyses_api::BurstGroupsSettings>>,
     /// The operators on series tracks (TL-283).
     pub(crate) operators: Mutex<crate::analysis::Results<sw_analyses_api::OperatorSettingsOwned>>,
     /// The results of analysis scripts (SCR-4).
@@ -130,6 +132,7 @@ impl Work {
         what(&mut *locked(&self.filters));
         what(&mut *locked(&self.heat_maps));
         what(&mut *locked(&self.packets));
+        what(&mut *locked(&self.burst_groups));
         what(&mut *locked(&self.operators));
         what(&mut *locked(&self.scripted));
         what(&mut *locked(&self.programmed));

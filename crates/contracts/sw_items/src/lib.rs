@@ -12,7 +12,7 @@
 //! that one made is the application item of its run (DATA-16). The [table_source] names the file a table of the project
 //! was read from (DATA-1), a [derived_table] the span of a track one was made from (DATA-7), a [project_setting] is
 //! what a project sets for all who open it (DATA-11), and a [track_look] is the script that shows the items of a track, a [track_filter] the filter of its lane
-//! (SCR-12). A [keep_rule] says how much of a recorded track is held (REC-27). A [script_entry] ties a script to a place of the timeline (SCR-13), its child [check_source] says what
+//! (SCR-12). A [burst_group] is a burst with its decay and its group (TL-388). A [keep_rule] says how much of a recorded track is held (REC-27). A [script_entry] ties a script to a place of the timeline (SCR-13), its child [check_source] says what
 //! makes the lane of an analysis that a check reads, and a [sound_choice] says which sound tracks are muted and soloed
 //! (FILE-19). A [row_name] is what a row of a digital lane is called (LA-4), and a [field_view] the fields of tracks put into a lane or on an axis
 //! (TL-383). An [attached_decoder] is a decoder the project keeps attached (DEC-12). An [spi] transfer is one item wherever it comes from (SPI-1), and a [logic] mark says what a capture of
@@ -28,6 +28,7 @@
 pub mod act;
 pub mod area_note;
 pub mod attached_decoder;
+pub mod burst_group;
 pub mod check_source;
 pub mod colour;
 pub mod definitions;

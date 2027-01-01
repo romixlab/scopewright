@@ -2,7 +2,7 @@
 
 The steps on curves that come with the app, each behind the step contract. A curve is two columns of a table: an axis across, such as a wavenumber, and the values over it.
 
-`built_in` gives the module `tech.vhrd.scopewright-steps`. The mathematics is in `eventfull_curve`. This crate gives each step its settings with units and ranges, says when the step misleads, and tells what it found and whether it converged.
+`built_in` gives the module `tech.vhrd.scopewright-steps`. The mathematics is in `eventfull_curve`, and for bursts in `sw_burst_maths`. This crate gives each step its settings with units and ranges, says when the step misleads, and tells what it found and whether it converged.
 
 | Step | What it does | What comes out |
 |---|---|---|
@@ -17,6 +17,8 @@ The steps on curves that come with the app, each behind the step contract. A cur
 | `find` | Lists the bands that stand out of the noise | Bands with place, height, width, and an estimated area |
 | `fit` | Fits bands and a baseline together | The fitted curves, the rest, and bands with errors, areas, and ratios to one of them |
 | `fit`, with "Bands table" on | The same | A table with a row for each band as well: place, width, height, and area with errors, and how height and area correlate with those of the reference band |
+| `decay` | Fits an exponential, or two, to the envelope of each burst after its peak. A second table gives the starts and ends | A table with a row for each burst: length, peak, energy, decay time with its error, ring frequency, quality of the fit, spacing, and why one has no decay |
+| `groups` | Puts bursts that are alike into groups, by chosen sizes or by shape | The group of each burst and its distance to it, both empty for a burst in none |
 | `known` | Asks for one band of a known place and width | Its height with an error, or the greatest height that can hide there |
 
 ## What holds for every step

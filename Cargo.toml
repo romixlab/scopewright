@@ -609,6 +609,7 @@ sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_dissect = { path = "crates/foundation/sw_dissect", default-features = false }
 sw_lines = { path = "crates/foundation/sw_lines", default-features = false }
 sw_describe = { path = "crates/foundation/sw_describe" }
+sw_burst_maths = { path = "crates/foundation/sw_burst_maths" }
 sw_filter = { path = "crates/foundation/sw_filter" }
 sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }

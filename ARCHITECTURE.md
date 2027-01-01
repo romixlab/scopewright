@@ -127,6 +127,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_usb_items`](crates/contracts/sw_usb_items) | contracts | The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
 | [`sw_address`](crates/foundation/sw_address) | foundation | The link to a place in a recording as text: project, track, time, item and layout, written and read, and which path in one may be opened |
+| [`sw_burst_maths`](crates/foundation/sw_burst_maths) | foundation | The mathematics of bursts: how one decays, whether it rings, its shape, and the groups of bursts that are alike, with the same bits on every PC |
 | [`sw_client`](crates/foundation/sw_client) | foundation | Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile |
 | [`sw_compute`](crates/foundation/sw_compute) | foundation | The one pool all analysis work runs on: as many cores as the machine has or a setting says, at low priority, in turns between the jobs |
 | [`sw_dbc`](crates/foundation/sw_dbc) | foundation | DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units |
@@ -245,7 +246,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_spi_commands`](crates/domain/sw_spi_commands) | domain | SPI buses over the command API: a bus watched as a job, and transfers sent |
 | [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
 | [`sw_step_tries`](crates/domain/sw_step_tries) | domain | A step tried on a table given with a call: the steps there are, the checks of what was given, the run and its answer |
-| [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
+| [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing, a fit of bands, the decay of bursts and their groups, each behind the step contract |
 | [`sw_take`](crates/domain/sw_take) | domain | What every take on a thread of its own shares, a sound card's, a camera's or live traffic's: its stop and its end, the notices it keeps, the pauses between tries |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_defs`](crates/domain/sw_track_defs) | domain | Definitions of tracks that a capture adds: the root of their keys, and banks of digital signals with names, widths and scopes |

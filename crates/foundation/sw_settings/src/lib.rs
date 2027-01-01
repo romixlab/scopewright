@@ -186,6 +186,8 @@ mod tests {
             "analysis.heat_map.added",
             "analysis.packets.save",
             "analysis.packets.added",
+            "analysis.burst_groups.save",
+            "analysis.burst_groups.added",
             "analysis.operator.save",
             "analysis.operator.added",
             "analysis.script.save",

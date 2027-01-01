@@ -72,6 +72,7 @@ impl sw_analyses_api::Analyses for AnalysesLevel<'_> {
             .chain(sw_jobs::filter::list(&*session).into_iter().map(AnalysisInfoOwned::Filter))
             .chain(sw_jobs::heat_map::list(&*session).into_iter().map(AnalysisInfoOwned::HeatMap))
             .chain(sw_jobs::packets::list(&*session).into_iter().map(AnalysisInfoOwned::Packets))
+            .chain(sw_jobs::burst_groups::list(&*session).into_iter().map(AnalysisInfoOwned::BurstGroups))
             .chain(sw_jobs::operator::list(&*session).into_iter().map(AnalysisInfoOwned::Operator))
             .chain(sw_jobs::scripted::list(&*session).into_iter().map(AnalysisInfoOwned::Script))
             .chain(sw_jobs::programmed::list(&*session).into_iter().map(AnalysisInfoOwned::Program));
@@ -177,6 +178,7 @@ async fn start_of_kind(
         AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
         AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
         AnalysisSettingsOwned::Packets(settings) => sw_jobs::packets::start(me, on, settings),
+        AnalysisSettingsOwned::BurstGroups(settings) => sw_jobs::burst_groups::start(me, on, settings),
         AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
         AnalysisSettingsOwned::Script(settings) => script(me, on, settings).await,
         AnalysisSettingsOwned::Program(settings) => program(me, on, (settings, may_send)).await,

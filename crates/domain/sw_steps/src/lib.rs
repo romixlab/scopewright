@@ -1,15 +1,17 @@
 //! The steps on curves that come with the app (DATA-16), behind the contract a module has: the app runs its own and those
 //! of a module alike.
 //!
-//! The mathematics is `eventfull_curve`. A file per step gives it settings with units and ranges, a sentence on when it
-//! misleads, and notes on what it found.
+//! The mathematics is `eventfull_curve`, and `sw_burst_maths` for bursts. A file per step gives it settings with units and
+//! ranges, a sentence on when it misleads, and notes on what it found.
 
 mod baseline;
 mod combine;
 mod cut;
+mod decay;
 mod drawn;
 mod find;
 mod fit;
+mod groups;
 mod known;
 mod line;
 mod normalise;
@@ -23,8 +25,10 @@ mod words;
 pub use baseline::{BaselineMethod, BaselineSettings, BaselineSettingsOwned};
 pub use combine::CombineSettings;
 pub use cut::{CutSettings, CutSettingsOwned};
+pub use decay::DecaySettings;
 pub use find::FindSettings;
 pub use fit::{BandShape, FitSettings, FitSettingsOwned};
+pub use groups::{GroupsBy, GroupsSettings};
 pub use known::{KnownSettings, KnownSettingsOwned};
 pub use normalise::{NormaliseSettings, NormaliseSettingsOwned, NormaliseTo};
 pub use resample::{Between, ResampleSettings};
@@ -51,6 +55,8 @@ pub fn built_in() -> Module {
         .group::<FindSettings>()
         .group::<FitSettingsOwned>()
         .group::<KnownSettingsOwned>()
+        .group::<DecaySettings>()
+        .group::<GroupsSettings>()
         .step(spikes::Spikes)
         .step(combine::Combine)
         .step(baseline::Baseline)
@@ -62,4 +68,6 @@ pub fn built_in() -> Module {
         .step(find::Find)
         .step(fit::FitBands)
         .step(known::Known)
+        .step(decay::DecayOfBursts)
+        .step(groups::GroupBursts)
 }

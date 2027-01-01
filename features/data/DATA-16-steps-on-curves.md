@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_step_run/src
 tests:
   - crates/domain/sw_steps/tests/it
-related: [DATA-14, DATA-17]
+related: [DATA-14, DATA-17, DATA-27]
 agents:
   area: data
   can: "Treat a curve in steps: remove spikes and baseline, smooth, resample, normalise, find and fit bands."

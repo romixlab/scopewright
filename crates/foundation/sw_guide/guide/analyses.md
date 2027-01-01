@@ -16,8 +16,8 @@ count or measure once, `capture.measure` needs no analysis.
 {"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"TRACK","settings":{"Rate":{"window":"500 ms","step":"500 ms"}}}}}
 ```
 
-   The other settings are `Filter`, `HeatMap`, `Packets`, `Spectrogram`, `Bursts` and `Operator`; `describe` gives
-   their fields. `Packets` filters a network capture (guide `network`).
+   The other settings are `Filter`, `HeatMap`, `Packets`, `Spectrogram`, `Bursts`, `BurstGroups` and `Operator`;
+   `describe` gives their fields. `Packets` filters a network capture (guide `network`).
    `Spectrogram` and `Bursts` need a series sampled at an even rate, a sound (6), and answer `NotSeries` for any other.
 
 3. How far the job is. JOB is the answer of the start. An analysis of a track that still records keeps running.

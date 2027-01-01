@@ -333,6 +333,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-385 Orientation view](features/tl/TL-385-orientation-view.md): A large model turns as a track says, under the pointer, at the playhead or live, with its convention, its numbers and their age.
 - 🧪 [TL-386 Find the orientation from the data](features/tl/TL-386-find-orientation.md): The accelerometer and gyroscope of a device rank what its orientation numbers mean; three motions say how the sensor sits.
 - 🚧 [TL-387 A value with its uncertainty](features/tl/TL-387-uncertainty-band.md): A value tells how far off it may be and who says so, in the Inspector, commands and exports; a band on its lane is planned.
+- 🚧 [TL-388 Groups of bursts](features/tl/TL-388-groups-of-bursts.md): A lane under a bursts lane shows each burst with its decay time and ring frequency, coloured by the group of bursts it is like.
 
 ## Decoding (`DEC`)
 
@@ -434,6 +435,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-24 Modules on PATH](features/data/DATA-24-modules-on-path.md): Programs named scopewright-NAME in the folders of PATH are listed as modules, and none is started by being found.
 - 🚧 [DATA-25 Menu entries of modules](features/data/DATA-25-module-menu-entries.md): Entries that a module in use names stand in the app's menus of lanes, selections, tables, devices and modules.
 - 🚧 [DATA-26 Menu entries that call their module](features/data/DATA-26-menu-entries-that-call-their-module.md): A menu entry can call its module about what was clicked. A call that may send or lose something asks each time.
+- 🚧 [DATA-27 Decay and groups of bursts](features/data/DATA-27-decay-and-groups-of-bursts.md): Steps on a table that fit the decay of each burst of a curve and put bursts that are alike into groups.
 
 ## Network (`NET`)
 

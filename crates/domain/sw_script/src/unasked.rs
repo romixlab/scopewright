@@ -54,7 +54,16 @@ pub const SAMPLE: &str = include_str!("start_sample.rhai");
 pub const WIDGETS: &[&str] = &["chart", "timeline", "xy-view"];
 
 /// The built-in analyses. One that is a script is not among them.
-const ANALYSES: &[&str] = &["Bursts", "Filter", "HeatMap", "Operator", "Packets", "Rate", "Spectrogram"];
+const ANALYSES: &[&str] = &[
+    "BurstGroups",
+    "Bursts",
+    "Filter",
+    "HeatMap",
+    "Operator",
+    "Packets",
+    "Rate",
+    "Spectrogram",
+];
 
 /// What may be done with tiles inside the page. Popping one out opens a window, which is not among them.
 const TILE_STEPS: &[&str] = &["Enlarge", "Front", "Move", "PutBack", "Shares"];

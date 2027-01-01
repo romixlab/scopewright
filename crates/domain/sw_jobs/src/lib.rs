@@ -1,7 +1,7 @@
 //! A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as
 //! jobs.
 //!
-//! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate], [filter], [operator], [scripted], [programmed]) each write a result run of their own
+//! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate], [filter], [burst_groups], [operator], [scripted], [programmed]) each write a result run of their own
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
 //! [Bursts] is the eventfull producer the bursts analysis runs; those that follow an events track, such as the rate,
 //! read only the tracks [follows] accepts. A save writes each result's
@@ -12,11 +12,13 @@
 
 mod analysis;
 pub mod bands;
+pub mod burst_groups;
 pub mod bursts;
 pub mod camera;
 pub mod can;
 pub mod charts;
 mod describe;
+mod describe_group;
 pub mod fields;
 pub mod filter;
 mod follow;
@@ -53,6 +55,7 @@ pub mod xy;
 
 pub use analysis::{adopt_unsaved, bound_unsaved, runs_over};
 pub use describe::{BURST_CUT, BURST_WHOLE, BurstDescriber};
+pub use describe_group::GroupedBurstDescriber;
 pub use jobs::{Busy, Ended, Jobs, Stop};
 #[cfg(not(target_arch = "wasm32"))]
 pub use kinds::TASKS as ANALYSIS_TASKS;
