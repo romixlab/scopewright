@@ -3,7 +3,7 @@
 use crate::bench::{PATH, SUPPLY, is_off, open, open_allowed, put, with_supply};
 use egui_kittest::kittest::Queryable as _;
 use std::sync::Arc;
-use sw_fake_device::FakeSupply;
+use sw_fake_supply::FakeSupply;
 use sw_panel_testkit::{Bench, shows, until};
 use ww_si::Fixed;
 

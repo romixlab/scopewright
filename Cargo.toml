@@ -503,6 +503,7 @@ sw_dfu = { path = "crates/domain/sw_dfu" }
 sw_fake_box = { path = "crates/tests/sw_fake_box" }
 sw_fake_can_bus = { path = "crates/tests/sw_fake_can_bus" }
 sw_fake_device = { path = "crates/tests/sw_fake_device" }
+sw_fake_supply = { path = "crates/tests/sw_fake_supply" }
 sw_mock_portwright = { path = "crates/tests/sw_mock_portwright" }
 sw_hub_testkit = { path = "crates/tests/sw_hub_testkit" }
 sw_hub_testkit_api = { path = "crates/tests/sw_hub_testkit_api" }

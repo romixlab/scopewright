@@ -8,7 +8,7 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_api::sw_data_api::{Data as _, NewPartOwned, PartContentOwned};
-use sw_fake_device::FakeSupply;
+use sw_fake_supply::FakeSupply;
 use sw_panel_files_ui::PanelFileWidget;
 use sw_panel_testkit::{Bench, Opened, shows, until};
 use wire_weaver::CallContext;
