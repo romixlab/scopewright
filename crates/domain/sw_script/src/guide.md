@@ -40,8 +40,7 @@ let answer = pw0.i2c[0].i2c_read(#{ Seven: 0x48 }, #{ RepeatedStart: #{ write: [
 let page = capture.tracks(#{ filter: #{ tape: (), source: (), name: () }, after: (), limit: 100 });
 ```
 
-- Arguments go in order, or in one map that names all of them.
-- A value with fields is a map, `#{ name: value }`. "None" is `()`.
+- Arguments go in order, or in one map that names all of them. A value with fields is a map, `#{ name: value }`. "None" is `()`.
 - A variant is its name as a text, `"ForceOff"`. One with data is a map with one field, `#{ ForceOn: #{ .. } }`.
 - Write paths out in full. The check follows most variables, but a call that it cannot name may ask the person first.
   A command that fails ends the script, unless it stands in `try { .. } catch (why) { .. }`.
