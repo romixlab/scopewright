@@ -159,6 +159,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_camera_take`](crates/domain/sw_camera_take) | domain | A camera's frames recorded onto a run as the camera sent them: a packet track, with each frame's time, number and flags beside it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
+| [`sw_captures`](crates/domain/sw_captures) | domain | The captures of other logic analyzers: sigrok session files and the exports of Saleae Logic 2, read into a digital lane and curves in volts |
 | [`sw_chart_board`](crates/domain/sw_chart_board) | domain | The open chart tiles of the app: what each shows, and what a command wants it to show |
 | [`sw_chart_tables`](crates/domain/sw_chart_tables) | domain | Charts of the sciences from tables: which kinds a table's columns fit, their first roles, and the reading of a project's table for a chart |
 | [`sw_chart_tracks`](crates/domain/sw_chart_tracks) | domain | Charts of recorded tracks: which chart fits a track, the saved description of one, its reading and computing off the UI thread |
@@ -221,7 +222,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_project_reader`](crates/domain/sw_project_reader) | domain | A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written |
 | [`sw_questions`](crates/domain/sw_questions) | domain | The answers of capture.ask as an agent can afford them: evenly spaced rows as columns, tones over time, a size limit with a cursor, rounded numbers |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
-| [`sw_readers`](crates/domain/sw_readers) | domain | The readers of files that come with the app: CSV and LabSpec .ngs, each behind the reader contract |
+| [`sw_readers`](crates/domain/sw_readers) | domain | The readers of files that come with the app: CSV, LabSpec .ngs, sound, network captures, CAN logs, waveforms and the captures of other logic analyzers, each behind the reader contract |
 | [`sw_recipes`](crates/domain/sw_recipes) | domain | Recipes of steps on tables: kept at a path, checked, run as a chain on a table in memory, and what their results say of how they came to be |
 | [`sw_recording`](crates/domain/sw_recording) | domain | The devices under the roles and what is recorded of them: the hub area, sources, inputs and their readings, recordings, sound takes, and going on once a device is back |
 | [`sw_report`](crates/domain/sw_report) | domain | The parts of a bug report about the app: its versions, its log lines with home, user and host replaced, what an area holds |

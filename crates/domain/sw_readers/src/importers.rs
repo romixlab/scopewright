@@ -3,7 +3,7 @@
 //!
 //! A new one is a reader of the module and one row of [IMPORTERS]. The extensions of its files are those its reader gives.
 
-use crate::{CAN_LOG, CSV, LABSPEC, MCAP, PACKETS, SOUND, SOUND_RAW, VCD};
+use crate::{CAN_LOG, CSV, LABSPEC, MCAP, PACKETS, SALEAE, SIGROK, SOUND, SOUND_RAW, VCD};
 
 /// What an importer makes of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +65,20 @@ pub const IMPORTERS: &[OwnImporter] = &[
         reader: VCD,
         name: "VCD",
         about: "Waveforms of a simulation or a logic analyzer (VCD): each signal as a lane, a group for each scope",
+        makes: Makes::Tracks,
+        is_on_page: false,
+    },
+    OwnImporter {
+        reader: SIGROK,
+        name: "sigrok",
+        about: "A capture of sigrok or PulseView (.sr): its digital channels as a lane, its analog channels as curves",
+        makes: Makes::Tracks,
+        is_on_page: false,
+    },
+    OwnImporter {
+        reader: SALEAE,
+        name: "Saleae Logic 2",
+        about: "Raw data exported from Saleae Logic 2 as Binary or CSV: digital channels as a lane, analog ones as curves",
         makes: Makes::Tracks,
         is_on_page: false,
     },

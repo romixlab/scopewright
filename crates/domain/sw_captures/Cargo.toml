@@ -1,0 +1,38 @@
+[package]
+name = "sw_captures"
+description = "The captures of other logic analyzers: sigrok session files and the exports of Saleae Logic 2, read into a digital lane and curves in volts"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the contract of a reader of files
+eventfull_reader_module = { workspace = true }
+# unpacks the files of a ZIP file, piece by piece
+flate2 = { workspace = true }
+# the shape of a series track and of a track of marks
+sw_capture = { workspace = true }
+# the marks of a capture, which name its channels, and the unit of a voltage
+sw_items = { workspace = true, features = ["std"] }
+# how the lane of a logic analyzer is called, and its rate as a ratio
+sw_logic = { workspace = true }
+# how far a file is read, and the clock of a file
+sw_pcap = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+# the version of the crate of units, as the definitions of the items name it
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+eventfull_table_host = { workspace = true }
+eventfull_table_testkit = { workspace = true }
+# writes the session files of the tests
+zip = { workspace = true }
+
+[lints]
+workspace = true

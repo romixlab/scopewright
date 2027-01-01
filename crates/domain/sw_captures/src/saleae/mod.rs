@@ -1,0 +1,149 @@
+//! The exports of Saleae Logic 2: "Export Raw Data" as Binary, a file for each channel, and as CSV, with a column for each.
+//!
+//! - [binary] and [csv] read the two formats as Saleae's support site documents them.
+//! - [times] finds the grid the changes of a digital channel are put on, as most exports do not say the rate.
+//! - [place] puts the runs of a binary file on the timeline.
+//!
+//! What is inside a `.sal` file is not documented: Saleae says it may change with any version. So none is read, and a person
+//! is told which export to make. The tables of decoders are a CSV of their own, without a documented form; the reader of
+//! data files takes them as tables.
+
+pub mod binary;
+mod channel;
+pub mod csv;
+mod fill;
+mod input;
+pub mod place;
+mod rows;
+pub mod times;
+
+use crate::recording::Channels;
+use crate::sigrok::has_extension;
+use crate::told::Told;
+use binary::SIGNATURE;
+use csv::Columns;
+use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned, RestOwned, Sure};
+use eventfull_reader_module::tables::{JobErrorOwned, Place, sentence};
+use eventfull_reader_module::{Desk, Reader, Recording, Result as ReadResult, Work, unfit};
+use place::Placement;
+use sw_capture::Tick;
+use times::Grid;
+use ww_si::exact_units::Ratio64;
+use ww_si::{Bytes, Nanos};
+
+/// The id of the reader.
+pub const SALEAE: &str = "saleae";
+/// The extensions of the files of Logic 2, in lower case.
+pub const SALEAE_EXTENSIONS: &[&str] = &["sal", "bin", "csv"];
+
+/// The extension of the files that Logic 2 alone reads.
+const OWN: &str = "sal";
+/// What to do with such a file.
+const OWN_REFUSED: &str = "Only Logic 2 itself reads a .sal file, as its form is not documented. Open it there, choose \
+                           \"Export Raw Data\" with Binary or CSV as the format, and import the files it writes.";
+/// The bytes a file is told by.
+const HEAD_LEN: u64 = 16;
+
+/// Reads the exports of Logic 2.
+pub(crate) struct Saleae;
+
+impl Reader for Saleae {
+    fn info(&self) -> ReaderInfoOwned {
+        ReaderInfoOwned {
+            id: SALEAE.to_owned(),
+            label: "Saleae Logic 2 exports".to_owned(),
+            about: "Reads what Saleae Logic 2 exports as raw data, Binary or CSV: digital channels as a lane, analog ones as curves."
+                .to_owned(),
+            extensions: SALEAE_EXTENSIONS.iter().map(|extension| (*extension).to_owned()).collect(),
+            signatures: vec![],
+            settings: vec![],
+        }
+    }
+
+    fn recognise(&self, file: &FileHeadOwned) -> Option<(Sure, String)> {
+        if file.head.starts_with(SIGNATURE) {
+            return Some((Sure::Sure, "The file begins as the binary export of Logic 2 does.".to_owned()));
+        }
+        if has_extension(&file.file.name, &[OWN]) {
+            return Some((Sure::Sure, OWN_REFUSED.to_owned()));
+        }
+        // other programs write tables with the same column of times, so without levels or a trigger it stays a table
+        let columns = rows::columns(&file.head, file.head.len() as u64 >= file.file.size).ok()?;
+        let is_own = columns.is_digital || columns.has_trigger;
+        is_own.then(|| (Sure::Sure, "The columns are those of the CSV export of Logic 2.".to_owned()))
+    }
+
+    fn read(&self, request: RequestOwned, desk: Desk) -> Work<ReadResult<RestOwned>> {
+        Box::pin(read(request, desk))
+    }
+}
+
+/// The whole file is refused, as `why` says.
+fn refused(why: &dyn core::fmt::Display) -> JobErrorOwned {
+    unfit(Place::All, sentence(&format!("It is no export of Logic 2 that can be read: {why}.")))
+}
+
+/// What a file holds, and how it is written.
+struct Found {
+    channels: Channels,
+    told: Told,
+    plan: Plan,
+}
+
+/// How the samples of a file are written.
+enum Plan {
+    /// A binary file, whose runs are placed on a grid.
+    Binary { grid: Grid, placement: Placement },
+    /// A CSV file of digital channels, which begins at `first`, and at `start` on the timeline.
+    Levels {
+        columns: Columns,
+        grid: Grid,
+        first: Nanos<i64>,
+        start: Tick,
+    },
+    /// A CSV file of analog channels.
+    Volts {
+        columns: Columns,
+        period: Ratio64,
+        first: Nanos<i64>,
+        start: Tick,
+    },
+}
+
+async fn read(request: RequestOwned, mut desk: Desk) -> ReadResult<RestOwned> {
+    let (name, size) = (&request.file.name, Bytes::new(desk.size()));
+    let head = desk.bytes(0, size.get().min(HEAD_LEN)).await?;
+    let found = if head.starts_with(SIGNATURE) {
+        channel::find(&mut desk, name, &head).await?
+    } else if has_extension(name, &[OWN]) || head.starts_with(b"PK") {
+        return Err(unfit(Place::All, OWN_REFUSED));
+    } else {
+        rows::find(&mut desk).await?
+    };
+    let Found { channels, told, plan } = found;
+    let wanted = desk.choose(channels.found(name, told)?).await;
+    let Some(recording) = wanted.recordings.first() else {
+        return Ok(RestOwned::default());
+    };
+    let mut out = desk.open(recording).await?;
+    let mut told = Told::default();
+    write((&mut out, size), &channels, &plan, &mut told).await?;
+    out.finish().await?;
+    Ok(told.rest())
+}
+
+/// Writes the samples of `channels` as `plan` says.
+async fn write((out, size): (&mut Recording<'_>, Bytes<u64>), channels: &Channels, plan: &Plan, told: &mut Told) -> ReadResult<()> {
+    match (plan, &channels.lane) {
+        (Plan::Binary { grid, placement }, Some(lane)) => channel::write_digital((out, size), (lane, grid), placement, told).await,
+        (Plan::Binary { placement, .. }, None) => channel::write_analog((out, size), channels, placement).await,
+        (Plan::Levels { columns, grid, first, start }, Some(lane)) => {
+            rows::write_digital((out, size), (columns, lane), grid, (*first, *start), told).await
+        }
+        (Plan::Volts { columns, period, first, start }, _) => {
+            rows::write_analog((out, size), (columns, channels), *period, (*first, *start), told).await
+        }
+        // a plan of levels always has its lane
+        (Plan::Levels { .. }, None) => Ok(()),
+    }
+}

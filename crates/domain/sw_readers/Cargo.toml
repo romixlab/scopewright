@@ -34,6 +34,8 @@ sw_pcap = { workspace = true }
 sw_sound_files = { workspace = true }
 sw_sound_reader = { workspace = true }
 sw_waves = { workspace = true }
+# the captures of other logic analyzers
+sw_captures = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 # lines, columns and clocks counted in types
 ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "time"] }
