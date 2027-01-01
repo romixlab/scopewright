@@ -165,6 +165,8 @@ mod tests {
             full.line(pos2(0.0, y), pos2(400.0, y));
         }
         assert_eq!(full.place(SIZE, 0.0), None);
-        assert_eq!(full.least(SIZE, 0.0), pos2(294.0, 6.0));
+        // 60 points from 6 on touch nine rows of cells, and from 234 on eight
+        assert_eq!(full.least(SIZE, 0.0), pos2(294.0, 234.0));
+        assert_eq!(full.least(vec2(100.0, 64.0), 0.0), pos2(294.0, 6.0), "nine rows at both edges: the first corner");
     }
 }
