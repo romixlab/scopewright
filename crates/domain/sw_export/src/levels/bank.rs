@@ -94,8 +94,8 @@ pub(super) struct BankLevels {
     first: usize,
     /// The place of each line of the bank by its name.
     lines: HashMap<String, usize>,
-    /// How many lines the bank has.
-    count: usize,
+    /// The level of every line of the bank where nothing is recorded.
+    unrecorded: Vec<Level>,
     /// The stretches not read to their end.
     shown: VecDeque<Shown>,
     reading: Option<Reading>,
@@ -116,11 +116,11 @@ impl BankLevels {
         let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
         let own = lane::moved(span, Ticks(shift.0.saturating_neg()));
         let mut lines = HashMap::new();
-        let mut count = 0;
+        let mut unrecorded = Vec::new();
         for (place, wire) in wires(bank).enumerate() {
             // two signals of one name: the lines after the first are not recorded, as no name tells them apart
             lines.entry(wire).or_insert(place);
-            count = place + 1;
+            unrecorded.push(Level::NotRecorded);
         }
         Ok(Self {
             store: Arc::clone(captures.store()),
@@ -128,7 +128,7 @@ impl BankLevels {
             shift,
             first,
             lines,
-            count,
+            unrecorded,
             shown: shown(&lane, own),
             reading: None,
             ready: VecDeque::new(),
@@ -145,7 +145,7 @@ impl BankLevels {
         let Some(part) = reader(&source, self.track)?.map(|reader| reader.signal_part(span.start())) else {
             return Ok(None);
         };
-        let held = Some(vec![Level::NotRecorded; self.count]);
+        let held = Some(self.unrecorded.clone());
         Ok(Some(Reading { places: Places::of(bank, &self.lines), source, part, held }))
     }
 
@@ -172,7 +172,7 @@ impl BankLevels {
         self.shown.pop_front();
         // the next stretch says what every line is from where it begins
         if self.shown.front().is_none_or(|(_, next)| next.start() > end) {
-            let lost: Vec<_> = (0..self.count).map(|line| self.change(end, (line, Level::NotRecorded))).collect();
+            let lost: Vec<_> = self.unrecorded.iter().copied().enumerate().map(|of| self.change(end, of)).collect();
             self.ready.extend(lost);
         }
         Ok(())

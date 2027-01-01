@@ -202,42 +202,81 @@ impl TrackReader<'_> {
         (shift, goes_on): (Ticks, &dyn Fn() -> bool),
     ) -> Result<bool, StoreError> {
         let Some(known_to) = self.signals_known_to() else { return Ok(true) };
-        let there = |at: Tick| Tick(at.0.saturating_add(shift.0));
-        let written = Tick(bank.known_to().0.saturating_sub(shift.0));
-        let is_begun = bank.known_to() > Tick(0) || bank.open_changes() > 0;
-        let start = if is_begun { range.start.max(written) } else { range.start };
+        let start = unwritten(bank, range.start, shift);
         let end = range.end.min(known_to);
         if start >= end {
             return Ok(true);
         }
-        bank.restart(there(start), GapCause::NOT_RECORDED)?;
-        let mut held: BTreeMap<u32, SignalStep> = BTreeMap::new();
+        let mut copy = SignalsCopy { bank, shift, start, held: BTreeMap::new() };
+        copy.bank.restart(copy.there(start), GapCause::NOT_RECORDED)?;
         let mut part = self.signal_part(start);
         while let Some(steps) = self.signal_steps(part)? {
             if !goes_on() {
                 return Ok(false);
             }
-            let is_last = steps.last().is_some_and(|last| last.at >= end);
-            for step in steps.into_iter().take_while(|step| step.at < end) {
-                if step.at <= start {
-                    held.insert(step.signal.get(), step);
-                    continue;
-                }
-                for held in core::mem::take(&mut held).into_values() {
-                    put(bank, &SignalStep { at: there(start), ..held })?;
-                }
-                put(bank, &SignalStep { at: there(step.at), ..step })?;
-            }
-            if is_last {
+            if copy.take_until(steps, end)? {
                 break;
             }
             part = Count::new(part.get().saturating_add(1));
         }
-        for held in held.into_values() {
-            put(bank, &SignalStep { at: there(start), ..held })?;
-        }
-        bank.advance(there(end))?;
+        copy.give_held()?;
+        copy.bank.advance(copy.there(end))?;
         Ok(true)
+    }
+}
+
+/// From where a copy that is to begin at `start` goes on in `bank`, whose clock is `shift` ticks behind: where `bank` is known
+/// to already, if that is later.
+fn unwritten(bank: &BankWriter, start: Tick, shift: Ticks) -> Tick {
+    let is_begun = bank.known_to() > Tick(0) || bank.open_changes() > 0;
+    let written = Tick(bank.known_to().0.saturating_sub(shift.0));
+    if is_begun { start.max(written) } else { start }
+}
+
+/// A copy of signals into another bank.
+struct SignalsCopy<'b> {
+    bank: &'b mut BankWriter,
+    /// From the session's clock to that of the bank.
+    shift: Ticks,
+    /// Where the copy begins.
+    start: Tick,
+    /// What each signal is at the start, until it is written.
+    held: BTreeMap<u32, SignalStep>,
+}
+
+impl SignalsCopy<'_> {
+    /// `at` on the clock of the bank.
+    fn there(&self, at: Tick) -> Tick {
+        Tick(at.0.saturating_add(self.shift.0))
+    }
+
+    /// Takes those of `steps` before `end`; true where that was the last of them.
+    fn take_until(&mut self, steps: Vec<SignalStep>, end: Tick) -> Result<bool, StoreError> {
+        let is_last = steps.last().is_some_and(|last| last.at >= end);
+        for step in steps.into_iter().take_while(|step| step.at < end) {
+            self.take(step)?;
+        }
+        Ok(is_last)
+    }
+
+    /// Takes `step`: up to the start it is what its signal is there.
+    fn take(&mut self, step: SignalStep) -> Result<(), StoreError> {
+        if step.at <= self.start {
+            self.held.insert(step.signal.get(), step);
+            return Ok(());
+        }
+        self.give_held()?;
+        let at = self.there(step.at);
+        put(self.bank, &SignalStep { at, ..step })
+    }
+
+    /// Writes what each signal is at the start, once.
+    fn give_held(&mut self) -> Result<(), StoreError> {
+        let at = self.there(self.start);
+        for held in core::mem::take(&mut self.held).into_values() {
+            put(self.bank, &SignalStep { at, ..held })?;
+        }
+        Ok(())
     }
 }
 

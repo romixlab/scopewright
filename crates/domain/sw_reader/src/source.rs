@@ -8,7 +8,7 @@ use eventfull_core::{ItemRef, RunId, TrackId};
 use eventfull_store::{ChunkCache, EventItem, EventReads, HeldRelations, RunReader, RunSnapshot, StoreError};
 use std::sync::Arc;
 use ww_si::Magnitude;
-use ww_tape::{Ratio64, TrackKindOwned};
+use ww_tape::{Ratio64, TrackDefOwned, TrackKindOwned};
 
 /// What a run holds, as its tracks are read from it.
 #[derive(Debug)]
@@ -81,13 +81,7 @@ fn stored((id, held): (RunId, &HeldRelations), track: TrackId, late_max: usize) 
     if def.is_none() && late.is_none() {
         return Ok(None);
     }
-    let main = match def {
-        Some(def) if matches!(def.kind, TrackKindOwned::Series(_)) => Some(TrackItems::Series(Series::open(chain, track, def)?)),
-        Some(def) if matches!(def.kind, TrackKindOwned::Levels(_)) => Some(TrackItems::Bank(Bank::open(run, track)?)),
-        // every item of a run that closed is final
-        Some(_) => Some(TrackItems::Events { reads: Box::new(chain.event_reads(track)?), ends: u64::MAX }),
-        None => None,
-    };
+    let main = def.map(|def| stored_items(run, (track, def))).transpose()?;
     let names = ItemRef { run: id, track, ordinal: 0 };
     let mut opened = Opened { main, late: Vec::new(), names, late_names: names, late_final: 0 };
     if let Some(run) = late {
@@ -99,6 +93,17 @@ fn stored((id, held): (RunId, &HeldRelations), track: TrackId, late_max: usize) 
         }
     }
     Ok(Some(opened))
+}
+
+/// The items of `track` of `run`, defined as `def`, that did not come late.
+fn stored_items<'r>(run: &'r RunReader, (track, def): (TrackId, &TrackDefOwned)) -> Result<TrackItems<'r>, ReadError> {
+    let chain = run.chain_of(track);
+    Ok(match def.kind {
+        TrackKindOwned::Series(_) => TrackItems::Series(Series::open(chain, track, def)?),
+        TrackKindOwned::Levels(_) => TrackItems::Bank(Bank::open(run, track)?),
+        // every item of a run that closed is final
+        _ => TrackItems::Events { reads: Box::new(chain.event_reads(track)?), ends: u64::MAX },
+    })
 }
 
 /// The items of `track` in the backfill run `run`, refused when they are more than `late_max`, before any is read.

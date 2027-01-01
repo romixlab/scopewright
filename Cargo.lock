@@ -11033,6 +11033,7 @@ dependencies = [
  "sw_module_form",
  "sw_panel_testkit",
  "sw_panels",
+ "sw_reader",
  "typetag",
  "ve_basics",
  "ve_device",
