@@ -336,6 +336,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
 | [`sw_fake_logic`](crates/tests/sw_fake_logic) | tests | A fake probe in memory with a logic analyzer, two SPI buses and a clock, whose signal and answers a test sets, for tests without hardware |
 | [`sw_fake_streams`](crates/tests/sw_fake_streams) | tests | The streams of the fake devices: each sends what a test feeds it, plain or with positions and losses |
+| [`sw_fake_supply`](crates/tests/sw_fake_supply) | tests | A fake bench supply in memory with a part for each control of a panel, whose readings a test sets, for tests without hardware |
 | [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |
 | [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |
 | [`sw_live_testkit`](crates/tests/sw_live_testkit) | tests | A power meter's readings on a live track, pushed by a test with their times and gaps, for the tests of the small lanes |

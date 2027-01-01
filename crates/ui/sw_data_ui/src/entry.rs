@@ -21,12 +21,12 @@ use eventfull_dataset::{GridSource, StoredCells};
 use exporting::Exports;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_chart_board::{Board, ChartTile, TableSpec};
 use sw_chart_tables::TableChart;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_export_ui::First;
-use sw_panels::{Api, WidgetKind};
+use sw_panels::{Api, WidgetKind, project_path};
 use sw_plot_ui::{MapView, OpenGrid, OpenTable, Reader, name_of};
 use ve_theme::props::hint;
 use ve_theme::{ActionButton, Tip, UiExt as _};
@@ -43,7 +43,7 @@ inventory::submit!(WidgetKind {
     kind: ENTRY,
     about: "A table, a grid or a file of the project, in its plot and rows, its map or its viewer",
     traits: &[],
-    spawn: |source| Box::new(EntryWidget::on(source)),
+    spawn: |source| Box::new(project_path(source).map_or_else(EntryWidget::default, EntryWidget::of)),
 });
 
 /// What the tile shows.
@@ -391,14 +391,6 @@ impl EntryWidget {
     #[must_use]
     pub fn in_place(at: &DataRefOwned) -> Option<Self> {
         Some(Self { place: Place::of(&at.place)?, ..Self::of(&at.path) })
-    }
-
-    /// A tile of the entry that `source` names, of the project; one without an entry where it names none.
-    fn on(source: Option<&WidgetSourceOwned>) -> Self {
-        match source {
-            Some(WidgetSourceOwned::Data(DataRefOwned { place: DataPlaceOwned::Project, path })) => Self::of(path),
-            _ => Self::default(),
-        }
     }
 
     /// Keeps the chart and the plot that the panel shows, for the layout.

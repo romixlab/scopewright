@@ -54,7 +54,8 @@ pub use closing::{Closing, ask_to_close, take_closing};
 pub use failed::Failed;
 pub use home::Home;
 pub use kinds::{
-    DEVICE_API, TraitName, WidgetKind, bus_source, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds,
+    DEVICE_API, TraitName, WidgetKind, bus_source, device_source, open_widget, project_path, views_of, views_of_crate, widget_kind,
+    widget_kinds,
 };
 pub use lanes::{LaneHost, LaneLooks};
 pub use opener::{Finder, Opened, Opener};

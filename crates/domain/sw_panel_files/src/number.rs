@@ -9,6 +9,7 @@ use ww_quantity::{
     DynCount, DynQuantity, DynUnit, coded_of, count_of, fixed_of, is_any_quantity, parse_point_in, parse_quantity, point_of, unit_of,
 };
 use ww_self::{ApiBundleOwned, TypeOwned, ValueOwned};
+use ww_si::Secs;
 
 /// What the numbers of a type measure.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,10 +109,10 @@ pub fn with_unit(panel: &PanelOwned, number: &Number) -> String {
     format!("{} {}", written(number), symbol_of(panel, number)).trim_end().to_owned()
 }
 
-/// The time `number` of `panel`, in seconds; `None` for one that is no time.
-pub fn seconds(panel: &PanelOwned, number: &Number) -> Option<f64> {
+/// The time that `number` of `panel` is; `None` for one that is no time.
+pub fn time(panel: &PanelOwned, number: &Number) -> Option<Secs<f64>> {
     let unit = parse_quantity("1 s", None).ok()?.unit;
-    Measure::Unit(unit).constant(panel, number).ok()
+    Secs::try_new(Measure::Unit(unit).constant(panel, number).ok()?).ok()
 }
 
 /// The number that `value`, of type `ty`, is in the unit of its [Measure]; `None` for a value that is none.

@@ -1,8 +1,11 @@
-//! [FakeSupply]: a fifth fake device, a bench supply with a part for each control of a panel: numbers and a switch to set,
-//! values to observe, a call that loses something, and a restart.
+//! A fake bench supply in memory with a part for each control of a panel: numbers and a switch to set, values to observe, a
+//! call that loses something, and a restart.
+//!
+//! It mounts like the fakes of `sw_fake_device` and shares their helpers.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
+use sw_fake_device::{cached_api, changes, fake_device};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemStream};
@@ -12,9 +15,7 @@ use ww_si::prefix::Milli;
 use ww_si::units::{Ampere, Item, Volt};
 use ww_si::{Count, Fixed};
 
-use crate::changes;
-
-ww_codegen!(crate::supply::FakeSupplyApi, bundle = "no_docs");
+ww_codegen!(crate::FakeSupplyApi, bundle = "no_docs");
 
 /// A bench supply.
 #[ww_api_root]
@@ -50,7 +51,7 @@ pub trait OutputApi {
 }
 
 mod local {
-    wire_weaver::ww_codegen!(crate::supply::FakeSupplyApi, local_trait = "FakeSupplyLocal");
+    wire_weaver::ww_codegen!(crate::FakeSupplyApi, local_trait = "FakeSupplyLocal");
 }
 use local::{FakeSupplyLocal, FakeSupplyLocalByPath, Output};
 

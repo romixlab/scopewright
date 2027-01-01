@@ -45,7 +45,7 @@ ww_si = { workspace = true, features = ["std"] }
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
-sw_fake_device = { workspace = true }
+sw_fake_supply = { workspace = true }
 sw_panel_testkit = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 
