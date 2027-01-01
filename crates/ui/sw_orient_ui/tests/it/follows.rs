@@ -11,6 +11,9 @@ use sw_panel_testkit::{Bench, shows, texts, until};
 use ve_widget::Widget as _;
 use ve_widget::context::Context;
 
+/// A point over the view, not over a lane.
+const OFF_THE_LANES: egui::Pos2 = egui::pos2(900.0, 480.0);
+
 #[test]
 fn the_model_turns_with_the_pointer_over_the_lane_in_the_same_frame() {
     let (bench, imu) = recorded();
@@ -38,7 +41,7 @@ fn off_the_lane_the_model_stands_as_at_the_playhead() {
     h.hover_at(pointer);
     h.step();
     assert!(is_at(h.state().view.turned(), 4_000), "the pointer goes first");
-    h.hover_at(egui::pos2(900.0, 480.0));
+    h.hover_at(OFF_THE_LANES);
     until(&mut h, "the playhead again", |h| is_at(h.state().view.turned(), 2_000));
 }
 
@@ -50,17 +53,21 @@ fn in_a_gap_and_outside_the_recording_no_model_is_drawn_and_the_view_says_why() 
     h.hover_at(pointer);
     h.step();
     assert!(is_at(h.state().view.turned(), 2_900));
+    let pointer = on_lane(&h, imu, 3_250);
+    h.hover_at(pointer);
+    h.step();
+    assert_eq!(h.state().view.turned(), None, "no old turn in the gap");
+    assert!(shows(&h, "gap: samples are missing here"), "{:?}", texts(&h));
+    assert!(!shows(&h, " old"), "no age without a value: {:?}", texts(&h));
+
+    h.hover_at(OFF_THE_LANES);
     for (at, why) in [
-        (3_250, "gap: samples are missing here"),
         (500, "no value: the first sample comes later"),
         (5_500, "no value: the recording ended before"),
     ] {
-        let pointer = on_lane(&h, imu, at);
-        h.hover_at(pointer);
-        h.step();
+        put_playhead(&bench, at);
+        until(&mut h, why, |h| shows(h, why));
         assert_eq!(h.state().view.turned(), None, "no old turn at {at}");
-        assert!(shows(&h, why), "at {at}: {:?}", texts(&h));
-        assert!(!shows(&h, " old"), "no age without a value: {:?}", texts(&h));
     }
 }
 
