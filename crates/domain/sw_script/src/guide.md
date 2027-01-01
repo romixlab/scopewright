@@ -30,8 +30,8 @@ print(`current: ${pw0.meter.reading.current}`);
 
 ## Commands
 
-A command is called by its path. The areas are `session`, `capture`, `data`, `hub`, `view`, `layouts`, `library`,
-`actors`, `updates`, and `scripts`. A device has its role as its name: `pw0` is short for `devices.pw0`.
+A command is called by its path. The areas are `session`, `capture`, `data`, `hub`, `view`, `layouts`, `library`, `actors`, `updates`, and
+`scripts`. A device has its role as its name: `pw0` is short for `devices.pw0`. A variable or function of yours hides an area of its name.
 
 ```rust
 let mode = pw0.plug.vbus_mode;                // reads a property

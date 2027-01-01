@@ -619,6 +619,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The items and tables of a bank of signals begin with the level each signal has at its start (LA-4).
 - Edge timing counts the first edge of a signal of a bank (TL-375).
+- A new area of commands no longer stops a saved script with a variable or function of that name (SCR-1).
 - A picked choice stays readable under the pointer, and shows its icon while it is disabled (PLAT-1).
 - A screen reader tells the cursors and selections of others over a link (SHR-3).
 - Advice on the three motions of a sensor reaches an agent whole; the answer scrolls into view (TL-386).

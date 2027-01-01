@@ -144,18 +144,18 @@ fn a_wrong_name_and_a_wrong_text_are_errors_with_their_place() {
 }
 
 #[test]
-fn a_variable_with_a_name_of_the_app_is_an_error() {
+fn a_variable_with_a_name_of_the_app_is_told() {
     let texts = [
         "let session = 1;",
         "for session in 0..3 { }",
         "fn f(session) { }",
-        "session = 1;",
         "try { } catch (session) { }",
     ];
     for text in texts {
-        let found = checked(text, ScriptUse::Program);
-        assert!(check::first_error(&found).is_some(), "{text}: {found:?}");
+        assert!(errors(text).is_empty(), "{text}: the script's own name wins");
+        assert_eq!(warnings(text).len(), 1, "{text}: {:?}", warnings(text));
     }
+    assert_eq!(errors("session = 1;").len(), 1, "an area takes no value");
 }
 
 #[test]

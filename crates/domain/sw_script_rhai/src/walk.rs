@@ -8,6 +8,7 @@ mod chain;
 mod data;
 pub mod filter;
 mod held;
+mod names;
 mod safe;
 mod scan;
 mod smells;
@@ -48,7 +49,7 @@ pub fn check(text: &str, used_as: ScriptUse, table: &Table) -> Checked {
     let is_program = needed.is_none();
     let functions = text::functions(&ast);
     let lines = Lines::new(text);
-    Scan::new(table, &functions, &lines, is_program).run(ast.statements(), &mut checked);
+    Scan::new(table, ast.statements(), &functions, &lines, is_program).run(ast.statements(), &mut checked);
     let of_lists = texts::calls_no_text_has(ast.statements(), &functions);
     checked.findings.extend(of_lists.into_iter().map(|(at, wrong)| error_at(place(at), wrong)));
     safe::read(ast.statements(), &functions, is_program, &mut checked);
@@ -61,9 +62,4 @@ pub fn check(text: &str, used_as: ScriptUse, table: &Table) -> Checked {
 
 fn error_at(at: Option<TextPlace>, message: String) -> Noted {
     Noted { severity: Severity::Error, at, message }
-}
-
-/// What is said of a variable with the name `name`, one of the app's. The app's name wins, so its value would be lost.
-fn taken(name: &str) -> String {
-    format!("`{name}` is a name of the app: give the variable another one")
 }

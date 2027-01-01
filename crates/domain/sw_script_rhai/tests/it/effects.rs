@@ -312,9 +312,10 @@ fn a_device_by_its_area_is_listed_and_no_error_when_it_is_missing() {
 }
 
 #[test]
-fn a_shadowed_role_is_an_error() {
+fn a_shadowed_role_is_told_and_no_error() {
     let found = on_bench("let pw0 = 1;");
     assert_eq!(found.findings.len(), 1, "{found:?}");
+    assert!(check::first_error(&found).is_none(), "the script's own name wins: {found:?}");
 }
 
 #[test]
