@@ -36,7 +36,7 @@ const LEFT_OUT_LOGGED_MAX: usize = 16;
 /// The texts of the process.
 #[derive(Default)]
 pub struct Texts {
-    stores: HashMap<SessionId, Store>,
+    pub(super) stores: HashMap<SessionId, Store>,
     /// The scripts this person, or an agent of theirs, wrote on this PC, and those the person ran here.
     known: Known,
     /// Whether a project had a script that is not known, since the app started. It stays so when the script goes: an
@@ -47,8 +47,8 @@ pub struct Texts {
     /// What the scripts of each project did when the person ran them ([Texts::ran]).
     ran: Known,
     /// The texts that an agent on another PC wrote any of, and those of them that are not on the disk yet.
-    far: FarTexts,
-    far_unsaved: FarTexts,
+    pub(super) far: FarTexts,
+    pub(super) far_unsaved: FarTexts,
     /// What the person agreed that play starts, per entry of each project ([super::agreed]).
     pub(super) agreed: Known,
     /// Whether these were read from the disk.

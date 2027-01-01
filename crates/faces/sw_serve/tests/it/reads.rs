@@ -390,6 +390,37 @@ async fn whose_text_a_script_holds_is_written_again_after_a_disk_that_refused() 
     assert!(far_texts(&bench).contains(&sw_script::known::TextHash::of("print(1);").to_hex()));
 }
 
+/// A full list makes the person's own scripts ask too. The person alone clears it, and it goes on with what is written then.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_list_is_cleared_by_the_person_alone() {
+    let bench = on_files();
+    let hash = |text: &str| sw_script::known::TextHash::of(text).to_hex();
+    std::fs::create_dir_all(library(&bench)).expect("made");
+    std::fs::write(library(&bench).join("far-scripts.txt"), format!("{}\nfull\n", hash("print(1);"))).expect("written");
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let person = CallContext::local();
+    let served = bench.commands.clone().served();
+    let info = served.scripts().far_texts(&person).await.expect("the person may");
+    assert_eq!((info.count.get(), info.is_full, info.is_unread), (1, true, false));
+
+    for (tool, path) in [("query", "scripts.far_texts"), ("execute", "scripts.clear_far_texts")] {
+        let (is_error, text) = ask(&client, tool, path, json!({})).await;
+        let answer = serde_json::from_str::<Value>(&text).unwrap_or_default();
+        assert!(is_error || answer.get("Ok").is_none(), "{path}: {text}");
+    }
+    assert!(far_texts(&bench).contains("full"), "the agent cleared nothing");
+
+    served.scripts().clear_far_texts(&person).await.expect("the person may");
+    assert_eq!(far_texts(&bench), "");
+    let info = served.scripts().far_texts(&person).await.expect("the person may");
+    assert_eq!((info.count.get(), info.is_full), (0, false));
+
+    let new = json!({ "script": { "name": "theirs", "used_as": "Program", "text": "print(2);" } });
+    ok(ask(&client, "execute", "scripts.create", new).await);
+    let listed = far_texts(&bench);
+    assert!(listed.contains(&hash("print(2);")) && !listed.contains("full"), "{listed}");
+}
+
 /// The description of the Smith chart of the network in `file`.
 fn network(file: &str) -> Value {
     Spec::of_file(ChartKind::Smith, file).json()

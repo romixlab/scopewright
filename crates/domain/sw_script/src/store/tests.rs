@@ -306,6 +306,24 @@ fn who_wrote_on_another_pc_stays_with_a_script() {
     assert_eq!(bench.store.far(copy), Ok(far), "the text is known wherever it is");
 }
 
+/// A full list marks each script it does not name. Once it is cleared none is marked, until such an agent writes again.
+#[test]
+fn a_cleared_list_takes_the_mark_off_every_script() {
+    let far = FarText::Of { program: "Claude".to_owned(), pc: "ann@build".to_owned() };
+    let mut bench = Bench::default();
+    let script = bench.create("sweep", "one\n", ScriptPurpose::Program);
+    bench.store.note_far(&FarTexts::parse("full\n"));
+    assert_eq!(bench.store.far(script), Ok(FarText::Unknown));
+    bench.store.forget_far();
+    assert!(bench.store.note_far(&FarTexts::default()).is_empty(), "nothing goes back to the list");
+    assert_eq!(bench.store.far(script), Ok(FarText::Absent));
+    bench.edit(script, "two\n", ROMAN);
+    assert_eq!(bench.store.far(script), Ok(FarText::Absent), "the person's edit is their own");
+    bench.writes = far.clone();
+    bench.edit(script, "three\n", AGENT);
+    assert_eq!(bench.store.far(script), Ok(far));
+}
+
 /// A script of an older version is known by its text, and stays so where the person brings it in.
 #[test]
 fn who_wrote_on_another_pc_stays_with_a_script_brought_in() {

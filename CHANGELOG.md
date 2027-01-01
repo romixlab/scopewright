@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).
 - A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
 - `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
 - `average(input, from, to)` in an analysis script adds a mean with the spread of its samples (TL-387).

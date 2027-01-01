@@ -12,9 +12,11 @@ code:
   - crates/domain/sw_agent/src/life/door.rs
   - crates/domain/sw_actors/src/seen.rs
   - crates/domain/sw_commands/src/far_reads.rs
+  - crates/domain/sw_scripts/src/far.rs
   - crates/faces/sw_serve/src/handshake.rs
   - crates/faces/sw_serve/src/outside.rs
   - crates/faces/sw_serve/src/bridge.rs
+  - crates/ui/sw_actors_ui/src/far_texts.rs
   - crates/ui/sw_agent_ui/src/start/pcs.rs
   - crates/ui/sw_agent_ui/src/start/looked.rs
   - crates/ui/sw_agent_ui/src/start/remote.rs
@@ -24,6 +26,7 @@ tests:
   - crates/faces/sw_serve/tests/it/outside.rs
   - crates/faces/sw_serve/tests/it/reach.rs
   - crates/faces/sw_serve/tests/it/reads.rs
+  - crates/product/scopewright/tests/it/always.rs
   - crates/ui/sw_agent_ui/src/start/there.rs
   - crates/tests/sw_fake_agent/tests/it/far_cards.rs
   - crates/tests/sw_fake_agent/tests/it/remote.rs
@@ -99,7 +102,9 @@ What bounds the agent there:
   same way for each file outside the folders, whoever starts it, and that agent's kept yes covers it. With text of several
   such agents no yes is kept. Which texts these are is kept on this PC, in `library/far-scripts.txt`, also after a restart. It
   holds 32,768 texts, each revision being one. A list that does not read, or was full when one more came, makes every script
-  whose text it does not name ask. A text changed outside the app is not known as theirs.
+  whose text it does not name ask. Settings, Agents shows how full it is. A person alone can clear it there, after a question
+  that says what it means: every text written so far loses its mark, so a run of it reads files outside the folders unasked.
+  What such an agent writes afterwards is marked again. A text changed outside the app is not known as theirs.
 - A chart by command that names files (AI-43) asks for one outside the folders; one call reads no second one.
   `charts.tiles` leaves out an open chart of such a file.
 - A project that refers to one outside those folders opens for it only once a person has that one open, or keeps a yes to

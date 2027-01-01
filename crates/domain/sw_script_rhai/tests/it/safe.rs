@@ -244,3 +244,27 @@ fn only_a_person_takes_the_guard_off_a_device() {
     bench.stop(run);
     bench.ended(run);
 }
+
+#[test]
+fn only_a_person_sees_and_clears_the_list_of_the_texts_of_other_pcs() {
+    let bench = Bench::new();
+    let scripts = || bench.served.scripts();
+    let seen = block_on(scripts().far_texts(&agent())).expect_err("an agent may not see it");
+    let cleared = block_on(scripts().clear_far_texts(&agent())).expect_err("an agent may not clear it");
+    assert!(
+        !matches!(seen, CallError::Api(_)) && !matches!(cleared, CallError::Api(_)),
+        "its rights refuse both"
+    );
+
+    // a person's script is no person; where it starts at all, its call fails
+    for call in ["scripts.clear_far_texts();", "print(scripts.far_texts());"] {
+        if let Ok(run) = bench.start(&person(), &format!("{call}\nprint(\"past it\");"), true) {
+            let ended = bench.ended(run);
+            assert!(matches!(ended.state, ScriptRunStateOwned::Failed { .. }), "{call}: {ended:?}");
+            assert!(bench.lines(run).iter().all(|line| !line.contains("past it")), "{call}");
+        }
+    }
+
+    block_on(scripts().clear_far_texts(&person())).expect("the person may");
+    assert_eq!(block_on(scripts().far_texts(&person())).expect("the person may").count.get(), 0);
+}

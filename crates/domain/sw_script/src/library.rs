@@ -228,16 +228,31 @@ impl Library {
     /// When the file cannot be read whole or written; it is then as it was. [io::ErrorKind::InvalidData] for a damaged one,
     /// which makes every text one that asks.
     pub fn remember_far(&self, texts: &FarTexts) -> io::Result<()> {
-        fs::create_dir_all(&self.folder)?;
-        let turn = fs::File::create(self.folder.join(FAR.1))?;
-        // held until the file closes
-        turn.lock()?;
+        let _turn = self.far_turn()?;
         let mut all = self.far()?;
         if all.is_unread() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "the list of the scripts of other PCs is damaged"));
         }
         all.join(texts.clone());
         write(&self.folder, &self.folder.join(FAR.0), &all.to_text())
+    }
+
+    /// Takes every text out of [Self::far], once the person said so. A damaged list is whole again.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written; it is then as it was.
+    pub fn clear_far(&self) -> io::Result<()> {
+        let _turn = self.far_turn()?;
+        write(&self.folder, &self.folder.join(FAR.0), &FarTexts::default().to_text())
+    }
+
+    /// The turn of this process to change [Self::far], held until the file closes.
+    fn far_turn(&self) -> io::Result<fs::File> {
+        fs::create_dir_all(&self.folder)?;
+        let turn = fs::File::create(self.folder.join(FAR.1))?;
+        turn.lock()?;
+        Ok(turn)
     }
 
     fn scripts(&self) -> PathBuf {
@@ -371,5 +386,11 @@ mod tests {
         assert!(library.far().expect("read").is_unread());
         let error = library.remember_far(&only(two, FarText::Unknown)).expect_err("a damaged list is not written over");
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+
+        library.clear_far().expect("the person said so");
+        assert!(library.far().expect("read").is_empty(), "a damaged list is cleared too");
+        library.remember_far(&only(two, FarText::Unknown)).expect("written");
+        let read = library.far().expect("read");
+        assert_eq!([read.of(one), read.of(two)], [FarText::Absent, FarText::Unknown], "it goes on from there");
     }
 }
