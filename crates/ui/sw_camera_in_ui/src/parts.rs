@@ -12,10 +12,10 @@ use sw_api::sw_camera_api::{CameraCodec, CameraInputOwned, CameraInputsOwned, Ca
 use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned, WhenBack};
 use sw_commands::Commands;
 use sw_panels::{Api, Changes, Failed};
-use sw_record_ui::{Ask, Input, InputParts, LevelControl, PicturePlace, Trouble};
+use sw_record_ui::{Ask, Input, InputParts, LevelControl, PicturePlace, Trouble, preview_chip};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
-use ve_theme::props::{ToggleChip, notice};
+use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Millis;
 
@@ -154,7 +154,7 @@ impl CameraParts {
             } else {
                 "Opens the camera and shows what it sees. Nothing is saved. The bottom bar names the camera while it is open."
             };
-            ui.add(ToggleChip::new(&mut on, "Preview").tooltip(tip).disabled_because(why));
+            preview_chip(ui, (&mut on, camera.name.as_str()), (tip, why));
             if on != camera.previews {
                 self.send(source, if on { Act::Preview } else { Act::EndPreview });
             }

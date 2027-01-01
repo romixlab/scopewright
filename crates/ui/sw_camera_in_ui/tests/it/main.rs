@@ -19,6 +19,8 @@ use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ww_si::Count;
 
 const ID: &str = FakeCamera::WEBCAM_ID;
+/// The button that opens and closes the camera, by the name a screen reader gives it: the sound card beside it has one too.
+const PREVIEW: &str = "Preview Fake webcam";
 /// The panel's size: every input in view.
 const TALL: egui::Vec2 = vec2(700.0, 6000.0);
 /// Most frames a test waits for an answer.
@@ -68,7 +70,7 @@ fn seen(camera: FakeCamera) -> Seen {
     bench.commands.use_cameras_of(pc.clone());
     let h = window(&bench);
     let mut seen = Seen { input, pc, bench, h };
-    seen.until("the camera is read", |h| h.query_by_label("Preview").is_some());
+    seen.until("the camera is read", |h| h.query_by_label(PREVIEW).is_some());
     seen
 }
 
@@ -119,11 +121,11 @@ fn preview_is_off_at_the_start_and_opens_and_closes_the_camera() {
     assert_eq!(seen.opens(), 0, "nothing opens a camera but a click");
     assert!(seen.h.query_by_label("Close Fake webcam").is_none(), "no camera is open");
 
-    seen.click("Preview");
+    seen.click(PREVIEW);
     seen.until("the bar names it", |h| h.query_by_label("Close Fake webcam").is_some());
     seen.input.release(ID, 1);
     seen.until("the picture shows", |h| h.query_by_label("Preview of Fake webcam").is_some());
-    seen.click("Preview");
+    seen.click(PREVIEW);
     seen.until("the bar lets it go", |h| h.query_by_label("Close Fake webcam").is_none());
     assert!(!seen.input.is_open(ID));
 }
@@ -131,7 +133,7 @@ fn preview_is_off_at_the_start_and_opens_and_closes_the_camera() {
 #[test]
 fn the_bar_closes_an_open_camera() {
     let mut seen = seen(FakeCamera::webcam());
-    seen.click("Preview");
+    seen.click(PREVIEW);
     seen.click("Close Fake webcam");
     seen.until("it is closed", |h| h.query_by_label("Close Fake webcam").is_none());
     assert!(!seen.input.is_open(ID));
@@ -151,7 +153,7 @@ fn a_ticked_camera_records_and_tells_its_size_an_hour() {
 #[test]
 fn dim_light_is_told_with_both_rates() {
     let mut seen = seen(FakeCamera::webcam().with_step(20, FakeStep::Darken));
-    seen.click("Preview");
+    seen.click(PREVIEW);
     seen.until("it is open", |h| h.query_by_label("Close Fake webcam").is_some());
     seen.input.release(ID, 80);
     seen.until("it says why", |h| says(h, "Too dark: 15 instead of 30 frames a second"));
@@ -161,7 +163,7 @@ fn dim_light_is_told_with_both_rates() {
 fn a_camera_in_use_is_off_and_says_who_has_it() {
     let seen = seen(FakeCamera::webcam().used_by(4_711, "firefox"));
     assert!(says(&seen.h, "firefox uses this camera. Close it there first."));
-    assert!(seen.h.get_by_label("Preview").accesskit_node().is_disabled());
+    assert!(seen.h.get_by_label(PREVIEW).accesskit_node().is_disabled());
     assert_eq!(seen.opens(), 0);
 }
 
@@ -179,4 +181,18 @@ fn a_system_without_cameras_says_why() {
     bench.commands.use_cameras_of(Arc::new(Without("Not on this system.")));
     let mut h = window(&bench);
     until(&mut h, "the reason", |h| says(h, "Cameras are off: Not on this system."));
+}
+
+/// A screen reader tells the Preview of each input from the others by its name.
+#[test]
+fn each_preview_is_named_after_its_input() {
+    let seen = seen(FakeCamera::webcam());
+    let named = |node: egui_kittest::Node<'_>| node.accesskit_node().label().filter(|label| label.starts_with("Preview"));
+    let names: Vec<String> = seen.h.query_all_by_role(Role::CheckBox).filter_map(named).collect();
+    let apart: std::collections::BTreeSet<&String> = names.iter().collect();
+    assert!(
+        names.len() > 1 && names.iter().any(|name| name == PREVIEW),
+        "the camera and the sound card: {names:?}"
+    );
+    assert_eq!(apart.len(), names.len(), "no two are called the same: {names:?}");
 }

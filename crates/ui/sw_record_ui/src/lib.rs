@@ -43,6 +43,7 @@ pub use level::{card_choice, level_bar};
 pub use model::{Ask, Key};
 pub use panel::{RECORD_TITLE, RecordPanel};
 pub use parts::{Help, Input, InputParts, LevelControl, PicturePlace, Trouble};
+pub use preview::preview_chip;
 pub use strays::ADOPT;
 pub use ticks::Ticks;
 pub use wide::WIDE_FROM;

@@ -130,8 +130,10 @@ fn turned(gain: f32) -> FakeEndpoint {
 /// Clicks Preview and releases the card's blocks once the panel listens to it, until its level shows. A listener reads the newest window of
 /// the blocks that came since it looked last, so a busy PC needs more of them for a reading.
 fn hear(bench: &Bench, h: &mut Harness<'_, RecordPanel>) {
-    until(bench, h, "the button that shows the level", |h| h.query_by_label("Preview").is_some());
-    h.get_by_label("Preview").click_accesskit();
+    until(bench, h, "the button that shows the level", |h| {
+        h.query_by_label(&crate::preview_of(bench)).is_some()
+    });
+    h.get_by_label(&crate::preview_of(bench)).click_accesskit();
     until(bench, h, "the panel listens to the card", |_| bench.sound.streaming(UMC202HD_ID));
     until(bench, h, "the level of the card", |h| {
         bench.release(HEARD_AT_ONCE);
@@ -352,7 +354,7 @@ fn a_program_that_uses_the_input_gives_it_up_on_preview() {
     assert!(has_meter(&h), "the scale stays, without a level");
     picture(&mut h, "state_in_use");
 
-    h.get_by_label("Preview").click_accesskit();
+    h.get_by_label(&crate::preview_of(&bench)).click_accesskit();
     until(&bench, &mut h, "the card is taken over", |_| bench.sound.streaming(UMC202HD_ID));
     until(&bench, &mut h, "the line is gone", |h| {
         bench.release(HEARD_AT_ONCE);
@@ -367,7 +369,7 @@ fn a_program_that_does_not_share_the_input_is_named() {
     let bench = Bench::with_card(endpoint);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "Reaper uses this input.");
-    h.get_by_label("Preview").click_accesskit();
+    h.get_by_label(&crate::preview_of(&bench)).click_accesskit();
     until_shown(&bench, &mut h, "Held by Reaper, which does not share it.");
     assert!(!shows(&h, "not listening"), "one that cannot be taken over has a word of its own");
     assert!(has_meter(&h), "the scale stays, without a level");
