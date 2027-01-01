@@ -19,6 +19,7 @@ portwright_api = { git = "https://github.com/vhrdtech/portwright", default-featu
 sw_address = { path = "../crates/foundation/sw_address" }
 sw_can = { path = "../crates/domain/sw_can" }
 sw_can_items = { path = "../crates/contracts/sw_can_items" }
+sw_captures = { path = "../crates/domain/sw_captures" }
 sw_dbc = { path = "../crates/foundation/sw_dbc" }
 sw_decode_api = { path = "../crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "../crates/decoders/sw_decode_bq769x2" }
@@ -317,6 +318,13 @@ bench = false
 [[bin]]
 name = "mesh_dae"
 path = "fuzz_targets/mesh_dae.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "captures"
+path = "fuzz_targets/captures.rs"
 test = false
 doc = false
 bench = false

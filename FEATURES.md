@@ -401,6 +401,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-36 Robot in pictures, films and a row on the timeline](features/file/FILE-36-robot-in-pictures.md): Pictures and films show a robot in the pose of each frame's time; a lane shows it as a row of small pictures.
 - ✅ [FILE-37 Forces, colours and a path on a robot](features/file/FILE-37-forces-colours-path.md): A robot shows forces and torques as arrows, one quantity as the colour of its parts, and the path of a point.
 - 🧪 [FILE-38 Waveform files read](features/file/FILE-38-waveform-files.md): A VCD file of a simulation or a logic analyzer opens on the timeline, a track for each signal under its scopes.
+- 🧪 [FILE-39 Captures of other logic analyzers](features/file/FILE-39-captures-of-other-analyzers.md): Captures of sigrok and PulseView and the exports of Saleae Logic 2 open on the timeline, as a lane and curves.
 
 ## Data of a project (`DATA`)
 

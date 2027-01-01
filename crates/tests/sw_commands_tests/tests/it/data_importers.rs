@@ -91,6 +91,11 @@ async fn a_sound_a_capture_a_can_log_and_files_of_values_come_onto_the_timeline(
     std::fs::write(&mcap, include_bytes!("../../../../../fuzz/corpus/mcap/by_hand")).expect("written");
     let vcd = folder.join("adder.vcd");
     std::fs::write(&vcd, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
+    let session = folder.join("i2c.sr");
+    std::fs::write(&session, include_bytes!("../../../../../fuzz/corpus/captures/session")).expect("written");
+    let [digital, analog] = ["digital.csv", "analog_0.bin"].map(|name| folder.join(name));
+    std::fs::write(&digital, include_bytes!("../../../../../fuzz/corpus/captures/digital_csv")).expect("written");
+    std::fs::write(&analog, include_bytes!("../../../../../fuzz/corpus/captures/analog_1")).expect("written");
     let mut tracks = 0;
     for (name, at) in [
         ("Audio", &wav),
@@ -98,6 +103,9 @@ async fn a_sound_a_capture_a_can_log_and_files_of_values_come_onto_the_timeline(
         ("CAN log", &capture),
         ("MCAP", &mcap),
         ("VCD", &vcd),
+        ("sigrok", &session),
+        ("Saleae Logic 2", &digital),
+        ("Saleae Logic 2", &analog),
     ] {
         let importer = named(&bench, name).await;
         let job = import(&bench, &Bench::person(), new(disk(at), importer, "")).await;

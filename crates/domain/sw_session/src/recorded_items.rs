@@ -1,8 +1,9 @@
 //! The items of a file, such as the packets of a capture, taken from a reader onto a run of the session (NET-2).
 //!
-//! The reader says which tracks of events the file holds; [ItemsImport] writes them on the run that
+//! The reader says which tracks of events and samples the file holds; [ItemsImport] writes them on the run that
 //! [Tapes::begin_import](crate::Tapes::begin_import) prepared, on that run's clock. Nothing shows them until
-//! [Tapes::finish_import](crate::Tapes::finish_import) does. The files of any reader that gives events take this way.
+//! [Tapes::finish_import](crate::Tapes::finish_import) does. The files of any reader that gives events take this
+//! way, and those of a logic analyzer, whose channels are series of samples (FILE-39).
 
 use crate::import::{Arrived, ImportRun};
 use core::task::{Context, Poll};
@@ -10,16 +11,17 @@ use eventfull_feed::{EventRef, FeedSample, RunsError, WriteItems};
 use eventfull_feed_api::{Gap, HowOwned, Late, RunId as FeedRunId};
 use eventfull_feed_store::{OutputError, StoreOutput, StoreRecordings};
 use eventfull_reader_api::{BeginError, JobEnd, RecordingOwned, RecordingSink};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::eventfull_core::RunRecordOwned;
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Tick, TickSpan};
 use ww_si::Bytes;
-use ww_tape::{ClockDefOwned, DescribeOwned, ItemNum, SeriesGrid, TrackKindOwned, TrackNum};
+use ww_tape::{ClockDefOwned, DescribeOwned, GridDefOwned, ItemNum, Ratio64, SeriesGrid, TrackKindOwned, TrackNum};
 
 /// The record and options for the run, until it begins.
 type Next = Arc<Mutex<Option<(RunRecordOwned, RunOptions)>>>;
-/// Where the first and the last item written stand; none before the first.
+/// Where the first item or sample written starts and the last one ends; none before the first.
 type Reach = Arc<Mutex<Option<(Tick, Tick)>>>;
 
 /// Takes the one recording of a file in from a reader.
@@ -70,13 +72,13 @@ fn refused(reason: &str) -> BeginError {
     BeginError::Refused { reason: reason.to_owned() }
 }
 
-/// Why `recording` is none of events on one clock, in a sentence; `None` where it is.
+/// Why `recording` is none of events and samples on one clock, in a sentence; `None` where it is.
 pub fn is_no_items(recording: &RecordingOwned) -> Option<&'static str> {
-    let is_events = |def: &TrackKindOwned| matches!(def, TrackKindOwned::Events(_));
+    let is_taken = |def: &TrackKindOwned| matches!(def, TrackKindOwned::Events(_) | TrackKindOwned::Series(_));
     if recording.clocks.len() != 1 {
         Some("The file counts its times on more than one clock.")
-    } else if recording.tracks.is_empty() || !recording.tracks.iter().all(|track| is_events(&track.def.kind)) {
-        Some("The file holds something else than events.")
+    } else if recording.tracks.is_empty() || !recording.tracks.iter().all(|track| is_taken(&track.def.kind)) {
+        Some("The file holds something else than events and samples.")
     } else {
         None
     }
@@ -94,7 +96,13 @@ impl RecordingSink for ItemsImport {
             return Err(refused(why));
         }
         let (run, out) = self.runs.begin(recording, tracks)?;
-        Ok((run, ItemsWriter { out, clock: self.clock.clone(), reach: Arc::clone(&self.reach) }))
+        let writer = ItemsWriter {
+            out,
+            clock: self.clock.clone(),
+            reach: Arc::clone(&self.reach),
+            series: BTreeMap::new(),
+        };
+        Ok((run, writer))
     }
 
     fn end(&mut self, writer: ItemsWriter, how: &HowOwned) -> Result<(), RunsError> {
@@ -114,6 +122,55 @@ pub struct ItemsWriter {
     /// The clock of the run.
     clock: ClockDefOwned,
     reach: Reach,
+    /// How far each series track is.
+    series: BTreeMap<TrackNum, Samples>,
+}
+
+/// How far a series track is written.
+#[derive(Debug, Clone, Copy)]
+struct Samples {
+    /// The ticks from one sample to the next.
+    period: Ratio64,
+    /// The values of a sample.
+    channels: u64,
+    /// The sample that the grid counts from, and its tick.
+    grid: (u64, Tick),
+    /// The number of the next sample.
+    next: u64,
+}
+
+impl Samples {
+    fn new(grid: &GridDefOwned) -> Self {
+        Self {
+            period: grid.period,
+            channels: u64::from(grid.channels.0).max(1),
+            grid: (0, Tick(0)),
+            next: 0,
+        }
+    }
+
+    /// Where sample `number` stands.
+    fn tick(&self, number: u64) -> Tick {
+        let (num, den) = self.period.parts();
+        let after = u128::from(number.saturating_sub(self.grid.0)) * u128::from(num) / u128::from(den.max(1));
+        Tick(i64::try_from(after).map_or(i64::MAX, |after| self.grid.1.0.saturating_add(after)))
+    }
+
+    /// Goes on by `samples`; gives where they start and end.
+    fn go_on(&mut self, samples: u64) -> (Tick, Tick) {
+        let start = self.tick(self.next);
+        self.next = self.next.saturating_add(samples);
+        (start, self.tick(self.next))
+    }
+}
+
+impl ItemsWriter {
+    /// The run has something over `start..end`.
+    fn reached(&self, (start, end): (Tick, Tick)) {
+        let mut reach = self.reach.lock().unwrap_or_else(PoisonError::into_inner);
+        let (first, last) = reach.unwrap_or((start, end));
+        *reach = Some((first.min(start), last.max(end)));
+    }
 }
 
 impl WriteItems for ItemsWriter {
@@ -129,7 +186,14 @@ impl WriteItems for ItemsWriter {
             DescribeOwned::Clock(clock) => {
                 self.out.define(&DescribeOwned::Clock(ClockDefOwned { number: clock.number, ..self.clock.clone() }))
             }
-            other => self.out.define(other),
+            other => {
+                if let DescribeOwned::Track(def) = other
+                    && let TrackKindOwned::Series(grid) = &def.kind
+                {
+                    self.series.insert(def.number, Samples::new(grid));
+                }
+                self.out.define(other)
+            }
         }
     }
 
@@ -138,28 +202,44 @@ impl WriteItems for ItemsWriter {
     }
 
     fn begin_track(&mut self, track: TrackNum, first_item: ItemNum) -> Result<ItemNum, OutputError> {
-        self.out.begin_track(track, first_item)
+        let first = self.out.begin_track(track, first_item)?;
+        if let Some(samples) = self.series.get_mut(&track) {
+            samples.next = first.get();
+        }
+        Ok(first)
     }
 
     fn push(&mut self, track: TrackNum, item: EventRef<'_>) -> Result<(), OutputError> {
         let (start, end) = (item.start, item.end);
         self.out.push(track, item)?;
-        let mut reach = self.reach.lock().unwrap_or_else(PoisonError::into_inner);
-        let (first, last) = reach.unwrap_or((start, end));
-        *reach = Some((first.min(start), last.max(end)));
+        self.reached((start, end));
         Ok(())
     }
 
     fn start_samples(&mut self, track: TrackNum, grid: SeriesGrid) -> Result<(), OutputError> {
+        if let Some(samples) = self.series.get_mut(&track) {
+            samples.grid = (grid.grid_index, Tick(grid.grid_tick));
+        }
         self.out.start_samples(track, grid)
     }
 
     fn push_flagged<T: FeedSample>(&mut self, track: TrackNum, values: &[T], flags: u32) -> Result<(), OutputError> {
-        self.out.push_flagged(track, values, flags)
+        self.out.push_flagged(track, values, flags)?;
+        if let Some(samples) = self.series.get_mut(&track) {
+            let span = samples.go_on(values.len() as u64 / samples.channels);
+            self.reached(span);
+        }
+        Ok(())
     }
 
     fn gap(&mut self, gap: Gap) -> Result<(), OutputError> {
-        self.out.gap(gap)
+        let (track, items) = (gap.track, gap.items);
+        self.out.gap(gap)?;
+        if let Some(samples) = self.series.get_mut(&track) {
+            let span = samples.go_on(items);
+            self.reached(span);
+        }
+        Ok(())
     }
 
     fn mark(&mut self, track: TrackNum, until: Tick) -> Result<(), OutputError> {
@@ -172,5 +252,25 @@ impl WriteItems for ItemsWriter {
 
     fn end(&mut self, track: TrackNum, how: &HowOwned) -> Result<(), OutputError> {
         self.out.end(track, how)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn samples_reach_as_far_as_their_grid_and_their_gaps() {
+        let mut samples = Samples {
+            period: Ratio64::new(125, 3).expect("a ratio"),
+            channels: 8,
+            grid: (0, Tick(0)),
+            next: 0,
+        };
+        assert_eq!(samples.go_on(24), (Tick(0), Tick(1_000)), "24 MHz");
+        assert_eq!(samples.go_on(1), (Tick(1_000), Tick(1_041)));
+        // a pause: the next sample is number 25
+        samples.grid = (25, Tick(5_000));
+        assert_eq!(samples.go_on(3), (Tick(5_000), Tick(5_125)));
     }
 }

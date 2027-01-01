@@ -612,6 +612,7 @@ sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_mcap = { path = "crates/domain/sw_mcap" }
 sw_waves = { path = "crates/domain/sw_waves" }
+sw_captures = { path = "crates/domain/sw_captures" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }

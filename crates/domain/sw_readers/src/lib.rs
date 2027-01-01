@@ -15,6 +15,7 @@ pub const CSV: &str = "csv";
 /// The id of the reader of a LabSpec spectrum.
 pub const LABSPEC: &str = "labspec-ngs";
 
+pub use sw_captures::{SALEAE, SALEAE_EXTENSIONS, SIGROK, SIGROK_EXTENSIONS};
 pub use sw_mcap::{MCAP, MCAP_EXTENSIONS};
 pub use sw_pcap::{EXTENSIONS as PACKETS_EXTENSIONS, PACKETS};
 pub use sw_sound_reader::{FILES as SOUND, RAW as SOUND_RAW};
@@ -31,7 +32,8 @@ pub use labspec::{LabspecSettings, TextCodePage};
 /// The app's own readers.
 pub fn built_in() -> Module {
     let tables = labspec::add(csv::add(empty(MODULE, "Files")));
-    sw_waves::add(sw_mcap::add(can_log::add(sw_pcap::add(sw_sound_reader::add(tables)))))
+    let lanes = sw_waves::add(sw_mcap::add(can_log::add(sw_pcap::add(sw_sound_reader::add(tables)))));
+    sw_captures::add(lanes)
 }
 
 /// The reader of LabSpec files alone, for a program of its own. Its id is that of its settings group, which is the same as in

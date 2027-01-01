@@ -76,3 +76,5 @@ To catch a boot: record first, then switch the device's supply off and on (topic
 
 `session.tapes.open_file` takes a whole MCAP or VCD file. Some scopes of a VCD file alone: `data.import` with the settings
 `{"tech.vhrd.scopewright-readers.vcd": {"scopes": ["top.cpu"]}}`.
+It takes a sigrok capture (`.sr`) too. Saleae Logic 2: export raw data as Binary or CSV, then `data.import` with the importer
+`saleae`; a `.sal` file is refused.

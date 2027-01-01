@@ -50,6 +50,8 @@ fn the_readers_of_the_app_keep_the_contract() {
         ),
         sample(sw_readers::MCAP, "a.mcap", include_bytes!("../../../../../fuzz/corpus/mcap/ros2")),
         sample(sw_readers::VCD, "a.vcd", include_bytes!("../../../../../fuzz/corpus/vcd/all")),
+        sample(sw_readers::SIGROK, "a.sr", include_bytes!("../../../../../fuzz/corpus/captures/session")),
+        sample(sw_readers::SALEAE, "analog_0.bin", include_bytes!("../../../../../fuzz/corpus/captures/analog_1")),
         sample(sw_readers::SOUND, "a.wav", &wav),
         sample(sw_readers::SOUND, "a.flac", &flac),
         sample(sw_readers::SOUND_RAW, "a.raw", &raw),

@@ -42,17 +42,20 @@ const HEAD: Bytes<u32> = Bytes::new(64 << 10);
 /// What is said of a file of which its reader left anything out.
 const LEFT_OUT: &str = "some of it is left out";
 
-/// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap`, `sw_mcap` and
-/// `sw_waves`.
-const WORDS: [FewWords; 9] = [
+/// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap`, `sw_mcap`,
+/// `sw_waves` and `sw_captures`.
+const WORDS: [FewWords; 12] = [
     (&[LEFT_OUT], LEFT_OUT),
     (&["packets are longer than"], "long packets are cut"),
     (&["The comments of", "The names or comments of"], "long texts are cut"),
     (&["lie far behind later ones"], "some packets stand late"),
-    (&["whose checksum is wrong"], "some of it may be damaged"),
+    (&["whose checksum is wrong", "The checksum of"], "some of it may be damaged"),
     (&["are not drawn"], "values that are no number are missing"),
     (&["does not say in what unit"], "its times are taken for nanoseconds"),
-    (&["Times that go back"], "some changes stand late"),
+    (&["does not say its rate"], "its rate is a guess"),
+    (&["Times that go back", "Changes whose time is none"], "some changes stand late"),
+    (&["are rounded to steps"], "its changes are rounded"),
+    (&["which are shown as low"], "unknown levels are shown as low"),
     (&["than their signal"], "long values are cut"),
 ];
 
@@ -70,6 +73,11 @@ pub(crate) enum ItemsFile {
     Mcap,
     /// The waveforms of a VCD file (FILE-38).
     Vcd,
+    /// A capture of sigrok or `PulseView` (FILE-39).
+    Sigrok,
+    /// What Saleae Logic 2 exports as raw data (FILE-39). Its endings are those of tables and raw bytes too, so it has none of
+    /// its own here, and comes by the importer that the person or an agent names.
+    Saleae,
 }
 
 impl ItemsFile {
@@ -84,12 +92,15 @@ impl ItemsFile {
         if sw_imports::VCD_EXTENSIONS.contains(&extension) {
             return Some(Self::Vcd);
         }
+        if sw_imports::SIGROK_EXTENSIONS.contains(&extension) {
+            return Some(Self::Sigrok);
+        }
         sw_imports::PACKETS_EXTENSIONS.contains(&extension).then_some(Self::Packets)
     }
 
     /// The kind of `source`, whose extension says it is `self`: a capture may hold CAN frames instead of packets.
     fn by_head(self, source: &SourceFile) -> Reply<Self> {
-        if matches!(self, Self::Mcap | Self::Vcd) {
+        if matches!(self, Self::Mcap | Self::Vcd | Self::Sigrok | Self::Saleae) {
             return Ok(self);
         }
         let head = source.head(HEAD).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
@@ -98,7 +109,7 @@ impl ItemsFile {
 
     /// The kind of file that `reader` reads; `None` for one that reads no items.
     fn read_by(reader: &ReaderId) -> Option<Self> {
-        let kinds = [Self::Packets, Self::CanLog, Self::Mcap, Self::Vcd];
+        let kinds = [Self::Packets, Self::CanLog, Self::Mcap, Self::Vcd, Self::Sigrok, Self::Saleae];
         kinds.into_iter().find(|kind| kind.reader() == *reader)
     }
 
@@ -109,16 +120,19 @@ impl ItemsFile {
             Self::CanLog => sw_imports::can_log_reader(),
             Self::Mcap => sw_imports::mcap_reader(),
             Self::Vcd => sw_imports::vcd_reader(),
+            Self::Sigrok => sw_imports::sigrok_reader(),
+            Self::Saleae => sw_imports::saleae_reader(),
         }
     }
 
-    /// What dates its run where the file says its time; none for a simulation, whose time is that of no day.
+    /// What dates its run where the file says its time; none for a simulation, whose time is that of no day, and for
+    /// a capture of a logic analyzer, which counts from its start.
     fn date(self) -> Option<FileDate> {
         match self {
             Self::Packets => Some(FileDate::Packets),
             Self::CanLog => Some(FileDate::CanLog),
             Self::Mcap => Some(FileDate::Mcap),
-            Self::Vcd => None,
+            Self::Vcd | Self::Sigrok | Self::Saleae => None,
         }
     }
 
@@ -127,7 +141,7 @@ impl ItemsFile {
     fn decoder(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Packets => Some(("net", FRAMES_LABEL)),
-            Self::CanLog | Self::Mcap | Self::Vcd => None,
+            Self::CanLog | Self::Mcap | Self::Vcd | Self::Sigrok | Self::Saleae => None,
         }
     }
 }
