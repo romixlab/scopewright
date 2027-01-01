@@ -15,13 +15,50 @@ use wire_weaver::call::{BoxFuture, Error, ItemStream, item_stream};
 use wire_weaver::stream::{Cursor, Positioned, Run, Session};
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 
-/// Most callers that follow the changes at once; one more replaces the oldest, which resumes from its cursor.
+/// Most readers of agents, scripts and tools that follow the changes at once; one more replaces the oldest of them, which
+/// resumes from its cursor.
 pub const CHANGE_READERS_MAX: usize = 16;
+
+/// Most readers of persons, such as the panels of their windows, that follow the changes at once: as many as a layout has
+/// widgets. One more is refused, and a panel then reads its area each second.
+pub const PERSON_READERS_MAX: usize = 256;
+
+/// Whose a reader of the changes is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReaderOf {
+    /// A person's. No other reader ends it.
+    Person,
+    /// An agent's, a script's or a tool's.
+    Other,
+}
+
+/// Who follows the changes: no reader takes the place of a person's.
+#[derive(Default)]
+struct Readers {
+    persons: Watchers<(), PERSON_READERS_MAX>,
+    others: Watchers<(), CHANGE_READERS_MAX>,
+}
+
+impl Readers {
+    /// A new reader of `of`; `None` where the persons have no place left.
+    fn watch(&mut self, of: ReaderOf) -> Option<Latest<()>> {
+        match of {
+            ReaderOf::Person => self.persons.watch_beside(()),
+            ReaderOf::Other => Some(self.others.watch(())),
+        }
+    }
+
+    /// Tells all of them that the log changed.
+    fn publish(&mut self) {
+        self.persons.publish(&());
+        self.others.publish(&());
+    }
+}
 
 /// What changed in the session, and who follows it.
 pub struct Feed {
     log: Arc<Mutex<Changes>>,
-    readers: Mutex<Watchers<(), CHANGE_READERS_MAX>>,
+    readers: Mutex<Readers>,
     clock: Arc<dyn Clock>,
     /// The session that changes, in each revision.
     session: SessionId,
@@ -47,20 +84,21 @@ impl Feed {
         let now = self.clock.now();
         locked(&self.log).note(what, now);
         // Also when the change is held: a reader then waits for its time.
-        locked(&self.readers).publish(&());
+        locked(&self.readers).publish();
     }
 
     /// Wakes the readers without a change, so a reader whose connection left the session follows it.
     pub fn wake(&self) {
-        locked(&self.readers).publish(&());
+        locked(&self.readers).publish();
     }
 
-    /// The changes after `after`, or from now on.
+    /// The changes after `after`, or from now on, for a reader of `of`.
     ///
     /// # Errors
     ///
-    /// An invalid argument for a revision of another session, or one this session has not reached.
-    pub fn changes(&self, after: Option<Revision>) -> Result<ItemStream<Positioned<Change>>, Error> {
+    /// An invalid argument for a revision of another session, or one this session has not reached. Unavailable when
+    /// [PERSON_READERS_MAX] readers of persons follow already.
+    pub fn changes(&self, after: Option<Revision>, of: ReaderOf) -> Result<ItemStream<Positioned<Change>>, Error> {
         let next = self.up_to_now().next();
         let start = match after {
             None => next,
@@ -68,15 +106,15 @@ impl Feed {
             Some(after) if after.seq.get() >= next.get() => return Err(refused("no such revision")),
             Some(after) => after.seq.next(),
         };
-        Ok(self.stream(Session::new(self.wire, start.get()), start, start))
+        self.stream(of, Session::new(self.wire, start.get()), (start, start))
     }
 
-    /// The changes from `cursor` on, those before now as backfill.
+    /// The changes from `cursor` on, those before now as backfill, for a reader of `of`.
     ///
     /// # Errors
     ///
-    /// The wrong state for a cursor of another process, or one past the last change.
-    pub fn resume(&self, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
+    /// The wrong state for a cursor of another process, or one past the last change. Unavailable as for [Self::changes].
+    pub fn resume(&self, cursor: Cursor, of: ReaderOf) -> Result<ItemStream<Positioned<Change>>, Error> {
         let (oldest, next) = {
             let log = self.up_to_now();
             (log.oldest(), log.next())
@@ -91,7 +129,7 @@ impl Feed {
             resume_from: Some(cursor.pos),
             ended: None,
         };
-        Ok(self.stream(session, Position::new(cursor.pos), next))
+        self.stream(of, session, (Position::new(cursor.pos), next))
     }
 
     /// The log, with every append whose time is up.
@@ -102,19 +140,25 @@ impl Feed {
         log
     }
 
-    /// `session`, then the changes from `start`, live from `live_from` on.
-    fn stream(&self, session: Session, start: Position, live_from: Position) -> ItemStream<Positioned<Change>> {
+    /// `session`, then the changes from `start`, live from `live_from` on, for a reader of `of`.
+    fn stream(
+        &self,
+        of: ReaderOf,
+        session: Session,
+        (start, live_from): (Position, Position),
+    ) -> Result<ItemStream<Positioned<Change>>, Error> {
+        let news = locked(&self.readers).watch(of);
         let reader = Reader {
             session: self.session,
             log: self.log.clone(),
             clock: self.clock.clone(),
-            news: locked(&self.readers).watch(()),
+            news: news.ok_or_else(|| Error::unavailable("too many windows and panels follow the changes already"))?,
             at: start,
             live_from,
             run: if start == live_from { Run::Live } else { Run::Backfill },
             fold: None,
         };
-        item_stream(stream::once(Ok(Positioned::Session(session))).chain(reader))
+        Ok(item_stream(stream::once(Ok(Positioned::Session(session))).chain(reader)))
     }
 }
 
@@ -281,8 +325,8 @@ mod tests {
         let feed = feed();
         feed.note(ChangeKind::Tapes);
         feed.note(ChangeKind::View);
-        let mut fresh = feed.changes(None).expect("opens");
-        let mut after = feed.changes(Some(rev(0))).expect("opens");
+        let mut fresh = feed.changes(None, ReaderOf::Other).expect("opens");
+        let mut after = feed.changes(Some(rev(0)), ReaderOf::Other).expect("opens");
         feed.note(ChangeKind::Layout);
         let layout = item(2, Run::Live, ChangeKind::Layout);
         assert_eq!(ready(&mut fresh), [Positioned::Session(Session::new(WIRE, 2)), layout.clone()]);
@@ -295,7 +339,7 @@ mod tests {
         let feed = feed();
         feed.note(ChangeKind::Tapes);
         feed.note(ChangeKind::View);
-        let mut resumed = feed.resume(Cursor { session: WIRE, pos: 1 }).expect("resumes");
+        let mut resumed = feed.resume(Cursor { session: WIRE, pos: 1 }, ReaderOf::Other).expect("resumes");
         feed.note(ChangeKind::Layout);
         let session = Session {
             session: WIRE,
@@ -320,7 +364,7 @@ mod tests {
         for _ in 0..kept + 10 {
             feed.note(ChangeKind::View);
         }
-        let mut resumed = feed.resume(Cursor { session: WIRE, pos: 3 }).expect("resumes");
+        let mut resumed = feed.resume(Cursor { session: WIRE, pos: 3 }, ReaderOf::Other).expect("resumes");
         let items = ready(&mut resumed);
         assert_eq!(items[1], missed(3, 7, Run::Backfill, ChangeKind::Gap));
         assert_eq!(items[2], item(10, Run::Backfill, ChangeKind::View));
@@ -334,7 +378,7 @@ mod tests {
         let kept = CHANGES_KEPT_MAX as u64;
         feed.note(ChangeKind::Tapes);
         feed.note(ChangeKind::Tapes);
-        let mut resumed = feed.resume(Cursor { session: WIRE, pos: 0 }).expect("resumes");
+        let mut resumed = feed.resume(Cursor { session: WIRE, pos: 0 }, ReaderOf::Other).expect("resumes");
         for _ in 0..kept + 3 {
             feed.note(ChangeKind::View);
         }
@@ -352,19 +396,19 @@ mod tests {
     async fn a_place_the_session_does_not_have_is_refused() {
         let feed = feed();
         feed.note(ChangeKind::View);
-        assert!(feed.changes(Some(rev(1))).is_err(), "not reached yet");
-        assert!(feed.changes(Some(rev(u64::MAX))).is_err());
+        assert!(feed.changes(Some(rev(1)), ReaderOf::Other).is_err(), "not reached yet");
+        assert!(feed.changes(Some(rev(u64::MAX)), ReaderOf::Other).is_err());
         let other = Revision { session: SessionId(2), seq: Position::new(0) };
-        assert!(feed.changes(Some(other)).is_err(), "another session");
-        assert!(feed.resume(Cursor { session: WIRE + 1, pos: 0 }).is_err(), "another process");
-        assert!(feed.resume(Cursor { session: WIRE, pos: 2 }).is_err(), "past the last change");
-        assert!(feed.resume(Cursor { session: WIRE, pos: 1 }).is_ok(), "at the end");
+        assert!(feed.changes(Some(other), ReaderOf::Other).is_err(), "another session");
+        assert!(feed.resume(Cursor { session: WIRE + 1, pos: 0 }, ReaderOf::Other).is_err(), "another process");
+        assert!(feed.resume(Cursor { session: WIRE, pos: 2 }, ReaderOf::Other).is_err(), "past the last change");
+        assert!(feed.resume(Cursor { session: WIRE, pos: 1 }, ReaderOf::Other).is_ok(), "at the end");
     }
 
     #[tokio::test(start_paused = true)]
     async fn held_appends_reach_a_waiting_reader_once_their_time_is_up() {
         let feed = feed();
-        let mut reader = feed.changes(None).expect("opens");
+        let mut reader = feed.changes(None, ReaderOf::Other).expect("opens");
         feed.note(appended(1));
         feed.note(appended(2));
         feed.note(appended(3));
@@ -379,9 +423,43 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_stream_ends_with_the_session() {
         let feed = feed();
-        let reader = feed.changes(None).expect("opens");
+        let reader = feed.changes(None, ReaderOf::Other).expect("opens");
         feed.note(ChangeKind::View);
         drop(feed);
         assert_eq!(reader.count().await, 2, "the session and the change, then the end");
+    }
+
+    /// Whether `reader` still follows the changes, after what it has now.
+    fn follows(reader: &mut ItemStream<Positioned<Change>>) -> bool {
+        loop {
+            match future::block_on(future::poll_once(reader.next())) {
+                None => return true,
+                Some(None) => return false,
+                Some(Some(_)) => {}
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_readers_of_others_never_end_one_of_a_person() {
+        let feed = feed();
+        let mut person = feed.changes(None, ReaderOf::Person).expect("opens");
+        let mut first = feed.changes(None, ReaderOf::Other).expect("opens");
+        let others: Vec<_> = (0..CHANGE_READERS_MAX).map(|_| feed.changes(None, ReaderOf::Other).expect("opens")).collect();
+        let resumed = feed.resume(Cursor { session: WIRE, pos: 0 }, ReaderOf::Other).expect("resumes");
+        assert!(follows(&mut person));
+        assert!(!follows(&mut first), "the newer ones took its place");
+        drop((others, resumed));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reader_of_a_person_past_the_limit_is_refused() {
+        let feed = feed();
+        let mut readers: Vec<_> = (0..PERSON_READERS_MAX).map(|_| feed.changes(None, ReaderOf::Person).expect("opens")).collect();
+        assert!(feed.changes(None, ReaderOf::Person).is_err());
+        assert!(readers.iter_mut().all(follows), "those that are open go on");
+        assert!(feed.changes(None, ReaderOf::Other).is_ok(), "the others have places of their own");
+        readers.pop();
+        assert!(feed.changes(None, ReaderOf::Person).is_ok(), "one that closed leaves its place");
     }
 }

@@ -3,6 +3,7 @@
 //! [LayoutsArea] serves the area over a [LayoutHost], the app that serves it. Every call comes through the gate of that app,
 //! which asks [tiling::asks] whether a call on tiles is put to the person.
 
+mod belonging;
 mod host;
 pub mod layouts;
 pub mod panel_lanes;

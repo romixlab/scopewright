@@ -239,7 +239,7 @@ pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
 pub use sw_session::{
     Asked, FieldsShown, MarkSpot, MarkerShown, PlayAsk, PlayheadPut, RowAt, RunsExtent, SoundsChosen, fields_shown, markers, row_names,
 };
-pub use sw_session_host::feed::CHANGE_READERS_MAX;
+pub use sw_session_host::feed::{CHANGE_READERS_MAX, PERSON_READERS_MAX};
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};
 #[cfg(not(target_arch = "wasm32"))]

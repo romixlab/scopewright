@@ -2,7 +2,9 @@
 //!
 //! With the first argument `relay` it is the relay of the app instead, as `scopewright` is in a real run.
 
-use eventfull_export_module::api::{BlockOwned, FilePlanOwned, FormatInfoOwned, Preview, RequestOwned, ShapeKind, Takes, VerdictOwned};
+use eventfull_export_module::api::{
+    BlockOwned, FilePlanOwned, FormatInfoOwned, Preview, RequestOwned, ShapeKind, ShapeOwned, Takes, VerdictOwned,
+};
 use eventfull_export_module::module_api::{NeedsOwned, PermissionKindOwned, PermissionOwned};
 use eventfull_export_module::{End, Files, Format, Module, OutFile, Result, Writer, failed};
 use std::io::Write as _;
@@ -36,6 +38,8 @@ enum Bad {
     Pair,
     /// Names one file when it is asked, and two when the export starts.
     Grows,
+    /// Names one file for a table of at most [FEW] rows, and two for a longer one.
+    Turns,
     /// Names a file that a desktop opens as a program.
     Opens,
     /// Never answers which files it writes.
@@ -46,6 +50,8 @@ enum Bad {
 
 /// What follows the name of the second file.
 const SECOND: &str = "_2";
+/// The rows up to which [Bad::Turns] writes one file.
+const FEW: u64 = 2;
 
 impl Bad {
     const fn id(self) -> &'static str {
@@ -58,6 +64,7 @@ impl Bad {
             Self::Writes => "writes",
             Self::Pair => "pair",
             Self::Grows => "grows",
+            Self::Turns => "turns",
             Self::Opens => "opens",
             Self::Waits => "waits",
             Self::Notes => "notes",
@@ -74,11 +81,15 @@ impl Bad {
     }
 
     /// Whether it writes a second file for `request`.
-    const fn has_second(self, request: &RequestOwned) -> bool {
+    fn has_second(self, request: &RequestOwned) -> bool {
         match self {
             Self::Pair => true,
             // the title comes with the start of an export only
             Self::Grows => !request.title.is_empty(),
+            Self::Turns => request
+                .tracks
+                .iter()
+                .any(|track| matches!(track.shape, ShapeOwned::Table { rows: Some(rows), .. } if rows > FEW)),
             _ => false,
         }
     }
@@ -134,7 +145,7 @@ impl Writer for Writing {
 
     fn end(&mut self) -> Result<End> {
         match self.how {
-            Bad::Honest | Bad::Pair | Bad::Grows | Bad::Opens | Bad::Waits | Bad::Notes => {}
+            Bad::Honest | Bad::Pair | Bad::Grows | Bad::Turns | Bad::Opens | Bad::Waits | Bad::Notes => {}
             Bad::Stuck => stay(),
             Bad::Crash => crash(),
             Bad::Flood => flood(),
@@ -207,6 +218,7 @@ fn module() -> Module {
         Bad::Writes,
         Bad::Pair,
         Bad::Grows,
+        Bad::Turns,
         Bad::Opens,
         Bad::Waits,
         Bad::Notes,

@@ -59,7 +59,7 @@ its own, and commands call a format `module/format`.
   Settings of a module that is not here are kept (`sw_export/src/settings.rs`).
 - Done: a setting the module refuses is told at its field; one this version does not know is skipped and named.
 - Done: the export window: span, format, settings with the layer in force, the preview, the file, progress. It names
-  every file that is there already before one is written over (`sw_export_ui`).
+  every file that is there already before one is written over, also one that came after the system's dialog (`sw_export_ui`).
 - Done: the window shows the settings of any module from its type: unit, range, default and the layer in force, with an
   error at its field (`sw_tree_form/src/lib.rs`, `sw_export_ui/src/settings`).
 - Done: a program in a folder of `modules` adds formats. The Settings window lists the programs and what each asks for;

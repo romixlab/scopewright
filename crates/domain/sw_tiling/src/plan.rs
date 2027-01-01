@@ -231,10 +231,19 @@ pub fn whole_asks(tiling: &Tiling, who: &Who) -> bool {
     who.is_agent() && tiling.tiles().any(|here| !who.viewer.sees(&here.seen))
 }
 
-/// Whether the person is asked before `who` closes `widget`: a tile it does not see shows it.
+/// The projects whose tiles show `widget`; none for one that no window told of.
+pub fn projects_showing(tiling: &Tiling, widget: &WidgetRefOwned) -> Vec<SessionId> {
+    let showing = tiling.tiles().filter(|here| here.widget.as_ref() == Some(widget));
+    showing.filter_map(|here| here.seen.project).collect()
+}
+
+/// Whether the person is asked before `who` closes `widget`: a tile it does not see shows it. One that only other projects
+/// show is not asked about: the close is refused as it runs.
 pub fn closing_asks(tiling: &Tiling, who: &Who, widget: &WidgetRefOwned) -> bool {
+    let projects = projects_showing(tiling, widget);
+    let is_elsewhere = !projects.is_empty() && !projects.contains(&who.session);
     let mut showing = tiling.tiles().filter(|here| here.widget.as_ref() == Some(widget));
-    who.is_agent() && showing.any(|here| !who.viewer.sees(&here.seen))
+    who.is_agent() && !is_elsewhere && showing.any(|here| !who.viewer.sees(&here.seen))
 }
 
 /// The desk with a new tile where `goes` says, in the caller's project.

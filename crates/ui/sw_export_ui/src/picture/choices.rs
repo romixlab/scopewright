@@ -2,12 +2,12 @@
 
 use super::{Format, Look, NO_FILES, PicturePart, SIDE_MIN, SORT, Shown};
 use crate::model::TASK;
-use crate::saving::{Last, picker};
+use crate::saving::{Last, pick, picker};
 use crate::span::as_read;
 use egui::{Ui, Vec2, vec2};
 use eventfull_export_picture::{PICTURE_SIDE_MAX, PictureSize};
 use std::path::PathBuf;
-use sw_panels::{Api, Failed};
+use sw_panels::Api;
 use ve_theme::Tokens;
 use ve_theme::props::{PathField, PropertyRow, ScalarField, Segmented, hint};
 
@@ -89,7 +89,7 @@ impl PicturePart {
             let folder = Last::Folder.read(ui.ctx()).unwrap_or_default();
             let suggested = PathBuf::from(folder).join(&self.path);
             let picked = picker.save(suggested, self.format().label().to_owned(), self.format().extension().to_owned());
-            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| async move { picked.await.map_err(Failed::new) }));
+            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| pick(picked)));
         }
     }
 }

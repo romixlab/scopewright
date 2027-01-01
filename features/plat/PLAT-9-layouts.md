@@ -5,6 +5,7 @@ status: wip
 summary: "Save and load the whole arrangement by name: windows with size and monitor, tabs, tiles, widget state."
 code:
   - crates/domain/sw_layout_commands/src/layouts/mod.rs
+  - crates/domain/sw_layout_commands/src/belonging.rs
   - crates/ui/sw_panels/src/opener.rs
   - crates/product/scopewright/src/arrange.rs
   - crates/contracts/sw_layouts_api/src/tiles.rs
@@ -70,7 +71,9 @@ files with their widgets, saved, loaded, exported and imported through the `layo
   puts the tiles back. The decisions are in `sw_tiling` on the values of `sw_layouts::tiles`; the app tells
   its tiles at each frame and shows the desk it is given (`sw_scene_ui/src/scene.rs`, `scopewright/src/tiler.rs`).
 - Done: `layouts.close_widget` closes the widget's tile and answers once it is gone; where an agent works in it, the
-  person is asked (`scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/tiles.rs`.
+  person is asked (`scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/tiles.rs`. An agent or a script closes those
+  of the project of its call alone; a widget of another project is refused (`sw_layout_commands/src/belonging.rs`). Test:
+  `sw_commands_tests/tests/it/tiles.rs`.
 - Done: a load changes the tiles, never where play is. Each timeline hands its playhead, play, speed, follow state and sound to
   the one of the same number in the new layout. The zoom is the layout's. Without a timeline there, play pauses
   (`sw_timeline_ui/src/seats.rs`). Test: `scopewright/tests/it/script_tour.rs`.

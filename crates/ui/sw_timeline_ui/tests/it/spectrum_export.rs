@@ -2,7 +2,7 @@
 //! which writes the file the person's dialog answered, asks before it writes over one it did not ask about, and keeps
 //! a control that cannot be used in its place.
 
-use crate::export::{SIZE, answer_with, chosen, closed, ready, until};
+use crate::export::{SIZE, answer_with, browse_to, chosen, closed, ready, until};
 use crate::session::TestSession;
 use crate::sound::{RATE, opened_in, person_at_held};
 use crate::spectrogram::choose;
@@ -103,6 +103,33 @@ fn the_window_asks_before_it_replaces_a_file() {
     h.run_steps(2);
     assert_eq!(std::fs::read_to_string(&to).expect("the file"), "another", "nothing written before the answer");
     choose(&mut h, "Replace file");
+    closed(&mut h);
+    let written = std::fs::read_to_string(&to).expect("the file");
+    assert!(written.starts_with("# Project: "), "{written:.300}");
+}
+
+#[test]
+fn a_file_that_came_after_the_dialog_is_asked_about() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let mut h = shown(dir.path());
+    let to = dir.path().join("tone.csv");
+    open(&mut h);
+    browse_to(&mut h, &to);
+    std::fs::write(&to, "another").expect("written");
+    choose(&mut h, "Export");
+    until(&mut h, "the question", |h| h.query_by_label("Replace file").is_some());
+    assert_eq!(std::fs::read_to_string(&to).expect("the file"), "another", "nothing written before the answer");
+}
+
+#[test]
+fn a_file_the_dialog_asked_about_is_replaced_without_another_question() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let mut h = shown(dir.path());
+    let to = dir.path().join("tone.csv");
+    std::fs::write(&to, "another").expect("written");
+    open(&mut h);
+    browse_to(&mut h, &to);
+    choose(&mut h, "Export");
     closed(&mut h);
     let written = std::fs::read_to_string(&to).expect("the file");
     assert!(written.starts_with("# Project: "), "{written:.300}");

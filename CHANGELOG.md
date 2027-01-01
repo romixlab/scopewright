@@ -624,6 +624,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - "The page's device did not open" ends once the device is connected on the Devices page (PLAT-6).
 - A check that did not run says why: switched off, stopped, without a result, or not asked for yet (SCR-13).
 - MCP `follow` answers as soon as `limit` items came, instead of waiting for one more or for `wait_ms` (AI-11).
+- The export window asks before it writes over a file that came after the system's dialog (FILE-15).
+- `layouts.close_widget` from an agent or a script closes widgets of its call's project alone (PLAT-9).
+- Readers of `session.history.changes` from agents and scripts never end the feed of a panel (AI-10).
 - A picked choice stays readable under the pointer, and shows its icon while it is disabled (PLAT-1).
 - A screen reader tells the cursors and selections of others over a link (SHR-3).
 - Advice on the three motions of a sensor reaches an agent whole; the answer scrolls into view (TL-386).

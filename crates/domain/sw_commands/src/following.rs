@@ -14,8 +14,18 @@ use std::task::{Context, Poll};
 use sw_actors::Connection;
 use sw_api_types::SessionId;
 use sw_session_api::Change;
+use sw_session_host::feed::ReaderOf;
 use wire_weaver::call::{Error, ItemStream, item_stream};
 use wire_weaver::stream::Positioned;
+
+/// Whose the readers of `connection` are.
+pub(crate) fn reader_of(process: &Process, connection: Connection) -> ReaderOf {
+    if process.is_person(connection) {
+        ReaderOf::Person
+    } else {
+        ReaderOf::Other
+    }
+}
 
 /// `changes` of the project `on`; for a window of the person's on `connection` then of each session it shows after.
 pub(crate) fn follow(
@@ -75,7 +85,7 @@ impl Feed {
         };
         let session = process.window_session(self.connection);
         if session.id != self.on {
-            self.changes = session.feed.changes(None)?;
+            self.changes = session.feed.changes(None, ReaderOf::Person)?;
             self.on = session.id;
         }
         Ok(())
