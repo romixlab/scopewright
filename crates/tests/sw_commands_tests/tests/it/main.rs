@@ -72,6 +72,7 @@ mod i2c_lines;
 mod import;
 mod import_undo;
 mod joining;
+mod keep_rules;
 mod kept_grants;
 mod lane_filters;
 mod lane_list;
