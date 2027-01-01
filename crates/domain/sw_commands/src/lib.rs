@@ -124,6 +124,7 @@ mod suggest;
 mod tabs;
 mod threads_area;
 mod traffic;
+mod turns;
 mod undo_next;
 mod updates;
 mod view;

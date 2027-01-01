@@ -125,6 +125,8 @@ serde_json = { workspace = true }
 sw_tiling = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
 sw_track_reads = { workspace = true }
+# how a track says an orientation (TL-385)
+sw_turns = { workspace = true }
 # the answers to the questions in their shape (AI-36)
 sw_questions = { workspace = true }
 # charts of numbers from their descriptions (AI-43)

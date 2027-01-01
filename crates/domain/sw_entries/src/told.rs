@@ -173,7 +173,14 @@ fn is_setting(path: &str) -> bool {
 
 /// What the setting at `path` is called: its key, or what it says of a track.
 fn of_setting(path: &str) -> &str {
-    if folder(path) == eventfull_orientation::folder() { "the orientation of a track" } else { name(path) }
+    let key = path.strip_prefix(sw_api_types::DataRoot::Settings.prefix()).unwrap_or(path);
+    if folder(path) == eventfull_orientation::folder() {
+        "the orientation of a track"
+    } else if sw_data::track_settings::of_model(key).is_some() {
+        "the model of a track"
+    } else {
+        name(path)
+    }
 }
 
 /// The last part of `path`: the name of what lies there.

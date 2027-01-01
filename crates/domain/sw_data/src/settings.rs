@@ -54,6 +54,11 @@ fn value_of(value: &PathValueOwned) -> Option<String> {
     read(&item.ty.krate.crate_id, &item.ty.path, &item.value)
 }
 
+/// The value at `path` of a setting in the project of `store`, as TOML; `None` where nothing of this version lies there.
+pub(crate) fn stored_at(store: &Store, path: &str) -> Option<String> {
+    value_of(&store.path_value(path)?)
+}
+
 /// Whether the project of `store` sets `key`.
 #[must_use]
 pub fn is_set(store: &Store, key: &str) -> bool {

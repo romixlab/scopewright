@@ -10483,6 +10483,7 @@ dependencies = [
  "sw_traffic",
  "sw_traffic_api",
  "sw_tree",
+ "sw_turns",
  "sw_updates_api",
  "sw_video",
  "sw_view_api",
@@ -14636,6 +14637,18 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_self",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_turns"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_orientation",
+ "eventfull_view",
+ "sw_api_types",
+ "sw_capture",
+ "sw_track_reads",
  "ww_si",
 ]
 

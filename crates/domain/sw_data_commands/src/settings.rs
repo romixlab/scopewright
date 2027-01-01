@@ -2,7 +2,8 @@
 //! way of an older version.
 //!
 //! Where a value lies is [sw_data::settings]'. Which keys a project may set, and what they take, is
-//! [sw_settings::project_keys]'. Here is who calls, on which project, and that a change is in use at once.
+//! [sw_settings::project_keys]'; the model of a track is [sw_data::track_settings]' (TL-385). Here is who calls, on which
+//! project, and that a change is in use at once.
 
 use crate::asks::KEEPING_EXPORTS;
 use crate::files::edited;
@@ -14,7 +15,7 @@ use sw_api_types::EntryRef;
 use sw_calls::caller;
 use sw_capture::Actor;
 use sw_capture::eventfull_store::Store;
-use sw_data::settings;
+use sw_data::{settings, track_settings};
 use sw_data_api::{
     DATA_REPLY_MAX, DataError, OldItems, ProjectSettingOwned, SETTINGS_PAGE_MAX, SettingError, SettingLayer, SettingPageOwned,
     SettingUseOwned,
@@ -107,20 +108,30 @@ fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(cut(text, MAX).to_owned()).expect("cut to MAX")
 }
 
+/// Refuses a `key` that no project sets, and a `value` it does not take.
+fn check(process: &impl DataHost, key: &str, value: &str) -> Reply<()> {
+    if track_settings::of_model(key).is_some() {
+        let is_file = track_settings::model_path(value).is_some();
+        return if is_file { Ok(()) } else { Err(why(SettingError::WrongValue)) };
+    }
+    project_keys::may_set(key).map_err(|error| {
+        why(match error {
+            NotForProjects::Unknown => SettingError::UnknownKey,
+            NotForProjects::Never => SettingError::NotForProjects,
+        })
+    })?;
+    project_keys::check_value(key, value).map_err(|_wrong| why(SettingError::WrongValue))?;
+    if key == EXPORT_GROUPS {
+        exports_json(value)
+            .and_then(|json| sw_export::checked(&process.export_modules().modules(), json))
+            .map_err(|_wrong| why(SettingError::WrongValue))?;
+    }
+    Ok(())
+}
+
 pub(crate) async fn set(process: &impl DataHost, cx: &CallContext, key: String, value: Option<String>) -> Reply<()> {
     if let Some(value) = &value {
-        project_keys::may_set(&key).map_err(|error| {
-            why(match error {
-                NotForProjects::Unknown => SettingError::UnknownKey,
-                NotForProjects::Never => SettingError::NotForProjects,
-            })
-        })?;
-        project_keys::check_value(&key, value).map_err(|_wrong| why(SettingError::WrongValue))?;
-        if key == EXPORT_GROUPS {
-            exports_json(value)
-                .and_then(|json| sw_export::checked(&process.export_modules().modules(), json))
-                .map_err(|_wrong| why(SettingError::WrongValue))?;
-        }
+        check(process, &key, value)?;
     }
     let session = process.session_of(cx)?;
     let seen = shown::held(process, cx, &*session, (CHANGING_A_SETTING, &settings::path_of(&key))).await?;

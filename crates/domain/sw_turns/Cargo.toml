@@ -1,0 +1,24 @@
+[package]
+name = "sw_turns"
+description = "How a track says an orientation, and how its thing stands at a time"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the convention of a track, and the turn its numbers say by it
+eventfull_orientation = { workspace = true, features = ["std"] }
+# the numbers of a track and their units, as its lane names them
+eventfull_view = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+# the numbers in effect at a time
+sw_track_reads = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
