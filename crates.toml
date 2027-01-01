@@ -135,7 +135,7 @@ sw_session_clock = { layer = "domain", wasm = true, desc = "The clocks of a proj
 sw_project_file = { layer = "domain", wasm = true, desc = "A project on disk: its file and its folder of files, found, measured and removed together", deps = [] }
 
 # --- domain: capture and decoding (TL, DEC)
-sw_capture = { layer = "domain", wasm = true, desc = "A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items", deps = ["sw_items", "sw_clock", "sw_devices", "sw_delay", "sw_session_clock", "sw_late_testkit"] }
+sw_capture = { layer = "domain", wasm = true, desc = "A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items", deps = ["sw_items", "sw_clock", "sw_devices", "sw_delay", "sw_session_clock"] }
 sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine", deps = ["sw_lines", "sw_reader", "sw_decode_api", "sw_can_items", "sw_items", "sw_capture", "sw_describe", "sw_link", "sw_session_clock", "sw_late_testkit"] }
 sw_attach = { layer = "domain", wasm = true, desc = "Decoders attached to the sources of a session: attaching, detaching, how fast they decode, and their tracks as sources", deps = ["sw_api_types", "sw_capture", "sw_decode", "sw_items", "sw_jobs", "sw_script", "sw_script_api", "sw_session", "sw_session_api", "sw_session_host"] }
 

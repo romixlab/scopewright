@@ -90,13 +90,14 @@ impl Draft {
             ui.muted_label(why);
             return None;
         }
-        let chosen = self.track(ui, row, offers);
-        if let Some(offer) = chosen {
-            let bound = bound_to(row, (offer.source, offer.number)).ok()?;
-            // the unit that the track tells holds: one chosen for the track before would be wrong
-            let unit = if offer.unit.is_empty() { bound.unit } else { None };
-            return Some(Ask::Bind(JointBindingOwned { unit, ..bound }));
+        if let Some(offer) = self.track(ui, row, offers) {
+            return bound_by(row, offer);
         }
+        self.numbers(ui, row)
+    }
+
+    /// Draws how the number moves the joint, once it is bound; what the person asked for.
+    fn numbers(&mut self, ui: &mut Ui, row: &Row) -> Option<Ask> {
         let now = self.now.as_mut()?;
         let before = now.clone();
         let is_settled = numbers(ui, now, row.moves);
@@ -130,6 +131,14 @@ impl Draft {
         Tip::new("Another track").text("Shows the numbers this joint can be bound to instead").show(head);
         chosen.flatten()
     }
+}
+
+/// Asks to bind the joint of `row` to the number `offer`.
+fn bound_by(row: &Row, offer: Offer) -> Option<Ask> {
+    let bound = bound_to(row, (offer.source, offer.number)).ok()?;
+    // the unit that the track tells holds: one chosen for the track before would be wrong
+    let unit = if offer.unit.is_empty() { bound.unit } else { None };
+    Some(Ask::Bind(JointBindingOwned { unit, ..bound }))
 }
 
 /// Why the number `offer` does not move the joint of `row`: its track counts in a unit of something else.

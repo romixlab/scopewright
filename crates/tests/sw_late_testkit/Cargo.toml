@@ -14,5 +14,8 @@ sw_capture = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_session_clock = { workspace = true }
 
+[dev-dependencies]
+eventfull_core = { workspace = true }
+
 [lints]
 workspace = true

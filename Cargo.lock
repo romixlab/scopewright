@@ -10187,7 +10187,6 @@ dependencies = [
  "sw_delay",
  "sw_devices",
  "sw_items",
- "sw_late_testkit",
  "sw_session_clock",
  "tempfile",
  "wire_weaver",
@@ -12017,6 +12016,7 @@ dependencies = [
 name = "sw_late_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_core",
  "sw_capture",
  "sw_items",
  "sw_session_clock",

@@ -45,15 +45,7 @@ pub fn told(of: &OrientationOwned) -> Result<api::OrientationOwned, NoConvention
             Direction::WorldToBody => api::OrientationDirection::WorldToBody,
             Direction::Unknown(_) => return Err(later()),
         },
-        up: match of.up {
-            AxisDirection::PlusX => api::OrientationUp::PlusX,
-            AxisDirection::MinusX => api::OrientationUp::MinusX,
-            AxisDirection::PlusY => api::OrientationUp::PlusY,
-            AxisDirection::MinusY => api::OrientationUp::MinusY,
-            AxisDirection::PlusZ => api::OrientationUp::PlusZ,
-            AxisDirection::MinusZ => api::OrientationUp::MinusZ,
-            AxisDirection::Unknown(_) => return Err(later()),
-        },
+        up: up_told(of.up)?,
         mounting: of.mounting.map(mounting_told),
         name: name(&of.name)?,
         frame: name(&of.frame)?,
@@ -76,80 +68,120 @@ pub fn kept(of: &api::OrientationOwned) -> Result<OrientationOwned, NoConvention
             api::OrientationDirection::WorldToBody => Direction::WorldToBody,
             api::OrientationDirection::Unknown(_) => return Err(later()),
         },
-        up: match of.up {
-            api::OrientationUp::PlusX => AxisDirection::PlusX,
-            api::OrientationUp::MinusX => AxisDirection::MinusX,
-            api::OrientationUp::PlusY => AxisDirection::PlusY,
-            api::OrientationUp::MinusY => AxisDirection::MinusY,
-            api::OrientationUp::PlusZ => AxisDirection::PlusZ,
-            api::OrientationUp::MinusZ => AxisDirection::MinusZ,
-            api::OrientationUp::Unknown(_) => return Err(later()),
-        },
+        up: up_kept(of.up)?,
         mounting: of.mounting.map(mounting_kept),
     })
 }
 
 fn form_told(form: &FormOwned) -> Result<api::OrientationFormOwned, NoConvention> {
     Ok(match form {
-        FormOwned::Quaternion { w, x, y, z } => api::OrientationFormOwned::Quaternion {
-            w: number_told(w)?,
-            x: number_told(x)?,
-            y: number_told(y)?,
-            z: number_told(z)?,
-        },
-        FormOwned::Angles { first, second, third, about, unit, values } => api::OrientationFormOwned::Angles {
-            first: axis_told(*first)?,
-            second: axis_told(*second)?,
-            third: axis_told(*third)?,
-            about: match about {
-                About::Fixed => api::OrientationAbout::Fixed,
-                About::Turning => api::OrientationAbout::Turning,
-                About::Unknown(_) => return Err(later()),
-            },
-            unit: match unit {
-                None => None,
-                Some(AngleUnit::Radians) => Some(api::OrientationUnit::Radians),
-                Some(AngleUnit::Degrees) => Some(api::OrientationUnit::Degrees),
-                Some(AngleUnit::Turns) => Some(api::OrientationUnit::Turns),
-                Some(AngleUnit::Unknown(_)) => return Err(later()),
-            },
-            values: numbers_told(values)?,
-        },
+        FormOwned::Quaternion { w, x, y, z } => quaternion_told([w, x, y, z])?,
+        FormOwned::Angles { first, second, third, about, unit, values } => {
+            let values = numbers_told(values)?;
+            let [first, second, third] = [first, second, third].map(|axis| axis_told(*axis));
+            api::OrientationFormOwned::Angles {
+                first: first?,
+                second: second?,
+                third: third?,
+                about: about_told(*about)?,
+                unit: unit.map(unit_told).transpose()?,
+                values,
+            }
+        }
         FormOwned::Matrix { values } => api::OrientationFormOwned::Matrix { values: numbers_told(values)? },
         FormOwned::Unknown(_) => return Err(later()),
     })
 }
 
+/// A quaternion of the numbers w, x, y and z.
+fn quaternion_told(numbers: [&SourceOwned; 4]) -> Result<api::OrientationFormOwned, NoConvention> {
+    let [w, x, y, z] = numbers.map(number_told);
+    Ok(api::OrientationFormOwned::Quaternion { w: w?, x: x?, y: y?, z: z? })
+}
+
 fn form_kept(form: &api::OrientationFormOwned) -> Result<FormOwned, NoConvention> {
     Ok(match form {
-        api::OrientationFormOwned::Quaternion { w, x, y, z } => FormOwned::Quaternion {
-            w: number_kept(w)?,
-            x: number_kept(x)?,
-            y: number_kept(y)?,
-            z: number_kept(z)?,
-        },
-        api::OrientationFormOwned::Angles { first, second, third, about, unit, values } => FormOwned::Angles {
-            first: axis_kept(*first)?,
-            second: axis_kept(*second)?,
-            third: axis_kept(*third)?,
-            about: match about {
-                api::OrientationAbout::Fixed => About::Fixed,
-                api::OrientationAbout::Turning => About::Turning,
-                api::OrientationAbout::Unknown(_) => return Err(later()),
-            },
-            unit: match unit {
-                None => None,
-                Some(api::OrientationUnit::Radians) => Some(AngleUnit::Radians),
-                Some(api::OrientationUnit::Degrees) => Some(AngleUnit::Degrees),
-                Some(api::OrientationUnit::Turns) => Some(AngleUnit::Turns),
-                Some(api::OrientationUnit::Unknown(_)) => return Err(later()),
-            },
-            values: values.iter().map(number_kept).collect::<Result<_, _>>()?,
-        },
+        api::OrientationFormOwned::Quaternion { w, x, y, z } => quaternion_kept([w, x, y, z])?,
+        api::OrientationFormOwned::Angles { first, second, third, about, unit, values } => {
+            let values = values.iter().map(number_kept).collect::<Result<_, _>>()?;
+            let [first, second, third] = [first, second, third].map(|axis| axis_kept(*axis));
+            FormOwned::Angles {
+                first: first?,
+                second: second?,
+                third: third?,
+                about: about_kept(*about)?,
+                unit: unit.map(unit_kept).transpose()?,
+                values,
+            }
+        }
         api::OrientationFormOwned::Matrix { values } => FormOwned::Matrix {
             values: values.iter().map(number_kept).collect::<Result<_, _>>()?,
         },
         api::OrientationFormOwned::Unknown(_) => return Err(later()),
+    })
+}
+
+/// A quaternion of the numbers w, x, y and z.
+fn quaternion_kept(numbers: [&api::OrientationNumberOwned; 4]) -> Result<FormOwned, NoConvention> {
+    let [w, x, y, z] = numbers.map(number_kept);
+    Ok(FormOwned::Quaternion { w: w?, x: x?, y: y?, z: z? })
+}
+
+fn up_told(up: AxisDirection) -> Result<api::OrientationUp, NoConvention> {
+    Ok(match up {
+        AxisDirection::PlusX => api::OrientationUp::PlusX,
+        AxisDirection::MinusX => api::OrientationUp::MinusX,
+        AxisDirection::PlusY => api::OrientationUp::PlusY,
+        AxisDirection::MinusY => api::OrientationUp::MinusY,
+        AxisDirection::PlusZ => api::OrientationUp::PlusZ,
+        AxisDirection::MinusZ => api::OrientationUp::MinusZ,
+        AxisDirection::Unknown(_) => return Err(later()),
+    })
+}
+
+fn up_kept(up: api::OrientationUp) -> Result<AxisDirection, NoConvention> {
+    Ok(match up {
+        api::OrientationUp::PlusX => AxisDirection::PlusX,
+        api::OrientationUp::MinusX => AxisDirection::MinusX,
+        api::OrientationUp::PlusY => AxisDirection::PlusY,
+        api::OrientationUp::MinusY => AxisDirection::MinusY,
+        api::OrientationUp::PlusZ => AxisDirection::PlusZ,
+        api::OrientationUp::MinusZ => AxisDirection::MinusZ,
+        api::OrientationUp::Unknown(_) => return Err(later()),
+    })
+}
+
+fn about_told(about: About) -> Result<api::OrientationAbout, NoConvention> {
+    Ok(match about {
+        About::Fixed => api::OrientationAbout::Fixed,
+        About::Turning => api::OrientationAbout::Turning,
+        About::Unknown(_) => return Err(later()),
+    })
+}
+
+fn about_kept(about: api::OrientationAbout) -> Result<About, NoConvention> {
+    Ok(match about {
+        api::OrientationAbout::Fixed => About::Fixed,
+        api::OrientationAbout::Turning => About::Turning,
+        api::OrientationAbout::Unknown(_) => return Err(later()),
+    })
+}
+
+fn unit_told(unit: AngleUnit) -> Result<api::OrientationUnit, NoConvention> {
+    Ok(match unit {
+        AngleUnit::Radians => api::OrientationUnit::Radians,
+        AngleUnit::Degrees => api::OrientationUnit::Degrees,
+        AngleUnit::Turns => api::OrientationUnit::Turns,
+        AngleUnit::Unknown(_) => return Err(later()),
+    })
+}
+
+fn unit_kept(unit: api::OrientationUnit) -> Result<AngleUnit, NoConvention> {
+    Ok(match unit {
+        api::OrientationUnit::Radians => AngleUnit::Radians,
+        api::OrientationUnit::Degrees => AngleUnit::Degrees,
+        api::OrientationUnit::Turns => AngleUnit::Turns,
+        api::OrientationUnit::Unknown(_) => return Err(later()),
     })
 }
 
