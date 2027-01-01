@@ -37,6 +37,7 @@ A panel file (DEV-41) is made and filled in the window. Its parts are unlocked b
   texts. Then come the items of a connected device, in the groups of its API. A click on an item adds the part that fits it
   best: a button for a call without arguments, a switch, a choice or a field for a value that is set, a reading for one that is
   only read. Small buttons add the others, such as a slider or a chart. An item that no part fits is off and says why.
+  The list has a fixed height and scrolls, so it never moves the parts under the pointer.
 - **Where a part goes.** Into the picked part, or beside it where nothing stands in it. Without a pick it goes into the first grid
   or free area, at the next free place.
 - **By drag.** The name of an item in the tree of a device is dragged onto the unlocked panel, recorded or not. In a grid or a

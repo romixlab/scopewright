@@ -194,11 +194,11 @@ impl Drawing<'_> {
     /// other.
     fn placed(&mut self, ui: &mut Ui, at: NodeIndex) {
         let view = self.view;
-        let Some(mut open) = self.boards.take(view, at, ui.scope_id()) else {
+        let Some(open) = self.boards.take(view, at, ui.scope_id()) else {
             return self.nodes(ui, view.children(at), Room::Column);
         };
         // a board in a part of another one is moved with it: its own parts rest until the person goes inside
-        open.set_editing(view.is_arranged(at) && ui.is_enabled());
+        let mut open = open.editing(view.is_arranged(at) && ui.is_enabled());
         let is_resting = view.arranging.is_on() && !open.view.is_editing();
         let shown = open.view.show(ui, &mut open.editor, |ui, part| {
             // the board around what is arranged: its other parts do not act either

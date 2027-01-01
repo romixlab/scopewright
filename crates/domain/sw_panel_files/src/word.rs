@@ -57,28 +57,29 @@ impl Word {
         Self::Table,
     ];
 
-    /// Each word as the text has it, and what it does.
-    const TOLD: [(Self, &'static str, &'static str); 16] = [
-        (Self::Section, "section", "A group of parts under a title"),
-        (Self::Tabs, "tabs", "Pages, with one of them in front: each part in it is a page"),
-        (Self::Row, "row", "Parts beside each other, in the order of the text"),
-        (Self::Grid, "grid", "Columns and rows: a part is dragged to its cells"),
-        (Self::Free, "free", "An area in which a part is dragged to any place"),
-        (Self::Text, "text", "A text that stays; its words are written in the file"),
-        (Self::Reading, "reading", "Shows the value"),
-        (Self::Chart, "chart", "Draws the course of the value over the last seconds"),
-        (Self::Progress, "progress", "Shows a share as a bar from 0 to 100 %"),
-        (Self::Status, "status", "Shows the value as a state"),
-        (Self::Table, "table", "Lists the values as they come"),
-        (Self::Field, "field", "Sets the value that is typed"),
+    /// Each word as the text has it, as a person calls it, and what it does.
+    const TOLD: [(Self, &'static str, &'static str, &'static str); 16] = [
+        (Self::Section, "section", "a section", "A group of parts under a title"),
+        (Self::Tabs, "tabs", "pages", "Pages, with one of them in front: each part in it is a page"),
+        (Self::Row, "row", "a row", "Parts beside each other, in the order of the text"),
+        (Self::Grid, "grid", "a grid", "Columns and rows: a part is dragged to its cells"),
+        (Self::Free, "free", "a free area", "An area in which a part is dragged to any place"),
+        (Self::Text, "text", "a text", "A text that stays; its words are written in the file"),
+        (Self::Reading, "reading", "a reading", "Shows the value"),
+        (Self::Chart, "chart", "a chart", "Draws the course of the value over the last seconds"),
+        (Self::Progress, "progress", "a progress bar", "Shows a share as a bar from 0 to 100 %"),
+        (Self::Status, "status", "a status", "Shows the value as a state"),
+        (Self::Table, "table", "a table", "Lists the values as they come"),
+        (Self::Field, "field", "a field", "Sets the value that is typed"),
         (
             Self::Slider,
             "slider",
+            "a slider",
             "Sets the value that is dragged. It needs min and max, which are written in the file; until then it is typed",
         ),
-        (Self::Switch, "switch", "Switches it on and off"),
-        (Self::Choice, "choice", "Sets one of its values"),
-        (Self::Button, "button", "Calls it"),
+        (Self::Switch, "switch", "a switch", "Switches it on and off"),
+        (Self::Choice, "choice", "a choice", "Sets one of its values"),
+        (Self::Button, "button", "a button", "Calls it"),
     ];
 
     /// The word of the text.
@@ -86,15 +87,26 @@ impl Word {
         self.told().0
     }
 
-    /// What it does, as a sentence.
-    pub fn about(self) -> &'static str {
+    /// What a person calls it, with its article: `a free area`, `pages`.
+    pub fn named(self) -> &'static str {
         self.told().1
     }
 
-    fn told(self) -> (&'static str, &'static str) {
+    /// The same without the article, for a small button: `free area`.
+    pub fn noun(self) -> &'static str {
+        let named = self.named();
+        named.strip_prefix("a ").unwrap_or(named)
+    }
+
+    /// What it does, as a sentence.
+    pub fn about(self) -> &'static str {
+        self.told().2
+    }
+
+    fn told(self) -> (&'static str, &'static str, &'static str) {
         let found = Self::TOLD.iter().find(|(word, ..)| *word == self);
-        let (_, text, about) = found.expect("the table has every word: a test walks them");
-        (text, about)
+        let (_, text, named, about) = found.expect("the table has every word: a test walks them");
+        (text, named, about)
     }
 
     /// Whether other parts stand in it.
@@ -146,6 +158,8 @@ mod tests {
         for word in Word::PLAIN.into_iter().chain(Word::OF_ITEMS) {
             assert!(!word.text().is_empty() && !word.about().is_empty(), "{word:?}");
         }
+        assert_eq!((Word::Free.named(), Word::Free.noun()), ("a free area", "free area"));
+        assert_eq!((Word::Tabs.named(), Word::Tabs.noun()), ("pages", "pages"));
         assert!(Word::PLAIN.iter().all(|word| word.kind(UseIndex::new(0)).is_none()));
         assert!(Word::OF_ITEMS.iter().all(|word| word.kind(UseIndex::new(0)).is_some()));
     }

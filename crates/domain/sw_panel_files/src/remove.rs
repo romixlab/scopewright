@@ -105,7 +105,7 @@ panel supply title="Bench" words=1 {
     }
     // the values
     grid g columns=12 {
-        reading v of="psu.output.voltage" column=1 row=1 // at the clamps
+        reading v of="psu.output.voltage" label="Voltage" column=1 row=1 // at the clamps
         /* kept */
         section s title="More" column=1 row=2 {
             text t says="a } in a text" // goes with the section
@@ -120,7 +120,7 @@ panel supply title="Bench" words=1 {
     #[test]
     fn a_part_goes_with_its_words_alone() {
         let without = without_part(PANEL, "v").expect("it is there");
-        assert_eq!(without, PANEL.replace(r#"reading v of="psu.output.voltage" column=1 row=1 "#, ""));
+        assert_eq!(without, PANEL.replace(r#"reading v of="psu.output.voltage" label="Voltage" column=1 row=1 "#, ""));
         assert!(without.contains("        // at the clamps\n"), "its comment stays");
         assert!(without.contains("device psu"), "the device stays for the next part");
         let without = without_part(PANEL, "a").expect("it is there");

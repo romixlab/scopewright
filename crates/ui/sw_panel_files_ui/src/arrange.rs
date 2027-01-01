@@ -15,6 +15,10 @@ use ve_board_ui::{BoardView, Editor, Style};
 /// A grid narrower than this, in points, shows half its columns, and one of half this width a quarter.
 const GRID_WIDTH_MIN: f32 = 360.0;
 
+/// The same for each column of a grid whose parts are arranged: they are moved over the columns of the file, also where the
+/// grid has only a part of the width of another one.
+const ARRANGED_COLUMN_MIN: f32 = 24.0;
+
 /// Why the widgets of a panel do not act while its parts are arranged.
 pub(crate) const ARRANGING: &str = "The parts are being arranged: switch Arrange off to use them";
 
@@ -137,15 +141,19 @@ pub(crate) struct OpenBoard {
 impl OpenBoard {
     /// The sizes that the board is drawn with.
     pub(crate) fn view_style(&self) -> Style {
-        style_of(self.editor.board())
+        style_of(self.editor.board(), self.view.is_editing())
     }
 
-    /// Lets the person move its blocks, or ends that.
-    pub(crate) fn set_editing(&mut self, is_on: bool) {
-        // each call lets go of the block in the hand
-        if self.view.is_editing() != is_on {
-            self.view.set_editing(&mut self.editor, is_on);
+    /// The board with its blocks in the hand of the person, or at rest.
+    pub(crate) fn editing(self, is_on: bool) -> Self {
+        // each change lets go of the block in the hand
+        if self.view.is_editing() == is_on {
+            return self;
         }
+        let Self { view, mut editor } = self;
+        let mut view = view.style(style_of(editor.board(), is_on));
+        view.set_editing(&mut editor, is_on);
+        Self { view, editor }
     }
 }
 
@@ -161,7 +169,7 @@ impl Boards {
             Board::Grid(_) => "Grid",
             Board::Free(_) => "Free area",
         };
-        let style = style_of(&board);
+        let style = style_of(&board, false);
         let label = panel.node(at).map(|(node, _)| node.label.as_str()).filter(|label| !label.is_empty());
         let view = BoardView::new(salt)
             .title(label.unwrap_or(title))
@@ -222,13 +230,14 @@ pub(crate) const fn is_board(kind: &KindOwned) -> bool {
     matches!(kind, KindOwned::Grid { .. } | KindOwned::Free { .. })
 }
 
-fn style_of(board: &Board<NodeIndex>) -> Style {
+fn style_of(board: &Board<NodeIndex>, is_arranged: bool) -> Style {
     let Board::Grid(grid) = board else {
         return Style::default();
     };
     let columns = u16::try_from(grid.columns).unwrap_or(u16::MAX).max(1);
+    let shared = GRID_WIDTH_MIN / f32::from(columns);
     Style {
-        cell_min: GRID_WIDTH_MIN / f32::from(columns),
+        cell_min: if is_arranged { shared.min(ARRANGED_COLUMN_MIN) } else { shared },
         ..Style::default()
     }
 }

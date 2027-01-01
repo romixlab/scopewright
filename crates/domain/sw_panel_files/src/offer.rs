@@ -139,7 +139,7 @@ pub fn fitting(path: &str, model: &ApiBundleOwned) -> Result<Vec<Word>, String> 
     let none = nothing();
     let of = UseIndex::new(0);
     let judged = |word: Word| {
-        let kind = word.kind(of).ok_or_else(|| format!("{} shows no item", word.text()))?;
+        let kind = word.kind(of).ok_or_else(|| format!("No item is shown by {}", word.named()))?;
         fit::fit(&none, &kind, path, model).and_then(|fit| worth(word, &kind, fit))
     };
     let words: Vec<_> = Word::OF_ITEMS.into_iter().filter(|word| judged(*word).is_ok()).collect();
@@ -163,7 +163,7 @@ fn worth(word: Word, kind: &KindOwned, fit: Fit) -> Result<(), String> {
         KindOwned::Table { .. } => !is_number && fit.is_stream,
         _ => true,
     };
-    helps.then_some(()).ok_or_else(|| format!("A {} does not help here", word.text()))
+    helps.then_some(()).ok_or_else(|| format!("It does not help as {}", word.named()))
 }
 
 /// A panel without a part, for a judgement that reads no number of it.

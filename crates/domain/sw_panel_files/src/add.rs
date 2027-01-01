@@ -272,7 +272,7 @@ panel supply title="Bench" words=1 {
         device psu api="bench_supply" // on the shelf
     }
     grid g columns=12 {
-        reading voltage of="psu.output.voltage" column=1 row=1 column-span=6 // at the clamps
+        reading voltage of="psu.output.voltage" label="Voltage" column=1 row=1 column-span=6 // at the clamps
         // the end
     }
 }
@@ -344,6 +344,7 @@ panel supply title="Bench" words=1 {
     fn every_plain_word_is_written_and_takes_a_part() {
         let mut text = PANEL.to_owned();
         for word in Word::PLAIN {
+            with_part(PANEL, &new(word, None, None)).unwrap_or_else(|why| panic!("{word:?} at the end: {why}"));
             let added = with_part(&text, &new(word, None, Some("g"))).unwrap_or_else(|why| panic!("{word:?}: {why}"));
             text = added.text;
             if word.is_container() {

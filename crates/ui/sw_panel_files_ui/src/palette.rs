@@ -7,7 +7,7 @@ use crate::nest::name_of;
 use crate::seats::Seats;
 use crate::stock::Stock;
 use crate::view::PanelView;
-use egui::{Button, DragValue, Role, Ui, WidgetInfo};
+use egui::{Button, DragValue, Role, ScrollArea, Ui, UiBuilder, WidgetInfo};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_fields_ui::DeviceItem;
@@ -24,13 +24,16 @@ use ve_theme::Tip;
 use ve_theme::props::hint;
 use ww_self::ApiBundleOwned;
 
-/// The words of `ww_panel` that a file of a project cannot have, each with what it is.
-const OF_MODULES: [(&str, &str); 2] = [
-    ("settings", "The settings of a module as a form"),
-    ("canvas", "A picture that a module draws"),
+/// The parts of `ww_panel` that a file of a project cannot have: what is on the button, its name, and what the part is.
+const OF_MODULES: [(&str, &str, &str); 2] = [
+    ("settings", "Add settings", "The settings of a module as a form"),
+    ("canvas", "Add a canvas", "A picture that a module draws"),
 ];
 /// Why not.
 const NO_MODULE: &str = "It shows what a module sends, and no module stands behind a panel file";
+/// The height of the list in points, whatever is in it. The parts stand under it: a list that grew as the API of a device
+/// came, or as a part was picked, would move them away from the pointer.
+const LIST_HEIGHT: f32 = 240.0;
 /// Why nothing is done to a part while none is picked.
 const NONE_PICKED: &str = "No part is picked: click one first";
 
@@ -107,26 +110,33 @@ pub(crate) fn addition(
 
 /// A frame of the list.
 pub(crate) fn ui(ui: &mut Ui, palette: &mut Palette, view: &PanelView, asks: &mut Vec<Ask>) {
-    ui.push_id("parts to add", |ui| {
-        in_hand(ui, view, asks);
-        let into = view.container();
-        hint(
-            ui,
-            match into {
-                Some(node) => format!("A click adds a part to {}, at the next free place.", name_of(node)),
-                None => "A click adds a part at the end of the panel. In a grid or a free area it can be moved by hand.".to_owned(),
-            },
-        );
-        let into = into.map(|node| node.id.clone());
-        plain(ui, into.as_deref(), asks);
-        let devices = match view.seats.connected() {
-            Ok(devices) => devices,
-            Err(why) => return drop(hint(ui, why)),
-        };
-        if let Some(device) = chosen(ui, palette, view, devices) {
-            items(ui, palette, view, (device, into.as_deref()), asks);
-        }
+    // an id that does not count what stands above: a line that comes there would take a click from the button it is on
+    let builder = UiBuilder::new().scope_id(ui.scope_id().with("parts to add"));
+    ui.scope_builder(builder, |ui| {
+        let area = ScrollArea::vertical().max_height(LIST_HEIGHT).min_scrolled_height(LIST_HEIGHT);
+        area.auto_shrink(false).show(ui, |ui| list(ui, palette, view, asks));
     });
+}
+
+fn list(ui: &mut Ui, palette: &mut Palette, view: &PanelView, asks: &mut Vec<Ask>) {
+    in_hand(ui, view, asks);
+    let into = view.container();
+    hint(
+        ui,
+        match into {
+            Some(node) => format!("A click adds a part to {}, at the next free place.", name_of(node)),
+            None => "A click adds a part at the end of the panel. In a grid or a free area it can be moved by hand.".to_owned(),
+        },
+    );
+    let into = into.map(|node| node.id.clone());
+    plain(ui, into.as_deref(), asks);
+    let devices = match view.seats.connected() {
+        Ok(devices) => devices,
+        Err(why) => return drop(hint(ui, why)),
+    };
+    if let Some(device) = chosen(ui, palette, view, devices) {
+        items(ui, palette, view, (device, into.as_deref()), asks);
+    }
 }
 
 /// What can be done to the part that is picked, and the way back from a board inside a part.
@@ -166,14 +176,14 @@ fn in_hand(ui: &mut Ui, view: &PanelView, asks: &mut Vec<Ask>) {
 fn plain(ui: &mut Ui, into: Option<&str>, asks: &mut Vec<Ask>) {
     ui.horizontal_wrapped(|ui| {
         for word in Word::PLAIN {
-            if button(ui, (word.text(), &format!("Add a {}", word.text())), word.about(), None) {
+            if button(ui, (word.noun(), &format!("Add {}", word.named())), word.about(), None) {
                 let into = into.map(str::to_owned);
                 let new = Addition { word, item: None, label: String::new(), into, near: None };
                 asks.push(Ask::Add { new: Box::new(new), role: None });
             }
         }
-        for (word, about) in OF_MODULES {
-            button(ui, (word, &format!("Add a {word}")), about, Some(NO_MODULE));
+        for (noun, name, about) in OF_MODULES {
+            button(ui, (noun, name), about, Some(NO_MODULE));
         }
     });
 }
@@ -249,13 +259,13 @@ fn item_ui(ui: &mut Ui, palette: &mut Palette, item: &Offered) -> Option<Word> {
         };
         let usual = words
             .first()
-            .map_or_else(String::new, |word| format!("A click adds a {}. {}.", word.text(), word.about()));
+            .map_or_else(String::new, |word| format!("A click adds {}. {}.", word.named(), word.about()));
         let about = format!("{}\n{usual}", item.docs);
         if button(ui, (&item.name, &format!("Add {}", item.path)), about.trim(), off) {
             clicked = words.first().copied();
         }
         for word in words.iter().skip(1) {
-            if button(ui, (word.text(), &format!("Add a {} of {}", word.text(), item.path)), word.about(), None) {
+            if button(ui, (word.noun(), &format!("Add {} of {}", word.named(), item.path)), word.about(), None) {
                 clicked = Some(*word);
             }
         }

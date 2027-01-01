@@ -34,7 +34,9 @@ impl Drawing<'_> {
         let is_group = is_group(&node.kind);
         // a group lies under its parts, so that each of them is picked by itself
         let sense = if is_group { Sense::click() } else { Sense::hover() };
-        let scope = ui.scope_builder(UiBuilder::new().sense(sense), |ui| {
+        // an id that does not count what stands above, so that a line that comes there does not take the keyboard away
+        let builder = UiBuilder::new().sense(sense).scope_id(ui.scope_id().with("part in order"));
+        let scope = ui.scope_builder(builder, |ui| {
             if !is_group {
                 rest(ui);
             }
@@ -114,10 +116,7 @@ impl Drawing<'_> {
     fn drop_on(&mut self, ui: &Ui, rect: Rect, to: (Option<String>, Option<Position>)) {
         let Some(item) = dragged_item(ui.ctx()) else { return };
         let fits = self.palette.fitting(&self.view.seats, &item);
-        let does = fits
-            .as_ref()
-            .map(|(word, _)| format!("Adds a {} of {}", word.text(), item.path))
-            .unwrap_or_default();
+        let does = fits.as_ref().map(|(word, _)| format!("Adds {} of {}", word.named(), item.path)).unwrap_or_default();
         let takes = fits.as_ref().map(drop).map_err(String::as_str);
         let id = ui.scope_id().with(("panel drop", &to.0));
         if offer_item(ui, id, rect, (&does, takes)).is_some()
@@ -154,7 +153,8 @@ pub(crate) fn rest(ui: &mut Ui) {
     ui.disable(); // spirit-level: allow(U0005) the part around it answers, and the lock on the head says why it rests
 }
 
-/// The cell of a grid drawn in `rect` under the `pointer`. `None` while a narrow tile shows fewer columns than the file has.
+/// The cell of a grid drawn in `rect` under the `pointer`. `None` in a tile so narrow that it shows fewer columns than
+/// the file has.
 fn cell(rect: Rect, pointer: Pos2, (columns, row, style): (u32, ve_board::Pt, Style)) -> Option<Position> {
     if shown_columns(columns, rect.width(), style.cell_min) != columns {
         return None;

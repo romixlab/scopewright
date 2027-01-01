@@ -32,7 +32,8 @@ A panel file (DEV-41) has two groups that give each part its place. In a `grid` 
 - **The file.** Each step writes the same file as an edit by hand does. Only the words of the places change: comments, order and
   spaces stay. Each step is one undo step of the project. The file is read before each write, so another edit stays.
 - **An error in the file** switches arranging off. The lock says why until the file is good again.
-- **A narrow tile** packs a grid into half or a quarter of its columns and does not change the file. Parts cannot be moved then.
+- **A narrow tile** packs a grid into half or a quarter of its columns and does not change the file. A grid whose parts are
+  arranged shows all its columns. Only where one would be narrower than 24 points it stays packed, and no part can be moved.
 - **A part higher than its place** scrolls in it. A chart fills its place.
 
 DEV-43 adds and removes parts by hand, and arranges a grid or a free area inside a part of another one.
