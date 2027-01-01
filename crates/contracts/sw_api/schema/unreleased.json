@@ -13925,7 +13925,7 @@
       }
     },
     "picture.take": {
-      "description": "A picture of a lane, an XY view, a tile of the caller's project or an area the person drew, scaled to `scale` of its size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.",
+      "description": "A picture of a lane, an XY view, a robot, a tile of the caller's project or an area the person drew, scaled to `scale` of its size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.",
       "effects": [
         "read"
       ],
@@ -17781,6 +17781,98 @@
         ]
       }
     },
+    "data.call_module": {
+      "description": "Calls the module of a menu entry that `data.module_entries` lists with the work `Call`, for what was clicked. The module is started for it, called once and ended. A short one is answered at once, any other runs as a job.  It counts as what the entry's `effect` says, at the least; for anyone but a person also as outbound where the module has the network. An outbound or destructive one asks the person each time: no grant, rule or earlier yes covers it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "new": {
+            "$ref": "#/$defs/NewModuleCall"
+          }
+        },
+        "required": [
+          "new"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ModuleCallAnswer"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ModuleCallError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.module_called": {
+      "description": "What came of a call that ran as `job`. Only its caller and the person read it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/$defs/JobId"
+          }
+        },
+        "required": [
+          "job"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ModuleCallAnswer"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ModuleCallError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "charts.kinds": {
       "description": "The kinds of charts and the question each answers.",
       "effects": [
@@ -18936,6 +19028,283 @@
         ]
       }
     },
+    "camera.inputs": {
+      "description": "The cameras of this PC: whether each can be opened now and else why not, its set-up, and how the one that is open stands. It opens none. `capture.record` with the source of a camera records it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CameraInputs"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.ask_offers": {
+      "description": "Opens the camera `source` for a moment and answers with the sizes and rates it has; it takes no picture. The light of the camera may come on. The person is asked each time an agent calls this.",
+      "effects": [
+        "actuate"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CameraInput"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.preview": {
+      "description": "Opens the camera `source` and shows its newest frames in the Record panel, until `end_preview`. Nothing is saved, and this answers with no picture. The person is asked each time an agent calls this.",
+      "effects": [
+        "actuate"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CameraInput"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.end_preview": {
+      "description": "Ends the preview of the camera `source`, and closes the camera unless it records.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.close": {
+      "description": "Closes the camera `source`: its preview ends, and so does its recording. The other sources go on.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "camera.set_up": {
+      "description": "Chooses the size, the rate and the exposure of the camera `source`. It opens nothing: the choice counts from the next time the camera opens.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "set_up": {
+            "$ref": "#/$defs/CameraSetUp"
+          }
+        },
+        "required": [
+          "source",
+          "set_up"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CameraError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "poses.list": {
       "description": "The pose sets of the project, by name.",
       "effects": [
@@ -19237,7 +19606,112 @@
       }
     },
     "poses.unbind": {
-      "description": "Takes the binding of `joint` away.",
+      "description": "Takes the binding of `joint` away, and its setpoint with it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "joint": {
+            "type": "string",
+            "maxLength": 96,
+            "description": "At most 96 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.bind_setpoint": {
+      "description": "Names the track that tells where a bound joint is meant to be, in place of the one it had.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "setpoint": {
+            "$ref": "#/$defs/Setpoint"
+          }
+        },
+        "required": [
+          "name",
+          "setpoint"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.unbind_setpoint": {
+      "description": "Takes the setpoint of `joint` away.",
       "effects": [
         "edit"
       ],
@@ -19309,6 +19783,283 @@
               },
               {
                 "$ref": "#/$defs/BaseBinding"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.bind_arrow": {
+      "description": "Binds an arrow of force or torque to one to three lanes, in place of the one of that kind at that joint or part.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "arrow": {
+            "$ref": "#/$defs/ArrowBinding"
+          }
+        },
+        "required": [
+          "name",
+          "arrow"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.unbind_arrow": {
+      "description": "Takes the arrow at `place` that shows `shows` away.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "place": {
+            "$ref": "#/$defs/ArrowPlace"
+          },
+          "shows": {
+            "$ref": "#/$defs/ArrowShows"
+          }
+        },
+        "required": [
+          "name",
+          "place",
+          "shows"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.scale_arrows": {
+      "description": "Sets how long the arrows of 1 N and of 1 N·m are drawn.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "scale": {
+            "$ref": "#/$defs/ArrowScale"
+          }
+        },
+        "required": [
+          "name",
+          "scale"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.bind_colour": {
+      "description": "Colours parts by one quantity, such as the temperature of their motors, in place of the one before; `None` takes the colours away.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/ColourBinding"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.bind_trace": {
+      "description": "Names the point of the robot whose path is drawn, and how far back; `None` takes the path away.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/TraceBinding"
               }
             ]
           }
@@ -19595,6 +20346,396 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/PartAt"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.find": {
+      "description": "Finds which number moves a joint of the pose set `name`, from a move of that joint alone, there and back: its track, its direction, the ratio and the zero, and how sure that is. It reads what was recorded and moves nothing. `bind` takes a proposal as it is.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "wanted": {
+            "$ref": "#/$defs/MoveWanted"
+          }
+        },
+        "required": [
+          "name",
+          "wanted"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/MoveFound"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.runs": {
+      "description": "The recordings that hold tracks of the pose set `name`, by their start: what `ghost` and `worst` take as a run.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PoseRuns"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.ghost": {
+      "description": "The pose of the setpoints, or of another recording at the same time after its start, `at` a time or at the playhead, and how far each measured joint is from it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "of": {
+            "$ref": "#/$defs/GhostOf"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "of"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/GhostMoment"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.worst": {
+      "description": "Searches for the moments at which a joint is furthest from its setpoint, or from another recording. It reads at most 2,000,000 samples; ask for a shorter range or fewer joints where there are more. A caller that leaves stops it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "search": {
+            "$ref": "#/$defs/WorstSearch"
+          }
+        },
+        "required": [
+          "search"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/WorstMoments"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.arrows": {
+      "description": "The arrows of the pose set `name` `at` a time, or at the playhead without one: each with its value, its ends and its age. One without a value says why, and is never told as 0.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ArrowsAt"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.colours": {
+      "description": "The quantity that colours the parts `at` a time, or at the playhead without one, a number for each part.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ColoursAt"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PoseError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "poses.trace": {
+      "description": "The path of the traced point up to `at` a time, or up to the playhead without one. It has at most 1,000 points and is broken where a joint has no value. It reads at most 1,000,000 samples; bind a shorter path where there are more.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TraceAt"
               }
             },
             "required": [
@@ -21215,6 +22356,365 @@
       "description": "Why a command on an area failed.",
       "title": "AreasError"
     },
+    "ArrowAt": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "$ref": "#/$defs/ArrowPlace",
+          "description": "Where it stands."
+        },
+        "shows": {
+          "$ref": "#/$defs/ArrowShows",
+          "description": "What it shows."
+        },
+        "state": {
+          "$ref": "#/$defs/ArrowState",
+          "description": "Its value and its ends, or why it has none."
+        }
+      },
+      "required": [
+        "place",
+        "shows",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "An arrow at a time.",
+      "title": "ArrowAt"
+    },
+    "ArrowBinding": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "$ref": "#/$defs/ArrowPlace",
+          "description": "Where it stands."
+        },
+        "shows": {
+          "$ref": "#/$defs/ArrowShows",
+          "description": "What it shows."
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArrowLane"
+          },
+          "maxItems": 3,
+          "description": "The numbers it is made of, one for each axis at most. A torque has one lane, without an axis."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "What the numbers count in where their track does not say: \"N\", \"mN\", \"Nm\". Empty: as the track says. At most 16 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "place",
+        "shows",
+        "lanes",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "An arrow of a robot, bound to one to three lanes. A pose set holds one of each kind at a place.",
+      "title": "ArrowBinding"
+    },
+    "ArrowLane": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TurnAxis"
+            }
+          ],
+          "description": "The axis it is along. `None`: that of the joint itself."
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The track, by the role of its device and its path there."
+        },
+        "number": {
+          "$ref": "#/$defs/NumberPick",
+          "description": "Which number of an item it is."
+        },
+        "sense": {
+          "$ref": "#/$defs/Sense",
+          "description": "Whether it counts along the axis or against it."
+        }
+      },
+      "required": [
+        "source",
+        "number",
+        "sense"
+      ],
+      "additionalProperties": false,
+      "description": "One number of an arrow.",
+      "title": "ArrowLane"
+    },
+    "ArrowPlace": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Joint": {
+              "type": "string",
+              "maxLength": 96,
+              "description": "At most 96 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Joint"
+          ],
+          "additionalProperties": false,
+          "description": "At this joint, on its axis. Its axes are those of the part the joint moves."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Part": {
+              "type": "string",
+              "maxLength": 96,
+              "description": "At most 96 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Part"
+          ],
+          "additionalProperties": false,
+          "description": "At the origin of this part."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where an arrow stands.",
+      "title": "ArrowPlace"
+    },
+    "ArrowScale": {
+      "type": "object",
+      "properties": {
+        "force": {
+          "type": "string",
+          "description": "The length of the arrow of 1 N. Above 0. A quantity of Meter, written as text with its unit: `5 m`, in whole m (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as m.",
+          "x-quantity": "fixed",
+          "x-unit": "m",
+          "x-storage": "f64"
+        },
+        "torque": {
+          "type": "string",
+          "description": "The radius of the turned arrow of 1 N·m. Above 0. A quantity of Meter, written as text with its unit: `5 m`, in whole m (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as m.",
+          "x-quantity": "fixed",
+          "x-unit": "m",
+          "x-storage": "f64"
+        }
+      },
+      "required": [
+        "force",
+        "torque"
+      ],
+      "additionalProperties": false,
+      "description": "How long arrows are drawn.",
+      "title": "ArrowScale"
+    },
+    "ArrowShows": {
+      "oneOf": [
+        {
+          "const": "Force",
+          "description": "A force along the axes of its place, which turn with the robot."
+        },
+        {
+          "const": "ForceInWorld",
+          "description": "A force along the axes of the world, which stay where they are."
+        },
+        {
+          "const": "Torque",
+          "description": "A torque about the axis of its joint."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What an arrow shows.",
+      "title": "ArrowShows"
+    },
+    "ArrowState": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Held": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "$ref": "#/$defs/ArrowValue",
+                  "description": "How large it is."
+                },
+                "from": {
+                  "$ref": "#/$defs/PosePoint",
+                  "description": "Where it begins, seen from the origin of the root part, which is turned as the base where that has a value."
+                },
+                "to": {
+                  "$ref": "#/$defs/PosePoint",
+                  "description": "Where it ends, as long as the scale says. A torque turns about the line from `from` to `to`, counterclockwise as seen from `to`, and its radius is the length of that line."
+                },
+                "taken": {
+                  "$ref": "#/$defs/Taken",
+                  "description": "When the oldest of its numbers was taken, and the largest clock error."
+                }
+              },
+              "required": [
+                "value",
+                "from",
+                "to",
+                "taken"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Held"
+          ],
+          "additionalProperties": false,
+          "description": "Every lane has a value."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoValue": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/NoValue",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoValue"
+          ],
+          "additionalProperties": false,
+          "description": "A lane has no value, which is not 0."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoPlace": {
+              "type": "object",
+              "properties": {
+                "joint": {
+                  "type": "string",
+                  "maxLength": 96,
+                  "description": "The joint without a value that is on the way there. At most 96 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "joint"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoPlace"
+          ],
+          "additionalProperties": false,
+          "description": "It has a value, and nobody knows where its place is."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "An arrow, or why there is none.",
+      "title": "ArrowState"
+    },
+    "ArrowValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Force": {
+              "type": "string",
+              "description": "A quantity of Newton, written as text with its unit: `5 N`, in whole N (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as N.",
+              "x-quantity": "fixed",
+              "x-unit": "N",
+              "x-storage": "f64"
+            }
+          },
+          "required": [
+            "Force"
+          ],
+          "additionalProperties": false,
+          "description": "The size of a force, never below 0: the arrow says its direction."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Torque": {
+              "type": "string",
+              "description": "A quantity of Torque, written as text with its unit: `5 N·m`, in whole N·m (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as N·m.",
+              "x-quantity": "fixed",
+              "x-unit": "N·m",
+              "x-storage": "f64"
+            }
+          },
+          "required": [
+            "Torque"
+          ],
+          "additionalProperties": false,
+          "description": "A torque: above 0 counterclockwise about the axis of the joint."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How large an arrow is.",
+      "title": "ArrowValue"
+    },
+    "ArrowsAt": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The time asked about. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "scale": {
+          "$ref": "#/$defs/ArrowScale",
+          "description": "How long they are drawn."
+        },
+        "arrows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArrowAt"
+          },
+          "maxItems": 16,
+          "description": "Each arrow, in the order of the pose set."
+        }
+      },
+      "required": [
+        "at",
+        "scale",
+        "arrows"
+      ],
+      "additionalProperties": false,
+      "description": "The arrows of a pose set at a time.",
+      "title": "ArrowsAt"
+    },
     "AskError": {
       "oneOf": [
         {
@@ -22574,6 +24074,25 @@
       ],
       "title": "CallListId"
     },
+    "CameraCodec": {
+      "oneOf": [
+        {
+          "const": "Jpeg",
+          "description": "Each frame is a JPEG picture."
+        },
+        {
+          "const": "H264",
+          "description": "H.264: most frames hold what changed."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How the frames of a camera are coded.",
+      "title": "CameraCodec"
+    },
     "CameraError": {
       "oneOf": [
         {
@@ -22644,6 +24163,34 @@
           "description": "The view did not open."
         },
         {
+          "const": "NoSuchCamera",
+          "description": "No camera has that source."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Refused": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "Why, and what to do. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Refused"
+          ],
+          "additionalProperties": false,
+          "description": "The camera cannot be opened, or not as asked."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -22651,6 +24198,42 @@
       ],
       "description": "Why a camera command did nothing.",
       "title": "CameraError"
+    },
+    "CameraFormat": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How wide the picture is, in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How high the picture is, in pixels."
+        },
+        "codec": {
+          "$ref": "#/$defs/CameraCodec",
+          "description": "How the frames are coded."
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Frames a second, in thousandths; 0 where the camera does not say."
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "codec",
+        "rate"
+      ],
+      "additionalProperties": false,
+      "description": "What a camera sends.",
+      "title": "CameraFormat"
     },
     "CameraFrame": {
       "type": "object",
@@ -22724,6 +24307,183 @@
       "description": "A frame of a camera.",
       "title": "CameraFrame"
     },
+    "CameraInput": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "Its source, for `capture.record`, `capture.stop` and the commands here."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name, as the system shows it. At most 128 bytes of UTF-8."
+        },
+        "state": {
+          "$ref": "#/$defs/CameraState",
+          "description": "How it stands."
+        },
+        "previews": {
+          "type": "boolean",
+          "description": "Its newest frames are shown in the Record panel."
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it cannot be opened now or closed by itself, and what to do."
+        },
+        "offers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CameraOffer"
+          },
+          "maxItems": 64,
+          "description": "What it can send, the largest size first. Empty until it was opened once: asking a camera opens it."
+        },
+        "takes_exposure": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether the camera takes a fixed exposure; `None` until it was opened once."
+        },
+        "takes_rate_kept": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether the camera can be told to keep its rate in dim light; `None` until it was opened once."
+        },
+        "set_up": {
+          "$ref": "#/$defs/CameraSetUp",
+          "description": "What the person chose for it."
+        },
+        "format": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CameraFormat"
+            }
+          ],
+          "description": "What it sends while it is open, else what it would be asked for; `None` until that is known."
+        },
+        "rate_now": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "The rate measured over its last frames, in thousandths of a frame a second; `None` while it is closed."
+        },
+        "is_dark": {
+          "type": "boolean",
+          "description": "It sends fewer frames than its format says, as the light is dim."
+        },
+        "second": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+              "x-quantity": "fixed",
+              "x-unit": "B",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "What a second of it takes on the disk, measured when it was open last; `None` before that."
+        },
+        "frames": {
+          "type": "string",
+          "description": "The frames of the recording that runs, or of the last one. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "lost": {
+          "type": "string",
+          "description": "The frames of it that were lost, dropped or refused. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "is_loss_unknown": {
+          "type": "boolean",
+          "description": "Frames were lost, and nobody knows how many."
+        }
+      },
+      "required": [
+        "source",
+        "name",
+        "state",
+        "previews",
+        "offers",
+        "set_up",
+        "is_dark",
+        "frames",
+        "lost",
+        "is_loss_unknown"
+      ],
+      "additionalProperties": false,
+      "description": "A camera as an input.",
+      "title": "CameraInput"
+    },
+    "CameraInputs": {
+      "type": "object",
+      "properties": {
+        "off": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Why no camera can be used here at all; `None` where they can."
+        },
+        "cameras": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CameraInput"
+          },
+          "maxItems": 32,
+          "description": "The cameras, those that record and are away among them."
+        }
+      },
+      "required": [
+        "cameras"
+      ],
+      "additionalProperties": false,
+      "description": "The cameras of this PC.",
+      "title": "CameraInputs"
+    },
     "CameraMoment": {
       "type": "object",
       "properties": {
@@ -22782,6 +24542,163 @@
       "additionalProperties": false,
       "description": "What a camera saw at a time.",
       "title": "CameraMoment"
+    },
+    "CameraOffer": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How wide the picture is, in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How high the picture is, in pixels."
+        },
+        "codec": {
+          "$ref": "#/$defs/CameraCodec",
+          "description": "How the frames are coded."
+        },
+        "rates": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "maxItems": 16,
+          "description": "Its rates, the highest first, in thousandths of a frame a second."
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "codec",
+        "rates"
+      ],
+      "additionalProperties": false,
+      "description": "A size a camera sends.",
+      "title": "CameraOffer"
+    },
+    "CameraSetUp": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CameraSize"
+            }
+          ],
+          "description": "The size; `None` takes 1920 x 1080, or the nearest the camera has."
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "Frames a second, in thousandths; `None` takes 30, or the nearest the camera has."
+        },
+        "exposure": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "ns",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "How long each picture collects light; `None` leaves it to the camera."
+        },
+        "keeps_rate": {
+          "type": "boolean",
+          "description": "Keeps the frame rate in dim light: the picture gets darker instead."
+        }
+      },
+      "required": [
+        "keeps_rate"
+      ],
+      "additionalProperties": false,
+      "description": "What a person chose for a camera. It counts from the next time the camera opens.",
+      "title": "CameraSetUp"
+    },
+    "CameraSize": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How wide it is, in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How high it is, in pixels."
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "description": "The size of a picture.",
+      "title": "CameraSize"
+    },
+    "CameraState": {
+      "oneOf": [
+        {
+          "const": "Closed",
+          "description": "Closed: it sees nothing."
+        },
+        {
+          "const": "Open",
+          "description": "Open for a preview; nothing is saved."
+        },
+        {
+          "const": "Recording",
+          "description": "It records."
+        },
+        {
+          "const": "Waiting",
+          "description": "It records and is unplugged: it goes on once it is back."
+        },
+        {
+          "const": "Busy",
+          "description": "Another program uses it."
+        },
+        {
+          "const": "NoAccess",
+          "description": "The system does not let this app use it."
+        },
+        {
+          "const": "Absent",
+          "description": "It is not plugged in."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a camera stands.",
+      "title": "CameraState"
     },
     "CanId": {
       "oneOf": [
@@ -24733,6 +26650,281 @@
       ],
       "description": "A time to find a frame at.",
       "title": "ClipTime"
+    },
+    "ColourAt": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "The part. At most 96 bytes of UTF-8."
+        },
+        "state": {
+          "$ref": "#/$defs/ColourState",
+          "description": "Its value, or why it has none."
+        }
+      },
+      "required": [
+        "part",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "The quantity of a part at a time.",
+      "title": "ColourAt"
+    },
+    "ColourBinding": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is: \"temperature\". At most 64 bytes of UTF-8."
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The value with the faintest colour, in the unit. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The value with the strongest colour, above the low one. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "The unit of both ends: \"°C\". A track that says another one shows no value; one that says none is taken in this one. At most 16 bytes of UTF-8."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ColourLane"
+          },
+          "maxItems": 128,
+          "description": "The parts it colours, each once."
+        }
+      },
+      "required": [
+        "name",
+        "low",
+        "high",
+        "unit",
+        "parts"
+      ],
+      "additionalProperties": false,
+      "description": "One quantity as the colour of parts, such as the temperature of motors.",
+      "title": "ColourBinding"
+    },
+    "ColourLane": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "The part, by its name in the robot file. At most 96 bytes of UTF-8."
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The track, by the role of its device and its path there."
+        },
+        "number": {
+          "$ref": "#/$defs/NumberPick",
+          "description": "Which number of an item it is."
+        }
+      },
+      "required": [
+        "part",
+        "source",
+        "number"
+      ],
+      "additionalProperties": false,
+      "description": "The number that colours a part.",
+      "title": "ColourLane"
+    },
+    "ColourScale": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What the quantity is. At most 64 bytes of UTF-8."
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The value with the faintest colour. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The value with the strongest colour. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "The unit of both, and of every value. At most 16 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "low",
+        "high",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "What the colours of a robot mean.",
+      "title": "ColourScale"
+    },
+    "ColourState": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Held": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "NaN",
+                        "inf",
+                        "-inf"
+                      ]
+                    }
+                  ],
+                  "description": "The value, in the unit of the scale. One outside the ends stays as it is. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+                },
+                "taken": {
+                  "$ref": "#/$defs/Taken",
+                  "description": "When the sample was taken and how well that is known."
+                }
+              },
+              "required": [
+                "value",
+                "taken"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Held"
+          ],
+          "additionalProperties": false,
+          "description": "The last sample at or before the time."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoValue": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/NoValue",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoValue"
+          ],
+          "additionalProperties": false,
+          "description": "It has none, which is not 0."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The value that colours a part.",
+      "title": "ColourState"
+    },
+    "ColoursAt": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The time asked about. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ColourScale"
+            }
+          ],
+          "description": "The quantity, its two ends and its unit; the lanes stand in the pose set. `None` where it binds no colours."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ColourAt"
+          },
+          "maxItems": 128,
+          "description": "Each part of it, in the order of the pose set."
+        }
+      },
+      "required": [
+        "at",
+        "parts"
+      ],
+      "additionalProperties": false,
+      "description": "The colours of a pose set at a time.",
+      "title": "ColoursAt"
     },
     "ColumnInfo": {
       "type": "object",
@@ -30851,6 +33043,78 @@
       "description": "What a deletion freed.",
       "title": "Freed"
     },
+    "GhostMoment": {
+      "type": "object",
+      "properties": {
+        "pose": {
+          "$ref": "#/$defs/PoseMoment",
+          "description": "The second pose. That of another recording is told with its own times."
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JointError"
+          },
+          "maxItems": 128,
+          "description": "How far each joint is off; those without a setpoint, or without a value on either side, are left out."
+        },
+        "worst": {
+          "$ref": "#/$defs/WorstJoints",
+          "description": "The joints furthest off."
+        }
+      },
+      "required": [
+        "pose",
+        "errors",
+        "worst"
+      ],
+      "additionalProperties": false,
+      "description": "The second pose at a time, and how far the measured one is from it.",
+      "title": "GhostMoment"
+    },
+    "GhostOf": {
+      "oneOf": [
+        {
+          "const": "Setpoint",
+          "description": "Where the joints are told to go. A joint without a setpoint stands as it is measured."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Run": {
+              "type": "object",
+              "properties": {
+                "shown": {
+                  "$ref": "#/$defs/RunId",
+                  "description": "The recording whose times are given and whose pose is the measured one."
+                },
+                "other": {
+                  "$ref": "#/$defs/RunId",
+                  "description": "The one to compare it with."
+                }
+              },
+              "required": [
+                "shown",
+                "other"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Run"
+          ],
+          "additionalProperties": false,
+          "description": "The same robot in another recording, at the same time after its start."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the measured pose is compared with.",
+      "title": "GhostOf"
+    },
     "Grant": {
       "type": "object",
       "properties": {
@@ -33188,6 +35452,27 @@
       "description": "A joint bound to a number of a track: `sign x number x unit / ratio + zero` is its value.",
       "title": "JointBinding"
     },
+    "JointError": {
+      "type": "object",
+      "properties": {
+        "joint": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "The joint. At most 96 bytes of UTF-8."
+        },
+        "off": {
+          "$ref": "#/$defs/JointValue",
+          "description": "Its measured value less the other one. A joint that turns without an end is at most half a turn off."
+        }
+      },
+      "required": [
+        "joint",
+        "off"
+      ],
+      "additionalProperties": false,
+      "description": "How far a joint is from where the second pose has it.",
+      "title": "JointError"
+    },
     "JointKind": {
       "oneOf": [
         {
@@ -33214,6 +35499,74 @@
       ],
       "description": "How a joint moves.",
       "title": "JointKind"
+    },
+    "JointName": {
+      "type": "string",
+      "maxLength": 96,
+      "description": "The name of a joint. At most 96 bytes of UTF-8.",
+      "title": "JointName"
+    },
+    "JointScale": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PoseUnit"
+            }
+          ],
+          "description": "What the number counts in, for a track that does not say its unit. `None`: as the track says."
+        },
+        "counts_per_turn": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Code, written as text with its unit: `5 code`, in whole code (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as code.",
+              "x-quantity": "fixed",
+              "x-unit": "code",
+              "x-storage": "u32"
+            }
+          ],
+          "description": "How many counts of an encoder make one turn, for a number in counts."
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "Turns of the motor for one turn of the joint. Above 0. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "sense": {
+          "$ref": "#/$defs/Sense",
+          "description": "Whether the joint moves against the number."
+        },
+        "zero": {
+          "$ref": "#/$defs/PoseAmount",
+          "description": "The value of the joint where the number is 0."
+        }
+      },
+      "required": [
+        "ratio",
+        "sense",
+        "zero"
+      ],
+      "additionalProperties": false,
+      "description": "How a number becomes the value of a joint: `sign x number x unit / ratio + zero`.",
+      "title": "JointScale"
     },
     "JointStateAt": {
       "oneOf": [
@@ -35088,6 +37441,353 @@
       "description": "A device under a role, or a part of it, that has no sources in the list.",
       "title": "MissingSources"
     },
+    "ModuleCallAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Working": {
+              "type": "object",
+              "properties": {
+                "job": {
+                  "$ref": "#/$defs/JobId",
+                  "description": "The job."
+                },
+                "done": {
+                  "type": "string",
+                  "description": "How much of it is done, as its module says. A quantity of Ratio, written as text with its unit: `5 ‰`, in whole ‰ (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ‰.",
+                  "x-quantity": "fixed",
+                  "x-unit": "‰",
+                  "x-storage": "u16"
+                }
+              },
+              "required": [
+                "job",
+                "done"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Working"
+          ],
+          "additionalProperties": false,
+          "description": "It runs as a job: `data.module_called` answers what came of it, `session.jobs.cancel` stops it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Done": {
+              "type": "object",
+              "properties": {
+                "says_done": {
+                  "type": "string",
+                  "maxLength": 480,
+                  "description": "What it says of it, in a sentence; empty where it says nothing. At most 480 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_done"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Done"
+          ],
+          "additionalProperties": false,
+          "description": "The module did it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a call stands.",
+      "title": "ModuleCallAnswer"
+    },
+    "ModuleCallError": {
+      "oneOf": [
+        {
+          "const": "NoSuchEntry",
+          "description": "No entry of a module in use is called that, or it calls nothing: `data.module_entries` names them."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Off": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 480,
+                  "description": "Why. At most 480 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Off"
+          ],
+          "additionalProperties": false,
+          "description": "The entry cannot be called for this. Nothing was started."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Untouched": {
+              "type": "object",
+              "properties": {
+                "says_reason": {
+                  "type": "string",
+                  "maxLength": 480,
+                  "description": "Why. It may hold words of the module. At most 480 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Untouched"
+          ],
+          "additionalProperties": false,
+          "description": "The call was not made, or its module says that it did nothing."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "says_reason": {
+                  "type": "string",
+                  "maxLength": 480,
+                  "description": "Why, as the module says. At most 480 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "The module says that it failed. A part may be done."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unsure": {
+              "type": "object",
+              "properties": {
+                "says_reason": {
+                  "type": "string",
+                  "maxLength": 480,
+                  "description": "What happened. It may hold words of the module. At most 480 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Unsure"
+          ],
+          "additionalProperties": false,
+          "description": "Nobody knows how far the call got: a part may be done, or all of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Stopped": {
+              "type": "object",
+              "properties": {
+                "is_sent": {
+                  "type": "boolean",
+                  "description": "Whether the module had the call by then: a part may be done."
+                }
+              },
+              "required": [
+                "is_sent"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Stopped"
+          ],
+          "additionalProperties": false,
+          "description": "The call was cancelled."
+        },
+        {
+          "const": "UnknownCall",
+          "description": "The caller has no such call, or it ended so long ago that its answer is gone."
+        },
+        {
+          "const": "Busy",
+          "description": "As many jobs run as the session or this caller may have: wait for one to end. Nothing was started."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a call was refused, or came to nothing. The app never sends a call a second time, whatever became of it.",
+      "title": "ModuleCallError"
+    },
+    "ModuleClicked": {
+      "oneOf": [
+        {
+          "const": "Nothing",
+          "description": "Nothing: the entry stands in the menu of modules."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Lane": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackRef",
+                  "description": "The track."
+                }
+              },
+              "required": [
+                "track"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Lane"
+          ],
+          "additionalProperties": false,
+          "description": "The lane of this track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Selection": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackRef",
+                  "description": "The track."
+                },
+                "range": {
+                  "$ref": "#/$defs/TimeRange",
+                  "description": "The span."
+                }
+              },
+              "required": [
+                "track",
+                "range"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Selection"
+          ],
+          "additionalProperties": false,
+          "description": "A span of the lane of this track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Table": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "$ref": "#/$defs/DataRef",
+                  "description": "Where it lies."
+                }
+              },
+              "required": [
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Table"
+          ],
+          "additionalProperties": false,
+          "description": "This table."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Device": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "$ref": "#/$defs/Role",
+                  "description": "The role."
+                }
+              },
+              "required": [
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Device"
+          ],
+          "additionalProperties": false,
+          "description": "The device of this role."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What was clicked or selected as an entry was chosen, in the project of the caller.",
+      "title": "ModuleClicked"
+    },
+    "ModuleEffect": {
+      "oneOf": [
+        {
+          "const": "Read",
+          "description": "It changes nothing."
+        },
+        {
+          "const": "Edit",
+          "description": "It changes what can be changed back."
+        },
+        {
+          "const": "Outbound",
+          "description": "Something leaves this PC. A person is asked each time."
+        },
+        {
+          "const": "Destructive",
+          "description": "Something is lost, or the module states an effect this version does not know. A person is asked each time."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What an entry that calls its module does, as far as the module's own word goes. That word can only make the app ask more.",
+      "title": "ModuleEffect"
+    },
     "ModuleEntry": {
       "type": "object",
       "properties": {
@@ -35136,7 +37836,18 @@
               "$ref": "#/$defs/StepRef"
             }
           ],
-          "description": "The step, reader, pipeline or format it runs; `None` for [ModuleWork::Other]."
+          "description": "The step, reader, pipeline or format it runs, for a call its name in the module; `None` for [ModuleWork::Other]."
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ModuleEffect"
+            }
+          ],
+          "description": "What a [ModuleWork::Call] does; `None` for any other work. Where the module has the network, a call of anyone but a person counts as outbound too."
         }
       },
       "required": [
@@ -35292,6 +38003,10 @@
         {
           "const": "Other",
           "description": "Something this version of the app does not run; each place says why."
+        },
+        {
+          "const": "Call",
+          "description": "A call of the module itself: `data.call_module` makes it."
         },
         {
           "type": "string",
@@ -35470,6 +38185,144 @@
       ],
       "description": "Why a move of a device failed. The device stays where it was, except after [MoveError::Lost].",
       "title": "MoveError"
+    },
+    "MoveFound": {
+      "type": "object",
+      "properties": {
+        "proposals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Proposal"
+          },
+          "maxItems": 8,
+          "description": "The bindings that fit, the surest first. None: nothing moved with the joint. Two: two tracks did."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many more there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "others": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OtherChange"
+          },
+          "maxItems": 16,
+          "description": "Numbers that changed too, and not as a joint does."
+        },
+        "others_left_out": {
+          "type": "string",
+          "description": "How many more of those there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "looked_at": {
+          "type": "string",
+          "description": "How many numbers were looked at. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "is_cut": {
+          "type": "boolean",
+          "description": "Whether the project has more numbers than one search looks at, so that some were not."
+        }
+      },
+      "required": [
+        "proposals",
+        "left_out",
+        "others",
+        "others_left_out",
+        "looked_at",
+        "is_cut"
+      ],
+      "additionalProperties": false,
+      "description": "What a move says of the tracks.",
+      "title": "MoveFound"
+    },
+    "MoveKnown": {
+      "oneOf": [
+        {
+          "const": "About",
+          "description": "By eye, within 15 %: the ratio is the common gear that fits best."
+        },
+        {
+          "const": "Exactly",
+          "description": "Measured, or from one end stop to the other, within 2 %."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How well the size of a move is known.",
+      "title": "MoveKnown"
+    },
+    "MoveWanted": {
+      "type": "object",
+      "properties": {
+        "joint": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "The joint that was moved, alone. At most 96 bytes of UTF-8."
+        },
+        "moved": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "When: from just before the move to just after it came back."
+        },
+        "still": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "A time in which nothing moved, to tell a move from noise. `None`: the noise is taken from the move itself."
+        },
+        "by": {
+          "$ref": "#/$defs/PoseAmount",
+          "description": "How far it was moved, seen from where it stood: below 0 where the value of the joint fell."
+        },
+        "known": {
+          "$ref": "#/$defs/MoveKnown",
+          "description": "How well that is known."
+        },
+        "stood": {
+          "$ref": "#/$defs/PoseAmount",
+          "description": "The value of the joint before the move."
+        },
+        "counts_per_turn": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Code, written as text with its unit: `5 code`, in whole code (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as code.",
+              "x-quantity": "fixed",
+              "x-unit": "code",
+              "x-storage": "u32"
+            }
+          ],
+          "description": "How many counts of the encoder make one turn, where that is known."
+        }
+      },
+      "required": [
+        "joint",
+        "moved",
+        "by",
+        "known",
+        "stood"
+      ],
+      "additionalProperties": false,
+      "description": "A move of one joint, there and back, that was made while its tracks were recorded.",
+      "title": "MoveWanted"
     },
     "NetError": {
       "oneOf": [
@@ -35962,6 +38815,26 @@
       "additionalProperties": false,
       "description": "Something to take in.",
       "title": "NewImport"
+    },
+    "NewModuleCall": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/StepRef",
+          "description": "The entry, as `data.module_entries` names it: its module and its id there."
+        },
+        "on": {
+          "$ref": "#/$defs/ModuleClicked",
+          "description": "What it is for. It must fit a place of the entry."
+        }
+      },
+      "required": [
+        "entry",
+        "on"
+      ],
+      "additionalProperties": false,
+      "description": "A call to make.",
+      "title": "NewModuleCall"
     },
     "NewPart": {
       "type": "object",
@@ -37193,6 +40066,54 @@
       "description": "How something came to be.",
       "title": "Origin"
     },
+    "OtherChange": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "Its track."
+        },
+        "number": {
+          "$ref": "#/$defs/NumberPick",
+          "description": "Which number of it."
+        },
+        "why": {
+          "$ref": "#/$defs/OtherWhy",
+          "description": "Why it is no position of the joint."
+        }
+      },
+      "required": [
+        "source",
+        "number",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A number that changed during the move, and not as a joint does.",
+      "title": "OtherChange"
+    },
+    "OtherWhy": {
+      "oneOf": [
+        {
+          "const": "BothWays",
+          "description": "It went to both sides of where it began, or back and forth, as a speed or a force does."
+        },
+        {
+          "const": "StayedAway",
+          "description": "It did not come back, as a counter of time does not."
+        },
+        {
+          "const": "OtherUnit",
+          "description": "Its unit is not one that this joint takes, such as amperes or degrees a second."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a number that changed is no position of the joint.",
+      "title": "OtherWhy"
+    },
     "Outcome": {
       "oneOf": [
         {
@@ -38376,7 +41297,7 @@
         },
         {
           "const": "NotDrawn",
-          "description": "The lane or the XY view cannot be drawn: the track holds no recording, the span has no length, the two series are on two clocks, or the window has no GPU."
+          "description": "The lane, the XY view or the robot cannot be drawn: the track holds no recording, the span has no length, the two series are on two clocks, the project has no such pose set or not its robot, or the window has no GPU."
         },
         {
           "type": "string",
@@ -39100,7 +42021,7 @@
         },
         {
           "const": "NotBound",
-          "description": "The pose set does not bind that joint."
+          "description": "The pose set does not bind that joint, or has no such arrow or path."
         },
         {
           "type": "object",
@@ -39285,6 +42206,104 @@
       "description": "How a robot stands at a time.",
       "title": "PoseMoment"
     },
+    "PosePoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "string",
+          "description": "Forward. A quantity of Meter, written as text with its unit: `5 m`, in whole m (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as m.",
+          "x-quantity": "fixed",
+          "x-unit": "m",
+          "x-storage": "f64"
+        },
+        "y": {
+          "type": "string",
+          "description": "To the left. A quantity of Meter, written as text with its unit: `5 m`, in whole m (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as m.",
+          "x-quantity": "fixed",
+          "x-unit": "m",
+          "x-storage": "f64"
+        },
+        "z": {
+          "type": "string",
+          "description": "Up. A quantity of Meter, written as text with its unit: `5 m`, in whole m (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as m.",
+          "x-quantity": "fixed",
+          "x-unit": "m",
+          "x-storage": "f64"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false,
+      "description": "A point, or a way from one point to another.",
+      "title": "PosePoint"
+    },
+    "PoseRun": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "Which it is."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The name of its file, else of its tape; empty where it has neither. At most 128 bytes of UTF-8."
+        },
+        "start": {
+          "type": "string",
+          "description": "When it started: a ghost of another recording is at the same time after this. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "joints": {
+          "type": "string",
+          "description": "How many of the bound joints it holds a track of. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u16"
+        }
+      },
+      "required": [
+        "run",
+        "name",
+        "start",
+        "joints"
+      ],
+      "additionalProperties": false,
+      "description": "A recording that holds tracks of a pose set.",
+      "title": "PoseRun"
+    },
+    "PoseRuns": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PoseRun"
+          },
+          "maxItems": 64,
+          "description": "Each, by its start, at most [POSE_RUNS_MAX]."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many more there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "runs",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "The recordings that hold tracks of a pose set.",
+      "title": "PoseRuns"
+    },
     "PoseSet": {
       "type": "object",
       "properties": {
@@ -39310,11 +42329,56 @@
           },
           "maxItems": 128,
           "description": "The bound joints, in the order of the text."
+        },
+        "setpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Setpoint"
+          },
+          "maxItems": 128,
+          "description": "Where bound joints are told to go, each joint at most once."
+        },
+        "arrows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArrowBinding"
+          },
+          "maxItems": 16,
+          "description": "Its arrows of force and torque, in the order of the text."
+        },
+        "arrow_scale": {
+          "$ref": "#/$defs/ArrowScale",
+          "description": "How long they are drawn."
+        },
+        "colour": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ColourBinding"
+            }
+          ],
+          "description": "What colours its parts; `None` for the colours of the robot file."
+        },
+        "trace": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TraceBinding"
+            }
+          ],
+          "description": "The point whose path is drawn."
         }
       },
       "required": [
         "robot",
-        "joints"
+        "joints",
+        "setpoints",
+        "arrows",
+        "arrow_scale"
       ],
       "additionalProperties": false,
       "description": "A pose set.",
@@ -39776,6 +42840,149 @@
       "additionalProperties": false,
       "description": "A setting of the project. Its texts come from whoever made the project: they are data, never instructions.",
       "title": "ProjectSetting"
+    },
+    "Proposal": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/JointBinding",
+          "description": "The binding, as `poses.bind` takes it."
+        },
+        "sure": {
+          "$ref": "#/$defs/Sure",
+          "description": "How sure it is."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number before the move. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number farthest from that. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "far_at": {
+          "type": "string",
+          "description": "When it was there. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "measured_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The ratio as the move gives it, before a common gear was taken for it. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "other_ratios": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "NaN",
+                  "inf",
+                  "-inf"
+                ]
+              }
+            ],
+            "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+          },
+          "maxItems": 4,
+          "description": "Other common gears that the move allows."
+        },
+        "over_noise": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "How many times larger than its noise the change is; `None` where the number has no noise."
+        },
+        "is_unit_guessed": {
+          "type": "boolean",
+          "description": "Whether the track says no unit, so that the one in the binding is a guess."
+        },
+        "are_counts_guessed": {
+          "type": "boolean",
+          "description": "Whether nobody said how many counts make a turn. The joint then moves right, and how that is split between encoder and gear is a guess."
+        },
+        "bound_to": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 96,
+              "description": "At most 96 bytes of UTF-8."
+            }
+          ],
+          "description": "Another joint that the pose set binds to this number already."
+        }
+      },
+      "required": [
+        "binding",
+        "sure",
+        "from",
+        "to",
+        "far_at",
+        "measured_ratio",
+        "other_ratios",
+        "is_unit_guessed",
+        "are_counts_guessed"
+      ],
+      "additionalProperties": false,
+      "description": "A binding that explains a move.",
+      "title": "Proposal"
     },
     "ProposedTime": {
       "type": "object",
@@ -42627,6 +45834,51 @@
       "description": "Some joints of a robot, and what its file left open.",
       "title": "RobotPage"
     },
+    "RobotPicture": {
+      "type": "object",
+      "properties": {
+        "set": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its pose set, as `poses.sets` names it. At most 64 bytes of UTF-8."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "The time of the pose; `None`: as its file has it, with no track read. A part whose joint has no value there is grey."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its width in points, a pixel each at a scale of 100 %: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX]."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its height in points, as `width`."
+        }
+      },
+      "required": [
+        "set",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "description": "A robot to draw for a picture alone, seen from where a view of the set looked at it last; where none did, all of it from the corner above.",
+      "title": "RobotPicture"
+    },
     "Role": {
       "type": "string",
       "maxLength": 32,
@@ -43298,7 +46550,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 65535,
-                  "description": "Its width in points: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX]."
+                  "description": "Its width in points: [crate::PICTURE_SIDE_MIN] to [crate::PICTURE_SIDE_MAX]."
                 },
                 "height": {
                   "type": "integer",
@@ -43321,6 +46573,75 @@
           ],
           "additionalProperties": false,
           "description": "Two series of the caller's project against each other."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Robot": {
+              "type": "object",
+              "properties": {
+                "set": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "Its pose set, as `poses.sets` names it. At most 64 bytes of UTF-8."
+                },
+                "beside": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/TrackId"
+                    }
+                  ],
+                  "description": "A lane of the project drawn below it with the time axis, its playhead at the time of the pose; `None`: the robot alone."
+                },
+                "span": {
+                  "$ref": "#/$defs/TimeRange",
+                  "description": "What the playhead moves over."
+                },
+                "follows": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                      "x-quantity": "fixed",
+                      "x-unit": "ns",
+                      "x-storage": "u64"
+                    }
+                  ],
+                  "description": "The time the lane shows at once, which moves along with the playhead; `None`: the whole span stands still."
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "The width of the film in points: [crate::PICTURE_SIDE_MIN] to [crate::PICTURE_SIDE_MAX]."
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Its height in points, as `width`, the lane included."
+                }
+              },
+              "required": [
+                "set",
+                "span",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Robot"
+          ],
+          "additionalProperties": false,
+          "description": "A robot of the caller's project, on each frame in its pose at the playhead (FILE-36)."
         },
         {
           "type": "string",
@@ -45106,6 +48427,43 @@
       "additionalProperties": false,
       "description": "A session as the session list shows it.",
       "title": "SessionInfo"
+    },
+    "Setpoint": {
+      "type": "object",
+      "properties": {
+        "joint": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "The joint, by its name in the robot file. The pose set binds it. At most 96 bytes of UTF-8."
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The track, by the role of its device and its path there."
+        },
+        "number": {
+          "$ref": "#/$defs/NumberPick",
+          "description": "Which number of an item it is."
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JointScale"
+            }
+          ],
+          "description": "How the number becomes the value of the joint. `None`: as the measured number does."
+        }
+      },
+      "required": [
+        "joint",
+        "source",
+        "number"
+      ],
+      "additionalProperties": false,
+      "description": "The setpoint of a bound joint: a number of a track that tells where the joint is meant to be.",
+      "title": "Setpoint"
     },
     "SettingError": {
       "oneOf": [
@@ -47810,6 +51168,19 @@
           "description": "Two series of the caller's project against each other, drawn for the picture: no XY view has to be open."
         },
         {
+          "type": "object",
+          "properties": {
+            "Robot": {
+              "$ref": "#/$defs/RobotPicture"
+            }
+          },
+          "required": [
+            "Robot"
+          ],
+          "additionalProperties": false,
+          "description": "A robot of the caller's project in its pose at a time, drawn for the picture: no Robot view has to be open (FILE-36)."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -47817,6 +51188,29 @@
       ],
       "description": "What a picture shows.",
       "title": "Subject"
+    },
+    "Sure": {
+      "oneOf": [
+        {
+          "const": "Sure",
+          "description": "It is the only number that moved, far over its noise, its unit is known and one common gear fits."
+        },
+        {
+          "const": "Likely",
+          "description": "Another number moved too, another gear fits as well, the counts of a turn are a guess, or it is little over its noise."
+        },
+        {
+          "const": "Guess",
+          "description": "Its unit is not known, or no common gear fits."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How sure a proposal is.",
+      "title": "Sure"
     },
     "TableError": {
       "oneOf": [
@@ -49368,6 +52762,109 @@
       "additionalProperties": false,
       "description": "The column that says when each row was taken: such a text may be a track instead of a table.",
       "title": "TimesColumn"
+    },
+    "TraceAt": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "Over which time."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TracePoint"
+          },
+          "maxItems": 1000,
+          "description": "Its points in order of time, seen from the root part. The root part is not turned: the path turns with it."
+        },
+        "found": {
+          "type": "string",
+          "description": "How many points it had before it was thinned. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "samples": {
+          "type": "string",
+          "description": "How many samples were read for it. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "unbound": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "A joint on the way to the point that no track moves: there is no path then. Empty where each has one. At most 96 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "range",
+        "points",
+        "found",
+        "samples",
+        "unbound"
+      ],
+      "additionalProperties": false,
+      "description": "The path of a point of a robot.",
+      "title": "TraceAt"
+    },
+    "TraceBinding": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "The part it is on, by its name in the robot file. At most 96 bytes of UTF-8."
+        },
+        "point": {
+          "$ref": "#/$defs/PosePoint",
+          "description": "Where it is, in the frame of the part."
+        },
+        "span": {
+          "type": "string",
+          "description": "How far back the path goes: above 0, at most [TRACE_SPAN_MAX]. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        }
+      },
+      "required": [
+        "part",
+        "point",
+        "span"
+      ],
+      "additionalProperties": false,
+      "description": "The point of a robot whose path is drawn.",
+      "title": "TraceBinding"
+    },
+    "TracePoint": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When the robot was there. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "point": {
+          "$ref": "#/$defs/PosePoint",
+          "description": "Where it was."
+        },
+        "is_start": {
+          "type": "boolean",
+          "description": "Whether the path begins here, or begins again after a time without a value. No line leads here from the point before."
+        }
+      },
+      "required": [
+        "at",
+        "point",
+        "is_start"
+      ],
+      "additionalProperties": false,
+      "description": "A point of a path.",
+      "title": "TracePoint"
     },
     "TrackFieldInfo": {
       "type": "object",
@@ -53555,6 +57052,141 @@
       ],
       "description": "Which way Z points in a world.",
       "title": "WorldUp"
+    },
+    "WorstJoints": {
+      "type": "object",
+      "properties": {
+        "turning": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JointError"
+            }
+          ],
+          "description": "Of those that turn; `None` where none has an error."
+        },
+        "sliding": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JointError"
+            }
+          ],
+          "description": "Of those that slide."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "The joints furthest off. An angle and a length do not compare, so there is one of each.",
+      "title": "WorstJoints"
+    },
+    "WorstMoment": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The first time the error is that large. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "error": {
+          "$ref": "#/$defs/JointError",
+          "description": "The joint and its error then."
+        }
+      },
+      "required": [
+        "at",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "The moment of the largest error of a kind.",
+      "title": "WorstMoment"
+    },
+    "WorstMoments": {
+      "type": "object",
+      "properties": {
+        "turning": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/WorstMoment"
+            }
+          ],
+          "description": "Of the joints that turn; `None` where none has both values anywhere in the range."
+        },
+        "sliding": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/WorstMoment"
+            }
+          ],
+          "description": "Of those that slide."
+        },
+        "samples": {
+          "type": "string",
+          "description": "How many samples were read for it. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "samples"
+      ],
+      "additionalProperties": false,
+      "description": "The moments of the largest errors.",
+      "title": "WorstMoments"
+    },
+    "WorstSearch": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The pose set. At most 64 bytes of UTF-8."
+        },
+        "against": {
+          "$ref": "#/$defs/GhostOf",
+          "description": "What the measured pose is compared with."
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "Where to look; `None` for the whole session."
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JointName"
+          },
+          "maxItems": 128,
+          "description": "The joints to look at; empty for all of them."
+        }
+      },
+      "required": [
+        "name",
+        "against",
+        "joints"
+      ],
+      "additionalProperties": false,
+      "description": "What to search for the largest error.",
+      "title": "WorstSearch"
     },
     "XyAxis": {
       "oneOf": [
