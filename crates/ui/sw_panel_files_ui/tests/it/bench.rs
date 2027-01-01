@@ -2,7 +2,7 @@
 
 use egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
@@ -98,6 +98,6 @@ pub(crate) fn enter(h: &mut Window, label: &str, text: &str) {
 }
 
 /// Whether the widget `label` cannot be used.
-pub(crate) fn is_off(h: &Window, label: &str) -> bool {
+pub(crate) fn is_off(h: &Harness<'_, Opened>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }

@@ -6,20 +6,20 @@
 
 use super::edge::Behind;
 use super::follow::Follow;
-use core::ops::Range;
 use eventfull_core::eventfull_time::Clock;
 use eventfull_core::{ClockSpan, RunId, TrackId};
 use eventfull_core::{Tick, TickSpan, Ticks};
-use eventfull_follow::{Cause, EventsInput, EventsProducer, InputError, Progress, RecordError};
-use eventfull_store::{ChainReader, CloseAs, EventItem, EventsWriter, PieceSources, RunClosed, RunOptions, Store, StoreError, StoreWriter};
+use eventfull_follow::{Cause, EventsInput, EventsProducer, InputError, InputReads, LateInput, Progress, RecordError};
+use eventfull_store::describe::{derived_dimensions, track_def_id};
+use eventfull_store::{
+    ChainReader, CloseAs, EventItem, EventsWriter, JoinedReads, PieceSources, RunClosed, RunOptions, Store, StoreError, StoreWriter,
+};
 use sw_api_types::TrackRef;
 use sw_net::{Filter, FilterError, NoStreams, Streams, Walk, is_frames};
 use sw_net_items::Frame;
 use wire_weaver::shrink_wrap;
 use ww_api::prelude::*;
 use ww_self::signature::Resolve;
-use ww_si::Count;
-use ww_si::units::Item;
 use ww_tape::{ClockNum, TrackDefOwned, TrackKey, TrackNum, TrackRepeat};
 
 /// The id of the producer in its runs' records.
@@ -142,39 +142,58 @@ fn passes((settings, filter): (&SettingsOwned, &Filter), item: &EventItem, walk:
 
 /// The packets that pass, written as they are read: a run of its own with one frames track.
 pub struct Producer {
-    input: TrackId,
-    settings: SettingsOwned,
-    filter: Filter,
+    /// The input, with the packets that came late to it.
+    late: LateInput,
     /// The connections of the packets, where the filter asks for them.
     streams: Option<Streams>,
     /// The input's next packet to read.
     next: u64,
     run: StoreWriter,
     def: TrackDefOwned,
+    out: Passing,
+}
+
+/// The packets that pass, as they are written.
+struct Passing {
+    settings: SettingsOwned,
+    filter: Filter,
     events: EventsWriter,
     written: u64,
 }
 
-/// What one step reads of the input.
-struct Stretch {
-    /// The end of the packets sealed.
-    sealed: u64,
-    /// The packets to read.
-    items: Range<u64>,
-    /// When the first of them starts.
-    from: Tick,
+impl Passing {
+    /// Writes `item` where it passes, its connections those of `walk`.
+    fn write(&mut self, item: &EventItem, walk: Option<&mut Walk<'_>>) -> Result<(), Error> {
+        if passes((&self.settings, &self.filter), item, walk)? {
+            self.events.push(Tick(item.start), Tick(item.end), item.flags, &item.payload)?;
+            self.written += 1;
+        }
+        Ok(())
+    }
 }
 
 impl Producer {
-    /// The next packets of the input to read, at most `items_max`.
-    fn stretch<P: PieceSources + Sync>(&self, reader: &ChainReader<P>, items_max: Count<Item, u64>) -> Result<Stretch, StoreError> {
-        let sealed = reader.sealed_end(self.input)?.items;
-        let reads = reader.event_reads(self.input)?;
-        // items a run kept in memory dropped are gone: on from the first held
-        let next = self.next.max(reads.first_ordinal().unwrap_or(self.next));
-        let end = sealed.min(next.saturating_add(items_max.get())).max(next);
-        let from = reads.start(next)?.map_or(Tick(i64::MAX), Tick);
-        Ok(Stretch { sealed, items: next..end, from })
+    /// Writes those of `reads` that pass, from the next one up to the place `end`.
+    fn write_to(&mut self, reads: &JoinedReads<'_>, end: u64) -> Result<(), Error> {
+        let headers = self.streams.as_ref().map(Streams::headers).transpose()?;
+        let from = reads.start(self.next)?.map_or(Tick(i64::MAX), Tick);
+        let mut walk = headers.as_ref().map(|headers| headers.walk(from)).transpose()?;
+        for item in reads.iter_items(self.next..end)? {
+            self.out.write(&item?, walk.as_mut())?;
+        }
+        self.next = end;
+        Ok(())
+    }
+
+    /// Writes at most `items_max` of the packets that came late to the input of `reads`, as they come: they lie in the
+    /// backfill run of the result. How many are left.
+    fn write_late(&mut self, reads: JoinedReads<'_>, items_max: u64) -> Result<u64, Error> {
+        let headers = self.streams.as_ref().map(Streams::headers).transpose()?;
+        let late = self.late.late(&self.run)?;
+        self.late.take(late, reads, items_max, |_, item| {
+            let mut walk = headers.as_ref().map(|headers| headers.walk(Tick(item.start))).transpose()?;
+            self.out.write(&item, walk.as_mut())
+        })
     }
 }
 
@@ -212,15 +231,12 @@ impl EventsProducer for Producer {
         let def = Self::result_def(&input_def, (number, &clock), settings)?;
         let events = run.add_events_track(&def)?;
         Ok(Self {
-            input,
-            settings: settings.clone(),
-            filter,
+            late: LateInput::begin(store, (input_run, input)),
             streams,
             next: 0,
             run,
             def,
-            events,
-            written: 0,
+            out: Passing { settings: settings.clone(), filter, events, written: 0 },
         })
     }
 
@@ -230,7 +246,7 @@ impl EventsProducer for Producer {
             number: TrackNum::new(1),
             key: TrackKey(TRACK_KEY),
             clock: ClockNum::new(number),
-            dimensions: eventfull_store::describe::derived_dimensions(input, "packets", settings.instance),
+            dimensions: derived_dimensions(input, "packets", settings.instance),
             items: input.items.clone(),
             label: settings.title().to_owned(),
             repeat: TrackRepeat::Stream,
@@ -250,33 +266,36 @@ impl EventsProducer for Producer {
     }
 
     fn written(&self) -> u64 {
-        self.written
+        self.out.written
+    }
+
+    fn late_left(&self) -> u64 {
+        self.late.left()
     }
 
     fn catch_up_by<P: PieceSources + Sync>(&mut self, reader: &ChainReader<P>, items_max: u64) -> Result<Progress, Error> {
-        let Stretch { sealed, items, from } = self.stretch(reader, Count::new(items_max))?;
-        let reads = reader.event_reads(self.input)?;
-        let headers = self.streams.as_ref().map(Streams::headers).transpose()?;
-        let mut walk = headers.as_ref().map(|headers| headers.walk(from)).transpose()?;
-        let end = items.end;
-        for item in reads.iter_items(items) {
-            let item = item?;
-            if passes((&self.settings, &self.filter), &item, walk.as_mut())? {
-                self.events.push(Tick(item.start), Tick(item.end), item.flags, &item.payload)?;
-                self.written += 1;
-            }
-        }
-        self.next = end;
-        Ok(Progress { sealed, read: end })
+        let InputReads { reads, end, sealed } = self.late.reads(&self.run, reader)?;
+        // items a run kept in memory dropped are gone: on from the first held
+        self.next = self.next.max(reads.first().unwrap_or(self.next));
+        let first = self.next;
+        let end = end.min(first.saturating_add(items_max)).max(first);
+        self.write_to(&reads, end)?;
+        let left = if end < sealed {
+            0
+        } else {
+            self.write_late(reads, items_max.saturating_sub(end - first).max(1))?
+        };
+        Ok(Progress { sealed: sealed.saturating_add(left), read: end })
     }
 
     fn seal(&mut self) -> Result<(), Error> {
-        Ok(self.events.seal()?)
+        Ok(self.out.events.seal()?)
     }
 
     fn finish(mut self) -> Result<RunClosed, Error> {
-        self.events.seal()?;
-        drop(self.events);
+        self.out.events.seal()?;
+        drop(self.out);
+        self.late.note_left(&self.run, track_def_id(&self.def))?;
         Ok(self.run.close(CloseAs::Closed)?)
     }
 }

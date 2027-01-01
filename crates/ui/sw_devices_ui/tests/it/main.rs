@@ -2,6 +2,8 @@
 //! memory: the person sees the devices, names, finds, connects and disconnects them by clicking and typing.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
+// the levels of the commands nest deeper than the default of 128
+#![recursion_limit = "256"]
 
 mod armed;
 mod connect;

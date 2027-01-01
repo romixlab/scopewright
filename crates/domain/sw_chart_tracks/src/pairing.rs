@@ -102,7 +102,7 @@ fn by_name(messages: &mut [Message], rules: &[(&str, &[&str])]) {
 mod tests {
     use super::*;
     use eventfull_chart_inputs::ItemAt;
-    use eventfull_core::TrackId;
+    use eventfull_core::{RunId, TrackId};
 
     fn said(ordinal: u64, from: usize, name: &str) -> Message {
         let start = ordinal as f64;
@@ -115,7 +115,11 @@ mod tests {
             answers: None,
             repeats: None,
             fault: None,
-            item: ItemAt { track: TrackId(1), ordinal },
+            item: ItemAt {
+                run: RunId { record: [1; 16], nonce: 1 },
+                track: TrackId(1),
+                ordinal,
+            },
         }
     }
 

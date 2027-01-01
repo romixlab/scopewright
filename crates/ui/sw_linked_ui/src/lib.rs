@@ -3,8 +3,8 @@
 //! says once its tracks are gone ([Follow], [missing_ui]), its frames while a run grows ([Growth]), the names of lanes
 //! ([names]) and what it offers the export window ([exporting]).
 
-#[cfg(not(target_arch = "wasm32"))]
 pub mod ages;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod exporting;
 pub mod frequency;
 mod kept;

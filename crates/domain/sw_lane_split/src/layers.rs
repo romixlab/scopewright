@@ -2,7 +2,9 @@
 
 use crate::bands::Items;
 use eventfull_core::RunId;
-use eventfull_store::{EventReads, HeldRun, HoleWhy, Store, StoreError, StoreSnapshot, TimelineTrack, TrackFacts, TrackSnapshot};
+use eventfull_store::{
+    HeldRun, HoleWhy, JoinedReads, LateRead, Store, StoreError, StoreSnapshot, TimelineTrack, TrackFacts, TrackSnapshot,
+};
 use eventfull_time::{ClockKey, Tick, TickSpan};
 use eventfull_view::events::{EventLayer, EventLayers};
 use std::collections::BTreeMap;
@@ -14,6 +16,8 @@ pub struct Lane<'r> {
     layers: Vec<EventLayer<'r>>,
     /// The run of each layer.
     runs: Vec<RunId>,
+    /// The run that each run of late items belongs to.
+    late: BTreeMap<RunId, RunId>,
     /// The stretches nothing is known of, in order.
     gaps: Vec<TickSpan>,
     /// Up to where the run written now is written.
@@ -71,6 +75,7 @@ pub fn with_lane<R>(
     let mut lane = Lane {
         layers: Vec::new(),
         runs: Vec::new(),
+        late: BTreeMap::new(),
         gaps: gaps(&track),
         edge: None,
     };
@@ -82,6 +87,7 @@ pub fn with_lane<R>(
             lane.edge = said.or_else(|| ends.recorded.get());
         }
         let Some(reads) = runs.reads(run)? else { continue };
+        lane.late.extend(reads.late().into_iter().flat_map(|late| late.runs()).map(|late| (late, run)));
         lane.layers
             .push(EventLayer::placed(reads, track.place(run), stretch.from.0, stretch.to.map(|to| to.0))?);
         lane.runs.push(run);
@@ -130,21 +136,28 @@ impl<'s> Runs<'s> {
         Ok(())
     }
 
-    /// The items of the track in `run`; `None` for a run that was not read.
-    fn reads(&self, run: RunId) -> Result<Option<EventReads<'_>>, StoreError> {
-        if let Some(open) = self.open(run) {
-            return open.reads(Arc::clone(self.store.cache())).map(Some);
-        }
-        let Some(held) = self.closed.get(&run) else { return Ok(None) };
-        held.chain_of(self.facts.id).event_reads(self.facts.id).map(Some)
+    /// The items of the track in `run`, those that came late in place as far as a frame reads them; `None` for a run that
+    /// was not read.
+    fn reads(&self, run: RunId) -> Result<Option<JoinedReads<'_>>, StoreError> {
+        let own = match (self.open(run), self.closed.get(&run)) {
+            (Some(open), _) => open.reads(Arc::clone(self.store.cache()))?,
+            (None, Some(held)) => held.chain_of(self.facts.id).event_reads(self.facts.id)?,
+            (None, None) => return Ok(None),
+        };
+        let late = self.store.late(run, self.facts.id, LateRead::Frame(whole()))?;
+        Ok(Some(JoinedReads::new(run, own, late)))
     }
+}
+
+/// All of time.
+fn whole() -> TickSpan {
+    TickSpan::instant(Tick(i64::MIN)).hull(TickSpan::instant(Tick(i64::MAX)))
 }
 
 /// The stretches that the runs of `track` show over, in order, neighbours of one run joined.
 fn stretches(track: &TimelineTrack) -> Vec<Stretch> {
-    let whole = TickSpan::instant(Tick(i64::MIN)).hull(TickSpan::instant(Tick(i64::MAX)));
     let mut out: Vec<Stretch> = Vec::new();
-    for part in track.coverage(whole) {
+    for part in track.coverage(whole()) {
         let Some(owner) = part.owner.filter(|owner| owner.state.reads()) else {
             continue;
         };
@@ -202,17 +215,23 @@ impl<'r> Lane<'r> {
         self.edge
     }
 
-    /// The run of the item at `place`.
+    /// The run of the layer that shows the item at `place`, for a late item too.
     pub(crate) fn run_of(&self, place: u64) -> Option<RunId> {
-        let sealed = self.sealed_at(place).map(|(run, _)| run);
-        // only the run written now has items that are not sealed, and it shows last
-        sealed.or_else(|| self.runs.last().copied())
+        let run = self.layers().item(place).ok().flatten().map(|(run, _)| run);
+        // only the run written now has items that do not read yet, and it shows last
+        run.map(|run| self.late.get(&run).copied().unwrap_or(run)).or_else(|| self.runs.last().copied())
     }
 
-    /// The run of the item at `place` and its place there, for an item that keeps it.
+    /// The run that holds the item at `place` and its number there, for an item that keeps them.
     pub(crate) fn sealed_at(&self, place: u64) -> Option<(RunId, u64)> {
-        let (layer, own) = self.layers().sealed_at(place)?;
-        Some((*self.runs.get(layer)?, own))
+        let (run, number) = self.layers().item(place).ok()??;
+        let layer = self.layers.iter().find(|layer| layer.reads().run_reads().run() == run);
+        let is_sealed = match layer {
+            Some(layer) => number < layer.reads().run_reads().own().open_first(),
+            // items that come late to the run written now may still be numbered anew
+            None => self.edge.is_none(),
+        };
+        is_sealed.then_some((run, number))
     }
 
     pub(crate) fn with_payload<R>(&self, place: u64, read: impl FnOnce(&[u8]) -> R) -> Result<Option<R>, StoreError> {

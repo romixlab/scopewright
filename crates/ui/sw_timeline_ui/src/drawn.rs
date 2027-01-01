@@ -153,6 +153,15 @@ impl Held {
     }
 }
 
+/// The project's name, which follows a rename and a first save (FILE-14); the demo loop's at rest stands in for it.
+fn name_at(now: Now, commands: &Commands) -> String {
+    if now.demo {
+        sw_demo::NAME.to_owned()
+    } else {
+        commands.session_name()
+    }
+}
+
 impl Drawn {
     /// The timeline of the session of `commands`, on the view `held` where it goes on with one.
     pub(crate) fn new(
@@ -310,12 +319,7 @@ impl Drawn {
         let mut theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         crate::spotlight::follow(ui.ctx(), &mut self.timeline, &mut theme);
         self.glide_to_given(ui.ctx(), commands, &theme)?;
-        // The project's name follows a rename and a first save (FILE-14); the demo loop's at rest stands in for it.
-        self.name = if now.demo {
-            sw_demo::NAME.to_owned()
-        } else {
-            commands.session_name()
-        };
+        self.name = name_at(now, commands);
         self.splits.recorded_to(self.run(now).map(TickSpan::end));
         self.meet(ui, commands);
         let stood = Stand::of(&self.view, self.lanes_area);

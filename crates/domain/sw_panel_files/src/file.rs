@@ -101,7 +101,7 @@ mod tests {
         let mut file = PanelFile::default();
         assert!(file.take(GOOD.as_bytes()));
         assert!(!file.take(GOOD.as_bytes()), "the same text is the same panel");
-        assert!(!file.take(GOOD.replace("says", "sais").as_bytes()));
+        assert!(!file.take(GOOD.replace("text t", "words t").as_bytes()));
         let trouble = file.trouble().expect("the word is unknown");
         assert!(trouble.starts_with("line 2, "), "{trouble}");
         assert_eq!(file.panel().map(|panel| panel.title.as_str()), Some("One"));

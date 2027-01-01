@@ -299,8 +299,8 @@ impl Shown {
 fn choices_of(reading: &Reading) -> Result<Vec<Quantity>, StoreError> {
     let held = reading.held()?;
     let reads = reading.reads(&held)?;
-    let start = reads.first_ordinal().unwrap_or(0);
-    let first = reads.iter_items(start..start.saturating_add(1)).next().transpose()?;
+    let start = reads.first().unwrap_or(0);
+    let first = reads.iter_items(start..start.saturating_add(1))?.next().transpose()?;
     let numbers = first.map(|item| reading.decoder.numbers(&item.payload, item.flags)).unwrap_or_default();
     Ok(numbers.into_iter().map(Quantity::Field).chain([Quantity::Duration, Quantity::Gap]).collect())
 }

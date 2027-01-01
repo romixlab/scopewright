@@ -9,6 +9,7 @@ use crate::packet_rows::RowMenu;
 use crate::table_heads::Heads;
 use eventfull_table::EventTableView;
 use eventfull_time::Tick;
+use eventfull_view::LateLeft;
 use eventfull_view::decode::Cells;
 use eventfull_view::table::{EventTable, EventTableBuilder, ROWS_MAX, TableError};
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,7 @@ use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
 use sw_capture::Captures;
-use sw_capture::eventfull_store::StoreError;
+use sw_capture::eventfull_store::{JoinedReads, LateSeen, StoreError};
 use sw_commands::Commands;
 use sw_linked_ui::linked::{self, Bound, Follow, Reading};
 use sw_linked_ui::live::{self, Growth};
@@ -77,8 +78,10 @@ struct Shown {
     building: Option<Building>,
     /// The columns to drag, and the menu of them (TL-383).
     heads: Heads,
-    /// The end of the events the table shown read: an ordinal past its last.
+    /// The end of the events the table shown read: a place past its last.
     read_to: u64,
+    /// The late events read last: where others came, the table is read anew.
+    seen: LateSeen,
     /// Why the last read failed, until one goes through.
     failed: Option<StoreError>,
 }
@@ -118,6 +121,20 @@ impl EventTableWidget {
     }
 }
 
+impl Building {
+    /// The table of the events `reads` holds now, read as `reading` says; it has no row yet.
+    fn of(reading: &Reading, reads: &JoinedReads<'_>) -> Self {
+        let track = reading.track;
+        let mut builder = EventTableBuilder::new(track.run, track.track, &reading.label, reading.clock.clone());
+        let end = reads.end();
+        let first = reads.first().unwrap_or(end);
+        builder.skipped(first);
+        builder.late_left(LateLeft::of_reads(reads));
+        let last = first.saturating_add(ROWS_MAX as u64).min(end);
+        Self { builder, next: first, end, last }
+    }
+}
+
 impl Shown {
     /// The table of `track` in the store of `captures`, its items told by `commands`, linked to the views of `ctx`;
     /// nothing read yet.
@@ -132,6 +149,7 @@ impl Shown {
             building: None,
             heads: Heads::default(),
             read_to: 0,
+            seen: LateSeen::default(),
             failed: None,
         })
     }
@@ -141,23 +159,20 @@ impl Shown {
     fn read(&mut self) -> Result<bool, StoreError> {
         let held = self.reading.held()?;
         let reads = self.reading.reads(&held)?;
-        let held_to = reads.end_ordinal();
-        if self.building.is_none() && (held_to != self.read_to || self.view.table().is_none()) {
-            let track = self.reading.track;
-            let mut builder = EventTableBuilder::new(track.run, track.track, &self.reading.label, self.reading.clock.clone());
-            let first = reads.first_ordinal().unwrap_or(held_to);
-            builder.skipped(first);
-            let last = first.saturating_add(ROWS_MAX as u64).min(held_to);
-            self.building = Some(Building { builder, next: first, end: held_to, last });
+        let held_to = reads.end();
+        let is_moved = self.seen.changed_tick(&reads).is_some();
+        if is_moved || self.building.is_none() && (held_to != self.read_to || self.view.table().is_none()) {
+            self.building = Some(Building::of(&self.reading, &reads));
         }
         let Some(building) = &mut self.building else { return Ok(false) };
         let until = building.next.saturating_add(READ_PER_FRAME_MAX.get()).min(building.last);
         let mut cells = Cells::default();
-        for item in reads.iter_items(building.next..until) {
+        for item in reads.iter_items(building.next..until)? {
             let item = item?;
             self.reading.decoder.cells(&item.payload, item.flags, &mut cells);
             let on = |tick: i64| Tick(tick.saturating_add(self.reading.shift.0));
-            building.builder.push(item.ordinal, (on(item.start), on(item.end)), &cells);
+            let Some(named) = reads.item(item.ordinal)? else { continue };
+            building.builder.push_item(named, (on(item.start), on(item.end)), &cells);
         }
         building.next = until;
         if until < building.last {

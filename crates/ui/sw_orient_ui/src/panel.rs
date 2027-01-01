@@ -151,7 +151,9 @@ impl Panel {
             Some(Ok(TurnAt::Missing(missing))) => {
                 ui.badge(why(*missing), Tone::Warn, format!("The track has no value {}", shown.by.words()));
             }
-            Some(Err(why)) => ve_theme::props::notice(ui, Tone::Crit, format!("The track does not read: {why}")),
+            Some(Err(why)) => {
+                ve_theme::props::notice(ui, Tone::Crit, format!("The track does not read: {why}"));
+            }
             None => {}
         }
     }

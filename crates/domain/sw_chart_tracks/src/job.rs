@@ -11,7 +11,7 @@ use crate::timing::{self, Lanes};
 use crate::{ChartKind, Fields, From, NoChart, Spec, radio, words};
 use eventfull_chart_inputs::{BusRead, BusSource, ExchangeRead, ItemAt, MESSAGES_MAX, Receiver, Source, Step, When};
 use eventfull_core::ItemRef;
-use eventfull_store::HeldRun;
+use eventfull_store::{EventItem, HeldRun, JoinedRun, LateRead};
 use std::collections::HashMap;
 use std::sync::Arc;
 use sw_api_types::{RunId, TrackId, TrackRef};
@@ -56,7 +56,7 @@ pub struct Job {
     /// The sealed items of its tracks at the last run; `None` before one.
     sealed: Option<u64>,
     /// The words of the items named by their lane, each read once.
-    named: HashMap<(TrackId, u64), String>,
+    named: HashMap<(RunId, TrackId, u64), String>,
 }
 
 /// The read of the tracks.
@@ -103,7 +103,7 @@ impl Job {
             };
             return Err(NoChart::Lacks(spec.kind, why));
         }
-        let held = store.read_run(first.run)?;
+        let held = store.read_joined(first.run)?;
         let shift = shift_of(&asked.captures, first);
         let span = spec.span.and_then(|span| moved(span, Ticks(shift.0.saturating_neg())));
         let reading = reading(&asked, &held, span)?;
@@ -140,15 +140,16 @@ impl Job {
     ///
     /// [NoChart::Store] when the run does not read.
     pub fn has_grown(&self) -> Result<bool, NoChart> {
-        let held = self.asked.captures.store().read_run(self.run)?;
+        let held = self.asked.captures.store().read_joined(self.run)?;
         Ok(self.sealed != Some(self.sealed_in(&held)?))
     }
 
-    /// How many items its tracks have sealed in `held`.
-    fn sealed_in(&self, held: &HeldRun) -> Result<u64, NoChart> {
+    /// How many items its tracks have sealed in `held`, those that came late with them.
+    fn sealed_in(&self, held: &JoinedRun) -> Result<u64, NoChart> {
         self.asked.spec.from.iter().try_fold(0_u64, |all, from| {
             let track = from.track.track;
-            Ok(all.saturating_add(held.chain_of(track).sealed_end(track)?.items))
+            let late = held.late(track, LateRead::Whole)?.map_or(0, |late| late.count());
+            Ok(all.saturating_add(held.run().chain_of(track).sealed_end(track)?.items).saturating_add(late))
         })
     }
 
@@ -159,7 +160,7 @@ impl Job {
     /// [NoChart::Stopped] when `progress` says to stop, [NoChart::Empty] while there is nothing to draw, or why the read
     /// or the chart failed.
     pub fn run(&mut self, progress: &Progress) -> Result<Figure, NoChart> {
-        let held = self.asked.captures.store().read_run(self.run)?;
+        let held = self.asked.captures.store().read_joined(self.run)?;
         // before the read: what is sealed meanwhile is told again at the worst
         let sealed = self.sealed_in(&held)?;
         self.read(&held, progress)?;
@@ -168,17 +169,16 @@ impl Job {
     }
 
     /// Reads all that `held` has sealed.
-    fn read(&mut self, held: &HeldRun, progress: &Progress) -> Result<(), NoChart> {
-        let chain = held.chain_of(self.asked.spec.from.first().ok_or(NoChart::NoTrack)?.track.track);
+    fn read(&mut self, held: &JoinedRun, progress: &Progress) -> Result<(), NoChart> {
         loop {
             if progress.is_stopped() {
                 return Err(NoChart::Stopped);
             }
             let Step { read, ahead } = match &mut self.reading {
-                Reading::Messages { read, .. } => read.step(chain, READ_A_STEP)?,
-                Reading::Frames(read) => read.step(chain, READ_A_STEP)?,
+                Reading::Messages { read, .. } => read.step(held, READ_A_STEP)?,
+                Reading::Frames(read) => read.step(held, READ_A_STEP)?,
                 Reading::Timing(lanes) => return lanes.read(held, progress),
-                Reading::Radio(lanes) => return lanes.read(held, progress),
+                Reading::Radio(lanes) => return lanes.read(held.run(), progress),
             };
             progress.add(Count::new(read));
             if ahead == 0 {
@@ -187,11 +187,15 @@ impl Job {
         }
     }
 
-    fn draw(&mut self, held: &HeldRun, progress: &Progress) -> Result<Figure, NoChart> {
+    fn draw(&mut self, held: &JoinedRun, progress: &Progress) -> Result<Figure, NoChart> {
         let spec = &self.asked.spec;
-        let mut words = Lane { asked: &self.asked, held, named: &mut self.named, progress };
+        let mut words = Lane {
+            asked: &self.asked,
+            held: held.run(),
+            named: &mut self.named,
+            progress,
+        };
         let place = (self.run, self.shift);
-        let track = spec.from.first().ok_or(NoChart::NoTrack)?.track.track;
         match &self.reading {
             Reading::Messages { read, pairing } => {
                 let mut said = Said::of(read.exchange()?);
@@ -202,8 +206,8 @@ impl Job {
                 }
             }
             Reading::Frames(read) => match spec.kind {
-                ChartKind::BusLoad => protocol::bus_load((read.bus(), track), (&spec.settings, preset_of(&self.asked)), place),
-                _ => protocol::ladder(Said::to_all(read.bus(), track), &spec.settings, (place, &mut words)),
+                ChartKind::BusLoad => protocol::bus_load(read.bus(), (&spec.settings, preset_of(&self.asked)), place),
+                _ => protocol::ladder(Said::to_all(read.bus()), &spec.settings, (place, &mut words)),
             },
             Reading::Timing(lanes) => timing::draw(lanes, (spec.kind, &spec.settings.timing), place),
             Reading::Radio(lanes) => radio::draw(lanes, (spec.kind, &spec.settings.radio), (place, progress)),
@@ -215,8 +219,19 @@ impl Job {
 struct Lane<'j> {
     asked: &'j Asked,
     held: &'j HeldRun,
-    named: &'j mut HashMap<(TrackId, u64), String>,
+    named: &'j mut HashMap<(RunId, TrackId, u64), String>,
     progress: &'j Progress,
+}
+
+impl Lane<'_> {
+    /// Reads `item`, one that came late from the run that keeps it.
+    fn read(&self, item: ItemAt) -> Result<Option<EventItem>, NoChart> {
+        if item.run == self.held.run_id() {
+            return Ok(self.held.chain_of(item.track).event_reads(item.track)?.get(item.ordinal)?);
+        }
+        let late = self.asked.captures.store().read_run(item.run)?;
+        Ok(late.chain_of(item.track).event_reads(item.track)?.get(item.ordinal)?)
+    }
 }
 
 impl Words for Lane<'_> {
@@ -233,11 +248,11 @@ impl Words for Lane<'_> {
         if is_named {
             return Ok(None);
         }
-        let key = (item.track, item.ordinal);
+        let key = (item.run, item.track, item.ordinal);
         if let Some(name) = self.named.get(&key) {
             return Ok(Some(name.clone()));
         }
-        let read = self.held.chain_of(item.track).event_reads(item.track)?.get(item.ordinal)?;
+        let read = self.read(item)?;
         let said = |payload: &[u8], flags| match preset {
             Some(preset) => preset.words(payload, (flags, DIGITS), &self.asked.describers),
             None => line_of(self.asked, from?.track, (payload, flags)),
@@ -288,7 +303,7 @@ fn preset_at(asked: &Asked, track: TrackId) -> Option<Preset> {
 }
 
 /// The read of what is `asked` in `held`, over `span` of the tracks' clock.
-fn reading(asked: &Asked, held: &HeldRun, span: Option<TickSpan>) -> Result<Reading, NoChart> {
+fn reading(asked: &Asked, held: &JoinedRun, span: Option<TickSpan>) -> Result<Reading, NoChart> {
     let spec = &asked.spec;
     let resolve = |version: &_| asked.snapshots.and_then(|resolver| resolver.snapshot(version));
     let first = spec.from.first().ok_or(NoChart::NoTrack)?;
@@ -296,26 +311,26 @@ fn reading(asked: &Asked, held: &HeldRun, span: Option<TickSpan>) -> Result<Read
         return Ok(Reading::Timing(Box::new(Lanes::new(held, spec, span, &resolve)?)));
     }
     if spec.kind.is_of_radio() {
-        return Ok(Reading::Radio(Box::new(radio::Lanes::new(held, spec, span)?)));
+        return Ok(Reading::Radio(Box::new(radio::Lanes::new(held.run(), spec, span)?)));
     }
     messages(asked, held, (first, span))
 }
 
 /// The read of the messages or frames of what is `asked`, whose first track is `first`.
-fn messages(asked: &Asked, held: &HeldRun, (first, span): (&From, Option<TickSpan>)) -> Result<Reading, NoChart> {
+fn messages(asked: &Asked, held: &JoinedRun, (first, span): (&From, Option<TickSpan>)) -> Result<Reading, NoChart> {
     let spec = &asked.spec;
     let resolve = |version: &_| asked.snapshots.and_then(|resolver| resolver.snapshot(version));
-    let chain = held.chain_of(first.track.track);
-    if spec.from.iter().any(|from| !std::ptr::eq(held.chain_of(from.track.track), chain)) {
+    let chain = held.run().chain_of(first.track.track);
+    if spec.from.iter().any(|from| !std::ptr::eq(held.run().chain_of(from.track.track), chain)) {
         return Err(NoChart::Apart);
     }
     let preset = preset_of(asked);
     if spec.kind == ChartKind::BusLoad || (preset == Some(Preset::Can) && spec.from.len() == 1) {
         let source = bus_source(first, preset).ok_or(NoChart::NoPreset)?;
-        return Ok(Reading::Frames(Box::new(BusRead::new(chain, &source, span, &resolve)?)));
+        return Ok(Reading::Frames(Box::new(BusRead::new(held, &source, span, &resolve)?)));
     }
     let (sources, pairing) = sources(asked)?;
-    let read = ExchangeRead::new(chain, &sources, (span, messages_max(spec.kind)), &resolve)?;
+    let read = ExchangeRead::new(held, &sources, (span, messages_max(spec.kind)), &resolve)?;
     Ok(Reading::Messages { read: Box::new(read), pairing })
 }
 

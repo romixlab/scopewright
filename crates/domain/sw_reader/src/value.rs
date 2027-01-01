@@ -339,12 +339,16 @@ impl ItemField {
             let is_number = self.value.is_number() && own.unit == ratio();
             return is_number.then(|| own.to_si_f64()?.partial_cmp(&f64::from(other)))?;
         }
-        let other = parse_quantity(other, None).ok()?;
-        if own.unit.dim()? != other.unit.dim()? {
-            return None;
-        }
-        own.to_si_f64()?.partial_cmp(&other.to_si_f64()?)
+        of_one_dimension(&own, &parse_quantity(other, None).ok()?)
     }
+}
+
+/// How the size of `own` compares with that of `other`; `None` for quantities of two dimensions.
+fn of_one_dimension(own: &DynQuantity, other: &DynQuantity) -> Option<Ordering> {
+    if own.unit.dim()? != other.unit.dim()? {
+        return None;
+    }
+    own.to_si_f64()?.partial_cmp(&other.to_si_f64()?)
 }
 
 /// The number that `text` writes in hex: "0x101", as the line of an item shows an identifier.

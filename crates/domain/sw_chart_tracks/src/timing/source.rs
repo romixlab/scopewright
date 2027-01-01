@@ -3,10 +3,10 @@
 use crate::progress::{Progress, READ_A_STEP};
 use crate::timing::signal::{Held, Level, Signal};
 use crate::{ChartKind, EdgesTaken, NoChart, Spec, TimingSettings};
-use eventfull_chart_inputs::EdgesRead;
+use eventfull_chart_inputs::{EdgesRead, ItemAt};
 use eventfull_core::{ItemsOwned, TrackKindOwned};
 use eventfull_edges::Direction;
-use eventfull_store::{ChainReader, HeldRun, PieceSources};
+use eventfull_store::JoinedRun;
 use sw_api_types::TrackId;
 use sw_capture::{Tick, TickSpan};
 use ww_self::signature::Resolve;
@@ -23,13 +23,13 @@ pub(crate) struct Lanes {
 
 impl Lanes {
     /// The read of what `spec` names in `held`, over `span` of the tracks' clock.
-    pub(crate) fn new(held: &HeldRun, spec: &Spec, span: Option<TickSpan>, resolve: Resolve<'_, '_>) -> Result<Self, NoChart> {
+    pub(crate) fn new(held: &JoinedRun, spec: &Spec, span: Option<TickSpan>, resolve: Resolve<'_, '_>) -> Result<Self, NoChart> {
         let settings = &spec.settings.timing;
         let source = |track: TrackId, settings: &TimingSettings| {
-            let read = Source::new(held.chain_of(track), (track, settings), span, resolve)?;
+            let read = Source::new(held, (track, settings), span, resolve)?;
             Ok::<_, NoChart>((track, read))
         };
-        let clock_of = |track: TrackId| held.chain_of(track).described().track_by_id(track).map(|def| def.clock);
+        let clock_of = |track: TrackId| held.run().chain_of(track).described().track_by_id(track).map(|def| def.clock);
         let main = spec.from.first().ok_or(NoChart::NoTrack)?.track.track;
         let clock = match spec.from.get(1).map(|from| from.track.track) {
             Some(track) if clock_of(track) != clock_of(main) => {
@@ -43,9 +43,9 @@ impl Lanes {
     }
 
     /// Reads what the lanes have sealed since the last call.
-    pub(crate) fn read(&mut self, held: &HeldRun, progress: &Progress) -> Result<(), NoChart> {
+    pub(crate) fn read(&mut self, held: &JoinedRun, progress: &Progress) -> Result<(), NoChart> {
         for (track, source) in core::iter::once(&mut self.main).chain(self.clock.as_mut()) {
-            source.read(held.chain_of(*track), progress)?;
+            source.read((held, *track), progress)?;
         }
         Ok(())
     }
@@ -86,8 +86,8 @@ pub(crate) enum Source {
 pub(crate) struct Edges {
     /// Their moments, in seconds from [Self::origin].
     pub(crate) times: Vec<f64>,
-    /// The number of the item each is the start of; empty for edges found in samples.
-    pub(crate) ordinals: Vec<u64>,
+    /// The item each is the start of; empty for edges found in samples.
+    pub(crate) items: Vec<ItemAt>,
     pub(crate) origin: Tick,
     /// The level they cross, found in samples.
     pub(crate) level: Option<f64>,
@@ -97,12 +97,13 @@ pub(crate) struct Edges {
 
 impl Source {
     /// A read of `track` over `span` of its clock, which has read nothing yet.
-    pub(crate) fn new<P: PieceSources>(
-        chain: &ChainReader<P>,
+    pub(crate) fn new(
+        held: &JoinedRun,
         (track, settings): (TrackId, &TimingSettings),
         span: Option<TickSpan>,
         resolve: Resolve<'_, '_>,
     ) -> Result<Self, NoChart> {
+        let chain = held.run().chain_of(track);
         let def = chain.described().track_by_id(track).ok_or(NoChart::NoTrack)?;
         if matches!(def.kind, TrackKindOwned::Series(_)) {
             return Ok(Self::Signal(Box::new(Signal::new(chain, (track, settings.channel), span)?)));
@@ -112,10 +113,10 @@ impl Source {
             EdgesTaken::Falling => Direction::Falling,
             EdgesTaken::Both => Direction::Both,
         };
-        let (read, is_undirected) = match EdgesRead::new(chain, track, (direction, span), resolve) {
+        let (read, is_undirected) = match EdgesRead::new(held, track, (direction, span), resolve) {
             // nobody asked for a direction, and these items have none
             Err(eventfull_chart_inputs::Error::NoDirection) if settings.edges.is_none() => {
-                (EdgesRead::new(chain, track, (Direction::Both, span), resolve)?, true)
+                (EdgesRead::new(held, track, (Direction::Both, span), resolve)?, true)
             }
             read => (read?, false),
         };
@@ -123,14 +124,14 @@ impl Source {
     }
 
     /// Reads what the lane has sealed since the last call.
-    pub(crate) fn read<P: PieceSources + Sync>(&mut self, chain: &ChainReader<P>, progress: &Progress) -> Result<(), NoChart> {
+    pub(crate) fn read(&mut self, (held, track): (&JoinedRun, TrackId), progress: &Progress) -> Result<(), NoChart> {
         match self {
-            Self::Signal(signal) => signal.read(chain, progress),
+            Self::Signal(signal) => signal.read(held.run().chain_of(track), progress),
             Self::Items { read, .. } => loop {
                 if progress.is_stopped() {
                     return Err(NoChart::Stopped);
                 }
-                let step = read.step(chain, READ_A_STEP)?;
+                let step = read.step(held, READ_A_STEP)?;
                 progress.add(Count::new(step.read));
                 if step.ahead == 0 {
                     return Ok(());
@@ -156,7 +157,7 @@ impl Source {
                 }
                 Ok(Edges {
                     times: edges.times.clone(),
-                    ordinals: edges.ordinals.clone(),
+                    items: edges.items.clone(),
                     origin: edges.origin,
                     level: None,
                     notes,
@@ -169,7 +170,7 @@ impl Source {
                 Ok(Edges {
                     notes: signal_notes(signal, (times.len(), level)),
                     times,
-                    ordinals: Vec::new(),
+                    items: Vec::new(),
                     origin: held.origin(),
                     level: level.map(|level| level.at),
                 })

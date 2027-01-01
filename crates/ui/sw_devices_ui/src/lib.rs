@@ -5,6 +5,8 @@
 //! the panel never changes the domain itself. It reads the devices again when the session's change feed tells that
 //! they or the roles changed (DEV-12): a device plugged in, unplugged, or the hub going away. [DevicesWidget] puts the
 //! panel in the app's tiles.
+// the levels of the commands nest deeper than the default of 128
+#![recursion_limit = "256"]
 
 mod connected;
 mod firmware;

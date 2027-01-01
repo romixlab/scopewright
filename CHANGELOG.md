@@ -8,8 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- The owner and the guests of a link see each other's cursor and selection on the timeline, with the name (SHR-3).
-- A click on a name over the lanes moves the view with theirs, until an own scroll, zoom or Esc (SHR-3).
+- The owner and the guests of a link see each other's named cursor and selection on the timeline (SHR-3).
+- A click on a name over the lanes follows that person's view until an own scroll, zoom or Esc (SHR-3).
 - Switches hide the cursors of others, stop sending the own one, and keep the guests of a link apart (SHR-3).
 - "Layout as text" shows the windows, splits, tabs and tiles as one text to edit, apply and undo (PLAT-9).
 - Commands `layouts.text.get`, `check`, `set`, `undo` and `back` read and set the layout as KDL (PLAT-9).
@@ -592,13 +592,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A field filter by a hex number, such as the identifier 0x101 of a CAN frame, finds its items (AI-20).
 - The start page's script keeps moving its timeline after a click or a scroll there (SCR-13).
 - The start page no longer shows the bar that offers to stop following its own script (SCR-13).
-- A lane split from a track, or of a field, ends with the recording; its last value ran on to the window's edge (TL-381).
-- The numbers a joint of a robot can be bound to include those of tracks on a clock of their own (FILE-32).
-- The head of a filtered lane shows its count at the first width, and the filter's line takes what is typed at once (TL-380).
-- An area over the Live traffic view tells what the view is, no longer an unknown terminal (NET-8).
-- A link that names a track without a lane, such as the acts of a closed run, finds it by its name (PLAT-86).
-- The button that takes a field off an axis of an XY view draws its cross (TL-383).
-- An error of a call tells its whole text, such as where to switch following on; 17 lost their end (AI-5).
+- A lane of a field ends with the recording; its last value ran on to the window's edge (TL-381).
+- A joint of a robot can be bound to numbers of tracks on a clock of their own (FILE-32).
+- A filtered lane's head shows its count at any width, and the filter's line takes typing at once (TL-380).
+- An area drawn over the Live traffic view names that view, no longer an unknown terminal (NET-8).
+- A link to a track without a lane, such as the acts of a closed run, finds it by name (PLAT-86).
+- The button that takes a field off an XY view's axis draws its cross (TL-383).
+- A call's error tells its whole text, such as where to switch following on; 17 lost their end (AI-5).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).
 - `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).

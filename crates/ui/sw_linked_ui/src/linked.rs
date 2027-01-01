@@ -17,7 +17,7 @@ use sw_across::{Across, Versions};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{RunId, SessionId, SessionTime, TimeRange, TrackId, TrackRef};
-use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
+use sw_capture::eventfull_store::{JoinedReads, JoinedRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Tick, TickSpan, Ticks};
 use sw_commands::{Commands, Holding};
 use sw_field_views_ui::shift_of;
@@ -303,14 +303,14 @@ impl Reading {
         Ok(Self { store, track, decoder, label, clock, shift })
     }
 
-    /// The run of the track, held for reading.
-    pub fn held(&self) -> Result<HeldRun, StoreError> {
-        self.store.read_run(self.track.run)
+    /// The run of the track, held for reading with the events that came late to it.
+    pub fn held(&self) -> Result<JoinedRun, StoreError> {
+        self.store.read_joined(self.track.run)
     }
 
-    /// The reads of the track's events in `held`, its run.
-    pub fn reads<'a>(&self, held: &'a HeldRun) -> Result<EventReads<'a>, StoreError> {
-        held.chain_of(self.track.track).event_reads(self.track.track)
+    /// The reads of the track's events in `held`, its run, the late ones in their place in time.
+    pub fn reads<'a>(&self, held: &'a JoinedRun) -> Result<JoinedReads<'a>, StoreError> {
+        held.events(self.track.track)
     }
 
     /// The seconds from tick `from` of the track to `to`; `None` for a clock that counts no time.

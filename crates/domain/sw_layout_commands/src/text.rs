@@ -14,12 +14,13 @@ use std::sync::Arc;
 use sw_api_types::RunId;
 use sw_capture::{Captures, DEVICE_DIMENSION};
 use sw_devices::Wanted;
+use sw_jobs::Host as _;
 use sw_layouts::text::{LineError, TrackAt, Tracks, fill_version, make_safe, read, write};
 use sw_layouts::{Arrangement, Current, Layout};
 use sw_layouts_api::{
     LAYOUT_PATH_MAX, LAYOUT_TEXT_LEFT_OUT_MAX, LAYOUT_TEXT_MAX, LAYOUT_TEXT_WHY_MAX, LayoutText, LayoutTextErrorOwned, LayoutTextSetOwned,
 };
-use sw_recording::{RecordedSession as _, hub};
+use sw_recording::hub;
 use sw_session_host::calls::cut;
 use sw_session_host::lock::locked;
 use sw_tiling::{WHOLE, whole_asks};

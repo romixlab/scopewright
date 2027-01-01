@@ -1,7 +1,7 @@
 //! The monitors of this PC, and the windows of a layout that are off all of them: one from another desk, or with a monitor
 //! that is gone, comes back to one that is there (PLAT-9).
 
-use eframe::egui::{Context, Pos2, Rect, Vec2, pos2, vec2};
+use eframe::egui::{Context, Pos2, Rect, Vec2, vec2};
 use serde_json::{Value, json};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
@@ -38,7 +38,7 @@ impl Screens {
                 let scale = window.scale_factor() * f64::from(zoom);
                 let monitors = window.available_monitors().map(|monitor| {
                     let (at, size) = (monitor.position().to_logical::<f32>(scale), monitor.size().to_logical::<f32>(scale));
-                    Rect::from_min_size(pos2(at.x, at.y), vec2(size.width, size.height))
+                    Rect::from_min_size(Pos2::new(at.x, at.y), vec2(size.width, size.height))
                 });
                 Monitors(monitors.filter(|monitor| monitor.is_positive()).collect())
             })
@@ -131,12 +131,12 @@ mod tests {
 
     /// Two side by side, the second higher up.
     fn two() -> Monitors {
-        let of = |x, y, width, height| Rect::from_min_size(pos2(x, y), vec2(width, height));
+        let of = |x, y, width, height| Rect::from_min_size(Pos2::new(x, y), vec2(width, height));
         Monitors(vec![of(0.0, 0.0, 1920.0, 1080.0), of(1920.0, -200.0, 1280.0, 1024.0)])
     }
 
     fn window(x: f32, y: f32, width: f32, height: f32) -> Rect {
-        Rect::from_min_size(pos2(x, y), vec2(width, height))
+        Rect::from_min_size(Pos2::new(x, y), vec2(width, height))
     }
 
     #[test]

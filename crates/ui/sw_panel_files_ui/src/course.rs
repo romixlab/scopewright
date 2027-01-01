@@ -11,7 +11,7 @@ use sw_live::LiveItem;
 use sw_panel_files::fit::{self, Fit};
 use sw_panel_files::{KindOwned, NodeOwned, PanelOwned, number};
 use sw_panels::LaneLooks;
-use ve_device::{Kind, Lane, Number, State, Value};
+use ve_device::{Kind, Lane, Number, Value};
 use ve_theme::UiExt as _;
 use ve_theme::props::hint;
 use ww_si::units::Item;

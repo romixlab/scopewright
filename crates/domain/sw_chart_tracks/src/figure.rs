@@ -80,7 +80,7 @@ impl Lead {
     }
 
     /// The rows that lead to one of `items`, [RINGED_MAX] at most.
-    fn rows_of(&self, items: &BTreeSet<(TrackId, u64)>) -> Vec<usize> {
+    fn rows_of(&self, items: &BTreeSet<(RunId, TrackId, u64)>) -> Vec<usize> {
         let mut rows = BTreeSet::new();
         for item in items {
             let from = self.order.partition_point(|at| key(self.items[*at]) < *item);
@@ -96,9 +96,14 @@ impl Lead {
     }
 }
 
-/// What names an item in a run.
-fn key(item: ItemAt) -> (TrackId, u64) {
-    (item.track, item.ordinal)
+/// What names an item: one that came late is of a run of its own.
+fn key(item: ItemAt) -> (RunId, TrackId, u64) {
+    (item.run, item.track, item.ordinal)
+}
+
+/// The name of `item` in its project.
+fn refer(item: ItemAt) -> ItemRef {
+    ItemRef { run: item.run, track: item.track, ordinal: item.ordinal }
 }
 
 /// A chart with the marks of the selected items ringed.
@@ -123,16 +128,15 @@ impl Marked {
 impl Figure {
     /// The items the mark at `row` of layer `at` (pane, layer) leads to; none for one that stands for no item.
     pub fn items(&self, at: [usize; 2], row: usize) -> Vec<ItemRef> {
-        let Some(run) = self.run else { return Vec::new() };
         let items = self.leads.get(&at).map(|lead| lead.row(row)).unwrap_or_default();
-        items.iter().map(|item| ItemRef { run, track: item.track, ordinal: item.ordinal }).collect()
+        items.iter().map(|item| refer(*item)).collect()
     }
 
     /// The first item the mark at `row` of layer `at` leads to, and how many it leads to.
     pub fn first(&self, at: [usize; 2], row: usize) -> Option<(ItemRef, usize)> {
         let items = self.leads.get(&at)?.row(row);
         let item = items.first()?;
-        Some((ItemRef { run: self.run?, track: item.track, ordinal: item.ordinal }, items.len()))
+        Some((refer(*item), items.len()))
     }
 
     /// The track and the stretch of it that the mark at `row` of layer `at` leads to; `None` for one that leads to items or
@@ -190,8 +194,7 @@ impl Figure {
     /// As [Self::marked], with what `row` of [Self::row_of] stands for: a row of [Self::rows] is drawn in the first pane; a
     /// place of [Self::sweep] is ringed in every pane, with the circles through it on a Smith chart.
     pub fn marked_with(&self, selected: &[ItemRef], row: Option<usize>) -> Marked {
-        let own = selected.iter().filter(|item| Some(item.run) == self.run);
-        let items: BTreeSet<(TrackId, u64)> = own.map(|item| (item.track, item.ordinal)).collect();
+        let items: BTreeSet<(RunId, TrackId, u64)> = selected.iter().map(|item| (item.run, item.track, item.ordinal)).collect();
         let mut marked = Marked { chart: self.chart.clone(), rings: HashMap::new() };
         if let Some((line, pane)) = row.and_then(|row| self.line_of(row)).zip(marked.chart.panes.first_mut()) {
             pane.layers.push(line);

@@ -6,7 +6,6 @@ use crate::protocol::{Place, noted};
 use crate::timing::eye;
 use crate::timing::source::{Edges, Lanes};
 use crate::{ChartKind, NoChart, TimingSettings};
-use eventfull_chart_inputs::ItemAt;
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
 use sw_api_types::TrackId;
@@ -57,7 +56,7 @@ pub(crate) fn draw(lanes: &Lanes, (kind, settings): (ChartKind, &TimingSettings)
         moments: led.moments,
         rows: None,
         sweep: None,
-        is_of_samples: edges.ordinals.is_empty(),
+        is_of_samples: edges.items.is_empty(),
     })
 }
 
@@ -161,13 +160,13 @@ impl Rows<'_> {
     // spirit-level: allow(exact-units-quantity) seconds, in the plain numbers of a chart's columns
     /// Lets the rows of layer `at` lead to the edges `rows`.
     fn lead(&self, led: &mut Led, at: [usize; 2], rows: &[usize], period: f64) {
-        if self.edges.ordinals.is_empty() {
+        if self.edges.items.is_empty() {
             let times = rows.iter().filter_map(|row| self.edges.times.get(*row));
             let spans = times.map(|time| stretch(self.origin, [time - period, *time])).collect();
             led.moments.insert(at, Moments { track: self.track, spans, marks_a_span: 1 });
         } else {
-            let ordinal = |row: &usize| self.edges.ordinals.get(*row).map(|ordinal| ItemAt { track: self.track, ordinal: *ordinal });
-            led.items.insert(at, Lead::new(rows.iter().map(|row| ordinal(row).into_iter().collect())));
+            let item = |row: &usize| self.edges.items.get(*row).copied();
+            led.items.insert(at, Lead::new(rows.iter().map(|row| item(row).into_iter().collect())));
         }
     }
 }

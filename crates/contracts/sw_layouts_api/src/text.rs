@@ -8,7 +8,7 @@ use ww_api::prelude::*;
 use crate::LAYOUT_PATH_MAX;
 
 /// Longest text of a layout, in bytes.
-pub const LAYOUT_TEXT_MAX: usize = 1 << 18;
+pub const LAYOUT_TEXT_MAX: usize = 262_144;
 /// Longest reason a text is refused for, in bytes.
 pub const LAYOUT_TEXT_WHY_MAX: usize = 512;
 /// Most projects told that a text left out.

@@ -8,8 +8,9 @@ use eventfull_timeline::input::input_map;
 use eventfull_view::histogram::{Bins, PowerLaw, Range, Scale, Settings, TrackValues, raised, span_text};
 use eventfull_view::{Highlight, Shared, ViewContext, ViewLink, group_digits};
 use serde::{Deserialize, Serialize};
+use sw_api_types::RunId;
 use sw_api_types::eventfull_core::ItemRef;
-use sw_capture::eventfull_store::{EventReads, StoreError};
+use sw_capture::eventfull_store::{JoinedReads, StoreError};
 use sw_linked_ui::linked::Reading;
 use ve_chart::{Hit, Side};
 use ve_chart_ui::{Card, ChartResponse, ChartView, Drag};
@@ -60,7 +61,7 @@ pub(super) struct View {
     chart: ChartView,
     shows: Shows,
     /// The events of another view's hover and highlight, whose bars are lit; and whether they are looked up already.
-    others: (Vec<u64>, bool),
+    others: (Vec<(RunId, u64)>, bool),
     /// The value a drag began at.
     drag_from: Option<f64>,
     /// The highlight this view gave last, and the count of the values it was made from.
@@ -123,7 +124,7 @@ impl View {
     pub(super) fn show(
         &mut self,
         ui: &mut egui::Ui,
-        (reading, reads): (&Reading, &EventReads<'_>),
+        (reading, reads): (&Reading, &JoinedReads<'_>),
         (values, trace): (&TrackValues, &Trace),
     ) -> Result<(), StoreError> {
         self.take_shared(reading);
@@ -187,7 +188,7 @@ impl View {
     }
 
     /// Finds the bins of what other views mark, once after each change of it.
-    fn light(&mut self, reading: &Reading, reads: &EventReads<'_>, values: &TrackValues) -> Result<(), StoreError> {
+    fn light(&mut self, reading: &Reading, reads: &JoinedReads<'_>, values: &TrackValues) -> Result<(), StoreError> {
         let is_same = self
             .drawn
             .as_ref()
@@ -200,8 +201,9 @@ impl View {
         let Some(bins) = Bins::new(values.distribution(), &self.settings) else {
             return Ok(());
         };
-        for ordinal in &self.others.0 {
-            let Some(value) = value(reading, values.quantity(), reads, *ordinal)? else {
+        for (run, ordinal) in &self.others.0 {
+            let Some(place) = reads.place_of(*run, *ordinal)? else { continue };
+            let Some(value) = value(reading, values.quantity(), reads, place)? else {
                 continue;
             };
             let bin = Range::new(value, value).and_then(|at| bins.snap(at)).map(|(bins, _)| *bins.start());
@@ -368,17 +370,21 @@ impl View {
 }
 
 /// The events of the track of `reading` that `shared` marks in other views: the one under the pointer, the ones selected and
-/// the highlight, unless that is this view's own. At most [LIT_MAX].
-fn others(shared: &Shared, reading: &Reading, is_mine: bool) -> Vec<u64> {
+/// the highlight, unless that is this view's own, each by the run that holds it. At most [LIT_MAX].
+fn others(shared: &Shared, reading: &Reading, is_mine: bool) -> Vec<(RunId, u64)> {
     let track = reading.track;
-    let of = |item: &ItemRef| (item.run == track.run && item.track == track.track).then_some(item.ordinal);
+    let of = |item: &ItemRef| (item.track == track.track).then_some((item.run, item.ordinal));
     let hovered = shared.hover.iter().filter_map(|hover| of(&hover.item));
     let selected = shared.selection.items().iter().filter_map(of);
     let marked = shared
         .highlight
         .as_ref()
         .filter(|marked| !is_mine && (marked.run, marked.track) == (track.run, track.track));
-    let marked = marked.into_iter().flat_map(|marked| marked.ordinals().iter().copied());
+    let marked = marked.into_iter().flat_map(|marked| {
+        let own = marked.ordinals().iter().map(|ordinal| (marked.run, *ordinal));
+        let late = marked.late().iter();
+        own.chain(late.flat_map(|(run, ordinals)| ordinals.iter().map(|ordinal| (*run, *ordinal))))
+    });
     hovered.chain(selected).chain(marked).take(LIT_MAX).collect()
 }
 

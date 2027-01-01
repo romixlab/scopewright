@@ -7,7 +7,7 @@ use crate::{NoChart, Settings};
 use eventfull_chart_inputs::{AnswerTime, Bus, Exchange, ItemAt, Message};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use sw_api_types::{RunId, TrackId};
+use sw_api_types::RunId;
 use sw_capture::{Tick, Ticks};
 use ve_chart::{Chart, Layer, Mark};
 use ve_chart_kinds::protocol::{self as kinds, AnswerTimes, BusLoad, Ladder, Pauses, To};
@@ -42,7 +42,7 @@ impl Said {
     }
 
     /// The frames of a bus as messages to all, from the senders that send most.
-    pub(crate) fn to_all(bus: Bus, track: TrackId) -> Self {
+    pub(crate) fn to_all(bus: Bus) -> Self {
         let mut counts = vec![0_usize; bus.owners.len()];
         for frame in &bus.frames {
             counts[frame.owner] += 1;
@@ -62,7 +62,7 @@ impl Said {
                 answers: None,
                 repeats: None,
                 fault: None,
-                item: ItemAt { track, ordinal: frame.ordinal },
+                item: frame.item,
             })
         });
         let mut messages: Vec<Message> = kept.collect();
@@ -294,11 +294,7 @@ fn layers(chart: &Chart) -> impl Iterator<Item = (usize, usize, &Layer)> {
 }
 
 /// The load that `bus` carries.
-pub(crate) fn bus_load(
-    (bus, track): (Bus, TrackId),
-    (settings, preset): (&Settings, Option<Preset>),
-    (run, shift): Place,
-) -> Result<Figure, NoChart> {
+pub(crate) fn bus_load(bus: Bus, (settings, preset): (&Settings, Option<Preset>), (run, shift): Place) -> Result<Figure, NoChart> {
     if bus.frames.is_empty() || bus.span[1] <= bus.span[0] {
         return Err(NoChart::Empty);
     }
@@ -317,7 +313,7 @@ pub(crate) fn bus_load(
     notes.push("Stretches without a recording are not known here: they count as free time.".to_owned());
     notes.extend(left_out(bus.frames.len(), (bus.left, bus.unread)));
     let rank: HashMap<usize, usize> = got.owners.iter().enumerate().map(|(rank, owner)| (owner.owner, rank)).collect();
-    let leads = load_leads(&chart, (&bus, track), &rank);
+    let leads = load_leads(&chart, &bus, &rank);
     let owned = got
         .owners
         .iter()
@@ -348,7 +344,7 @@ pub(crate) fn bus_load(
 
 /// What the bars of a load lead to: the frames of their owner in their window. The owners past the named ones share the
 /// last bar.
-fn load_leads(chart: &Chart, (bus, track): (&Bus, TrackId), rank: &HashMap<usize, usize>) -> HashMap<[usize; 2], Lead> {
+fn load_leads(chart: &Chart, bus: &Bus, rank: &HashMap<usize, usize>) -> HashMap<[usize; 2], Lead> {
     let bars = layers(chart).filter_map(|(pane, layer, one)| match &one.mark {
         Mark::Bars { bins, .. } => Some(([pane, layer], bins)),
         _ => None,
@@ -363,7 +359,7 @@ fn load_leads(chart: &Chart, (bus, track): (&Bus, TrackId), rank: &HashMap<usize
         let to = ends.partition_point(|end| *end < frame.span[1]).min(ends.len().saturating_sub(1));
         for window in from..=to {
             if let Some(row) = rows[bar].get_mut(window) {
-                row.push(ItemAt { track, ordinal: frame.ordinal });
+                row.push(frame.item);
             }
         }
     }

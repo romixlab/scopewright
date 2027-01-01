@@ -10,6 +10,9 @@
 //! The process holds the actors, the devices, the roles and the layouts, and one session per open project, at most
 //! [sw_session_api::SESSIONS_MAX] (PLAT-8). A call acts on the session its connection is bound to.
 
+// the futures of the command levels nest deeper than the default of 128
+#![recursion_limit = "256"]
+
 mod acting;
 mod actors;
 mod app_reads;

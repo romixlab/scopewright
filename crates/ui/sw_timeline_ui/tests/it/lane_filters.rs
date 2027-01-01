@@ -42,7 +42,7 @@ fn until(h: &mut Harness<'_, State>, what: &str, is_there: impl Fn(&Harness<'_, 
     let since = Instant::now();
     while !is_there(h) {
         let labels = || {
-            h.query_all_by_label_contains("ilter")
+            h.query_all_by_label_contains("filter")
                 .filter_map(|node| node.accesskit_node().label())
                 .collect::<Vec<_>>()
         };
