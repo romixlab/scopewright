@@ -6,7 +6,7 @@ use sw_capture::EventsTrack;
 use sw_late_testkit::LateTrack;
 use sw_net::{item_of, place_of, same_packet};
 use sw_net_items::{FRAME_PATH, FRAMES_LABEL, ITEMS_VERSION, WIRE};
-use ww_api::prelude::SerializeShrinkWrap as _;
+use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 
 #[test]
 fn a_packet_that_came_late_has_a_place_and_is_found_there_by_its_own_run() {

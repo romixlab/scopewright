@@ -4,7 +4,6 @@ use super::along;
 use core::ops::Range;
 use egui::{Pos2, Rect, Ui};
 use eventfull_time::Rounding;
-use eventfull_timeline::widget::Timeline;
 use eventfull_view::{Orientation, Selection, ViewState, Viewport};
 use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place};
 use sw_api_types::ww_si::units::Item;

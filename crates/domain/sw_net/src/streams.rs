@@ -351,7 +351,7 @@ mod tests {
     use super::*;
     use sw_capture::EventsTrack;
     use sw_late_testkit::LateTrack;
-    use ww_api::prelude::SerializeShrinkWrap as _;
+    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
     use ww_si::{Bytes, Index};
 
     /// The header of packet `frame`, of the connection `stream`.
