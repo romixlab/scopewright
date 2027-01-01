@@ -14379,6 +14379,7 @@ dependencies = [
  "eventfull_audio_out",
  "eventfull_gpu",
  "eventfull_headless",
+ "eventfull_orientation",
  "eventfull_player",
  "eventfull_table",
  "eventfull_time",

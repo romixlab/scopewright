@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- "Orientation" in a lane's menu draws quaternions, angles or matrices as small turned models, kept with the project (TL-384).
 - A project opened by a link asks for exactly the bytes a view needs, many parts in one request (SHR-2).
 - "Try the robot demo" opens a made arm whose elbow encoder loses a step, seen in lanes and model (PLAT-87).
 - `session.demo` takes which demo to open, and the web page's address `?demo=arm` opens the robot demo (PLAT-87).

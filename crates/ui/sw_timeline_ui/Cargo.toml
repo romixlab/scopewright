@@ -98,6 +98,7 @@ sw_export_ui = { workspace = true }
 sw_module_menus = { workspace = true }
 
 [dev-dependencies]
+eventfull_orientation = { workspace = true, features = ["std"] }
 # the Spectrum view beside the timeline (TL-291)
 sw_spectrum_ui = { workspace = true }
 # made modules with entries for the menus (DATA-25)
