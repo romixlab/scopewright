@@ -573,7 +573,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- Bytes that an agent, a script or the device tree sends to a UART no longer end with their length (AI-45).
+- Bytes an agent, a script or the device tree sends to a UART no longer end with their length (AI-45).
 - The sliders under a map get shorter where there are many, so that they stay in the tile (DATA-10).
 - The button of a folded legend counts the tables that the plot cannot hold: "32 of 40 tables" (DATA-10).
 - The tooltip of an axis shows its whole name and what a click does, also for a cut name (DATA-5).

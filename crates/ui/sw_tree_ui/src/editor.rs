@@ -4,8 +4,8 @@
 
 use crate::label::name;
 use egui::{ComboBox, Id, Label, Role, TextEdit, TextStyle, TextWrapMode, Ui, WidgetText};
-use sw_tree::form::{Hint, docs, label, words};
-use sw_tree::{Choice, Field, FormError, Group, value};
+use sw_tree::value;
+use sw_tree_form::{Choice, Field, FormError, Group, Hint, docs, label, words};
 use ve_theme::icons::ph;
 use ve_theme::props::Segmented;
 use ve_theme::{ActionButton, Tip, UiExt as _};

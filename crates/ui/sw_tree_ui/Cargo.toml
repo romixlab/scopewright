@@ -29,6 +29,7 @@ sw_across = { workspace = true }
 # the command API's local traits: hub, layouts and devices through the gate
 sw_api = { workspace = true, features = ["local"] }
 sw_tree = { workspace = true }
+sw_tree_form = { workspace = true }
 # the fold of a stream's earlier items, the streams followed off the UI thread
 ve_basics = { workspace = true }
 # numbers that keep their columns: the items of a stream and their rate

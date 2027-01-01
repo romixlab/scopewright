@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use sw_api::sw_api_types::{ApprovalId, Effects};
-use sw_tree::{Field, Form, Path, Piece, Style, Watch};
+use sw_tree::{Path, Piece, Style, Watch};
+use sw_tree_form::{Field, Form};
 
 /// Most places the view keeps; past it, places without an answer or a watch are forgotten.
 pub(crate) const PLACES_MAX: usize = 4_096;

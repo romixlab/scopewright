@@ -4,7 +4,7 @@ use crate::fields::{Groups, get, set};
 use crate::group::{Fields, GroupForm, InForce, Layer, Row, joined};
 use egui::{Id, Response, RichText, Ui};
 use std::collections::BTreeMap;
-use sw_tree::Field;
+use sw_tree_form::Field;
 use sw_tree_ui::ValueEditor;
 use ve_theme::{Tip, UiExt as _};
 use ww_self::ValueOwned;

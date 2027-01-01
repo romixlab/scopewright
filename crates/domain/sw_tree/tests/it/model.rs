@@ -1,9 +1,8 @@
 //! Paths by name, forms and the walk, on the fake device's model alone.
 
 use crate::model;
-use sw_tree::form::Field;
 use sw_tree::value::{self, Style};
-use sw_tree::{Form, Path, PathError, TraitRef, walk};
+use sw_tree::{Path, PathError, TraitRef, walk};
 use wire_weaver::by_path::item_at;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned};
 
@@ -20,50 +19,6 @@ fn a_path_reads_and_writes_as_names() {
     assert_eq!(Path::parse("plug[0]", &model), Err(PathError::NotArray("plug".to_owned())));
     assert_eq!(Path::parse("bank[x]", &model), Err(PathError::BadIndex("bank[x]".to_owned())));
     assert_eq!(Path::parse("set_mode.x", &model), Err(PathError::NotTrait("x".to_owned())));
-}
-
-#[test]
-fn a_form_holds_the_defaults_and_takes_what_is_filled_in() {
-    let model = model();
-    let set_mode = model.root.items.iter().find(|item| item.ident == "set_mode").expect("a method of the root");
-    let ApiItemKindOwned::Method { args, .. } = &set_mode.kind else {
-        panic!("set_mode is a method");
-    };
-    let mut form = Form::of_args(args, &model).expect("each argument has a default");
-    let [(mode, Field::Choice(choice)), (limit, maybe @ Field::Maybe { .. })] = form.fields.as_mut_slice() else {
-        panic!("a choice of the mode and an optional limit: {:?}", form.fields);
-    };
-    assert_eq!((mode.as_str(), limit.as_str()), ("mode", "limit"));
-    assert_eq!(choice.variants().collect::<Vec<_>>(), ["Off", "Power", "Data"]);
-    assert_eq!(choice.variant, "Off", "the first variant");
-    choice.choose("Data", &model).expect("a variant of Mode");
-    maybe.set_some(true, &model).expect("u16 has a default");
-    let Field::Maybe { inner: Some(inner), .. } = maybe else {
-        panic!("switched on");
-    };
-    let Field::Text { text, .. } = inner.as_mut() else {
-        panic!("a number is text");
-    };
-    assert_eq!(text, "0");
-    *text = "500".to_owned();
-
-    let ApiItemKindOwned::Method { args, .. } = &set_mode.kind else {
-        panic!("set_mode is a method");
-    };
-    let filled = form.fields[1].1.value(&model).expect("a number");
-    assert_eq!(value::text_of(&filled, &args[1].ty, &model).expect("an expression"), "Some(500)");
-    assert!(form.encode(args, &model).is_ok_and(|bytes| !bytes.is_empty()));
-    assert_eq!(form.text(args, &model).expect("each field holds a value"), "mode: Mode::Data, limit: Some(500)");
-
-    let Field::Maybe { inner: Some(inner), .. } = &mut form.fields[1].1 else {
-        panic!("still on");
-    };
-    let Field::Text { text, .. } = inner.as_mut() else {
-        panic!("a number is text");
-    };
-    *text = "-1".to_owned();
-    let refused = form.encode(args, &model).expect_err("no u16");
-    assert!(refused.to_string().contains("u16"), "{refused}");
 }
 
 #[test]

@@ -3613,12 +3613,10 @@ dependencies = [
 name = "sw_tree"
 version = "0.37.0-beta.2"
 dependencies = [
- "eventfull_module_api",
  "futures-lite",
  "sw_api",
  "wire_weaver",
  "ww_board_info",
- "ww_numeric",
  "ww_quantity",
  "ww_self",
  "ww_si",

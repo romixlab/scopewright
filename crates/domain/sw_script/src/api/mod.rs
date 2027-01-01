@@ -1,10 +1,12 @@
 //! The command API as a script reaches it: by path, through the gate, as the script's own actor.
 
+mod answer;
 mod convert;
 mod direct;
 mod units;
 
-use self::convert::{encoded, item, read, sink_item};
+use self::answer::read;
+use self::convert::{encoded, item, sink_item};
 use crate::host::{Args, Call, Op};
 use crate::table::{Command, CommandKind, Found, Table};
 use crate::value::Value;

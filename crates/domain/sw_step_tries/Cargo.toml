@@ -23,7 +23,7 @@ sw_modules = { workspace = true }
 # the names and the help of the importers of the app
 sw_readers = { workspace = true }
 sw_step_run = { workspace = true }
-sw_tree = { workspace = true }
+sw_tree_form = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std", "expr"] }

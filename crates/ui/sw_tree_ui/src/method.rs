@@ -8,7 +8,8 @@ use crate::outcome;
 use crate::request::Ask;
 use crate::state::{Last, Op};
 use egui::{Button, Id, Label, Role, Ui};
-use sw_tree::{Form, Path};
+use sw_tree::Path;
+use sw_tree_form::Form;
 use ve_theme::{Tip, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
 

@@ -12,8 +12,8 @@ code:
   - crates/domain/sw_commands/src/export_programs.rs
   - crates/domain/sw_export_programs/src
   - crates/domain/sw_programs/src
-  - crates/domain/sw_tree/src/form.rs
-  - crates/domain/sw_tree/src/form
+  - crates/domain/sw_tree_form/src/lib.rs
+  - crates/domain/sw_tree_form/src/hint.rs
   - crates/product/scopewright/src/export_modules
   - crates/foundation/sw_settings/src/exports.rs
   - crates/ui/sw_export_ui/src
@@ -29,7 +29,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/exports_tables.rs
   - crates/tests/sw_commands_tests/tests/it/exports_spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/export_modules.rs
-  - crates/domain/sw_tree/tests/it/form.rs
+  - crates/domain/sw_tree_form/tests/it/described.rs
   - crates/product/scopewright/tests/it/export_modules.rs
   - crates/ui/sw_export_ui/src/settings/tests.rs
   - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
@@ -61,7 +61,7 @@ its own, and commands call a format `module/format`.
 - Done: the export window: span, format, settings with the layer in force, the preview, the file, progress. It names
   every file that is there already before one is written over (`sw_export_ui`).
 - Done: the window shows the settings of any module from its type: unit, range, default and the layer in force, with an
-  error at its field (`sw_tree/src/form.rs`, `sw_export_ui/src/settings`).
+  error at its field (`sw_tree_form/src/lib.rs`, `sw_export_ui/src/settings`).
 - Done: a program in a folder of `modules` adds formats. The Settings window lists the programs and what each asks for;
   none starts before the person allows it there. No command of Scopewright allows, adds or reaches one, so no agent and no
   script can through Scopewright; a program that runs as the person, such as an agent with a terminal, can

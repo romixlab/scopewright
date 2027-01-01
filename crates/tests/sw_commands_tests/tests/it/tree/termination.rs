@@ -4,8 +4,8 @@
 use super::{ROLE, bench, model, target};
 use futures_lite::future::block_on;
 use sw_fake_device::Termination;
-use sw_tree::form::Field;
-use sw_tree::{Form, Path, device};
+use sw_tree::{Path, device};
+use sw_tree_form::{Field, Form};
 use wire_weaver::by_path::PathOp;
 use ww_self::ApiItemKindOwned;
 use ww_si::Ohm;

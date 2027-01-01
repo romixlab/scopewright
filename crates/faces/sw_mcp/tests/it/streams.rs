@@ -158,7 +158,10 @@ async fn asked(bench: &mut Bench, path: &str, args: &str) -> ApprovalOwned {
 /// The person lets the call of `approval` run this once.
 async fn once(bench: &Bench, approval: &ApprovalOwned) {
     let actors = bench.served.actors();
-    actors.answer(&CallContext::local(), approval.id, AnswerOwned::Once).await.expect("the person answers");
+    actors
+        .answer(&CallContext::local(), approval.id, AnswerOwned::Once)
+        .await
+        .expect("the person answers");
 }
 
 /// The bytes the agent names are the ones the person reads and the ones on the line, without their length behind them.

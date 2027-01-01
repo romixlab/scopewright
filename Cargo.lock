@@ -10621,6 +10621,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_testkit",
  "sw_tree",
+ "sw_tree_form",
  "sw_uart",
  "sw_updates_api",
  "sw_video",
@@ -12437,7 +12438,7 @@ dependencies = [
  "eventfull_module_host",
  "serde_json",
  "sw_steps",
- "sw_tree",
+ "sw_tree_form",
  "sw_tree_ui",
  "ve_theme",
  "ww_json",
@@ -14270,7 +14271,7 @@ dependencies = [
  "sw_modules",
  "sw_readers",
  "sw_step_run",
- "sw_tree",
+ "sw_tree_form",
  "ww_api",
  "ww_json",
  "ww_self",
@@ -14589,18 +14590,29 @@ dependencies = [
 name = "sw_tree"
 version = "0.37.0-beta.2"
 dependencies = [
- "eventfull_module_api",
- "eventfull_module_trial_api",
  "futures-lite",
  "sw_api",
  "sw_fake_box",
  "sw_fake_device",
  "wire_weaver",
  "ww_board_info",
- "ww_numeric",
  "ww_quantity",
  "ww_self",
  "ww_si",
+]
+
+[[package]]
+name = "sw_tree_form"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_module_trial_api",
+ "sw_fake_device",
+ "sw_tree",
+ "wire_weaver",
+ "ww_numeric",
+ "ww_quantity",
+ "ww_self",
 ]
 
 [[package]]
@@ -14626,6 +14638,7 @@ dependencies = [
  "sw_session_host",
  "sw_terminal_ask",
  "sw_tree",
+ "sw_tree_form",
  "sw_ui_testkit",
  "typetag",
  "ve_basics",

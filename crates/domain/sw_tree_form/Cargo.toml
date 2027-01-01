@@ -1,0 +1,29 @@
+[package]
+name = "sw_tree_form"
+description = "What a person fills in for a value of a model: its fields, shaped by their types, with names, units and ranges"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# which texts of a model mislead a person
+eventfull_module_api = { workspace = true, features = ["std"] }
+# the bytes of a value, and its text as a Rust expression
+sw_tree = { workspace = true }
+# the unit and the range of a number
+ww_numeric = { workspace = true, features = ["std"] }
+ww_quantity = { workspace = true }
+# the model of a device's or a module's API
+ww_self = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+eventfull_module_trial_api = { workspace = true }
+sw_fake_device = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

@@ -5,7 +5,7 @@ use crate::fields::Groups;
 use crate::group::{Fields, GroupForm, Layer, Row};
 use core::ops::RangeInclusive;
 use egui::{Id, Slider, SliderClamping, Ui, WidgetInfo};
-use sw_tree::Field;
+use sw_tree_form::Field;
 use ve_theme::Tip;
 use ww_self::{ApiBundleOwned, ValueOwned};
 
@@ -185,7 +185,7 @@ fn short(value: f64, range: &RangeInclusive<f64>) -> String {
 mod tests {
     use super::{Slid, anchor, is_whole, number, range, short};
     use crate::group::GroupForm;
-    use sw_tree::Field;
+    use sw_tree_form::Field;
     use ww_self::{TypeOwned, ValueOwned};
 
     #[test]

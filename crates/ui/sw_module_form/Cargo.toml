@@ -15,7 +15,7 @@ eventfull_module_api = { workspace = true, features = ["std"] }
 # a group's model, and the fields set merged over the module's own into the bytes a module takes
 eventfull_module_host = { workspace = true }
 serde_json = { workspace = true }
-sw_tree = { workspace = true }
+sw_tree_form = { workspace = true }
 sw_tree_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 ww_json = { workspace = true }

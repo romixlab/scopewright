@@ -2,8 +2,7 @@
 //! limits of a model from outside.
 
 use eventfull_module_trial_api::SETTINGS_MODEL;
-use sw_tree::form::{DEPTH_MAX, DOCS_MAX, FIELDS_MAX, Hint, NAME_MAX, docs, label, words};
-use sw_tree::{Field, Group};
+use sw_tree_form::{DEPTH_MAX, DOCS_MAX, FIELDS_MAX, Field, Group, Hint, NAME_MAX, docs, label, words};
 use wire_weaver::shrink_wrap::UNib32;
 use ww_self::{ApiBundleOwned, FieldsOwned, ItemStructOwned, Length, TypeLocationOwned, TypeOwned, ValueOwned};
 
