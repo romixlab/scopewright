@@ -48,5 +48,6 @@ a camera is open, the bottom bar shows its name and a button that closes it.
 - Set up has the size, the rate, a fixed exposure and "Keep the frame rate". It counts from the next opening.
 - An unplugged camera goes on by itself once it is back (REC-19).
 - The list of cameras is read every 2 s while the panel shows, so a camera plugged in later appears.
+- After a crash the recording is offered with its time, all but its last seconds (REC-24).
 - At the space that the setting `data.keep_free` keeps, the camera stops and the signals go on.
 - Open: cameras on Windows, macOS and the web, which say why they are off. Raw pictures. A preview of H.264. A measured delay.

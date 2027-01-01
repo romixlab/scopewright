@@ -13601,6 +13601,7 @@ dependencies = [
  "sw_api",
  "sw_api_types",
  "sw_camera_api",
+ "sw_camera_take",
  "sw_can",
  "sw_capture",
  "sw_capture_api",

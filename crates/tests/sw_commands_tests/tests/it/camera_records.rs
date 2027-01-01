@@ -216,6 +216,7 @@ async fn a_kill_leaves_all_of_the_camera_but_the_last_seconds() {
     let at = lane(&captures);
     let found = strays(&again).await;
     let stray = found.iter().find(|stray| stray.run == at.run).unwrap_or_else(|| panic!("it is offered: {found:?}"));
+    assert_eq!(stray.name.as_str(), "Fake webcam", "its tape is named after the camera");
     assert!(stray.length.get() >= 7_000_000_000, "all but the last seconds of ten: {stray:?}");
     let from = stray.start.expect("its time is known");
     let place = SessionTime::new(Nanos::new(from.raw() + 7_000_000_000 - FRAME));
