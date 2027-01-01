@@ -8,7 +8,8 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 use ww_api::prelude::*;
-use ww_si::{Bytes, Millis};
+use ww_si::units::Item;
+use ww_si::{Bytes, Count, Millis};
 
 /// The protocol name (ALPN) of this API over iroh.
 pub const PROTOCOL: &[u8] = b"scopewright-share/1";
@@ -24,6 +25,8 @@ pub const FILES_MAX: usize = 16_384;
 pub const RANGES_WIRE_MAX: usize = 16_384;
 /// The longest message a guest sends: a request of [RANGES_WIRE_MAX] ranges and a file name.
 pub const REQUEST_LEN_MAX: Bytes<u32> = Bytes::new(256 << 10);
+/// The least an owner may set as the bytes of one answer.
+pub const READ_LEN_MIN: Bytes<u32> = Bytes::new(64 << 10);
 /// The longest answer a guest's app takes, whatever the owner's PC would send.
 pub const ANSWER_LEN_MAX: Bytes<u32> = Bytes::new(8 << 20);
 
@@ -57,7 +60,18 @@ pub enum Knock<'i> {
     Welcome {
         /// The name of the project.
         title: MaxLen<&'i str, TITLE_MAX>,
+        /// What one read may ask for.
+        limits: ReadLimits,
     },
+}
+
+/// The most one call of [ShareGuestApi::read] may ask for, as the owner set it.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct ReadLimits {
+    /// Most ranges.
+    pub ranges_max: Count<Item, u32>,
+    /// Most bytes of all its ranges together, at least [READ_LEN_MIN].
+    pub len_max: Bytes<u32>,
 }
 
 /// How far a guest knows the list of files. All zeros knows nothing.

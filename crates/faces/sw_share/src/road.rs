@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 use std::error::Error as StdError;
 use std::sync::{Arc, LazyLock, Mutex};
 use sw_share_guest_api::{
-    ANSWER_LEN_MAX, ByteRange, FILES_MAX, FilesNowOwned, Generation, GuestError, KnockOwned, PROTOCOL, Seen, TITLE_MAX,
+    ANSWER_LEN_MAX, ByteRange, FILES_MAX, FilesNowOwned, Generation, GuestError, KnockOwned, PROTOCOL, READ_LEN_MIN, ReadLimits, Seen,
+    TITLE_MAX,
 };
 use tokio::runtime::Handle;
 use wire_weaver_client::snapshots::Resolver;
@@ -84,6 +85,54 @@ pub(crate) struct Standing {
     pub(crate) is_over: bool,
     /// The owner is being asked.
     pub(crate) waits: bool,
+    /// What one read may ask for.
+    asks: Asks,
+}
+
+/// The most one read asks the owner's PC for, within what that PC said and what this one allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Asks {
+    ranges_max: usize,
+    len_max: Bytes<u32>,
+}
+
+impl Default for Asks {
+    fn default() -> Self {
+        Self { ranges_max: 1, len_max: READ_LEN_MIN }
+    }
+}
+
+impl Asks {
+    /// Within `limits`. An owner's PC that says less than any owner can set is asked as if it said the least.
+    fn within(limits: ReadLimits) -> Self {
+        let ranges = usize::try_from(limits.ranges_max.get()).unwrap_or(usize::MAX);
+        Self {
+            ranges_max: ranges.clamp(1, ww_tape_remote::RANGES_MAX),
+            len_max: limits.len_max.clamp(READ_LEN_MIN, ANSWER_LEN_MAX),
+        }
+    }
+
+    /// The reads that bring `ranges`, in their order: a range longer than one answer is asked for in parts.
+    fn reads(self, ranges: &[Range<u64>]) -> Vec<Vec<ByteRange>> {
+        let (mut reads, mut read, mut room) = (Vec::new(), Vec::new(), self.len_max.get());
+        for range in ranges {
+            let mut offset = range.start;
+            while offset < range.end {
+                if room == 0 || read.len() == self.ranges_max {
+                    reads.push(std::mem::take(&mut read));
+                    room = self.len_max.get();
+                }
+                let len = u32::try_from(range.end - offset).unwrap_or(u32::MAX).min(room);
+                read.push(ByteRange { offset: Bytes::new(offset), len: Bytes::new(len) });
+                offset += u64::from(len);
+                room -= len;
+            }
+        }
+        if !read.is_empty() {
+            reads.push(read);
+        }
+        reads
+    }
 }
 
 /// A connection, kept while its client is.
@@ -182,9 +231,9 @@ impl Road {
         }
         match live.client.knock(name).call().await {
             Ok(KnockOwned::Waits) => Err(RoadError::Waits),
-            Ok(KnockOwned::Welcome { title }) => {
+            Ok(KnockOwned::Welcome { title, limits }) => {
                 let title = crate::name::title(&title, TITLE_MAX);
-                self.change(|standing| (standing.title, standing.waits) = (Some(title), false));
+                self.change(|standing| (standing.title, standing.waits, standing.asks) = (Some(title), false, Asks::within(limits)));
                 Ok(())
             }
             Ok(KnockOwned::Unknown(_)) => Err(RoadError::Away("the other PC runs a newer Scopewright: update this one".into())),
@@ -315,6 +364,27 @@ impl RoadFiles {
         // another call took the list further meanwhile: this answer would take it back
         if known.seen == seen { known.take(now) } else { Ok(()) }
     }
+
+    /// The bytes of `ranges` of the file `name`, one after the other: all of them.
+    fn read(&self, name: &str, generation: &ww_tape_remote::Generation, ranges: &[Range<u64>]) -> Result<Vec<u8>, TransportError> {
+        // a generation of another length is none this transport listed
+        let generation = Generation(<[u8; 16]>::try_from(generation.as_bytes()).map_err(TransportError::refused)?);
+        let name = MaxLen::new(name.to_owned()).map_err(|long| TransportError::refused(long.to_string()))?;
+        let mut all = Vec::new();
+        for read in self.road.standing().asks.reads(ranges) {
+            let wanted = read.iter().map(|range| u64::from(range.len.get())).sum::<u64>();
+            let read = MaxLen::new(read).map_err(|long| TransportError::refused(long.to_string()))?;
+            let asked = self
+                .road
+                .ask(Duration::ZERO, async |client| client.read(name.clone(), generation, read).call().await);
+            let bytes = self.runtime.block_on(asked)?.bytes;
+            if u64::try_from(bytes.len()).ok() != Some(wanted) {
+                return Err(TransportError::refused(format!("the other PC gave {} bytes for {wanted}", bytes.len())));
+            }
+            all.extend(bytes);
+        }
+        Ok(all)
+    }
 }
 
 impl Transport for RoadFiles {
@@ -342,17 +412,29 @@ impl Transport for RoadFiles {
         range: Range<u64>,
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
-        // a generation of another length is none this transport listed
-        let generation = Generation(<[u8; 16]>::try_from(generation.as_bytes()).map_err(TransportError::refused)?);
-        let len = u32::try_from(range.end.saturating_sub(range.start)).map_err(TransportError::refused)?;
-        let ranges = MaxLen::new(vec![ByteRange { offset: Bytes::new(range.start), len: Bytes::new(len) }]).expect("one range fits");
-        let name = MaxLen::new(name.to_owned()).map_err(|long| TransportError::refused(long.to_string()))?;
-        let asked = self.road.ask(Duration::ZERO, async |client| client.read(name, generation, ranges).call().await);
-        let read = self.runtime.block_on(asked)?;
-        if u32::try_from(read.bytes.len()).ok() != Some(len) {
-            return Err(TransportError::refused(format!("the other PC gave {} bytes for {len}", read.bytes.len())));
+        *out = self.read(name, generation, &[range])?;
+        Ok(())
+    }
+
+    fn ranges_max(&self) -> usize {
+        self.road.standing().asks.ranges_max
+    }
+
+    fn fetch_ranges(
+        &self,
+        name: &str,
+        generation: &ww_tape_remote::Generation,
+        ranges: &[Range<u64>],
+        out: &mut Vec<Vec<u8>>,
+    ) -> Result<(), TransportError> {
+        let bytes = self.read(name, generation, ranges)?;
+        let mut rest = &bytes[..];
+        for range in ranges {
+            let len = usize::try_from(range.end.saturating_sub(range.start)).map_err(TransportError::refused)?;
+            let (bytes, after) = rest.split_at(len);
+            out.push(bytes.to_vec());
+            rest = after;
         }
-        *out = read.bytes;
         Ok(())
     }
 }
@@ -524,10 +606,10 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::Known;
-    use sw_share_guest_api::{FILES_MAX, FilesNowOwned, Generation, Seen, SharedFileOwned};
+    use super::{Asks, Known};
+    use sw_share_guest_api::{FILES_MAX, FilesNowOwned, Generation, ReadLimits, Seen, SharedFileOwned};
     use ww_api::prelude::MaxLen;
-    use ww_si::Bytes;
+    use ww_si::{Bytes, Count};
 
     fn now(mark: u64, whole: bool, names: impl Iterator<Item = String>) -> FilesNowOwned {
         let files = names.map(|name| SharedFileOwned {
@@ -555,6 +637,41 @@ mod tests {
         assert_eq!(known.mark, mark, "nothing changed");
         known.take(now(3, true, ["c".to_owned()].into_iter())).expect("taken");
         assert_eq!(lens(&known), [("c".to_owned(), 3)]);
+    }
+
+    fn asks(ranges: u32, len: u32) -> Asks {
+        Asks::within(ReadLimits { ranges_max: Count::new(ranges), len_max: Bytes::new(len) })
+    }
+
+    #[test]
+    fn reads_stay_within_what_the_owner_takes_and_bring_every_byte_in_order() {
+        const LEAST: u64 = 64 << 10;
+        let ranges = [0..10, 20..20 + 2 * LEAST + 5, 1_000_000..1_000_001];
+        for asks in [asks(1, 0), asks(2, 64 << 10), asks(1_024, 4 << 20)] {
+            let reads = asks.reads(&ranges);
+            for read in &reads {
+                assert!(read.len() <= asks.ranges_max, "{asks:?}");
+                assert!(read.iter().map(|range| range.len.get()).sum::<u32>() <= asks.len_max.get(), "{asks:?}");
+            }
+            // parts that touch are one again
+            let mut whole: Vec<core::ops::Range<u64>> = Vec::new();
+            for range in reads.iter().flatten() {
+                let (start, end) = (range.offset.get(), range.offset.get() + u64::from(range.len.get()));
+                match whole.last_mut() {
+                    Some(last) if last.end == start => last.end = end,
+                    _ => whole.push(start..end),
+                }
+            }
+            assert_eq!(whole, ranges, "{asks:?}");
+        }
+        assert_eq!(asks(1_024, 4 << 20).reads(&ranges).len(), 1, "all in one round trip");
+    }
+
+    #[test]
+    fn an_owner_that_says_no_sense_is_asked_within_bounds() {
+        assert_eq!(asks(0, 0), Asks::default());
+        let most = asks(u32::MAX, u32::MAX);
+        assert_eq!((most.ranges_max, most.len_max), (ww_tape_remote::RANGES_MAX, sw_share_guest_api::ANSWER_LEN_MAX));
     }
 
     #[test]

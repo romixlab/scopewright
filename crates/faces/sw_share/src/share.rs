@@ -10,13 +10,13 @@ use crate::rate::{SECOND, Upload};
 use crate::secret::Secret;
 use crate::time::{End, Time};
 use core::time::Duration;
-use exact_units::Bytes;
+use exact_units::{Bytes, Count};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use sw_api_types::SessionId;
 use sw_settings::ShareSettings;
 use sw_share_api::{GuestId, GuestPresence, GuestWay, LinkTextOwned, ShareError, ShareId};
-use sw_share_guest_api::GuestError;
+use sw_share_guest_api::{GuestError, RANGES_WIRE_MAX, ReadLimits};
 use tokio::sync::{Semaphore, watch};
 use wire_weaver::PeerKey;
 use ww_api::prelude::MaxLen;
@@ -29,7 +29,7 @@ const CONNECTIONS_PER_GUEST_MAX: u16 = 2;
 const STREAMS_MAX: u16 = 2;
 /// The bounds of [ShareSettings::answer_max]: a block of a file and a list of files fit, and the answer fits the longest
 /// message a guest takes.
-const ANSWER_MAX: (Bytes<u64>, Bytes<u64>) = (Bytes::new(64 << 10), Bytes::new(7 << 20));
+const ANSWER_MAX: (Bytes<u64>, Bytes<u64>) = (Bytes::new(sw_share_guest_api::READ_LEN_MIN.get() as u64), Bytes::new(7 << 20));
 /// Longest sleep between two looks at the clocks.
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 
@@ -61,6 +61,17 @@ pub(crate) struct Admission {
     pub(crate) turn: Arc<Semaphore>,
     pub(crate) ranges_max: usize,
     pub(crate) answer_max: Bytes<u64>,
+}
+
+impl Admission {
+    /// What the guest is told of it, so that its app asks for no more.
+    pub(crate) fn limits(&self) -> ReadLimits {
+        let ranges = self.ranges_max.min(RANGES_WIRE_MAX);
+        ReadLimits {
+            ranges_max: Count::new(u32::try_from(ranges).unwrap_or(u32::MAX)),
+            len_max: Bytes::new(u32::try_from(self.answer_max.get()).unwrap_or(u32::MAX)),
+        }
+    }
 }
 
 /// How a guest who knocks stands.

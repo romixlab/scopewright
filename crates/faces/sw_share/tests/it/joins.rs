@@ -1,7 +1,9 @@
 //! The link of another PC opened here, both ends run by the app's own code.
 
 use crate::kit::{Pc, as_time_passes, patient, until};
+use core::num::NonZeroUsize;
 use sw_commands::Sharer as _;
+use sw_settings::{Bytes, ShareSettings};
 use sw_share_api::{JoinId, JoinStateOwned, LinkTextOwned, ShareError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -45,6 +47,21 @@ async fn a_link_waits_for_the_yes_opens_and_learns_that_it_ended() {
     assert_eq!(guest.shares.leave(join).expect("left"), None);
     assert!(guest.list().joins.is_empty());
     until("its cache is gone", || caches(&guest) == 0).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_opens_however_little_a_read_may_bring() {
+    let owner = Pc::within(ShareSettings {
+        ranges_max: NonZeroUsize::MIN,
+        answer_max: Bytes::new(1),
+        ..patient()
+    });
+    let guest = Pc::new();
+    let (share, link) = owner.link().await;
+    let join = guest.shares.join(&text(&link), "Ada").expect("a link");
+    let asking = owner.asking(share, "Ada").await;
+    owner.shares.answer(share, asking.id, true).expect("let in");
+    until("it is ready", || state(&guest, join) == JoinStateOwned::Ready).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

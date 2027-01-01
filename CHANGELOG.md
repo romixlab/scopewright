@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A project opened by a link asks for exactly the bytes a view needs, many parts in one request (SHR-2).
 - "Try the robot demo" opens a made arm whose elbow encoder loses a step, seen in lanes and model (PLAT-87).
 - `session.demo` takes which demo to open, and the web page's address `?demo=arm` opens the robot demo (PLAT-87).
 - A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).

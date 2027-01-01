@@ -147,8 +147,9 @@ impl sw_share_guest_api::ShareGuest for GuestService {
         loop {
             match share.standing(&key) {
                 Standing::In => {
+                    let limits = share.admission(&key).map_err(CallError::Api)?.limits();
                     let title = MaxLen::new(crate::name::title(&share.title, TITLE_MAX)).expect("cut to TITLE_MAX");
-                    return Ok(KnockOwned::Welcome { title });
+                    return Ok(KnockOwned::Welcome { title, limits });
                 }
                 Standing::Out => return Err(CallError::Api(GuestError::NotLetIn)),
                 Standing::Asks => {}

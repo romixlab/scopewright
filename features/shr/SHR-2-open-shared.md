@@ -27,6 +27,7 @@ agents:
 - The app asks before it connects to a pasted link, says what the other PC learns, and takes the name the owner sees.
 - The project opens in a session of its own that is only looked at. It is read block by block through `RemoteStoreFiles` of
   eventfull and a private cache of at most `share.cache_max`, which goes with the link.
+- A view asks for exactly the bytes it needs, many ranges in one request, within the limits the owner's PC says with its yes.
 - Scripts, recipes, settings and the layout kept in such a project are not started or used: they came from another PC.
 - A refusal says no reason, as the owner's PC gives none, and what to do: ask for a new link. After the owner ended it, what is
   on the screen stays until the person leaves.
