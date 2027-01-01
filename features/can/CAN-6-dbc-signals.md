@@ -59,3 +59,5 @@ agents:
 - A file attached again to the same bus changes the decoder there: other lanes, or what the file says now. Signals saved
   with the project give way, recording by recording, to the same ones once they are decoded again to the end. Those whose
   frames are gone, or whose decoding failed or was cancelled, stay.
+- A frame that came late to a recorded bus stands in its place in the panel. One before the frames already read has the panel
+  read the recording again; the old table stays until that is done.
