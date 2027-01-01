@@ -68,8 +68,9 @@ impl Clock for TokioClock {
         SessionTime::new(Nanos::new(nanos))
     }
 
+    /// A day after the Unix epoch, before which nothing has a place: a capture that ends now began earlier.
     fn wall_zero(&self) -> sw_commands::Tick {
-        sw_commands::Tick(0)
+        sw_commands::Tick(86_400_000_000_000)
     }
 
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
