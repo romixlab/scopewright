@@ -143,33 +143,20 @@ impl Convention {
         let facts = tracks.get(LaneTrack::of(track)).ok_or(NoConvention::NoTrack)?;
         let store = captures.store();
         let (icons, mut parts) = parts_of(store, facts, decoders)?;
-        let value = store.path_value(&path_of(track));
-        let is_kept = value.is_some();
-        let of = match value {
-            Some(value) => {
-                let kept = TrackOrientationsOwned::read(&value).map_err(|why| NoConvention::Unusable(why.to_string()))?;
-                check(&kept, &tracks, facts)?;
-                kept.orientations.into_iter().next()
-            }
+        let kept = kept_of(store, &tracks, facts)?;
+        let is_kept = kept.is_some();
+        let of = match kept {
+            Some(kept) => kept.orientations.into_iter().next(),
             // another picture was made for such a track
             None if decoders.has_icons(&icons) => None,
-            None => recognise(&parts.iter().map(|part| part.part.clone()).collect::<Vec<_>>()).into_iter().next(),
+            None => named_by(&parts),
         };
         let of = of.ok_or(NoConvention::NotSaid)?;
-        for other in of.form.sources().into_iter().filter_map(|source| source.track) {
-            if let Some(facts) = tracks.get(LaneTrack::of(other)) {
-                parts.extend(parts_of(store, facts, decoders)?.1.into_iter().map(|part| part.of(other)));
-            }
-        }
+        parts.extend(parts_of_others(store, &tracks, (&of, decoders))?);
         let radians = |source: &SourceOwned| parts.iter().find(|part| part.part.source == *source)?.radians;
         let sources = of.form.sources();
-        let model = if of.name.is_empty() {
-            facts.label.clone()
-        } else {
-            format!("{}.{}", facts.label, of.name)
-        };
         Ok(Self {
-            model,
+            model: model_name(&facts.label, &of),
             is_kept,
             wanted: sources.iter().map(|source| wanted(source, track)).collect(),
             radians: sources.iter().map(|source| radians(source).unwrap_or(1.0)).collect(),
@@ -249,6 +236,46 @@ impl Convention {
     fn radians_of(&self, number: Option<&HeldNumber>, nth: usize) -> f64 {
         let told = number.and_then(|number| radians_per(&number.unit));
         told.or_else(|| self.radians.get(nth).copied()).unwrap_or(1.0)
+    }
+}
+
+/// What the project of `store` keeps of how the track of `facts` says orientations, checked; `None` where it keeps nothing.
+fn kept_of(store: &Store, tracks: &Tracks, facts: &TrackFacts) -> Result<Option<TrackOrientationsOwned>, NoConvention> {
+    let Some(value) = store.path_value(&path_of(facts.id)) else {
+        return Ok(None);
+    };
+    let kept = TrackOrientationsOwned::read(&value).map_err(|why| NoConvention::Unusable(why.to_string()))?;
+    check(&kept, tracks, facts)?;
+    Ok(Some(kept))
+}
+
+/// The first orientation that the names of `parts` say.
+fn named_by(parts: &[OrientationPart]) -> Option<OrientationOwned> {
+    let parts: Vec<_> = parts.iter().map(|part| part.part.clone()).collect();
+    recognise(&parts).into_iter().next()
+}
+
+/// The numbers of the other tracks that `of` reads, each named with its track.
+fn parts_of_others(
+    store: &Store,
+    tracks: &Tracks,
+    (of, decoders): (&OrientationOwned, &Decoders),
+) -> Result<Vec<OrientationPart>, NoConvention> {
+    let mut parts = Vec::new();
+    for other in of.form.sources().into_iter().filter_map(|source| source.track) {
+        if let Some(facts) = tracks.get(LaneTrack::of(other)) {
+            parts.extend(parts_of(store, facts, decoders)?.1.into_iter().map(|part| part.of(other)));
+        }
+    }
+    Ok(parts)
+}
+
+/// The name that lanes draw the model of `of` by, one of a track with the label `label`.
+fn model_name(label: &str, of: &OrientationOwned) -> String {
+    if of.name.is_empty() {
+        label.to_owned()
+    } else {
+        format!("{label}.{}", of.name)
     }
 }
 
