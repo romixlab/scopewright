@@ -62,6 +62,8 @@ fn opened_again(root: &Path, file: &Path, clips: &[(&str, usize)]) -> TestSessio
         taken_off(&made, root, *clip);
     }
     block_on(made.served().session().project().save_as(&cx, ProjectPathOwned(text(file)))).expect("saved");
+    // a job of it may still hold the file when it is only dropped
+    made.commands().quit();
     drop(made);
     let session = on_disk(root);
     block_on(session.served().session().open(&cx, ProjectPathOwned(text(file)))).expect("opened");

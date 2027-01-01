@@ -323,6 +323,13 @@ fn each_follows_the_other_until_their_own_scroll() {
     zoom(&mut two.guest);
     until("and on with the guest", (&mut two.owner, &mut two.guest), |owner, guest| same_length(owner, guest));
 
+    // who follows shows no view of their own to go to
+    let goes_to_owner = |guest: &App| {
+        let name = guest.query_by_role_and_label(Role::Button, "Owner");
+        name.is_some_and(|name| !name.accesskit_node().is_disabled())
+    };
+    until("the guest is told so", (&mut two.owner, &mut two.guest), |_, guest| !goes_to_owner(guest));
+
     // the owner's own zoom ends it
     points(&mut two.owner, 0.5);
     zoom(&mut two.owner);
@@ -330,11 +337,7 @@ fn each_follows_the_other_until_their_own_scroll() {
     assert!(two.owner.query_by_role_and_label(Role::Button, "Stop following Ada").is_none(), "it ended");
 
     // the other way, ended by Esc
-    until("the owner's view is told", (&mut two.owner, &mut two.guest), |_, guest| {
-        guest
-            .query_by_role_and_label(Role::Button, "Owner")
-            .is_some_and(|name| !name.accesskit_node().is_disabled())
-    });
+    until("the owner's view is told", (&mut two.owner, &mut two.guest), |_, guest| goes_to_owner(guest));
     click(&mut two.guest, "Owner");
     until("the guest goes where the owner looks", (&mut two.owner, &mut two.guest), |owner, guest| {
         same_length(guest, owner)
