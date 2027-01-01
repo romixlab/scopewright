@@ -15,6 +15,7 @@ mod held;
 mod limits;
 mod marks;
 mod opening;
+mod panels;
 mod pictures;
 mod projects;
 mod questions;

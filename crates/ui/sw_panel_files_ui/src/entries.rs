@@ -3,8 +3,9 @@
 use crate::seats::Seats;
 use crate::settings::ProjectSettings;
 use sw_panel_files::bind::{Bound, bound};
+use sw_panel_files::part::Given;
 use sw_panel_files::{PanelOwned, UseIndex, fit};
-use ww_self::{TypeOwned, ValueOwned};
+use ww_self::TypeOwned;
 
 /// A moment in the life of a panel: what depends on something that moved later is worked out again.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,20 +27,6 @@ pub(crate) enum Source {
     Setting(&'static str),
     /// Nothing, for this reason.
     Nothing(&'static str),
-}
-
-/// What an entry gives now.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) enum Given {
-    /// Nothing came yet.
-    #[default]
-    Nothing,
-    /// A value of an item.
-    Value(ValueOwned),
-    /// A setting as a field shows it.
-    Setting(String),
-    /// What the device sent is no value, for this reason.
-    Garbled(String),
 }
 
 /// An entry of the panel.

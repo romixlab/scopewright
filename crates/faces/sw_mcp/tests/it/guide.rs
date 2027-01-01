@@ -35,7 +35,7 @@ pub(crate) const SENT_EVERY: Duration = Duration::from_millis(100);
 const ARRIVE_TRIES_MAX: usize = 5_000;
 
 /// The views the examples open.
-const KINDS: [&str; 3] = ["event-table", "uart-terminal", "data-entry"];
+const KINDS: [&str; 4] = ["event-table", "uart-terminal", "data-entry", "panel-file"];
 
 /// The worked calls of a text: each fenced `json` block, in order.
 fn worked_calls(text: &str) -> Vec<Value> {
@@ -433,6 +433,7 @@ async fn every_command_the_guide_names_is_there() {
         "reports.",
         "firmware.",
         "share.",
+        "panels.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);

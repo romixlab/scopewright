@@ -5,11 +5,21 @@ status: testing
 summary: A panel of the project is a KDL file that draws values, controls and charts of devices and settings.
 code:
   - crates/domain/sw_panel_files/src/file.rs
+  - crates/domain/sw_panel_files/src/faults.rs
+  - crates/domain/sw_panel_files/src/part.rs
+  - crates/domain/sw_panel_files/src/places.rs
+  - crates/domain/sw_panel_files/src/setting.rs
   - crates/domain/sw_panel_files/src/bind.rs
   - crates/domain/sw_panel_files/src/fit.rs
   - crates/domain/sw_panel_files/src/number.rs
   - crates/domain/sw_panel_files/src/condition.rs
   - crates/domain/sw_panel_files/src/allow.rs
+  - crates/contracts/sw_panels_api/src/lib.rs
+  - crates/domain/sw_panel_commands/src/lib.rs
+  - crates/domain/sw_panel_commands/src/open.rs
+  - crates/domain/sw_panel_commands/src/acts.rs
+  - crates/domain/sw_panel_commands/src/check.rs
+  - crates/domain/sw_commands/src/panels_host.rs
   - crates/domain/sw_tree/src/items.rs
   - crates/domain/sw_commands/src/panel_files.rs
   - crates/ui/sw_device_panels/src/device/items.rs
@@ -26,11 +36,12 @@ tests:
   - crates/ui/sw_panel_files_ui/tests/it/devices.rs
   - crates/ui/sw_panel_files_ui/tests/it/settings.rs
   - crates/ui/sw_panel_files_ui/tests/it/speed.rs
+  - crates/faces/sw_mcp/tests/it/panels.rs
 agents:
   area: devices
-  can: "Write a panel for a bench as a text file: values, fields, switches, buttons and charts of its devices."
-  reach: ["data.put_file", "layouts.open_widget#panel-file"]
-  lacks: "No command checks the text or tells why a part is off: the tile shows it."
+  can: "Write a bench's panel as a text file, check and open it, read its parts, set and press them."
+  reach: ["data.put_file", "panels.list", "panels.check", "panels.open", "panels.read", "panels.set", "panels.press", "layouts.open_widget#panel-file"]
+  lacks: "Only the person allows a panel what it sets, by a click in its tile."
   words: [dashboard, control panel, KDL, HMI, gauge]
 ---
 
@@ -49,6 +60,11 @@ writes, and "Text" in the tile shows the file. The words, the limits and the che
   this PC, for this project, this file name and this list. A changed list asks again and marks what is new.
 - **Charts.** A property has the small lane of every device panel, with the span the file asks for. A stream shows its last
   512 samples.
+- **Commands.** `panels.list`, `check`, `open`, `read`, `set` and `press` do for agents and scripts what the tile does for a person.
+  A check tells every faulty part with its line, and what each part finds on the connected devices. A read tells the value, the
+  unit and why a part is off, and leaves blank what the tile leaves blank.
+- **An agent is asked as without the panel.** `set` and `press` send the write or the call of the item itself as a command of the
+  agent, so the gate asks for that item. The person's permission for a panel gives an agent nothing, and no command gives it.
 - **Quiet panels** cost their drawing alone: a part is worked out again only when something behind it moved.
 
 What stays open:
@@ -56,4 +72,3 @@ What stays open:
 - `grid` and `free` show their parts under each other.
 - `canvas`, `settings`, `value`, `table` of a module and `call` of a module are off: a panel file has no module.
 - A button calls a method without arguments only.
-- No command checks a panel or tells an agent why a part is off.

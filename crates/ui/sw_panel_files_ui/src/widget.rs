@@ -15,7 +15,7 @@ use ve_widget::{FrameSpec, Widget};
 use ww_api::prelude::MaxLen;
 
 /// The tile's kind in a layout.
-pub const PANEL_FILE: &str = "panel-file";
+pub const PANEL_FILE: &str = sw_panel_files::file::WIDGET;
 /// What the tile is, as its frame and the list of kinds tell.
 const ABOUT: &str = "A panel of the project: its file draws values and controls of devices and settings of the project.";
 

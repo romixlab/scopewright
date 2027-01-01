@@ -48,7 +48,7 @@ pub const TOPICS: &[Topic] = &[
     },
     Topic {
         name: "panels",
-        about: "write a panel for a bench as a file: values, fields, switches, buttons and charts of devices and settings",
+        about: "write, check, open, read and use a panel file: values, fields, switches, buttons and charts of devices and settings",
         text: include_str!("../guide/panels.md"),
     },
     Topic {

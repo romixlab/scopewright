@@ -162,7 +162,7 @@ fn refused(what: &str, why: &str) -> String {
 fn reason(name: &str) -> &'static str {
     let (area, rest) = name.split_once('.').unwrap_or((name, ""));
     match (area, rest) {
-        (DEVICES | "devices_keys" | "hub" | "firmware", _) => "it reaches a device",
+        (DEVICES | "devices_keys" | "hub" | "firmware" | "panels", _) => "it reaches a device",
         ("updates" | "reports" | "share", _) => "it reaches the network",
         ("traffic", _) => "it records from this PC's network",
         ("actors", _) => "it reaches agents or permissions",
@@ -235,6 +235,7 @@ const APP_AREAS: &[&str] = &[
     "layouts",
     "library",
     "net",
+    "panels",
     "picture",
     "poses",
     "reports",

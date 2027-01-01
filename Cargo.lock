@@ -9755,6 +9755,7 @@ dependencies = [
  "sw_library_api",
  "sw_net_api",
  "sw_net_items",
+ "sw_panels_api",
  "sw_picture_api",
  "sw_poses_api",
  "sw_report_api",
@@ -10481,6 +10482,7 @@ dependencies = [
  "sw_modules",
  "sw_net",
  "sw_net_api",
+ "sw_panel_commands",
  "sw_paths",
  "sw_picture_api",
  "sw_pictures",
@@ -12414,8 +12416,10 @@ dependencies = [
  "sw_fake_can_bus",
  "sw_fake_device",
  "sw_fake_logic",
+ "sw_fake_supply",
  "sw_guide",
  "sw_layouts",
+ "sw_panel_files",
  "sw_paths",
  "sw_questions",
  "sw_script_rhai",
@@ -12751,12 +12755,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "sw_panel_files"
+name = "sw_panel_commands"
 version = "0.37.0-beta.2"
 dependencies = [
+ "serde_json",
+ "sw_actors",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_data",
+ "sw_data_api",
+ "sw_panel_files",
+ "sw_panels_api",
+ "sw_session_host",
  "sw_settings",
  "sw_tree",
  "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_panel_files"
+version = "0.37.0-beta.2"
+dependencies = [
+ "serde_json",
+ "sw_settings",
+ "sw_tree",
+ "wire_weaver",
+ "ww_kdl",
  "ww_panel",
  "ww_panel_kdl",
  "ww_quantity",
@@ -12850,6 +12878,17 @@ dependencies = [
  "ve_theme",
  "ve_widget",
  "wgpu",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_panels_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_layouts_api",
  "wire_weaver",
  "ww_api",
  "ww_si",

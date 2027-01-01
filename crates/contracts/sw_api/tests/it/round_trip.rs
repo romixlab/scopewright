@@ -219,6 +219,7 @@ fn the_root_has_the_nine_areas_and_the_devices_mount() {
             "poses",
             "traffic",
             "share",
+            "panels",
             "devices",
             "devices_keys"
         ]

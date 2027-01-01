@@ -1,0 +1,32 @@
+[package]
+name = "sw_panel_commands"
+description = "The panels area of the command API: lists and checks the panel files of a project, reads what their parts show, and sets or calls by a part"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+# the item behind a part is reached through the command API, as the caller reaches it
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true }
+sw_panel_files = { workspace = true }
+sw_panels_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+sw_tree = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

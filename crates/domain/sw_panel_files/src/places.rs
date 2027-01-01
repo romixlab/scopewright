@@ -3,7 +3,7 @@
 //! A panel names an API and a role of its own, never a serial number. The device with that role is meant; else the only
 //! one with that API; else the person picks.
 
-use sw_panel_files::bind::DeviceEntry;
+use crate::bind::DeviceEntry;
 use sw_tree::device::Connected;
 
 /// The role of the device that `entry` stands for, of those `connected`. `picked` is the role the person chose, `now`
@@ -12,7 +12,7 @@ use sw_tree::device::Connected;
 /// # Errors
 ///
 /// Why there is none, as a sentence.
-pub(crate) fn place(entry: &DeviceEntry, connected: &[Connected], picked: Option<&str>, now: Option<&str>) -> Result<String, String> {
+pub fn place(entry: &DeviceEntry, connected: &[Connected], picked: Option<&str>, now: Option<&str>) -> Result<String, String> {
     if let Some(picked) = picked {
         let other = connected.iter().find(|device| device.role == picked && device.api != entry.api);
         return match other {
@@ -38,15 +38,15 @@ pub(crate) fn place(entry: &DeviceEntry, connected: &[Connected], picked: Option
 }
 
 /// The roles that `entry` can stand for.
-pub(crate) fn offers<'a>(entry: &'a DeviceEntry, connected: &'a [Connected]) -> impl Iterator<Item = &'a str> {
+pub fn offers<'a>(entry: &'a DeviceEntry, connected: &'a [Connected]) -> impl Iterator<Item = &'a str> {
     connected.iter().filter(|device| device.api == entry.api).map(|device| device.role.as_str())
 }
 
 #[cfg(test)]
 mod tests {
     use super::place;
-    use sw_panel_files::UseIndex;
-    use sw_panel_files::bind::DeviceEntry;
+    use crate::UseIndex;
+    use crate::bind::DeviceEntry;
     use sw_tree::device::Connected;
 
     fn psu() -> DeviceEntry {

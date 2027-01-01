@@ -116,6 +116,11 @@ impl sw_api::Scopewright for Commands {
         ShareArea::new(&self.process)
     }
 
+    type Panels<'a> = sw_panel_commands::PanelsArea<'a, Self>;
+    fn panels(&self) -> Self::Panels<'_> {
+        sw_panel_commands::PanelsArea::new(self)
+    }
+
     fn charts(&self) -> Self::Charts<'_> {
         sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
     }

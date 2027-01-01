@@ -7,7 +7,7 @@ use crate::parts::{Bound, Part, item_of};
 use egui::Ui;
 use sw_device_panels::DevicePanel;
 use sw_panel_files::bind::binding;
-use sw_panel_files::fit::Fit;
+use sw_panel_files::part::{Taken, typed};
 use sw_panel_files::{KindOwned, NodeOwned, number};
 use sw_panels::Failed;
 use sw_tree::Items;
@@ -162,17 +162,8 @@ impl<'a> Drawing<'a> {
         };
         let model = item_of(node, self.view.sources()).and_then(|(seat, _)| seat.model.as_deref());
         let Some(model) = model else { return };
-        let Some(ty) = &fit.ty else { return };
-        let taken = number::typed(text, ty, model).and_then(|value| {
-            let number = number::number(&value, ty, model);
-            let refused = number.and_then(|number| fit.limits.refusal(number, &part.symbol));
-            match refused {
-                Some(why) => Err(why),
-                None => Ok((said(number, fit, text), value)),
-            }
-        });
-        match (taken, self.source(node)) {
-            (Ok((said, value)), _) => self.ask_value(node, value, said),
+        match (typed(text, fit, model), self.source(node)) {
+            (Ok(Taken { value, said }), _) => self.ask_value(node, value, said),
             (Err(why), Some(Source::Item { device, path })) => {
                 let refuse = Ask::Refuse { device: *device, path: path.clone(), why };
                 self.asks.push(refuse);
@@ -187,14 +178,6 @@ impl<'a> Drawing<'a> {
             self.asks.push(set);
         }
     }
-}
-
-/// What a value is that was asked for: its number with its unit, else the `text` typed.
-fn said(number: Option<f64>, fit: &Fit, text: &str) -> String {
-    number.map_or_else(
-        || text.to_owned(),
-        |number| format!("{} {}", number::shown(number, None, fit.decimals), fit.symbol()).trim_end().to_owned(),
-    )
 }
 
 /// How a bar writes a value of `part`.
