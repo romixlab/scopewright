@@ -205,9 +205,9 @@ impl LaneReader {
         // all the cursor tells of a bank is where nothing was recorded, which no change is needed for
         while let Some(batch) = self.cursor.next_batch(BATCH_MAX)? {
             self.uncovered.extend(batch.holes.iter().map(|hole| moved(hole.span, self.shift)));
-            self.uncovered.make_contiguous().sort_by_key(TickSpan::start);
+            self.uncovered.make_contiguous().sort_by_key(|hole| hole.start());
         }
-        let read = self.changes.as_mut().map(BankChanges::next_batch).transpose()?.unwrap_or_default();
+        let read = self.changes.as_mut().map(|changes| changes.next_batch()).transpose()?.unwrap_or_default();
         if read.is_empty() {
             self.end();
         }

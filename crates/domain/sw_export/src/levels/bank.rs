@@ -79,7 +79,7 @@ fn level(wire: Option<bool>) -> Level {
 struct Reading {
     source: TrackSource,
     places: Places,
-    part: Count<Item, usize>,
+    part: Count<Item, u32>,
     /// What every line is at the start of the stretch, until it is given.
     held: Option<Vec<Level>>,
 }

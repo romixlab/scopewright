@@ -66,7 +66,10 @@ impl Bank<'_> {
     fn steps(&self, part: usize) -> Result<Option<Vec<Step>>, StoreError> {
         let chunks = self.bank.chunks();
         let mut steps = match chunks.get(part) {
-            Some(head) => self.chunk_steps(&self.chunk(part)?, head.first_tick)?,
+            Some(head) => {
+                let chunk = self.chunk(part)?;
+                self.chunk_steps(&chunk, head.first_tick)?
+            }
             None if part > chunks.len() => return Ok(None),
             None => self.bank.open().map(|open| self.open_steps(open)).unwrap_or_default(),
         };
@@ -139,7 +142,7 @@ impl TrackReader<'_> {
     /// # Errors
     ///
     /// [StoreError] when the store cannot read the part.
-    pub fn signal_steps(&self, part: Count<Item, usize>) -> Result<Option<Vec<SignalStep>>, StoreError> {
+    pub fn signal_steps(&self, part: Count<Item, u32>) -> Result<Option<Vec<SignalStep>>, StoreError> {
         let Some(TrackItems::Bank(bank)) = &self.track.main else {
             return Ok(None);
         };
@@ -150,18 +153,21 @@ impl TrackReader<'_> {
             width: width(signal),
             words,
         };
-        Ok(bank.steps(part.get())?.map(|steps| steps.into_iter().map(step).collect()))
+        Ok(bank
+            .steps(usize::try_from(part.get()).unwrap_or(usize::MAX))?
+            .map(|steps| steps.into_iter().map(step).collect()))
     }
 
     /// The part of a bank to read first for what its signals are at `at` ([Self::signal_steps]).
-    pub fn signal_part(&self, at: Tick) -> Count<Item, usize> {
+    pub fn signal_part(&self, at: Tick) -> Count<Item, u32> {
         let Some(TrackItems::Bank(bank)) = &self.track.main else {
             return Count::new(0);
         };
         let (at, chunks) = (self.own(at), bank.bank.chunks());
         let is_open = bank.bank.open().is_some_and(|open| open.start() <= at);
         let begun = chunks.partition_point(|chunk| chunk.first_tick <= at);
-        Count::new(if is_open { chunks.len() } else { begun.saturating_sub(1) })
+        let part = if is_open { chunks.len() } else { begun.saturating_sub(1) };
+        Count::new(u32::try_from(part).unwrap_or(u32::MAX))
     }
 
     /// From when on a bank of digital signals is known; `None` for any other track, and for a bank of which nothing is.

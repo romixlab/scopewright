@@ -45,6 +45,7 @@ sw_jobs = { workspace = true }
 # the agents a stretch or a lane is handed to (AI-29)
 sw_agent = { workspace = true }
 sw_commands = { workspace = true }
+sw_decode = { workspace = true }
 # what a drawing offers, and the tools of the window (PLAT-79)
 sw_areas_ui = { workspace = true }
 # the filters of the lanes, and the line one is typed in (TL-380)
@@ -131,7 +132,6 @@ sw_paths = { workspace = true }
 # a file is read in place: no worker lies beside a test
 sw_data = { workspace = true, features = ["test-support"] }
 # the connections of a capture of packets (NET-6)
-sw_decode = { workspace = true }
 sw_decode_net = { workspace = true }
 sw_i2c = { workspace = true }
 sw_mcp = { workspace = true }

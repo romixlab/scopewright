@@ -156,7 +156,8 @@ impl<'r> Bank<'r> {
         if let Some((_, changes)) = kept.filter(|(at, _)| *at == unit) {
             return Ok(changes);
         }
-        let changes = Arc::new(self.in_order(&self.chunk(unit)?)?);
+        let chunk = self.chunk(unit)?;
+        let changes = Arc::new(self.in_order(&chunk)?);
         *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = Some((unit, Arc::clone(&changes)));
         Ok(changes)
     }

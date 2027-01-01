@@ -311,5 +311,5 @@ fn a_bank_is_offered_as_a_dump_and_as_a_table_of_its_changes() {
     let opened = open(&captures, &items, &origin(), &Describers::default()).expect("opens");
     let text = text(opened, &clipboard()).expect("text");
     let rows: Vec<&str> = text.lines().skip(1).map(|line| line.split('\t').nth(1).expect("the line of a change")).collect();
-    assert_eq!(rows, ["top.clk=0", "top.bus=0x2", "top.clk=1", "top.clk=0"], "{text}");
+    assert_eq!(rows, ["top.clk=0", "top.bus=0x2", "top.clk=1", "top.clk=0"], "{}", text.as_str());
 }

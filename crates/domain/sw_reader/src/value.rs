@@ -72,6 +72,7 @@ impl ItemDecoder {
             return Self {
                 of: ItemType::Signals(Signals::of(bank)),
                 name: SIGNAL.to_owned(),
+                accuracy: None,
             };
         }
         let ty = match &def.items {
