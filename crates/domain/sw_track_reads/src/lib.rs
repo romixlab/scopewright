@@ -38,7 +38,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 use held::Found;
-pub use held::{Held, Placed};
+pub use held::{Held, Placed, Precedence};
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
 pub use numbers::{HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, WANTED_MAX, numbers_at, numbers_in};

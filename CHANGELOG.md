@@ -568,6 +568,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Of two recordings of a robot over the same time, the one on top of the timeline gives the pose (FILE-31).
 - `poses.find` counts no recording that ended before the move as looked at (FILE-33).
 - The numbers a joint of a robot can be bound to include those of tracks on a clock of their own (FILE-32).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).

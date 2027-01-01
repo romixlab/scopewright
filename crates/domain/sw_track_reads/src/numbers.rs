@@ -1,10 +1,11 @@
 //! The numbers in effect at one time on many sources, each found by the role of its device and its path there (FILE-31).
 //!
 //! Of the recordings that hold a source, the one whose last item at or before the time is the latest counts, so a session of
-//! several recordings reads as one. The recordings are listed once, however many sources are asked for.
+//! several recordings reads as one. Of two with items of the same time it is the one that lies on top on the timeline. The
+//! recordings are listed once, however many sources are asked for.
 
 use super::clocks::Clocks;
-use super::held::{Found, HeldRun, PlacedRun};
+use super::held::{Found, HeldRun, PlacedRun, Precedence};
 use super::values::{Missing, in_effect};
 use super::{Held, Reply, TrackHost, marks, tick, time, too_many};
 use core::cell::OnceCell;
@@ -134,12 +135,13 @@ fn read(session: &impl TrackHost, at: SessionTime, (wanted, of): (&[NumbersWante
         wanted,
         by_source: HashMap::new(),
         said: vec![NumbersAt::Missing(NoNumbers::NoTrack); wanted.len()],
+        precedences: vec![None; wanted.len()],
     };
     for (index, wanted) in wanted.iter().enumerate() {
         read.by_source.entry(&wanted.source).or_default().push(index);
     }
     let runs = held.runs_from(None)?;
-    for run in runs.into_iter().filter(|run| of.is_none_or(|of| run.id == of)) {
+    for run in runs.into_iter().enumerate().filter(|(_, run)| of.is_none_or(|of| run.id == of)) {
         read.run(session, &held, run);
     }
     Ok(read.said)
@@ -154,11 +156,13 @@ struct Read<'w> {
     by_source: HashMap<&'w SourceRefOwned, Vec<usize>>,
     /// What each of `wanted` says so far.
     said: Vec<NumbersAt>,
+    /// That of the recording whose item says it.
+    precedences: Vec<Option<Precedence>>,
 }
 
 impl Read<'_> {
     /// Takes what the tracks of `run` say. One that does not read is logged, and the others still answer.
-    fn run(&mut self, session: &impl TrackHost, held: &Held, mut run: HeldRun) {
+    fn run(&mut self, session: &impl TrackHost, held: &Held, (place, mut run): (usize, HeldRun)) {
         if let Some(why) = run.outside(self.at) {
             // no item of it is in effect: which sources it has is all there is to know
             if self.said.iter().any(|said| NumbersAt::Missing(why).is_better_than(said)) {
@@ -170,7 +174,7 @@ impl Read<'_> {
             return;
         }
         match held.place(session, run) {
-            Ok(placed) => placed.found.iter().for_each(|found| self.track(held, (&placed, found))),
+            Ok(placed) => placed.found.iter().for_each(|found| self.track(held, (&placed, found), place)),
             Err(error) => marks::not_read(&error),
         }
     }
@@ -184,12 +188,12 @@ impl Read<'_> {
     /// Notes that the track `found` has nothing at the time, for `why`.
     fn miss(&mut self, found: &Found, why: NoNumbers) {
         for index in self.wants(found) {
-            self.say(index, NumbersAt::Missing(why));
+            self.say((index, None), NumbersAt::Missing(why));
         }
     }
 
-    /// Takes what the track `found` of `run` says.
-    fn track(&mut self, held: &Held, (run, found): (&PlacedRun, &Found)) {
+    /// Takes what the track `found` of `run` says, the run at `place` in the list of the session.
+    fn track(&mut self, held: &Held, (run, found): (&PlacedRun, &Found), place: usize) {
         let wants = self.wants(found);
         if wants.is_empty() {
             return;
@@ -205,20 +209,23 @@ impl Read<'_> {
         let value = opened.decoder.decode(&item);
         let columns = OnceCell::new();
         let mut fields = Fields::of(opened.decoder, &columns, &value);
+        let precedence = Some(held.precedence(found, place));
         for index in wants {
             let Some(wanted) = self.wanted.get(index) else { continue };
             let numbers = wanted.picks.iter().map(|pick| fields.number(pick)).collect();
             let held = HeldNumbers { numbers, since: time(item.start), clock_error };
-            self.say(index, NumbersAt::Held(held));
+            self.say((index, precedence), NumbersAt::Held(held));
         }
     }
 
-    /// Notes `says` of the wanted source at `place`, where it says more than what is known.
-    fn say(&mut self, place: usize, says: NumbersAt) {
-        if let Some(said) = self.said.get_mut(place)
-            && says.is_better_than(said)
-        {
-            *said = says;
+    /// Notes what a recording `says` of the wanted source at `place`, where it says more than what is known, or as much and has the
+    /// greater `precedence`.
+    fn say(&mut self, (place, precedence): (usize, Option<Precedence>), says: NumbersAt) {
+        let Some((said, had)) = self.said.get_mut(place).zip(self.precedences.get_mut(place)) else {
+            return;
+        };
+        if says.is_better_than(said) || (precedence > *had && !said.is_better_than(&says)) {
+            (*said, *had) = (says, precedence);
         }
     }
 }

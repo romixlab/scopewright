@@ -1,7 +1,7 @@
 //! The numbers of many sources over a range, each as the steps its items make: a number holds until the next item, the end of
 //! its recording, or a gap, as [numbers_at](super::numbers_at) reads it at one time (FILE-35).
 
-use super::held::{Found, PlacedRun};
+use super::held::{Found, PlacedRun, Precedence};
 use super::numbers::Fields;
 use super::{Held, NumberPick, Opened, Reply, TrackHost, marks, tick, ticks, time, too_many, unread};
 use core::cell::OnceCell;
@@ -49,9 +49,8 @@ impl Within<'_> {
 pub struct Step<'n> {
     /// The place of its source in the list asked for.
     pub place: usize,
-    /// The place of its recording in the list of the session: of two that say a number of an item of the same start, the first
-    /// counts.
-    pub recording: usize,
+    /// Which of two recordings that say a number of an item of the same start counts: the greater.
+    pub precedence: Precedence,
     /// When its item started, which may be before the range.
     pub since: SessionTime,
     /// From when on it holds, in the range.
@@ -144,7 +143,7 @@ fn counted(tracks: &[(Track<'_>, Picks<'_>)], within: &Within<'_>) -> Reply<Coun
 /// A track to read steps of.
 struct Track<'a> {
     opened: Opened<'a>,
-    recording: usize,
+    precedence: Precedence,
     /// Over which times nothing is known, on the session's clock.
     gaps: Vec<(Tick, Option<Tick>)>,
     /// The last time its recording holds; `None` where nobody says it ended.
@@ -157,7 +156,12 @@ impl<'a> Track<'a> {
         let shift = held.shift(found)?;
         let opened = Opened::open(found, (source, shift), run.written.as_ref())?;
         let last = opened.ended(run, found);
-        Ok(Self { gaps: held.gaps(found, shift), last, opened, recording })
+        Ok(Self {
+            gaps: held.gaps(found, shift),
+            last,
+            opened,
+            precedence: held.precedence(found, recording),
+        })
     }
 
     /// Hands the steps of the items in the range of `within` to `take`, one for each of `picks`.
@@ -205,7 +209,7 @@ impl<'a> Track<'a> {
             for held in holds {
                 take(Step {
                     place: *place,
-                    recording: self.recording,
+                    precedence: self.precedence,
                     since: time(item.start),
                     from: time(held.start),
                     until: time(held.end),
@@ -247,7 +251,12 @@ mod tests {
     fn read(stop: bool, end: i64) -> Reply<()> {
         let placed = placed(3);
         let opened = Opened::new(&placed).expect("readable");
-        let track = Track { opened, recording: 0, gaps: Vec::new(), last: None };
+        let track = Track {
+            opened,
+            precedence: Precedence::of_place(0),
+            gaps: Vec::new(),
+            last: None,
+        };
         let stop = AtomicBool::new(stop);
         let range = TimeRange { start: time(Tick(0)), end: time(Tick(end)) };
         let within = Within { run: None, range, items_max: Count::new(10), stop: &stop };

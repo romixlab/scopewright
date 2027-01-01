@@ -151,6 +151,27 @@ async fn an_arm_on_two_clocks_stands_right_at_several_times() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn of_two_recordings_of_one_time_that_on_top_of_the_timeline_counts() {
+    let bench = Bench::on_files();
+    crane(&bench).await;
+    let captures = bench.commands.captures();
+    // the base twice more, with samples at the same times as the first
+    let again = |nonce: u64, angle: f64| {
+        let clock = captures.file_clock(nonce);
+        captures.place_file(clock, Tick(10_000 * MILLISECOND)).expect("placed");
+        record(&bench, (nonce, clock), ("base", 1), &[("angle", vec![angle; 10])])
+    };
+    let runs = [(again(3, 70.0), 70.0), (again(4, 40.0), 40.0)];
+    assert!(is_near(held(&pose(&bench, 12_000).await, 0).0, 40.0), "the last put there");
+    // either way round, so that the order of their ids decides nothing
+    for (run, angle) in runs {
+        captures.show(run).expect("the run shown");
+        let (is, ..) = held(&pose(&bench, 12_000).await, 0);
+        assert!(is_near(is, angle), "it is {is}, not {angle}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_joint_without_a_sample_says_so_and_one_out_of_its_limits_is_marked() {
     let bench = Bench::on_files();
     crane(&bench).await;
