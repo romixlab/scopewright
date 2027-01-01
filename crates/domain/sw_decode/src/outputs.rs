@@ -181,7 +181,8 @@ impl Outputs {
         Ok(())
     }
 
-    fn tracks(&self) -> Vec<TrackId> {
+    /// Its tracks, by the decoder's list.
+    pub(crate) fn tracks(&self) -> Vec<TrackId> {
         self.writers.iter().map(|writer| writer.track).collect()
     }
 }

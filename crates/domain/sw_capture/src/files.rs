@@ -53,6 +53,8 @@ impl Captures {
             clock: number,
             ticks_per_second: clock.ticks_per_second().expect("a clock of nanoseconds counts time"),
             bundles: self.hashes(),
+            store: Arc::downgrade(&self.store),
+            keeps: self.keeps.clone(),
         })
     }
 

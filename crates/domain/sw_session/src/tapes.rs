@@ -485,6 +485,8 @@ impl Tapes {
 
     /// Begins a new run in the store, for a tape, its record holding `application`.
     pub(crate) fn begin_run(&mut self, application: Option<TypedItemOwned>) -> Result<Capture, TapeError> {
+        // a track's rule takes effect from its first item on
+        self.follow_keep_rules().map_err(|error| TapeError::Capture(error.into()))?;
         let capture = self.captures.begin_holding(self.next_nonce, application).map_err(TapeError::Capture)?;
         self.next_nonce = self.next_nonce.wrapping_add(1);
         Ok(capture)

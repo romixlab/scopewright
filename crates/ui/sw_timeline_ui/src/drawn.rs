@@ -101,6 +101,8 @@ pub(crate) struct Drawn {
     /// The filters of the lanes (TL-380).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) filters: crate::lane_filters::LaneFilters,
+    /// The keep rules of its tracks (REC-27).
+    pub(crate) keep: crate::keep_rules::KeepRules,
     /// The connection the menu of its lane is about (NET-6).
     #[cfg(not(target_arch = "wasm32"))]
     connection: crate::packets::Meant,
@@ -198,6 +200,8 @@ impl Drawn {
         let filters = crate::lane_filters::LaneFilters::new(commands, woken(window));
         #[cfg(not(target_arch = "wasm32"))]
         let actions = Some(filters.on_lanes(commands.clone(), actions));
+        let keep = crate::keep_rules::KeepRules::new();
+        let actions = Some(keep.on_lanes(commands.clone(), actions));
         timeline.set_lane_actions(Some(rows.on_lanes(marks.on_lanes(actions))));
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(splits.noted(notes::lane_notes(Arc::clone(captures.store()), commands.clone()))));
@@ -244,6 +248,7 @@ impl Drawn {
             rows,
             #[cfg(not(target_arch = "wasm32"))]
             filters,
+            keep,
             #[cfg(not(target_arch = "wasm32"))]
             connection,
             own: crate::selected::Own::default(),
@@ -345,6 +350,7 @@ impl Drawn {
             heads,
             #[cfg(not(target_arch = "wasm32"))]
             filters: &self.filters,
+            keep: &self.keep,
             clicked: None,
         };
         let named = (!on_heads.is_empty()).then_some(&mut on_heads as &mut dyn HeadExtras);
@@ -378,13 +384,16 @@ impl Drawn {
         let on_lane = self.filters.chosen(ui.ctx(), (commands, &mut self.timeline, &mut self.view), on_lane);
         #[cfg(not(target_arch = "wasm32"))]
         self.filters.show(ui, commands, (&self.timeline, self.lanes_area));
+        let on_lane = self.keep.chosen(ui.ctx(), commands, on_lane);
+        self.keep.show(ui.ctx());
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
         let on_lane = self.rows.chosen(ui.ctx(), on_lane);
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))
     }
 
-    /// Has the lanes follow what changed since the last frame: their colours and levels, folds, marks, looks, splits and filters.
+    /// Has the lanes follow what changed since the last frame: their colours and levels, folds, marks, looks, splits,
+    /// filters and keep rules.
     fn follow_changes(&mut self, ui: &egui::Ui, commands: &Commands) {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
@@ -396,6 +405,7 @@ impl Drawn {
         self.given.follow(ui.ctx(), commands.focused(), &mut self.timeline);
         #[cfg(not(target_arch = "wasm32"))]
         self.filters.follow(ui.ctx(), commands, (&mut self.timeline, &self.view));
+        self.keep.follow(ui.ctx(), commands);
     }
 
     /// Tells the store that a frame begun at `begun` drew it, for the measure of how far its sources are behind (REC-26).

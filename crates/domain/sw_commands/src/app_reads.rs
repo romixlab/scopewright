@@ -447,6 +447,30 @@ impl Commands {
         self.shown().tapes().lane_filters().contains_key(&track)
     }
 
+    /// The keep rules of the session shown, each with what the track holds (REC-27). It reads the store's counts, so a window asks it
+    /// some times a second, not with every frame.
+    pub fn keep_rules(&self) -> Vec<sw_session_api::KeepRuleInfoOwned> {
+        crate::session::keep_rules_of(&self.shown())
+    }
+
+    /// Why `track` of the session shown takes no keep rule, in words; `None` when it takes one.
+    pub fn no_keep_rule(&self, track: TrackId) -> Option<&'static str> {
+        let captures = self.shown().tapes().captures().clone();
+        crate::session::lacks_keep_rule(&captures, track).unwrap_or(Some("the lane has no recording yet"))
+    }
+
+    /// What `track` of the session shown is called; `None` for one it does not have.
+    pub fn track_label(&self, track: TrackId) -> Option<String> {
+        let store = Arc::clone(self.shown().tapes().captures().store());
+        let lane = sw_chart_tracks::lane_of(&store, track)?;
+        store.described(lane.run).ok()?.track_by_id(track).map(|def| def.label.clone())
+    }
+
+    /// The tracks that decoders made in the session shown, each with its decoder and name.
+    pub fn decoded_tracks(&self) -> Vec<(TrackId, String)> {
+        crate::session::decoded_tracks(self.shown().tapes().captures())
+    }
+
     /// Has the filters of the session shown judge what lies in `range` first: the window shows it.
     pub fn filters_look_first(&self, range: &Range<Tick>) {
         self.process.lane_filters.look_first(self.shown().id, range);

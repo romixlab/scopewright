@@ -59,7 +59,9 @@ impl<'a> HistoryLevel<'a> {
         // the entry may have chosen a look, or set a filter
         self.process.looks.moved();
         self.process.lane_filters.moved();
-        Ok(())
+        let followed = session.tapes().follow_keep_rules();
+        // what was taken back stays taken back; a rule that does not follow is a fault the caller hears of
+        followed.map_err(|error| Error::internal(format!("the recording that runs does not follow its keep rules: {error}")).into())
     }
 }
 

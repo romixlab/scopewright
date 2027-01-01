@@ -1,6 +1,7 @@
 //! `view`: the shared view of the session, held by `sw_session`.
 
 use crate::edits;
+use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -136,6 +137,10 @@ impl sw_view_api::View for ViewArea<'_> {
             edits::lookup(error).map(|lookup| ViewError::Lookup { lookup })
         })?;
         crate::compare::routed(&session, &to);
+        // the marker stands, whatever the store says of the data around it
+        if let Err(error) = to.change_tapes(|tapes| tapes.keep_marked(placed.item)) {
+            marks::not_kept_around(&error);
+        }
         Ok(placed.item)
     }
 

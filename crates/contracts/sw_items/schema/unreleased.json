@@ -262,6 +262,12 @@
       "value": {
         "$ref": "#/$defs/RowName"
       }
+    },
+    "sw_items::keep_rule::TrackKeepRule": {
+      "description": "The keep rule of a track. A user item of the project without anchors, one per track that has one.",
+      "value": {
+        "$ref": "#/$defs/TrackKeepRule"
+      }
     }
   },
   "$defs": {
@@ -5722,6 +5728,187 @@
       "additionalProperties": false,
       "title": "RowName",
       "description": "The name given to a row of a digital lane, as the project stores it. Since w1.26."
+    },
+    "TrackKeepRule": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The track, in every run recorded from then on."
+        },
+        "age": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Its newest part of this length always stays, in ns; none for no bound by time."
+        },
+        "bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Its newest part of this size always stays, in bytes; none for no bound by size."
+        },
+        "wait_max": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Most bytes that wait for the decoders past that part."
+        },
+        "kept_max": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Most bytes kept around items past that part."
+        },
+        "around": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoredKeepAround"
+          },
+          "maxItems": 8,
+          "description": "What it is kept around; empty keeps the newest part alone. At most 8."
+        },
+        "hung": {
+          "$ref": "#/$defs/StoredKeepHung",
+          "description": "What a decoder that hangs does."
+        },
+        "full": {
+          "$ref": "#/$defs/StoredKeepFull",
+          "description": "What happens once all that may be kept is."
+        },
+        "overview": {
+          "type": "boolean",
+          "description": "A thin overview of what goes stays."
+        },
+        "disk": {
+          "$ref": "#/$defs/StoredKeepDisk",
+          "description": "What of the track is written to disk."
+        }
+      },
+      "required": [
+        "track",
+        "wait_max",
+        "kept_max",
+        "around",
+        "hung",
+        "full",
+        "overview",
+        "disk"
+      ],
+      "additionalProperties": false,
+      "title": "TrackKeepRule",
+      "description": "The keep rule of a track, as the project stores it. Since w1.26."
+    },
+    "StoredKeepAround": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/StoredKeepItems",
+          "description": "The items."
+        },
+        "on": {
+          "anyOf": [
+            {
+              "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The track of them; none for every track computed from the one of the rule."
+        },
+        "before": {
+          "type": "integer",
+          "description": "How much before such an item stays, in ns."
+        },
+        "after": {
+          "type": "integer",
+          "description": "How much after it stays, in ns."
+        }
+      },
+      "required": [
+        "items",
+        "before",
+        "after"
+      ],
+      "additionalProperties": false,
+      "title": "StoredKeepAround",
+      "description": "What a track is kept around, and how much of it. Since w1.26."
+    },
+    "StoredKeepItems": {
+      "oneOf": [
+        {
+          "const": "Errors",
+          "description": "Those that tell of trouble."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Kind": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "Kind"
+          ],
+          "additionalProperties": false,
+          "description": "Those of one kind, as the lane calls it. At most 128 bytes of UTF-8."
+        },
+        {
+          "const": "Markers",
+          "description": "The markers a person sets while it is recorded."
+        }
+      ],
+      "description": "Which items a track is kept around. Since w1.26.",
+      "title": "StoredKeepItems"
+    },
+    "StoredKeepHung": {
+      "oneOf": [
+        {
+          "const": "DropAndTell",
+          "description": "The oldest data goes unread, which its hole and a notice say."
+        },
+        {
+          "const": "StopRecording",
+          "description": "The recording stops."
+        }
+      ],
+      "description": "What a decoder that hangs does once it holds all that may wait. Since w1.26.",
+      "title": "StoredKeepHung"
+    },
+    "StoredKeepFull": {
+      "oneOf": [
+        {
+          "const": "KeepFirst",
+          "description": "What is kept stays, and nothing more is."
+        },
+        {
+          "const": "KeepNewest",
+          "description": "The oldest goes for the newest."
+        }
+      ],
+      "description": "What happens once all that may be kept is. Since w1.26.",
+      "title": "StoredKeepFull"
+    },
+    "StoredKeepDisk": {
+      "oneOf": [
+        {
+          "const": "KeptWhileRecording",
+          "description": "What is kept, while the session is recorded to disk."
+        },
+        {
+          "const": "Nothing",
+          "description": "Nothing."
+        },
+        {
+          "const": "Everything",
+          "description": "All of it."
+        }
+      ],
+      "description": "What of a track with a rule is written to disk. Since w1.26.",
+      "title": "StoredKeepDisk"
     }
   }
 }

@@ -56,6 +56,8 @@ pub(crate) struct OnHeads<'a> {
     /// The filters of the lanes (TL-380).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) filters: &'a crate::lane_filters::LaneFilters,
+    /// The keep rules of the tracks (REC-27).
+    pub(crate) keep: &'a crate::keep_rules::KeepRules,
     /// The entry of a lane's menu that the click stands for.
     pub(crate) clicked: Option<LaneActionChosen>,
 }
@@ -67,7 +69,7 @@ impl OnHeads<'_> {
         if !self.filters.is_empty() {
             return false;
         }
-        self.heads.no_switch()
+        self.keep.is_empty() && self.heads.no_switch()
     }
 }
 
@@ -76,6 +78,7 @@ impl HeadExtras for OnHeads<'_> {
         let clicked = self.heads.show(track, ui);
         #[cfg(not(target_arch = "wasm32"))]
         let clicked = clicked.or(self.filters.chip(track, ui));
+        let clicked = clicked.or(self.keep.sign(track, ui));
         self.clicked = clicked.or(self.clicked.take());
     }
 }

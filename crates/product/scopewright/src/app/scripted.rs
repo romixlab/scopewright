@@ -68,5 +68,10 @@ impl App {
             kept
         });
         self.main.tell(said);
+        let of_rules = commands.take_keep_told().into_iter().map(|(_, text)| {
+            sw_panels::notice::say(ctx, "Keep rule".to_owned(), text.clone());
+            Notice::new(Tone::Warn, format!("Keep rule: {text}"))
+        });
+        self.main.tell(of_rules);
     }
 }

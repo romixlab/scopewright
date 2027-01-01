@@ -88,7 +88,7 @@ impl Describe for MessageDescriber {
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
         let message = PdMessageOwned::from_ww_bytes_owned(payload).ok()?;
         let (class, why) = class_of(&message);
-        let mut told = Description::new(message.line(), message.kind.name().to_owned(), class);
+        let mut told = Description::new(message.line(), message.kind.name().to_owned(), class).trouble(class == MESSAGE_TROUBLE);
         for (name, text) in message.facts() {
             let row = told.row(name, text.clone());
             if why == Some(name) {
@@ -158,6 +158,7 @@ mod tests {
         assert_eq!((broken.class, marked(&broken)), (MESSAGE_TROUBLE, vec!["trouble"]));
         let reset = told(PdKind::HardReset, PdReceipt::NotExpected, PdBodyOwned::Nothing);
         assert_eq!(reset.class, MESSAGE_RESET);
+        assert_eq!([&lost, &broken, &reset].map(|told| told.is_trouble()), [true, true, false], "a reset is asked for");
     }
 
     #[test]

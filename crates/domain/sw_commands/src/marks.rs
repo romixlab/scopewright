@@ -96,6 +96,15 @@ pub(crate) fn unrecorded(error: &TapeError) {
     );
 }
 
+/// The data around a marker is not kept past a track's keep rule, because of `error` (REC-27).
+pub(crate) fn not_kept_around(error: &sw_session::ItemError) {
+    logweaver_marks::warn!(
+        name: "keep.not_kept_around",
+        "the data around a marker is not kept: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
 /// An open device is not mounted under its role because of `error`.
 pub(crate) fn not_mounted(error: &MountError) {
     logweaver_marks::warn!(

@@ -19,6 +19,8 @@ pub enum Stopped {
     NotStarted,
     /// Another module was loaded in the slot of the device it came from.
     AnotherModule,
+    /// A decoder was behind by all that the keep rule of a track allows, and the rule says to stop then.
+    ReaderHung,
 }
 
 impl Stopped {
@@ -29,6 +31,7 @@ impl Stopped {
             Self::MemoryFull => "Recording stopped at the session's memory limit.",
             Self::NotStarted => "The recorder did not start.",
             Self::AnotherModule => "Recording ended: another module was loaded in this slot of the device.",
+            Self::ReaderHung => "Recording stopped: a decoder fell behind by all that the keep rule of a track allows.",
         }
     }
 }

@@ -216,9 +216,15 @@ fn add_tracks(capture: &mut Capture, lane: &Lane<'_>, period: Ratio64) -> Result
     capture.carry(&ITEMS)?;
     let (writer, clock) = capture.writer();
     let levels = lane_def(lane, period, (writer.next_track_number()?, clock.get()))?;
-    let series = writer.add_series_track(&levels, Tick(0), None, SeriesChain::Own)?;
+    let is_ruled = capture.has_rule(&levels);
+    let chain = if is_ruled { SeriesChain::Pieces } else { SeriesChain::Own };
+    let (writer, _) = capture.writer();
+    let series = writer.add_series_track(&levels, Tick(0), None, chain)?;
     let taken = marks_def(lane, (writer.next_track_number()?, clock.get()));
     let marks = writer.add_events_track(&taken)?;
+    if is_ruled {
+        capture.keep_by_rule(&levels)?;
+    }
     Ok((series, marks, vec![track_def_id(&levels), track_def_id(&taken)]))
 }
 

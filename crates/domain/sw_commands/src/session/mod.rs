@@ -14,6 +14,7 @@ mod delays;
 mod fields;
 mod history;
 mod jobs;
+mod keep_rules;
 mod lane_filters;
 mod logic;
 mod looks;
@@ -32,6 +33,7 @@ use crate::making;
 pub use analyses::KEEP_TASK;
 pub use fields::TrackFields;
 pub(crate) use fields::unit_of_number;
+pub(crate) use keep_rules::{decoded_tracks, infos as keep_rules_of, lacks as lacks_keep_rule};
 pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of};
 pub(crate) use looks::lane_decoders;
 pub use tapes::FILE_OPEN_TASK;
@@ -343,6 +345,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn lane_filters(&self) -> lane_filters::LaneFiltersLevel<'_> {
         lane_filters::LaneFiltersLevel::new(self.process)
+    }
+
+    type KeepRules<'a>
+        = keep_rules::KeepRulesLevel<'a>
+    where
+        Self: 'a;
+
+    fn keep_rules(&self) -> keep_rules::KeepRulesLevel<'_> {
+        keep_rules::KeepRulesLevel::new(self.process)
     }
 
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {

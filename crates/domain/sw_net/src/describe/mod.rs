@@ -90,7 +90,7 @@ fn integer(value: u64, unit: &'static str) -> FieldValue {
 
 /// The description of `line`, `short` on a narrow item, with a row and a field for each of `fields`.
 fn described((line, short, class): (String, String, u8), title: &str, fields: Vec<(&'static str, FieldValue)>) -> Description {
-    let mut told = Description::new(line, short, class).titled(title.to_owned());
+    let mut told = Description::new(line, short, class).titled(title.to_owned()).trouble(class == WRONG);
     for (name, value) in fields {
         match value {
             FieldValue::Integer { .. } => {

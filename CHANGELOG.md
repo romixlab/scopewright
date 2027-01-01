@@ -13,6 +13,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `average(input, from, to)` in an analysis script adds a mean with the spread of its samples (TL-387).
 - An export of means has a column with their uncertainty (TL-387).
 - `session.bands.get` and `show` tell where a track's uncertainty band comes from, and turn it on or off (TL-387).
+- "Keep rule..." in a lane's menu holds only a recorded track's newest data, and all of it around errors (REC-27).
+- A lane's head tells what its keep rule holds, what went and which decoder holds data back (REC-27).
+- `session.keep_rules.list`, `set`, `clear` and `keep` read, change and use the keep rules of tracks (REC-27).
 - Analyse ▸ Filter in an events lane's menu asks for a field and its range, then makes the filter track (TL-265).
 - `session.orientations.get`, `set` and `clear` tell and change what a track's numbers mean as an orientation (TL-384).
 - `session.orientations.set_model` chooses the mesh that turns as a track says (TL-385).
