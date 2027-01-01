@@ -16,6 +16,7 @@ use sw_capture::eventfull_store::describe::{derived_dimensions, track_def_id};
 use sw_capture::eventfull_store::{Aborted, CloseAs, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::script::{SCRIPT_ITEM_PATH, ScriptItemOwned};
+use sw_script::analysis::Spread;
 use sw_script::{MadeData, MadeTrack};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session::AddedFull;
@@ -30,7 +31,7 @@ use ww_tape::{
     TrackKindOwned, TrackNum, TrackRepeat, TypeRefOwned,
 };
 
-use super::PRODUCER;
+use super::{PRODUCER, spread};
 use crate::analysis::discard;
 use crate::record::{result_record, this_crate};
 
@@ -39,9 +40,9 @@ const TRACK_KEY: u64 = 0x5c21_97a5;
 /// The dimension that says which of the script's tracks one is.
 const INDEX: &str = "script.track";
 /// The dimension that tells a track of values from one of items at the same place.
-const HOLDS: &str = "script.holds";
+pub(super) const HOLDS: &str = "script.holds";
 /// Longest label of a track, in bytes.
-const LABEL_MAX: usize = 128;
+pub(super) const LABEL_MAX: usize = 128;
 /// The period of a series of one value or none.
 const PERIOD_ALONE: Nanos<i64> = Nanos::new(1_000_000);
 /// How far off its place on the grid a value may lie, of the period.
@@ -228,13 +229,25 @@ impl Writing<'_> {
             let number = self.writer.next_track_number()?;
             let mut def = self.def((number, clock), at, &track);
             items = items.saturating_add(match track.data {
-                MadeData::Series { points, .. } => self.series(&mut def, points)?,
+                MadeData::Series { points, spread, .. } => self.means(&mut def, points, &spread)?,
                 MadeData::Items(all) => self.items(&def, all)?,
             });
             tracks.push(track_def_id(&def));
         }
         self.writer.close(CloseAs::Closed)?;
         Ok((tracks, items))
+    }
+
+    /// Writes `points` as the series `def` defines, and behind them how far off those may be that `spread` tells it of: how
+    /// many points.
+    fn means(&mut self, def: &mut TrackDefOwned, points: Vec<(SessionTime, f64)>, spread: &[Spread]) -> Result<u64, Unwritten> {
+        let deviations = spread::beside(&points, spread);
+        let count = self.series(def, points)?;
+        if let Some(deviations) = deviations {
+            let number = self.writer.next_track_number()?;
+            self.series(&mut spread::def(def, number, self.writer.id()), deviations)?;
+        }
+        Ok(count)
     }
 
     /// The definition of `track`, the script's track `at`, as track `number` on `clock` of the run.
@@ -487,13 +500,44 @@ mod tests {
         let ticks: Vec<(i64, f64)> = points.iter().map(|(at, value)| (at.raw(), *value)).collect();
         let on = grids(&ticks, smallest_distance(&ticks)).len();
         assert!(on > 100_000, "most values begin a grid of their own: {on}");
-        let data = MadeData::Series { unit: "%".to_owned(), points };
+        let data = MadeData::Series { unit: "%".to_owned(), points, spread: Vec::new() };
         let made = vec![MadeTrack { name: "duty".to_owned(), data }];
         let written = write(&target, captures.run_options(9), made, &|| false).expect("a script may make 1,000,000 values");
         assert_eq!(written.items.get(), 150_000, "each is there");
         let out = written.output();
         let described = captures.store().described(out.run).expect("the run reads");
         assert_eq!(described.track_by_id(out.track).expect("its track").label, "duty", "on the script's track");
+    }
+
+    #[test]
+    fn means_keep_their_deviations_beside_them() {
+        let (captures, input) = crate::scripted::samples::tests::recorded(&[1, 2, 3]);
+        let settings = SettingsOwned {
+            script: ScriptId(1),
+            revision: ScriptRevision(1),
+            settings: String::new(),
+            lane: ResultLane(0),
+            span: None,
+        };
+        let target = Target { captures: &captures, input, range: None, settings: &settings };
+        let second = |n: i64| SessionTime::new(Nanos::new(n * 1_000_000_000));
+        let data = MadeData::Series {
+            unit: "V".to_owned(),
+            points: vec![(second(0), 1.5), (second(1), 2.5)],
+            spread: vec![Spread { at: second(0), mean: 1.5, deviation: 0.25 }],
+        };
+        let made = vec![MadeTrack { name: "means".to_owned(), data }];
+        let written = write(&target, captures.run_options(9), made, &|| false).expect("written");
+        assert_eq!((written.tracks.len(), written.items.get()), (1, 2), "the deviations are no track of the result");
+        let out = written.output();
+        let (tracks, items) = tracks_of(captures.store(), out.run).expect("a result");
+        assert_eq!((tracks, items), (vec![out], 2), "nor are they once it is opened again");
+        let described = captures.store().described(out.run).expect("the run reads");
+        let spreads = sw_reader::spreads(&described);
+        let beside = spreads.get(&out.track).expect("tied to the means");
+        let held = captures.store().read_run(out.run).expect("it reads");
+        let end = held.chain_of(*beside).sealed_end(*beside).expect("sealed");
+        assert_eq!(end.items, 2, "a value for each mean");
     }
 
     #[test]

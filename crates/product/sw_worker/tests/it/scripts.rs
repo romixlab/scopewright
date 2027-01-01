@@ -100,7 +100,7 @@ fn analyse(input, settings) {
         panic!("two tracks: {tracks:?}")
     };
     assert!(
-        matches!(&mean.data, MadeData::Series { unit, points } if unit == "V" && points.len() == 1),
+        matches!(&mean.data, MadeData::Series { unit, points, .. } if unit == "V" && points.len() == 1),
         "{mean:?}"
     );
     assert!(matches!(&on.data, MadeData::Items(items) if items.len() == 2), "{on:?}");

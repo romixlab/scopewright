@@ -15,8 +15,9 @@ use sw_script::analysis::Spend;
 use sw_script::{Edge, Samples, Stats, Steps};
 use ww_si::units::Sample;
 use ww_si::{Count, Nanos};
-use ww_tape::{ElementDesc, ItemNum, ItemsOwned, SeriesTimeline};
+use ww_tape::{ElementDesc, ItemNum, ItemsOwned, SeriesTimeline, TrackKindOwned};
 
+use super::moments::Moments;
 use crate::work::locked;
 
 /// Most samples read one by one without a look at their summary: reading them costs no more than finding their nodes.
@@ -76,6 +77,8 @@ pub(super) struct StoreSamples {
     whole: Option<(SessionTime, SessionTime)>,
     /// The levels of its summaries, ascending, each with the samples of a node.
     levels: Vec<(u8, u64)>,
+    /// Whether its summaries keep the sums of squares.
+    has_squares: bool,
     /// The first read that failed: a script's call has no way to say so.
     failed: Mutex<Option<StoreError>>,
 }
@@ -88,6 +91,8 @@ struct Node {
     min: f64,
     max: f64,
     sum: f64,
+    /// The sum of the squares; `None` where the summaries keep none.
+    squares: Option<f64>,
 }
 
 /// What a walk does after a node.
@@ -133,14 +138,18 @@ impl StoreSamples {
         let held = captures.store().read_run(input.run)?;
         let place = captures.place_of(input.run).ok().flatten().ok_or(Unread::NoSeries)?;
         let reader = held.chain_of(input.track);
-        let (element, unit) = {
+        let (element, unit, has_squares) = {
             let described = reader.described();
             let def = described.track_by_id(input.track).ok_or(Unread::NoSeries)?;
             let ItemsOwned::Numbers { element, unit } = &def.items else {
                 return Err(Unread::NoSeries);
             };
             let symbol = unit.as_ref().map(eventfull_view::inspect::words::unit_symbol);
-            (*element, symbol.unwrap_or_default())
+            let has_squares = match &def.kind {
+                TrackKindOwned::Series(grid) => grid.summaries.as_ref().is_some_and(|kept| kept.stats.sum_sq),
+                _ => false,
+            };
+            (*element, symbol.unwrap_or_default(), has_squares)
         };
         let (timeline, _damaged) = reader.series_timeline(input.track)?;
         let levels = reader.series_levels(input.track)?;
@@ -154,6 +163,7 @@ impl StoreSamples {
             whole: None,
             timeline,
             levels,
+            has_squares,
             failed: Mutex::default(),
             held,
         };
@@ -275,6 +285,7 @@ impl StoreSamples {
                     min: one.min(other),
                     max: one.max(other),
                     sum: channel.sum.first()? * gain,
+                    squares: channel.sum_sq.first().filter(|_| self.has_squares).map(|squares| squares * gain * gain),
                 })
             })
             .collect();
@@ -336,13 +347,14 @@ fn level_for(levels: &[(u8, u64)], size: u64) -> Option<((u8, u64), &[(u8, u64)]
 
 /// `whole` as a float: rounded past 2^53, which no number of samples reaches.
 #[expect(clippy::cast_precision_loss, reason = "rounded past 2^53, as the doc says")]
-fn float(whole: u64) -> f64 {
+pub(super) fn float(whole: u64) -> f64 {
     whole as f64
 }
 
-/// The least, the greatest and the sum of what a walk hands on.
+/// The least, the greatest, the sum and the spread of what a walk hands on.
 #[derive(Default)]
 struct Sum {
+    spread: Moments,
     count: Count<Sample, u64>,
     range: Option<(f64, f64)>,
     sum: f64,
@@ -360,12 +372,14 @@ impl Sum {
 impl Collect for Sum {
     fn node(&mut self, node: &Node) -> Took {
         self.add((node.min, node.max), (node.sum, node.items));
+        self.spread.node(node.items, node.sum, node.squares);
         Took::Whole
     }
 
     fn samples(&mut self, _first: u64, values: &[f64]) -> bool {
         for value in values {
             self.add((*value, *value), (*value, Count::new(1)));
+            self.spread.sample(*value);
         }
         true
     }
@@ -422,6 +436,7 @@ impl Samples for StoreSamples {
             max,
             mean: sum.sum / float(sum.count.get()),
             count: sum.count,
+            deviation: sum.spread.deviation(),
         })
     }
 
@@ -492,8 +507,24 @@ pub(super) mod tests {
         assert!(asked.get() < whole, "nothing is read once it may not go on");
     }
 
+    #[test]
+    fn a_long_span_has_the_deviation_of_its_samples() {
+        let values: Vec<i16> = (0..200_000_u32).map(|n| 1_000 + i16::try_from(n * 7 % 13).expect("small")).collect();
+        let (captures, input) = recorded(&values);
+        let samples = StoreSamples::open(&captures, input, None).expect("it reads");
+        let (from, to) = samples.span().expect("it has samples");
+        let deviation = samples.stats(from, to, &|_| true).expect("samples").deviation.expect("its summaries keep the squares");
+        // the span leaves out the last sample
+        let read = &values[..values.len() - 1];
+        let count = f64::from(u32::try_from(read.len()).expect("few"));
+        let mean = read.iter().copied().map(f64::from).sum::<f64>() / count;
+        let apart: f64 = read.iter().map(|value| (f64::from(*value) - mean).powi(2)).sum();
+        let expected = (apart / (count - 1.0)).sqrt();
+        assert!((deviation - expected).abs() < 1e-6, "{deviation}, not {expected}");
+    }
+
     fn node(first: u64, items: u64, (min, max): (f64, f64)) -> Node {
-        Node { first, items: Count::new(items), min, max, sum: 0.0 }
+        Node { first, items: Count::new(items), min, max, sum: 0.0, squares: Some(0.0) }
     }
 
     fn crossings(max: usize) -> Crossings {

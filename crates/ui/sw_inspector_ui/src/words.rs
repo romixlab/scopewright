@@ -3,8 +3,9 @@
 use eventfull_view::series::{LaneDigits, ValueRange};
 use std::collections::HashMap;
 use sw_api::sw_api_types::{SessionTime, TrackRef};
-use sw_api::sw_capture_api::{HeldValueOwned, ValueAtOwned, ValueNumberOwned};
+use sw_api::sw_capture_api::{HeldValueOwned, Uncertainty, UncertaintySource, ValueAtOwned, ValueNumberOwned};
 use sw_panels::clock;
+use sw_reader::Accuracy;
 use ww_si::Nanos;
 
 /// What stands for a value that is not there.
@@ -60,6 +61,19 @@ fn written(peaks: &mut HashMap<Key, (String, f64)>, key: Key, (number, unit): (f
         *peak = peak.max(number.abs());
     }
     LaneDigits::of_range(ValueRange::around(*peak, *peak), DIGITS, unit).value_text(number, unit)
+}
+
+/// How far off `number` may be and who says so, a line for its tooltip; empty where nobody does (TL-387).
+pub(crate) fn uncertainty(number: &ValueNumberOwned) -> String {
+    let Some(Uncertainty { plus_minus, source }) = number.uncertainty else {
+        return String::new();
+    };
+    let declared = match source {
+        UncertaintySource::Declared { of_reading, fixed } => Some(Accuracy { of_reading, fixed }),
+        UncertaintySource::Averaged => None,
+        UncertaintySource::Unknown(_) => return "\nThis build does not know who says how far off it may be.".to_owned(),
+    };
+    format!("\n{}", sw_reader::uncertainty_words(plus_minus, declared, number.unit.as_str()))
 }
 
 /// When a value is looked at.
@@ -176,7 +190,17 @@ mod tests {
     const MS: i64 = 1_000_000;
 
     fn volts(number: f64) -> ValueNumberOwned {
-        ValueNumberOwned { number, unit: MaxLen::new("V".to_owned()).expect("short") }
+        ValueNumberOwned { number, unit: MaxLen::new("V".to_owned()).expect("short"), uncertainty: None }
+    }
+
+    #[test]
+    fn a_tooltip_names_the_source_of_an_uncertainty_and_makes_none_up() {
+        assert_eq!(uncertainty(&volts(1.204)), "");
+        let known = |source| ValueNumberOwned { uncertainty: Some(Uncertainty { plus_minus: 0.003, source }), ..volts(1.204) };
+        let averaged = uncertainty(&known(UncertaintySource::Averaged));
+        assert!(averaged.contains("± 3 mV") && averaged.contains("standard deviation"), "{averaged}");
+        let declared = uncertainty(&known(UncertaintySource::Declared { of_reading: 0.001, fixed: 0.002 }));
+        assert!(declared.contains("0.1 % of the reading + 2 mV"), "{declared}");
     }
 
     #[test]

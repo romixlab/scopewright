@@ -20,6 +20,7 @@ mod runs;
 mod samples;
 mod stats;
 mod steps;
+mod sure;
 mod values;
 mod wait;
 
@@ -86,6 +87,8 @@ pub struct Opened<'a> {
     /// When its run began, and how long it was written: to the end of its recording, or to now. Of a run on no tape,
     /// from its first item to the end of its last.
     written: Range<Tick>,
+    /// What tells how far off its values may be.
+    sure: sure::Sure<'a>,
 }
 
 /// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, their runs oldest first,
@@ -160,17 +163,19 @@ impl<'a> Opened<'a> {
     /// over `written`.
     fn open(found: &'a Found, (source, shift): (&'a TrackSource, Ticks), written: Option<&Range<Tick>>) -> Reply<Self> {
         let info = &found.info;
-        let reader = TrackReader::open(source, info.track.track, shift, SCAN_MAX).map_err(|error| match error {
+        let refused = |error| match error {
             ReadError::TooManyLate { max } => CallError::Api(too_many(max)),
             ReadError::Store(error) => unread(&error),
-        })?;
+        };
+        let reader = TrackReader::open(source, info.track.track, shift, SCAN_MAX).map_err(refused)?;
         let reader = reader.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+        let sure = sure::Sure::open(found, source, shift).map_err(refused)?;
         let written = match written {
             Some(run) if found.made => told(&reader, run).map_err(|error| unread(&error))?,
             Some(run) => run.clone(),
             None => spanned(&reader).map_err(|error| unread(&error))?.unwrap_or(Tick(0)..Tick(0)),
         };
-        Ok(Self { info, reader, decoder: &found.decoder, written })
+        Ok(Self { info, reader, decoder: &found.decoder, written, sure })
     }
 
     /// Refuses a read that decodes every item of `range` when there are too many.

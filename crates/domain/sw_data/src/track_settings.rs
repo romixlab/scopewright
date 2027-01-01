@@ -2,7 +2,7 @@
 //!
 //! Such a value is no setting of the app: no page lists it beside them, and the track's lane or view is where a person changes it.
 //! How the numbers of a track say an orientation is `eventfull_orientation`'s. The model that turns by them is here (TL-385): the
-//! path of a mesh file of the project, as TOML.
+//! path of a mesh file of the project, as TOML. So is whether the band of uncertainty of a track is drawn (TL-387).
 
 use crate::settings::{SETTINGS_MAX, path_of, stored_at};
 use eventfull_core::TrackId;
@@ -11,6 +11,12 @@ use sw_api_types::DataRoot;
 
 /// The folder, below `settings/`, of the models of tracks.
 const MODELS: &str = "orientation_model";
+/// The folder, below `settings/`, of the tracks whose band of uncertainty is turned on or off.
+const BANDS: &str = "uncertainty_band";
+/// The value that turns the band of a track off.
+pub const BAND_OFF: &str = "false";
+/// The value that turns it on, as it is without a value.
+const BAND_ON: &str = "true";
 
 /// Whether `key`, the path of a setting below `settings/`, belongs to one track: it lies in a folder, as no setting does.
 #[must_use]
@@ -27,10 +33,39 @@ pub fn model_key(track: TrackId) -> String {
 /// The track whose model the setting `key` is; `None` for any other key.
 #[must_use]
 pub fn of_model(key: &str) -> Option<TrackId> {
-    let track = key.strip_prefix(MODELS)?.strip_prefix('/')?;
+    track_at(key, MODELS, model_key)
+}
+
+/// The track at `key` in `folder`, whose keys `key_of` writes.
+fn track_at(key: &str, folder: &str, key_of: fn(TrackId) -> String) -> Option<TrackId> {
+    let track = key.strip_prefix(folder)?.strip_prefix('/')?;
     let id = TrackId(u64::from_str_radix(track, 16).ok()?);
     // one track has one key
-    (model_key(id) == key).then_some(id)
+    (key_of(id) == key).then_some(id)
+}
+
+/// The key of whether the band of uncertainty of `track` is drawn: `uncertainty_band/00000000000004d2`.
+#[must_use]
+pub fn band_key(track: TrackId) -> String {
+    format!("{BANDS}/{:016x}", track.0)
+}
+
+/// The track whose band the setting `key` turns on or off; `None` for any other key.
+#[must_use]
+pub fn of_band(key: &str) -> Option<TrackId> {
+    track_at(key, BANDS, band_key)
+}
+
+/// Whether `value` turns a band on or off.
+#[must_use]
+pub fn is_band_value(value: &str) -> bool {
+    matches!(value.trim(), BAND_ON | BAND_OFF)
+}
+
+/// Whether the project of `store` has the band of `track` drawn: yes, until it was turned off.
+#[must_use]
+pub fn is_band_shown(store: &Store, track: TrackId) -> bool {
+    stored_at(store, &path_of(&band_key(track))).is_none_or(|value| value.trim() != BAND_OFF)
 }
 
 /// The value of a model that is the mesh file `path` of the project.
@@ -74,6 +109,16 @@ mod tests {
     fn a_setting_of_the_app_is_of_no_track() {
         assert!(is_of_track("orientation/00000000000004d2"));
         assert!(!is_of_track("timeline.fold_lanes"));
+    }
+
+    #[test]
+    fn a_band_is_on_or_off_at_the_key_of_its_track() {
+        let track = TrackId(0x4d2);
+        assert_eq!(of_band(&band_key(track)), Some(track));
+        assert_eq!((of_band(&model_key(track)), of_model(&band_key(track))), (None, None), "each has its own folder");
+        assert!(is_of_track(&band_key(track)));
+        assert!(is_band_value(BAND_OFF) && is_band_value("true"));
+        assert!(!is_band_value("1") && !is_band_value("\"false\""));
     }
 
     #[test]

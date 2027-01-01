@@ -3,7 +3,8 @@
 //! [TrackSource] is a run as it is written or kept; [TrackReader] reads the items of one of its tracks in time order;
 //! [ItemDecoder] turns an item into an [ItemValue], told by the describer of its type, decoded by the API of its
 //! source, or read as the numbers of a series; [ItemColumns] are the fields of a type as columns; [Signal]
-//! measures a series track over a range; [SampleReader] decodes its samples into buffers the caller gives.
+//! measures a series track over a range; [SampleReader] decodes its samples into buffers the caller gives;
+//! [UncertaintyFrom] is where the uncertainty of a track's values comes from.
 
 mod columns;
 mod decoders;
@@ -19,6 +20,7 @@ mod source;
 mod steps;
 mod stored;
 mod typed;
+mod uncertain;
 mod value;
 
 pub use columns::{ColumnKind, FIELDS_COLUMN, FieldCell, FieldColumn, ItemColumns, OTHER_FIELDS_COLUMN};
@@ -31,4 +33,7 @@ pub use samples::{Number, PIECES_MAX, PointAxis, Reach, SamplePiece, SampleReade
 pub use signal::{Signal, length_of};
 pub use source::TrackSource;
 pub use stored::StoredError;
+pub use uncertain::{
+    Accuracy, SPREAD, UncertaintyFrom, spread_of, spread_relation, spreads, uncertainty_words, with_uncertainty,
+};
 pub use value::{DIGITS, END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemNumber, ItemValue};

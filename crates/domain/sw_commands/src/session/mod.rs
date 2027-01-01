@@ -7,6 +7,7 @@
 //! feature lands.
 
 mod analyses;
+mod bands;
 mod can;
 pub(crate) mod can_acts;
 mod delays;
@@ -16,6 +17,7 @@ mod jobs;
 mod lane_filters;
 mod logic;
 mod looks;
+mod of_track;
 mod orientations;
 mod project;
 mod sources;
@@ -305,6 +307,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn orientations(&self) -> orientations::OrientationsLevel<'_> {
         orientations::OrientationsLevel::new(self.process)
+    }
+
+    type Bands<'a>
+        = bands::BandsLevel<'a>
+    where
+        Self: 'a;
+
+    fn bands(&self) -> bands::BandsLevel<'_> {
+        bands::BandsLevel::new(self.process)
     }
 
     type Splits<'a>

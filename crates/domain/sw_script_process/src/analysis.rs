@@ -11,7 +11,7 @@ use sw_api_types::SessionTime;
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned};
 use sw_link::script::{AnswerOwned, AskOwned, Crossing, EDGES_MAX, FromScriptOwned, HoldsOwned, PurposeOwned, Summary, ToScriptOwned};
 use sw_script::analysis::{MADE_MAX, TRACKS_MAX};
-use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Steps, Value};
+use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Spread, Steps, Value};
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
 
@@ -127,6 +127,7 @@ impl Reads<'_> {
                         max: stats.max,
                         mean: stats.mean,
                         count: stats.count,
+                        deviation: stats.deviation,
                     }),
                 }
             }
@@ -174,6 +175,18 @@ impl Made {
                 held.extend(points.iter().map(|point| (SessionTime::new(point.at), point.value)));
                 full(held.len())
             }
+            FromScriptOwned::Spreads { spreads } => {
+                self.pay(spreads.len().saturating_mul(size_of::<Spread>()))?;
+                let Some(MadeTrack { data: MadeData::Series { spread: held, .. }, .. }) = self.tracks.last_mut() else {
+                    return Err(garbled("spreads come without a series"));
+                };
+                held.extend(spreads.iter().map(|spread| Spread {
+                    at: SessionTime::new(spread.at),
+                    mean: spread.mean,
+                    deviation: spread.deviation,
+                }));
+                full(held.len())
+            }
             FromScriptOwned::Items { items } => {
                 self.pay(items.iter().map(|made| weight(&made.item)).sum())?;
                 let Some(MadeTrack { data: MadeData::Items(held), .. }) = self.tracks.last_mut() else {
@@ -197,7 +210,11 @@ impl Made {
             return Err(garbled("a track is made twice"));
         }
         let data = match holds {
-            HoldsOwned::Series { unit } => MadeData::Series { unit: unit.into_inner(), points: Vec::new() },
+            HoldsOwned::Series { unit } => MadeData::Series {
+                unit: unit.into_inner(),
+                points: Vec::new(),
+                spread: Vec::new(),
+            },
             HoldsOwned::Items => MadeData::Items(Vec::new()),
             HoldsOwned::Unknown(_) => return Err(garbled("a track holds something unknown")),
         };
@@ -218,7 +235,10 @@ impl Made {
     fn end(mut self) -> Vec<MadeTrack> {
         for track in &mut self.tracks {
             match &mut track.data {
-                MadeData::Series { points, .. } => points.sort_by_key(|(at, _)| at.raw()),
+                MadeData::Series { points, spread, .. } => {
+                    points.sort_by_key(|(at, _)| at.raw());
+                    spread.sort_by_key(|spread| spread.at.raw());
+                }
                 MadeData::Items(items) => items.sort_by_key(|((from, _), _)| from.raw()),
             }
         }
@@ -250,7 +270,7 @@ fn weight(item: &ScriptItemOwned) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_link::script::Point;
+    use sw_link::script::{Point, SpreadPoint};
     use ww_si::Nanos;
 
     fn track(name: &str) -> FromScriptOwned {
@@ -262,16 +282,24 @@ mod tests {
         FromScriptOwned::Points { points: MaxLen::new(points).expect("they are few") }
     }
 
+    fn spreads(times: &[i64]) -> FromScriptOwned {
+        let of = |at: &i64| SpreadPoint { at: Nanos::new(*at), mean: 1.0, deviation: 0.5 };
+        FromScriptOwned::Spreads {
+            spreads: MaxLen::new(times.iter().map(of).collect()).expect("they are few"),
+        }
+    }
+
     #[test]
     fn what_a_process_makes_is_sorted_again() {
         let mut made = Made::new(1_000);
-        for said in [track("a"), points(&[5, 1]), points(&[3])] {
+        for said in [track("a"), points(&[5, 1]), points(&[3]), spreads(&[5, 3])] {
             made.take(said).expect("it fits");
         }
-        let MadeData::Series { points, .. } = &made.end()[0].data else {
+        let MadeData::Series { points, spread, .. } = &made.end()[0].data else {
             panic!("a series")
         };
         assert_eq!(points.iter().map(|(at, _)| at.raw()).collect::<Vec<_>>(), [1, 3, 5]);
+        assert_eq!(spread.iter().map(|spread| spread.at.raw()).collect::<Vec<_>>(), [3, 5]);
     }
 
     #[test]
@@ -284,6 +312,7 @@ mod tests {
         assert_eq!(kind(vec![track("a"), points(&[0; 6]), points(&[0])]), Some(FaultKind::Limit), "112 bytes");
         assert_eq!(kind((0..=TRACKS_MAX).map(|nth| track(&nth.to_string())).collect()), Some(FaultKind::Limit));
         assert_eq!(kind(vec![points(&[0])]), Some(FaultKind::Died), "no track");
+        assert_eq!(kind(vec![spreads(&[0])]), Some(FaultKind::Died), "nor for these");
         assert_eq!(kind(vec![track("a"), track("a")]), Some(FaultKind::Died), "one track twice");
         assert_eq!(kind(vec![FromScriptOwned::Ready]), Some(FaultKind::Died));
     }

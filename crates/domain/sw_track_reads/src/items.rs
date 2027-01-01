@@ -26,6 +26,8 @@ const ITEM_JSON_MAX: usize = READ_REPLY_MAX - ENVELOPE_JSON_MAX - 2 * ITEM_DETAI
 pub(super) const ITEM_FRAME_JSON: usize = 640;
 /// Bytes of a field as JSON without its texts.
 const FIELD_FRAME_JSON: usize = 24;
+/// The name of the field that tells how far off the value of an item may be (TL-387).
+const UNCERTAINTY_FIELD: &str = "uncertainty";
 
 /// A page of the items of a track, as `query` asks.
 pub fn page(session: &impl TrackHost, query: &ItemQueryOwned) -> Reply<ItemPageOwned> {
@@ -159,13 +161,16 @@ impl Opened<'_> {
 
     /// `item`, decoded as `value`, as a page shows it, and at most how many bytes that takes as JSON.
     pub fn view(&self, item: &PlacedItem, value: &ItemValue<'_>, detail: Detail) -> (ItemViewOwned, usize) {
-        let line = clipped(&value.line(), ITEM_LINE_MAX);
+        let told = self.told_uncertainty(item, value);
+        let line = told.as_ref().map_or_else(|| value.line(), |(line, _)| line.clone());
+        let line = clipped(&line, ITEM_LINE_MAX);
         let mut size = ITEM_FRAME_JSON + json_len(&line);
         let fields = matches!(detail, Detail::Fields).then(|| {
             let mut fields = Vec::new();
             let flagged = ItemField::of_flags(item.flags);
-            for field in value.fields().iter().chain(&flagged).take(FIELDS_MAX) {
-                let field = field_view(field);
+            let own = value.fields();
+            let own = own.iter().chain(&flagged).map(field_view);
+            for field in own.chain(told.map(|(_, words)| uncertainty_field(&words))).take(FIELDS_MAX) {
                 let with = size + FIELD_FRAME_JSON + json_len(&field.name) + json_len(&field.value);
                 if with > ITEM_JSON_MAX {
                     break;
@@ -193,6 +198,14 @@ impl Opened<'_> {
             },
             size,
         )
+    }
+}
+
+/// The field that tells how far off an item's value may be, in `words`.
+fn uncertainty_field(words: &str) -> FieldOwned {
+    FieldOwned {
+        name: name(UNCERTAINTY_FIELD),
+        value: MaxLen::new(clipped(words, VALUE_TEXT_MAX)).expect("clipped to VALUE_TEXT_MAX"),
     }
 }
 

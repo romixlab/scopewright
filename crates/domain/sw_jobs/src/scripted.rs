@@ -12,8 +12,10 @@
 //! its lane has a job that failed with the reason. The first Run calls [text_changed].
 
 mod menu;
+mod moments;
 mod samples;
 mod size;
+mod spread;
 mod tries;
 mod write;
 

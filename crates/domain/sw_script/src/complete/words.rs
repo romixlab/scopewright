@@ -369,6 +369,13 @@ const WORDS: [Word; 83] = [
     word(ANALYSIS, INPUT, "end", "", "The time after the last value."),
     word(ANALYSIS, INPUT, "unit", "", "The symbol of the values' unit."),
     word(ANALYSIS, After::Variable, "put", "(at, value)", "Adds a value to a track."),
+    word(
+        ANALYSIS,
+        After::Variable,
+        "average",
+        "(input, from, to)",
+        "Adds the mean over a span, with its spread.",
+    ),
     word(ANALYSIS, After::Variable, "item", "(from, to, title, values)", "Adds an item to a track."),
     word(DECODER, After::Variable, "start", "", "The time a chunk starts."),
     word(DECODER, After::Variable, "end", "", "The time a chunk ends."),

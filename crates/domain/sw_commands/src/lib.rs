@@ -20,6 +20,7 @@ mod areas;
 mod asked;
 mod asking;
 mod attaching;
+mod bands;
 mod blocks;
 mod bus_calls;
 mod camera;

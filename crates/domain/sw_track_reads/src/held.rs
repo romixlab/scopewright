@@ -12,7 +12,7 @@ use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeId, TrackId, TrackRef};
-use sw_capture::eventfull_store::describe::{is_grid, track_def_id};
+use sw_capture::eventfull_store::describe::{Described, is_grid, track_def_id};
 use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError, Tracks};
 use sw_capture::{ClockKey, DEVICE_DIMENSION, DeviceSource, StoreNote, Tick, Ticks, TrackShape, is_taken_off};
 use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
@@ -21,7 +21,7 @@ use sw_devices::Feed;
 use sw_items::act::WHO_LABEL;
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
 use sw_items::spi::SPI_LABEL;
-use sw_reader::{ItemDecoder, TrackSource};
+use sw_reader::{ItemDecoder, TrackSource, UncertaintyFrom, spreads};
 use sw_session::{Run, Tapes, made_shape};
 use sw_session_clock::Placement;
 use sw_session_host::recorders::source_ref;
@@ -93,6 +93,8 @@ pub struct Found {
     pub(super) paced: bool,
     /// Whether a caller made it and gave its items their times (SCR-1).
     pub(super) made: bool,
+    /// Who says how far off its values may be, with what decodes the deviations of its means (TL-387).
+    pub(super) uncertain: Option<(UncertaintyFrom, ItemDecoder)>,
 }
 
 impl Found {
@@ -205,7 +207,10 @@ impl Held {
         let names = self.store.clock_names();
         let mut found: Vec<(u8, Found)> = Vec::with_capacity(described.tracks.len());
         // the numbers of a feed beside the track it filled, which the store reads for itself
-        let own: BTreeSet<TrackId> = described.own_tracks().collect();
+        let mut own: BTreeSet<TrackId> = described.own_tracks().collect();
+        let spreads = spreads(&described);
+        // the deviations of means are told with the means
+        own.extend(spreads.values());
         for def in described.tracks.values().filter(|def| !own.contains(&track_def_id(def))) {
             let api = api_of(def, &described.bundles, &mut run.apis);
             let source = api.as_ref().and_then(|api| match DeviceSource::stored(def, Arc::clone(api)) {
@@ -216,6 +221,9 @@ impl Held {
                 }
             });
             let id = track_def_id(def);
+            let decoder = ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers);
+            let uncertain = UncertaintyFrom::of(def, decoder.accuracy(), &spreads);
+            let uncertain = uncertain.map(|from| (from, deviations(from, &described, describers)));
             let on_timeline = self.shown.get(&id).is_some_and(|runs| runs.contains(&run.id));
             let info = TrackInfoOwned {
                 track: TrackRef { run: run.id, track: id },
@@ -231,11 +239,12 @@ impl Held {
             let found_here = Found {
                 in_file: source_in_file(|name| dimension(def, name), &def.label),
                 info,
-                decoder: ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers),
+                decoder,
                 clock: described.clocks.get(&def.clock.0.0).map(|clock| names.name(run.id, clock.key())),
                 series: matches!(def.kind, TrackKindOwned::Series(_)),
                 paced: is_paced(def, source.as_ref()),
                 made: made_shape(|name| dimension(def, name)).is_some(),
+                uncertain,
             };
             found.push((place_in_list(def, source.is_some()), found_here));
         }
@@ -418,6 +427,7 @@ impl Placed {
             series: false,
             paced: false,
             made: false,
+            uncertain: None,
         };
         Self { found, source, shift, written: None }
     }
@@ -465,6 +475,13 @@ fn api_of(def: &TrackDefOwned, bundles: &BTreeMap<Vec<u8>, Arc<[u8]>>, known: &m
     });
     known.insert(hash.clone(), api.clone());
     api
+}
+
+/// What decodes the deviations that `from` names, a track of the run `described`.
+fn deviations(from: UncertaintyFrom, described: &Described, describers: &Describers) -> ItemDecoder {
+    let UncertaintyFrom::Spread(track) = from else { return ItemDecoder::untyped() };
+    let def = described.track_by_id(track);
+    def.map_or_else(ItemDecoder::untyped, |def| ItemDecoder::of_def(def, None, None, describers))
 }
 
 /// Where a track stands in the list of its run.

@@ -2,7 +2,7 @@
 //! way of an older version.
 //!
 //! Where a value lies is [sw_data::settings]'. Which keys a project may set, and what they take, is
-//! [sw_settings::project_keys]'; the model of a track is [sw_data::track_settings]' (TL-385). Here is who calls, on which
+//! [sw_settings::project_keys]'; the model of a track and its band are [sw_data::track_settings]' (TL-385, TL-387). Here is who calls, on which
 //! project, and that a change is in use at once.
 
 pub use crate::in_use::follow;
@@ -103,6 +103,9 @@ fn check(process: &impl DataHost, key: &str, value: &str) -> Reply<()> {
     if track_settings::of_model(key).is_some() {
         let is_file = track_settings::model_path(value).is_some();
         return if is_file { Ok(()) } else { Err(why(SettingError::WrongValue)) };
+    }
+    if track_settings::of_band(key).is_some() {
+        return if track_settings::is_band_value(value) { Ok(()) } else { Err(why(SettingError::WrongValue)) };
     }
     project_keys::may_set(key).map_err(|error| {
         why(match error {

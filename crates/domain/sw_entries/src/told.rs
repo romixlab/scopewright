@@ -178,6 +178,8 @@ fn of_setting(path: &str) -> &str {
         "the orientation of a track"
     } else if sw_data::track_settings::of_model(key).is_some() {
         "the model of a track"
+    } else if sw_data::track_settings::of_band(key).is_some() {
+        "the uncertainty band of a track"
     } else {
         name(path)
     }
@@ -280,6 +282,8 @@ mod tests {
         assert_eq!(of_paths(&[removed("settings/timeline.fold_lanes")]), "remove timeline.fold_lanes");
         let track = eventfull_orientation::path_of(eventfull_core::TrackId(1234));
         assert_eq!(of_paths(&[removed(&track)]), "remove the orientation of a track");
+        let band = format!("settings/{}", sw_data::track_settings::band_key(eventfull_core::TrackId(1234)));
+        assert_eq!(of_paths(&[removed(&band)]), "remove the uncertainty band of a track");
         let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
         let gone = || ItemEditOwned::Delete(DeleteItem { id });
         assert_eq!(of_items(&[gone()]), "remove a note");

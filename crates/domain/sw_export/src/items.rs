@@ -4,6 +4,7 @@
 //! its row, with its bytes. A stretch nobody recorded is no row; the facts of the track count them.
 
 mod by_run;
+mod uncertain;
 
 use crate::lane::{self, LaneEntry, LaneItem, LaneReader};
 use crate::{OpenError, Opened, Origin, about};
@@ -19,7 +20,7 @@ use sw_api_types::{TrackId, TrackRef};
 use sw_capture::{Captures, END_ESTIMATED, RunId, TickSpan};
 use sw_describe::Describers;
 use sw_exports_api::{ExportRefused, ItemsExport};
-use sw_reader::{ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};
+use sw_reader::{Accuracy, ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};
 use ww_tape::{Ends, EventsDef, ItemsOwned, TrackDefOwned, TrackKindOwned};
 
 /// Half of the clock's range: no recording ends there, an item past it has not ended.
@@ -75,10 +76,10 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     let teller = Teller::newest(decoder);
     let unknown = unread.or_else(|| teller.fields.columns().is_empty().then(|| UNKNOWN_TYPE.to_owned()));
     facts.extend(unknown.map(|why| about::text("Fields", &why)));
-    let has = Has::of(&def);
+    let has = Has { accuracy: teller.decoder.accuracy(), ..Has::of(&def) };
     let columns = columns(has, teller.fields.columns());
-    // the last column holds the bytes
-    let past_fields = columns.len().saturating_sub(1);
+    // behind them are the uncertainty, where one is declared, and the bytes
+    let past_fields = columns.len().saturating_sub(1 + usize::from(has.accuracy.is_some()));
     let fields = past_fields.saturating_sub(teller.fields.columns().len())..past_fields;
     let tellers = Tellers::new((newest, def.items.clone(), teller), defined, describers);
     if tellers.all.iter().any(|(_, teller)| !teller.whole) {
@@ -289,13 +290,15 @@ struct Has {
     ends: bool,
     /// Flags.
     flags: bool,
+    /// An accuracy, as the newest run declares it (TL-387).
+    accuracy: Option<Accuracy>,
 }
 
 impl Has {
     fn of(def: &TrackDefOwned) -> Self {
         match &def.kind {
-            TrackKindOwned::Events(EventsDef { ends, flags }) => Self { ends: !matches!(ends, Ends::Instants), flags: *flags },
-            _ => Self { ends: true, flags: false },
+            TrackKindOwned::Events(EventsDef { ends, flags }) => Self { ends: !matches!(ends, Ends::Instants), flags: *flags, accuracy: None },
+            _ => Self { ends: true, flags: false, accuracy: None },
         }
     }
 
@@ -334,6 +337,7 @@ fn columns(has: Has, fields: &[FieldColumn]) -> Vec<ColumnOwned> {
         columns.push(own("Flags", "The names of the flags set on the item.", Role::Value, text));
     }
     columns.extend(fields.iter().map(column));
+    columns.extend(has.accuracy.map(|accuracy| uncertain::column(accuracy, fields)));
     let raw = Kind::Bytes { bytes_max: None };
     columns.push(own("Raw", "The bytes of an item whose fields are not in the columns.", Role::Value, raw));
     columns
@@ -439,14 +443,15 @@ impl Items {
         } else {
             Cell::Bytes(&item.payload)
         };
-        let row = self.has.row(span, &line, &flags, placed.collect(), raw);
+        let uncertain = self.has.accuracy.map(|_| uncertain::cell(teller, &item));
+        let row = self.has.row(span, &line, &flags, placed.chain(uncertain).collect(), raw);
         match self.rows.push(&row) {
             Err(RowError::TooLarge { .. }) => {}
             pushed => return Ok(pushed?),
         }
         let kept = item.payload.get(..RAW_BYTES_MAX).unwrap_or(&item.payload);
         let line = too_large(kept.len(), item.payload.len());
-        let none = vec![Cell::Empty; teller.places.len()];
+        let none = vec![Cell::Empty; teller.places.len() + usize::from(self.has.accuracy.is_some())];
         Ok(self.rows.push(&self.has.row(span, &line, &flags, none, Cell::Bytes(kept)))?)
     }
 }

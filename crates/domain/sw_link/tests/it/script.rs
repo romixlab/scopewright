@@ -106,7 +106,7 @@ fn all_the_app_says_arrives_as_it_was_said() {
         AnswerOwned::Names { names: Some(names()) },
         AnswerOwned::Span { span: Some(within()) },
         AnswerOwned::Summary {
-            summary: Some(Summary { min: -1.0, max: 2.0, mean: 0.5, count: Count::new(10_000_000) }),
+            summary: Some(Summary { min: -1.0, max: 2.0, mean: 0.5, count: Count::new(10_000_000), deviation: Some(0.1) }),
         },
         AnswerOwned::Crossings {
             crossings: short!(vec![Crossing { at: Nanos::new(1), is_rising: true }]),
@@ -190,6 +190,9 @@ fn all_a_script_says_arrives_as_it_was_said() {
         track(HoldsOwned::Series { unit: short!("V".to_owned()) }),
         track(HoldsOwned::Items),
         FromScriptOwned::Points { points: short!(vec![Point { at: Nanos::new(1), value: 0.5 }; 3]) },
+        FromScriptOwned::Spreads {
+            spreads: short!(vec![SpreadPoint { at: Nanos::new(1), mean: 0.5, deviation: 0.1 }; 3]),
+        },
         FromScriptOwned::Items { items: short!(vec![MadeItemOwned { within: within(), item }]) },
         FromScriptOwned::Look {
             said: LookSaidOwned::Items {

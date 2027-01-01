@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 use sw_link::frame::{self, FrameError};
 use sw_link::script::{
     BadScriptOwned, Badness, FlatOwned, FromScriptOwned, HoldsOwned, LookSaidOwned, MADE_MAX, MadeItemOwned, POINTS_MAX, Point,
-    PurposeOwned, ToScriptOwned, VERSION,
+    PurposeOwned, SpreadPoint, ToScriptOwned, VERSION,
 };
 use sw_link::{Engine, EngineError, PART_TIME_MAX, StepOwned};
-use sw_script::{Fault, FaultKind, Go, Host, Language, Limits, Look, MadeData, MadeTrack, Samples, Value};
+use sw_script::{Fault, FaultKind, Go, Host, Language, Limits, Look, MadeData, MadeTrack, Samples, Spread, Value};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Count};
 
@@ -195,12 +195,21 @@ fn bad(message: String) -> Fault {
 fn send(line: &Line, track: MadeTrack) -> Result<(), Fault> {
     let name = MaxLen::new(track.name).ok().ok_or_else(|| bad("the name of a track is too long".to_owned()))?;
     match track.data {
-        MadeData::Series { unit, points } => {
+        MadeData::Series { unit, points, spread } => {
             line.say(&FromScriptOwned::Track { name, holds: HoldsOwned::Series { unit: cut(&unit) } });
             for part in points.chunks(POINTS_MAX) {
                 let points = part.iter().map(|(at, value)| Point { at: nanos(*at), value: *value }).collect();
                 let points = MaxLen::new(points).unwrap_or_else(|_| unreachable!("a part has no more"));
                 line.say(&FromScriptOwned::Points { points });
+            }
+            for part in spread.chunks(POINTS_MAX) {
+                let point = |spread: &Spread| SpreadPoint {
+                    at: nanos(spread.at),
+                    mean: spread.mean,
+                    deviation: spread.deviation,
+                };
+                let spreads = MaxLen::new(part.iter().map(point).collect()).unwrap_or_else(|_| unreachable!("a part has no more"));
+                line.say(&FromScriptOwned::Spreads { spreads });
             }
         }
         MadeData::Items(items) => {

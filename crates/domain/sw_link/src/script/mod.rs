@@ -21,10 +21,10 @@ mod value;
 pub use message::{
     ARGS_MAX, Answer, AnswerOwned, Arguments, ArgumentsOwned, Ask, AskOwned, BadScript, BadScriptOwned, Badness, Crossing, EDGES_MAX,
     FromScript, FromScriptOwned, Holds, HoldsOwned, LookSaid, LookSaidOwned, MADE_MAX, MadeItem, MadeItemOwned, NAMES_MAX, Name, NameKind,
-    NameOwned, Names, NamesOwned, Op, OpOwned, POINTS_MAX, PRINT_MAX, Point, Purpose, PurposeOwned, ScriptLimits, Summary, TEXT_MAX,
-    ToScript, ToScriptOwned, UNIT_MAX, WHY_MAX, Within,
+    NameOwned, Names, NamesOwned, Op, OpOwned, POINTS_MAX, PRINT_MAX, Point, Purpose, PurposeOwned, ScriptLimits, SpreadPoint, Summary,
+    TEXT_MAX, ToScript, ToScriptOwned, UNIT_MAX, WHY_MAX, Within,
 };
 pub use value::{End, Flat, FlatOwned, NODES_MAX, Node, NodeOwned, Number, NumberOwned, Scale, ScaleOwned, Stored, Unit, UnitOwned};
 
 /// The version of these messages. Both sides are of one release, so another one is refused, not translated.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;

@@ -1,17 +1,15 @@
 //! `session.orientations`: how the numbers of a track say an orientation, and the model that turns by them (TL-384, TL-385),
 //! and what the data says they mean (TL-386).
 
-use super::{Reply, edit_in, looks};
+use super::{Reply, edit_in, looks, of_track};
 use crate::edits::Args;
 use crate::process::Process;
 use crate::project;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::PathEditOwned;
 use sw_api_types::{DataPathOwned, LookupError, TrackId};
-use sw_capture::eventfull_store::LaneTrack;
 use sw_data::track_settings::{model_key, model_of, model_path, model_value};
-use sw_data_api::{Data as _, DataError, SETTING_KEY_MAX, SETTING_VALUE_MAX};
-use sw_data_commands::DataArea;
+use sw_data_api::SETTING_VALUE_MAX;
 use sw_mesh::Format;
 use sw_session::ItemError;
 use sw_session_api::{
@@ -49,17 +47,6 @@ impl<'a> OrientationsLevel<'a> {
         edit_in(&session, cx, Args::FIRST, |tapes, by| tapes.edit_paths(by, vec![edit]).map_err(ItemError::Store))?;
         session.note(ChangeKind::Data);
         Ok(())
-    }
-
-    /// Refuses a track that the session of the caller of `cx` does not have.
-    fn check_track(&self, cx: &CallContext, track: TrackId) -> Reply<()> {
-        let session = self.process.session(cx)?;
-        let captures = session.tapes().captures().clone();
-        let tracks = captures.lanes().map_err(|why| project::io("read", &why))?;
-        tracks
-            .get(LaneTrack::of(track))
-            .map(|_| ())
-            .ok_or_else(|| refusal(lookup(LookupError::UnknownTrack)))
     }
 }
 
@@ -206,15 +193,9 @@ impl sw_session_api::orientations::Orientations for OrientationsLevel<'_> {
     }
 
     async fn set_model(&self, cx: &CallContext, track: TrackId, file: Option<DataPathOwned>) -> Reply<()> {
-        self.check_track(cx, track)?;
+        of_track::check(self.process, cx, track)?;
         let value = file.map(|file| self.model_file(cx, file.0.as_str())).transpose()?;
-        let key = MaxLen::<_, SETTING_KEY_MAX>::new(model_key(track)).expect("the key of a model is short");
-        let made = DataArea::new(self.process).set_setting(cx, key, value).await;
-        made.map_err(|error| match error.into_api() {
-            Ok(DataError::Conflict) => refusal(SessionError::Conflict),
-            Ok(other) => wrong_state(&other.to_string()),
-            Err(common) => common.into(),
-        })
+        of_track::keep(self.process, cx, model_key(track), value).await
     }
 
     async fn find(&self, cx: &CallContext, track: TrackId, wanted: OrientationSearch) -> Reply<OrientationsFoundOwned> {

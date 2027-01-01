@@ -472,7 +472,10 @@ fn row_ui(
         return response;
     }
     let exact = match said {
-        Some(ValueAtOwned::Held(held)) => format!("{} since {}", held.line.as_str(), clock::text(held.since)),
+        Some(ValueAtOwned::Held(held)) => {
+            let uncertainty = held.number.as_ref().map(words::uncertainty).unwrap_or_default();
+            format!("{} since {}{uncertainty}", held.line.as_str(), clock::text(held.since))
+        }
         _ => look.note.text.clone(),
     };
     let late = if look.note.is_late {
@@ -489,12 +492,13 @@ fn row_ui(
     Tip::new(row.name.as_str()).text(text).show(response)
 }
 
-/// The value as its row writes it: a number with its digits in place, a state by its name, a dash without one.
+/// The value as its row writes it: a number with its digits in place, one with an uncertainty as `1.204 ± 0.003 V`, a state by its name, a dash without one.
 fn value_text(value: &ValueAtOwned, digits: &mut Digits, key: TrackRef) -> String {
     match value {
         ValueAtOwned::Held(held) => match &held.number {
-            Some(number) => digits.value(key, number),
-            None => held.line.as_str().to_owned(),
+            // its line has the digits that the uncertainty reaches
+            Some(number) if number.uncertainty.is_none() => digits.value(key, number),
+            _ => held.line.as_str().to_owned(),
         },
         _ => DASH.to_owned(),
     }

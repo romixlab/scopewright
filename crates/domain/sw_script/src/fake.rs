@@ -211,11 +211,14 @@ impl Samples for FakeSamples {
         }
         let values: Vec<f64> = self.within(from, to).map(|(_, value)| value).collect();
         let count = u32::try_from(values.len()).ok().filter(|count| *count > 0)?;
+        let mean = values.iter().sum::<f64>() / f64::from(count);
+        let apart: f64 = values.iter().map(|value| (value - mean).powi(2)).sum();
         Some(Stats {
             min: values.iter().copied().fold(f64::INFINITY, f64::min),
             max: values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-            mean: values.iter().sum::<f64>() / f64::from(count),
+            mean,
             count: Count::new(count.into()),
+            deviation: (count > 1).then(|| (apart / f64::from(count - 1)).sqrt()),
         })
     }
 

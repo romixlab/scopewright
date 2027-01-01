@@ -3,13 +3,13 @@
 
 use super::held::{Found, PlacedRun};
 use super::items::{ENVELOPE_JSON_MAX, ITEM_FRAME_JSON, json_len};
-use super::{Held, Opened, Reply, TrackHost, marks, name, page_limit, tick, time, unknown, unread};
+use super::{Held, Opened, Reply, TrackHost, marks, name, page_limit, sure, tick, time, unknown, unread};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_actors::clipped;
 use sw_api_types::{LookupError, RunId, TrackId, TrackRef};
 use sw_capture::{Tick, Ticks};
 use sw_capture_api::{
-    HeldValueOwned, ITEM_LINE_MAX, ItemPlace, READ_REPLY_MAX, TrackKind, TrackValueOwned, VALUES_PAGE_MAX, ValueAtOwned, ValueNumberOwned,
+    HeldValueOwned, ITEM_LINE_MAX, ItemPlace, READ_REPLY_MAX, TrackKind, TrackValueOwned, Uncertainty, VALUES_PAGE_MAX, ValueAtOwned, ValueNumberOwned,
     ValuesPageOwned, ValuesQueryOwned,
 };
 use sw_reader::{ALL_TIME, ItemNumber, PlacedItem};
@@ -18,6 +18,8 @@ use ww_si::Index;
 
 /// Bytes a track that is gone takes as JSON, at most.
 const GONE_JSON: usize = 256;
+/// Bytes the uncertainty of a number takes as JSON, at most.
+const UNCERTAINTY_JSON: usize = 192;
 
 /// What the tracks `query` names say at its time, or every track of the session, a page at a time.
 ///
@@ -192,8 +194,9 @@ impl Page {
 
 /// The bytes `value` takes as JSON, at most.
 fn json_size(value: &TrackValueOwned) -> usize {
+    let number = |number: &ValueNumberOwned| json_len(&number.unit) + number.uncertainty.map_or(0, |_| UNCERTAINTY_JSON);
     let texts = match &value.value {
-        ValueAtOwned::Held(held) => json_len(&held.line) + held.number.as_ref().map_or(0, |number| json_len(&number.unit)),
+        ValueAtOwned::Held(held) => json_len(&held.line) + held.number.as_ref().map_or(0, number),
         _ => 0,
     };
     ITEM_FRAME_JSON + json_len(&value.name) + texts
@@ -295,6 +298,11 @@ impl Opened<'_> {
         } else {
             None
         };
+        // no number as JSON holds an infinity, and none that says nothing
+        let number = value.whole_number().filter(|number| number.number.is_finite());
+        let uncertainty = number.as_ref().map(|number| self.uncertainty(item, number)).transpose()?.flatten();
+        let with_uncertainty = number.as_ref().zip(uncertainty.as_ref());
+        let line = with_uncertainty.map_or_else(|| value.line(), |(number, uncertainty)| sure::line(number, uncertainty));
         let place = ItemPlace {
             track: self.info.track,
             at: time(item.start),
@@ -305,14 +313,13 @@ impl Opened<'_> {
             lasting: item.lasting,
             since: place.at,
             end: (self.info.kind == TrackKind::Spans).then(|| time(item.end)),
-            line: MaxLen::new(clipped(&value.line(), ITEM_LINE_MAX)).expect("clipped to ITEM_LINE_MAX"),
-            // no number as JSON holds an infinity, and none that says nothing
-            number: value.whole_number().filter(|number| number.number.is_finite()).map(|number| number_view(&number)),
+            line: MaxLen::new(clipped(&line, ITEM_LINE_MAX)).expect("clipped to ITEM_LINE_MAX"),
+            number: number.map(|number| number_view(&number, uncertainty)),
             due: due.map(time),
         })
     }
 }
 
-fn number_view(number: &ItemNumber<'_>) -> ValueNumberOwned {
-    ValueNumberOwned { number: number.number, unit: name(&number.unit) }
+fn number_view(number: &ItemNumber<'_>, uncertainty: Option<Uncertainty>) -> ValueNumberOwned {
+    ValueNumberOwned { number: number.number, unit: name(&number.unit), uncertainty }
 }

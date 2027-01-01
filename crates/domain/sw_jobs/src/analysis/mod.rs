@@ -50,12 +50,14 @@ use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::eventfull_store::{RunOptions, RunSnapshot, Store, StoreSnapshot};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::derived::{DerivedData, DerivedOwned};
+use sw_reader::spread_of;
 use sw_session_api::{ChangeKind, JobId, SessionError};
 use sw_settings::{AddedRun, AnalysisSettings, SaveData};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
+use ww_tape::TrackDefOwned;
 
 /// How much of a job is done, in thousandths: 0 to 1000.
 pub(crate) type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
@@ -508,7 +510,9 @@ pub(crate) fn writes(store: &Store, (shown, written): (&StoreSnapshot, &RunSnaps
         && let Ok(described) = store.described(written.run)
     {
         let own: BTreeSet<TrackId> = described.own_tracks().collect();
-        let series = described.tracks.values().filter(|track| matches!(track.kind, TrackKindOwned::Series(_)));
+        // the deviations of means show with the means (TL-387)
+        let is_lane = |track: &&TrackDefOwned| matches!(track.kind, TrackKindOwned::Series(_)) && spread_of(track).is_none();
+        let series = described.tracks.values().filter(is_lane);
         let alone = |track: &TrackId| !own.contains(track) && shown.layers(*track).is_empty();
         tracks.extend(series.map(track_def_id).filter(alone));
     }

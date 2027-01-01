@@ -4,6 +4,7 @@
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+pub mod bands;
 pub mod can;
 mod compare;
 pub mod fields;
@@ -21,6 +22,7 @@ pub mod splits;
 pub mod tapes;
 pub mod threads;
 
+pub use bands::*;
 pub use can::*;
 pub use compare::*;
 pub use fields::*;
@@ -877,6 +879,9 @@ pub trait SessionApi {
 
     /// How the numbers of a track say an orientation, and the model that turns by them.
     ww_impl!(orientations: OrientationsApi);
+
+    /// The band of uncertainty around the curve of a track.
+    ww_impl!(bands: BandsApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

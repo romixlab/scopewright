@@ -3,6 +3,7 @@
 //! `many`, which makes 60,000 values, `broken`, which fails on line 3, or `unset`, whose `settings` fail on line 3.
 
 use crate::analyses::{analysed, assert_matches_the_menu};
+use crate::exports::{id, settings};
 use crate::project::at;
 use crate::split::{a_round, converter, converter_at};
 use crate::{Bench, WALL_ZERO};
@@ -17,17 +18,18 @@ use sw_analyses_api::{
     ScriptedSettingsOwned,
 };
 use sw_api::Scopewright as _;
-use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
+use sw_api_types::{LookupError, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TrackHints};
-use sw_capture_api::Capture as _;
+use sw_capture_api::{Capture as _, UncertaintySource, ValueAtOwned, ValuesQueryOwned};
 use sw_decode_api::DecoderKind;
+use sw_exports_api::{ExportWhatOwned, Exports as _, SeriesExportOwned};
 use sw_items::script::{ScriptItemOwned, Verdict};
 use sw_jobs::scripted::chosen;
-use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Table, Value};
+use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Spread, Table, Value};
 use sw_script_api::{
     NewScriptOwned, SCRIPTS_MAX, ScriptId, ScriptRevision, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, TextChangeOwned, TextPlace,
 };
-use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
+use sw_session_api::{Bands as _, History as _, JobId, JobInfoOwned, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use sw_settings::{AnalysisSettings, SaveData, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -92,7 +94,7 @@ impl Language for Counts {
             let points = (0..60_000)
                 .map(|us: i32| (SessionTime::new(Nanos::new(i64::from(us) * 1_000)), f64::from(us)))
                 .collect();
-            let data = MadeData::Series { unit: "V".to_owned(), points };
+            let data = MadeData::Series { unit: "V".to_owned(), points, spread: Vec::new() };
             return Ok(vec![MadeTrack { name: "many".to_owned(), data }]);
         }
         if !text.starts_with("mean") {
@@ -103,6 +105,12 @@ impl Language for Counts {
         let series = MadeData::Series {
             unit: "V".to_owned(),
             points: vec![(span.0, stats.mean), (span.1, stats.mean)],
+            // of the first alone: the second is as any other value
+            spread: vec![Spread {
+                at: span.0,
+                mean: stats.mean,
+                deviation: stats.deviation.expect("more than one sample"),
+            }],
         };
         let item = ScriptItemOwned {
             title: short(&settings.to_json().to_string()),
@@ -267,6 +275,81 @@ async fn a_script_runs_over_a_series_and_its_tracks_lie_in_one_run() {
     let described = lab.bench.commands.captures().store().described(made.output.run).expect("described");
     let series = described.track_by_id(made.output.track).expect("the first track");
     assert_eq!(series.label, "mean", "as the script named it");
+}
+
+/// TL-387: a mean the app computed tells how far its samples lie from it, and a value beside it tells nothing.
+#[tokio::test(start_paused = true)]
+async fn a_mean_is_told_with_the_spread_of_its_samples() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let made = lab.made(input, script).await;
+    let capture = lab.bench.served.capture();
+    let said = async |at| {
+        let query = ValuesQueryOwned {
+            tracks: MaxLen::new(vec![made.output]).expect("one"),
+            at,
+            after: None,
+            limit: 1,
+        };
+        match capture.values_at(&lab.cx, query).await.expect("it reads").values.into_inner().remove(0).value {
+            ValueAtOwned::Held(held) => held,
+            other => panic!("no value: {other:?}"),
+        }
+    };
+    let first = said(ms(0)).await;
+    let uncertainty = first.number.as_ref().and_then(|number| number.uncertainty).expect("the mean of 99 samples");
+    assert_eq!(uncertainty.source, UncertaintySource::Averaged);
+    assert!(uncertainty.plus_minus > 0.0, "{uncertainty:?}");
+    assert!(first.line.contains(" ± ") && first.line.ends_with('V'), "{first:?}");
+    let item = capture.value_at(&lab.cx, made.output, ms(0)).await.expect("it reads").expect("a value");
+    let field = item.fields.iter().flat_map(|fields| fields.iter()).find(|field| field.name.as_str() == "uncertainty").expect("it is told");
+    assert!(field.value.contains("standard deviation"), "{field:?}");
+
+    let what = ExportWhatOwned::Series(SeriesExportOwned {
+        track: made.output,
+        span: None,
+        channels: MaxLen::default(),
+    });
+    let shown = lab.bench.served.session().exports().preview(&lab.cx, what, id("csv"), settings("")).await;
+    let shown = shown.expect("a preview");
+    let last = |row: &sw_exports_api::ExportRowOwned| row.cells.last().cloned().flatten().and_then(|cell| cell.parse::<f64>().ok());
+    let columns: Vec<_> = shown.rows.iter().filter_map(last).collect();
+    assert_eq!(columns.first(), Some(&uncertainty.plus_minus), "a file has it in a column of its own: {shown:?}");
+
+    let second = said(ms(99)).await;
+    assert_eq!(second.number.expect("a number").uncertainty, None, "a value the script put itself");
+    assert!(!second.line.contains('±'), "{}", second.line);
+}
+
+/// TL-387: the band of a mean names its source, is turned off and comes back by an undo; a series that was recorded has none.
+#[tokio::test(start_paused = true)]
+async fn the_band_of_a_mean_is_turned_off_and_a_recorded_series_has_none() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let mean = lab.made(input, script).await.output.track;
+    let session = lab.bench.served.session();
+    let bands = session.bands();
+    let told = async |track| bands.get(&lab.cx, track).await.expect("the track is there");
+
+    let recorded = told(input.track).await;
+    assert_eq!(recorded.source, None, "nothing is made up");
+    assert!(recorded.why.expect("the reason").as_str().contains("declares no accuracy"));
+    let first = told(mean).await;
+    assert!(first.source.expect("the app averaged it").as_str().contains("standard deviation"));
+    assert_eq!((first.shows, first.why), (true, None));
+
+    bands.show(&lab.cx, mean, false).await.expect("turned off");
+    assert!(!told(mean).await.shows);
+    bands.show(&lab.cx, mean, false).await.expect("it is off already, and no change");
+    session.history().undo(&lab.cx).await.expect("one step");
+    assert!(told(mean).await.shows);
+    bands.show(&lab.cx, mean, false).await.expect("turned off");
+    bands.show(&lab.cx, mean, true).await.expect("turned on");
+    assert!(told(mean).await.shows);
+
+    let unknown = bands.show(&lab.cx, TrackId(mean.0 ^ 1), false).await;
+    let wanted = SessionError::Lookup { lookup: LookupError::UnknownTrack };
+    assert!(matches!(unknown, Err(CallError::Api(why)) if why == wanted));
 }
 
 #[tokio::test(start_paused = true)]

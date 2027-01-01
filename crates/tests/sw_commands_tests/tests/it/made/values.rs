@@ -56,7 +56,7 @@ async fn a_series_says_its_value_when_the_next_is_due_and_where_it_has_a_gap() {
     assert_eq!(said_at(&bench, rail, 9 * MS).await, ValueAtOwned::BeforeFirst { first: when(10 * MS) });
     let second = held(said_at(&bench, rail, 11 * MS).await);
     assert_eq!((second.since, second.due), (when(11 * MS), Some(when(12 * MS))), "a period on");
-    assert_eq!(second.number, Some(ValueNumberOwned { number: 3.25, unit: name("V") }));
+    assert_eq!(second.number, Some(ValueNumberOwned { number: 3.25, unit: name("V"), uncertainty: None }));
     let gap = ValueAtOwned::Gap { from: when(11 * MS), to: Some(when(20 * MS)) };
     assert_eq!(said_at(&bench, rail, 15 * MS).await, gap, "as the lane, which shows nothing there");
     let last = held(said_at(&bench, rail, 90 * MS).await);
