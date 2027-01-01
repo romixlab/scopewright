@@ -24,7 +24,7 @@ impl Places {
     pub(super) fn read((kind, table): (u8, &[u8]), end: u64, is_wanted: impl Fn(u32) -> bool) -> Result<Self, Fault> {
         let mut places = Self { end, ..Self::default() };
         let mut cursor = Cursor::new(table);
-        let (mut signal, mut begin) = (0_u32, 0_u64);
+        let mut next = (0_u32, 0_u64);
         let mut last = None;
         while !cursor.is_empty() {
             let entry = if kind == kind::CHANGES_SIGNED {
@@ -32,23 +32,28 @@ impl Places {
             } else {
                 plain(&mut cursor)?
             };
-            let signals = match entry {
-                Entry::Own(more) => {
-                    begin = begin.checked_add(more).ok_or(Fault::Damaged)?;
-                    places.own.push((signal, begin));
-                    1
-                }
-                Entry::Same(other) => {
-                    if is_wanted(signal) {
-                        places.same.insert(signal, other);
-                    }
-                    1
-                }
-                Entry::None(signals) => u32::try_from(signals).ok().ok_or(Fault::Damaged)?,
-            };
-            signal = signal.checked_add(signals).ok_or(Fault::Damaged)?;
+            next = places.add(entry, next, &is_wanted).ok_or(Fault::Damaged)?;
         }
         Ok(places)
+    }
+
+    /// Adds what `entry` says of the next `signal`, where the last changes before it begin at `begin`. The signal behind it, and
+    /// where its own changes begin; `None` where there can be no such.
+    fn add(&mut self, entry: Entry, (signal, begin): (u32, u64), is_wanted: impl Fn(u32) -> bool) -> Option<(u32, u64)> {
+        match entry {
+            Entry::Own(more) => {
+                let begin = begin.checked_add(more)?;
+                self.own.push((signal, begin));
+                Some((signal.checked_add(1)?, begin))
+            }
+            Entry::Same(other) => {
+                if is_wanted(signal) {
+                    self.same.insert(signal, other);
+                }
+                Some((signal.checked_add(1)?, begin))
+            }
+            Entry::None(signals) => Some((signal.checked_add(u32::try_from(signals).ok()?)?, begin)),
+        }
     }
 
     /// Where the changes of `signal` stand; `None` where it has none.

@@ -1,11 +1,13 @@
 //! Files by the reader as a module of the app has it.
 
 use crate::corpus::ALL;
+use crate::fst_files::{self, CHANGES_SIGNED, NAMES_LZ4, Pack};
+use crate::ghw_files::{self, Order};
 use crate::recorded::{fine_numbers, labels, left_out, levels, module, notes, numbers, read, scopes, starts, texts};
 use eventfull_table_host::FeedLink;
 use eventfull_table_testkit::{Sample, check_recordings};
-use sw_waves::VCD;
 use sw_waves::vcd::SIGNALS_MAX;
+use sw_waves::{FST, GHW, VCD};
 
 /// A nanosecond in femtoseconds.
 const NANO: i64 = 1_000_000;
@@ -150,9 +152,16 @@ fn a_file_of_thousands_of_signals_gives_the_first_and_tells_of_the_others() {
 }
 
 #[test]
-fn the_reader_keeps_the_contract() {
+fn the_readers_keep_the_contract() {
     let module = module();
     let link = FeedLink::in_app(|request, carrier| module.attach(request, carrier));
-    let files = [Sample { reader: VCD, name: "all.vcd", bytes: ALL.as_bytes() }];
+    let fst = fst_files::all((CHANGES_SIGNED, Pack::Lz4), NAMES_LZ4, false);
+    let ghw = ghw_files::all(Order::Little);
+    let sample = |reader, name, bytes| Sample { reader, name, bytes };
+    let files = [
+        sample(VCD, "all.vcd", ALL.as_bytes()),
+        sample(FST, "all.fst", &fst),
+        sample(GHW, "all.ghw", &ghw),
+    ];
     check_recordings(&module, link, &files, &[]);
 }

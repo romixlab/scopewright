@@ -8,6 +8,8 @@ use super::head::{Halt, HeadError};
 use super::texts::Texts;
 use crate::Level;
 use crate::bytes::{Cursor, Fault};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most literals, fields and dimensions of all types together.
 const PARTS_MAX: usize = 1 << 20;
@@ -46,10 +48,10 @@ pub(super) struct Span {
 
 impl Span {
     /// How many places it has.
-    pub(super) fn count(self) -> u64 {
+    pub(super) fn count(self) -> Count<Item, u64> {
         let (left, right) = (i128::from(self.left), i128::from(self.right));
-        let count = if self.falls { left - right } else { right - left } + 1;
-        u64::try_from(count.max(0)).unwrap_or(u64::MAX)
+        let places = if self.falls { left - right } else { right - left } + 1;
+        Count::new(u64::try_from(places.max(0)).unwrap_or(u64::MAX))
     }
 
     /// The place that is `steps` behind the first.
@@ -66,8 +68,8 @@ impl Span {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Dimension {
     pub(super) span: Span,
-    /// The place of the type that numbers it.
-    pub(super) index: usize,
+    /// The place of the type of the numbers that its places have.
+    pub(super) numbers: usize,
 }
 
 /// What a type is.
@@ -121,17 +123,17 @@ pub(super) struct Types {
     /// The place of each type that has a number, from 1 on. Types with the same values share one.
     numbered: Vec<usize>,
     /// The literals, fields and dimensions of all.
-    held: usize,
+    things: usize,
 }
 
 impl Types {
     /// Reads the next type. One that is cut by the end of the piece leaves nothing behind.
     pub(super) fn read(&mut self, cursor: &mut Cursor<'_>, (order, version): (Order, u8), texts: &Texts) -> Result<(), Halt> {
-        let before = (self.all.len(), self.held);
+        let before = (self.all.len(), self.things);
         let read = self.read_one(cursor, (order, version), texts);
         if read.is_err() {
             self.all.truncate(before.0);
-            self.held = before.1;
+            self.things = before.1;
         }
         self.numbered.push(read?);
         Ok(())
@@ -150,21 +152,36 @@ impl Types {
             }
             kind::WHOLE | kind::LONG => self.add(Form::Whole, None),
             kind::REAL => self.add(Form::Real, None),
-            kind::PHYSICAL | kind::LONG_PHYSICAL => {
-                if version > 0 {
-                    list(cursor, |cursor| Ok((text(cursor, texts)?, cursor.signed()?)))?;
-                }
-                self.add(Form::Whole, None)
-            }
-            kind::ARRAY => {
-                let element = self.find(cursor)?;
-                let indices = list(cursor, |cursor| self.find(cursor))?;
-                self.add(Form::Open { indices, element }, None)
-            }
-            kind::RECORD => {
-                let fields = list(cursor, |cursor| Ok((text(cursor, texts)?, self.find(cursor)?)))?;
-                self.add(Form::Record { fields }, None)
-            }
+            kind::PHYSICAL | kind::LONG_PHYSICAL => self.physical(cursor, version, texts),
+            kind::ARRAY | kind::RECORD => self.composed(kind, cursor, texts),
+            _ => self.based(kind, cursor, order),
+        }
+    }
+
+    /// Reads a type of whole numbers with a unit. Files of a later version have its units too.
+    fn physical(&mut self, cursor: &mut Cursor<'_>, version: u8, texts: &Texts) -> Result<usize, Halt> {
+        if version > 0 {
+            list(cursor, |cursor| Ok((text(cursor, texts)?, cursor.signed()?)))?;
+        }
+        self.add(Form::Whole, None)
+    }
+
+    /// Reads a type that is made of others: a record, or an array of this `kind`.
+    fn composed(&mut self, kind: u8, cursor: &mut Cursor<'_>, texts: &Texts) -> Result<usize, Halt> {
+        let form = if kind == kind::RECORD {
+            let fields = list(cursor, |cursor| Ok((text(cursor, texts)?, self.find(cursor)?)))?;
+            Form::Record { fields }
+        } else {
+            let element = self.find(cursor)?;
+            let indices = list(cursor, |cursor| self.find(cursor))?;
+            Form::Open { indices, element }
+        };
+        self.add(form, None)
+    }
+
+    /// Reads a type of this `kind` that is another with bounds, or with some of them.
+    fn based(&mut self, kind: u8, cursor: &mut Cursor<'_>, order: Order) -> Result<usize, Halt> {
+        match kind {
             kind::PART => {
                 let base = self.find(cursor)?;
                 span(cursor, order)?;
@@ -197,9 +214,9 @@ impl Types {
         let form = match self.get(place).map(|ty| ty.form.clone()) {
             Some(Form::Open { indices, element }) => {
                 let mut dimensions = Vec::new();
-                for index in indices {
+                for numbers in indices {
                     let span = span(cursor, order)?.ok_or(Fault::Damaged)?;
-                    dimensions.push(Dimension { span, index });
+                    dimensions.push(Dimension { span, numbers });
                 }
                 Form::Array { dimensions, element: self.whole(element, (&mut *cursor, order))? }
             }
@@ -230,16 +247,16 @@ impl Types {
             // a field without parts has no value and no number
             fields.retain(|(_, field)| self.get(*field).is_some_and(|ty| ty.parts != Some(0)));
         }
-        self.held += held(&form);
-        if self.held > PARTS_MAX {
+        self.things += things(&form);
+        if self.things > PARTS_MAX {
             return Err(Halt::Error(HeadError::TooMany("literals and fields of types", PARTS_MAX as u64)));
         }
-        let depth = self.depth(&form).saturating_add(1);
-        if depth > DEPTH_MAX {
+        let inside = self.depth(&form);
+        if inside >= DEPTH_MAX {
             return Err(Halt::Error(HeadError::TooMany("types one in the other", u64::from(DEPTH_MAX))));
         }
         let parts = self.parts(&form);
-        self.all.push(Type { form, parts, depth, open });
+        self.all.push(Type { form, parts, depth: inside + 1, open });
         Ok(self.all.len() - 1)
     }
 
@@ -271,7 +288,7 @@ impl Types {
 
 /// How many elements an array with these `dimensions` has.
 pub(super) fn places(dimensions: &[Dimension]) -> u64 {
-    let counts = dimensions.iter().map(|dimension| dimension.span.count());
+    let counts = dimensions.iter().map(|dimension| dimension.span.count().get());
     // one without places has none, however long the others are
     if counts.clone().any(|count| count == 0) {
         return 0;
@@ -280,7 +297,7 @@ pub(super) fn places(dimensions: &[Dimension]) -> u64 {
 }
 
 /// The literals, fields and dimensions that `form` holds, and itself.
-fn held(form: &Form) -> usize {
+fn things(form: &Form) -> usize {
     1 + match form {
         Form::Enum { literals, .. } => literals.len(),
         Form::Whole | Form::Real => 0,
@@ -298,13 +315,13 @@ pub(super) fn text(cursor: &mut Cursor<'_>, texts: &Texts) -> Result<u32, Halt> 
 
 /// A list: its length, then each thing in it, which has a byte at least.
 fn list<T>(cursor: &mut Cursor<'_>, mut next: impl FnMut(&mut Cursor<'_>) -> Result<T, Halt>) -> Result<Vec<T>, Halt> {
-    let count = cursor.length()?;
-    if count > PARTS_MAX {
+    let said = cursor.length()?;
+    if said > PARTS_MAX {
         return Err(Halt::Error(HeadError::TooMany("literals and fields of types", PARTS_MAX as u64)));
     }
     // it grows as it is read: the length is a word of the file
     let mut things = Vec::new();
-    for _ in 0..count {
+    for _ in 0..said {
         things.push(next(cursor)?);
     }
     Ok(things)
@@ -313,18 +330,22 @@ fn list<T>(cursor: &mut Cursor<'_>, mut next: impl FnMut(&mut Cursor<'_>) -> Res
 /// A range; `None` for one of real numbers, which no array has.
 fn span(cursor: &mut Cursor<'_>, order: Order) -> Result<Option<Span>, Halt> {
     let first = cursor.byte()?;
-    let falls = first & FALLS != 0;
-    let (left, right) = match first & !FALLS {
-        kind::TWO | kind::ENUM => (i64::from(cursor.byte()?), i64::from(cursor.byte()?)),
-        kind::WHOLE | kind::LONG | kind::PHYSICAL | kind::LONG_PHYSICAL => (cursor.signed()?, cursor.signed()?),
+    let (falls, kind) = (first & FALLS != 0, first & !FALLS);
+    let (left, right) = (end(cursor, kind, order)?, end(cursor, kind, order)?);
+    Ok(left.zip(right).map(|(left, right)| Span { left, right, falls }))
+}
+
+/// An end of a range of this `kind`; `None` for a real number.
+fn end(cursor: &mut Cursor<'_>, kind: u8, order: Order) -> Result<Option<i64>, Halt> {
+    match kind {
+        kind::TWO | kind::ENUM => Ok(Some(i64::from(cursor.byte()?))),
+        kind::WHOLE | kind::LONG | kind::PHYSICAL | kind::LONG_PHYSICAL => Ok(Some(cursor.signed()?)),
         kind::REAL => {
             order.real(cursor)?;
-            order.real(cursor)?;
-            return Ok(None);
+            Ok(None)
         }
-        kind => return Err(Halt::Error(HeadError::Kind(kind))),
-    };
-    Ok(Some(Span { left, right, falls }))
+        _ => Err(Halt::Error(HeadError::Kind(kind))),
+    }
 }
 
 /// The letter of each of the `literals` where all are levels, as those of `bit`, `std_ulogic` and `boolean` are.
@@ -432,9 +453,9 @@ mod tests {
     #[test]
     fn a_span_counts_either_way() {
         let falling = Span { left: 7, right: 0, falls: true };
-        assert_eq!((falling.count(), falling.at(0), falling.at(7)), (8, 7, 0));
+        assert_eq!((falling.count().get(), falling.at(0), falling.at(7)), (8, 7, 0));
         let rising = Span { left: 2, right: 5, falls: false };
-        assert_eq!((rising.count(), rising.at(3)), (4, 5));
-        assert_eq!(Span { left: 5, right: 2, falls: false }.count(), 0);
+        assert_eq!((rising.count().get(), rising.at(3)), (4, 5));
+        assert_eq!(Span { left: 5, right: 2, falls: false }.count().get(), 0);
     }
 }

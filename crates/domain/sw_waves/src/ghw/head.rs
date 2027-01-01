@@ -3,7 +3,7 @@
 use super::names::{Names, Shown};
 use super::texts::Texts;
 use super::types::{Types, Written};
-use super::{MAGIC, Order};
+use super::{FILLER, MAGIC, Order};
 use crate::bytes::{Cursor, Fault, Feed};
 use crate::signals::Signals;
 use crate::time::Step;
@@ -189,44 +189,49 @@ impl Head {
 impl State {
     /// Reads the next thing.
     fn read(&mut self, cursor: &mut Cursor<'_>) -> Result<(), Halt> {
-        self.next = match self.next {
-            Next::Magic => self.magic(cursor)?,
-            Next::Section => self.section(cursor)?,
-            // a list ends with its section, whose end has letters of its own
-            Next::Texts(0) => Next::Section,
-            Next::Texts(left) => {
-                self.texts.read(cursor)?;
-                Next::Texts(left - 1)
-            }
-            Next::Types(0) => match cursor.byte()? {
-                0 => Next::Section,
-                _ => return Err(Fault::Damaged.into()),
-            },
-            Next::Types(left) => {
-                self.types.read(cursor, (self.order, self.version), &self.texts)?;
-                Next::Types(left - 1)
-            }
-            Next::KnownTypes => {
-                if cursor.byte()? == 0 {
-                    Next::Section
-                } else {
-                    // levels are known by their letters, so this says nothing new
-                    cursor.varint()?;
-                    Next::KnownTypes
-                }
-            }
-            Next::Names => {
-                let is_end = self.names.read(cursor, self.order, (&self.types, &self.texts))?;
-                if is_end { Next::Section } else { Next::Names }
-            }
-            Next::Values => Next::Values,
+        let next = match self.next {
+            Next::Magic => self.magic(cursor),
+            Next::Section => self.section(cursor),
+            Next::Texts(left) => self.text(cursor, left),
+            Next::Types(left) => self.type_of_list(cursor, left),
+            Next::KnownTypes => known_type(cursor).map_err(Halt::from),
+            Next::Names => self.name(cursor),
+            Next::Values => Ok(Next::Values),
         };
+        self.next = next?;
         Ok(())
+    }
+
+    /// Reads the next of the texts, of which so many are `left`. The list ends with its section, whose end has letters of its own.
+    fn text(&mut self, cursor: &mut Cursor<'_>, left: u32) -> Result<Next, Halt> {
+        let Some(left) = left.checked_sub(1) else {
+            return Ok(Next::Section);
+        };
+        self.texts.read(cursor)?;
+        Ok(Next::Texts(left))
+    }
+
+    /// Reads the next of the types, of which so many are `left`, or the byte behind the last one.
+    fn type_of_list(&mut self, cursor: &mut Cursor<'_>, left: u32) -> Result<Next, Halt> {
+        let Some(left) = left.checked_sub(1) else {
+            return match cursor.byte()? {
+                0 => Ok(Next::Section),
+                _ => Err(Fault::Damaged.into()),
+            };
+        };
+        self.types.read(cursor, (self.order, self.version), &self.texts)?;
+        Ok(Next::Types(left))
+    }
+
+    /// Reads the next scope or signal, or the next number of a signal.
+    fn name(&mut self, cursor: &mut Cursor<'_>) -> Result<Next, Halt> {
+        let is_last = self.names.read(cursor, self.order, (&self.types, &self.texts))?;
+        Ok(if is_last { Next::Section } else { Next::Names })
     }
 
     /// Reads the first bytes: the name of the format, its version, and how numbers are written.
     fn magic(&mut self, cursor: &mut Cursor<'_>) -> Result<Next, Halt> {
-        if cursor.take(MAGIC.len())? != MAGIC {
+        if cursor.take(Bytes::new(MAGIC.len() as u64))? != MAGIC {
             return Err(Halt::Error(HeadError::Other));
         }
         let [length, _, version, order, _, _, _] = cursor.array()?;
@@ -252,29 +257,43 @@ impl State {
         if matches!(&begin, b"SNP\0" | b"CYC\0" | b"DIR\0" | b"TAI\0") {
             return Ok(Next::Values);
         }
-        cursor.take(begin.len())?;
+        cursor.array::<4>()?;
         if matches!(&begin, b"EOS\0" | b"EOH\0") {
             return Ok(Next::Section);
         }
-        // four bytes that say nothing
-        cursor.take(4)?;
+        cursor.take(FILLER)?;
+        Ok(self.list(begin, cursor)?)
+    }
+
+    /// Reads how long the list is that the section with the name `begin` has.
+    fn list(&self, begin: [u8; 4], cursor: &mut Cursor<'_>) -> Result<Next, Fault> {
         match &begin {
             b"STR\0" => {
-                let count = self.order.count(cursor)?;
+                let texts = self.order.count(cursor)?;
                 // and the bytes of all texts
                 self.order.count(cursor)?;
-                Ok(Next::Texts(count))
+                Ok(Next::Texts(texts))
             }
-            b"TYP\0" => Ok(Next::Types(self.order.count(cursor)?)),
+            b"TYP\0" => self.order.count(cursor).map(Next::Types),
             b"WKT\0" => Ok(Next::KnownTypes),
             b"HIE\0" => {
                 // the scopes, the signals and the highest number, each of which shows as they are read
                 (0..3).try_for_each(|_| self.order.count(cursor).map(drop))?;
                 Ok(Next::Names)
             }
-            _ => Err(Fault::Damaged.into()),
+            _ => Err(Fault::Damaged),
         }
     }
+}
+
+/// Reads over a type that every program knows, or the end of their list. Levels are known by their letters, so it says nothing
+/// new.
+fn known_type(cursor: &mut Cursor<'_>) -> Result<Next, Fault> {
+    if cursor.byte()? == 0 {
+        return Ok(Next::Section);
+    }
+    cursor.varint()?;
+    Ok(Next::KnownTypes)
 }
 
 #[cfg(test)]

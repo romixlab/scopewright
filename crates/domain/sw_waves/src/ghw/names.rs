@@ -86,14 +86,21 @@ impl Names {
         if self.row.is_some() {
             return self.number(cursor, (types, texts)).map(|()| false);
         }
-        let kind = cursor.byte()?;
-        match kind {
+        match cursor.byte()? {
             entry::END => return self.end().map(|()| true),
             entry::LEAVE => {
                 if !self.signals.scopes.leave() {
                     count(&mut self.damaged);
                 }
             }
+            kind => self.entry(kind, cursor, (order, types, texts))?,
+        }
+        Ok(false)
+    }
+
+    /// Reads an entry of this `kind`, which has a name.
+    fn entry(&mut self, kind: u8, cursor: &mut Cursor<'_>, (order, types, texts): (Order, &Types, &Texts)) -> Result<(), Halt> {
+        match kind {
             entry::DESIGN | entry::BLOCK | entry::GENERATE_IF | entry::INSTANCE | entry::PACKAGE | entry::GENERIC => {
                 let name = text(cursor, texts)?;
                 self.signals.scopes.enter(texts.get(name));
@@ -104,28 +111,28 @@ impl Names {
                 self.signals.scopes.enter(&short(&format!("{}({place})", texts.get(name))));
             }
             // it holds no signals and has no end
-            entry::PROCESS => {
-                text(cursor, texts)?;
-            }
-            entry::SIGNAL..=entry::LINKAGE => {
-                let name = text(cursor, texts)?;
-                let ty = types.find(cursor)?;
-                self.begin(texts.get(name), (ty, types))?;
-            }
+            entry::PROCESS => drop(text(cursor, texts)?),
+            entry::SIGNAL..=entry::LINKAGE => self.begin(cursor, (types, texts))?,
             _ => return Err(Fault::Damaged.into()),
         }
-        Ok(false)
+        Ok(())
     }
 
-    /// Begins the signal `name` of the type at `ty`, whose numbers come next.
-    fn begin(&mut self, name: &str, (ty, types): (usize, &Types)) -> Result<(), Halt> {
+    /// Reads the name of a signal and its type. Its numbers come next.
+    fn begin(&mut self, cursor: &mut Cursor<'_>, (types, texts): (&Types, &Texts)) -> Result<(), Halt> {
+        let name = text(cursor, texts)?;
+        let ty = types.find(cursor)?;
         let scalars = types.get(ty).and_then(|ty| ty.parts).ok_or(Fault::Damaged)?;
         let free = SCALARS_MAX.saturating_sub(self.numbers.len()) as u64;
         if scalars > free {
             return Err(Halt::Error(HeadError::TooMany("bits and numbers of signals", SCALARS_MAX as u64)));
         }
         if scalars > 0 {
-            self.row = Some(Row { name: name.to_owned(), parts: Parts::of(ty), part: None });
+            self.row = Some(Row {
+                name: texts.get(name).to_owned(),
+                parts: Parts::of(ty),
+                part: None,
+            });
         }
         Ok(())
     }

@@ -29,8 +29,8 @@ impl<'b> Cursor<'b> {
     }
 
     /// How many bytes are read.
-    pub(crate) fn at(&self) -> usize {
-        self.at
+    pub(crate) fn at(&self) -> Bytes<u64> {
+        Bytes::new(self.at as u64)
     }
 
     /// The bytes that are not read.
@@ -43,10 +43,11 @@ impl<'b> Cursor<'b> {
         self.rest().is_empty()
     }
 
-    /// The next `count` bytes.
-    pub(crate) fn take(&mut self, count: usize) -> Result<&'b [u8], Fault> {
-        let taken = self.rest().get(..count).ok_or(Fault::Short)?;
-        self.at += count;
+    /// The next bytes, as many as `length` says.
+    pub(crate) fn take(&mut self, length: Bytes<u64>) -> Result<&'b [u8], Fault> {
+        let length = usize::try_from(length.get()).ok();
+        let taken = length.and_then(|length| self.rest().get(..length)).ok_or(Fault::Short)?;
+        self.at += taken.len();
         Ok(taken)
     }
 
@@ -69,7 +70,7 @@ impl<'b> Cursor<'b> {
     /// The bytes up to the next 0, which is read too.
     pub(crate) fn until_zero(&mut self) -> Result<&'b [u8], Fault> {
         let length = self.rest().iter().position(|byte| *byte == 0).ok_or(Fault::Short)?;
-        let text = self.take(length)?;
+        let text = self.take(Bytes::new(length as u64))?;
         self.at += 1;
         Ok(text)
     }
@@ -79,10 +80,10 @@ impl<'b> Cursor<'b> {
         let mut number = 0_u64;
         for place in 0..VARINT_MAX {
             let byte = self.byte()?;
-            let bits = u64::from(byte & 0x7f);
+            let group = u64::from(byte & 0x7f);
             let shift = place * VARINT_BITS;
-            let moved = bits << shift;
-            if moved >> shift != bits {
+            let moved = group << shift;
+            if moved >> shift != group {
                 return Err(Fault::Damaged);
             }
             number |= moved;
@@ -151,9 +152,10 @@ impl Feed {
         self.bytes.get(self.at..).unwrap_or_default()
     }
 
-    /// Passes over the next `count` of them, which are read.
-    pub(crate) fn pass(&mut self, count: usize) {
-        self.at = self.at.saturating_add(count).min(self.bytes.len());
+    /// Passes over the next of them, as many as `length` says, which are read.
+    pub(crate) fn pass(&mut self, length: Bytes<u64>) {
+        let length = usize::try_from(length.get()).unwrap_or(usize::MAX);
+        self.at = self.at.saturating_add(length).min(self.bytes.len());
     }
 
     /// How much of the file is read.
@@ -191,9 +193,9 @@ mod tests {
     #[test]
     fn what_is_short_takes_nothing() {
         let mut cursor = Cursor::new(b"ab\0c");
-        assert_eq!(cursor.take(5), Err(Fault::Short));
+        assert_eq!(cursor.take(Bytes::new(5)), Err(Fault::Short));
         assert_eq!((cursor.until_zero(), cursor.until_zero()), (Ok(&b"ab"[..]), Err(Fault::Short)));
-        assert_eq!((cursor.at(), cursor.rest()), (3, &b"c"[..]));
+        assert_eq!((cursor.at().get(), cursor.rest()), (3, &b"c"[..]));
         assert!(!cursor.is_empty());
     }
 
@@ -201,10 +203,10 @@ mod tests {
     fn what_is_left_of_a_piece_stands_before_the_next() {
         let mut feed = Feed::from(Bytes::new(100));
         feed.add(b"abc".to_vec());
-        feed.pass(2);
+        feed.pass(Bytes::new(2));
         feed.add(b"de".to_vec());
         assert_eq!((feed.rest(), feed.at().get()), (&b"cde"[..], 102));
-        feed.pass(9);
+        feed.pass(Bytes::new(9));
         assert_eq!((feed.rest(), feed.at().get()), (&b""[..], 105));
     }
 }

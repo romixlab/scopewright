@@ -1,18 +1,19 @@
 //! A block of changes: what of it is needed, unpacked, and handed over in the order of the times.
 
-use super::LENGTH;
 use super::file::{Failure, File, Store, Stretch};
 use super::head::{Block, FstError};
 use super::places::{Places, Span};
 use super::unpack::Pack;
 use super::waves::{Lane, Wanted, at_start};
+use super::{LENGTH, TWO_LENGTHS};
 use crate::bytes::{Cursor, Fault};
 use crate::counts::Counts;
 use crate::keep::Value;
 use crate::signals::count;
 use core::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
-use ww_si::Bytes;
+use ww_si::units::Item;
+use ww_si::{Bytes, Count};
 
 /// Most bytes of the changes of a block that are held, unpacked.
 const WAVES_MAX: Bytes<u64> = Bytes::new(256 << 20);
@@ -21,15 +22,15 @@ const START_MAX: Bytes<u64> = Bytes::new(128 << 20);
 /// Most bytes of the times of a block, and of the table of its places.
 const TABLE_MAX: Bytes<u64> = Bytes::new(64 << 20);
 /// Bytes between two signals that are read with them, as that costs less than to ask twice.
-const GAP_MAX: u64 = 64 << 10;
+const GAP_MAX: Bytes<u64> = Bytes::new(64 << 10);
 /// Bytes of changes that are asked for at once, where more than one signal is in them.
-const PIECE: u64 = 1 << 20;
+const PIECE: Bytes<u64> = Bytes::new(1 << 20);
 /// Bytes that hold the first numbers of a block: three of eight bytes and three of up to ten.
-const BEGIN: u64 = 54;
+const BEGIN: Bytes<u64> = Bytes::new(54);
 /// Bytes that hold the number of signals and how the changes are packed.
-const MIDDLE: u64 = 11;
+const MIDDLE: Bytes<u64> = Bytes::new(11);
 /// The bytes at the end of a block that say how long its times are.
-const TAIL: u64 = 24;
+const TAIL: Bytes<u64> = Bytes::new(24);
 /// A byte of packed bytes never stands for more than this many.
 const RATIO_MAX: u64 = 1032;
 /// What is damaged where a block does not read.
@@ -58,8 +59,9 @@ struct Layout {
     waves: Span,
     /// The table of their places.
     places: Span,
+    /// Its times, and how many there are.
     times: Stretch,
-    times_count: u64,
+    steps: Count<Item, u64>,
 }
 
 /// The times of a block: each as how much later it is than the one before.
@@ -68,20 +70,26 @@ struct Times {
     bytes: Vec<u8>,
     at: usize,
     /// How many there are, and how many are read.
-    count: u64,
-    read: u64,
+    count: Count<Item, u64>,
+    read: Count<Item, u64>,
     now: u64,
 }
 
 impl Times {
+    /// Before the first of as many times as `count` says, which `bytes` hold.
+    fn new(bytes: Vec<u8>, count: Count<Item, u64>) -> Self {
+        Self { bytes, at: 0, count, read: Count::new(0), now: 0 }
+    }
+
     /// Goes to the time at `place`; to the last one where that is behind the end.
     fn go(&mut self, place: u64) -> Result<u64, Fault> {
         let mut cursor = Cursor::new(self.bytes.get(self.at..).unwrap_or_default());
-        while self.read <= place && self.read < self.count {
+        while self.read.get() <= place && self.read < self.count {
             self.now = self.now.checked_add(cursor.varint()?).ok_or(Fault::Damaged)?;
-            self.read += 1;
+            count(&mut self.read);
         }
-        self.at += cursor.at();
+        // it reads what is in memory
+        self.at = self.at.saturating_add(usize::try_from(cursor.at().get()).unwrap_or(usize::MAX));
         Ok(self.now)
     }
 }
@@ -116,7 +124,7 @@ impl Part {
     ) -> Result<Self, Failure<F::Error>> {
         let layout = layout(&mut *file, store, block).await?;
         let bytes = store.unpack(&mut *file, layout.times).await?;
-        let times = Times { bytes, at: 0, count: layout.times_count, read: 0, now: 0 };
+        let times = Times::new(bytes, layout.steps);
         let (from, end) = layout.places;
         let table = store.bytes(&mut *file, from, end - from).await?;
         let is_wanted = |place: u32| taken.wanted.binary_search_by_key(&place, |wanted| wanted.place).is_ok();
@@ -153,7 +161,7 @@ impl Part {
     fn queue(&mut self, lane: usize, counts: &mut Counts) {
         let Some((now, wave)) = self.held.lane(lane) else { return };
         match now.next(wave) {
-            Ok(Some(time)) if time < self.times.count => self.queue.push(Reverse((time, lane))),
+            Ok(Some(time)) if time < self.times.count.get() => self.queue.push(Reverse((time, lane))),
             Ok(None) => {}
             Ok(Some(_)) | Err(_) => count(&mut counts.damaged),
         }
@@ -273,7 +281,7 @@ fn together(spans: &[(Span, Wanted)]) -> (usize, u64) {
         return (0, 0);
     };
     let others = spans.iter().skip(1).take_while(|((from, to), _)| {
-        let is_near = *from <= end.saturating_add(GAP_MAX) && *to - begin <= PIECE || *to <= end;
+        let is_near = *from <= end.saturating_add(GAP_MAX.get()) && *to - begin <= PIECE.get() || *to <= end;
         if is_near {
             end = end.max(*to);
         }
@@ -282,82 +290,122 @@ fn together(spans: &[(Span, Wanted)]) -> (usize, u64) {
     (1 + others.count(), end)
 }
 
-/// Reads where the parts of the `block` are.
-async fn layout<F: File>(file: &mut F, store: &Store, block: Block) -> Result<Layout, Failure<F::Error>> {
-    let damaged = || FstError::Damaged(WHAT);
-    let begin = store.bytes(&mut *file, block.at, BEGIN.min(block.end - block.at)).await?;
-    let mut cursor = Cursor::new(&begin);
-    let mut numbers = || -> Result<[u64; 4], Fault> {
-        let start = cursor.long()?;
-        // its last time, which its times say too, and the memory that the writer took
-        cursor.take(2 * LENGTH.get() as usize)?;
-        Ok([start, cursor.varint()?, cursor.varint()?, cursor.varint()?])
-    };
-    let [start, unpacked, length, signals] = numbers().ok().ok_or_else(damaged)?;
-    let at = block.at + cursor.at() as u64;
-    let first = Stretch { at, length, unpacked, what: "first values", bytes_max: START_MAX };
-    let middle = at.checked_add(length).filter(|middle| *middle < block.end).ok_or_else(damaged)?;
-    let bytes = store.bytes(&mut *file, middle, MIDDLE.min(block.end - middle)).await?;
-    let mut cursor = Cursor::new(&bytes);
-    // how many signals the table of the places has, which that shows itself
-    cursor.varint().ok().ok_or_else(damaged)?;
-    let waves = middle + cursor.at() as u64;
-    let pack = Pack::of(cursor.byte().ok().ok_or_else(damaged)?);
+/// What was read of a block; the block is damaged where it does not read.
+fn whole<T>(read: Result<T, Fault>) -> Result<T, FstError> {
+    read.ok().ok_or(FstError::Damaged(WHAT))
+}
 
-    // the rest is found from the end
-    let tail = block.end.checked_sub(TAIL).filter(|tail| *tail >= waves).ok_or_else(damaged)?;
-    let bytes = store.bytes(&mut *file, tail, TAIL).await?;
-    let mut cursor = Cursor::new(&bytes);
-    let mut numbers = || -> Result<[u64; 3], Fault> { Ok([cursor.long()?, cursor.long()?, cursor.long()?]) };
-    let [unpacked, length, times_count] = numbers().ok().ok_or_else(damaged)?;
-    let at = tail.checked_sub(length).ok_or_else(damaged)?;
-    let times = Stretch {
-        at,
-        length,
-        unpacked,
-        what: "bytes of times",
-        bytes_max: TABLE_MAX,
-    };
-    let places_end = at.checked_sub(LENGTH.get()).filter(|end| *end >= waves).ok_or_else(damaged)?;
-    let bytes = store.bytes(file, places_end, LENGTH.get()).await?;
-    let length = Cursor::new(&bytes).long().ok().ok_or_else(damaged)?;
-    let places = places_end.checked_sub(length).filter(|places| *places >= waves).ok_or_else(damaged)?;
-    if length > TABLE_MAX.get() {
-        return Err(FstError::TooMany("bytes of places of changes", TABLE_MAX.get()).into());
-    }
+/// Reads where the parts of the `block` are. Those behind the changes are found from its end.
+async fn layout<F: File>(file: &mut F, store: &Store, block: Block) -> Result<Layout, Failure<F::Error>> {
+    let (start, signals, first) = beginning(&mut *file, store, block).await?;
+    let (pack, waves) = packed(&mut *file, store, (first, block.end)).await?;
+    let (times, steps) = times(&mut *file, store, (waves, block.end)).await?;
+    let places = places(file, store, (waves, times.at)).await?;
     Ok(Layout {
         start,
         first,
         signals,
         pack,
-        waves: (waves, places),
-        places: (places, places_end),
+        waves: (waves, places.0),
+        places,
         times,
-        times_count,
+        steps,
     })
+}
+
+/// The time at which the `block` begins, for how many signals it has the values there, and where those are.
+async fn beginning<F: File>(file: &mut F, store: &Store, block: Block) -> Result<(u64, u64, Stretch), Failure<F::Error>> {
+    let bytes = store.bytes(file, block.at, BEGIN.get().min(block.end - block.at)).await?;
+    let mut cursor = Cursor::new(&bytes);
+    let [start, unpacked, length, signals] = whole(first_numbers(&mut cursor))?;
+    let first = Stretch {
+        at: block.at + cursor.at().get(),
+        length,
+        unpacked,
+        what: "first values",
+        bytes_max: START_MAX,
+    };
+    Ok((start, signals, first))
+}
+
+/// The first numbers of a block: its time, the length of its first values, unpacked and as they are, and how many signals have
+/// one.
+fn first_numbers(cursor: &mut Cursor<'_>) -> Result<[u64; 4], Fault> {
+    let start = cursor.long()?;
+    // its last time, which its times say too, and the memory that the writer took
+    cursor.take(TWO_LENGTHS)?;
+    Ok([start, cursor.varint()?, cursor.varint()?, cursor.varint()?])
+}
+
+/// How the changes are packed that stand behind the `first` values of a block that ends at `end`, and the place of the byte that
+/// says so, which the places of the changes count from.
+async fn packed<F: File>(file: &mut F, store: &Store, (first, end): (Stretch, u64)) -> Result<(Pack, u64), Failure<F::Error>> {
+    let at = first.at.checked_add(first.length).filter(|at| *at < end);
+    let at = at.ok_or(FstError::Damaged(WHAT))?;
+    let bytes = store.bytes(file, at, MIDDLE.get().min(end - at)).await?;
+    let mut cursor = Cursor::new(&bytes);
+    // how many signals the table of the places has, which that shows itself
+    whole(cursor.varint())?;
+    let waves = at + cursor.at().get();
+    Ok((Pack::of(whole(cursor.byte())?), waves))
+}
+
+/// Where the times of a block are that ends at `end`, and how many there are. They stand behind the byte at `waves`.
+async fn times<F: File>(file: &mut F, store: &Store, (waves, end): (u64, u64)) -> Result<(Stretch, Count<Item, u64>), Failure<F::Error>> {
+    let damaged = FstError::Damaged(WHAT);
+    let tail = end.checked_sub(TAIL.get()).filter(|tail| *tail >= waves).ok_or(damaged.clone())?;
+    let bytes = store.bytes(file, tail, TAIL.get()).await?;
+    let [unpacked, length, steps] = whole(last_numbers(&bytes))?;
+    let times = Stretch {
+        at: tail.checked_sub(length).ok_or(damaged)?,
+        length,
+        unpacked,
+        what: "bytes of times",
+        bytes_max: TABLE_MAX,
+    };
+    Ok((times, Count::new(steps)))
+}
+
+/// The last numbers of a block: the length of its times, unpacked and as they are, and how many there are.
+fn last_numbers(bytes: &[u8]) -> Result<[u64; 3], Fault> {
+    let mut cursor = Cursor::new(bytes);
+    Ok([cursor.long()?, cursor.long()?, cursor.long()?])
+}
+
+/// Where the table of the places is, which stands between the byte at `waves` and the times at `times`, its length behind it.
+async fn places<F: File>(file: &mut F, store: &Store, (waves, times): (u64, u64)) -> Result<Span, Failure<F::Error>> {
+    let damaged = FstError::Damaged(WHAT);
+    let end = times.checked_sub(LENGTH.get()).filter(|end| *end >= waves).ok_or(damaged.clone())?;
+    let length = whole(Cursor::new(&store.bytes(file, end, LENGTH.get()).await?).long())?;
+    let places = end.checked_sub(length).filter(|places| *places >= waves).ok_or(damaged)?;
+    if length > TABLE_MAX.get() {
+        return Err(FstError::TooMany("bytes of places of changes", TABLE_MAX.get()).into());
+    }
+    Ok((places, end))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{GAP_MAX, PIECE, Times, Wanted, together};
+    use super::{Count, Times, Wanted, together};
     use crate::signals::Kind;
 
     #[test]
     fn near_signals_are_read_at_once_and_far_ones_by_themselves() {
         let wanted = Wanted { place: 0, signal: 0, kind: Kind::Event, width: 1 };
+        let (gap, piece) = (super::GAP_MAX.get(), super::PIECE.get());
         let of = |spans: &[(u64, u64)]| together(&spans.iter().map(|span| (*span, wanted)).collect::<Vec<_>>());
-        assert_eq!(of(&[(1, 5), (1, 5), (9, 12), (12 + GAP_MAX + 1, 12 + GAP_MAX + 2)]), (3, 12));
-        assert_eq!(of(&[(1, 5), (5, PIECE + 2)]), (1, 5), "more than a piece");
+        assert_eq!(of(&[(1, 5), (1, 5), (9, 12), (12 + gap + 1, 12 + gap + 2)]), (3, 12));
+        assert_eq!(of(&[(1, 5), (5, piece + 2)]), (1, 5), "more than a piece");
         // one that is larger by itself goes with those that have the same changes
-        assert_eq!(of(&[(1, 3 * PIECE), (1, 3 * PIECE), (3 * PIECE, 3 * PIECE + 9)]), (2, 3 * PIECE));
+        assert_eq!(of(&[(1, 3 * piece), (1, 3 * piece), (3 * piece, 3 * piece + 9)]), (2, 3 * piece));
         assert_eq!(of(&[]), (0, 0));
     }
 
     #[test]
     fn times_add_up_to_the_last_one() {
-        let mut times = Times { bytes: vec![5, 0, 0x80, 1, 2], at: 0, count: 4, read: 0, now: 0 };
+        let mut times = Times::new(vec![5, 0, 0x80, 1, 2], Count::new(4));
         assert_eq!([times.go(0), times.go(0), times.go(2), times.go(u64::MAX)], [Ok(5), Ok(5), Ok(133), Ok(135)]);
-        let mut cut = Times { bytes: vec![5], at: 0, count: 2, read: 0, now: 0 };
+        let mut cut = Times::new(vec![5], Count::new(2));
         assert!(cut.go(0).is_ok() && cut.go(1).is_err());
     }
 }

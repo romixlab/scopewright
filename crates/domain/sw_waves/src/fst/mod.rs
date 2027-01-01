@@ -29,6 +29,8 @@ use ww_si::Bytes;
 const BLOCK_HEAD: Bytes<u64> = Bytes::new(9);
 /// The bytes of a length.
 const LENGTH: Bytes<u64> = Bytes::new(8);
+/// The bytes of two numbers as long as a length.
+const TWO_LENGTHS: Bytes<u64> = Bytes::new(16);
 /// The length of a header, which is the same in every file.
 const HEADER_LENGTH: u64 = 329;
 /// What gzip begins with.

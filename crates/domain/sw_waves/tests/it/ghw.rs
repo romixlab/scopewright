@@ -1,9 +1,8 @@
 //! GHW files by the reader as a module of the app has it.
 
 use crate::ghw_files::{ARRAY, File, HIGH, LOW, Order, PART_ARRAY, WHOLE, all, memory, signed, with_types};
-use crate::recorded::{Span, fine_numbers, labels, left_out, levels, module, notes, read_as, scopes, starts, texts};
-use eventfull_table_host::FeedLink;
-use eventfull_table_testkit::{Sample, Whole, check_recordings};
+use crate::recorded::{Span, fine_numbers, labels, left_out, levels, notes, read_as, scopes, starts, texts};
+use eventfull_table_testkit::Whole;
 use sw_waves::GHW;
 
 /// A nanosecond in femtoseconds.
@@ -62,7 +61,7 @@ fn an_array_of_vectors_is_a_signal_for_each() {
     assert_eq!(labels(&whole), ["m(0)[7:0]", "m(1)[7:0]"]);
     // both changes of the instant make one value
     assert_eq!(levels(&whole, "m(1)[7:0]"), spans(&[((5, 0), "11111110")]));
-    assert_eq!(notes(&whole), ["second is the same signal as m(1)[7:0]."]);
+    assert_eq!(notes(&whole), ["second[7:0] is the same signal as m(1)[7:0]."]);
 }
 
 #[test]
@@ -134,12 +133,4 @@ fn what_cannot_be_read_is_refused_with_the_reason() {
         let error = read_as(GHW, &file, &[]).expect_err("it has nothing to show");
         assert!(format!("{error:?}").contains(why), "{error:?} says {why}");
     }
-}
-
-#[test]
-fn the_reader_keeps_the_contract() {
-    let module = module();
-    let link = FeedLink::in_app(|request, carrier| module.attach(request, carrier));
-    let files = [Sample { reader: GHW, name: "all.ghw", bytes: &all(Order::Little) }];
-    check_recordings(&module, link, &files, &[]);
 }
