@@ -8,6 +8,9 @@
 //!
 //! It knows no page and no settings of the app: the app calls it in each frame of its windows.
 
+// the compiler looks through the session's nested types to see that they may go to another thread
+#![recursion_limit = "256"]
+
 pub mod context;
 pub mod note_tiles;
 mod offstage;
