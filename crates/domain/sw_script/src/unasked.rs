@@ -164,6 +164,7 @@ fn reason(name: &str) -> &'static str {
     match (area, rest) {
         (DEVICES | "devices_keys" | "hub" | "firmware", _) => "it reaches a device",
         ("updates" | "reports" | "share", _) => "it reaches the network",
+        ("traffic", _) => "it records from this PC's network",
         ("actors", _) => "it reaches agents or permissions",
         ("scripts", _) => "it reaches other scripts",
         ("data" | "library" | "picture", _)
@@ -240,6 +241,7 @@ const APP_AREAS: &[&str] = &[
     "scripts",
     "session",
     "share",
+    "traffic",
     "updates",
     "view",
 ];
