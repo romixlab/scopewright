@@ -24,7 +24,7 @@ agents:
   can: Find from a recorded accelerometer and gyroscope what the numbers of a track mean, and how its sensor is mounted.
   reach: [session.orientations.find, session.orientations.find_mounting]
   lacks: Only the Z axis is looked for as up, and nothing is set by itself.
-  words: [IMU, quaternion order, Euler order, accelerometer, calibrate, mounting, NED, ENU]
+  words: [IMU, quaternion order, Euler order, accelerometer, calibrate, mounting, north east down, aircraft]
 ---
 
 Written, not yet compiled or run.

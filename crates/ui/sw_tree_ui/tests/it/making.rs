@@ -7,6 +7,7 @@ use futures_lite::future::block_on;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{Data as _, PartContentOwned, PartWanted};
 use sw_panel_files::file::PanelFile;
+use sw_panel_files::{UseKindOwned, UseOwned};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -55,7 +56,8 @@ fn the_ticked_items_become_a_panel_that_opens() {
     assert_eq!(panel.title, "Bench 3");
     let labels: Vec<&str> = panel.nodes.iter().map(|node| node.label.as_str()).collect();
     assert_eq!(labels, ["Plug", "", "Vbus", "Current"], "a section for the group, and its grid");
-    assert_eq!(panel.uses.iter().map(|entry| entry.api.as_str()).collect::<Vec<_>>(), ["sw_fake_device"]);
+    let uses_the_supply = |entry: &UseOwned| matches!(&entry.kind, UseKindOwned::Device { api } if api.as_str() == "sw_fake_device");
+    assert!(panel.uses.iter().any(uses_the_supply), "{:?}", panel.uses);
     let kinds: Vec<String> = bench.widgets().into_iter().map(|(kind, _)| kind).collect();
     assert_eq!(kinds, [PANEL_FILE], "its tile opens");
     let told = sw_panels::take_made(&h.ctx, MADE).expect("the tile opens unlocked");

@@ -9,9 +9,9 @@ use sw_camera_api::is_camera;
 use sw_camera_in::Leave;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_camera_in::NotRecorded;
-use sw_capture_api::{
-    CaptureError, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned, RecordStartedOwned, RefusalOwned, RefusedSourceOwned,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_capture_api::CaptureError;
+use sw_capture_api::{RecordErrorOwned, RecordOntoOwned, RecordSpecOwned, RecordStartedOwned, RefusalOwned, RefusedSourceOwned};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
