@@ -22,7 +22,7 @@ sw_capture_api = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 # the numbers in effect at a time
 sw_track_reads = { workspace = true }
-wire_weaver = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 

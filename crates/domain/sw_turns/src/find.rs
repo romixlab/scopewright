@@ -239,7 +239,7 @@ impl<'a> Place<'a> {
             return Ok(Some((self.facts.id, axes)));
         }
         let mut others: Vec<&TrackFacts> = self.tracks.facts().filter(|other| self.is_beside(other)).collect();
-        others.sort_by_key(|other| is_without_gravity(&other.label));
+        others.sort_by_cached_key(|other| (is_without_gravity(&other.label), other.label.clone(), other.id.0));
         // a track whose definition does not read is no sensor to compare with
         Ok(others.into_iter().find_map(|other| {
             let (icons, parts) = parts_of(self.store, other, self.decoders).ok()?;
