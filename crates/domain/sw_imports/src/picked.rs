@@ -179,6 +179,24 @@ pub fn vcd_reader() -> ReaderId {
     }
 }
 
+/// The app's own reader of FST files (FILE-40).
+#[must_use]
+pub fn fst_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::FST.to_owned(),
+    }
+}
+
+/// The app's own reader of GHW files (FILE-40).
+#[must_use]
+pub fn ghw_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::GHW.to_owned(),
+    }
+}
+
 /// The app's own reader of captures of sigrok and `PulseView` (FILE-39).
 #[must_use]
 pub fn sigrok_reader() -> ReaderId {

@@ -57,6 +57,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Captures of sigrok and PulseView (`.sr`) open on the timeline: digital channels as a lane, analog ones as curves (FILE-39).
 - Binary and CSV exports of Saleae Logic 2 import as captures; a `.sal` file says which export works (FILE-39).
 - A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).
+- A simulation with steps of 1 fs that lasts longer than 2 h 34 min is refused, and the limit is named (FILE-38).
+- FST files of GTKWave, Verilator and other simulators open on the timeline, and their scopes can be picked (FILE-40).
+- GHW files of GHDL open on the timeline, with enumerations as states and records as separate signals (FILE-40).
 - The Robot view shows forces and torques as arrows, with a scale, a legend and their values (FILE-37).
 - The Robot view colours parts by one quantity, such as a temperature, and tells each value as text (FILE-37).
 - The Robot view draws the path of a point, such as the gripper, over the last seconds (FILE-37).

@@ -1,7 +1,7 @@
 //! Files by the reader as a module of the app has it.
 
 use crate::corpus::ALL;
-use crate::recorded::{fine_numbers, labels, left_out, levels, module, notes, numbers, read, scopes, texts};
+use crate::recorded::{fine_numbers, labels, left_out, levels, module, notes, numbers, read, scopes, starts, texts};
 use eventfull_table_host::FeedLink;
 use eventfull_table_testkit::{Sample, check_recordings};
 use sw_waves::VCD;
@@ -101,6 +101,20 @@ fn times_that_do_not_fit_and_that_go_back_are_told() {
     );
     assert!(left_out(&whole).iter().any(|text| text.contains("past the end of the timeline")));
     assert!(notes(&whole).iter().any(|text| text.contains("Times that go back") && text.ends_with(": 1.")));
+}
+
+#[test]
+fn a_simulation_too_long_for_its_femtoseconds_is_refused_with_the_limit() {
+    let file = |changes: &str| format!("$timescale 1 fs $end $var wire 1 ! s $end $enddefinitions $end\n{changes}\n");
+    let error = read(file("#1 1! #9223372036854775808 0!").as_bytes(), &[]).expect_err("2 h 34 min have passed");
+    let error = format!("{error:?}");
+    assert!(error.contains("steps of 1 fs") && error.contains("2 h 34 min"), "{error}");
+    // whole picoseconds have room, though the file counts in femtoseconds
+    let whole = read(file("#1000 1! #9223372036854776000 0!").as_bytes(), &[]).expect("it reads");
+    let after = 9_223_372_036_854_776_000_u64;
+    let nanos = i64::try_from(after / 1_000_000).expect("it fits");
+    assert_eq!(starts(&whole, "s"), [(0, "1".to_owned()), (nanos, "0".to_owned())]);
+    assert_eq!(left_out(&whole), [""; 0]);
 }
 
 #[test]

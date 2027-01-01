@@ -1,12 +1,15 @@
-//! Any bytes as a VCD file, for the fuzz target `vcd`, the replay of its corpus and the other tests.
+//! Any bytes as a file with waveforms, for the fuzz target of each format, the replay of its corpus and the other tests.
 
+use core::pin::pin;
+use core::task::{Context, Poll, Waker};
 use std::collections::BTreeSet;
 use sw_waves::keep::{Keep, Tracks, Value, WAITING_MAX};
-use sw_waves::vcd::{Changes, Counts, Head, HeadError, Kind, Moment, Pause, SIGNALS_MAX, Signals};
+use sw_waves::vcd::{Counts, Kind, Moment, Pause, SIGNALS_MAX, Signals, Step};
+use sw_waves::{FST, GHW, VCD, fst, ghw, vcd};
 use ww_si::Bytes;
 
-/// More than the items that one change makes: those of every signal that ends with the file.
-const CHANGE_MAX: Bytes<u64> = Bytes::new(SIGNALS_MAX as u64 * 4 << 10);
+/// More than the items that are made at once: two for every signal, its last change and its end with the file.
+const CHANGE_MAX: Bytes<u64> = Bytes::new((SIGNALS_MAX as u64 * 8) << 10);
 
 /// Writes the items as the app does, and checks what comes against what a reader of a file promises.
 struct Checked {
@@ -14,6 +17,19 @@ struct Checked {
     tracks: Tracks,
     last: Moment,
     changes: u64,
+}
+
+impl Checked {
+    /// For a file with `signals`, whose times count in `step`.
+    fn new(signals: &Signals, step: Step) -> Self {
+        assert!(signals.taken().len() <= SIGNALS_MAX, "{} signals", signals.taken().len());
+        Self {
+            kinds: signals.taken().iter().map(|signal| signal.kind).collect(),
+            tracks: Tracks::new(signals, step),
+            last: Moment::ZERO,
+            changes: 0,
+        }
+    }
 }
 
 impl Keep for Checked {
@@ -42,27 +58,82 @@ impl Keep for Checked {
     }
 }
 
-/// Reads `file` in pieces of `size` bytes and says how many changes it has and what was wrong with them.
+/// The changes of a file of either format that is read from its start to its end.
+enum Changes {
+    Vcd(vcd::Changes),
+    Ghw(ghw::Changes),
+}
+
+impl Changes {
+    fn read(&mut self, keep: &mut Checked) -> Pause {
+        match self {
+            Self::Vcd(changes) => changes.read(keep),
+            Self::Ghw(changes) => changes.read(keep),
+        }
+    }
+
+    fn feed(&mut self, piece: Vec<u8>, is_last: bool) {
+        match self {
+            Self::Vcd(changes) => changes.feed(piece, is_last),
+            Self::Ghw(changes) => changes.feed(piece, is_last),
+        }
+    }
+
+    fn counts(&self) -> Counts {
+        match self {
+            Self::Vcd(changes) => changes.counts().clone(),
+            Self::Ghw(changes) => changes.counts().clone(),
+        }
+    }
+}
+
+/// Reads `file` by the reader with the id `format` in pieces of `size` bytes and says how many changes it has and what was
+/// wrong with them.
 ///
 /// # Errors
 ///
-/// Its definitions do not read.
+/// Its definitions do not read: the sentence that says why.
 ///
 /// # Panics
 ///
 /// When the reader stands still, holds more than it may or breaks the order of the items: what the fuzzer looks for.
-pub fn read(file: &[u8], size: usize) -> Result<(u64, Counts), HeadError> {
-    let (head, at) = head(file, size)?;
-    let step = head.step().unwrap_or_default();
-    let signals: Signals = head.into_signals();
-    assert!(signals.taken().len() <= SIGNALS_MAX, "{} signals", signals.taken().len());
-    let mut keep = Checked {
-        kinds: signals.taken().iter().map(|signal| signal.kind).collect(),
-        tracks: Tracks::new(&signals, step),
-        last: Moment::ZERO,
-        changes: 0,
-    };
-    let mut changes = Changes::new(signals, step, Bytes::new(at as u64));
+pub fn read(format: &str, file: &[u8], size: usize) -> Result<(u64, Counts), String> {
+    match format {
+        VCD => {
+            let mut head = vcd::Head::new(BTreeSet::new());
+            definitions(file, size, |piece, is_last| head.feed(piece, is_last).map_err(|error| error.to_string()))?;
+            let (step, at) = (head.step().unwrap_or_default(), head.at());
+            let keep = Checked::new(head.signals(), step);
+            let changes = vcd::Changes::new(head.into_signals(), step, at);
+            Ok(values((file, size, at), Changes::Vcd(changes), keep))
+        }
+        GHW => {
+            let mut head = ghw::Head::new(BTreeSet::new());
+            definitions(file, size, |piece, is_last| head.feed(piece, is_last).map_err(|error| error.to_string()))?;
+            let (step, at) = (head.step(), head.at());
+            let keep = Checked::new(head.signals(), step);
+            Ok(values((file, size, at), Changes::Ghw(ghw::Changes::new(head)), keep))
+        }
+        FST => blocks(file),
+        _ => panic!("no reader {format}"),
+    }
+}
+
+/// Hands the pieces of `file` to `feed` until that has the definitions.
+fn definitions(file: &[u8], size: usize, mut feed: impl FnMut(Vec<u8>, bool) -> Result<bool, String>) -> Result<(), String> {
+    let mut left = file;
+    loop {
+        let (piece, rest) = left.split_at(size.min(left.len()));
+        left = rest;
+        if feed(piece.to_vec(), rest.is_empty())? {
+            return Ok(());
+        }
+    }
+}
+
+/// Reads the changes behind the byte `at` of `file`.
+fn values((file, size, at): (&[u8], usize, Bytes<u64>), mut changes: Changes, mut keep: Checked) -> (u64, Counts) {
+    let at = usize::try_from(at.get()).expect("a place in the file");
     let mut left = file.get(at..).expect("the definitions end in the file");
     loop {
         match changes.read(&mut keep) {
@@ -77,21 +148,51 @@ pub fn read(file: &[u8], size: usize) -> Result<(u64, Counts), HeadError> {
         take(&mut keep.tracks);
     }
     take(&mut keep.tracks);
-    Ok((keep.changes, changes.counts().clone()))
+    (keep.changes, changes.counts())
 }
 
-/// Reads the definitions of `file`, and says where they end.
-fn head(file: &[u8], size: usize) -> Result<(Head, usize), HeadError> {
-    let mut head = Head::new(BTreeSet::new());
-    let mut left = file;
-    loop {
-        let (piece, rest) = left.split_at(size.min(left.len()));
-        left = rest;
-        if head.feed(piece.to_vec(), rest.is_empty())? {
-            let at = usize::try_from(head.at().get()).expect("a place in the file");
-            return Ok((head, at));
-        }
+/// A file in memory.
+struct InMemory<'f>(&'f [u8]);
+
+impl fst::File for InMemory<'_> {
+    type Error = String;
+
+    async fn bytes(&mut self, at: Bytes<u64>, length: Bytes<u64>) -> Result<Vec<u8>, String> {
+        let end = at.get().checked_add(length.get()).expect("the reader compares the lengths");
+        let range = usize::try_from(at.get()).expect("it fits")..usize::try_from(end).expect("it fits");
+        Ok(self.0.get(range).expect("the reader asks for bytes within the file").to_vec())
     }
+}
+
+/// What `work` comes to, which never waits: the bytes it asks for are in memory.
+fn done<T>(work: impl Future<Output = T>) -> T {
+    match pin!(work).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(done) => done,
+        Poll::Pending => panic!("it waits for bytes that are there"),
+    }
+}
+
+/// Reads an FST `file`, which is asked for by place and not in pieces.
+fn blocks(file: &[u8]) -> Result<(u64, Counts), String> {
+    let sentence = |failure: fst::Failure<String>| match failure {
+        fst::Failure::File(why) => why,
+        fst::Failure::Format(error) => error.to_string(),
+    };
+    let mut memory = InMemory(file);
+    let size = Bytes::new(file.len() as u64);
+    let head = done(fst::open(&mut memory, size, BTreeSet::new())).map_err(sentence)?;
+    let mut keep = Checked::new(head.signals(), head.step());
+    let mut changes = fst::Changes::new(head);
+    loop {
+        match changes.read(&mut keep) {
+            Pause::End => break,
+            Pause::Piece => done(changes.load(&mut memory)).map_err(sentence)?,
+            Pause::Full => {}
+        }
+        take(&mut keep.tracks);
+    }
+    take(&mut keep.tracks);
+    Ok((keep.changes, changes.counts().clone()))
 }
 
 /// Takes all items and checks them.

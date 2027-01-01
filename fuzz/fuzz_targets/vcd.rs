@@ -10,5 +10,5 @@ mod fuzzed;
 fuzz_target!(|data: &[u8]| {
     let size = data.first().map_or(1, |first| usize::from(*first).max(1));
     // a file whose definitions do not read is as good as one that does
-    let _ = fuzzed::read(data, size);
+    let _ = fuzzed::read(sw_waves::VCD, data, size);
 });

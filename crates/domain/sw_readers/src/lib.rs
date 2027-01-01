@@ -19,7 +19,7 @@ pub use sw_captures::{SALEAE, SALEAE_EXTENSIONS, SIGROK, SIGROK_EXTENSIONS};
 pub use sw_mcap::{MCAP, MCAP_EXTENSIONS};
 pub use sw_pcap::{EXTENSIONS as PACKETS_EXTENSIONS, PACKETS};
 pub use sw_sound_reader::{FILES as SOUND, RAW as SOUND_RAW};
-pub use sw_waves::{VCD, VCD_EXTENSIONS};
+pub use sw_waves::{FST, FST_EXTENSIONS, GHW, GHW_EXTENSIONS, VCD, VCD_EXTENSIONS};
 
 pub use can_log::{CAN_LOG, CAN_LOG_EXTENSIONS, LogItems, LogItemsOwned, is_can_log};
 pub use csv::{

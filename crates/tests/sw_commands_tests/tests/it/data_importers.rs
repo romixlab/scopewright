@@ -91,6 +91,9 @@ async fn a_sound_a_capture_a_can_log_and_files_of_values_come_onto_the_timeline(
     std::fs::write(&mcap, include_bytes!("../../../../../fuzz/corpus/mcap/by_hand")).expect("written");
     let vcd = folder.join("adder.vcd");
     std::fs::write(&vcd, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
+    let (fst, ghw) = (folder.join("adder.fst"), folder.join("adder.ghw"));
+    std::fs::write(&fst, include_bytes!("../../../../../fuzz/corpus/fst/all")).expect("written");
+    std::fs::write(&ghw, include_bytes!("../../../../../fuzz/corpus/ghw/all")).expect("written");
     let session = folder.join("i2c.sr");
     std::fs::write(&session, include_bytes!("../../../../../fuzz/corpus/captures/session")).expect("written");
     let [digital, analog] = ["digital.csv", "analog_0.bin"].map(|name| folder.join(name));
@@ -103,6 +106,8 @@ async fn a_sound_a_capture_a_can_log_and_files_of_values_come_onto_the_timeline(
         ("CAN log", &capture),
         ("MCAP", &mcap),
         ("VCD", &vcd),
+        ("FST", &fst),
+        ("GHW", &ghw),
         ("sigrok", &session),
         ("Saleae Logic 2", &digital),
         ("Saleae Logic 2", &analog),
@@ -123,7 +128,7 @@ async fn the_scopes_of_a_simulation_are_picked_with_the_settings() {
     let vcd = bench.root.path().join("adder.vcd");
     std::fs::write(&vcd, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
     let importer = named(&bench, "VCD").await;
-    let picked = r#"{"tech.vhrd.scopewright-readers.vcd": {"scopes": ["top.cpu"]}}"#;
+    let picked = r#"{"tech.vhrd.scopewright-readers.waves": {"scopes": ["top.cpu"]}}"#;
     let job = import(&bench, &Bench::person(), new(disk(&vcd), importer, picked)).await;
     assert_eq!(bench.ended(job.expect("begun")).await, JobStateOwned::Done);
     let tracks = listed(&bench, everything()).await;

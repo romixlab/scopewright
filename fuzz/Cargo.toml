@@ -141,6 +141,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "fst"
+path = "fuzz_targets/fst.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ghw"
+path = "fuzz_targets/ghw.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "capture_filter"
 path = "fuzz_targets/capture_filter.rs"
 test = false

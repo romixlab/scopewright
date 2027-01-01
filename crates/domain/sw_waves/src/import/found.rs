@@ -1,7 +1,9 @@
 //! What a file holds, as the app is told before its changes are read.
 
+use super::refused;
 use crate::keep::Tracks;
-use crate::vcd::{Head, SIGNALS_MAX, Signals, Told};
+use crate::signals::{SIGNALS_MAX, Signals, Told};
+use crate::time::Step;
 use eventfull_reader_module::api::{FoundClockOwned, FoundOwned, LeftOutOwned, RecordingOwned};
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, name, sentence};
 use eventfull_reader_module::{BundleOwned, Result as ReadResult, failed};
@@ -14,11 +16,22 @@ use ww_si::Count;
 use ww_si::units::Item;
 use ww_tape::{ClockNum, TypedItemOwned};
 
+/// What the definitions of a file say, whatever its format.
+pub(super) struct Said<'h> {
+    pub(super) signals: &'h Signals,
+    /// The step of its times; `None` where the file does not say one.
+    pub(super) step: Option<Step>,
+    /// How many places in the definitions are damaged and passed over.
+    pub(super) damaged: Count<Item, u64>,
+    /// What else there is to know, in sentences.
+    pub(super) notes: Vec<String>,
+}
+
 /// The clock of the file.
 const CLOCK: ClockNum = ClockNum::new(1);
 
 /// Why nothing of a file with `signals` can be shown; `None` where something can.
-pub(super) fn nothing(signals: &Signals) -> Option<String> {
+fn nothing(signals: &Signals) -> Option<String> {
     if !signals.taken().is_empty() {
         return None;
     }
@@ -34,15 +47,19 @@ pub(super) fn nothing(signals: &Signals) -> Option<String> {
     })
 }
 
-/// What the file called `file_name` holds: the `tracks` of the signals that `head` defines, and its scopes.
+/// What the file called `file_name` holds: the signals and scopes that `head` says, and the tracks for the signals.
 ///
 /// # Errors
 ///
-/// The list of scopes cannot be written.
-pub(super) fn found(file_name: &str, head: &Head, tracks: &Tracks) -> ReadResult<FoundOwned> {
+/// Nothing of it can be shown, or the list of scopes cannot be written.
+pub(super) fn found(file_name: &str, head: &Said<'_>) -> ReadResult<(FoundOwned, Tracks)> {
     let file_name = name(file_name);
-    let signals = head.signals();
-    let (tracks, mut bundles) = tracks.defined(signals, (&file_name, CLOCK));
+    let signals = head.signals;
+    if let Some(why) = nothing(signals) {
+        return Err(refused(&why));
+    }
+    let lanes = Tracks::new(signals, head.step.unwrap_or_default());
+    let (tracks, mut bundles) = lanes.defined(signals, (&file_name, CLOCK));
     // the list of scopes needs its definition too
     if !bundles.iter().any(|known| known.hash == SOURCE_API_HASH) {
         bundles.push(BundleOwned { hash: SOURCE_API_HASH.to_vec(), bytes: SOURCE_BUNDLE.to_vec() });
@@ -56,12 +73,13 @@ pub(super) fn found(file_name: &str, head: &Head, tracks: &Tracks) -> ReadResult
         bundles,
         tracks,
     };
-    Ok(FoundOwned {
+    let found = FoundOwned {
         recordings: vec![recording],
         notes: notes(head),
         left_out: left_out(signals),
         ..FoundOwned::default()
-    })
+    };
+    Ok((found, lanes))
 }
 
 /// The scopes of `signals`, for a person to pick from.
@@ -79,11 +97,11 @@ fn about(signals: &Signals) -> ReadResult<TypedItemOwned> {
 }
 
 /// What to know of the definitions.
-fn notes(head: &Head) -> Vec<NoteOwned> {
-    let signals = head.signals();
+fn notes(head: &Said<'_>) -> Vec<NoteOwned> {
+    let signals = head.signals;
     let mut notes = Vec::new();
     let mut add = |level, text: String| notes.push(NoteOwned { level, place: Place::All, text: sentence(&text) });
-    if head.step().is_none() {
+    if head.step.is_none() {
         let text = "The file does not say in what unit it counts its times. They are read as nanoseconds.";
         add(NoteLevel::Doubtful, text.to_owned());
     }
@@ -95,7 +113,7 @@ fn notes(head: &Head) -> Vec<NoteOwned> {
         );
     }
     let counted = [
-        (head.damaged(), "Damaged places in the definitions"),
+        (head.damaged, "Damaged places in the definitions"),
         (
             signals.scopes.merged(),
             "Scopes past the most that are told apart, whose signals count for the scope around them",
@@ -105,6 +123,9 @@ fn notes(head: &Head) -> Vec<NoteOwned> {
         if count.get() > 0 {
             add(NoteLevel::Doubtful, format!("{text}: {}.", count.get()));
         }
+    }
+    for text in &head.notes {
+        add(NoteLevel::Told, text.clone());
     }
     for text in told(signals.twins(), "Further signals with a second name") {
         add(NoteLevel::Told, text);

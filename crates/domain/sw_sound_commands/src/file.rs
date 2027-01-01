@@ -97,6 +97,8 @@ mod tests {
         assert_eq!(kind("candump-2026.log"), Some(Kind::Items(ItemsFile::CanLog)));
         assert_eq!(kind("run_0.mcap"), Some(Kind::Items(ItemsFile::Mcap)));
         assert_eq!(kind("adder.vcd"), Some(Kind::Items(ItemsFile::Vcd)));
+        assert_eq!(kind("adder.FST"), Some(Kind::Items(ItemsFile::Fst)));
+        assert_eq!(kind("adder.ghw"), Some(Kind::Items(ItemsFile::Ghw)));
         assert_eq!(kind("i2c.SR"), Some(Kind::Items(ItemsFile::Sigrok)));
         assert_eq!(kind("digital.csv"), None, "a table may end so too");
         assert_eq!(kind("notes.txt"), None);

@@ -3,7 +3,7 @@
 //!
 //! A new one is a reader of the module and one row of [IMPORTERS]. The extensions of its files are those its reader gives.
 
-use crate::{CAN_LOG, CSV, LABSPEC, MCAP, PACKETS, SALEAE, SIGROK, SOUND, SOUND_RAW, VCD};
+use crate::{CAN_LOG, CSV, FST, GHW, LABSPEC, MCAP, PACKETS, SALEAE, SIGROK, SOUND, SOUND_RAW, VCD};
 
 /// What an importer makes of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +65,20 @@ pub const IMPORTERS: &[OwnImporter] = &[
         reader: VCD,
         name: "VCD",
         about: "Waveforms of a simulation or a logic analyzer (VCD): each signal as a lane, a group for each scope",
+        makes: Makes::Tracks,
+        is_on_page: false,
+    },
+    OwnImporter {
+        reader: FST,
+        name: "FST",
+        about: "Waveforms of a simulation (FST of GTKWave, Verilator and others): each signal as a lane, a group for each scope",
+        makes: Makes::Tracks,
+        is_on_page: false,
+    },
+    OwnImporter {
+        reader: GHW,
+        name: "GHW",
+        about: "Waveforms of a VHDL simulation (GHW of GHDL): each signal as a lane, a group for each scope",
         makes: Makes::Tracks,
         is_on_page: false,
     },

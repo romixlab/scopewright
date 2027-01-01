@@ -73,6 +73,10 @@ pub(crate) enum ItemsFile {
     Mcap,
     /// The waveforms of a VCD file (FILE-38).
     Vcd,
+    /// The waveforms of an FST file (FILE-40).
+    Fst,
+    /// The waveforms of a GHW file (FILE-40).
+    Ghw,
     /// A capture of sigrok or `PulseView` (FILE-39).
     Sigrok,
     /// What Saleae Logic 2 exports as raw data (FILE-39). Its endings are those of tables and raw bytes too, so it has none of
@@ -92,6 +96,12 @@ impl ItemsFile {
         if sw_imports::VCD_EXTENSIONS.contains(&extension) {
             return Some(Self::Vcd);
         }
+        if sw_imports::FST_EXTENSIONS.contains(&extension) {
+            return Some(Self::Fst);
+        }
+        if sw_imports::GHW_EXTENSIONS.contains(&extension) {
+            return Some(Self::Ghw);
+        }
         if sw_imports::SIGROK_EXTENSIONS.contains(&extension) {
             return Some(Self::Sigrok);
         }
@@ -100,7 +110,7 @@ impl ItemsFile {
 
     /// The kind of `source`, whose extension says it is `self`: a capture may hold CAN frames instead of packets.
     fn by_head(self, source: &SourceFile) -> Reply<Self> {
-        if matches!(self, Self::Mcap | Self::Vcd | Self::Sigrok | Self::Saleae) {
+        if matches!(self, Self::Mcap | Self::Vcd | Self::Fst | Self::Ghw | Self::Sigrok | Self::Saleae) {
             return Ok(self);
         }
         let head = source.head(HEAD).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
@@ -109,7 +119,16 @@ impl ItemsFile {
 
     /// The kind of file that `reader` reads; `None` for one that reads no items.
     fn read_by(reader: &ReaderId) -> Option<Self> {
-        let kinds = [Self::Packets, Self::CanLog, Self::Mcap, Self::Vcd, Self::Sigrok, Self::Saleae];
+        let kinds = [
+            Self::Packets,
+            Self::CanLog,
+            Self::Mcap,
+            Self::Vcd,
+            Self::Fst,
+            Self::Ghw,
+            Self::Sigrok,
+            Self::Saleae,
+        ];
         kinds.into_iter().find(|kind| kind.reader() == *reader)
     }
 
@@ -120,6 +139,8 @@ impl ItemsFile {
             Self::CanLog => sw_imports::can_log_reader(),
             Self::Mcap => sw_imports::mcap_reader(),
             Self::Vcd => sw_imports::vcd_reader(),
+            Self::Fst => sw_imports::fst_reader(),
+            Self::Ghw => sw_imports::ghw_reader(),
             Self::Sigrok => sw_imports::sigrok_reader(),
             Self::Saleae => sw_imports::saleae_reader(),
         }
@@ -132,7 +153,7 @@ impl ItemsFile {
             Self::Packets => Some(FileDate::Packets),
             Self::CanLog => Some(FileDate::CanLog),
             Self::Mcap => Some(FileDate::Mcap),
-            Self::Vcd | Self::Sigrok | Self::Saleae => None,
+            Self::Vcd | Self::Fst | Self::Ghw | Self::Sigrok | Self::Saleae => None,
         }
     }
 
@@ -141,7 +162,7 @@ impl ItemsFile {
     fn decoder(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Packets => Some(("net", FRAMES_LABEL)),
-            Self::CanLog | Self::Mcap | Self::Vcd | Self::Sigrok | Self::Saleae => None,
+            Self::CanLog | Self::Mcap | Self::Vcd | Self::Fst | Self::Ghw | Self::Sigrok | Self::Saleae => None,
         }
     }
 }

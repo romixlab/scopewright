@@ -134,6 +134,11 @@ impl Signals {
         Some((place, self.taken.get(place)?.kind))
     }
 
+    /// The codes of those taken in, each with the place of its signal among them, in the order of the codes.
+    pub(crate) fn codes(&self) -> impl Iterator<Item = (&[u8], usize)> {
+        self.codes.iter().map(|(code, place)| (code.as_slice(), *place))
+    }
+
     /// How many the file defines, a signal with two names twice.
     pub fn defined(&self) -> Count<Item, u64> {
         self.defined
