@@ -19,8 +19,8 @@ struct Teller;
 impl LinesDecoder for Teller {
     fn step(&mut self, reading: &Reading, step: Clean, out: &mut dyn Output) {
         let (at, text) = match step {
-            Clean::Level { at, levels } => (at, format!("{at} is {}", shown(levels))),
-            Clean::Change { at, levels } => (at, format!("{at} {}", shown(levels))),
+            Clean::Level { at, levels } => (at, format!("{at} is {}", shown(reading, levels))),
+            Clean::Change { at, levels } => (at, format!("{at} {}", shown(reading, levels))),
             Clean::Gap { from, to } => (from, format!("{from} to {to} unknown")),
             Clean::TakenOut { .. } | Clean::Held { .. } => return,
         };
@@ -30,9 +30,9 @@ impl LinesDecoder for Teller {
     fn finish(&mut self, _reading: &Reading, _out: &mut dyn Output) {}
 }
 
-/// The levels of both lines, and which of them are not known.
-fn shown(levels: Levels) -> String {
-    match levels.unknown() {
+/// The levels of both lines, and which of those that are there are not known.
+fn shown(reading: &Reading, levels: Levels) -> String {
+    match levels.unknown() & reading.present {
         0 => format!("{:02b}", levels.value()),
         unknown => format!("{:02b} unknown {unknown:02b}", levels.value()),
     }

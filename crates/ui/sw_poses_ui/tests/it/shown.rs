@@ -114,8 +114,7 @@ fn the_path_is_named_with_its_span_and_goes_with_an_undo() {
     let served = view.bench.commands.clone().served();
     block_on(served.poses().write(&CallContext::local(), name(), text)).expect("a pose set");
     view.says(&["path of hand: 5 s before the playhead"]);
-    view.h.run_steps(2);
-    assert_eq!(written(&view, "path of hand"), 1, "its name stands at its end");
+    until(&mut view.h, "its name at its end", |h| written_in(&h.output().shapes, "path of hand") == 1);
     undo(&view);
     until(&mut view.h, "no path", |h| !shows(h, "path of"));
 }

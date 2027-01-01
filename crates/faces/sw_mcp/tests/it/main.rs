@@ -51,7 +51,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
 use ww_si::Nanos;
 
-/// Most progress notifications a test client keeps unread.
+/// Most progress notifications a test client keeps unread; those after them are dropped.
 const NOTES_MAX: usize = 64;
 
 /// Bytes the in-memory pipe buffers each way.
@@ -93,7 +93,8 @@ impl ClientHandler for Agent {
     }
 
     async fn on_progress(&self, params: ProgressNotificationParam, _context: NotificationContext<RoleClient>) {
-        self.notes.try_send(params).expect("the test reads its notes");
+        // a test that waits for none reads none: the first ones stay
+        drop(self.notes.try_send(params));
     }
 }
 

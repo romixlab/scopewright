@@ -6329,6 +6329,207 @@
         ]
       }
     },
+    "session.orientations.get": {
+      "description": "What the numbers of `track` mean as an orientation, what says so, and the model that turns by them. Where they mean none, `why` tells the reason, which is no error.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackOrientationInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.orientations.set": {
+      "description": "Has the numbers of `track` say `orientation`, in place of what they said, all orientations of the track. Refused, and nothing changed, where a number it names is not there. Kept with the project, and undone as any edit.  A quaternion `w, x, y, z` in the channels 0 to 3: `form` is `{\"Quaternion\":{\"w\":{\"at\":{\"Channel\":0}}, ...}}`, `direction` is `BodyToWorld` and `up` is `PlusZ`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "orientation": {
+            "$ref": "#/$defs/Orientation"
+          }
+        },
+        "required": [
+          "track",
+          "orientation"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.orientations.clear": {
+      "description": "Takes away what `track` was told to say: names of its numbers such as `qw, qx, qy, qz` count again. Undone as any edit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.orientations.set_model": {
+      "description": "Has the mesh `file` of the project turn as `track` says, its X the nose and its Z the top; `None` for the built-in body. Put the file there first with `data.put_file`. Kept with the project, and undone as any edit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/DataPath"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.record": {
       "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are. A source that does not open is left out and named in the answer; it is an error when none does.",
       "effects": [
@@ -21580,6 +21781,347 @@
             "properties": {
               "Err": {
                 "$ref": "#/$defs/ShareError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "panels.list": {
+      "description": "The panels of the project, by name: what each uses and sets, and whether the person allowed it that on this PC.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PanelList"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PanelError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "panels.check": {
+      "description": "Checks a text or a file of the project: the faults with their lines, and what each part finds now on the connected devices. `devices` chooses a device where several have the API.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "panel": {
+            "$ref": "#/$defs/PanelText"
+          },
+          "devices": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PanelRole"
+                },
+                "maxItems": 16
+              }
+            ]
+          }
+        },
+        "required": [
+          "panel"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PanelCheck"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PanelError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "panels.open": {
+      "description": "Shows the panel `name` in a tile, as a double click on its file does. `layouts.open_widget` with the kind `panel-file` takes a place too.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 251,
+            "description": "At most 251 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OpenedWidget"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PanelError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "panels.read": {
+      "description": "What each part of the panel `name` shows now: its value with the unit, or why it is off. It reads the devices once.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 251,
+            "description": "At most 251 bytes of UTF-8."
+          },
+          "devices": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PanelRole"
+                },
+                "maxItems": 16
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PanelShown"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PanelError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "panels.set": {
+      "description": "Sets the part `part` of the panel `name` to `value`, as a person types it: `3.3`, `3300 mV`, `on`, the label of a choice. The item behind it is written as a command of its own, which asks the person as a write without a panel does.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 251,
+            "description": "At most 251 bytes of UTF-8."
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "At most 48 bytes of UTF-8."
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "At most 512 bytes of UTF-8."
+          },
+          "devices": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PanelRole"
+                },
+                "maxItems": 16
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PanelDone"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PanelError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "panels.press": {
+      "description": "Presses the button `part` of the panel `name`. The method behind it is called as a command of its own, which asks the person as a call without a panel does: each time for one that resets or destroys.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 251,
+            "description": "At most 251 bytes of UTF-8."
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "At most 48 bytes of UTF-8."
+          },
+          "devices": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PanelRole"
+                },
+                "maxItems": 16
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PanelDone"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PanelError"
               }
             },
             "required": [
@@ -41060,6 +41602,423 @@
       "description": "How an operator's track is made: its operator and its label.",
       "title": "OperatorSettings"
     },
+    "Orientation": {
+      "type": "object",
+      "properties": {
+        "form": {
+          "$ref": "#/$defs/OrientationForm",
+          "description": "What the numbers are, and where each is read."
+        },
+        "direction": {
+          "$ref": "#/$defs/OrientationDirection",
+          "description": "Which way they turn."
+        },
+        "up": {
+          "$ref": "#/$defs/OrientationUp",
+          "description": "The axis of the world that points up."
+        },
+        "mounting": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/OrientationMounting"
+            }
+          ],
+          "description": "How the sensor sits on the thing; `None` where its axes are those of the thing."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "What tells it from others, such as `gripper`; `None` for no name."
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "The frame it is given in, such as `odom`; `None` where nobody named it."
+        }
+      },
+      "required": [
+        "form",
+        "direction",
+        "up"
+      ],
+      "additionalProperties": false,
+      "description": "How the numbers of a track say an orientation.",
+      "title": "Orientation"
+    },
+    "OrientationAbout": {
+      "oneOf": [
+        {
+          "const": "Fixed",
+          "description": "They stay those of the world."
+        },
+        {
+          "const": "Turning",
+          "description": "Each is that of the thing as the angles before turned it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether the axes of three angles turn along.",
+      "title": "OrientationAbout"
+    },
+    "OrientationAxis": {
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "The X axis."
+        },
+        {
+          "const": "Y",
+          "description": "The Y axis."
+        },
+        {
+          "const": "Z",
+          "description": "The Z axis."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "An axis to turn about.",
+      "title": "OrientationAxis"
+    },
+    "OrientationDirection": {
+      "oneOf": [
+        {
+          "const": "BodyToWorld",
+          "description": "What the body sees into the world."
+        },
+        {
+          "const": "WorldToBody",
+          "description": "What the world sees into the body."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which way the numbers of an orientation turn.",
+      "title": "OrientationDirection"
+    },
+    "OrientationForm": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Quaternion": {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "$ref": "#/$defs/OrientationNumber",
+                  "description": "Its real part."
+                },
+                "x": {
+                  "$ref": "#/$defs/OrientationNumber",
+                  "description": "Its part along X."
+                },
+                "y": {
+                  "$ref": "#/$defs/OrientationNumber",
+                  "description": "Its part along Y."
+                },
+                "z": {
+                  "$ref": "#/$defs/OrientationNumber",
+                  "description": "Its part along Z."
+                }
+              },
+              "required": [
+                "w",
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Quaternion"
+          ],
+          "additionalProperties": false,
+          "description": "A quaternion."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Angles": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "$ref": "#/$defs/OrientationAxis",
+                  "description": "The axis of the first angle."
+                },
+                "second": {
+                  "$ref": "#/$defs/OrientationAxis",
+                  "description": "The axis of the second, not that of the first."
+                },
+                "third": {
+                  "$ref": "#/$defs/OrientationAxis",
+                  "description": "The axis of the third, not that of the second."
+                },
+                "about": {
+                  "$ref": "#/$defs/OrientationAbout",
+                  "description": "Whether the axes turn along."
+                },
+                "unit": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/OrientationUnit"
+                    }
+                  ],
+                  "description": "The unit of the angles; `None` for the one the track tells, else radians."
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/OrientationNumber"
+                  },
+                  "maxItems": 3,
+                  "description": "The three angles, in this order."
+                }
+              },
+              "required": [
+                "first",
+                "second",
+                "third",
+                "about",
+                "values"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Angles"
+          ],
+          "additionalProperties": false,
+          "description": "Three angles, turned in this order. Roll, pitch and yaw of ROS and URDF are `X`, `Y`, `Z` about `Fixed` axes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Matrix": {
+              "type": "object",
+              "properties": {
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/OrientationNumber"
+                  },
+                  "maxItems": 9,
+                  "description": "Its nine numbers, by rows."
+                }
+              },
+              "required": [
+                "values"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Matrix"
+          ],
+          "additionalProperties": false,
+          "description": "A rotation matrix, whose columns are the turned axes."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the numbers of an orientation are.",
+      "title": "OrientationForm"
+    },
+    "OrientationMounting": {
+      "type": "object",
+      "properties": {
+        "roll": {
+          "type": "string",
+          "description": "About X. A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+          "x-quantity": "fixed",
+          "x-unit": "°",
+          "x-storage": "f64"
+        },
+        "pitch": {
+          "type": "string",
+          "description": "About Y. A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+          "x-quantity": "fixed",
+          "x-unit": "°",
+          "x-storage": "f64"
+        },
+        "yaw": {
+          "type": "string",
+          "description": "About Z. A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+          "x-quantity": "fixed",
+          "x-unit": "°",
+          "x-storage": "f64"
+        }
+      },
+      "required": [
+        "roll",
+        "pitch",
+        "yaw"
+      ],
+      "additionalProperties": false,
+      "description": "How a sensor sits on the thing: turned from the axes of the thing about X, then Y, then Z, which stay where they are. X is the nose of the thing, Y its left side, Z its top. A sensor upside down has a roll of 180 degrees.",
+      "title": "OrientationMounting"
+    },
+    "OrientationNumber": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackId"
+            }
+          ],
+          "description": "Another track that holds it; `None` for the track itself."
+        },
+        "at": {
+          "$ref": "#/$defs/OrientationPart",
+          "description": "Which number of the track."
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "additionalProperties": false,
+      "description": "Where a number of an orientation is read.",
+      "title": "OrientationNumber"
+    },
+    "OrientationPart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Channel": {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "channel"
+            }
+          },
+          "required": [
+            "Channel"
+          ],
+          "additionalProperties": false,
+          "description": "The channel of a series, 0 the first."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Field": {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Field"
+          ],
+          "additionalProperties": false,
+          "description": "The field of an item at this path, such as `q.w`; `session.fields.of_track` lists them."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which number of a track.",
+      "title": "OrientationPart"
+    },
+    "OrientationUnit": {
+      "oneOf": [
+        {
+          "const": "Radians",
+          "description": "Radians."
+        },
+        {
+          "const": "Degrees",
+          "description": "Degrees."
+        },
+        {
+          "const": "Turns",
+          "description": "Turns."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The unit of angles.",
+      "title": "OrientationUnit"
+    },
+    "OrientationUp": {
+      "oneOf": [
+        {
+          "const": "PlusX",
+          "description": "X up."
+        },
+        {
+          "const": "MinusX",
+          "description": "X down."
+        },
+        {
+          "const": "PlusY",
+          "description": "Y up."
+        },
+        {
+          "const": "MinusY",
+          "description": "Y down."
+        },
+        {
+          "const": "PlusZ",
+          "description": "Z up, as east, north, up."
+        },
+        {
+          "const": "MinusZ",
+          "description": "Z down, as north, east, down."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The axis of the world that points up.",
+      "title": "OrientationUp"
+    },
     "Origin": {
       "oneOf": [
         {
@@ -41748,6 +42707,482 @@
       "description": "How a packet lane is made: the frames of a capture that pass a display filter, as they are.",
       "title": "PacketsSettings"
     },
+    "PanelBinding": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "The id of the part. At most 48 bytes of UTF-8."
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A number counted from 1, never 0, written as text with its unit: `1 line` (from 1 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "line"
+            }
+          ],
+          "description": "The line of the part, 1 the first."
+        },
+        "names": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "What it names: `psu.output.voltage`, `timeline.fold_lanes`; empty for a part that needs a module. At most 320 bytes of UTF-8."
+        },
+        "finds": {
+          "$ref": "#/$defs/PanelFinding",
+          "description": "What that is now."
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 320,
+              "description": "At most 320 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it does not work; `None` for one that fits."
+        }
+      },
+      "required": [
+        "part",
+        "names",
+        "finds"
+      ],
+      "additionalProperties": false,
+      "description": "What a part of a panel is bound to.",
+      "title": "PanelBinding"
+    },
+    "PanelCheck": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 120,
+              "description": "At most 120 bytes of UTF-8."
+            }
+          ],
+          "description": "Its title; `None` while it has faults."
+        },
+        "faults": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PanelFault"
+          },
+          "maxItems": 16,
+          "description": "What is wrong with the text, the first [PANEL_FAULTS_MAX]; none for a panel. A fault of the text as a whole, of `uses` or of a group hides those after it or in it."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PanelSeat"
+          },
+          "maxItems": 255,
+          "description": "The devices it names, each with the one connected that it stands for."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PanelBinding"
+          },
+          "maxItems": 1024,
+          "description": "What each part that shows, sets or calls something is bound to. A part stands here again for a condition that does not fit."
+        },
+        "sets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 320,
+            "description": "At most 320 bytes of UTF-8."
+          },
+          "maxItems": 255,
+          "description": "What it sets and calls, a line each: what the person allows."
+        }
+      },
+      "required": [
+        "faults",
+        "devices",
+        "parts",
+        "sets"
+      ],
+      "additionalProperties": false,
+      "description": "What a check of a panel found.",
+      "title": "PanelCheck"
+    },
+    "PanelDevice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "The id it has in the panel: `psu`. At most 48 bytes of UTF-8."
+        },
+        "api": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "The crate of its API. At most 120 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "id",
+        "api"
+      ],
+      "additionalProperties": false,
+      "description": "A device that a panel names.",
+      "title": "PanelDevice"
+    },
+    "PanelDone": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "What it wrote or called: `devices.psu0.output.voltage`, or `settings/timeline.fold_lanes`. At most 320 bytes of UTF-8."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "The value it has then, with its unit, or what the call answered. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "target",
+        "said"
+      ],
+      "additionalProperties": false,
+      "description": "What a part of a panel did.",
+      "title": "PanelDone"
+    },
+    "PanelEntry": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 251,
+          "description": "Its name, that of its file without the ending. At most 251 bytes of UTF-8."
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 120,
+              "description": "At most 120 bytes of UTF-8."
+            }
+          ],
+          "description": "Its title; `None` for a file that is no panel."
+        },
+        "trouble": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 320,
+              "description": "At most 320 bytes of UTF-8."
+            }
+          ],
+          "description": "Why its file does not read, the line first; `None` for one that does."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PanelDevice"
+          },
+          "maxItems": 32,
+          "description": "The devices it names."
+        },
+        "sets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 320,
+            "description": "At most 320 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "What it sets and calls, a line each: what the person allows."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many devices and lines are left out here; `check` tells all of them. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "permission": {
+          "$ref": "#/$defs/PanelPermission",
+          "description": "Whether its controls work for the person."
+        }
+      },
+      "required": [
+        "name",
+        "devices",
+        "sets",
+        "left_out",
+        "permission"
+      ],
+      "additionalProperties": false,
+      "description": "One panel of a project.",
+      "title": "PanelEntry"
+    },
+    "PanelError": {
+      "oneOf": [
+        {
+          "const": "NoPanel",
+          "description": "The project has no panel of that name."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotRead": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 320,
+                  "description": "Why. At most 320 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotRead"
+          ],
+          "additionalProperties": false,
+          "description": "The file of the panel does not read."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "BadText": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "string",
+                  "description": "The line, 1 the first. A number counted from 1, never 0, written as text with its unit: `1 line` (from 1 to 4294967295). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "line"
+                },
+                "column": {
+                  "type": "string",
+                  "description": "The character in it, 1 the first. A number counted from 1, never 0, written as text with its unit: `1 char` (from 1 to 4294967295). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "char"
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 320,
+                  "description": "What is wrong there. At most 320 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "line",
+                "column",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "BadText"
+          ],
+          "additionalProperties": false,
+          "description": "The file is no panel: its first fault."
+        },
+        {
+          "const": "BadDevices",
+          "description": "`devices` names an entry that is no device of the panel, or one twice."
+        },
+        {
+          "const": "NoPart",
+          "description": "The panel has no part of that id."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "OtherPart": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 320,
+                  "description": "What to do instead. At most 320 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "OtherPart"
+          ],
+          "additionalProperties": false,
+          "description": "The part is not one of those the command is for."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Off": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 320,
+                  "description": "Why. At most 320 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Off"
+          ],
+          "additionalProperties": false,
+          "description": "The part is off now."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "BadValue": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 320,
+                  "description": "Why. At most 320 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "BadValue"
+          ],
+          "additionalProperties": false,
+          "description": "The part does not take the value."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotDone": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 320,
+                  "description": "Why. At most 320 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotDone"
+          ],
+          "additionalProperties": false,
+          "description": "The command behind it did nothing."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a command of panel files did nothing.",
+      "title": "PanelError"
+    },
+    "PanelFault": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "string",
+          "description": "The line, 1 the first. A number counted from 1, never 0, written as text with its unit: `1 line` (from 1 to 4294967295). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "line"
+        },
+        "column": {
+          "type": "string",
+          "description": "The character in it, 1 the first. A number counted from 1, never 0, written as text with its unit: `1 char` (from 1 to 4294967295). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "char"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "What is wrong there. At most 320 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "line",
+        "column",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "One thing wrong with the text of a panel.",
+      "title": "PanelFault"
+    },
+    "PanelFinding": {
+      "oneOf": [
+        {
+          "const": "Fits",
+          "description": "An item or a setting that fits the part."
+        },
+        {
+          "const": "NotConnected",
+          "description": "The device is not connected, so nothing is known of the item."
+        },
+        {
+          "const": "Missing",
+          "description": "The device has no such item, or a project no such setting."
+        },
+        {
+          "const": "Unfit",
+          "description": "The item is there, of another type or unit than the part takes."
+        },
+        {
+          "const": "NotHere",
+          "description": "This part needs a module or a newer Scopewright, so it stays off."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the name that a part is bound to finds.",
+      "title": "PanelFinding"
+    },
     "PanelLane": {
       "type": "object",
       "properties": {
@@ -41950,6 +43385,277 @@
       "additionalProperties": false,
       "description": "A value of a small lane, in the lane's unit.",
       "title": "PanelLaneValue"
+    },
+    "PanelList": {
+      "type": "object",
+      "properties": {
+        "panels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PanelEntry"
+          },
+          "maxItems": 64,
+          "description": "Each, by name."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many more there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "panels",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "The panels of a project.",
+      "title": "PanelList"
+    },
+    "PanelPart": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Its id, which `set` and `press` take. At most 48 bytes of UTF-8."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Its word in the text: `reading`, `field`, `button`. At most 48 bytes of UTF-8."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Its label. At most 120 bytes of UTF-8."
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Its value, cut where it is long; `None` for a button, and for a part that shows none now."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "The unit of the value, empty for none. At most 48 bytes of UTF-8."
+        },
+        "off": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 320,
+              "description": "At most 320 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it is off; `None` for one that works."
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 320,
+              "description": "At most 320 bytes of UTF-8."
+            }
+          ],
+          "description": "That its value is past a limit of the panel."
+        },
+        "takes": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What `set` takes here: the limits, or the labels of a choice, one in each line; empty where the panel sets none. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "part",
+        "kind",
+        "label",
+        "unit",
+        "takes"
+      ],
+      "additionalProperties": false,
+      "description": "What one part of a panel shows now.",
+      "title": "PanelPart"
+    },
+    "PanelPermission": {
+      "oneOf": [
+        {
+          "const": "NotNeeded",
+          "description": "It sets and calls nothing, so nobody is asked."
+        },
+        {
+          "const": "Allowed",
+          "description": "The person allowed exactly this list."
+        },
+        {
+          "const": "NotAllowed",
+          "description": "The person did not allow this list: the tile asks them. No command does that."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether the person allowed a panel what it sets, on this PC and in this project. It is about the person's own clicks in the tile: a call of an agent is judged by the item behind the part, whatever stands here.",
+      "title": "PanelPermission"
+    },
+    "PanelRole": {
+      "type": "object",
+      "properties": {
+        "device": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "The id of the entry in the panel: `psu`. At most 48 bytes of UTF-8."
+        },
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The role of the connected device: `supply0`."
+        }
+      },
+      "required": [
+        "device",
+        "role"
+      ],
+      "additionalProperties": false,
+      "description": "Which connected device an entry of a panel stands for. Without one it is the device whose role is the entry's id, else the only one with that API.",
+      "title": "PanelRole"
+    },
+    "PanelSeat": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "The id it has in the panel: `psu`. At most 48 bytes of UTF-8."
+        },
+        "api": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "The crate of the API it needs. At most 120 bytes of UTF-8."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Role"
+            }
+          ],
+          "description": "The role of the connected device; `None` while none fits."
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 320,
+              "description": "At most 320 bytes of UTF-8."
+            }
+          ],
+          "description": "Why there is none, or why it cannot be used."
+        }
+      },
+      "required": [
+        "id",
+        "api"
+      ],
+      "additionalProperties": false,
+      "description": "A device that a panel names, and the connected one it stands for.",
+      "title": "PanelSeat"
+    },
+    "PanelShown": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Its title. At most 120 bytes of UTF-8."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PanelSeat"
+          },
+          "maxItems": 255,
+          "description": "The devices it names, each with the one connected that it stands for."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PanelPart"
+          },
+          "maxItems": 512,
+          "description": "Its parts in their order, without the groups they stand in."
+        }
+      },
+      "required": [
+        "title",
+        "devices",
+        "parts"
+      ],
+      "additionalProperties": false,
+      "description": "What a panel shows now.",
+      "title": "PanelShown"
+    },
+    "PanelText": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "File": {
+              "type": "string",
+              "maxLength": 251,
+              "description": "At most 251 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "File"
+          ],
+          "additionalProperties": false,
+          "description": "The panel of this name in the project: `supply` for `files/panels/supply.kdl`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Text": {
+              "type": "string",
+              "maxLength": 65536,
+              "description": "At most 65536 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "additionalProperties": false,
+          "description": "This text, which need not be in the project."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A panel to check.",
+      "title": "PanelText"
     },
     "PartAt": {
       "oneOf": [
@@ -54434,6 +56140,70 @@
       "additionalProperties": false,
       "description": "The look chosen for a track.",
       "title": "TrackLookInfo"
+    },
+    "TrackOrientationInfo": {
+      "type": "object",
+      "properties": {
+        "orientation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Orientation"
+            }
+          ],
+          "description": "The orientation its lane draws; `None` where it says none."
+        },
+        "words": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The same in words: `wxyz, body to world, Z up`; empty without one. At most 1000 bytes of UTF-8."
+        },
+        "is_kept": {
+          "type": "boolean",
+          "description": "Whether the project keeps it; else the names of the numbers say it."
+        },
+        "others": {
+          "type": "string",
+          "description": "How many orientations the project keeps for the track beside it. `set` and `clear` take those away too. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "At most 1000 bytes of UTF-8."
+            }
+          ],
+          "description": "Why there is none; `None` where there is one."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DataPath"
+            }
+          ],
+          "description": "The mesh file that turns; `None` for the built-in body."
+        }
+      },
+      "required": [
+        "words",
+        "is_kept",
+        "others"
+      ],
+      "additionalProperties": false,
+      "description": "What the numbers of a track mean as an orientation.",
+      "title": "TrackOrientationInfo"
     },
     "TrackPage": {
       "type": "object",

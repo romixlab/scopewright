@@ -127,8 +127,7 @@ fn a_view_in_a_window_of_its_own_turns_with_the_pointer_over_the_lane() {
     for at in [1_500, 4_200] {
         let (pointer, before) = (on_lane(&h, imu, at), popped.woken());
         h.hover_at(pointer);
-        h.step();
-        assert!(popped.woken() > before, "the pointer over the lane wakes the other window");
+        until(&mut h, "the other window woken by the pointer over the lane", |_| popped.woken() > before);
         popped.draw();
         let turned = popped.view.turned();
         assert!(is_at(turned, at), "at {at}: {turned:?}");

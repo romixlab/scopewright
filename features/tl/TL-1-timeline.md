@@ -16,7 +16,7 @@ agents:
   area: views
   can: Show a time span of chosen lanes on the timeline, at once or gliding.
   reach: [view.show, view.glide]
-  lacks: An agent moves the view only while the person follows it.
+  lacks: Works only while the person follows the agent.
   words: [zoom, scroll, lane]
 ---
 

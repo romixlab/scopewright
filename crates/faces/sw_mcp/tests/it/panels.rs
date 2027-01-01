@@ -18,6 +18,9 @@ use ww_si::{Count, Fixed};
 /// Most looks for a question of the gate: the files are read on a thread that the paused clock does not wait for.
 const LOOKS_MAX: usize = 5_000;
 
+/// Longer than the same question stays refused after the person refused it once.
+const REFUSED_FOR: Duration = Duration::from_secs(11);
+
 /// A panel of the fake supply.
 const SUPPLY: &str = r#"panel supply title="Bench supply" words=1 {
     uses {
@@ -124,7 +127,7 @@ async fn an_agent_writes_checks_opens_and_reads_a_panel() {
     assert_eq!(found["devices"][0]["role"], "psu");
     let set_v = &found["parts"][0];
     assert_eq!((&set_v["part"], &set_v["names"]), (&json!("set-v"), &json!("psu.output.voltage")));
-    assert_eq!((&set_v["line"], &set_v["finds"]), (&json!(8), &json!("Fits")));
+    assert_eq!((&set_v["line"], &set_v["finds"]), (&json!("8 line"), &json!("Fits")));
 
     let opened = bench.ok("execute", json!({ "path": "panels.open", "args": { "name": "supply" } })).await;
     assert_eq!(opened["Ok"]["widget"]["kind"], "panel-file", "{opened}");
@@ -146,6 +149,8 @@ async fn a_set_value_asks_as_a_direct_write_does() {
     let of_direct = asked(&bench).await;
     answer(&bench, &of_direct, refusal()).await;
     direct.await.expect("the call's task");
+    // the same question is not asked again right after a refusal
+    tokio::time::advance(REFUSED_FOR).await;
 
     let by_panel = started(&bench, set("set-v", "3.3 V"));
     let of_panel = asked(&bench).await;
@@ -255,7 +260,7 @@ async fn a_check_tells_every_fault_and_what_is_missing() {
         .replace("reading v of=", "gauge v of=");
     let found = checked(&bench, json!({ "Text": faulty })).await;
     let lines: Vec<&Value> = found["faults"].as_array().expect("the faults").iter().map(|fault| &fault["line"]).collect();
-    assert_eq!(lines, [&json!(11), &json!(13)], "{found}");
+    assert_eq!(lines, ["11 line", "13 line"], "{found}");
 
     let other = r#"panel other title="Other" words=1 {
     uses {

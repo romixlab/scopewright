@@ -16,24 +16,23 @@ Each area: what it does, its topic of `guide` with worked calls, and its command
   `capture.create_tracks`, `capture.wait_item`.
 - Views: timeline, XY with the light of a CRT, spectrum, event table, histogram, a panel per part of a device; pages and
   layouts of them. Topic `views`; `layouts`, `view`, `picture`.
-- Charts for a report, as SVG, PDF or PNG: Bode plot, fit, eye, chromatogram and more, with what is read from
-  them. Topics `charts`, `chart-tiles`; `charts`.
+- Charts for a report, as SVG, PDF or PNG: Bode plot, fit, eye, chromatogram and more. Topics `charts`, `chart-tiles`; `charts`.
 - Robots: a robot file moved by tracks. Topic `robots`; `poses`.
 - Tables of the project: results with units, files, notes; steps and recipes on them. Topics `data`, `steps`; `data`.
 - Comparing: open projects on one timeline, lined up by an event of each. `session.compare`, `session.align`;
   numbers side by side: `capture.ask`, topic `questions`.
-- Files: a project, topic `project`, `session.project`; sound files (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) placed on
-  the timeline by their date or by hand, several on one lane too. Topic `sound`; `session.tapes.open_file`.
+- Files: a project, topic `project`, `session.project`; sound files (WAV, FLAC, MP3, M4A and more) placed by
+  their date or by hand. Topic `sound`; `session.tapes.open_file`.
 - Network captures (pcap, pcapng): packets by a filter, one packet as a tree, headers and connections as tracks. Topic
   `network`; `net`. Live packets of this PC: `traffic`. Cameras: `cameras`; `camera`.
 - MCAP files of ROS 2 or Foxglove: numbers, states, logs and CAN frames as tracks. VCD files of a simulation or a logic
   analyzer: a track per signal. Both by `session.tapes.open_file`, topic `record`.
 - Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV, MCAP, raw IQ and more). Topic `sound`;
   `session.exports`.
-- Sound inputs with level, rate and bits: `session.inputs`; recorded and played with the rest.
+- Sound inputs with level, rate and bits: `session.inputs`.
 - Devices: find, name, connect; every command of one. Topic `devices`; `hub`, `devices`.
 - Comments, markers and links on any place, undo of your own. Topic `views`; `session.threads`, `session.history`.
-- Sharing a project with another PC by a link: the person alone, by File, Share by a link…; a project opened by one is only looked at.
+- Sharing a project by a link: the person alone, by File, Share by a link…; who opens one only looks.
 - Who may do what: `actors.policy`, `actors.approvals`; `actors.stop` stops an agent, `actors.revoke` ends a grant. The app's
   own release: `updates.status`.
 

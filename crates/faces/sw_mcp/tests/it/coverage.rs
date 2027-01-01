@@ -12,7 +12,7 @@ const PERSON: &str = "only a person may call it";
 /// Why a command is no use to an agent.
 const WINDOW: &str = "the window calls it to say what the person did there";
 
-/// The commands no text tells an agent of, each with the reason.
+/// The commands and whole areas no text tells an agent of, each with the reason.
 const UNTOLD: &[(&str, &str)] = &[
     ("actors.answer", PERSON),
     ("actors.grant", PERSON),
@@ -33,6 +33,7 @@ const UNTOLD: &[(&str, &str)] = &[
         "the timeline keeps its own layout with it; an agent arranges lanes and tiles by their commands",
     ),
     ("session.tab", "a window keeps a tab of its own with it; an agent names the project of each call"),
+    ("share", PERSON),
     ("view.follow", PERSON),
     ("view.next", PERSON),
     ("view.pause_follow", WINDOW),
@@ -63,6 +64,11 @@ fn told() -> BTreeSet<&'static str> {
     reached.chain(named()).filter(is_place).collect()
 }
 
+/// The places that no text tells an agent of.
+fn untold() -> BTreeSet<&'static str> {
+    UNTOLD.iter().map(|(path, _)| *path).collect()
+}
+
 /// Whether `command` is one of `places` or lies in one.
 fn is_in(places: &BTreeSet<&str>, command: &str) -> bool {
     let ends = command.match_indices('.').map(|(at, _)| at).chain([command.len()]);
@@ -72,14 +78,11 @@ fn is_in(places: &BTreeSet<&str>, command: &str) -> bool {
 #[test]
 fn an_agent_is_told_of_every_command_it_may_call() {
     let told = told();
-    let untold: Vec<String> = built()
-        .into_iter()
-        .filter(|command| !is_in(&told, command) && UNTOLD.iter().all(|(path, _)| path != command))
-        .collect();
+    let left_out: Vec<String> = built().into_iter().filter(|command| !is_in(&told, command) && !is_in(&untold(), command)).collect();
     assert!(
-        untold.is_empty(),
+        left_out.is_empty(),
         "no agent is told of these: name each in the `agents` block of its feature or in a topic, or give the reason \
-         here: {untold:#?}"
+         here: {left_out:#?}"
     );
 }
 
@@ -89,7 +92,10 @@ fn what_no_agent_is_told_of_is_little_and_has_a_reason() {
     assert!(UNTOLD.len() < UNTOLD_BELOW, "{} exceptions", UNTOLD.len());
     for (path, why) in UNTOLD {
         assert!(!why.is_empty(), "`{path}` has a reason");
-        assert!(built.iter().any(|command| command == path), "`{path}` is a command");
+        assert!(
+            built.iter().any(|command| is_in(&BTreeSet::from([*path]), command)),
+            "`{path}` is a command or an area"
+        );
         assert!(!is_in(&told, path), "`{path}` is told after all: take it from the list");
     }
     let paths: BTreeSet<&str> = UNTOLD.iter().map(|(path, _)| *path).collect();

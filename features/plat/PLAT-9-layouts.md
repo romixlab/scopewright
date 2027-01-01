@@ -35,9 +35,9 @@ tests:
   - crates/product/scopewright/tests/it/layout_text.rs
 agents:
   area: views
-  can: Arrange the tiles of the window, save or load the whole arrangement by name, and read or set it as one text.
+  can: Arrange the tiles of the window, save or load the arrangement by name, read or set it as one text.
   reach: [layouts.tiles, layouts.text, layouts.list, layouts.save, layouts.load, layouts.open_widget, layouts.close_widget, layouts.export, layouts.import, layouts.current, layouts.replace, layouts.rename, layouts.delete]
-  lacks: A saved layout does not keep the panels at the sides of the window.
+  lacks: A saved layout leaves out the panels at the sides.
   words: [split, tab, pop out, window, KDL, monitor]
 ---
 

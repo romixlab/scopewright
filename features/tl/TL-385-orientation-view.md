@@ -20,9 +20,9 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/orientations.rs
 agents:
   area: views
-  can: Tell what the numbers of a track mean as an orientation, show its model large, and choose a mesh file of the project as the model.
+  can: Say how the numbers of a track are an orientation, show its model large, and choose a mesh file as the model.
   reach: [session.orientations.get, session.orientations.set, session.orientations.clear, session.orientations.set_model, layouts.open_widget#orientation]
-  lacks: Two tracks with one label share a model on their lanes; the large view draws each its own.
+  lacks: On lanes, two tracks with one label share a model.
   words: [IMU, attitude, quaternion, Euler, rotation, gyroscope, 3D, pose]
 ---
 
