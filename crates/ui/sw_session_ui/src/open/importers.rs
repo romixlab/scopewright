@@ -11,7 +11,7 @@ use super::any::ends_in;
 use super::picker::{Ask, Filter};
 use std::path::Path;
 use sw_api::sw_data_api::{ImporterEntryOwned, ImporterMakes, ImporterState, StepRefOwned};
-use sw_readers::{CAN_LOG, CSV, PACKETS, SOUND, SOUND_RAW, VCD};
+use sw_readers::{CAN_LOG, CSV, PACKETS, SALEAE, SOUND, SOUND_RAW, VCD};
 use ve_basics::actions::{Actions, DYNAMIC_ENTRIES_MAX, DynamicEntry, DynamicMenu};
 use ve_theme::command_palette::Item as PaletteItem;
 
@@ -158,7 +158,7 @@ impl Row {
 
     /// Whether the session opens its files by itself, without a window that asks how they are read.
     fn opens_at_once(&self) -> bool {
-        self.is_own() && self.makes_tracks() && !self.is(SOUND_RAW) && !self.is(VCD)
+        self.is_own() && self.makes_tracks() && !self.is(SOUND_RAW) && !self.is(VCD) && !self.is(SALEAE)
     }
 
     fn menu_entry(&self, blocked: Option<&'static str>) -> DynamicEntry {

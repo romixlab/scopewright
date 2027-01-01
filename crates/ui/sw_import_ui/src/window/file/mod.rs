@@ -1,5 +1,6 @@
 //! The window of a file any reader may take in: who reads it, how, and what of it is taken in (DATA-15).
 
+mod captures;
 mod detail;
 mod holds;
 mod kept;

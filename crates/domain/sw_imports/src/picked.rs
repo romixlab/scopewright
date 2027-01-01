@@ -179,6 +179,24 @@ pub fn vcd_reader() -> ReaderId {
     }
 }
 
+/// The app's own reader of captures of sigrok and `PulseView` (FILE-39).
+#[must_use]
+pub fn sigrok_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::SIGROK.to_owned(),
+    }
+}
+
+/// The app's own reader of what Saleae Logic 2 exports (FILE-39).
+#[must_use]
+pub fn saleae_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::SALEAE.to_owned(),
+    }
+}
+
 /// The app's own reader of sound files without a header, whose settings say what they hold (FILE-23).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn raw_sound_reader() -> ReaderId {
