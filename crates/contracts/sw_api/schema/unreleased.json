@@ -5279,6 +5279,210 @@
         ]
       }
     },
+    "session.keep_rules.list": {
+      "description": "The rules there are, each with what the track holds now, what went, and which reader holds data back.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/KeepRuleInfo"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.keep_rules.set": {
+      "description": "Sets the rule of `track`, in place of the one it had. From then on its old data goes for good while it is recorded: no undo brings it back, and undoing the rule only ends it. Ask the person before you set one on their recording.  Refused, with the reason, for a track computed from others, for a rule without a bound, and for a size of 0. A recording that began without a rule on the track holds it whole to its end: `list` says that the rule waits for the next one.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "rule": {
+            "$ref": "#/$defs/KeepRule"
+          }
+        },
+        "required": [
+          "track",
+          "rule"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.keep_rules.clear": {
+      "description": "Takes the rule off `track`: what it holds now and all that comes stays. Undone as any edit, which sets the rule again.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.keep_rules.keep": {
+      "description": "Keeps `range` of `track` past the newest part, as a mark by hand, in the recording that runs. Answers what of it was gone already. Counts toward `kept_max` of the rule. Undone as any edit. Refused for a track without a rule at work.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "range": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 256,
+                "description": "At most 256 bytes of UTF-8."
+              }
+            ]
+          }
+        },
+        "required": [
+          "track",
+          "range"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/KeptByHand"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.reset_demo": {
       "description": "Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project stays, and undo takes each step back.",
       "effects": [
@@ -6498,6 +6702,203 @@
         },
         "required": [
           "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.orientations.find": {
+      "description": "Finds from the data what the numbers of `track` mean: each convention they may follow, by how far it is from what the accelerometer and the gyroscope of the same device measured. The track has four numbers of a quaternion, three angles or nine of a matrix, or says an orientation already. It sets nothing: show the answers to the person, and pass the `orientation` of the one they pick to `set`. With a `doubt` no answer is sure, and `words` tell the motion to record.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "wanted": {
+            "$ref": "#/$defs/OrientationSearch"
+          }
+        },
+        "required": [
+          "track",
+          "wanted"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OrientationsFound"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.orientations.find_mounting": {
+      "description": "Finds how the sensor of `track` sits on its thing, which a person held at three times: level, its nose tilted down by some 45 degrees, and level again but turned to the left by some 90. The track says an orientation already. It sets nothing: pass an answer to `set` as the `mounting` of the track's orientation.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "motions": {
+            "$ref": "#/$defs/MountingMotions"
+          }
+        },
+        "required": [
+          "track",
+          "motions"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/MountingFound"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.bands.get": {
+      "description": "Where the band of `track` comes from and whether it is turned on. Where there is none, `why` tells the reason, which is no error. The uncertainty of one value stands beside it in `capture.values_at`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackBandInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.bands.show": {
+      "description": "Turns the band of `track` on, as it is at first, or off. Its values keep their uncertainty. Kept with the project, and undone as any edit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "shows": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "track",
+          "shows"
         ]
       },
       "result": {
@@ -35009,7 +35410,7 @@
         "line": {
           "type": "string",
           "maxLength": 256,
-          "description": "Its one-line text, with its unit. At most 256 bytes of UTF-8."
+          "description": "Its one-line text, with its unit, and with its uncertainty where that is known: `1.204 ± 0.003 V`. At most 256 bytes of UTF-8."
         },
         "number": {
           "anyOf": [
@@ -37199,6 +37600,425 @@
       "description": "A JSON document as text. The MCP face shows and takes the document itself.",
       "title": "JsonText"
     },
+    "KeepAround": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/KeepItems",
+          "description": "Which items."
+        },
+        "on": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackId"
+            }
+          ],
+          "description": "The track these items are on, such as a decoder's; `None` for every track a decoder computes from this one. Markers have none."
+        },
+        "before": {
+          "type": "string",
+          "description": "How much of the track before such an item stays. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        },
+        "after": {
+          "type": "string",
+          "description": "How much of it after the item stays. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        }
+      },
+      "required": [
+        "items",
+        "before",
+        "after"
+      ],
+      "additionalProperties": false,
+      "description": "What a track is kept around, and how much of it.",
+      "title": "KeepAround"
+    },
+    "KeepDisk": {
+      "oneOf": [
+        {
+          "const": "KeptWhileRecording",
+          "description": "What is kept, while the session is recorded to disk. Without that nothing is written by itself."
+        },
+        {
+          "const": "Nothing",
+          "description": "Nothing."
+        },
+        {
+          "const": "Everything",
+          "description": "The newest part too: all of the track is written once."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What of a track with a rule is written to disk.",
+      "title": "KeepDisk"
+    },
+    "KeepFull": {
+      "oneOf": [
+        {
+          "const": "KeepFirst",
+          "description": "What is kept stays, and nothing more is kept."
+        },
+        {
+          "const": "KeepNewest",
+          "description": "The oldest that is kept goes for the newest."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What happens when all that may be kept is.",
+      "title": "KeepFull"
+    },
+    "KeepHeld": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run."
+        },
+        "newest": {
+          "type": "string",
+          "description": "The newest part, with what is on its way out. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "waiting": {
+          "type": "string",
+          "description": "What waits for a reader past the newest part. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "kept": {
+          "type": "string",
+          "description": "What is kept past the newest part. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "stretches": {
+          "type": "string",
+          "description": "The stretches kept. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "before_rule": {
+          "type": "string",
+          "description": "What was recorded before the rule, which stays. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "dropped": {
+          "type": "string",
+          "description": "What went for good. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "unread": {
+          "type": "string",
+          "description": "Of that, what went before every reader had read it. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "not_kept": {
+          "type": "string",
+          "description": "The stretches that were to be kept and are not: nothing of them was left, or there was no more room. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "readers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeepReader"
+          },
+          "maxItems": 16,
+          "description": "The readers of the track, the one furthest behind first."
+        },
+        "is_stopped": {
+          "type": "boolean",
+          "description": "The recording stopped, as a reader hung and the rule says to stop then."
+        }
+      },
+      "required": [
+        "run",
+        "newest",
+        "waiting",
+        "kept",
+        "stretches",
+        "before_rule",
+        "dropped",
+        "unread",
+        "not_kept",
+        "readers",
+        "is_stopped"
+      ],
+      "additionalProperties": false,
+      "description": "What a track with a rule holds, and what went of it.",
+      "title": "KeepHeld"
+    },
+    "KeepHung": {
+      "oneOf": [
+        {
+          "const": "DropAndTell",
+          "description": "The oldest data goes before the decoder read it, which its hole and a notice say."
+        },
+        {
+          "const": "StopRecording",
+          "description": "The recording stops."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What happens when a decoder hangs and all that may wait for it does.",
+      "title": "KeepHung"
+    },
+    "KeepItems": {
+      "oneOf": [
+        {
+          "const": "Errors",
+          "description": "Those that tell of trouble: a framing error, an address nobody answered, a value a check calls bad."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Kind": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Kind"
+          ],
+          "additionalProperties": false,
+          "description": "Those of one kind, as a card of the lane names it, such as `0x123`, or by the name of their type, such as `I2cCall`: a trigger."
+        },
+        {
+          "const": "Markers",
+          "description": "The markers a person or an agent sets while the track is recorded: a mark by hand."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which items a track is kept around.",
+      "title": "KeepItems"
+    },
+    "KeepReader": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Its name: `decoder-1 UART`. At most 256 bytes of UTF-8."
+        },
+        "read_to": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "It is done with all before this time; `None` while it has read nothing."
+        },
+        "holds": {
+          "type": "boolean",
+          "description": "It is the one whose reading the data waits for."
+        },
+        "is_lost": {
+          "type": "boolean",
+          "description": "It failed without a word, and holds what it had not read until it is attached again."
+        }
+      },
+      "required": [
+        "name",
+        "holds",
+        "is_lost"
+      ],
+      "additionalProperties": false,
+      "description": "A reader of a track with a rule, such as a decoder: data goes only once each has read it.",
+      "title": "KeepReader"
+    },
+    "KeepRule": {
+      "type": "object",
+      "properties": {
+        "age": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "ns",
+              "x-storage": "i64"
+            }
+          ],
+          "description": "The newest part of the track that always stays, as long as this; `None` for no bound by time."
+        },
+        "bytes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+              "x-quantity": "fixed",
+              "x-unit": "B",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "The newest part that always stays, as large as this; `None` for no bound by size. With both, the one reached first counts. One of them at least."
+        },
+        "wait_max": {
+          "type": "string",
+          "description": "Most that waits past the newest part until every decoder has read it; never 0. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "kept_max": {
+          "type": "string",
+          "description": "Most that is kept around items past the newest part; 0 keeps nothing there. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "around": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeepAround"
+          },
+          "maxItems": 8,
+          "description": "What the track is kept around; empty keeps the newest part alone."
+        },
+        "hung": {
+          "$ref": "#/$defs/KeepHung",
+          "description": "What happens when a decoder hangs and `wait_max` is reached."
+        },
+        "full": {
+          "$ref": "#/$defs/KeepFull",
+          "description": "What happens when `kept_max` is reached."
+        },
+        "overview": {
+          "type": "boolean",
+          "description": "A thin overview of what goes stays: a few values for each stretch. Saved with the rule; it has no effect yet."
+        },
+        "disk": {
+          "$ref": "#/$defs/KeepDisk",
+          "description": "What of the track is written to disk. Saved with the rule; it has no effect yet: a project on the disk keeps all of it."
+        }
+      },
+      "required": [
+        "wait_max",
+        "kept_max",
+        "around",
+        "hung",
+        "full",
+        "overview",
+        "disk"
+      ],
+      "additionalProperties": false,
+      "description": "How much of a track is held, and what of it is kept longer.",
+      "title": "KeepRule"
+    },
+    "KeepRuleInfo": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The track."
+        },
+        "rule": {
+          "$ref": "#/$defs/KeepRule",
+          "description": "Its rule."
+        },
+        "works": {
+          "$ref": "#/$defs/KeepWorks",
+          "description": "Whether the rule lets go of data now."
+        },
+        "held": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/KeepHeld"
+            }
+          ],
+          "description": "The newest recording under the rule, until it is saved or closed; `None` before the first."
+        }
+      },
+      "required": [
+        "track",
+        "rule",
+        "works"
+      ],
+      "additionalProperties": false,
+      "description": "The rule of a track, with what it did.",
+      "title": "KeepRuleInfo"
+    },
+    "KeepWorks": {
+      "oneOf": [
+        {
+          "const": "Now",
+          "description": "The track is recorded and the rule is at work."
+        },
+        {
+          "const": "NextRecording",
+          "description": "The track is not recorded now: the rule begins with its next recording."
+        },
+        {
+          "const": "AfterThisRecording",
+          "description": "The recording that runs began without the rule and holds the track whole: the rule begins with the next one."
+        },
+        {
+          "const": "OnDisk",
+          "description": "The project lies on the disk, where nothing is let go of yet: the track is held whole."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether a rule lets go of data now.",
+      "title": "KeepWorks"
+    },
     "Keeps": {
       "oneOf": [
         {
@@ -37309,6 +38129,29 @@
       ],
       "description": "Where a session's data lies (PLAT-8).",
       "title": "Kept"
+    },
+    "KeptByHand": {
+      "type": "object",
+      "properties": {
+        "is_kept": {
+          "type": "boolean",
+          "description": "Something of it was there and is kept."
+        },
+        "gone": {
+          "type": "string",
+          "description": "The bytes of the stretches it reaches into that were gone before. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "is_kept",
+        "gone"
+      ],
+      "additionalProperties": false,
+      "description": "What came of a mark by hand.",
+      "title": "KeptByHand"
     },
     "KeptGrant": {
       "type": "object",
@@ -39678,6 +40521,82 @@
       "description": "How a sensor sits on the base: turned from the axes of the base about X, then Y, then Z, which stay where they are. A sensor whose own Z points down on a level robot has a roll of half a turn.",
       "title": "Mounting"
     },
+    "MountingFound": {
+      "type": "object",
+      "properties": {
+        "measured": {
+          "$ref": "#/$defs/OrientationMounting",
+          "description": "As the motions say it, with the error of the hand."
+        },
+        "right_angled": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/OrientationMounting"
+            }
+          ],
+          "description": "The nearest mounting at right angles; `None` where it is more than 15 degrees away."
+        },
+        "apart": {
+          "type": "string",
+          "description": "How far the two are apart. A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+          "x-quantity": "fixed",
+          "x-unit": "°",
+          "x-storage": "f64"
+        },
+        "astray": {
+          "type": "string",
+          "description": "How far the motions went about another axis than asked for. A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+          "x-quantity": "fixed",
+          "x-unit": "°",
+          "x-storage": "f64"
+        }
+      },
+      "required": [
+        "measured",
+        "apart",
+        "astray"
+      ],
+      "additionalProperties": false,
+      "description": "How a sensor sits on its thing, by three motions.",
+      "title": "MountingFound"
+    },
+    "MountingMotions": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "string",
+          "description": "Level. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "forward": {
+          "type": "string",
+          "description": "Its nose tilted down. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "left": {
+          "type": "string",
+          "description": "Level, and turned to the left: counterclockwise when seen from above. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        }
+      },
+      "required": [
+        "level",
+        "forward",
+        "left"
+      ],
+      "additionalProperties": false,
+      "description": "When a person held the thing in each of three ways.",
+      "title": "MountingMotions"
+    },
     "MoveError": {
       "oneOf": [
         {
@@ -41725,6 +42644,96 @@
       "description": "Which way the numbers of an orientation turn.",
       "title": "OrientationDirection"
     },
+    "OrientationDoubt": {
+      "oneOf": [
+        {
+          "const": "NoAccelerometer",
+          "description": "No accelerometer is recorded beside the numbers."
+        },
+        {
+          "const": "TooFew",
+          "description": "Too few moments at rest have both."
+        },
+        {
+          "const": "NeverTilted",
+          "description": "The sensor was never tilted."
+        },
+        {
+          "const": "NoneFits",
+          "description": "Even the best is far from what was measured."
+        },
+        {
+          "const": "Alike",
+          "description": "Several fit as well as each other."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why no convention is sure.",
+      "title": "OrientationDoubt"
+    },
+    "OrientationFit": {
+      "type": "object",
+      "properties": {
+        "orientation": {
+          "$ref": "#/$defs/Orientation",
+          "description": "The convention, as `set` takes it, with the name, the frame and the mounting that the track has now."
+        },
+        "words": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The same in words: `wxyz, body to world, Z up`. At most 1000 bytes of UTF-8."
+        },
+        "error": {
+          "type": "string",
+          "description": "The larger of its two errors. A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+          "x-quantity": "fixed",
+          "x-unit": "°",
+          "x-storage": "f64"
+        },
+        "up_error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+              "x-quantity": "fixed",
+              "x-unit": "°",
+              "x-storage": "f64"
+            }
+          ],
+          "description": "How far its up is from that of the accelerometer, as a root mean square; `None` without one. An accelerometer that tells gravity itself, down at rest, has Z up and Z down change places."
+        },
+        "turn_error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+              "x-quantity": "fixed",
+              "x-unit": "°",
+              "x-storage": "f64"
+            }
+          ],
+          "description": "How far the axis it turns about is from that of the gyroscope, as a root mean square; `None` without one."
+        }
+      },
+      "required": [
+        "orientation",
+        "words",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "A convention and how far it is from what was measured.",
+      "title": "OrientationFit"
+    },
     "OrientationForm": {
       "oneOf": [
         {
@@ -41961,6 +42970,48 @@
       "description": "Which number of a track.",
       "title": "OrientationPart"
     },
+    "OrientationSearch": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The time to look at; `None` for all recordings of the track."
+        },
+        "accelerometer": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackId"
+            }
+          ],
+          "description": "The track of the accelerometer, its numbers along X, Y and Z; `None` for the one of the same device."
+        },
+        "gyroscope": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackId"
+            }
+          ],
+          "description": "The track of the gyroscope, its numbers about X, Y and Z; `None` for the one of the same device."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Where to look for what the numbers of a track mean.",
+      "title": "OrientationSearch"
+    },
     "OrientationUnit": {
       "oneOf": [
         {
@@ -42018,6 +43069,96 @@
       ],
       "description": "The axis of the world that points up.",
       "title": "OrientationUp"
+    },
+    "OrientationsFound": {
+      "type": "object",
+      "properties": {
+        "fits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OrientationFit"
+          },
+          "maxItems": 32,
+          "description": "The conventions, the best first. Empty where no sensor tells them apart."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many more there are, each worse than these. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "doubt": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/OrientationDoubt"
+            }
+          ],
+          "description": "Why the first is not to be taken for right; `None` where it is."
+        },
+        "words": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The doubt in words, with the motion that decides; empty without one. At most 1000 bytes of UTF-8."
+        },
+        "accelerometer": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackId"
+            }
+          ],
+          "description": "The track of the accelerometer they were compared with."
+        },
+        "gyroscope": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackId"
+            }
+          ],
+          "description": "The track of the gyroscope they were compared with."
+        },
+        "at_rest": {
+          "type": "string",
+          "description": "The moments at rest that were compared with the accelerometer. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "turning": {
+          "type": "string",
+          "description": "The turning moments that were compared with the gyroscope; none where it turned too little. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "tilt": {
+          "type": "string",
+          "description": "How far the sensor was tilted in them. A quantity of Degree, written as text with its unit: `5 °`, in whole ° (stored as f64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as °.",
+          "x-quantity": "fixed",
+          "x-unit": "°",
+          "x-storage": "f64"
+        }
+      },
+      "required": [
+        "fits",
+        "left_out",
+        "words",
+        "at_rest",
+        "turning",
+        "tilt"
+      ],
+      "additionalProperties": false,
+      "description": "The conventions that the numbers of a track may follow, by the data.",
+      "title": "OrientationsFound"
     },
     "Origin": {
       "oneOf": [
@@ -55902,6 +57043,47 @@
       "description": "A point of a path.",
       "title": "TracePoint"
     },
+    "TrackBandInfo": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "At most 1000 bytes of UTF-8."
+            }
+          ],
+          "description": "Who says how far off the values may be, with the numbers; `None` where nobody does."
+        },
+        "shows": {
+          "type": "boolean",
+          "description": "Whether the band is turned on. It can only be drawn where there is a source."
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "At most 1000 bytes of UTF-8."
+            }
+          ],
+          "description": "Why there is no band to draw; `None` where there is a source."
+        }
+      },
+      "required": [
+        "shows"
+      ],
+      "additionalProperties": false,
+      "description": "The band of uncertainty of a track.",
+      "title": "TrackBandInfo"
+    },
     "TrackFieldInfo": {
       "type": "object",
       "properties": {
@@ -58337,6 +59519,102 @@
       "description": "How many items of one type.",
       "title": "TypeCount"
     },
+    "Uncertainty": {
+      "type": "object",
+      "properties": {
+        "plus_minus": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number may be this much less or more, in its unit. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "source": {
+          "$ref": "#/$defs/UncertaintySource",
+          "description": "Where that comes from."
+        }
+      },
+      "required": [
+        "plus_minus",
+        "source"
+      ],
+      "additionalProperties": false,
+      "description": "How far off a number may be, both ways, and who says so.",
+      "title": "Uncertainty"
+    },
+    "UncertaintySource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Declared": {
+              "type": "object",
+              "properties": {
+                "of_reading": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "NaN",
+                        "inf",
+                        "-inf"
+                      ]
+                    }
+                  ],
+                  "description": "The part that grows with the reading: 0.001 for 0.1 %. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+                },
+                "fixed": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "NaN",
+                        "inf",
+                        "-inf"
+                      ]
+                    }
+                  ],
+                  "description": "The part every reading has, in the unit of the number. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+                }
+              },
+              "required": [
+                "of_reading",
+                "fixed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Declared"
+          ],
+          "additionalProperties": false,
+          "description": "The accuracy the device declares for the item in its API: the two parts, added."
+        },
+        {
+          "const": "Averaged",
+          "description": "The number is a mean that the app computed: one standard deviation of the samples it averaged."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where the uncertainty of a number comes from.",
+      "title": "UncertaintySource"
+    },
     "UntitledInfo": {
       "type": "object",
       "properties": {
@@ -59030,6 +60308,17 @@
           "type": "string",
           "maxLength": 64,
           "description": "The unit: `V`, or `mA` on a track made in it; empty for a plain number. At most 64 bytes of UTF-8."
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Uncertainty"
+            }
+          ],
+          "description": "How far off the number may be (TL-387); `None` where nobody says so. The value is never said to be exact then."
         }
       },
       "required": [
