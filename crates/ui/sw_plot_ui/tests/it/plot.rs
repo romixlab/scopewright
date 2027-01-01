@@ -1057,7 +1057,10 @@ fn a_plot_with_many_curves_stays_inside_a_narrow_tile() {
 fn the_legend_lies_in_the_chart_where_no_curve_runs_and_stays_there() {
     let two = vec![curve("current", Side::Left, Drawn::Line), curve("bias", Side::Left, Drawn::Line)];
     let mut h = window(table("ten", ten()), Some(along("supply", two)));
-    let names = |h: &Harness<'_, PlotView>| ["current", "bias"].map(|name| h.get_by_label(name).rect());
+    let names = |h: &Harness<'_, PlotView>| {
+        // the line under the chart has the same names over their numbers
+        ["current", "bias"].map(|name| h.get_by_role_and_label(egui::accesskit::Role::Button, name).rect())
+    };
     let (before, chart) = (names(&h), area(&h, "ten"));
     for name in before {
         assert!(chart.contains_rect(name), "{name} in {chart}");
