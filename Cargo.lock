@@ -13363,6 +13363,7 @@ dependencies = [
  "eventfull_series_op",
  "eventfull_store",
  "sw_api_types",
+ "sw_burst_maths",
  "sw_capture",
  "sw_items",
  "sw_net",
