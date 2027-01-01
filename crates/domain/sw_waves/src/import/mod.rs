@@ -115,6 +115,9 @@ async fn write((mut out, size): (Recording<'_>, Bytes<u64>), (head, step): (Head
             at = Bytes::new(at.get() + length);
         }
         pause = changes.read(&mut tracks);
+        if let Some(too_long) = changes.counts().too_long {
+            return Err(unfit(Place::All, sentence(&too_long.to_string())));
+        }
         tracks.write(&mut out).await?;
         out.rest(Some(share_read((changes.at(), size)))).await;
     }

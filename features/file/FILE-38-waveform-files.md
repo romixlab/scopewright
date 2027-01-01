@@ -32,6 +32,8 @@ in all of it, and `data.import` the scopes named in the setting `scopes` of the 
   nine levels: 0, 1, X, Z, U, W, L, H and `-`.
 - Done: a real number is a curve, a string a state, an event an instant. A glitch without a length is kept.
 - Done: times are exact. The timeline counts nanoseconds, and what a time has below one stands in its item, in femtoseconds.
+- Done: a file whose times need steps too fine for its length is refused with the limit, 2 h 34 min for steps of 1 fs. One that
+  counts in femtoseconds but has whole picoseconds may be a thousand times as long.
 - Done: the window lists the scopes with their counts of signals, finds one by name, and looks at the file anew after a pick.
 - Done: a cut file gives its good part and says so. One that is cut exactly after a line cannot be told from a whole one.
 - Done: the memory does not grow with the changes of a file.

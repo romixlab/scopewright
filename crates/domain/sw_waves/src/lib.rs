@@ -8,6 +8,7 @@
 //! A file is untrusted: every length is checked before its use and every count has a limit named `_MAX`. A damaged or cut
 //! file is read as far as it goes, and whatever is not read is told with the reason.
 
+mod counts;
 mod describe;
 mod import;
 pub mod keep;

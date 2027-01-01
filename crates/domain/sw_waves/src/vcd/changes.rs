@@ -1,9 +1,10 @@
 //! The changes of a file: what follows its definitions.
 
 use super::words::{Word, Words};
+use crate::counts::{Counts, Pause};
 use crate::keep::{Keep, Value};
 use crate::signals::{Kind, Signals, count};
-use crate::time::{Moment, Step};
+use crate::time::{Step, Times};
 use crate::{Level, Levels};
 use sw_items::wave::WAVE_TEXT_MAX;
 use ww_si::units::Item;
@@ -11,40 +12,6 @@ use ww_si::{Bytes, Count};
 
 /// Words of a strength and of a code behind a value of an extended VCD file, `p0011 6 6 !`.
 const STRENGTH_WORDS: u8 = 3;
-
-/// Why [Changes::read] came to a stop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pause {
-    /// It wants the next piece of the file.
-    Piece,
-    /// What it read is to be taken first.
-    Full,
-    /// There is nothing more to read.
-    End,
-}
-
-/// What was not as it should be.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Counts {
-    /// Words that say nothing here.
-    pub damaged: Count<Item, u64>,
-    /// Changes of signals that the file does not define.
-    pub unknown: Count<Item, u64>,
-    /// Times before the one that came last.
-    pub back: Count<Item, u64>,
-    /// Values of another kind than their signal has.
-    pub other_kind: Count<Item, u64>,
-    /// Real numbers that are infinite or none.
-    pub not_finite: Count<Item, u64>,
-    /// Values with more bits than their signal, and texts that are too long.
-    pub cut: Count<Item, u64>,
-    /// Values with strengths, of an extended VCD file.
-    pub strengths: Count<Item, u64>,
-    /// The file ends in the midst of something.
-    pub is_cut: bool,
-    /// The file has times past the end of the timeline, and is read up to them.
-    pub is_past: bool,
-}
 
 /// What the next word is.
 #[derive(Debug, Default)]
@@ -71,10 +38,7 @@ pub struct Changes {
 #[derive(Debug)]
 struct State {
     signals: Signals,
-    step: Step,
-    /// The time that holds, as the file counts it.
-    count: Count<Item, u64>,
-    now: Moment,
+    times: Times,
     wants: Wants,
     counts: Counts,
 }
@@ -84,9 +48,7 @@ impl Changes {
     pub fn new(signals: Signals, step: Step, at: Bytes<u64>) -> Self {
         let state = State {
             signals,
-            step,
-            count: Count::new(0),
-            now: Moment::ZERO,
+            times: Times::new(step),
             wants: Wants::Any,
             counts: Counts::default(),
         };
@@ -105,7 +67,7 @@ impl Changes {
             if keep.is_full() {
                 return Pause::Full;
             }
-            if self.state.counts.is_past {
+            if self.state.counts.is_over() {
                 break;
             }
             let Some(word) = self.words.next() else {
@@ -118,7 +80,7 @@ impl Changes {
         }
         self.state.counts.is_cut |= !matches!(self.state.wants, Wants::Any);
         self.state.wants = Wants::Any;
-        keep.end(self.state.now);
+        keep.end(self.state.times.now());
         Pause::End
     }
 
@@ -208,12 +170,8 @@ impl State {
             self.counts.is_past = true;
             return;
         };
-        if said < self.count {
-            return count(&mut self.counts.back);
-        }
-        match self.step.moment(said) {
-            Some(now) => (self.count, self.now) = (said, now),
-            None => self.counts.is_past = true,
+        if let Err(stop) = self.times.go(said) {
+            self.counts.stopped(stop);
         }
     }
 
@@ -226,7 +184,7 @@ impl State {
             return;
         };
         if let Some(value) = self.value(kind, value) {
-            keep.change(signal, self.now, &value);
+            keep.change(signal, self.times.now(), &value);
         }
     }
 

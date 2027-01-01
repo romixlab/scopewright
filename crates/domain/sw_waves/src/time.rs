@@ -1,11 +1,18 @@
 //! The times of a file: its step, and where a time stands on the timeline.
 
+use core::fmt;
 use sw_items::wave::{WaveFemtos, WaveTime};
 use ww_si::units::Item;
 use ww_si::{Count, Fixed, Nanos, prefix, units};
 
 /// Femtoseconds in a nanosecond.
 const FEMTOS_PER_NANO: u64 = 1_000_000;
+/// Femtoseconds in a minute.
+const FEMTOS_PER_MINUTE: u128 = 60_000_000_000_000_000;
+/// Minutes in an hour.
+const MINUTES_PER_HOUR: u128 = 60;
+/// A femtosecond is ten to the power of minus this many seconds.
+const FEMTO_DIGITS: i32 = 15;
 /// The units a step may have, with their femtoseconds.
 const UNITS: [(&str, u64); 6] = [
     ("fs", 1),
@@ -32,6 +39,108 @@ pub struct Moment {
 impl Moment {
     /// The zero of a file.
     pub const ZERO: Self = Self { at: Nanos::new(0), beyond: WaveTime::Whole };
+
+    /// What it has beyond its nanosecond, in femtoseconds.
+    fn femtos(self) -> u64 {
+        match self.beyond {
+            WaveTime::After(femtos) => u64::from(femtos.get()),
+            _ => 0,
+        }
+    }
+}
+
+/// A file whose times are too fine for its length: in the coarsest step that holds each of them exactly, the last is past
+/// the largest number of a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooLong {
+    /// That step.
+    pub step: Fixed<units::Second, prefix::Femto, u64>,
+}
+
+impl fmt::Display for TooLong {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let step = self.step.get();
+        let femtos = u128::from(i64::MAX.unsigned_abs()) * u128::from(step);
+        let minutes = (femtos + FEMTOS_PER_MINUTE / 2) / FEMTOS_PER_MINUTE;
+        let (hours, minutes) = (minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR);
+        write!(
+            f,
+            "The simulation is too long for its steps of {step} fs: with them it can last {hours} h {minutes} min at most. Write it \
+             with a coarser time precision, or a shorter part of it."
+        )
+    }
+}
+
+impl core::error::Error for TooLong {}
+
+/// Why a time of a file is not gone to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stop {
+    /// It is before the one that holds.
+    Back,
+    /// It is past the end of the timeline.
+    Past,
+    /// With it the file is too long for its steps.
+    TooLong(TooLong),
+}
+
+/// The time that holds while a file is read.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Times {
+    step: Step,
+    /// The time as the file counts it.
+    count: Count<Item, u64>,
+    now: Moment,
+    /// The coarsest step that holds each time so far exactly, a nanosecond at most.
+    common: Fixed<units::Second, prefix::Femto, u64>,
+}
+
+impl Times {
+    /// The zero of a file whose times count in `step`.
+    pub(crate) fn new(step: Step) -> Self {
+        Self {
+            step,
+            count: Count::new(0),
+            now: Moment::ZERO,
+            common: Fixed::new(FEMTOS_PER_NANO),
+        }
+    }
+
+    /// The time that holds.
+    pub(crate) fn now(&self) -> Moment {
+        self.now
+    }
+
+    /// Goes to the time `count` of the file.
+    ///
+    /// # Errors
+    ///
+    /// [Stop] where it stays at the time before.
+    pub(crate) fn go(&mut self, count: Count<Item, u64>) -> Result<(), Stop> {
+        if count < self.count {
+            return Err(Stop::Back);
+        }
+        let now = self.step.moment(count).ok_or(Stop::Past)?;
+        let common = common_divisor(self.common.get(), now.femtos());
+        // times only rise, so if the last has room in the step they share, so do those before it
+        let steps = i64::try_from(FEMTOS_PER_NANO / common).ok();
+        let steps = steps.and_then(|steps| now.at.get().checked_mul(steps));
+        let beyond = i64::try_from(now.femtos() / common).ok();
+        if steps.zip(beyond).and_then(|(steps, beyond)| steps.checked_add(beyond)).is_none() {
+            return Err(Stop::TooLong(TooLong { step: Fixed::new(common) }));
+        }
+        (self.count, self.now, self.common) = (count, now, Fixed::new(common));
+        Ok(())
+    }
+}
+
+/// The largest number that divides both, where `first` is not 0.
+fn common_divisor(first: u64, second: u64) -> u64 {
+    let (mut large, mut small) = (first, second);
+    while small != 0 {
+        (large, small) = (small, large % small);
+    }
+    large
 }
 
 impl Default for Step {
@@ -51,6 +160,12 @@ impl Step {
         let (_, femtos) = UNITS.iter().find(|(name, _)| name.eq_ignore_ascii_case(unit))?;
         let femtos = number.checked_mul(*femtos).filter(|femtos| *femtos > 0)?;
         Some(Self(Fixed::new(femtos)))
+    }
+
+    /// The step of ten to the power of `exponent` seconds; `None` for one finer than a femtosecond, and for a very long one.
+    pub(crate) fn of_exponent(exponent: i8) -> Option<Self> {
+        let digits = u32::try_from(i32::from(exponent) + FEMTO_DIGITS).ok()?;
+        Some(Self(Fixed::new(10_u64.checked_pow(digits)?)))
     }
 
     /// Whether times may lie between two nanoseconds.
@@ -74,7 +189,7 @@ impl Step {
 
 #[cfg(test)]
 mod tests {
-    use super::{Moment, Step};
+    use super::{Moment, Step, Stop, Times, TooLong};
     use sw_items::wave::{WaveFemtos, WaveTime};
     use ww_si::{Count, Nanos};
 
@@ -97,6 +212,38 @@ mod tests {
         assert_eq!(at("1 s", 9_223_372_036), Some((9_223_372_036_000_000_000, 0)));
         assert_eq!(at("1 s", 9_223_372_037), None, "past the end of the timeline");
         assert_eq!(at("100 s", u64::MAX), None);
+    }
+
+    /// Goes to the times `counts` of a file with this `step`, and says where that stops.
+    fn go(step: &str, counts: &[u64]) -> Result<(), Stop> {
+        let mut times = Times::new(Step::of(step).expect("a step"));
+        counts.iter().try_for_each(|count| times.go(Count::new(*count)))
+    }
+
+    #[test]
+    fn a_file_is_as_long_as_the_steps_it_needs_allow() {
+        let last = i64::MAX.unsigned_abs();
+        assert_eq!(go("1 fs", &[1, last]), Ok(()));
+        let stop = go("1 fs", &[1, last + 1]).expect_err("it is too long");
+        let Stop::TooLong(too_long) = stop else { panic!("{stop:?}") };
+        assert!(too_long.to_string().contains("steps of 1 fs"), "{too_long}");
+        assert!(too_long.to_string().contains("2 h 34 min"), "{too_long}");
+        // the file counts in femtoseconds, and its times are whole picoseconds or nanoseconds
+        assert_eq!(go("1 fs", &[1_000, last / 1_000 * 1_000 + 2_000]), Ok(()));
+        assert_eq!(go("1 fs", &[1_000_000, u64::MAX / 1_000_000 * 1_000_000]), Ok(()));
+        // a time that is fine at the end needs the fine step for the whole file
+        let late = go("1 fs", &[1_000_000, last / 1_000_000 * 1_000_000 + 1_000_001]);
+        assert_eq!(late, Err(Stop::TooLong(TooLong { step: ww_si::Fixed::new(1) })));
+        assert_eq!(go("1 ns", &[5, 4]), Err(Stop::Back));
+        assert_eq!(go("1 ns", &[u64::MAX]), Err(Stop::Past));
+    }
+
+    #[test]
+    fn a_power_of_ten_is_a_step() {
+        let of = |exponent| Step::of_exponent(exponent);
+        assert_eq!((of(-15), of(-12), of(-9)), (Step::of("1 fs"), Step::of("1 ps"), Step::of("1 ns")));
+        assert_eq!((of(0), of(2)), (Step::of("1 s"), Step::of("100 s")));
+        assert_eq!((of(-16), of(5), of(i8::MIN), of(i8::MAX)), (None, None, None, None));
     }
 
     #[test]

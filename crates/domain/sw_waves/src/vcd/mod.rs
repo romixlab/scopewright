@@ -10,8 +10,9 @@ mod changes;
 mod head;
 mod words;
 
+pub use crate::counts::{Counts, Pause};
 pub use crate::scopes::Scopes;
 pub use crate::signals::{Kind, SIGNALS_MAX, Signal, Signals, Told};
-pub use crate::time::{Moment, Step};
-pub use changes::{Changes, Counts, Pause};
+pub use crate::time::{Moment, Step, TooLong};
+pub use changes::Changes;
 pub use head::{Head, HeadError};

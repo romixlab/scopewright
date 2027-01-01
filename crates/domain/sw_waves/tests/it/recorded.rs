@@ -84,11 +84,25 @@ pub fn levels(whole: &Whole, label: &str) -> Vec<(Span, String)> {
     let items = track(whole, label).items;
     let told = items.iter().map(|item| {
         let levels = WaveLevelsOwned::from_ww_bytes_owned(&item.payload).expect("levels");
-        let planes = [&levels.value, &levels.other, &levels.weak, &levels.special];
-        let letters = Levels::of_planes(levels.width, planes.map(|plane| plane.as_slice())).letters();
-        ((femtos(item.start.0, levels.time), femtos(item.end.0, WaveTime::Whole)), letters)
+        ((femtos(item.start.0, levels.time), femtos(item.end.0, WaveTime::Whole)), letters(&levels))
     });
     told.collect()
+}
+
+/// The levels of the signal `label` as letters, each with the nanosecond it starts at: for times that femtoseconds cannot hold.
+pub fn starts(whole: &Whole, label: &str) -> Vec<(i64, String)> {
+    let items = track(whole, label).items;
+    let told = items.iter().map(|item| {
+        let levels = WaveLevelsOwned::from_ww_bytes_owned(&item.payload).expect("levels");
+        (item.start.0, letters(&levels))
+    });
+    told.collect()
+}
+
+/// The `levels` of an item as letters.
+fn letters(levels: &WaveLevelsOwned) -> String {
+    let planes = [&levels.value, &levels.other, &levels.weak, &levels.special];
+    Levels::of_planes(levels.width, planes.map(|plane| plane.as_slice())).letters()
 }
 
 /// The numbers of the signal `label` of a file with steps below a nanosecond, each with its time in femtoseconds.
