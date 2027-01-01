@@ -21,4 +21,15 @@ Layer `domain`. `Commands` implements the root of `sw_api`; `Commands::served` w
 - `actors`, `view`, `layouts` and `hub` are served here, and `session` and `capture` in part. What is not served
   answers `unimplemented` (AI-7).
 
+The modules of the crate depend one way, and spl's C0011 holds them to it. From the bottom up:
+
+- What everything knows: the limits, the disk, the `ports` the app gives, and the state of a session.
+- The `Process`, and `Commands`, the handle on it. Neither names an area.
+- What the areas share, each in a module of its own, such as a session made, a project saved or a decoder attached.
+- The `Gate` with what it judges a call by. It calls nothing above it. What a command needs of it comes from `sw_calls`.
+- The areas as the API names them, `session` among them, then the root of the API.
+- `starting`, which puts all of it together.
+
+A lower module that needs something of a higher one takes it as an argument, or the shared part moves down.
+
 The clock is a `Clock` the caller passes in, so tests run on paused time.

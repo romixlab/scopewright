@@ -182,7 +182,7 @@ impl Gate {
 pub(crate) struct Asked {
     /// The role of the device it reaches, `None` for an app command.
     role: Option<String>,
-    /// The role of the device on whose bus an app command sends ([can_acts]); `None` for any other call.
+    /// The role of the device on whose bus an app command sends ([can_calls]); `None` for any other call.
     sends_on: Option<String>,
     /// The hub's key of that device; `None` for one not from the hub.
     device: Option<String>,

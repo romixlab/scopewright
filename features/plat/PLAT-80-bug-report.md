@@ -6,7 +6,9 @@ summary: A window shows every part of a bug report whole; the person alone sends
 code:
   - crates/contracts/sw_report_api/src/lib.rs
   - crates/foundation/sw_guide/guide/report.md
-  - crates/domain/sw_commands/src/reports
+  - crates/domain/sw_commands/src/reports.rs
+  - crates/domain/sw_commands/src/ports/reports.rs
+  - crates/domain/sw_commands/src/process/drafts.rs
   - crates/domain/sw_report/src
   - crates/product/scopewright/src/report
 tests:

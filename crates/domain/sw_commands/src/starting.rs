@@ -107,7 +107,7 @@ impl Commands {
     ///
     /// # Errors
     ///
-    /// [MountError] for a role that isn't one, and past [DEVICES_MAX] roles.
+    /// [MountError] for a role that isn't one, and past [DEVICES_MAX](crate::DEVICES_MAX) roles.
     pub fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
         let backend = acting::device(backend, &self.process, role, None);
         let mounted = self.process.devices.mount(role, backend);

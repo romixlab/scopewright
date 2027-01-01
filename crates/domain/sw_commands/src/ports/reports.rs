@@ -35,7 +35,7 @@ pub enum ReportAsked {
 /// A report somebody filled in.
 #[derive(Debug)]
 pub struct ReportFilled {
-    /// Its number, by which the app tells what became of it: [Commands::report_became].
+    /// Its number, by which the app tells what became of it: [Commands::report_became](crate::Commands::report_became).
     pub id: DraftId,
     /// Who filled it in.
     pub by: String,

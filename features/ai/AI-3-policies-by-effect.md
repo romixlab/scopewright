@@ -24,7 +24,7 @@ agents:
 A person may approve one action, grant a device for the session, or let an agent run fully on its own.
 
 - The policy, grants, approvals held up to 5 minutes, the stop switch and path confinement live in `sw_actors`.
-  The gate asks them on every call (`sw_commands/src/gate.rs`, `held.rs`).
+  The gate asks them on every call (`sw_commands/src/gate.rs`, `gate/held.rs`).
 - Leave given for a role is for the device the role had then, by its hub key (`sw_actors/src/places.rs`):
   - A grant and a waiting approval carry that key. When the role gets another device or is taken away, its grants end and
     its waiting calls are withdrawn. A device unplugged and back has the same key and keeps its grants.

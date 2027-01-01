@@ -172,7 +172,7 @@ impl Process {
     }
 
     /// Notes each connection that is no person's and of no program yet: the default of an agent in no tile is the project in
-    /// front as it arrived. A tile's agent and a script are given theirs right after ([Works::join]).
+    /// front as it arrived. A tile's agent and a script are given theirs right after ([Works::join](crate::process::works::Works::join)).
     pub(crate) fn follow_works(&self) {
         let tiles: Vec<TileId> = self.agents.seats().iter().map(|seat| seat.tile).collect();
         let front = self.focused();

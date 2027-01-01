@@ -114,7 +114,7 @@ fn internal(error: &ItemError) -> Error {
     Error::internal(format!("{error}{cause}"))
 }
 
-/// [SessionArea::edit_at] in `session`, which a comparison routes an edit to.
+/// [SessionArea::edit_at](crate::SessionArea) in `session`, which a comparison routes an edit to.
 pub(crate) fn edit_in<T: Made>(
     session: &Session,
     cx: &CallContext,
