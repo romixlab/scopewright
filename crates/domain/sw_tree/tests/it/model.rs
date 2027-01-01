@@ -4,7 +4,8 @@ use crate::model;
 use sw_tree::form::Field;
 use sw_tree::value::{self, Style};
 use sw_tree::{Form, Path, PathError, TraitRef, walk};
-use ww_self::ApiItemKindOwned;
+use wire_weaver::by_path::item_at;
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned};
 
 #[test]
 fn a_path_reads_and_writes_as_names() {
@@ -139,4 +140,37 @@ fn a_hole_closes_only_its_own_branch() {
     let is_known = |name: &TraitRef| name.name == "PlugApi" || name.name == "BankApi";
     let found = walk(&model, &is_known, &|_| None).expect("a hole is passed over");
     assert_eq!(found.open.iter().map(|(_, name)| name.name.as_str()).collect::<Vec<_>>(), ["PlugApi"]);
+}
+
+/// The type of the items of the sink, or of the value of the property, at `path`.
+fn type_at(model: &ApiBundleOwned, path: &str) -> TypeOwned {
+    let path = Path::parse(path, model).expect("an item of the fake device");
+    match &item_at(model, &path.wire()).expect("in the model").kind {
+        ApiItemKindOwned::FlowSink { ty, .. } | ApiItemKindOwned::Stream { ty, is_up: false } | ApiItemKindOwned::Property { ty, .. } => {
+            ty.clone()
+        }
+        other => panic!("neither a sink nor a property: {other:?}"),
+    }
+}
+
+#[test]
+fn an_item_of_a_sink_of_bytes_has_no_length_behind_it() {
+    let model = model();
+    let ty = type_at(&model, "uart[1].tx");
+    let parsed = |text: &str| value::parse(text, &ty, &model).expect("bytes");
+    let item = |text: &str| value::encode_item(&parsed(text), &ty, &model);
+    assert_eq!(item("0x68656c6c6f0a").expect("it fits"), b"hello\n");
+    assert_eq!(item("[]").expect("no bytes fit"), b"");
+    assert_eq!(item("[7; 256]").expect("the most the sink takes"), [7; 256]);
+    assert!(item("[7; 257]").is_err(), "one byte more than the sink takes");
+    assert_eq!(value::encode(&parsed("0x6869"), &ty, &model).expect("it fits"), b"hi\x02", "a write has the length");
+}
+
+#[test]
+fn an_item_that_is_no_bytes_is_encoded_as_a_write() {
+    let model = model();
+    let ty = type_at(&model, "bank[0].threshold");
+    let number = value::parse("700", &ty, &model).expect("a number");
+    let written = value::encode(&number, &ty, &model).expect("it fits");
+    assert_eq!(value::encode_item(&number, &ty, &model).expect("it fits"), written);
 }

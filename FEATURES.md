@@ -124,9 +124,10 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-42 Always on this PC](features/ai/AI-42-always-on-this-pc.md): A person's yes to an agent's question can be kept on this PC, in every project, until taken back.
 - 🚧 [AI-43 Charts by command](features/ai/AI-43-charts-by-command.md): An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
 - ✅ [AI-44 Job runs for agents](features/ai/AI-44-job-runs.md): A program gives an agent 20 jobs on a bench of made-up devices, checks each, and writes the counts into a table.
-- 🐛 [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART ends with one byte too many, its length.
+- ✅ [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART goes out as it is, without its length behind it.
 - 🚧 [AI-46 Skill for agents](features/ai/AI-46-skill-for-agents.md): An agent that has no connection to the app learns from a short skill which command, script or package does a job.
 - 🚧 [AI-47 Install the skill for agents](features/ai/AI-47-skill-install.md): A click or `scopewright self skill install` puts the skill into the folders of the person's agents and keeps it at the release in use.
+- 🐛 [AI-48 Streams of bytes read with a length](features/ai/AI-48-streams-of-bytes-read-with-a-length.md): An item of a stream of plain bytes is read as if its length stood behind it, so its last byte is lost or it is unreadable.
 
 ## Devices (`DEV`)
 

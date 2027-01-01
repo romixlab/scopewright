@@ -3371,6 +3371,7 @@ dependencies = [
  "sw_item_text",
  "sw_items",
  "sw_script_api",
+ "sw_tree",
  "tempfile",
  "wire_weaver",
  "ww_api",

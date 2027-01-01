@@ -129,9 +129,8 @@ fn uart_line(after: &After<'_>) -> Result<(), Failed> {
     let is_set = config.baud_rate == Baud::base(9_600_u32) && config.data_bits == DataBits::Seven && config.parity == Parity::Even;
     hold(is_set, format!("the UART is set to {config:?}"))?;
     let sent = uart.sent();
-    // TODO(AI-45): each item comes with its length, a byte that no agent sends; nothing else may come with the line
-    let line: String = sent.iter().filter(|byte| !(1..=7).contains(*byte)).copied().map(char::from).collect();
-    hold(["hello\n", "hello\r\n", "hello\r"].contains(&line.as_str()), format!("{sent:?} was sent"))
+    let lines: [&[u8]; 3] = [b"hello\n", b"hello\r\n", b"hello\r"];
+    hold(lines.contains(&sent.as_slice()), format!("{sent:?} was sent"))
 }
 
 async fn mark_and_table(after: &After<'_>) -> Result<(), Failed> {

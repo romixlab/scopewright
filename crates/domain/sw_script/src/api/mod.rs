@@ -4,7 +4,7 @@ mod convert;
 mod direct;
 mod units;
 
-use self::convert::{encoded, item, read};
+use self::convert::{encoded, item, read, sink_item};
 use crate::host::{Args, Call, Op};
 use crate::table::{Command, CommandKind, Found, Table};
 use crate::value::Value;
@@ -385,7 +385,7 @@ fn plan(command: &Command, call: &Call) -> Result<(PathOp, Answer), CallFailed> 
             Ok((PathOp::Write(item(model, &call.path, ty, value)?), Answer::Written(write_err_ty.clone())))
         }
         (ApiItemKindOwned::Stream { ty, is_up: false } | ApiItemKindOwned::FlowSink { ty, .. }, Op::Send(items)) => {
-            let items = items.iter().map(|value| item(model, &call.path, ty, value)).collect::<Result<Vec<_>, _>>()?;
+            let items = items.iter().map(|value| sink_item(model, &call.path, ty, value)).collect::<Result<Vec<_>, _>>()?;
             Ok((PathOp::Sink(item_source(futures_lite::stream::iter(items))), Answer::Done))
         }
         (kind, _) => Err(not_so(&call.path, used(kind))),

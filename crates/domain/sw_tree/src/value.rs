@@ -120,13 +120,29 @@ pub fn parse(text: &str, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<Value
     ww_quantity::expr::parse_value(text, ty, model).map_err(|error| ValueError::Text(format!("{error:#}")))
 }
 
-/// The bytes of `value` of type `ty`, for a write or a sink.
+/// The bytes of `value` of type `ty`, for a write; an item of a sink has those of [encode_item].
 ///
 /// # Errors
 ///
 /// [ValueError::Encode] when the value does not fit its type.
 pub fn encode(value: &ValueOwned, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<Vec<u8>, ValueError> {
     value.ser_shrink_wrap_dyn(ty, model).map_err(|error| ValueError::Encode(error.into()))
+}
+
+/// The bytes of `value`, an item of a sink of type `ty`: of a sink of bytes those bytes alone, of any other as [encode] has
+/// them. What the device gets of a sink of bytes is the payload as it came, so a length behind it would be one more byte.
+///
+/// # Errors
+///
+/// [ValueError::Encode] when the value does not fit its type.
+pub fn encode_item(value: &ValueOwned, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<Vec<u8>, ValueError> {
+    let mut encoded = encode(value, ty, model)?;
+    let is_bytes = ty.is_byte_slice(model).map_err(|error| ValueError::Encode(error.into()))?;
+    if let (true, ValueOwned::Vec(bytes) | ValueOwned::Array(bytes)) = (is_bytes, value) {
+        // the bytes come first, their length stands behind them
+        encoded.truncate(bytes.len());
+    }
+    Ok(encoded)
 }
 
 /// The bytes of the arguments `values` of a call to a method of `args`.

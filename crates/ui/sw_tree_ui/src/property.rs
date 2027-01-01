@@ -125,7 +125,10 @@ pub(crate) fn value_form(
     if !clicked {
         return None;
     }
-    let encoded = field.value(model).and_then(|value| sw_tree::value::encode(&value, ty, model));
+    let encoded = field.value(model).and_then(|value| match op {
+        Op::Send => sw_tree::value::encode_item(&value, ty, model),
+        Op::Call | Op::Read | Op::Write => sw_tree::value::encode(&value, ty, model),
+    });
     match encoded {
         Ok(bytes) => {
             place.sent = field.value(model).and_then(|value| sw_tree::value::text_of(&value, ty, model)).unwrap_or_default();
