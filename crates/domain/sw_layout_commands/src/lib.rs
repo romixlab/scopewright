@@ -7,6 +7,7 @@ mod host;
 pub mod layouts;
 pub mod panel_lanes;
 pub mod places;
+pub mod text;
 pub mod tiling;
 pub mod tour;
 pub mod xy;

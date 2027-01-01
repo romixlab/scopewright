@@ -14,6 +14,7 @@ use sw_capture::Tick;
 use sw_layout_commands::layouts::{Arranger, Files};
 use sw_layout_commands::panel_lanes::{self, PanelLaneLink, PanelLanes};
 use sw_layout_commands::places::{self, Placement, Places, Reveal};
+use sw_layout_commands::text::LayoutTexts;
 use sw_layout_commands::xy::{XyViewLink, XyViews};
 use sw_layout_commands::{LayoutHost, LayoutSession, tiling};
 use sw_layouts::Current;
@@ -56,6 +57,14 @@ impl LayoutHost for Process {
 
     fn arranger(&self) -> &Mutex<Option<Arc<dyn Arranger>>> {
         &self.arranger
+    }
+
+    fn layout_texts(&self) -> &Mutex<LayoutTexts> {
+        &self.layout_texts
+    }
+
+    fn project_files(&self) -> Vec<PathBuf> {
+        crate::app_reads::project_files(self)
     }
 
     fn xy_views(&self) -> &Mutex<XyViews> {

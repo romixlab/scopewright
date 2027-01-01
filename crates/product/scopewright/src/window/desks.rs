@@ -3,6 +3,7 @@
 use super::Window;
 use crate::agent_tiles::{self, Lifted, Which};
 use crate::own_tabs::{self, Spot};
+use eframe::egui;
 use sw_agent_ui::is_agent;
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
@@ -25,14 +26,31 @@ impl Window {
     }
 
     /// Lays out the desk of session `id` as `kept`, a saved layout of the whole window, agents' tiles included. Play goes on
-    /// where it is: a layout changes the tiles alone.
+    /// where it is: a layout changes the tiles alone. With `keeps_tiles` each open tile that `kept` has as it is now stays the
+    /// one it is.
     ///
     /// # Errors
     ///
     /// As [`own_tabs::Desks::lay_out_whole`].
-    pub(crate) fn lay_out_whole(&mut self, id: SessionId, kept: serde_json::Value) -> Result<(), ve_app::ArrangementError> {
+    pub(crate) fn lay_out_saved(
+        &mut self,
+        id: SessionId,
+        kept: serde_json::Value,
+        keeps_tiles: bool,
+    ) -> Result<(), ve_app::ArrangementError> {
         let _play = Home::of(self.shell.context()).ctx().map(|ctx| sw_timeline_ui::keep_play(&ctx));
-        self.desks.lay_out_whole(&mut self.shell, id, vec![kept])
+        if keeps_tiles {
+            self.desks.lay_out_kept(&mut self.shell, id, kept)
+        } else {
+            self.desks.lay_out_whole(&mut self.shell, id, vec![kept])
+        }
+    }
+
+    /// Moves the OS window to `rect`, where the system lets an app do so.
+    pub(crate) fn move_to(&self, rect: crate::project_window::Placed) {
+        let Some(ctx) = Home::of(self.shell.context()).ctx() else { return };
+        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(rect.min));
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(rect.size()));
     }
 
     /// Closes the desk of session `id`, which another window shows now.

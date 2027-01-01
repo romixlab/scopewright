@@ -78,6 +78,7 @@ mod lane_list;
 mod lane_sounds;
 mod lanes;
 mod lasting_links;
+mod layout_text;
 mod layouts;
 mod leaving;
 mod library;

@@ -1,4 +1,6 @@
-//! The shelf of saved layouts on a scratch folder.
+//! The shelf of saved layouts on a scratch folder, and the text form of a layout.
+
+mod text;
 
 use sw_layouts::{Layout, LayoutName, LayoutsError, Shelf, Source, Widget};
 

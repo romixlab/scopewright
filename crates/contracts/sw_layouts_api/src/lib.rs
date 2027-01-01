@@ -5,6 +5,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub mod lanes;
+pub mod text;
 pub mod tiles;
 pub mod xy;
 
@@ -15,6 +16,7 @@ use ww_api::prelude::*;
 use ww_si::Percent;
 
 pub use lanes::*;
+pub use text::*;
 pub use tiles::*;
 pub use xy::*;
 
@@ -124,6 +126,9 @@ pub trait LayoutsApi {
 
     /// The tiles of the app's windows: where each is, and to move and resize them.
     ww_impl!(tiles: TilesApi);
+
+    /// The layout of now as one text.
+    ww_impl!(text: LayoutTextApi);
 }
 
 /// Where a tile goes, seen from another one; for a widget opened by a caller without a tile, from all of them.

@@ -2,6 +2,7 @@
 //! process does as a whole.
 
 use crate::page_files::PageFiles;
+use crate::process::Process;
 use crate::quitting::{self, Unfinished};
 use crate::updates::Updater;
 use crate::{Asked, Commands, PresetLeftOut, session};
@@ -205,12 +206,12 @@ impl Commands {
     /// The files on disk of the open projects, the oldest session first: of an untitled one the file in the untitled folder,
     /// once it has one. After [Self::quit] these are the ones the next start can open again (PLAT-85).
     pub fn project_files(&self) -> Vec<PathBuf> {
-        let file = |session: Arc<crate::state::Session>| {
-            let open = locked(&session.project);
-            let project = open.as_ref()?;
-            project.saved_file().or(project.scratch()).map(Path::to_path_buf)
-        };
-        self.process.sessions().into_iter().filter_map(file).filter(|file| file.exists()).collect()
+        project_files(&self.process)
+    }
+
+    /// Whether a layout set as text can be undone, and the layout as it came can show again (PLAT-9).
+    pub fn layout_text_ways(&self) -> sw_layout_commands::text::TextWays {
+        locked(&self.process.layout_texts).ways()
     }
 
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
@@ -500,4 +501,14 @@ impl Commands {
     pub fn unrecorded(&self) -> u64 {
         self.process.counts.unrecorded.load(Ordering::Relaxed)
     }
+}
+
+/// The files on disk of the projects open in `process`, the oldest session first.
+pub(crate) fn project_files(process: &Process) -> Vec<PathBuf> {
+    let file = |session: Arc<crate::state::Session>| {
+        let open = locked(&session.project);
+        let project = open.as_ref()?;
+        project.saved_file().or(project.scratch()).map(Path::to_path_buf)
+    };
+    process.sessions().into_iter().filter_map(file).filter(|file| file.exists()).collect()
 }

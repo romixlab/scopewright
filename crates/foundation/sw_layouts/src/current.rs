@@ -45,6 +45,22 @@ impl Current {
         self.unsaved = false;
     }
 
+    /// Takes `layout`, a change of this one: it keeps the name and its widgets, and is not saved.
+    pub fn changed_to(&mut self, layout: Layout) {
+        let widgets = std::mem::take(&mut self.layout.widgets);
+        let layout = Layout { widgets, ..layout };
+        self.unsaved |= (&self.layout.roles, &self.layout.shell) != (&layout.roles, &layout.shell);
+        self.layout = layout;
+    }
+
+    /// Is as it was at `before` again, except for its widgets: opening and closing one is no part of that change.
+    pub fn put_back(&mut self, before: &Self) {
+        let widgets = std::mem::take(&mut self.layout.widgets);
+        self.layout = Layout { widgets, ..before.layout.clone() };
+        self.name = before.name.clone();
+        self.unsaved = before.unsaved;
+    }
+
     /// Notes the layout saved as `name`.
     pub fn saved(&mut self, name: LayoutName) {
         self.name = Some(name);

@@ -24,11 +24,13 @@ mod edit;
 mod example_data;
 pub mod export_modules;
 mod inputs;
+mod kept_desk;
 mod links;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 mod look;
 mod models;
+mod monitors;
 mod names;
 mod own_layout;
 mod own_tabs;

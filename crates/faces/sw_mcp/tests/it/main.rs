@@ -3,6 +3,7 @@
 
 mod abilities;
 mod activity;
+mod arranger;
 mod calls;
 mod catalogue;
 mod cost;

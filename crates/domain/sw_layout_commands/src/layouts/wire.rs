@@ -104,12 +104,12 @@ pub(super) fn widget_ref(widget: &Widget) -> Option<WidgetRefOwned> {
 }
 
 /// `role` of the session as a layout keeps it.
-pub(super) fn named_role(role: Wanted) -> NamedRole {
+pub(crate) fn named_role(role: Wanted) -> NamedRole {
     NamedRole { role: role.role, product: role.product, pin: role.pin }
 }
 
 /// `role` of a layout as the session takes it.
-pub(super) fn wanted(role: &NamedRole) -> Wanted {
+pub(crate) fn wanted(role: &NamedRole) -> Wanted {
     Wanted {
         role: role.role.clone(),
         product: role.product.clone(),

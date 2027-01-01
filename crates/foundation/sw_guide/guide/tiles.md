@@ -60,6 +60,20 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"view.show_target","args":{"target":{"Stretch":{"track":"TRACK","range":{"start":"1 s","end":"2 s"}}}}}}
 ```
 
+7. The whole layout is one text, for a file or a larger edit: `row`, `column`, `tabs` and `tile` in KDL. Read it, and write
+   `row` for `column` in it:
+
+```json
+{"tool":"query","arguments":{"path":"layouts.text.get"}}
+```
+
+```json
+{"tool":"execute","arguments":{"path":"layouts.text.set","args":{"text":"TEXT"}}}
+```
+
+   A wrong text changes nothing: `Wrong` says the line. `layouts.text.undo` takes the last text back, `layouts.text.back`
+   all of them.
+
 After a change of the tiles the person sees your name in a notice and can undo it too. They are asked first when you close,
 cover, shrink much or take to another window a terminal that is not yours (`is_private`). `Dragging` and `Typing` mean the
 person has the tiles in hand: try again later, not at once. `Nothing`: they changed the tiles since; leave them so.

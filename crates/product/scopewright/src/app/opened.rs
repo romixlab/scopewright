@@ -6,7 +6,7 @@ use serde_json::Value;
 use sw_api::sw_api_types::SessionId;
 
 use super::App;
-use crate::arrange::{self, PROJECTS_MAX};
+use crate::arrange::{self, Asked, PROJECTS_MAX};
 use crate::own_layout::{OwnLayout, OwnWindow};
 use crate::own_tabs::Beside;
 use crate::project_window::{First, Kept, ProjectWindow};
@@ -111,10 +111,14 @@ impl App {
         self.main.tabs.set_elsewhere(self.windowed());
     }
 
-    /// Lays out the main window's project as a layout's `arrangement` keeps that window's tiles, and opens each project
-    /// it keeps in a window of its own that no window shows.
-    pub(super) fn restore(&mut self, arrangement: &Value) {
+    /// Lays out the main window's project as a layout `asked` for keeps that window's tiles, and opens each project it keeps in a
+    /// window of its own that no window shows.
+    pub(super) fn restore(&mut self, asked: &Asked) {
+        let Asked { arrangement, keeps_tiles } = asked;
         let mut kept = arrange::kept(arrangement);
+        if *keeps_tiles {
+            self.move_windows(&kept);
+        }
         let shown: Vec<Kept> = self.windows.iter().filter_map(ProjectWindow::kept).collect();
         kept.retain(|kept| !shown.iter().any(|shown| shown.project == kept.project));
         let leaving: Vec<SessionId> = kept.iter().filter_map(|kept| self.main.tabs.session_at(&kept.project)).collect();
@@ -122,7 +126,7 @@ impl App {
         // the tiles are for the project the main window goes to when the one in front leaves it
         let stays = leaving.contains(&front).then(|| self.main.tabs.other_than(&leaving)).flatten();
         if let Some(shell) = arrange::shell_of(arrangement)
-            && let Err(error) = self.main.lay_out_whole(stays.unwrap_or(front), shell)
+            && let Err(error) = self.main.lay_out_saved(stays.unwrap_or(front), shell, *keeps_tiles)
         {
             self.warn(format!("The layout's tiles could not be restored: {error}"));
         }
@@ -135,6 +139,20 @@ impl App {
             self.open_window(connection, First::Project(project), rect);
             if let Some(id) = open {
                 self.desk_out(id);
+            }
+        }
+    }
+
+    /// Moves each open window of a project to where `kept` has it.
+    fn move_windows(&self, kept: &[Kept]) {
+        for window in &self.windows {
+            let Some(now) = window.kept() else { continue };
+            let wanted = kept.iter().find(|kept| kept.project == now.project).and_then(|kept| kept.rect);
+            let Some(rect) = wanted.filter(|rect| now.rect != Some(*rect)) else {
+                continue;
+            };
+            if !window.order(move |window| window.move_to(rect)) {
+                self.warn(format!("The window of {} stays where it is: it does not answer", now.project));
             }
         }
     }

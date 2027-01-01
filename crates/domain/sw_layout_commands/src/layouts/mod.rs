@@ -13,8 +13,9 @@
 //! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
 //! that shows it, and an open hands the one it kept to the window that will show it.
 
-mod wire;
+pub(crate) mod wire;
 
+use crate::text::{LayoutTexts, TextLevel};
 use crate::tiling::{self, TilesLevel};
 use crate::{LayoutHost, LayoutSession as _, panel_lanes, xy};
 use std::sync::Arc;
@@ -56,7 +57,7 @@ type Reply<T> = Result<T, CallError<LayoutError>>;
 pub const ARRANGEMENT_WAIT_MAX: SessionSpan = SessionSpan::new(2_000_000_000);
 
 /// Why the arrangement of a window is not known.
-const NOT_ARRANGED: &str = "the window did not give its arrangement in time";
+pub(crate) const NOT_ARRANGED: &str = "the window did not give its arrangement in time";
 
 /// The app shell a layout arranges: its windows, pages, tiles and panels, in the shell's own form.
 pub trait Arranger: Send + Sync {
@@ -65,6 +66,11 @@ pub trait Arranger: Send + Sync {
 
     /// Arranges the shell as `arrangement` says, on the shell's next frame.
     fn arrange(&self, arrangement: Arrangement);
+
+    /// Arranges the shell as [Self::arrange] does, and keeps each open tile that `arrangement` has as it is now.
+    fn arrange_kept(&self, arrangement: Arrangement) {
+        self.arrange(arrangement);
+    }
 
     /// The arrangement of the window that shows session `id`'s project, its tiles, tabs and widgets, for the
     /// project to keep at a save (PLAT-8); `None` when no window shows it.
@@ -193,7 +199,7 @@ impl<'a, H: LayoutHost> LayoutsArea<'a, H> {
     }
 
     /// Notes that the layouts changed, and tells the view of each session the name of the current one.
-    fn changed(&self) {
+    pub(crate) fn changed(&self) {
         let name = self.current().name().map(|name| MaxLen::new(name.as_str().to_owned()).expect("a layout name fits"));
         for session in self.process.sessions() {
             session.change_view(|view| view.set_layout(name.clone()));
@@ -237,7 +243,7 @@ impl<'a, H: LayoutHost> LayoutsArea<'a, H> {
 }
 
 /// What `given` answers, `None` once [ARRANGEMENT_WAIT_MAX] passed on `process`'s clock without an answer.
-async fn waited<H: LayoutHost>(process: &H, given: BoxFuture<'static, Option<Arrangement>>) -> Option<Option<Arrangement>> {
+pub(crate) async fn waited<H: LayoutHost>(process: &H, given: BoxFuture<'static, Option<Arrangement>>) -> Option<Option<Arrangement>> {
     let given = async { Some(given.await) };
     let expired = process.clock().sleep_until(process.clock().now() + ARRANGEMENT_WAIT_MAX);
     futures_lite::future::or(given, async {
@@ -312,6 +318,15 @@ impl<H: LayoutHost> sw_layouts_api::Layouts for LayoutsArea<'_, H> {
         TilesLevel::new(self.process)
     }
 
+    type Text<'a>
+        = TextLevel<'a, H>
+    where
+        Self: 'a;
+
+    fn text(&self) -> TextLevel<'_, H> {
+        TextLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<LayoutInfoOwned>, LAYOUTS_MAX>> {
         let names = self.files()?.shelf.names().map_err(|e| api(e, 0))?;
         let current = self.current();
@@ -338,6 +353,8 @@ impl<H: LayoutHost> sw_layouts_api::Layouts for LayoutsArea<'_, H> {
         hub::rearrange(self.process).map_err(|e| Error::internal(e.to_string()))?;
         let shell = layout.shell.clone();
         self.current().loaded(name, layout);
+        // this is the layout as it came now
+        *locked(self.process.layout_texts()) = LayoutTexts::default();
         if let Some(arranger) = self.arranger()
             && !shell.is_null()
         {
