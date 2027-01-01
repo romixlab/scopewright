@@ -2,12 +2,11 @@
 //! of a program over a track. The gate judges what the program may as the call comes; it may have got the network before the
 //! call runs, so the command looks again at what the gate judged.
 
-use crate::gate::BindingKey;
 use crate::process::Process;
 use crate::program_starts;
 use std::borrow::Cow;
 use sw_api_types::Effects;
-pub(crate) use sw_calls::{SENDS_NOW, carried};
+use sw_calls::{BindingKey, SENDS_NOW, carried};
 use sw_data_commands::calls::{self, CALLING};
 use sw_data_commands::steps::{self as data_steps, TRYING};
 use sw_export_programs::Export;

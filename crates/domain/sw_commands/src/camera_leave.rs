@@ -6,10 +6,10 @@
 //! takes that out again with [let_open], which alone makes a [Leave]; `sw_camera_in` opens no camera without one. So a command
 //! that is not in [OPENS] opens none, whatever it is given.
 
-use crate::gate::{Args, BindingKey, Leave as Bound};
 use crate::process::Process;
 use serde_json::Value;
 use sw_api_types::SourceRefOwned;
+use sw_calls::{Args, BindingKey, Leave as Bound};
 use sw_camera_api::is_camera;
 use sw_camera_in::Leave;
 use sw_session_host::calls::connection;

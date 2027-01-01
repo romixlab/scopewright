@@ -1,11 +1,11 @@
 //! The start of a program over a track (DEC-7), as the gate judges it: one that can open connections gets the track's data,
 //! so the call counts as one that sends data out, and the command looks again at what the gate let run.
 
-use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
-use crate::sending::{SENDS_NOW, carried};
 use sw_analyses_api::{AnalysisSettingsOwned, PROGRAM_ID_MAX};
 use sw_api_types::Effects;
+use sw_calls::{BindingKey, Leave};
+use sw_calls::{SENDS_NOW, carried};
 use sw_modules::InUse;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;

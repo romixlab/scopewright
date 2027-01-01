@@ -5,10 +5,11 @@
 //! twice.
 
 use crate::acting::is_changed;
-use crate::gate::{BindingKey, device_path};
+use crate::gate::device_path;
 use crate::process::Process;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::OutcomeOwned;
+use sw_calls::BindingKey;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;

@@ -4,8 +4,8 @@
 //! how many channels it records (TL-296).
 
 use crate::bus_calls::{BusCall, SpiWords};
-use crate::gate::{Binding, BindingKey, Leave, device_path, let_on};
-use crate::held::{DEVICE_MOVED, MODULE_MOVED};
+use crate::gate::held::{DEVICE_MOVED, MODULE_MOVED};
+use crate::gate::{device_path, let_on};
 use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
@@ -15,6 +15,7 @@ use std::sync::{Arc, Weak};
 use sw_actors::{ProjectKey, clipped};
 use sw_api::DeviceChanged;
 use sw_api_types::{OutcomeOwned, REASON_MAX};
+use sw_calls::{Binding, BindingKey, Leave};
 use sw_devices::{SOUND_KEY_PREFIX, SharedStreams, request_built_for};
 use sw_recording::lines::{configure_of, configured};
 use sw_recording::sources::sound_of;

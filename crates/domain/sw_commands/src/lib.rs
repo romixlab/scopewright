@@ -25,6 +25,7 @@ mod camera;
 mod camera_inputs;
 mod camera_leave;
 mod camera_record;
+mod can_calls;
 mod capture;
 mod charts;
 mod closing;
@@ -69,7 +70,6 @@ mod following;
 #[cfg(not(target_arch = "wasm32"))]
 mod freeing;
 mod gate;
-mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod known_analyses;

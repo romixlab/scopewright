@@ -80,12 +80,12 @@ fn files_of(chart: &str) -> Vec<String> {
 #[cfg(not(target_arch = "wasm32"))]
 mod on_disk {
     use super::{CHART, OPENING, READING, Reading, caller, files_of, text_at};
-    use crate::gate::Args;
     use crate::process::Process;
     use crate::project;
     use std::path::{Path, PathBuf};
     use sw_actors::{Access, Place};
     use sw_api_types::ActorKind;
+    use sw_calls::Args;
     use sw_paths::Folders;
     use sw_session_host::calls::connection;
     use sw_session_host::lock::locked;
@@ -204,7 +204,7 @@ pub(crate) use on_disk::{asked, given, meant, references_in};
 
 /// A page of the web reads no file by its path.
 #[cfg(target_arch = "wasm32")]
-pub(crate) const fn asked(_process: &Process, _cx: &CallContext, _call: (&str, &crate::gate::Args<'_>)) -> Option<Reading> {
+pub(crate) const fn asked(_process: &Process, _cx: &CallContext, _call: (&str, &sw_calls::Args<'_>)) -> Option<Reading> {
     None
 }
 
