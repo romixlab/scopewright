@@ -23,15 +23,40 @@ pub(crate) struct CameraPanel {
     commands: Commands,
     model: Model,
     place: Place,
-    /// How high what stands under the picture was in the last frame, in points.
-    under: f32,
+    under: Under,
+}
+
+/// The room kept for what stands under the picture, in points.
+struct Under {
+    /// What it is kept for: the width of the view.
+    width: f32,
+    height: f32,
+    /// The most that the words of a frame or of a gap took at this width.
+    words: f32,
+}
+
+impl Under {
+    /// Keeps room for what took `height` at `width`, a failure among it with `has_failure`; whether the room changed.
+    ///
+    /// The room stays as high as the words were once, so the buttons keep their place from a frame to a gap and back.
+    fn took(&mut self, (width, height): (f32, f32), has_failure: bool) -> bool {
+        if (width - self.width).abs() > 0.5 {
+            (self.width, self.words) = (width, 0.0);
+        }
+        if !has_failure {
+            self.words = self.words.max(height);
+        }
+        let before = core::mem::replace(&mut self.height, self.words.max(height));
+        (self.height - before).abs() > 0.5
+    }
 }
 
 impl CameraPanel {
     /// The view on the camera `track`, read through the `api` and the `commands` of its window.
     pub(crate) fn new((api, commands): (Api, Commands), track: TrackRef) -> Self {
         let model = Model::new(api, commands.focused(), track);
-        Self { commands, model, place: Place::default(), under: UNDER }
+        let under = Under { width: 0.0, height: UNDER, words: 0.0 };
+        Self { commands, model, place: Place::default(), under }
     }
 
     /// The view is in another window now.
@@ -53,7 +78,8 @@ impl CameraPanel {
             self.model.go(Go::Step(way));
         }
         let gap = ui.spacing().item_spacing.y;
-        let room = vec2(ui.available_width(), (ui.available_height() - self.under - gap).max(PLACE_LEAST));
+        let width = ui.available_width();
+        let room = vec2(width, (ui.available_height() - self.under.height - gap).max(PLACE_LEAST));
         // without a playhead the frame read last is of no time shown
         let frame = head.and(self.model.seen()).and_then(|seen| seen.frame);
         let is_read = head.is_none() || self.model.seen().is_some();
@@ -64,9 +90,9 @@ impl CameraPanel {
             ui.allocate_space(room);
         }
         let under = ui.vertical(|ui| self.under(ui, head, frame.as_ref())).response.rect.height();
-        if (under - self.under).abs() > 0.5 {
-            self.under = under;
-            ui.ctx().request_repaint();
+        if self.under.took((width, under), self.model.failure().is_some()) {
+            // drawn anew before it shows: a button that jumped would lose the click on it
+            ui.ctx().request_discard("the room under the picture changed");
         }
     }
 

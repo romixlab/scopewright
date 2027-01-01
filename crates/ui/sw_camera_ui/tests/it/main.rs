@@ -138,6 +138,27 @@ fn a_step_goes_both_ways_by_button_and_by_key() {
     assert_eq!(view.head(), 10);
 }
 
+/// A person who clicks a button again and again hits it each time: over a gap, and as the first frame is read.
+#[test]
+fn the_buttons_stay_in_place_over_a_gap() {
+    let mut view = Viewed::new(true);
+    let forward = |view: &Viewed| view.h.get_by_label("Frame forward").rect();
+    view.put(10 * FRAME.0 + 5);
+    view.pictures(11);
+    let place = forward(&view);
+    view.h.step();
+    assert_eq!(forward(&view), place, "right from the first picture");
+    view.put(15 * FRAME.0);
+    until(&mut view.h, "the gap", |h| shows(h, "No frame here"));
+    for _frame in 0..3 {
+        assert_eq!(forward(&view), place, "over a gap");
+        view.h.step();
+    }
+    view.put(10 * FRAME.0 + 5);
+    view.pictures(11);
+    assert_eq!(forward(&view), place, "at a frame again");
+}
+
 #[test]
 fn a_gap_says_so_and_is_left_at_both_ends() {
     let mut view = Viewed::new(true);

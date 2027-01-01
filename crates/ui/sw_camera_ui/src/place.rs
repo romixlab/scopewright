@@ -1,6 +1,6 @@
 //! The place of the picture: the frame as large as it fits, or what the view says while there is no picture.
 
-use egui::{Align2, ColorImage, Context, Image, Label, Rect, Sense, TextureHandle, TextureOptions, Ui, Vec2};
+use egui::{Align2, ColorImage, Context, Image, Label, Rect, Sense, TextureHandle, TextureOptions, Ui, UiBuilder, Vec2};
 use sw_api_types::TrackRef;
 use sw_camera::{FramePicture, PictureSource};
 use sw_camera_api::CameraFrame;
@@ -39,6 +39,8 @@ impl Place {
         let (rect, _) = ui.allocate_exact_size(room, Sense::hover());
         let tokens = ui.tokens();
         ui.painter().rect_filled(rect, tokens.radius.s, tokens.colors.surface);
+        // what is put into the room moves nothing under it, whatever its size
+        let ui = &mut ui.new_child(UiBuilder::new().max_rect(rect));
         let Some(frame) = frame else {
             self.shown = None;
             return says(ui, rect, NO_FRAME);
