@@ -26,7 +26,7 @@ fn a_name_no_field_has_is_refused_at_its_place() {
 #[test]
 fn packets_take_both_languages_and_the_better_error() {
     let fields = Fields::packets();
-    for text in ["tcp.port == 443", "dns or icmp", "ip.addr == 192.0.2.0/24", "tcp.port in [80, 443]"] {
+    for text in ["tcp.port == 443", "arp or icmp", "ip.addr == 192.0.2.0/24", "tcp.port in [80, 443]"] {
         assert!(fields.check(text, Some(&Rhai)).is_ok(), "{text}");
     }
     let error = fields.check("tcp.port == 443 && tcp.prot == 1", Some(&Rhai)).expect_err("no such field");

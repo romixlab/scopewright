@@ -4,7 +4,7 @@
 //! It reads those values and nothing else: the engine has no clock, no files and no commands, and a leaf has no statements. Bytes
 //! and addresses are lists of bytes here, as in every script.
 
-use super::Reader;
+use super::{Reader, start_of};
 use crate::bytes;
 use crate::engine::{Failed, Meter, engine, meter};
 use crate::value::to_script;
@@ -26,7 +26,7 @@ pub(super) fn test(reader: &mut Reader<'_>, expr: &Expr) -> Result<Test, FilterE
     let (names, kinds): (Vec<String>, Vec<Kind>) = found.into_iter().map(|(name, kind, _)| (name, kind)).unzip();
     let running = Running::new(expr, names.clone());
     running.try_out(&kinds).map_err(|(at, why)| {
-        let at = if at.is_none() { expr.start_position() } else { at };
+        let at = if at.is_none() { start_of(expr) } else { at };
         reader.wrong(at, why)
     })?;
     let is_unequal = matches!(expr, Expr::FnCall(call, _) if call.name == "!=");
@@ -105,7 +105,7 @@ impl Fields<'_, '_> {
                 self.chain(expr, &mut start)?;
                 self.end(&mut start)
             }
-            other => Err(self.reader.not_yet(other.start_position())),
+            other => Err(self.reader.not_yet(start_of(other))),
         }
     }
 
@@ -129,7 +129,7 @@ impl Fields<'_, '_> {
                 start.is_over = true;
                 self.within(other)
             }
-            other => Err(self.reader.not_yet(other.start_position())),
+            other => Err(self.reader.not_yet(start_of(other))),
         }
     }
 
@@ -146,7 +146,7 @@ impl Fields<'_, '_> {
             Expr::Dot(both, ..) | Expr::Index(both, ..) => {
                 // with a name here, what follows could belong to either
                 if !matches!(both.lhs, Expr::IntegerConstant(..)) {
-                    return Err(self.reader.not_yet(both.lhs.start_position()));
+                    return Err(self.reader.not_yet(start_of(&both.lhs)));
                 }
                 match expr {
                     Expr::Index(..) => self.index(&both.rhs, start),

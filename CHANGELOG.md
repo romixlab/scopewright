@@ -568,6 +568,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The examples of a filter on a packet lane are all taken, and an error points at where its expression begins (TL-380).
 - Of two recordings of a robot over the same time, the one on top of the timeline gives the pose (FILE-31).
 - `poses.find` counts no recording that ended before the move as looked at (FILE-33).
 - The numbers a joint of a robot can be bound to include those of tracks on a clock of their own (FILE-32).
