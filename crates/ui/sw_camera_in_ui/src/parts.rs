@@ -219,7 +219,7 @@ impl InputParts for CameraParts {
         is_camera(source.source.role.0.as_str(), source.source.path.as_str())
     }
 
-    fn poll(&mut self, ctx: &Context, _inputs: &[&SourceInfoOwned]) {
+    fn poll(&mut self, ctx: &Context, inputs: &[&SourceInfoOwned]) {
         let api = &self.api;
         let read = || {
             sw_panels::run(api, Spec::read("camera.inputs"), |api| async move {
@@ -239,8 +239,8 @@ impl InputParts for CameraParts {
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.unread = Some(error);
         }
-        if self.cameras.is_empty() {
-            // a camera that is plugged in changes the session's sources, which reads again
+        if self.cameras.is_empty() && !inputs.iter().any(|input| self.claims(input)) {
+            // the panel lists a camera that is plugged in, which reads again
             return;
         }
         let is_open = |camera: &CameraInputOwned| matches!(camera.state, CameraState::Open | CameraState::Recording | CameraState::Waiting);

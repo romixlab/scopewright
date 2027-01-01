@@ -42,9 +42,9 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// How often the panel reads the free space again while something records, which no change tells.
 const DISK_EVERY: Millis<u32> = Millis::new(10_000);
 
-/// How often the panel looks at the inputs it does not listen to while it is drawn: no change tells that another program
-/// starts or stops to use one.
-const UNHEARD_EVERY: Millis<u32> = Millis::new(2_000);
+/// How often the panel looks at the inputs while it is drawn: no change tells that another program starts or stops to use one,
+/// nor that a camera came.
+const UNTOLD_EVERY: Millis<u32> = Millis::new(2_000);
 
 /// Below this height Record and Stop scroll with the list: pinned, they would leave no room for a row.
 const LOW: f32 = 160.0;
@@ -251,11 +251,8 @@ impl RecordPanel {
             self.stop_listening(ctx);
         }
         let followed = self.followed();
-        // nor does one tell that the system's sound settings changed
-        let is_untold = |shown: &Shown| followed.len() < shown.inputs.len() || shown.inputs.values().any(|info| info.sharing.is_some());
-        if self.shown.as_ref().is_some_and(is_untold) {
-            self.feed.read_within(ctx, UNHEARD_EVERY.into());
-        }
+        // nor does one tell that the system's sound settings changed, or that a camera was plugged in
+        self.feed.read_within(ctx, UNTOLD_EVERY.into());
         self.view.heard.retain(|key, _| followed.contains(key));
         self.view.lanes.keep(&followed);
         for reading in self.follow.poll(ctx, &self.api, followed, &self.view.previews) {

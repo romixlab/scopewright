@@ -196,3 +196,19 @@ fn each_preview_is_named_after_its_input() {
     );
     assert_eq!(apart.len(), names.len(), "no two are called the same: {names:?}");
 }
+
+/// Nothing tells of a camera that is plugged in: the panel looks again by itself, also where it listens to all it shows.
+#[test]
+fn a_camera_that_is_plugged_in_later_is_listed() {
+    let bench = Bench::with_cards(Vec::new());
+    let input = FakeInput::new([FakeCamera::webcam().paced(FakePace::Stepped)]);
+    input.unplug(ID);
+    bench.commands.use_cameras_of(Arc::new(Counted::new(input.clone())));
+    let mut h = window(&bench);
+    until(&mut h, "the other inputs are read", |h| h.query_by_label(RECORD).is_some());
+    h.run_steps(50);
+    assert!(h.query_by_label(PREVIEW).is_none(), "no camera is there yet");
+
+    input.plug(ID);
+    until(&mut h, "the camera is listed", |h| h.query_by_label(PREVIEW).is_some());
+}
