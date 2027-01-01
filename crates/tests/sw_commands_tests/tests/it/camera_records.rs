@@ -175,6 +175,9 @@ async fn a_flash_lies_at_the_same_place_in_the_camera_and_in_the_converter() {
 async fn a_full_disk_stops_the_camera_and_not_the_converter() {
     let (bench, hand) = on_hand();
     let eyes = Eyes::of(&bench, [webcam()]);
+    // a project in memory takes no disk
+    let kept = tempfile::tempdir().expect("a folder");
+    saved(&bench, &kept.path().join("saved.wwt")).await;
     bench.commands.answer_disk_left(Count::new(KEPT_FREE));
     let (camera, tape) = record_both(&bench).await;
     frames(&bench, &hand, (&eyes, &camera), (10, 10)).await;
