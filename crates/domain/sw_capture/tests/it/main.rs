@@ -1,5 +1,7 @@
 //! The session's store in a project file: opened, sealed, and copied to a new file with its runs.
 
+mod late;
+
 use sw_capture::{CaptureError, Captures, ClockKey, EventsTrack, Tick, Ticks, TrackHints};
 use sw_session_clock::{RunPlace, SessionClock, is_estimated};
 

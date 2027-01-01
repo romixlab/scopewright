@@ -34,5 +34,9 @@ ww_si = { workspace = true, features = ["std"] }
 # what the tracks of a decoder say of their items
 ww_tape = { workspace = true, features = ["std"] }
 
+[dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
+
 [lints]
 workspace = true

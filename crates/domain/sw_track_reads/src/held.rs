@@ -220,14 +220,7 @@ impl Held {
 
     /// The run whose tracks hold the items of `run`: another one for a run of late items.
     pub fn home(&self, run: RunId) -> RunId {
-        let described = self.store.described(run).ok();
-        let of = described.and_then(|run| {
-            run.notes.iter().find_map(|note| match note {
-                StoreNote::Backfill { of } => Some(*of),
-                _ => None,
-            })
-        });
-        of.unwrap_or(run)
+        sw_capture::home_of(&self.store, run)
     }
 
     /// The track `track`, with where its items are read from.

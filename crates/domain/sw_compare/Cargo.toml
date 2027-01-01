@@ -17,5 +17,9 @@ sw_capture = { workspace = true }
 sw_session_clock = { workspace = true }
 ww_si = { workspace = true }
 
+[dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
+
 [lints]
 workspace = true

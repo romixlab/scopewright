@@ -671,6 +671,7 @@ sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
 sw_sound_import_testkit = { path = "crates/tests/sw_sound_import_testkit" }
 sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
 sw_own_types_testkit = { path = "crates/tests/sw_own_types_testkit" }
+sw_late_testkit = { path = "crates/tests/sw_late_testkit" }
 sw_program_testkit = { path = "crates/tests/sw_program_testkit" }
 sw_app_testkit = { path = "crates/tests/sw_app_testkit" }
 sw_py_testkit = { path = "crates/tests/sw_py_testkit" }

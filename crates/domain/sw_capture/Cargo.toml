@@ -37,6 +37,8 @@ sw_session_clock = { workspace = true }
 ww_tape_fs = { workspace = true }
 
 [dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

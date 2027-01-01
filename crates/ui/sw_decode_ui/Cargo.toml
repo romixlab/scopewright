@@ -45,6 +45,8 @@ ww_tape = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 # the calls that record what a decoder reads
 futures-lite = { workspace = true }

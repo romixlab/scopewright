@@ -10,6 +10,7 @@
 //! file's ([Capture::add_series]).
 //! [Recorder] writes the items of the streams of a recording on their tracks; the crate `sw_sound_take` records a
 //! sound card's.
+//! [RunWithLate] reads a run with the items that came late to it in their place.
 
 mod batched;
 mod bytes;
@@ -20,6 +21,7 @@ mod files;
 mod head;
 mod kept_off;
 mod lanes;
+mod late;
 mod origin;
 mod record;
 mod remove;
@@ -52,6 +54,7 @@ pub use eventfull_store;
 pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
 pub use kept_off::{is_kept_off, is_taken_off, runs_on_timeline};
+pub use late::{RunWithLate, home_of};
 pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use remove::RemoveError;

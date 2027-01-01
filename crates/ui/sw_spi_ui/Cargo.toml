@@ -34,6 +34,8 @@ ww_si = { workspace = true, features = ["std"] }
 ww_spi = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 sw_actors = { workspace = true }
 sw_fake_logic = { workspace = true }

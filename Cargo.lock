@@ -10130,6 +10130,7 @@ dependencies = [
  "sw_devices",
  "sw_fake_can_bus",
  "sw_jobs",
+ "sw_late_testkit",
  "sw_linked_ui",
  "sw_panel_testkit",
  "sw_panels",
@@ -10163,6 +10164,7 @@ dependencies = [
  "sw_delay",
  "sw_devices",
  "sw_items",
+ "sw_late_testkit",
  "sw_session_clock",
  "tempfile",
  "wire_weaver",
@@ -10663,6 +10665,7 @@ dependencies = [
  "eventfull_store",
  "eventfull_time",
  "sw_capture",
+ "sw_late_testkit",
  "sw_session_clock",
  "ww_si",
 ]
@@ -10869,6 +10872,7 @@ dependencies = [
  "sw_decode_api",
  "sw_describe",
  "sw_items",
+ "sw_late_testkit",
  "sw_lines",
  "sw_link",
  "sw_reader",
@@ -10979,6 +10983,7 @@ dependencies = [
  "sw_describe",
  "sw_fake_logic",
  "sw_items",
+ "sw_late_testkit",
  "sw_module_form",
  "sw_panel_testkit",
  "sw_panels",
@@ -11981,6 +11986,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_late_testkit"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_capture",
+ "sw_items",
+ "sw_session_clock",
+]
+
+[[package]]
 name = "sw_launch"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -12146,6 +12160,7 @@ dependencies = [
  "sw_compare",
  "sw_items",
  "sw_jobs",
+ "sw_late_testkit",
  "sw_reader",
  "sw_session",
  "sw_session_api",
@@ -12545,6 +12560,7 @@ dependencies = [
  "sw_describe",
  "sw_dissect",
  "sw_filter",
+ "sw_late_testkit",
  "sw_net_api",
  "sw_net_items",
  "sw_reader",
@@ -13752,9 +13768,11 @@ dependencies = [
  "sw_analyses_api",
  "sw_api",
  "sw_api_types",
+ "sw_capture",
  "sw_capture_api",
  "sw_demo",
  "sw_items",
+ "sw_late_testkit",
  "sw_script",
  "sw_script_api",
  "sw_scripts",
@@ -13941,6 +13959,7 @@ dependencies = [
  "sw_devices",
  "sw_item_text",
  "sw_items",
+ "sw_late_testkit",
  "sw_layouts",
  "sw_session_api",
  "sw_session_clock",
@@ -14356,6 +14375,7 @@ dependencies = [
  "sw_capture",
  "sw_commands",
  "sw_fake_logic",
+ "sw_late_testkit",
  "sw_panels",
  "sw_paths",
  "sw_session_host",
@@ -14553,6 +14573,7 @@ dependencies = [
  "sw_items",
  "sw_jobs",
  "sw_lane_filter",
+ "sw_late_testkit",
  "sw_layouts",
  "sw_linked_ui",
  "sw_mcp",

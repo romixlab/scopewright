@@ -1,0 +1,18 @@
+[package]
+name = "sw_late_testkit"
+description = "An events track of a store in memory with items that came late to it, for the tests of what reads a track"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_session_clock = { workspace = true }
+
+[lints]
+workspace = true

@@ -18,6 +18,8 @@ serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_api = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+# the run that a check wrote
+sw_capture = { workspace = true }
 sw_capture_api = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script = { workspace = true }
@@ -33,6 +35,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
 # the times of the demo's tour
 sw_demo = { workspace = true }
 
