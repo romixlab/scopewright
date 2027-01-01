@@ -193,6 +193,14 @@ fn an_expression_that_cannot_run_is_refused_with_its_place() {
 }
 
 #[test]
+fn an_error_stands_where_its_expression_begins_and_not_at_its_sign() {
+    for (text, at) in [("(id + 1) * 2", 1), ("extended || id * 2 + 1", 12), ("data[0] - 1", 0)] {
+        let error = Rhai.filter(text, &Frame).expect_err(text);
+        assert_eq!(error.at().get(), at, "{text}: {error}");
+    }
+}
+
+#[test]
 fn a_text_valid_for_packets_means_the_same_in_both_languages() {
     for text in [
         "udp.port == 53 && ip",

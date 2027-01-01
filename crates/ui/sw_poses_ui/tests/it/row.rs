@@ -5,10 +5,14 @@ use crate::picking::{Lanes, written_in};
 use crate::portrait::{NEAR, PATIENCE, REST, at, shoulder};
 use egui_kittest::HarnessBuilder;
 use egui_kittest::kittest::Queryable as _;
+use futures_lite::future::block_on;
 use std::time::Instant;
-use sw_api_types::SessionTime;
+use sw_api::Scopewright as _;
+use sw_api::sw_view_api::View as _;
+use sw_api_types::{SessionTime, TimeRange};
 use sw_export_ui::RenderState;
 use sw_poses_ui::{PICTURES_MAX, RobotRow, RowViewer, Shot};
+use wire_weaver::CallContext;
 
 /// A row of the arm, and what a lane sees of it.
 fn row(view: &Viewed) -> (RobotRow, RowViewer) {
@@ -39,7 +43,8 @@ fn shots(viewer: &RowViewer, all: &[SessionTime]) -> Vec<Shot> {
 fn a_row_over_a_move_changes_from_left_to_right() {
     let view = Viewed::bound();
     let (_row, viewer) = row(&view);
-    let seconds = [12_000, 14_000, 16_000, 18_000];
+    let seconds = [12_000, 13_000, 14_000, 16_000];
+    // the device at the tip tells its last values at 16 s
     let moments = seconds.map(at);
     viewer.want(moments.to_vec(), &view.h.ctx);
     let shots = shots(&viewer, &moments);
@@ -87,8 +92,8 @@ fn a_change_of_the_tracks_reads_the_poses_again() {
     // the base recorded once more over the same time, and it stood elsewhere
     let captures = view.bench.commands.captures();
     let clock = captures.file_clock(3);
-    record(&view.bench, (3, clock), ("base", 1), &[("angle", vec![70.0; 10])]);
     captures.place_file(clock, sw_capture::Tick(11_000_000_000)).expect("placed");
+    record(&view.bench, (3, clock), ("base", 1), &[("angle", vec![70.0; 10])]);
     row.tracks_changed();
     let is_new = |viewer: &RowViewer| {
         let shot = viewer.shot(at(12_000)).expect("the old one stays until then");
@@ -126,10 +131,15 @@ fn until(view: &mut Viewed, lanes: &mut Lanes, (what, done): (&str, impl Fn(&Lan
     loop {
         view.h.step();
         let shapes = lanes.draw(Vec::new());
-        if done(lanes, written_in(&shapes, "no pose")) {
+        let no_pose = written_in(&shapes, "no pose");
+        if done(lanes, no_pose) {
             return;
         }
-        assert!(began.elapsed() < PATIENCE, "waited for {what}");
+        let pictures = textures(lanes);
+        assert!(
+            began.elapsed() < PATIENCE,
+            "waited for {what}: {pictures} pictures, {no_pose} places without a pose"
+        );
         std::thread::park_timeout(REST);
     }
 }
@@ -139,8 +149,11 @@ fn the_button_puts_the_row_on_the_timeline_of_another_window_and_takes_it_away()
     let mut view = Viewed::bound();
     let mut lanes = Lanes::beside(&view.h, &view.bench);
     assert_eq!(textures(&lanes), 0);
+    // the recording begins at 10 s, and the device at the tip at 11.5 s; a timeline opens at 0
+    let range = TimeRange::new(at(10_500), at(16_500)).expect("in order");
+    let served = view.bench.commands.clone().served();
+    block_on(served.view().show(&CallContext::local(), range, None)).expect("the person goes there");
     view.click("Row");
-    // the recording begins at 10 s, and the device at the tip at 11.5 s
     until(
         &mut view,
         &mut lanes,

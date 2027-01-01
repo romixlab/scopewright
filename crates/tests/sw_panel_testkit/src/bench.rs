@@ -3,6 +3,7 @@
 use egui::{Id, ScrollArea, Vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
+use egui_wgpu::RenderState;
 use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use std::sync::Arc;
 use sw_actors::{Actors, Settings as Grants};
@@ -10,6 +11,7 @@ use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_commands::Commands;
 use sw_mock_portwright::MockPortwright;
 use sw_session_host::{Clock, SystemClock, Threads};
+use sw_ui_testkit::GpuRest;
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use ww_api::prelude::MaxLen;
@@ -38,12 +40,19 @@ pub struct Bench {
 pub struct Opened {
     widget: Box<dyn Widget>,
     cx: Context,
+    gpu: GpuRest,
 }
 
 impl Opened {
     /// The person takes the panel to the window of `ctx`, as the app tells it; the harness still draws it.
     pub fn move_to(&mut self, ctx: &egui::Context) {
         self.widget.moved(ctx);
+    }
+
+    /// The GPU its window draws on. The window waits for it when it goes.
+    #[must_use]
+    pub const fn gpu(&self) -> &RenderState {
+        self.gpu.state()
     }
 }
 
@@ -126,6 +135,7 @@ impl Bench {
     #[must_use]
     pub fn show(&self, widget: Box<dyn Widget>, size: Vec2) -> Harness<'static, Opened> {
         let (builder, render_state) = eventfull_headless::gpu_harness();
+        let gpu = GpuRest::of(render_state.clone());
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let mut calls = sw_ui_testkit::Calls::new(manual);
         // made in the first frame: the widgets' context holds the egui context that draws them, as in the app
@@ -141,7 +151,7 @@ impl Bench {
             let scroll = opened.widget.frame_spec().scroll;
             ScrollArea::new(scroll).show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::unique("panel")));
         };
-        let opened = Opened { widget, cx: Context::new(Box::new(())) };
+        let opened = Opened { widget, cx: Context::new(Box::new(())), gpu };
         builder.with_context_setup(ve_theme::setup).with_size(size).build_ui_state(draw, opened)
     }
 }

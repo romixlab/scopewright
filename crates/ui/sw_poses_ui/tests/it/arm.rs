@@ -1,11 +1,13 @@
 //! The arm, its two devices and the view on it.
 
+use crate::portrait::{PATIENCE, REST};
 use core::num::{NonZeroU16, NonZeroU32};
 use egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_time::{ClockMap, MapSegment, Ratio64};
 use futures_lite::future::block_on;
+use std::time::Instant;
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, NewPartOwned, PartContentOwned};
 use sw_api::sw_poses_api::{PoseSetOwned, Poses as _};
@@ -96,10 +98,40 @@ fn with_arm_in(bench: Bench) -> Bench {
     bench
 }
 
+/// Waits, when it goes, until the threads that draw rows of pictures have ended.
+///
+/// A row lets go of its thread without waiting, as a window must. A process that ends while such a thread lets go of a software GPU
+/// takes the driver down under it, and aborts after its test passed.
+struct RowsOver;
+
+impl RowsOver {
+    /// Whether a thread of a row is there, by the names the system has of this process's own. Only Linux tells them so, and the
+    /// software GPU of the tests runs there.
+    fn is_drawing() -> bool {
+        let Ok(threads) = std::fs::read_dir("/proc/self/task") else {
+            return false;
+        };
+        // one that ended meanwhile has no name to read
+        let mut names = threads.flatten().filter_map(|thread| std::fs::read_to_string(thread.path().join("comm")).ok());
+        names.any(|name| name.trim_end() == "robot-row")
+    }
+}
+
+impl Drop for RowsOver {
+    fn drop(&mut self) {
+        let began = Instant::now();
+        while Self::is_drawing() && began.elapsed() < PATIENCE {
+            std::thread::park_timeout(REST);
+        }
+    }
+}
+
 /// The view on the pose set `crane`.
 pub(crate) struct Viewed {
     pub(crate) bench: Bench,
     pub(crate) h: Window,
+    /// After the window, whose row it waits for.
+    _rows: RowsOver,
 }
 
 impl Viewed {
@@ -131,7 +163,7 @@ impl Viewed {
         let kind = sw_panels::widget_kind(ROBOT_VIEW).expect("the kind is linked");
         let mut h = bench.show((kind.spawn)(Some(&source)), vec2(820.0, 560.0));
         until(&mut h, "the joints", |h| h.query_by_label("shoulder").is_some());
-        Self { bench, h }
+        Self { bench, h, _rows: RowsOver }
     }
 
     /// The person puts the playhead to `milliseconds`.
@@ -150,9 +182,11 @@ impl Viewed {
         });
     }
 
-    /// Clicks the control `label` once it is there.
+    /// Clicks the control `label` once it is there and takes a click.
     pub(crate) fn click(&mut self, label: &str) {
-        until(&mut self.h, label, |h| h.query_by_label(label).is_some());
+        until(&mut self.h, label, |h| {
+            h.query_by_label(label).is_some_and(|control| !control.accesskit_node().is_disabled())
+        });
         self.h.get_by_label(label).scroll_to_me();
         self.h.run_steps(4);
         self.h.get_by_label(label).click();

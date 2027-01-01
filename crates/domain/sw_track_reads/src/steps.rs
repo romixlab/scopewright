@@ -1,7 +1,7 @@
 //! The numbers of many sources over a range, each as the steps its items make: a number holds until the next item, the end of
 //! its recording, or a gap, as [numbers_at](super::numbers_at) reads it at one time (FILE-35).
 
-use super::held::{Found, PlacedRun};
+use super::held::{Found, PlacedRun, Precedence};
 use super::numbers::Fields;
 use super::{Held, NumberPick, Opened, Reply, TrackHost, marks, tick, ticks, time, too_many, unread};
 use core::cell::OnceCell;
@@ -49,9 +49,8 @@ impl Within<'_> {
 pub struct Step<'n> {
     /// The place of its source in the list asked for.
     pub place: usize,
-    /// The place of its recording in the list of the session: of two that say a number of an item of the same start, the first
-    /// counts.
-    pub recording: usize,
+    /// Which of two recordings that say a number of an item of the same start counts: the greater.
+    pub precedence: Precedence,
     /// When its item started, which may be before the range.
     pub since: SessionTime,
     /// From when on it holds, in the range.
@@ -144,7 +143,7 @@ fn counted(tracks: &[(Track<'_>, Picks<'_>)], within: &Within<'_>) -> Reply<Coun
 /// A track to read steps of.
 struct Track<'a> {
     opened: Opened<'a>,
-    recording: usize,
+    precedence: Precedence,
     /// Over which times nothing is known, on the session's clock.
     gaps: Vec<(Tick, Option<Tick>)>,
     /// The last time its recording holds; `None` where nobody says it ended.
@@ -157,7 +156,12 @@ impl<'a> Track<'a> {
         let shift = held.shift(found)?;
         let opened = Opened::open(found, (source, shift), run.written.as_ref())?;
         let last = opened.ended(run, found);
-        Ok(Self { gaps: held.gaps(found, shift), last, opened, recording })
+        Ok(Self {
+            gaps: held.gaps(found, shift),
+            last,
+            opened,
+            precedence: held.precedence(found, recording),
+        })
     }
 
     /// Hands the steps of the items in the range of `within` to `take`, one for each of `picks`.
@@ -169,10 +173,12 @@ impl<'a> Track<'a> {
             let holds = self.holds(item, next, &range);
             self.tell((item, &holds), (picks, &columns), take);
         };
+        // a track without an item in the range looks too
+        within.go_on(0)?;
         let mut held = reader.last_at(range.start).map_err(|error| unread(&error))?;
         // the one in effect at the start is read already
         let after = Tick(range.start.0.saturating_add(1))..range.end;
-        for (item, nth) in reader.items(&after).map_err(|error| unread(&error))?.zip(0_u32..) {
+        for (item, nth) in reader.items(&after).map_err(|error| unread(&error))?.zip(1_u32..) {
             within.go_on(nth)?;
             let item = item.map_err(|error| unread(&error))?;
             if let Some(before) = held.replace(item) {
@@ -203,7 +209,7 @@ impl<'a> Track<'a> {
             for held in holds {
                 take(Step {
                     place: *place,
-                    recording: self.recording,
+                    precedence: self.precedence,
                     since: time(item.start),
                     from: time(held.start),
                     until: time(held.end),
@@ -241,20 +247,31 @@ mod tests {
     use super::*;
     use crate::fixtures::placed;
 
-    /// Reads a short track to its end, or until `stop` is seen.
-    fn read(stop: bool) -> Reply<()> {
+    /// Reads a short track up to `end`, or until `stop` is seen.
+    fn read(stop: bool, end: i64) -> Reply<()> {
         let placed = placed(3);
         let opened = Opened::new(&placed).expect("readable");
-        let track = Track { opened, recording: 0, gaps: Vec::new(), last: None };
+        let track = Track {
+            opened,
+            precedence: Precedence::of_place(0),
+            gaps: Vec::new(),
+            last: None,
+        };
         let stop = AtomicBool::new(stop);
-        let range = TimeRange { start: time(Tick(0)), end: time(Tick(10)) };
+        let range = TimeRange { start: time(Tick(0)), end: time(Tick(end)) };
         let within = Within { run: None, range, items_max: Count::new(10), stop: &stop };
         track.steps((&[], &within), &mut |_: Step<'_>| {})
     }
 
     #[test]
     fn a_read_of_a_short_track_stops_too() {
-        read(false).expect("nobody stops it");
-        assert!(matches!(read(true), Err(CallError::Common(_))), "it was told to stop");
+        read(false, 10).expect("nobody stops it");
+        assert!(matches!(read(true, 10), Err(CallError::Unavailable(_))), "it was told to stop");
+    }
+
+    #[test]
+    fn a_read_without_an_item_in_its_range_stops_too() {
+        read(false, 1).expect("nobody stops it");
+        assert!(matches!(read(true, 1), Err(CallError::Unavailable(_))), "it was told to stop");
     }
 }

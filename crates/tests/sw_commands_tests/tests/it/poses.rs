@@ -10,7 +10,7 @@ use core::num::{NonZeroU16, NonZeroU32};
 use eventfull_time::{ClockMap, MapSegment, Ratio64};
 use std::path::Path;
 use sw_api::Scopewright as _;
-use sw_api_types::{CursorId, DataPathOwned, SessionSpan, SessionTime};
+use sw_api_types::{CursorId, DataPathOwned, RunId, SessionSpan, SessionTime};
 use sw_capture::{ClockKey, SeriesTrack, Tick, TrackHints};
 use sw_poses::fixtures::{ARM, ARM_FILE, chain};
 use sw_poses_api::{JointStateAt, JointValue, NoValue, PartAtOwned, PoseErrorOwned, PoseMomentOwned, Poses as _, ROBOT_NAME_MAX};
@@ -46,8 +46,8 @@ pub(crate) fn part(name: &str) -> MaxLen<String, ROBOT_NAME_MAX> {
 }
 
 /// Records `tracks` of the device `role` as one run on the clock of a file: each a path and its samples, `rate` a second from
-/// tick 0 of the clock on.
-pub(crate) fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate): (&str, u32), tracks: &[(&str, Vec<f64>)]) {
+/// tick 0 of the clock on. The run is put on the timeline; a clock beside placed ones is placed before.
+pub(crate) fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate): (&str, u32), tracks: &[(&str, Vec<f64>)]) -> RunId {
     let mut capture = bench.commands.captures().begin_file(nonce, clock, None).expect("a run");
     for (path, samples) in tracks {
         let shape = SeriesTrack {
@@ -61,7 +61,10 @@ pub(crate) fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate
         let (_, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
         writer.push_samples(samples).expect("written");
     }
+    let run = capture.id();
     capture.close().expect("closed");
+    bench.commands.captures().show(run).expect("the run shown");
+    run
 }
 
 /// Ten samples: 0, `step`, twice `step` and so on.
@@ -145,6 +148,27 @@ async fn an_arm_on_two_clocks_stands_right_at_several_times() {
     assert!(is_near(x.get(), shoulder.cos() + 0.5 * forearm.cos()), "{x:?}");
     assert!(is_near(y.get(), shoulder.sin() + 0.5 * forearm.sin()), "{y:?}");
     assert!(is_near(z.get(), 0.2), "{z:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn of_two_recordings_of_one_time_that_on_top_of_the_timeline_counts() {
+    let bench = Bench::on_files();
+    crane(&bench).await;
+    let captures = bench.commands.captures();
+    // the base twice more, with samples at the same times as the first
+    let again = |nonce: u64, angle: f64| {
+        let clock = captures.file_clock(nonce);
+        captures.place_file(clock, Tick(10_000 * MILLISECOND)).expect("placed");
+        record(&bench, (nonce, clock), ("base", 1), &[("angle", vec![angle; 10])])
+    };
+    let runs = [(again(3, 70.0), 70.0), (again(4, 40.0), 40.0)];
+    assert!(is_near(held(&pose(&bench, 12_000).await, 0).0, 40.0), "the last put there");
+    // either way round, so that the order of their ids decides nothing
+    for (run, angle) in runs {
+        captures.show(run).expect("the run shown");
+        let (is, ..) = held(&pose(&bench, 12_000).await, 0);
+        assert!(is_near(is, angle), "it is {is}, not {angle}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -76,7 +76,7 @@ impl Reader<'_> {
 
     /// The test that `expr` is.
     fn test(&mut self, expr: &Expr) -> Result<Test, FilterError> {
-        let at = expr.start_position();
+        let at = start_of(expr);
         if self.depth >= DEPTH_MAX {
             return Err(self.wrong(at, format!("at most {DEPTH_MAX} parentheses and '!' lie in one another")));
         }
@@ -121,7 +121,7 @@ impl Reader<'_> {
 
     /// The test that a name is, alone or with a call at its end.
     fn leaf(&mut self, expr: &Expr) -> Result<Test, FilterError> {
-        let at = expr.start_position();
+        let at = start_of(expr);
         let path = path(expr).ok_or_else(|| self.not_yet(at))?;
         let named = self.named(&path.name, at)?;
         match path.call {
@@ -146,8 +146,8 @@ impl Reader<'_> {
         let (Path { name, call: None }, expr) = field else {
             return Err(self.not_yet(at));
         };
-        let named = self.named(&name, expr.start_position())?;
-        let kind = named.with_value(&name).map_err(|why| self.wrong(expr.start_position(), why))?;
+        let named = self.named(&name, start_of(expr))?;
+        let kind = named.with_value(&name).map_err(|why| self.wrong(start_of(expr), why))?;
         let value = self.literal(value, kind)?;
         Ok(self.built.check(&name, named, Asks::Is(compare, value)))
     }
@@ -155,14 +155,14 @@ impl Reader<'_> {
     /// `one in set`: a field in a list or a range, or a value in a field.
     fn contains(&mut self, set: &Expr, one: &Expr, at: Position) -> Result<Test, FilterError> {
         if let Some(Path { name, call: None }) = path(set) {
-            let named = self.named(&name, set.start_position())?;
+            let named = self.named(&name, start_of(set))?;
             return self.part(&name, named, one, at);
         }
         let Some(Path { name, call: None }) = path(one) else {
             return Err(self.not_yet(at));
         };
-        let named = self.named(&name, one.start_position())?;
-        let kind = named.with_value(&name).map_err(|why| self.wrong(one.start_position(), why))?;
+        let named = self.named(&name, start_of(one))?;
+        let kind = named.with_value(&name).map_err(|why| self.wrong(start_of(one), why))?;
         let spans = match set {
             Expr::Array(values, _) if values.is_empty() => return Err(self.wrong(at, "a list without a value passes nothing")),
             Expr::Array(values, _) => values.iter().map(|value| self.span(value, kind)).collect::<Result<_, _>>()?,
@@ -174,7 +174,7 @@ impl Reader<'_> {
     /// The field `name` with `part` in it.
     fn part(&mut self, name: &str, named: Named, part: &Expr, at: Position) -> Result<Test, FilterError> {
         let kind = named.with_value(name).map_err(|why| self.wrong(at, why))?;
-        let at_part = part.start_position();
+        let at_part = start_of(part);
         if path(part).is_some() || matches!(part, Expr::FnCall(..)) {
             return Err(self.not_yet(at_part));
         }
@@ -222,7 +222,7 @@ impl Reader<'_> {
 
     /// The value `expr` writes for a field of `kind`.
     fn literal(&mut self, expr: &Expr, kind: Kind) -> Result<Literal, FilterError> {
-        let at = expr.start_position();
+        let at = start_of(expr);
         self.count(at)?;
         let literal = match expr {
             Expr::IntegerConstant(number, _) => whole((*number).into(), kind),
@@ -258,6 +258,19 @@ impl Reader<'_> {
     fn not_yet(&self, at: Position) -> FilterError {
         FilterError::NotYet { at: self.at(at), what: NOT_YET }
     }
+}
+
+/// Where `expr` begins in the text. An operator stands at its sign, after the value on its left.
+fn start_of(expr: &Expr) -> Position {
+    let first = match expr {
+        Expr::FnCall(call, _) => call.args.first(),
+        Expr::And(parts, _) | Expr::Or(parts, _) => parts.first(),
+        Expr::Dot(both, ..) | Expr::Index(both, ..) => Some(&both.lhs),
+        _ => None,
+    };
+    let own = expr.start_position();
+    // the name of a function stands before its first value
+    first.map(start_of).filter(|first| !first.is_none() && *first < own).unwrap_or(own)
 }
 
 /// The comparison `sign` is.

@@ -212,13 +212,14 @@ fn thinned<T: Copy>(all: &[T], most: usize) -> Vec<T> {
 #[expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 mod tests {
     use super::*;
+    use sw_track_reads::Precedence;
 
     fn line(held: &[(i64, i64, Option<f64>)]) -> Line {
         let held = held.iter().map(|(from, until, value)| Held {
             from: Tick(*from),
             until: Tick(*until),
             since: Tick(*from),
-            recording: 0,
+            precedence: Precedence::of_place(0),
             value: *value,
         });
         Line { joint: "joint".to_owned(), kind: None, held: held.collect() }

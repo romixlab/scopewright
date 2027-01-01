@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 egui = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+egui-wgpu = { workspace = true }
 # the harness's render state, which the small lanes of a panel draw through
 eventfull_headless = { workspace = true }
 # the runtime a test settles by hand before each frame; this crate exists for tests and never ships

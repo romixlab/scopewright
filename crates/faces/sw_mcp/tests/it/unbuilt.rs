@@ -17,6 +17,14 @@ const ANSWER_MAX: Duration = Duration::from_secs(120);
 /// The commands built in part: they work, but refuse the least arguments this test gives. Each with what refuses.
 const BUILT_IN_PART: [(&str, &str); 0] = [];
 
+/// The least number of `unit` that `schema` takes, 0 where it tells no range. A count, such as the number of an item from 1 on,
+/// tells its range in words alone.
+fn least_of(schema: &Value, unit: &str) -> String {
+    let said = schema["description"].as_str().filter(|_| schema["x-quantity"] == "count");
+    let range = said.and_then(|said| said.split_once("(from ")?.1.split_once(" to "));
+    format!("{} {unit}", range.map_or("0", |(least, _)| least))
+}
+
 /// The least value `schema` takes, with `defs` for its references.
 fn least(schema: &Value, defs: &Value) -> Value {
     if let Some(name) = schema["$ref"].as_str() {
@@ -35,7 +43,7 @@ fn least(schema: &Value, defs: &Value) -> Value {
         Some("boolean") => json!(false),
         Some("integer") => json!(schema["minimum"].as_i64().unwrap_or_default().max(0)),
         Some("number") => json!(0),
-        Some("string") => json!(schema["x-unit"].as_str().map(|unit| format!("0 {unit}")).unwrap_or_default()),
+        Some("string") => json!(schema["x-unit"].as_str().map(|unit| least_of(schema, unit)).unwrap_or_default()),
         Some("array") => {
             let fixed = schema["prefixItems"].as_array().map(|items| items.iter().map(|item| least(item, defs)).collect());
             let count = schema["minItems"].as_u64().unwrap_or_default();

@@ -45,8 +45,8 @@ async fn with_setpoints(bench: &Bench) {
         ("height_told", vec![100.0; 5]),
         ("elbow", vec![0.0, 90.0, 180.0, 270.0, 355.0]),
     ];
-    record(bench, (1, clock), ("arm", 1), &tracks);
     captures.place_file(clock, Tick(10_000 * MILLISECOND)).expect("placed");
+    record(bench, (1, clock), ("arm", 1), &tracks);
     put(bench, &Bench::person(), ARM, ARM_FILE).await;
     let text = MaxLen::new(CRANE.to_owned()).expect("short");
     bench.served.poses().write(&Bench::agent(), name("crane"), text).await.expect("a pose set");
@@ -60,8 +60,8 @@ async fn with_second_run(bench: &Bench) {
         ("angle", vec![3.0, 12.0, 14.0, 42.0, 41.0]),
         ("elbow", vec![0.0, 90.0, 180.0, 270.0, 5.0]),
     ];
-    record(bench, (2, clock), ("arm", 1), &tracks);
     captures.place_file(clock, Tick(60_000 * MILLISECOND)).expect("placed");
+    record(bench, (2, clock), ("arm", 1), &tracks);
 }
 
 /// The joint and its error in degrees or millimetres.

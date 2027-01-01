@@ -94,6 +94,10 @@ impl Over {
             return Ok(());
         };
         let opened = Opened::open(found, (from, held.shift(found)?), run.written.as_ref())?;
+        // a file's recording is on no tape, so only its track tells that it ended before
+        if opened.ended(run, found).is_some_and(|end| self.range.start > end) {
+            return Ok(());
+        }
         let before = opened.reader.last_at(self.range.start).map_err(|error| unread(&error))?;
         let columns = opened.decoder.fields();
         let reads = Reads {
