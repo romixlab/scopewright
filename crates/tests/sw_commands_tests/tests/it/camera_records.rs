@@ -34,10 +34,10 @@ const KEPT_FREE: u64 = 10 << 30;
 
 /// The session clock as the test moves it, the same on every thread.
 #[derive(Default)]
-struct HandClock(AtomicI64);
+pub(crate) struct HandClock(AtomicI64);
 
 impl HandClock {
-    fn advance(&self, by: i64) {
+    pub(crate) fn advance(&self, by: i64) {
         self.0.fetch_add(by, Ordering::SeqCst);
     }
 }
@@ -58,7 +58,7 @@ impl Clock for HandClock {
 }
 
 /// A bench on files whose clock the test moves.
-fn on_hand() -> (Bench, Arc<HandClock>) {
+pub(crate) fn on_hand() -> (Bench, Arc<HandClock>) {
     let hand = Arc::new(HandClock::default());
     let clock = Arc::clone(&hand);
     let bench = Bench::made(move |actors, _tokio, root| {
