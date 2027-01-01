@@ -234,7 +234,7 @@ pub(crate) mod tests {
             since: at(since),
             end: None,
             line: MaxLen::new(line.to_owned()).expect("short"),
-            number: number.map(|(number, unit)| ValueNumberOwned { number, unit: MaxLen::new(unit.to_owned()).expect("short") }),
+            number: number.map(|(number, unit)| ValueNumberOwned { number, unit: MaxLen::new(unit.to_owned()).expect("short"), uncertainty: None }),
             due: due.map(at),
         }
     }

@@ -19,6 +19,8 @@ sw_capture = { workspace = true }
 # the playhead, the session's time and where its runs start
 sw_commands = { workspace = true }
 sw_panels = { workspace = true }
+# who says how far off a value may be, in words
+sw_reader = { workspace = true }
 sw_fields_ui = { workspace = true }
 # the lanes the list is ordered by, and the one under the pointer
 sw_timeline_ui = { workspace = true }

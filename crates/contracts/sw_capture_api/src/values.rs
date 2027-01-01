@@ -86,7 +86,7 @@ pub struct HeldValue<'i> {
     pub since: SessionTime,
     /// When the item ended, for a span; it may lie before the time asked for.
     pub end: Option<SessionTime>,
-    /// Its one-line text, with its unit.
+    /// Its one-line text, with its unit, and with its uncertainty where that is known: `1.204 ± 0.003 V`.
     pub line: MaxLen<&'i str, ITEM_LINE_MAX>,
     /// Its number, for an item that is one number.
     pub number: Option<ValueNumber<'i>>,
@@ -103,4 +103,30 @@ pub struct ValueNumber<'i> {
     pub number: f64,
     /// The unit: `V`, or `mA` on a track made in it; empty for a plain number.
     pub unit: MaxLen<&'i str, NAME_MAX>,
+    /// How far off the number may be (TL-387); `None` where nobody says so. The value is never said to be exact then.
+    #[default = None]
+    pub uncertainty: Option<Uncertainty>,
+}
+
+/// How far off a number may be, both ways, and who says so.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq))]
+pub struct Uncertainty {
+    /// The number may be this much less or more, in its unit.
+    pub plus_minus: f64,
+    /// Where that comes from.
+    pub source: UncertaintySource,
+}
+
+/// Where the uncertainty of a number comes from.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq), ww_repr = u4)]
+pub enum UncertaintySource {
+    /// The accuracy the device declares for the item in its API: the two parts, added.
+    Declared {
+        /// The part that grows with the reading: 0.001 for 0.1 %.
+        of_reading: f64,
+        /// The part every reading has, in the unit of the number.
+        fixed: f64,
+    },
+    /// The number is a mean that the app computed: one standard deviation of the samples it averaged.
+    Averaged,
 }

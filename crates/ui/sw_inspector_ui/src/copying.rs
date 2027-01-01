@@ -13,6 +13,9 @@ use sw_panels::{Failed, clock};
 const FORMULA_STARTS: [char; 5] = ['=', '+', '-', '@', FORMULA_MARK];
 /// The mark that makes a spreadsheet take what follows as text.
 const FORMULA_MARK: char = '\'';
+/// Where the column of the uncertainties stands: behind the value, before its unit.
+// spirit-level: allow(exact-units-plain-number) a place in a Vec, used for nothing else
+const UNCERTAINTY_AT: usize = 3;
 
 /// How the list is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +86,13 @@ fn text(groups: &[Group], answer: &Answer, when: When) -> String {
 }
 
 fn table(groups: &[Group], answer: &Answer, when: When) -> String {
+    let rows = || groups.iter().flat_map(|group| &group.rows);
+    // no empty column where nobody says how far off a value may be
+    let has_uncertainty = rows().any(|row| !uncertainty(values(row, answer).0).is_empty());
     let mut heads = vec!["Group", "Track", "Value", "Unit", "Since (s)", "Note"];
+    if has_uncertainty {
+        heads.insert(UNCERTAINTY_AT, "Uncertainty (±)");
+    }
     if answer.mark.is_some() {
         heads.extend(["Value at the mark", "Difference"]);
     }
@@ -99,6 +108,9 @@ fn table(groups: &[Group], answer: &Answer, when: When) -> String {
             };
             let note = now.map(|value| words::note(value, when).text).unwrap_or_default();
             let mut cells = vec![cell(&group.name), cell(&row.name), value, unit, since, cell(&note)];
+            if has_uncertainty {
+                cells.insert(UNCERTAINTY_AT, uncertainty(now));
+            }
             if answer.mark.is_some() {
                 let apart = match now.map(|now| Difference::between(now, then)) {
                     Some(Difference::By(by, _)) => by.to_string(),
@@ -111,6 +123,16 @@ fn table(groups: &[Group], answer: &Answer, when: When) -> String {
         }
     }
     table
+}
+
+/// How far off a value may be, with all its digits, in its unit; empty where nobody says so.
+fn uncertainty(value: Option<&ValueAtOwned>) -> String {
+    let number = match value {
+        Some(ValueAtOwned::Held(held)) => held.number.as_ref(),
+        _ => None,
+    };
+    let uncertainty = number.and_then(|number| number.uncertainty.as_ref());
+    uncertainty.map(|uncertainty| uncertainty.plus_minus.to_string()).unwrap_or_default()
 }
 
 /// The cells of a value: a number and its unit, or its line; empty without one.
@@ -148,6 +170,7 @@ mod tests {
     use crate::reads::tests::{at, held};
     use crate::rows::tests::track;
     use sw_api::sw_api_types::TrackId;
+    use sw_api::sw_capture_api::{Uncertainty, UncertaintySource};
 
     fn row(nth: u64, name: &str) -> Row {
         Row {
@@ -189,5 +212,21 @@ mod tests {
         assert_eq!(lines[1], ["pw0", "rail", "3.25", "V", "1.500000000", "since 00:00:01.500", "3", "0.25"]);
         assert_eq!(lines[2][2], "a b");
         assert_eq!(lines[3][1..3], ["'=late()", ""]);
+    }
+
+    #[test]
+    fn a_table_has_the_uncertainties_in_a_column_where_one_is_known() {
+        let (groups, mut answer) = listed();
+        let mut rail = held("3.250 ± 0.002 V", Some((3.25, "V")), (1_500_000_000, None));
+        let known = Uncertainty { plus_minus: 0.002, source: UncertaintySource::Averaged };
+        rail.number.as_mut().expect("a number").uncertainty = Some(known);
+        answer.now.insert(track(1, 1), ValueAtOwned::Held(rail));
+        let table = written(&groups, &answer, (Form::Table, false));
+        let lines: Vec<Vec<&str>> = table.lines().map(|line| line.split('\t').collect()).collect();
+        assert!(lines.iter().all(|cells| cells.len() == 9), "{lines:?}");
+        assert_eq!(lines[0][2..5], ["Value", "Uncertainty (±)", "Unit"]);
+        assert_eq!(lines[1][2..5], ["3.25", "0.002", "V"]);
+        assert_eq!(lines[2][3], "", "none is made up");
+        assert!(written(&groups, &answer, (Form::Text, false)).contains("rail: 3.250 ± 0.002 V (since"));
     }
 }
