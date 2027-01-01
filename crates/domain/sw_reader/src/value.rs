@@ -2,6 +2,7 @@
 //! as text, fields and numbers.
 
 use crate::PlacedItem;
+use crate::bank::Signals;
 use crate::numbers::{Numbers, Sampled};
 use crate::uncertain::{Accuracy, declared};
 use core::cmp::Ordering;
@@ -16,12 +17,14 @@ use ww_quantity::{DynQuantity, DynUnit, parse_quantity};
 use ww_self::{ApiBundleOwned, FieldsValueOwned, TypeLocationOwned, TypeOwned, ValueOwned};
 use ww_si::units::Channel;
 use ww_si::{Count, Index, Magnitude, Prefix};
-use ww_tape::{ItemsOwned, TrackDefOwned, TypeRefOwned};
+use ww_tape::{ItemsOwned, TrackDefOwned, TrackKindOwned, TypeRefOwned};
 
 /// Longest name of an item's type, in bytes: a device's API can nest names without end.
 const TYPE_NAME_MAX: usize = 256;
 /// The type of an item whose track tells none.
 const UNTYPED: &str = "bytes";
+/// The type of a change of a bank that does not decode.
+const SIGNAL: &str = "signal";
 /// Significant digits of the floats of a told item: as the details of a lane of the default digits write them.
 pub const DIGITS: u8 = eventfull_view::series::Digits::DEFAULT.readout();
 
@@ -38,8 +41,13 @@ pub struct ItemDecoder {
 #[derive(Clone)]
 pub(crate) enum ItemType {
     Told(Arc<dyn Describe>),
-    Device { api: Arc<ApiBundleOwned>, ty: TypeOwned },
+    Device {
+        api: Arc<ApiBundleOwned>,
+        ty: TypeOwned,
+    },
     Numbers(Box<Numbers>),
+    /// The changes of a bank of digital signals, each of the type its signal's name is.
+    Signals(Signals),
     Untyped,
 }
 
@@ -49,6 +57,7 @@ impl core::fmt::Debug for ItemType {
             ItemType::Told(describer) => f.debug_tuple("Told").field(&describer.kind()).finish(),
             ItemType::Device { ty, .. } => f.debug_struct("Device").field("ty", ty).finish_non_exhaustive(),
             ItemType::Numbers(numbers) => numbers.fmt(f),
+            ItemType::Signals(_) => f.write_str("Signals"),
             ItemType::Untyped => f.write_str("Untyped"),
         }
     }
@@ -59,6 +68,12 @@ impl ItemDecoder {
     /// type among `describers`, else decoded with `api`, the API the run carries for the track, by way of `source`
     /// where it is a device's, else read as the numbers of a series.
     pub fn of_def(def: &TrackDefOwned, source: Option<&DeviceSource>, api: Option<&Arc<ApiBundleOwned>>, describers: &Describers) -> Self {
+        if let TrackKindOwned::Levels(bank) = &def.kind {
+            return Self {
+                of: ItemType::Signals(Signals::of(bank)),
+                name: SIGNAL.to_owned(),
+            };
+        }
         let ty = match &def.items {
             ItemsOwned::ShrinkWrap(ty) => Some(ty),
             ItemsOwned::WireWeaver { item, .. } => item.as_ref(),
@@ -123,7 +138,7 @@ impl ItemDecoder {
     pub fn kind(&self) -> Option<sw_describe::ItemKind> {
         match &self.of {
             ItemType::Told(describer) => Some(describer.kind()),
-            ItemType::Device { .. } | ItemType::Numbers(_) | ItemType::Untyped => None,
+            ItemType::Device { .. } | ItemType::Numbers(_) | ItemType::Signals(_) | ItemType::Untyped => None,
         }
     }
 
@@ -133,7 +148,7 @@ impl ItemDecoder {
         Count::new(match &self.of {
             ItemType::Numbers(numbers) => u16::try_from(numbers.channels()).unwrap_or(u16::MAX),
             ItemType::Device { .. } => 1,
-            ItemType::Told(_) | ItemType::Untyped => 0,
+            ItemType::Told(_) | ItemType::Signals(_) | ItemType::Untyped => 0,
         })
     }
 
@@ -148,6 +163,7 @@ impl ItemDecoder {
     }
 
     fn value<'a>(&'a self, payload: &'a [u8], flags: u32, scale: Option<Magnitude>) -> ItemValue<'a> {
+        let mut name = self.name.as_str();
         let decoded = match &self.of {
             ItemType::Told(describer) => describer.describe(payload, flags, DIGITS).map(|told| Decoded::Told(Box::new(told))),
             ItemType::Device { api, ty } => {
@@ -156,13 +172,13 @@ impl ItemDecoder {
                     .map(|value| Decoded::Value { api, ty, value })
             }
             ItemType::Numbers(numbers) => numbers.decode(payload, scale.unwrap_or(Magnitude::ONE)).map(Decoded::Numbers),
+            ItemType::Signals(signals) => signals.tell(payload).map(|(signal, told)| {
+                name = signal;
+                Decoded::Told(Box::new(told))
+            }),
             ItemType::Untyped => None,
         };
-        ItemValue {
-            decoded: decoded.unwrap_or(Decoded::Bytes),
-            payload,
-            name: &self.name,
-        }
+        ItemValue { decoded: decoded.unwrap_or(Decoded::Bytes), payload, name }
     }
 }
 
@@ -196,7 +212,8 @@ pub(crate) enum Decoded<'a> {
 }
 
 impl ItemValue<'_> {
-    /// The name of its type: the variant of an enum, the type of the value for a stamped one.
+    /// The name of its type: the variant of an enum, the type of the value for a stamped one, the signal of a change of a
+    /// bank.
     pub fn type_name(&self) -> &str {
         match &self.decoded {
             Decoded::Value { api, ty, value } => match plain(api, ty, value).1 {

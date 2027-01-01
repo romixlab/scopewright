@@ -2,15 +2,19 @@
 //! spectrograms, bursts, presets, rates and running jobs — the same a lane's menu would show.
 
 use crate::Bench;
+use std::num::NonZeroU16;
 use sw_analyses_api::{Analyses as _, AnalysesByKind, SpectrogramSettings};
 use sw_api::Scopewright as _;
 use sw_api_types::{TrackId, TrackRef};
+use sw_capture::eventfull_store::BankOptions;
+use sw_capture::{BankSignalShape, BankTrack, Tick, Ticks, TrackHints};
 use sw_capture_api::{Capture as _, CaptureState};
 use sw_script_api::{ScriptUse, Scripts as _};
 use sw_session_api::{FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, Tapes as _};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
+use ww_tape::bank::SignalLevels;
 
 /// Samples of the clip: 50 ms at 192 kHz.
 const SAMPLES: u32 = 9600;
@@ -190,4 +194,34 @@ async fn a_stereo_sounds_left_channel_offers_xy_with_its_right_and_a_mono_one_sa
         panic!("one entry that says why: {offers:?}")
     };
     assert!(none.off.is_some(), "off: its run holds one channel: {none:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_bank_still_written_is_offered_what_it_cannot_take_with_the_reason() {
+    let bench = Bench::new();
+    let captures = bench.commands.captures();
+    let mut capture = captures.begin(77).expect("a run");
+    let wire = BankSignalShape {
+        scope: &[],
+        name: "cs",
+        width: NonZeroU16::MIN,
+        levels: SignalLevels::Two,
+    };
+    let shape = BankTrack {
+        label: "logic",
+        dimensions: &[],
+        signals: &[wire],
+        early: Ticks(0),
+    };
+    let (track, mut bank) = capture.add_bank(&shape, (Tick(0), BankOptions::default()), TrackHints::default()).expect("a bank");
+    bank.push_word(0, Tick(0), 1).expect("in order");
+    bank.advance(Tick(10)).expect("in order");
+
+    assert_matches_the_menu(&bench, &Bench::person(), track).await;
+    let offers = menu(&bench, &Bench::person(), track).await;
+    for id in [sw_jobs::offers::TABLE, sw_jobs::offers::HISTOGRAM] {
+        let offer = offers.iter().find(|offer| offer.id == id).expect("offered while the bank is written");
+        let why = offer.off.as_deref().expect("a table reads events");
+        assert!(why.contains("holds digital signals"), "{id}: {why}");
+    }
 }

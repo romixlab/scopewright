@@ -21,6 +21,9 @@ sw_models_ui = { workspace = true }
 sw_turns = { workspace = true }
 # the column of an event table that its head drags (TL-383)
 egui_tabular = { workspace = true }
+# the rows of a bank of signals, drawn by eventfull over all runs of a lane (LA-4)
+eventfull_signal = { workspace = true }
+eventfull_signal_view = { workspace = true }
 eventfull_table = { workspace = true }
 eventfull_time = { workspace = true }
 eventfull_timeline = { workspace = true }

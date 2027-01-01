@@ -88,6 +88,9 @@ pub struct Found {
     pub(super) clock: Option<ClockKey>,
     /// Whether it holds a series of numbers, not events.
     pub(super) series: bool,
+    /// Whether the store holds what was written of it so far, so that it is read from there while its run is open: a series
+    /// and a bank of signals, not events.
+    stored: bool,
     /// Whether its items come at a pace, so that a late one is worth a word: samples, and not a number a device tells
     /// when it changes.
     pub(super) paced: bool,
@@ -242,6 +245,7 @@ impl Held {
                 decoder,
                 clock: described.clocks.get(&def.clock.0.0).map(|clock| names.name(run.id, clock.key())),
                 series: matches!(def.kind, TrackKindOwned::Series(_)),
+                stored: matches!(def.kind, TrackKindOwned::Series(_) | TrackKindOwned::Levels(_)),
                 paced: is_paced(def, source.as_ref()),
                 made: made_shape(|name| dimension(def, name)).is_some(),
                 uncertain,
@@ -277,7 +281,7 @@ impl Held {
         let found = all.into_iter().find(|found| found.info.track == track);
         let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
         let shift = self.shift(&found)?;
-        let written = if run.open && !found.series {
+        let written = if run.open && !found.stored {
             self.being_written(session, run.id)?
         } else {
             None
@@ -302,13 +306,13 @@ impl Held {
     }
 
     fn sources(&self, session: &impl TrackHost, run: &HeldRun, found: &[Found]) -> super::Reply<Sources> {
-        let has_events = found.iter().any(|found| !found.series);
+        let has_events = found.iter().any(|found| !found.stored);
         let written = if run.open && has_events {
             self.being_written(session, run.id)?
         } else {
             None
         };
-        let needs_stored = written.is_none() || found.iter().any(|found| found.series);
+        let needs_stored = written.is_none() || found.iter().any(|found| found.stored);
         let stored = needs_stored.then(|| self.stored(run.id)).transpose()?;
         Ok(Sources { written, stored })
     }
@@ -393,7 +397,7 @@ impl PlacedRun {
     /// Where the items of its track `found` are read from; `None` when the run does not read.
     pub(super) fn source(&self, found: &Found) -> Option<&TrackSource> {
         let sources = self.sources.as_ref()?;
-        let written = sources.written.as_ref().filter(|_| !found.series);
+        let written = sources.written.as_ref().filter(|_| !found.stored);
         written.or(sources.stored.as_ref())
     }
 }
@@ -425,6 +429,7 @@ impl Placed {
             decoder: ItemDecoder::untyped(),
             clock: None,
             series: false,
+            stored: false,
             paced: false,
             made: false,
             uncertain: None,

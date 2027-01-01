@@ -68,6 +68,7 @@ mod two_timelines;
 mod uart;
 mod views;
 mod warning;
+mod wave_items;
 mod window_tools;
 mod xy;
 mod xy_long;

@@ -82,6 +82,10 @@ fn fill(
     gaps: Vec<(Tick, Tick)>,
     (span, stopped): (TickSpan, &dyn Fn() -> bool),
 ) -> Result<bool, PartError> {
+    if let Some(bank) = items.bank() {
+        let range = span.start()..span.end();
+        return Ok(reader.copy_signals(bank, &range, (Ticks(0), &|| !stopped()))?);
+    }
     let mut gaps = gaps.into_iter().peekable();
     // a program takes streams alone, so no state from before the part is missing
     for item in reader.items(&(span.start()..span.end()))? {

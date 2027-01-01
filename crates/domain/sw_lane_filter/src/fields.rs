@@ -25,6 +25,8 @@ pub enum NotFilterable {
     Series,
     /// It holds the cells of a grid, such as a spectrogram.
     Grid,
+    /// It is a bank of digital signals, each with a row or a lane of its own.
+    Bank,
     /// Its items are bytes that nothing describes.
     Untyped,
     /// Its lane has no items of a recording, such as one of clips.
@@ -36,6 +38,7 @@ impl core::fmt::Display for NotFilterable {
         f.write_str(match self {
             Self::Series => "a series of samples takes no filter yet: it will take a condition on its numbers",
             Self::Grid => "a lane of many cells, such as a spectrogram, takes no filter",
+            Self::Bank => "digital signals take no filter: each has a row or a lane of its own, which can be hidden",
             Self::Untyped => "nothing names the fields of these items, so there is nothing to filter by",
             Self::NoRun => "the lane holds no recorded items: what can be edited by hand takes no filter",
         })
@@ -140,6 +143,9 @@ impl Fields {
             TrackKind::Series => return Ok(Err(NotFilterable::Series)),
             TrackKind::Grid => return Ok(Err(NotFilterable::Grid)),
             _ => {}
+        }
+        if opened.reader.is_bank() {
+            return Ok(Err(NotFilterable::Bank));
         }
         // a series a run keeps under another kind has no numbered items
         if opened.reader.numbers().is_none() {

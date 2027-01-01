@@ -4,11 +4,13 @@
 use crate::Bench;
 use crate::reads::{everything, listed, page, query, span};
 use crate::record::{TURNS_MAX, sources};
+use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, SourceRefOwned};
-use sw_capture::{Tick, TickSpan, Ticks};
+use sw_capture::eventfull_store::BankOptions;
+use sw_capture::{BankSignalShape, BankTrack, Tick, TickSpan, Ticks, TrackHints};
 use sw_capture_api::TrackKind;
 use sw_decode_spi::{SPI_LINES, SpiParams};
 use sw_fake_logic::{CHANNELS, FakeProbe, Garble};
@@ -22,6 +24,7 @@ use ww_api::prelude::MaxLen;
 use ww_logic_analyzer::{CaptureConfigOwned, ChannelCondition, Condition, TriggerOwned, TriggerStageOwned};
 use ww_si::units::Sample;
 use ww_si::{Count, Hertz, Index, Second};
+use ww_tape::bank::SignalLevels;
 
 inventory::submit!(sw_decode::Linked(&sw_decode_spi::DECODER));
 
@@ -361,4 +364,39 @@ async fn a_capture_names_its_rows_and_a_person_renames_one() {
     let expected = SessionError::Lookup { lookup: LookupError::UnknownTrack };
     assert!(matches!(&unknown, Err(CallError::Api(error)) if *error == expected), "{unknown:?}");
     assert!(named().is_empty(), "nothing refused was kept");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_rows_of_a_bank_are_named_as_those_of_a_lane_of_bits() {
+    let (bench, _probe) = with_probe().await;
+    let captures = bench.commands.captures();
+    let mut capture = captures.begin(77).expect("a run");
+    let wire = |scope: &'static [&'static str]| BankSignalShape {
+        scope,
+        name: "cs",
+        width: NonZeroU16::MIN,
+        levels: SignalLevels::Two,
+    };
+    let mut lanes = Vec::new();
+    for (label, signals) in [("flat", [wire(&[]), wire(&[])]), ("scoped", [wire(&["top"]), wire(&["top"])])] {
+        let shape = BankTrack { label, dimensions: &[], signals: &signals, early: Ticks(0) };
+        let at = (Tick(0), BankOptions::default());
+        let (lane, mut bank) = capture.add_bank(&shape, at, TrackHints::default()).expect("a bank");
+        bank.push_word(0, Tick(0), 1).expect("in order");
+        bank.advance(Tick(10)).expect("in order");
+        lanes.push(lane);
+    }
+    let run = capture.id();
+    capture.close().expect("closed");
+    let shown = (captures.clock().key(), TickSpan::new(Tick(0), Tick(10)).expect("in order"));
+    captures.show_over(run, &lanes, shown).expect("shown");
+
+    let session = bench.served.session();
+    let name = || Some(MaxLen::new("flash clock".to_owned()).expect("a short name"));
+    let call = async |track, channel| session.logic().name_row(&Bench::person(), track, Index::new(channel), name()).await;
+    call(lanes[0], 1).await.expect("named");
+    let named: Vec<_> = sw_commands::row_names(&captures).into_iter().collect();
+    assert_eq!(named, [((lanes[0], Index::new(1)), "flash clock".to_owned())]);
+    assert!(call(lanes[0], 2).await.is_err(), "the bank has two signals");
+    assert!(call(lanes[1], 0).await.is_err(), "a signal in a scope has a lane of its own, and the file's name");
 }

@@ -24,6 +24,8 @@ use ww_si::units::Item;
 const SPAN_ITEMS_MAX: Count<Item, u32> = Count::new(1 << 28);
 /// Most items of one track that began before the span and last into it.
 const LEADS_MAX: usize = 1 << 16;
+/// Most signals of a bank counted as what it was before the span; the copy has them all.
+const LEAD_SIGNALS_MAX: Count<Item, u32> = Count::new(1 << 16);
 /// Most bytes such items take in memory, over all tracks of a span.
 const LEADS_BYTES_MAX: Bytes = Bytes::new(64 << 20);
 
@@ -202,6 +204,11 @@ impl Source {
         let lasts = |item: &PlacedItem| item.end > range.start;
         let last = || opened.reader.last_at(before).map_err(|error| unread(&error));
         let leads: Vec<PlacedItem> = match opened.info.kind {
+            // what its signals are as the clip begins
+            _ if opened.reader.is_bank() => {
+                let held = opened.reader.held_signals(range.start, LEAD_SIGNALS_MAX);
+                held.map_err(|error| unread(&error))?
+            }
             TrackKind::State => last()?.into_iter().collect(),
             TrackKind::Spans => lasting(&opened, range.start, (room, gone))?,
             TrackKind::Series | TrackKind::Points | TrackKind::Grid | TrackKind::Unknown(_) => last()?.filter(lasts).into_iter().collect(),

@@ -123,6 +123,7 @@ network, no import and no `eval`.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
   tracks save with the project, and lie on the timeline while they fill and after. A saved span that does not fit the session's RAM limit spills it to disk, or is
   refused without one, so it never ends a recording.
+- A saved span copies banks of signals, each with what its signals were at the start of the span.
 - A track of `Series` has a start, an exact period and channels, and takes samples in blocks. The XY view, the spectrum,
   the spectrogram, analyses and exports read it as a recorded one. Points, spans and states take items with times.
 - A run of made tracks lies where its items lie, open or closed, whatever the session's time was as they were written.

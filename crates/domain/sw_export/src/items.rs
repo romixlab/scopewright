@@ -21,6 +21,7 @@ use sw_capture::{Captures, END_ESTIMATED, RunId, TickSpan};
 use sw_describe::Describers;
 use sw_exports_api::{ExportRefused, ItemsExport};
 use sw_reader::{Accuracy, ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};
+use ww_tape::bank::LevelsDefOwned;
 use ww_tape::{Ends, EventsDef, ItemsOwned, TrackDefOwned, TrackKindOwned};
 
 /// Half of the clock's range: no recording ends there, an item past it has not ended.
@@ -81,7 +82,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     // behind them are the uncertainty, where one is declared, and the bytes
     let past_fields = columns.len().saturating_sub(1 + usize::from(has.accuracy.is_some()));
     let fields = past_fields.saturating_sub(teller.fields.columns().len())..past_fields;
-    let tellers = Tellers::new((newest, def.items.clone(), teller), defined, describers);
+    let tellers = Tellers::new((newest, Shape::of(&def), teller), defined, describers);
     if tellers.all.iter().any(|(_, teller)| !teller.whole) {
         facts.push(about::text("Fields of older recordings", OTHER_TYPE));
     }
@@ -162,10 +163,28 @@ fn fits(own: &FieldColumn, into: &FieldColumn) -> bool {
     kind && own.name == into.name && own.unit == into.unit
 }
 
+/// What tells the items of a run: two runs of one shape have their items told alike.
+#[derive(PartialEq)]
+struct Shape {
+    items: ItemsOwned,
+    /// The signals of a bank, whose changes say nothing without them.
+    signals: Option<LevelsDefOwned>,
+}
+
+impl Shape {
+    fn of(def: &TrackDefOwned) -> Self {
+        let signals = match &def.kind {
+            TrackKindOwned::Levels(signals) => Some(signals.clone()),
+            _ => None,
+        };
+        Self { items: def.items.clone(), signals }
+    }
+}
+
 /// The tellers of the items of a lane: an item's bytes are read by the definition of the run it comes from.
 struct Tellers {
     /// The newest run's first, each with the definition of the items it tells.
-    all: Vec<(ItemsOwned, Teller)>,
+    all: Vec<(Shape, Teller)>,
     /// Which one of them tells the items of a run.
     runs: HashMap<RunId, usize>,
     /// Tells the items of a run whose definition does not read: their bytes.
@@ -175,22 +194,23 @@ struct Tellers {
 impl Tellers {
     /// The teller of the newest run, and one for each definition the `older` runs have beside it.
     fn new(
-        (newest, items, teller): (RunId, ItemsOwned, Teller),
+        (newest, shape, teller): (RunId, Shape, Teller),
         older: impl Iterator<Item = (RunId, TrackDefOwned, Arc<Described>)>,
         describers: &Describers,
     ) -> Self {
         let into = teller.fields.columns().to_vec();
         let mut tellers = Self {
-            all: vec![(items, teller)],
+            all: vec![(shape, teller)],
             runs: HashMap::from([(newest, 0)]),
             unknown: Teller::other(ItemDecoder::untyped(), &into),
         };
         for (id, def, run) in older {
-            let known = tellers.all.iter().position(|(items, _)| *items == def.items);
+            let shape = Shape::of(&def);
+            let known = tellers.all.iter().position(|(known, _)| *known == shape);
             let at = known.unwrap_or_else(|| {
                 // what does not tell the items leaves their bytes, as for an unknown type
                 let decoder = ItemDecoder::stored(&def, &run.bundles, describers).unwrap_or_else(|_| ItemDecoder::untyped());
-                tellers.all.push((def.items, Teller::other(decoder, &into)));
+                tellers.all.push((shape, Teller::other(decoder, &into)));
                 tellers.all.len() - 1
             });
             tellers.runs.insert(id, at);
@@ -302,6 +322,7 @@ impl Has {
                 flags: *flags,
                 accuracy: None,
             },
+            TrackKindOwned::Levels(_) => Self { ends: false, flags: false, accuracy: None },
             _ => Self { ends: true, flags: false, accuracy: None },
         }
     }

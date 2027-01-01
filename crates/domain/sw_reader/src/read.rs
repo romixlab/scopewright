@@ -276,6 +276,25 @@ impl<'r> TrackReader<'r> {
         self.item(start, same.get().saturating_sub(1))
     }
 
+    /// What the first `signals_max` signals of a bank are at `at`, each as the item of a change, which starts at `at`; a
+    /// signal that is not known then is left out. None for any other track.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store cannot read the track.
+    pub fn held_signals(&self, at: Tick, signals_max: Count<Item, u32>) -> Result<Vec<PlacedItem>, StoreError> {
+        let Some(TrackItems::Bank(bank)) = &self.track.main else {
+            return Ok(Vec::new());
+        };
+        let held = bank.held(self.own(at), signals_max.get())?;
+        Ok(held.into_iter().map(|item| self.at_its_place(item, 0, None, None)).collect())
+    }
+
+    /// Whether the track is a bank of digital signals, each item a change of one of them.
+    pub fn is_bank(&self) -> bool {
+        matches!(self.track.main, Some(TrackItems::Bank(_)))
+    }
+
     /// The track's own tick at `at` of the session.
     pub(crate) fn own(&self, at: Tick) -> i64 {
         // the ends of all time stay where they are on every clock

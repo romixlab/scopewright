@@ -129,6 +129,7 @@ mod resume;
 mod robot_pictures;
 mod samples;
 mod save_span;
+mod saved_levels;
 mod saving;
 mod script_decoders;
 mod script_ends;

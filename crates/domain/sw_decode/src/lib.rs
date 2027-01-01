@@ -8,6 +8,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod apart;
 mod banked;
+mod in_turn;
 mod inputs;
 mod keeping;
 mod late;
@@ -20,6 +21,7 @@ mod rate;
 mod running;
 mod saved;
 mod scripted;
+mod take;
 mod tracks;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,6 +41,7 @@ pub use sw_decode_api::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};
+pub use take::{BankTake, signal_over};
 pub use tracks::{
     DECODER_DIMENSION, FILE_ROLE, OUTPUT_DIMENSION, Source, channels_of, decoded_by, file_source, find_inputs, is_source, items_held,
     source_of_track, sources_of,

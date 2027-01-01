@@ -7,7 +7,7 @@ use core::ops::Range;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{Capture, Tick};
+use sw_capture::{Capture, Tick, Ticks};
 use sw_capture_api::CaptureError;
 use sw_reader::{ALL_TIME, PlacedItem};
 use sw_session::CopyWriter;
@@ -31,7 +31,10 @@ pub(super) fn write(capture: &mut Capture, sources: &[Source], range: &Range<Tic
     } else {
         Gaps::default()
     };
-    let writer = CopyWriter::new(capture, &first.taken.copy).map_err(|error| not_written(&error))?;
+    let mut writer = CopyWriter::new(capture, &first.taken.copy).map_err(|error| not_written(&error))?;
+    if writer.bank().is_some() {
+        return write_bank(writer, sources, range, gone);
+    }
     let mut lane = Lane { writer, gaps, start: range.start, latest: range.start };
     let opened = sources.iter().map(|source| Opened::new(&source.taken.placed)).collect::<Reply<Vec<_>>>()?;
     let mut merged = Merged::of(sources, &opened, range)?;
@@ -39,6 +42,26 @@ pub(super) fn write(capture: &mut Capture, sources: &[Source], range: &Range<Tic
         lane.push(&item)?;
     }
     lane.finish(range.end)
+}
+
+/// [write] of a bank of signals: what its signals are in the range, from each run in order of time. Where two runs hold the
+/// same stretch the one that began first counts.
+fn write_bank(mut writer: CopyWriter, sources: &[Source], range: &Range<Tick>, gone: &AtomicBool) -> Reply<Tick> {
+    let opened = sources.iter().map(|source| Opened::new(&source.taken.placed)).collect::<Reply<Vec<_>>>()?;
+    let mut latest = range.start;
+    let mut runs: Vec<_> = opened.iter().map(|opened| &opened.reader).collect();
+    runs.sort_by_cached_key(|run| run.signals_from());
+    for run in runs {
+        let Some(bank) = writer.bank() else { break };
+        let to_clip = Ticks(on_clip(Tick(0), range.start).0);
+        let is_whole = run.copy_signals(bank, range, (to_clip, &|| go_on(gone).is_ok()));
+        if !is_whole.map_err(|error| not_written(&error.into()))? {
+            go_on(gone)?;
+        }
+        latest = latest.max(run.signals_known_to().map_or(range.start, |end| end.min(range.end)));
+    }
+    writer.finish().map_err(|error| not_written(&error))?;
+    Ok(latest)
 }
 
 /// A track of the clip being written, given its items and gaps on the session's clock.

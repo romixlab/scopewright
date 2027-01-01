@@ -117,6 +117,7 @@ impl ItemDecoder {
                 let (columns, parts) = typed::columns(api, ty).into_iter().unzip();
                 ItemColumns { columns, of: Of::Typed(parts) }
             }
+            ItemType::Signals(_) => ItemColumns::told(Some(crate::bank::FIELDS)),
             // a series is read as samples; its items as a table are one text each
             ItemType::Numbers(_) => ItemColumns { columns: vec![text_column(FIELDS_COLUMN)], of: Of::Whole },
             ItemType::Untyped => ItemColumns { columns: Vec::new(), of: Of::Untyped },

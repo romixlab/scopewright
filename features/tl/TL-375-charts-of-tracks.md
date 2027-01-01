@@ -45,4 +45,6 @@ One tile for every kind of chart. It says what it reads, over which span and wha
   chart only where it may read the file.
 - Done: S-parameters and Smith chart of a table of the project, in the tile of the table (DATA-21). The curves are found by the
   names and units of the columns; a curve needs both its parts, and the reference is the condition `Z0`, else 50 Ω.
+- Done: edge timing and bathtub of one signal of a bank; the channel names the signal, which has one wire. A bank has no
+  samples, so no eye.
 - Left: marks of modules.

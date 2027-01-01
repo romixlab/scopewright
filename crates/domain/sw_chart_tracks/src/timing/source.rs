@@ -2,6 +2,7 @@
 
 use crate::progress::{Progress, READ_A_STEP};
 use crate::timing::signal::{Held, Level, Signal};
+use crate::timing::wire::Wire;
 use crate::{ChartKind, EdgesTaken, NoChart, Spec, TimingSettings};
 use eventfull_chart_inputs::{EdgesRead, ItemAt};
 use eventfull_core::{ItemsOwned, TrackKindOwned};
@@ -26,7 +27,7 @@ impl Lanes {
     pub(crate) fn new(held: &JoinedRun, spec: &Spec, span: Option<TickSpan>, resolve: Resolve<'_, '_>) -> Result<Self, NoChart> {
         let settings = &spec.settings.timing;
         let source = |track: TrackId, settings: &TimingSettings| {
-            let read = Source::new(held, (track, settings), span, resolve)?;
+            let read = Source::new(held, (track, settings), (spec.kind, span), resolve)?;
             Ok::<_, NoChart>((track, read))
         };
         let clock_of = |track: TrackId| held.run().chain_of(track).described().track_by_id(track).map(|def| def.clock);
@@ -60,6 +61,13 @@ pub(crate) fn lacks(def: &TrackDefOwned, kind: ChartKind) -> Option<&'static str
             1 => None,
             _ => Some("The samples of this lane are complex: they do not rise or fall."),
         },
+        (TrackKindOwned::Levels(_), _) if kind == ChartKind::Eye => {
+            Some("An eye is of the samples of a signal, and this lane holds changes between 0 and 1.")
+        }
+        (TrackKindOwned::Levels(bank), _) if bank.signals.iter().all(|signal| signal.width.0 != 1) => {
+            Some("This lane holds buses alone, and an edge is of a single wire.")
+        }
+        (TrackKindOwned::Levels(_), _) => None,
         (TrackKindOwned::Events(_), _) if kind == ChartKind::Eye => {
             Some("An eye is of the samples of a signal, and this lane holds items.")
         }
@@ -80,6 +88,8 @@ pub(crate) enum Source {
     },
     /// Samples, in which the edges are found.
     Signal(Box<Signal>),
+    /// A signal of a bank: each change is an edge.
+    Wire(Box<Wire>),
 }
 
 /// The edges of a source.
@@ -100,13 +110,16 @@ impl Source {
     pub(crate) fn new(
         held: &JoinedRun,
         (track, settings): (TrackId, &TimingSettings),
-        span: Option<TickSpan>,
+        (kind, span): (ChartKind, Option<TickSpan>),
         resolve: Resolve<'_, '_>,
     ) -> Result<Self, NoChart> {
         let chain = held.run().chain_of(track);
         let def = chain.described().track_by_id(track).ok_or(NoChart::NoTrack)?;
         if matches!(def.kind, TrackKindOwned::Series(_)) {
             return Ok(Self::Signal(Box::new(Signal::new(chain, (track, settings.channel), span)?)));
+        }
+        if matches!(def.kind, TrackKindOwned::Levels(_)) {
+            return Ok(Self::Wire(Box::new(Wire::new(held.run(), (track, settings.channel), (kind, span))?)));
         }
         let direction = match settings.taken() {
             EdgesTaken::Rising => Direction::Rising,
@@ -127,6 +140,7 @@ impl Source {
     pub(crate) fn read(&mut self, (held, track): (&JoinedRun, TrackId), progress: &Progress) -> Result<(), NoChart> {
         match self {
             Self::Signal(signal) => signal.read(held.run().chain_of(track), progress),
+            Self::Wire(wire) => wire.read(held.run(), track, progress),
             Self::Items { read, .. } => loop {
                 if progress.is_stopped() {
                     return Err(NoChart::Stopped);
@@ -163,6 +177,13 @@ impl Source {
                     notes,
                 })
             }
+            Self::Wire(wire) => Ok(Edges {
+                times: wire.times(taken),
+                items: Vec::new(),
+                origin: wire.origin(),
+                level: None,
+                notes: wire.notes(),
+            }),
             Self::Signal(signal) => {
                 let held = signal.held();
                 let level = held.level(settings)?;

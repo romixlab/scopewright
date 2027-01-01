@@ -88,7 +88,7 @@ async fn ended(bench: &Bench, id: JobId) -> JobStateOwned {
 }
 
 /// Attaches the decoder with `params` to the line.
-async fn attach(bench: &Bench, params: UartParams) -> Result<Attached, CallError<SessionError>> {
+pub(crate) async fn attach(bench: &Bench, params: UartParams) -> Result<Attached, CallError<SessionError>> {
     let wire = LineWireOwned {
         line: MaxLen::new("rx".to_owned()).expect("a short name"),
         source: sources("la0", &["logic:0-1"]).into_inner().remove(0),
@@ -104,7 +104,7 @@ async fn attach(bench: &Bench, params: UartParams) -> Result<Attached, CallError
 }
 
 /// The characters, once `count` of them are on their lane: when each starts, in ns, and its line as an agent reads it.
-async fn characters(bench: &Bench, count: usize) -> Vec<(i64, String)> {
+pub(crate) async fn characters(bench: &Bench, count: usize) -> Vec<(i64, String)> {
     let mut told = Vec::new();
     for _ in 0..TURNS_MAX {
         let lanes = listed(bench, everything()).await;

@@ -206,7 +206,7 @@ fn json_size(value: &TrackValueOwned) -> usize {
 /// missing.
 fn value_of(held: &Held, (run, found): (&PlacedRun, &Found), at: Tick) -> Reply<ValueAtOwned> {
     Ok(match in_effect(held, (run, found), at)? {
-        Ok((opened, item)) => ValueAtOwned::Held(opened.held_value(&item, found.paced)?),
+        Ok((opened, item)) => ValueAtOwned::Held(opened.held_value((&item, at), found.paced)?),
         Err(Missing::Empty) => ValueAtOwned::Empty,
         Err(Missing::BeforeFirst(first)) => ValueAtOwned::BeforeFirst { first: time(first) },
         Err(Missing::Ended(at)) => ValueAtOwned::Ended { at: time(at) },
@@ -290,8 +290,9 @@ impl Opened<'_> {
         Ok(first.map_or(Missing::Empty, |first| Missing::BeforeFirst(first.start)))
     }
 
-    /// `item` as the value in effect; on a track that `is_paced`, with when the next one is due.
-    fn held_value(&self, item: &PlacedItem, is_paced: bool) -> Reply<HeldValueOwned> {
+    /// `item` as the value in effect at a time; on a track that `is_paced`, with when the next one is due. The value of a bank is
+    /// that of every signal then: its last change says one alone.
+    fn held_value(&self, (item, at): (&PlacedItem, Tick), is_paced: bool) -> Reply<HeldValueOwned> {
         let value = self.decoder.decode(item);
         let due = if is_paced {
             self.reader.due(item).map_err(|e| unread(&e))?
@@ -302,7 +303,10 @@ impl Opened<'_> {
         let number = value.whole_number().filter(|number| number.number.is_finite());
         let uncertainty = number.as_ref().map(|number| self.uncertainty(item, number)).transpose()?.flatten();
         let with_uncertainty = number.as_ref().zip(uncertainty.as_ref());
-        let line = with_uncertainty.map_or_else(|| value.line(), |(number, uncertainty)| sure::line(number, uncertainty));
+        let line = match self.held_signals(at).map_err(|e| unread(&e))? {
+            Some(signals) => signals.line,
+            None => with_uncertainty.map_or_else(|| value.line(), |(number, uncertainty)| sure::line(number, uncertainty)),
+        };
         let place = ItemPlace {
             track: self.info.track,
             at: time(item.start),

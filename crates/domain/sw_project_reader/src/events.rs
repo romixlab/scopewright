@@ -93,7 +93,9 @@ fn source(track: &Track) -> Result<TrackSource, ProjectError> {
         return Err(ProjectError::Refused(format!("the track {:?} holds no events: read its samples", track.name())));
     }
     let (store, (run, _)) = (track.shared().store(), track.key());
+    // a bank of signals is read as the project holds it, also while it is written
     if track.is_open()
+        && !matches!(track.def.kind, TrackKindOwned::Levels(_))
         && let Some(run) = store.snapshot()?.runs.remove(&run)
     {
         return Ok(TrackSource::Written { run, cache: Arc::clone(store.cache()) });

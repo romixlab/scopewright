@@ -12,7 +12,8 @@ use sw_capture::{Tick, TickSpan};
 impl TimelinePanel {
     /// Where `track`'s lane is on screen, when the last frame drew it.
     pub fn lane_rect(&self, track: TrackId) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.lane_rect(track)
+        let timeline = &self.drawn.as_ref()?.timeline;
+        timeline.lane_rect(track).or_else(|| timeline.view_lane_rect(&crate::logic_rows::view_id(track)))
     }
 
     /// The state the light of `track`'s lane showed in the last frame; none for a lane without a light, or off screen.
@@ -66,11 +67,15 @@ impl TimelinePanel {
     /// Where the head of `track`'s lane, with its name, was on screen in the last frame; a right-click there opens
     /// its menu.
     pub fn head_rect(&self, track: TrackId) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.head_rect(track)
+        let timeline = &self.drawn.as_ref()?.timeline;
+        timeline.head_rect(track).or_else(|| timeline.view_head_rect(&crate::logic_rows::view_id(track)))
     }
 
     /// The names of the rows of `track`'s lane in the last frame, from the top; none for a lane that is not digital.
     pub fn row_names(&self, track: TrackId) -> Vec<String> {
+        if let Some(names) = self.drawn.as_ref().and_then(|drawn| drawn.rows.bank_names(track)) {
+            return names.to_vec();
+        }
         match self.drawn.as_ref().and_then(|drawn| drawn.timeline.body(track)) {
             Some(Body::Series(lane)) if lane.digital => lane.lanes.iter().filter_map(|row| lane.name(row)).map(str::to_owned).collect(),
             _ => Vec::new(),

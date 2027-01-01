@@ -7,21 +7,27 @@ use crate::record::{of_pw0, record, recorded};
 use crate::session::{name, refused};
 use crate::sound::{clip, path};
 use crate::{Bench, TokioTasks};
+use core::num::NonZeroU16;
 use core::pin::pin;
 use futures_lite::future::poll_once;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId, TrackRef};
+use sw_capture::eventfull_store::BankOptions;
+use sw_capture::{BankSignalShape, BankTrack, Tick, Ticks, TrackHints};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, ItemViewOwned, SpanSpecOwned};
 use sw_commands::{Commands, Limits};
 use sw_fake_device::PortState;
+use sw_reader::{TrackReader, TrackSource};
 use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SpillWhy, Tapes as _};
 use sw_session_host::Tasks;
 use sw_settings::MemoryFull;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
-use ww_si::{Fixed, Nanos};
+use ww_si::{Count, Fixed, Nanos};
+use ww_tape::bank::SignalLevels;
+use ww_tape::levels::GapCause;
 use ww_uart::Second;
 
 const CONSOLE: &str = "console[0].received";
@@ -181,6 +187,60 @@ async fn the_samples_of_a_sound_are_copied_as_a_series() {
     let apart = |(one, two): (&ItemViewOwned, &ItemViewOwned)| (one.at.raw() - two.at.raw()).abs();
     let most = copied.items.iter().zip(source.items.iter()).map(apart).max();
     assert!(most <= Some(1), "at the same times, to the nanosecond the period rounds to: {most:?}");
+}
+
+/// A bank of two wires: the clock is high from 0 and low from 2 ms, the data line high from 0 and lost at 3 ms.
+fn clock_and_data(bench: &Bench) -> TrackRef {
+    let captures = bench.commands.captures();
+    let mut capture = captures.begin(5).expect("a run");
+    let run = capture.id();
+    let wire = |name| BankSignalShape {
+        scope: &[],
+        name,
+        width: NonZeroU16::MIN,
+        levels: SignalLevels::Two,
+    };
+    let shape = BankTrack {
+        label: "logic",
+        dimensions: &[],
+        signals: &[wire("clk"), wire("data")],
+        early: Ticks(0),
+    };
+    let at = |ms: i64| Tick(ms * 1_000_000);
+    let (track, mut bank) = capture.add_bank(&shape, (at(0), BankOptions::default()), TrackHints::default()).expect("a bank");
+    bank.push_word(0, at(0), 1).expect("in order");
+    bank.push_word(1, at(0), 1).expect("in order");
+    bank.push_word(0, at(2), 0).expect("in order");
+    bank.gap(1, at(3), GapCause::LOST).expect("in order");
+    bank.advance(at(6)).expect("in order");
+    drop(bank);
+    capture.close().expect("closed");
+    captures.show(run).expect("shown");
+    TrackRef { run, track }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_signals_of_a_bank_are_copied_with_what_they_were_as_the_clip_begins() {
+    let bench = Bench::new();
+    let bank = clock_and_data(&bench);
+    let at = save(&bench, spec(span(1, 4), &[bank])).await.expect("saved");
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let source = TrackSource::Stored {
+        run: at.run,
+        held: Box::new(store.read_relations(at.run).expect("the clip reads")),
+    };
+    let reader = TrackReader::open(&source, bank.track, Ticks(0), 0)
+        .expect("it reads")
+        .expect("the clip has the bank");
+    let held = |ms: i64| -> Vec<Vec<u8>> {
+        let held = reader.held_signals(Tick(ms * 1_000_000), Count::new(8)).expect("it reads");
+        held.into_iter().map(|item| item.payload.into_iter().take(5).collect()).collect()
+    };
+    // a level is the number of its signal in 4 bytes, then its planes
+    assert_eq!(held(0), [[0, 0, 0, 0, 1], [1, 0, 0, 0, 1]], "both were high 1 ms into the source");
+    assert_eq!(held(1), [[0, 0, 0, 0, 0], [1, 0, 0, 0, 1]], "the clock fell");
+    assert_eq!(held(2), [[0, 0, 0, 0, 0]], "the data line was lost in the source, so it is unknown in the clip");
 }
 
 #[tokio::test(start_paused = true)]

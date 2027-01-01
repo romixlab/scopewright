@@ -6,6 +6,7 @@
 //! measures a series track over a range; [SampleReader] decodes its samples into buffers the caller gives;
 //! [UncertaintyFrom] is where the uncertainty of a track's values comes from.
 
+mod bank;
 mod columns;
 mod decoders;
 mod into_value;
@@ -23,6 +24,7 @@ mod typed;
 mod uncertain;
 mod value;
 
+pub use bank::{SignalStep, signal_path};
 pub use columns::{ColumnKind, FIELDS_COLUMN, FieldCell, FieldColumn, ItemColumns, OTHER_FIELDS_COLUMN};
 pub use decoders::decoders;
 pub use eventfull_view::decode::Decoders;
