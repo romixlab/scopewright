@@ -173,6 +173,7 @@ mod in_the_app {
             let session = self.session.clone();
             let (answered, lines) = (Cell::new(false), std::cell::RefCell::new(Vec::new()));
             until(&mut self.window, "the program says that it waits", |_| {
+                let has_ended = reading.is_finished();
                 lines.borrow_mut().extend(said.try_iter());
                 if !answered.get() && lines.borrow().iter().any(|line: &String| line.contains("waiting for approval")) {
                     let asked = waiting(&session);
@@ -185,6 +186,7 @@ mod in_the_app {
                     block_on(session.served().actors().answer(&cx, approval.id, answer.clone())).expect("still pending");
                     answered.set(true);
                 }
+                assert!(answered.get() || !has_ended, "it ended and did not wait: {lines:?}");
                 answered.get()
             });
             let ran = self.during(move || running.wait_with_output().expect("it ends"));
@@ -271,18 +273,20 @@ mod in_the_app {
     fn a_call_waits_for_the_person_and_says_so() {
         let home = home();
         let mut app = app(&home, "bench");
-        let rename = [ASKS, r#"{"name": "renamed"}"#];
-        let no = AnswerOwned::Refuse { why: MaxLen::new("not this one".to_owned()).expect("short") };
-        let (ran, said) = app.asked(&home, &rename, &no);
-        assert_eq!(ran.status.code(), Some(1), "{said:?}");
-        assert!(said.iter().any(|line| line.contains("not this one")), "{said:?}");
-        assert!(ran.stdout.is_empty(), "{ran:?}");
-
-        let (ran, said) = app.asked(&home, &rename, &AnswerOwned::Once);
+        // the yes first: after a no the app holds the same question of any program back for a while, and refuses it at once
+        let (ran, said) = app.asked(&home, &[ASKS, r#"{"name": "renamed"}"#], &AnswerOwned::Once);
         assert_eq!(json(&ran), Value::Null);
         assert_eq!(said.len(), 1, "one line, however long it waits: {said:?}");
         let open = app.result(&home, &["session.list"]);
         assert!(names(&open).contains(&"renamed"), "{open}");
+
+        let no = AnswerOwned::Refuse { why: MaxLen::new("not this one".to_owned()).expect("short") };
+        let (ran, said) = app.asked(&home, &[ASKS, r#"{"name": "not so"}"#], &no);
+        assert_eq!(ran.status.code(), Some(1), "{said:?}");
+        assert!(said.iter().any(|line| line.contains("not this one")), "{said:?}");
+        assert!(ran.stdout.is_empty(), "{ran:?}");
+        let open = app.result(&home, &["session.list"]);
+        assert!(names(&open).contains(&"renamed") && !names(&open).contains(&"not so"), "{open}");
     }
 
     #[test]

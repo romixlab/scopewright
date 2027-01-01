@@ -11,7 +11,8 @@ use vc_complete::filtered;
 pub const HELP: &str = "The app must be running. The call goes to it as one of an agent: it shows in the Agents
 panel and on the Who track, and the policy decides whether it runs, waits for your
 approval there or is refused. While it waits, standard error says so. Ctrl-C and the
-end of --timeout take the question back; what already ran stays done.
+end of --timeout take the question back; what already ran stays done. After that, or
+after your no, the app refuses the same command for 10 s or more and says how long.
 
 JSON is an object with the arguments by name: '{\"path\":\"tone.wav\"}', - for standard
 input, or @FILE. The app finds a relative path in its own folders, not in the shell's.
