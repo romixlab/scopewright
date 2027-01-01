@@ -5,7 +5,9 @@
 //! [sw_settings::project_keys]'; the model of a track is [sw_data::track_settings]' (TL-385). Here is who calls, on which
 //! project, and that a change is in use at once.
 
-use crate::files::edited;
+pub use crate::in_use::follow;
+
+use crate::edited::edited;
 use crate::filled::{Reply, TABLE_TASK, writes_as};
 use crate::host::{DataHost, DataSession};
 use crate::leaves;
@@ -42,19 +44,6 @@ const UNREADABLE: &str = "this version cannot read what the project keeps there"
 
 fn why(why: SettingError) -> CallError<DataError> {
     CallError::Api(DataError::Setting { why })
-}
-
-/// Reads the settings of the project of `session` again. Where they are new they are in use from now on, and who follows the
-/// session is told.
-pub fn follow(process: &impl DataHost, session: &impl DataSession) {
-    let store = Arc::clone(session.tapes().captures().store());
-    let value = |stored: settings::Stored| ProjectValue { key: stored.key, value: stored.value.unwrap_or_default() };
-    let values = settings::values(&store).into_iter().map(value).collect();
-    if locked(process.settings()).use_project(session.id(), values) {
-        // the analyses a lane offers and the format of an export are made of them
-        session.tell(ChangeKind::Data);
-        session.tell(ChangeKind::Jobs);
-    }
 }
 
 pub(crate) fn list(process: &impl DataHost, cx: &CallContext, after: Option<&str>) -> Reply<SettingPageOwned> {

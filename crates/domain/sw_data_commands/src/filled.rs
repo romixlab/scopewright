@@ -4,6 +4,7 @@ use crate::host::{DataHost, DataSession};
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind, EntryRef};
 use sw_capture::Actor;
+use sw_capture::eventfull_store::Store;
 use sw_data::tables::Tables;
 use sw_data_api::DataError;
 use sw_session::{Doer, Editor};
@@ -84,4 +85,8 @@ pub(crate) fn changed(session: &impl DataSession, path: &str) {
         }
     });
     session.tell(ChangeKind::Data);
+}
+
+pub(crate) fn store(session: &impl DataSession) -> Arc<Store> {
+    Arc::clone(session.tapes().captures().store())
 }

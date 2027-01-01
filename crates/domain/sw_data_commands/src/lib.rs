@@ -7,8 +7,10 @@
 mod area;
 pub mod asks;
 pub mod calls;
+mod datasets;
 pub mod derive;
 mod desk;
+mod edited;
 mod entries;
 mod files;
 mod filled;
@@ -16,6 +18,9 @@ mod filled;
 mod goes;
 mod host;
 pub mod import;
+mod in_use;
+#[cfg(not(target_arch = "wasm32"))]
+mod jobs;
 #[cfg(not(target_arch = "wasm32"))]
 mod kept_on_pc;
 mod leaves;

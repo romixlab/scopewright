@@ -4,6 +4,8 @@
 //! What they do is [sw_data::files]', [sw_data::edit]'s and [sw_data::disk]'s. Here is who calls, on which project, where the
 //! files go, and a thread that may wait for the disk.
 
+use crate::edited::edited;
+use crate::filled::store;
 use crate::filled::{Reply, TABLE_TASK, changed, connected, writes_as};
 use crate::host::{DataHost, DataSession};
 use crate::leaves;
@@ -11,7 +13,7 @@ use crate::leaves::REMOVING;
 use crate::leaves::SETTING;
 use crate::places;
 use std::sync::Arc;
-use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
+use sw_api_types::{ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_calls::caller;
 use sw_capture::Actor;
 use sw_capture::eventfull_store::Store;
@@ -20,7 +22,6 @@ use sw_data::seen::{Lying, Mark};
 use sw_data_api::{DataError, EntryChangeOwned, FilePartOwned, NewPartOwned, PartWanted, PathError};
 use sw_data_jobs::JobSession;
 use sw_scripts::ScriptedSession;
-use sw_session_api::ChangeKind;
 use sw_session_host::calls::wrong_state;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
@@ -31,10 +32,6 @@ use ww_si::Bytes;
 /// Gives up the files that connections which left were putting in.
 pub(crate) fn end_left(process: &impl DataHost, session: &impl DataSession) {
     session.moving().end_gone(connected(process));
-}
-
-fn store(session: &impl DataSession) -> Arc<Store> {
-    Arc::clone(session.tapes().captures().store())
 }
 
 pub(crate) async fn read(process: &impl DataHost, cx: &CallContext, at: DataRefOwned, wanted: PartWanted) -> Reply<FilePartOwned> {
@@ -67,23 +64,6 @@ pub(crate) async fn put(process: &impl DataHost, cx: &CallContext, part: NewPart
         end_left(process, &*session);
     }
     Ok(taken.next)
-}
-
-/// Counts `made` as an unsaved change of `session`, tells who follows the project, and has its settings and its scripts in use
-/// as they are now.
-pub(crate) async fn edited<H: DataHost>(process: &H, session: &Arc<H::Session>, made: EntryRef) {
-    if let EntryRef::Project(entry) = made {
-        session.change_tapes(|tapes| tapes.note_unsaved(entry));
-    }
-    session.tell(ChangeKind::Data);
-    follow(process, session, made).await;
-}
-
-/// Has the settings and the scripts of `session` in use as they are after the entry `made`.
-pub(crate) async fn follow<H: DataHost>(process: &H, session: &Arc<H::Session>, made: EntryRef) {
-    crate::settings::follow(process, &**session);
-    let by = store(&**session).project().actor_of(made);
-    sw_scripts::project_changed(process, session, by.unwrap_or(ActorId(0))).await;
 }
 
 /// Runs `work`, which writes one entry into the project of the caller of `cx` under the caller's name, on a thread `task` that may
@@ -177,44 +157,38 @@ pub(crate) async fn open_outside(_process: &impl DataHost, _cx: &CallContext, _a
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use out::{Unfinished, open_outside, start, take_out};
+pub(crate) use out::{open_outside, take_out};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod out {
-    use super::{Reply, caller, store};
+    use super::{Reply, caller};
     use crate::asks::{self, TAKING_OUT};
+    use crate::filled::store;
     use crate::goes::{Goes, taking};
     use crate::host::{DataHost, DataSession};
+    use crate::jobs::{Unfinished, disk, start};
     use crate::leaves;
     use core::ops::ControlFlow;
     use std::sync::Arc;
-    use sw_api_types::{ActorKind, DataPlaceOwned, DataRefOwned, LimitError, OutcomeOwned, REASON_MAX};
+    use sw_api_types::{ActorKind, DataPlaceOwned, DataRefOwned};
     use sw_calls::Binding;
     use sw_data::disk::{NotOut, Taking};
     use sw_data::seen::Mark;
     use sw_data_api::{DataError, DiskError, PathError, TakeOutOwned};
     use sw_data_jobs::JobSession;
-    use sw_jobs::{Ended, Stop};
-    use sw_session_api::{ChangeKind, JOBS_MAX, JobId};
+    use sw_jobs::Stop;
+    use sw_session_api::JobId;
     use sw_session_host::host::blocking;
     use sw_session_host::lock::locked;
     use wire_weaver::CallContext;
     use wire_weaver::call::{CallError, Error};
-    use ww_api::prelude::MaxLen;
     use ww_si::{Bytes, Permille};
 
     /// What the job says it does.
     const WRITING: &str = "writing the files";
 
-    /// The name of the job's thread, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
-    const OUT_TASK: &str = "sw-data-out";
-
     /// Why a call ends whose instruction files no person allowed.
     const NOT_ALLOWED: &str = "a person must allow a file that agents follow as instructions";
-
-    fn disk(why: DiskError) -> DataError {
-        DataError::Disk { why }
-    }
 
     /// Refuses another place than the project, for a command that works in the project alone.
     fn check_place(at: &DataRefOwned) -> Reply<()> {
@@ -316,65 +290,5 @@ mod out {
             opener(&copy).map_err(|_error| disk(DiskError::NotOpened))
         };
         blocking(&**session.tasks(), super::TABLE_TASK, open).await?.map_err(CallError::Api)
-    }
-
-    /// Why a job did not do all it was to do.
-    #[derive(Debug)]
-    pub(crate) enum Unfinished {
-        /// It was stopped.
-        Stopped,
-        /// It failed, for this reason.
-        Failed(String),
-    }
-
-    /// Runs `work` as a job of `actor` for the call of `command`, which says it does `phase`; it hears whether to stop, and tells
-    /// how far it is. As it ends, an act says so where it was `left` to run: no undo takes back what was written.
-    pub(crate) fn start(
-        session: &Arc<impl DataSession>,
-        (command, phase): (&'static str, &'static str),
-        (actor, left): (sw_api_types::ActorId, Option<Binding>),
-        work: impl FnOnce(&Stop, &dyn Fn(Permille<u16>)) -> Result<(), Unfinished> + Send + 'static,
-    ) -> Reply<JobId> {
-        let Ok((job, stop)) = session.work().jobs().start(command, actor, phase) else {
-            let max = u32::try_from(JOBS_MAX).expect("JOBS_MAX fits a u32");
-            return Err(CallError::Api(DataError::Limit { limit: LimitError::TooMany { max } }));
-        };
-        let task = Arc::clone(session);
-        let run = Box::new(move || {
-            let told = core::cell::Cell::new(Permille::new(0));
-            let tell = |done: Permille<u16>| {
-                if told.replace(done) != done {
-                    task.work().jobs().progress(job, done, phase);
-                    task.tell(ChangeKind::Jobs);
-                }
-            };
-            let written = work(&stop, &tell);
-            if let Some(left) = left {
-                let outcome = match &written {
-                    Err(Unfinished::Stopped) => OutcomeOwned::Cancelled,
-                    Err(Unfinished::Failed(why)) => OutcomeOwned::Failed {
-                        error: MaxLen::new(sw_actors::clipped(why, REASON_MAX)).expect("clipped to REASON_MAX"),
-                    },
-                    Ok(()) => OutcomeOwned::Ok,
-                };
-                task.record_act(left.act(None, command, task.clock().now(), outcome));
-            }
-            task.work().jobs().end(
-                job,
-                match &written {
-                    Err(Unfinished::Stopped) => Ended::Cancelled,
-                    Err(Unfinished::Failed(why)) => Ended::Failed(why),
-                    Ok(()) => Ended::Done,
-                },
-            );
-            task.tell(ChangeKind::Jobs);
-        });
-        if session.tasks().blocking(OUT_TASK, run).is_err() {
-            session.work().jobs().end(job, Ended::Failed("no task started"));
-            session.tell(ChangeKind::Jobs);
-            return Err(CallError::Api(disk(DiskError::Io)));
-        }
-        session.tell(ChangeKind::Jobs);
-        Ok(job)
     }
 }
