@@ -10,6 +10,7 @@ pub mod fields;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod keep_rules;
 pub mod lane_filters;
 pub mod logic;
 pub mod looks;
@@ -27,6 +28,7 @@ pub use fields::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use keep_rules::*;
 pub use lane_filters::*;
 pub use logic::*;
 pub use looks::*;
@@ -851,6 +853,9 @@ pub trait SessionApi {
 
     /// The filters of the lanes, which dim what does not match.
     ww_impl!(lane_filters: LaneFiltersApi);
+
+    /// How much of a recorded track is held, and what of it is kept longer, such as around the errors of a decoder.
+    ww_impl!(keep_rules: KeepRulesApi);
 
     /// Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as
     /// scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project

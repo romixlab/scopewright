@@ -13,6 +13,7 @@ Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is
 - `project_script`, the value at `scripts/<name>` of a project (SCR-1): a script's number, use, revision and text.
 - `project_setting`, the value at `settings/<key>` of a project (DATA-11): a setting it brings with it, as TOML.
 - `track_filter`, a user item of the project per track that has one (TL-380): the filter that dims the rest of its lane.
+- `keep_rule`, a user item of the project per track that has one (REC-27): how much of the track is held, and around what more.
 - `track_look`, a user item of the project per track that has one (SCR-12): the script that shows the items of the track.
 - `attached_decoder`, a user item of the project per decoder attached (DEC-12): the decoder, its settings and what it reads.
 - `field_view`, user items of the project (TL-383): a lane that draws fields of tracks, and a field on an axis of an XY view.
