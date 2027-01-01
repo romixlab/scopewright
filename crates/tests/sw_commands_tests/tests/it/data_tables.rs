@@ -24,7 +24,8 @@ fn few<T, const MAX: usize>(list: Vec<T>) -> MaxLen<Vec<T>, MAX> {
     MaxLen::new(list).expect("few")
 }
 
-fn path() -> DataPathOwned {
+/// The path of the table that [fill] makes.
+pub(crate) fn path() -> DataPathOwned {
     DataPathOwned(len(PATH))
 }
 

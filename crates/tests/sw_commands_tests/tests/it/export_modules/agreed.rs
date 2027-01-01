@@ -3,11 +3,12 @@
 
 use super::{MODULE, agents_preview, agents_preview_asks, allowed, allowed_with, ended, files, id, row, sorted, start, targets};
 use crate::Bench;
+use crate::data_tables;
 use crate::sound::path;
 use eventfull_module_host::{AllowList, Grant, Grants, PersonsAct, Standing};
 use std::fs::File;
 use sw_api::Scopewright as _;
-use sw_exports_api::{ExportShown, ExportTargetOwned, Exports as _};
+use sw_exports_api::{ExportShown, ExportTargetOwned, ExportWhatOwned, Exports as _, TableExportOwned};
 use sw_session_api::{JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -27,6 +28,29 @@ async fn a_file_nobody_agreed_to_is_not_written() {
     };
     assert!(error.contains("tones_2.txt"), "{}", error.as_str());
     assert_eq!(files(&folder), Vec::<String>::new());
+}
+
+/// The program names one file as the person is shown them. The table gets more rows, the program names two files as the export
+/// runs, and the second came meanwhile.
+#[tokio::test]
+async fn a_program_that_names_more_files_than_it_showed_writes_none() {
+    let (bench, _) = allowed().await;
+    let folder = bench.root.path().join("out");
+    std::fs::create_dir_all(&folder).expect("a scratch folder");
+    let person = Bench::person();
+    data_tables::fill(&bench, &person, false, &[1.0, 2.0]).await.expect("a table");
+    let what = ExportWhatOwned::Table(TableExportOwned { path: data_tables::path() });
+    assert_eq!(targets(&bench, &what, "turns", &folder).await.expect("told"), ["tones.txt"]);
+    data_tables::fill(&bench, &person, true, &[1.0, 2.0, 3.0]).await.expect("a longer table");
+    std::fs::write(folder.join("tones_2.txt"), "kept").expect("written");
+    let job = start(&bench, &what, "turns", &folder).await.expect("begun");
+    let JobStateOwned::Failed { error } = ended(&bench, job).await else {
+        panic!("it wrote a file nobody was shown")
+    };
+    assert!(error.contains("would also write") && error.contains("tones_2.txt"), "{}", error.as_str());
+    assert_eq!(files(&folder), ["tones_2.txt"]);
+    assert_eq!(std::fs::read_to_string(folder.join("tones_2.txt")).expect("text"), "kept");
+    assert_eq!(targets(&bench, &what, "turns", &folder).await.expect("told"), ["tones.txt", "tones_2.txt"]);
 }
 
 #[tokio::test]
