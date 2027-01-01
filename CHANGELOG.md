@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A VCD file opens as one bank of its signals: tens of thousands, up to 65,535 bits each (FILE-38).
 - The edge timing and the bathtub of one signal of a bank; the channel names the signal (TL-375).
 - A clip of a span copies banks of signals, with what each signal was as the clip begins (SCR-1).
 - A program run on a part of a track takes banks of signals too (DEC-7).

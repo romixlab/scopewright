@@ -5,6 +5,7 @@ use super::signals::{Defined, Signals, count};
 use super::time::Step;
 use super::words::{Word, Words};
 use core::fmt;
+use eventfull_reader_module::module_api::misleads;
 use std::collections::BTreeSet;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
@@ -105,8 +106,10 @@ impl Head {
                 let said = parts.iter().map(|part| text(part)).collect::<Vec<_>>().join(" ");
                 self.step = Some(Step::of(&said).ok_or(HeadError::Step(said))?);
             }
-            // the kind of the scope, then its name
-            Command::Scope => self.signals.scopes.enter(&name(parts.get(1..).unwrap_or_default())),
+            Command::Scope => {
+                let (kind, own) = parts.split_first().map_or((String::new(), parts), |(kind, own)| (text(kind), own));
+                self.signals.scopes.enter(&kind, &name(own));
+            }
             Command::Leave => {
                 if !self.signals.scopes.leave() {
                     count(&mut self.damaged);
@@ -120,7 +123,10 @@ impl Head {
                 let (kind, width, name) = (text(kind), text(width), name(own));
                 self.signals.define(Defined { kind: &kind, width: &width, code, name: &name });
             }
-            Command::End => self.is_done = true,
+            Command::End => {
+                self.signals.settle(self.step.unwrap_or_default());
+                self.is_done = true;
+            }
             Command::Other => {}
         }
         Ok(())
@@ -174,8 +180,9 @@ fn keep(parts: &mut Vec<Vec<u8>>, word: &Word<'_>) {
     }
 }
 
+/// The text of a word, without letters that no name may have: those that draw nothing or turn what stands beside them.
 fn text(part: &[u8]) -> String {
-    let shown = |letter: char| if letter.is_control() { '\u{fffd}' } else { letter };
+    let shown = |letter: char| if misleads(letter) { '\u{fffd}' } else { letter };
     String::from_utf8_lossy(part).chars().map(shown).collect()
 }
 
@@ -220,6 +227,21 @@ mod tests {
         assert_eq!(head.signals().taken()[3].kind, Kind::Event);
         assert_eq!((head.step(), head.damaged().get()), (Step::of("10ps"), 0));
         assert_eq!(head.at().get(), text.find("\n#0").expect("the end") as u64);
+    }
+
+    #[test]
+    fn a_letter_that_draws_nothing_is_no_part_of_a_name() {
+        let (_, head) = read("$var wire 1 ! a\u{202e}b $end $enddefinitions $end ").expect("it reads");
+        assert_eq!(head.signals().taken()[0].label, "a\u{fffd}b");
+    }
+
+    #[test]
+    fn a_step_behind_the_signals_counts_as_well() {
+        let wide = |step: &str| {
+            let text = format!("$var wire 5000 ! s $end $timescale {step} $end $enddefinitions $end ");
+            read(&text).expect("it reads").1.signals().taken().len()
+        };
+        assert_eq!((wide("1 ns"), wide("1 ps")), (1, 0), "a value between two nanoseconds has fewer bits");
     }
 
     #[test]

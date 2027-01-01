@@ -3,7 +3,9 @@
 use sw_items::wave::WaveWidth;
 
 /// How many planes a value has.
-const PLANES: usize = 4;
+pub(crate) const PLANES: usize = 4;
+/// The bytes of a word of a plane.
+const WORD_BYTES: usize = size_of::<u64>();
 /// The bits of a hexadecimal digit.
 const DIGIT_BITS: usize = 4;
 
@@ -99,6 +101,19 @@ impl Levels {
     /// Its planes: value, other, weak, special.
     pub fn into_planes(self) -> [Vec<u8>; PLANES] {
         self.planes
+    }
+
+    /// Its planes value, other, weak and special in words, bit 0 the lowest of the first one; `None` for one of zeros.
+    pub(crate) fn words(&self) -> [Option<impl Iterator<Item = u64>>; PLANES] {
+        let words = self.bits().div_ceil(WORD_BYTES * 8);
+        self.planes.each_ref().map(|plane| {
+            let is_any = plane.iter().any(|byte| *byte != 0);
+            let word = move |place: usize| {
+                let bytes = plane.iter().skip(place * WORD_BYTES).take(WORD_BYTES);
+                bytes.zip(0_u32..).fold(0, |word, (byte, at)| word | u64::from(*byte) << (8 * at))
+            };
+            is_any.then(|| (0..words).map(word))
+        })
     }
 
     fn bits(&self) -> usize {
@@ -219,6 +234,16 @@ mod tests {
         assert_eq!(wide.number(), None, "it does not fit");
         assert_eq!(Levels::of(b"1010", WaveWidth::new(70)).expect("levels").0.number(), Some(10));
         assert_eq!(Levels::of(b"1x", WaveWidth::new(2)).expect("levels").0.number(), None);
+    }
+
+    #[test]
+    fn a_wide_value_goes_into_words_and_a_plane_of_zeros_is_none() {
+        let mut digits = vec![b'0'; 70];
+        digits[0] = b'1';
+        digits[69] = b'x';
+        let (levels, _) = Levels::of(&digits, WaveWidth::new(70)).expect("levels");
+        let words = levels.words().map(|plane| plane.map(Iterator::collect::<Vec<_>>));
+        assert_eq!(words, [Some(vec![1, 1 << 5]), Some(vec![1, 0]), None, None]);
     }
 
     #[test]

@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use sw_items::wave::{WAVE_PATH_MAX, WAVE_SCOPES_MAX, WaveScopeOwned};
-use ww_api::prelude::MaxLen;
+use ww_api::prelude::{MaxLen, UNib32};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
+use ww_tape::bank::ScopeDefOwned;
 
 /// Most scopes that are told apart. A further one counts as the scope around it.
 const SCOPES_MAX: usize = 1 << 16;
@@ -17,9 +18,14 @@ const LIST_MAX: Bytes<u32> = Bytes::new(48 << 10);
 /// The bytes of a scope in the list beside its path, at most.
 const LISTED: Bytes<u32> = Bytes::new(16);
 
+/// The bytes of a scope in the definition of a bank beside its texts, at most.
+const DEFINED: Bytes<u64> = Bytes::new(16);
+
 /// A scope.
 #[derive(Debug)]
 struct Scope {
+    /// What it is, as the file writes it: `module`.
+    kind: String,
     name: String,
     /// The place of the scope around it.
     around: Option<usize>,
@@ -28,6 +34,8 @@ struct Scope {
     signals: Count<Item, u64>,
     /// Whether its signals are taken in.
     is_picked: bool,
+    /// Whether a signal of the bank stands in it or in a scope inside it.
+    is_used: bool,
 }
 
 /// The scopes of a file.
@@ -55,12 +63,12 @@ impl Scopes {
         Self { picks, ..Self::default() }
     }
 
-    /// Goes into the scope `name` of the one it is in.
-    pub(super) fn enter(&mut self, name: &str) {
+    /// Goes into the scope `name` of the one it is in, which the file says is a `kind`.
+    pub(super) fn enter(&mut self, kind: &str, name: &str) {
         let around = self.inside.last().copied();
         let key = (around, name.to_owned());
         let known = self.known.get(&key).copied();
-        let place = known.or_else(|| self.add(key));
+        let place = known.or_else(|| self.add(kind, key));
         match place {
             Some(place) if self.deeper.get() == 0 => self.inside.push(place),
             _ => {
@@ -71,7 +79,7 @@ impl Scopes {
     }
 
     /// The place of a new scope; `None` where there is no room for it.
-    fn add(&mut self, key: (Option<usize>, String)) -> Option<usize> {
+    fn add(&mut self, kind: &str, key: (Option<usize>, String)) -> Option<usize> {
         if self.deeper.get() > 0 || self.inside.len() >= DEPTH_MAX || self.all.len() >= SCOPES_MAX {
             return None;
         }
@@ -83,11 +91,13 @@ impl Scopes {
         }
         let is_inside = around.and_then(|around| self.all.get(around)).is_some_and(|around| around.is_picked);
         let scope = Scope {
+            kind: kind.to_owned(),
             name,
             around,
             depth: Count::new(u8::try_from(self.inside.len()).unwrap_or(u8::MAX)),
             signals: Count::new(0),
             is_picked: self.picks.is_empty() || is_met || is_inside,
+            is_used: false,
         };
         self.all.push(scope);
         self.known.insert(key, self.all.len() - 1);
@@ -116,6 +126,41 @@ impl Scopes {
     /// The path of the scope it is in; empty outside of every scope.
     pub(super) fn here(&self) -> String {
         self.inside.last().map(|place| self.path(*place)).unwrap_or_default()
+    }
+
+    /// The place of the scope it is in; `None` outside of every scope.
+    pub(super) fn place(&self) -> Option<usize> {
+        self.inside.last().copied()
+    }
+
+    /// The bytes that the scope it is in and those around it add to the definition of a bank which has none of them yet.
+    pub(super) fn unused(&self) -> Bytes<u64> {
+        let scopes = self.inside.iter().filter_map(|place| self.all.get(*place));
+        let sizes = scopes.filter(|scope| !scope.is_used).map(|scope| (scope.kind.len() + scope.name.len()) as u64 + DEFINED.get());
+        Bytes::new(sizes.sum())
+    }
+
+    /// Says that a signal of the bank stands in the scope it is in.
+    pub(super) fn set_used(&mut self) {
+        for place in &self.inside {
+            if let Some(scope) = self.all.get_mut(*place) {
+                scope.is_used = true;
+            }
+        }
+    }
+
+    /// The scopes that the signals of the bank stand in, each behind the one around it, and the number of each by its place:
+    /// its place among them plus 1.
+    pub(crate) fn used(&self) -> (Vec<ScopeDefOwned>, BTreeMap<usize, u32>) {
+        let mut scopes = Vec::new();
+        let mut numbers = BTreeMap::new();
+        let used = self.all.iter().enumerate().filter(|(_, scope)| scope.is_used);
+        for ((place, scope), number) in used.zip(1_u32..) {
+            let around = scope.around.and_then(|around| numbers.get(&around)).copied().unwrap_or(0);
+            scopes.push(ScopeDefOwned { parent: UNib32(around), name: scope.name.clone(), kind: scope.kind.clone() });
+            numbers.insert(place, number);
+        }
+        (scopes, numbers)
     }
 
     /// The path of the scope at `place`: its name with those around it.
@@ -226,16 +271,16 @@ mod tests {
     #[test]
     fn a_scope_counts_the_signals_inside_it_and_stands_before_them() {
         let mut scopes = Scopes::default();
-        scopes.enter("top");
-        scopes.enter("a");
+        scopes.enter("module", "top");
+        scopes.enter("module", "a");
         assert!(scopes.count());
         assert!(scopes.leave());
-        scopes.enter("b");
+        scopes.enter("module", "b");
         assert!(scopes.count());
         scopes.leave();
         // a scope that is entered again is the same one
-        scopes.enter("a");
-        scopes.enter("deep");
+        scopes.enter("module", "a");
+        scopes.enter("module", "deep");
         assert!(scopes.count());
         assert_eq!(scopes.here(), "top.a.deep");
         for _ in 0..3 {
@@ -250,21 +295,37 @@ mod tests {
     fn a_pick_takes_what_is_inside_it_alone() {
         let mut scopes = Scopes::new(BTreeSet::from(["top.a".to_owned(), "gone".to_owned()]));
         assert!(!scopes.count(), "outside of every scope");
-        scopes.enter("top");
+        scopes.enter("module", "top");
         assert!(!scopes.count());
-        scopes.enter("a");
+        scopes.enter("module", "a");
         assert!(scopes.count());
-        scopes.enter("deep");
+        scopes.enter("module", "deep");
         assert!(scopes.count());
         assert_eq!(scopes.missing().collect::<Vec<_>>(), ["gone"]);
         assert!(!scopes.is_none_met());
     }
 
     #[test]
+    fn a_bank_has_the_scopes_its_signals_stand_in_alone() {
+        let mut scopes = Scopes::default();
+        scopes.enter("module", "top");
+        scopes.enter("task", "empty");
+        scopes.leave();
+        scopes.enter("begin", "cpu");
+        assert_eq!(scopes.unused().get(), 2 * 16 + "moduletop".len() as u64 + "begincpu".len() as u64);
+        scopes.set_used();
+        assert_eq!(scopes.unused().get(), 0);
+        let (used, numbers) = scopes.used();
+        let used: Vec<_> = used.iter().map(|scope| (scope.parent.0, scope.kind.as_str(), scope.name.as_str())).collect();
+        assert_eq!(used, [(0, "module", "top"), (1, "begin", "cpu")]);
+        assert_eq!(scopes.place().and_then(|place| numbers.get(&place)), Some(&2));
+    }
+
+    #[test]
     fn scopes_too_deep_count_as_the_one_around_them() {
         let mut scopes = Scopes::default();
         for _ in 0..DEPTH_MAX + 1_000 {
-            scopes.enter("s");
+            scopes.enter("module", "s");
         }
         assert!(scopes.count());
         assert_eq!((scopes.inside.len(), scopes.merged().get()), (DEPTH_MAX, 1_000));
@@ -278,9 +339,9 @@ mod tests {
     fn a_long_list_leaves_out_what_lies_deep_and_says_so() {
         let mut scopes = Scopes::default();
         for outer in 0..10 {
-            scopes.enter(&format!("chip{outer}"));
+            scopes.enter("module", &format!("chip{outer}"));
             for inner in 0..WAVE_SCOPES_MAX {
-                scopes.enter(&format!("cell{inner}"));
+                scopes.enter("module", &format!("cell{inner}"));
                 scopes.count();
                 scopes.leave();
             }

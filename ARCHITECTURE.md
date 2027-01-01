@@ -253,7 +253,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_turns`](crates/domain/sw_turns) | domain | How a track says an orientation, and how its thing stands at a time |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
-| [`sw_waves`](crates/domain/sw_waves) | domain | The waveforms of simulations and logic analyzers: VCD files read into a track for each signal, and how its items are told |
+| [`sw_waves`](crates/domain/sw_waves) | domain | The waveforms of simulations and logic analyzers: VCD files read into a bank of their signals, and how their items are told |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_i2c_lines`](crates/decoders/sw_decode_i2c_lines) | decoders | I2C transactions decoded from logic lines: starts and stops, addresses, bytes and who acknowledged |

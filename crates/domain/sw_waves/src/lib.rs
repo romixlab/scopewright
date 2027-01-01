@@ -1,8 +1,8 @@
-//! The waveforms of simulations and logic analyzers (FILE-38): VCD files read into a track for each signal.
+//! The waveforms of simulations and logic analyzers (FILE-38): VCD files read into a bank of their signals.
 //!
 //! - [vcd] reads the format in pieces, first its definitions and then its changes.
 //! - [Levels] is the value of a signal, each bit with one of nine levels.
-//! - [keep] is where the changes go: items on tracks.
+//! - [keep] is where the changes go: a bank of signals, and items on tracks.
 //! - [add] puts the reader into a module of file readers.
 //!
 //! A file is untrusted: every length is checked before its use and every count has a limit named `_MAX`. A damaged or cut

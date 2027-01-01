@@ -1,7 +1,7 @@
 //! What a file holds, as the app is told before its changes are read.
 
 use crate::keep::Tracks;
-use crate::vcd::{Head, SIGNALS_MAX, Signals, Told};
+use crate::vcd::{Head, Signals, Told};
 use eventfull_reader_module::api::{FoundClockOwned, FoundOwned, LeftOutOwned, RecordingOwned};
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, name, sentence};
 use eventfull_reader_module::{BundleOwned, Result as ReadResult, failed};
@@ -12,6 +12,7 @@ use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;
+use ww_tape::bank::BANK_SIGNALS_MAX;
 use ww_tape::{ClockNum, TypedItemOwned};
 
 /// The clock of the file.
@@ -67,10 +68,13 @@ pub(super) fn found(file_name: &str, head: &Head, tracks: &Tracks) -> ReadResult
 /// The scopes of `signals`, for a person to pick from.
 fn about(signals: &Signals) -> ReadResult<TypedItemOwned> {
     let (scopes, is_folded) = signals.scopes.listed();
+    // how many fit depends on their names, so where not all do the most is what was taken
+    let is_over = signals.over().get() > 0;
+    let signals_max = if is_over { signals.taken().len() } else { BANK_SIGNALS_MAX };
     let item = WaveScopesOwned {
         scopes: MaxLen::new(scopes).map_err(|error| failed(format!("The scopes of the file cannot be listed: {error:?}.")))?,
         signals: signals.defined(),
-        signals_max: Count::new(SIGNALS_MAX as u32),
+        signals_max: Count::new(signals_max as u32),
         is_folded,
     };
     let value = item.to_ww_bytes_owned();
@@ -106,7 +110,7 @@ fn notes(head: &Head) -> Vec<NoteOwned> {
             add(NoteLevel::Doubtful, format!("{text}: {}.", count.get()));
         }
     }
-    for text in told(signals.twins(), "Further signals with a second name") {
+    for text in told(&signals.twins(head.step().unwrap_or_default()), "Further signals with a second name") {
         add(NoteLevel::Told, text);
     }
     notes
@@ -117,8 +121,9 @@ fn left_out(signals: &Signals) -> Vec<LeftOutOwned> {
     let over = signals.over();
     let over = (over.get() > 0).then(|| {
         format!(
-            "{} signals are left out, as at most {SIGNALS_MAX} are taken in at once. Pick the scopes to take in.",
-            over.get()
+            "{} signals are left out, as there is room for {} of this file at once. Pick the scopes to take in.",
+            over.get(),
+            signals.taken().len()
         )
     });
     let unfit = told(signals.unfit(), "Further signals that cannot be shown");

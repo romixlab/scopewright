@@ -1,9 +1,10 @@
 //! Any bytes as a VCD file, for the fuzz target `vcd`, the replay of its corpus and the other tests.
 
 use std::collections::BTreeSet;
-use sw_waves::keep::{Keep, Tracks, Value, WAITING_MAX};
+use sw_waves::keep::{Keep, LevelChanges, Tracks, Value, WAITING_MAX};
 use sw_waves::vcd::{Changes, Counts, Head, HeadError, Kind, Moment, Pause, SIGNALS_MAX, Signals};
 use ww_si::Bytes;
+use ww_tape::bank::BANK_SIGNALS_MAX;
 
 /// More than the items that one change makes: those of every signal that ends with the file.
 const CHANGE_MAX: Bytes<u64> = Bytes::new(SIGNALS_MAX as u64 * 4 << 10);
@@ -55,7 +56,8 @@ pub fn read(file: &[u8], size: usize) -> Result<(u64, Counts), HeadError> {
     let (head, at) = head(file, size)?;
     let step = head.step().unwrap_or_default();
     let signals: Signals = head.into_signals();
-    assert!(signals.taken().len() <= SIGNALS_MAX, "{} signals", signals.taken().len());
+    let most = if step.is_fine() { SIGNALS_MAX } else { BANK_SIGNALS_MAX };
+    assert!(signals.taken().len() <= most, "{} signals", signals.taken().len());
     let mut keep = Checked {
         kinds: signals.taken().iter().map(|signal| signal.kind).collect(),
         tracks: Tracks::new(&signals, step),
@@ -94,9 +96,19 @@ fn head(file: &[u8], size: usize) -> Result<(Head, usize), HeadError> {
     }
 }
 
-/// Takes all items and checks them.
+/// Checks the changes of the bank and says how many bytes their planes have.
+fn levels(changes: &LevelChanges) -> u64 {
+    assert!(changes.iter().is_sorted_by_key(|(_, at, _)| at), "the changes are in order");
+    let words = changes.iter().map(|(_, _, levels)| {
+        let strength = levels.strength.map_or(0, |strength| strength.weak.len() + strength.special.len());
+        levels.value.len() + levels.other.map_or(0, <[u64]>::len) + strength
+    });
+    words.sum::<usize>() as u64 * 8
+}
+
+/// Takes all changes and checks them.
 fn take(tracks: &mut Tracks) {
-    let mut held = 0;
+    let mut held = levels(&tracks.take_levels());
     for (_, items) in tracks.take(Bytes::new(1)) {
         let payload: u64 = items.lengths.iter().map(|length| u64::from(*length)).sum();
         assert_eq!(payload, items.payload.len() as u64, "the lengths are those of the items");

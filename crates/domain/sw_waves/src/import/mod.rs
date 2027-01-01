@@ -1,7 +1,8 @@
 //! The reader behind the contract a reader module has (FILE-38).
 //!
-//! A file is one recording. Its clock counts nanoseconds from the zero of the file. Each signal is a track, named by its
-//! scopes: `top.cpu.clk`, so the scopes are groups.
+//! A file is one recording. Its clock counts nanoseconds from the zero of the file. Its signals with levels are one bank, each
+//! in its scopes. A real number, a text and an event is a track each, named by its scopes: `top.cpu.load`. So is every signal
+//! of a file whose times may lie between two nanoseconds.
 //!
 //! The definitions are read first, and what they hold is told with the list of scopes. Only once the recording is wanted are
 //! the changes read, in one go to the end of the file.

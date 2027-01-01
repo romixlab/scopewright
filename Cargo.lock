@@ -11819,6 +11819,7 @@ dependencies = [
  "ve_theme",
  "ww_api",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -15066,6 +15067,7 @@ dependencies = [
  "eventfull_table_host",
  "eventfull_table_testkit",
  "eventfull_testalloc",
+ "eventfull_time",
  "inventory",
  "shrink_wrap",
  "sw_can_items",

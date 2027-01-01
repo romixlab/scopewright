@@ -8,6 +8,9 @@ use sw_can_items::SignalNumber;
 use sw_items::wave::{WaveFineNumber, WaveLevelsOwned, WaveScopesOwned, WaveTextOwned, WaveTime};
 use sw_waves::{Levels, VCD, VcdSettingsOwned};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
+use ww_si::Index;
+use ww_tape::TrackKindOwned;
+use ww_tape::bank::{LevelsDefOwned, SignalNameOwned};
 
 /// The start and the end of an item in femtoseconds. The end is that of its nanosecond.
 pub type Span = (i64, i64);
@@ -89,6 +92,60 @@ pub fn levels(whole: &Whole, label: &str) -> Vec<(Span, String)> {
         ((femtos(item.start.0, levels.time), femtos(item.end.0, WaveTime::Whole)), letters)
     });
     told.collect()
+}
+
+/// The track of `whole` that is a bank, and its definition.
+fn banked(whole: &Whole) -> (&RecordedTrack, &LevelsDefOwned) {
+    let recorded = whole.recordings.get(&0).expect("the recording");
+    let banks = recorded.tracks.values().filter_map(|track| match &track.definition.as_ref()?.kind {
+        TrackKindOwned::Levels(bank) => Some((track, bank)),
+        _ => None,
+    });
+    banks.last().expect("a bank")
+}
+
+/// The definition of the bank of `whole`.
+pub fn bank(whole: &Whole) -> &LevelsDefOwned {
+    banked(whole).1
+}
+
+/// A name in `bank` with its scopes before it.
+fn path(bank: &LevelsDefOwned, name: &SignalNameOwned) -> String {
+    let mut path = name.name.clone();
+    let mut scope = name.scope.0;
+    while scope > 0 {
+        let around = &bank.scopes[scope as usize - 1];
+        path = format!("{}.{path}", around.name);
+        scope = around.parent.0;
+    }
+    path
+}
+
+/// Each name in the bank of `whole` with the number of its signal.
+pub fn names(whole: &Whole) -> Vec<(String, u32)> {
+    let bank = bank(whole);
+    bank.names.iter().map(|name| (path(bank, name), name.signal.0)).collect()
+}
+
+/// What the signal called `name` in the bank of `whole` is from when on, in nanoseconds, as letters with the highest bit
+/// first.
+pub fn steps(whole: &Whole, name: &str) -> Vec<(i64, String)> {
+    let (track, bank) = banked(whole);
+    let (_, signal) = names(whole).into_iter().find(|(path, _)| path == name).unwrap_or_else(|| panic!("no signal {name}"));
+    let width = bank.signals[signal as usize].width.0;
+    let steps = track.bank.signals.get(&signal).into_iter().flatten();
+    let told = steps.map(|(at, level)| {
+        let level = level.as_ref().expect("a signal of a file stays known");
+        let letter = |wire| level.levels().level(Index::new(wire)).expect("a level").letter();
+        (at.0, (0..width).rev().map(letter).collect())
+    });
+    told.collect()
+}
+
+/// From when to when the bank of `whole` is known, in nanoseconds.
+pub fn known(whole: &Whole) -> Vec<(i64, i64)> {
+    let (track, _) = banked(whole);
+    track.bank.known.iter().map(|(from, to)| (from.0, to.0)).collect()
 }
 
 /// The numbers of the signal `label` of a file with steps below a nanosecond, each with its time in femtoseconds.

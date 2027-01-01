@@ -16,5 +16,5 @@ mod words;
 pub use changes::{Changes, Counts, Pause};
 pub use head::{Head, HeadError};
 pub use scopes::Scopes;
-pub use signals::{Kind, SIGNALS_MAX, Signal, Signals, Told};
+pub use signals::{Kind, Name, SIGNALS_MAX, Signal, Signals, Told};
 pub use time::{Moment, Step};

@@ -59,6 +59,7 @@ ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fa
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["std"] }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false, features = ["counting", "information", "time"] }
+ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false, features = ["std"] }
 # packs a changed model file into a 3MF package again
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 
