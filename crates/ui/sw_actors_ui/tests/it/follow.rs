@@ -12,8 +12,8 @@ use sw_actors_ui::AgentsPanel;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{ActorKind, DeviceMatchOwned, Effects, Face, GrantEnd, GrantSpecOwned, SessionTime};
 use sw_api::sw_session_api::{History as _, Session as _};
-use sw_commands::CHANGE_READERS_MAX;
-use wire_weaver::CallContext;
+use sw_commands::{CHANGE_READERS_MAX, PERSON_READERS_MAX};
+use wire_weaver::{CallContext, ConnectionId};
 use ww_si::Nanos;
 
 /// Steps of the window that make a second.
@@ -87,20 +87,42 @@ fn a_timed_grant_goes_at_its_end() {
     h.get_by_label("Grants (0)");
 }
 
+/// Opens `count` readers of the changes as the caller of `cx`, who keeps them open.
+fn readers(bench: &Bench, cx: &CallContext, count: usize) -> Vec<impl Sized + use<>> {
+    let session = bench.served.session();
+    let open = || futures_lite::future::block_on(session.history().changes(cx, None));
+    (0..count).map(|_| open().expect("served").expect("from now on")).collect()
+}
+
 #[test]
-fn a_panel_that_lost_the_changes_follows_them_again() {
+fn a_panel_without_the_changes_reads_each_second_and_follows_them_again() {
+    let bench = Bench::new();
+    let others = readers(&bench, &CallContext::local(), PERSON_READERS_MAX);
+    let one_more = futures_lite::future::block_on(bench.served.session().history().changes(&CallContext::local(), None));
+    assert!(one_more.is_err(), "the other readers leave the panel no place");
+    let mut h = bench.harness();
+
+    grant(&bench, GrantEnd::SessionEnd);
+    h.run_steps(STEPS_PER_S + 1);
+    h.get_by_label("Grants (1)");
+
+    drop(others);
+    h.run_steps(2 * STEPS_PER_S);
+    bench.commands.actors().revoke(Connection::LOCAL, bench.grants()[0].id).expect("the person's own");
+    next_frames(&mut h);
+    h.get_by_label("Grants (0)");
+}
+
+#[test]
+fn the_readers_of_an_agent_leave_a_panel_its_changes() {
     let bench = Bench::new();
     let mut h = bench.harness();
-    let local = CallContext::local();
-    let others: Vec<_> = (0..CHANGE_READERS_MAX)
-        .map(|_| futures_lite::future::block_on(bench.served.session().history().changes(&local, None)).expect("served"))
-        .collect();
+    let agent = CallContext::local().with_connection(ConnectionId(AGENT.0));
+    let others = readers(&bench, &agent, 2 * CHANGE_READERS_MAX);
     next_frames(&mut h);
 
     grant(&bench, GrantEnd::SessionEnd);
     next_frames(&mut h);
-    assert!(h.query_by_label("Grants (0)").is_some(), "the other readers took the panel's place");
-    h.run_steps(STEPS_PER_S);
     h.get_by_label("Grants (1)");
     drop(others);
 }

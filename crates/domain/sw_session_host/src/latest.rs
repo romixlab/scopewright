@@ -24,7 +24,7 @@ fn end<T>(slot: &Weak<Mutex<Slot<T>>>) {
     }
 }
 
-/// The readers of one value; past `MAX` readers, a new one replaces the oldest, whose stream then ends.
+/// The readers of one value, at most `MAX`: a new one past that replaces the oldest, whose stream then ends, or is refused.
 pub struct Watchers<T, const MAX: usize> {
     slots: Vec<Weak<Mutex<Slot<T>>>>,
 }
@@ -38,10 +38,25 @@ impl<T, const MAX: usize> Default for Watchers<T, MAX> {
 impl<T: Clone, const MAX: usize> Watchers<T, MAX> {
     /// A new reader, whose first value is `now`.
     pub fn watch(&mut self, now: T) -> Latest<T> {
-        self.slots.retain(|slot| slot.strong_count() > 0);
+        self.forget_gone();
         if self.slots.len() >= MAX {
             end(&self.slots.remove(0));
         }
+        self.add(now)
+    }
+
+    /// A new reader, whose first value is `now`, beside all others; `None` when `MAX` read already.
+    pub fn watch_beside(&mut self, now: T) -> Option<Latest<T>> {
+        self.forget_gone();
+        (self.slots.len() < MAX).then(|| self.add(now))
+    }
+
+    /// Forgets the readers whose streams were dropped.
+    fn forget_gone(&mut self) {
+        self.slots.retain(|slot| slot.strong_count() > 0);
+    }
+
+    fn add(&mut self, now: T) -> Latest<T> {
         let slot = Arc::new(Mutex::new(Slot { value: Some(now), waker: None, ended: false }));
         self.slots.push(Arc::downgrade(&slot));
         Latest { slot }

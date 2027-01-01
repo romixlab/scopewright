@@ -20,5 +20,7 @@ It resumes from a cursor; a resume from before the kept changes starts with a ga
 - Every area served notes its changes: tapes, recording and acts, comments and markers, the view, the layouts, the
   devices and roles, the actors, grants and approvals. A policy change counts as one of the actors. A refused call,
   or one that changes nothing, is no change.
+- The readers of persons, such as the panels of their windows, have places of their own: 256. One more is refused, and its
+  panel reads each second. Agents, scripts and tools share 16 places, where a new reader replaces the oldest.
 - Appends to one track fold into one change per 250 ms.
 - The sources change as a device under a role comes, goes or serves another API (`sw_recording/src/arrivals.rs`).
