@@ -8,6 +8,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::future::pending;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::SessionTime;
 use sw_capture::Tick;
@@ -27,12 +28,25 @@ const ROLE: &str = "la0";
 /// Most frames a test waits for a condition: far more than a request through the session's threads takes.
 const STEPS_MAX: usize = 10_000;
 
-/// A clock whose session time stands still at five seconds, so that a picture shows the same times each run.
-struct Still;
+/// A clock whose session time stands still from five seconds on, so that a picture shows the same times each run. A test moves it
+/// by hand: what comes within a moment of the last news waits for that moment to pass.
+#[derive(Clone)]
+struct Still(Arc<AtomicI64>);
+
+impl Still {
+    fn new() -> Self {
+        Self(Arc::new(AtomicI64::new(5_000_000_000)))
+    }
+
+    /// A second passes.
+    fn pass(&self) {
+        self.0.fetch_add(1_000_000_000, Ordering::SeqCst);
+    }
+}
 
 impl Clock for Still {
     fn now(&self) -> SessionTime {
-        SessionTime::new(Nanos::new(5_000_000_000))
+        SessionTime::new(Nanos::new(self.0.load(Ordering::SeqCst)))
     }
 
     fn wall_zero(&self) -> Tick {
@@ -231,10 +245,12 @@ fn a_path_without_a_bus_says_so_and_offers_nothing() {
 
 #[test]
 fn the_panel_in_a_picture() {
-    let mut bench = Bench::of(Still);
+    let clock = Still::new();
+    let mut bench = Bench::of(clock.clone());
     bench.bus().answer(&[0xFF, 0xEF, 0x40, 0x18]);
     bench.send("9F 00 00 00", &[0x9F, 0, 0, 0]);
     bench.until("it is listed", |bench| bench.h.state().listed() == 1);
+    clock.pass();
     bench.send("05 00", &[0x05, 0]);
     bench.until("both are listed", |bench| bench.h.state().listed() == 2);
     bench.until_says("sent 05 00");
