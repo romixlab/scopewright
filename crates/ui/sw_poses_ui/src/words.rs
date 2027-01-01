@@ -1,8 +1,8 @@
 //! Values, ages and reasons as a person reads them.
 
 use sw_api_types::SessionSpan;
+pub(crate) use sw_linked_ui::ages::{nanos as error, span};
 use sw_poses_api::{JointValue, NoValue, PoseUnit, Sure};
-use ww_si::Nanos;
 
 /// A value older than this says its age where it is drawn.
 const STALE: SessionSpan = SessionSpan::new(1_000_000_000);
@@ -20,27 +20,6 @@ pub(crate) fn amount(value: JointValue) -> String {
 fn rounded(number: f64) -> String {
     let text = format!("{number:.1}");
     if text == "-0.0" { "0.0".to_owned() } else { text }
-}
-
-/// How long `span` is, to about three digits.
-pub(crate) fn span(span: SessionSpan) -> String {
-    error(Nanos::new(span.get().unsigned_abs()))
-}
-
-/// How far a clock may be off, in the unit that suits it.
-pub(crate) fn error(error: Nanos<u64>) -> String {
-    let count = error.get();
-    const UNITS: [(u64, &str); 4] = [(60_000_000_000, "min"), (1_000_000_000, "s"), (1_000_000, "ms"), (1_000, "µs")];
-    let Some((one, unit)) = UNITS.into_iter().find(|(one, _)| count >= *one) else {
-        return format!("{count} ns");
-    };
-    let tenths = count / (one / 10);
-    let (whole, rest) = (tenths / 10, tenths % 10);
-    if whole >= 10 || rest == 0 {
-        format!("{whole} {unit}")
-    } else {
-        format!("{whole}.{rest} {unit}")
-    }
 }
 
 /// Why a joint or the base has no value, as a sentence without its end.
@@ -151,18 +130,6 @@ pub(crate) const fn sure(sure: Sure) -> &'static str {
 mod tests {
     use super::*;
     use sw_poses_api::{PoseAngle, PoseLength};
-
-    #[test]
-    fn an_age_is_told_in_the_unit_that_suits_it() {
-        let told = |count| span(SessionSpan::new(count));
-        assert_eq!(told(0), "0 ns");
-        assert_eq!(told(42_000_000), "42 ms");
-        assert_eq!(told(42_900_000), "42 ms");
-        assert_eq!(told(1_250_000), "1.2 ms");
-        assert_eq!(told(250_000), "250 µs");
-        assert_eq!(told(1_500_000_000), "1.5 s");
-        assert_eq!(told(600_000_000_000), "10 min");
-    }
 
     #[test]
     fn a_number_ends_with_its_last_digit() {

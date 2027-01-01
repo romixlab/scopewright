@@ -155,6 +155,11 @@ impl Follow {
         self.held.as_ref().map_or_else(|| commands.captures(), |held| held.captures.clone())
     }
 
+    /// The project the view reads; `None` before it looked, or while no open session holds its run.
+    pub fn project(&self) -> Option<SessionId> {
+        self.held.as_ref().map(|held| held.session)
+    }
+
     /// Whether the project it reads is the demo's (PLAT-60).
     pub fn is_demo(&self, commands: &Commands) -> bool {
         self.held.as_ref().is_some_and(|held| commands.is_demo(held.session))

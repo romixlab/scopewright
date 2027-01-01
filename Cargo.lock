@@ -8729,6 +8729,7 @@ dependencies = [
  "sw_modules",
  "sw_net_items",
  "sw_net_ui",
+ "sw_orient_ui",
  "sw_os_traffic",
  "sw_panel_testkit",
  "sw_panels",
@@ -12598,6 +12599,47 @@ dependencies = [
  "sw_sound_testkit",
  "symphonia-codec-vorbis",
  "symphonia-core",
+]
+
+[[package]]
+name = "sw_orient_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_headless",
+ "eventfull_orientation",
+ "futures-lite",
+ "im_promise",
+ "inventory",
+ "serde",
+ "serde_json",
+ "sw_across",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_commands",
+ "sw_data",
+ "sw_jobs",
+ "sw_linked_ui",
+ "sw_mesh",
+ "sw_models_ui",
+ "sw_panel_testkit",
+ "sw_panels",
+ "sw_timeline_ui",
+ "sw_track_reads",
+ "sw_turns",
+ "sw_ui_testkit",
+ "typetag",
+ "ve_basics",
+ "ve_spacemouse",
+ "ve_theme",
+ "ve_view3d",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

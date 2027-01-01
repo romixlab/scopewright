@@ -9,7 +9,7 @@ use eventfull_view::decode::Decoders;
 use eventfull_view::icons::{IconTrack, OrientationPart, orientation_parts};
 use eventfull_view::series::radians_per;
 use sw_api_types::{SessionTime, TrackId};
-use sw_capture::Captures;
+use sw_capture::{Actor, Captures};
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError, TrackFacts, TrackShape, Tracks};
 use sw_track_reads::{HeldNumber, NoNumbers, NumberPick, NumbersAt, Reply, TrackHost, TrackNumbersWanted, numbers_of_tracks};
 use ww_si::Index;
@@ -69,6 +69,27 @@ impl From<StoreError> for NoConvention {
     fn from(why: StoreError) -> Self {
         Self::Store(why)
     }
+}
+
+/// Keeps with the project of `store` that the numbers of `track` say the orientation `of`, by one entry of `by`, as the menu of its
+/// lane does.
+///
+/// # Errors
+///
+/// [NoConvention::Unusable] for an orientation that no project keeps, else what the store says.
+pub fn keep(store: &Store, by: Actor, track: TrackId, of: OrientationOwned) -> Result<(), NoConvention> {
+    let now = store.path_value(&path_of(track));
+    let edit = TrackOrientationsOwned::one(of).put(track, now.as_ref());
+    let edit = edit.map_err(|why| NoConvention::Unusable(why.to_string()))?;
+    store.edit_paths_as(by, vec![edit])?;
+    Ok(())
+}
+
+/// The quaternion whose parts w, x, y and z are the channels of a series in this order, body to world, Z up.
+#[must_use]
+pub fn wxyz() -> OrientationOwned {
+    let [w, x, y, z] = [0, 1, 2, 3].map(SourceOwned::channel);
+    OrientationOwned::of(FormOwned::Quaternion { w, x, y, z })
 }
 
 /// What a track says of its thing at a time.
@@ -276,8 +297,7 @@ mod tests {
     }
 
     fn quaternion() -> Convention {
-        let [w, x, y, z] = [0, 1, 2, 3].map(SourceOwned::channel);
-        let of = OrientationOwned::of(FormOwned::Quaternion { w, x, y, z });
+        let of = wxyz();
         let wanted: Vec<_> = of.form.sources().into_iter().map(|source| wanted(source, TRACK)).collect();
         Convention { of, model: "imu".to_owned(), is_kept: true, radians: vec![1.0; wanted.len()], wanted }
     }

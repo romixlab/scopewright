@@ -9,4 +9,6 @@ frequency under the pointer between spectra and spectrogram lanes.
 `Bound` is the track a view keeps in a saved layout. `Follow` finds the project of that track again as projects open, close
 and are saved, and says what is missing; `missing_ui` shows it with Remove. `Growth` wakes a view while a run is written.
 
+`ages` says how long ago something was, in words.
+
 `exported` is what a view offers the export window: its tracks, the spans of the timeline and the lanes of the project.
