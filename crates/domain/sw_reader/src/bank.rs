@@ -1,13 +1,19 @@
 //! A bank of digital signals read as items: each change of a signal is one, in order of time, then of the signals.
 //!
+//! The level a signal is said to have where its bank begins is an item too, though the store counts it as no change: else the
+//! first value of a signal would be missing. So is one said anew behind a stretch without data. A chunk that goes on from the
+//! one before states the levels that hold on, and those are no items.
+//!
 //! Chunks follow each other in time and each counts its changes, so the place of an item is known from the chunks alone.
 //! The changes of one chunk are put in order when one of them is asked for, and kept until another chunk is.
 
+mod stated;
 mod steps;
 #[cfg(test)]
 mod tests;
 mod told;
 
+pub use stated::is_stated;
 pub use steps::SignalStep;
 pub use told::signal_path;
 pub(crate) use told::{FIELDS, Signals};
@@ -28,16 +34,20 @@ pub(crate) const SIGNAL_BYTES: usize = 4;
 pub(crate) struct Bank<'r> {
     run: &'r RunReader,
     bank: BankReader,
-    /// The place of the first change of each chunk, then of the open changes, then behind them all.
+    /// The place of the first item of each chunk, then of the open changes, then behind them all.
     starts: Vec<u64>,
+    /// How many levels each chunk, then the open changes, state at their start as items.
+    stated: Vec<u64>,
     /// The changes no chunk has yet, up to where the writer said that every one is in.
     open: Arc<InOrder>,
     // a leaf lock: a chunk is put in order before it is taken
     kept: Mutex<Option<(usize, Arc<InOrder>)>>,
 }
 
-/// One change: when, of which signal, and where its words start.
+/// One change, or a level stated: when, of which signal, and where its words start.
 struct Change {
+    /// The level is that at the start of the bank or behind a stretch without data. The store gives it no number.
+    is_stated: bool,
     tick: i64,
     signal: u32,
     at: usize,
@@ -56,14 +66,14 @@ impl InOrder {
     fn take(&mut self, signal: u32, width: usize, (ticks, levels, count): (&[i64], Planes<'_>, usize)) {
         for (i, tick) in ticks.iter().take(count).enumerate() {
             let Some(level) = levels.part(i, 1, width) else { return };
-            self.changes.push(Change { tick: *tick, signal, at: self.words.len() });
+            self.changes.push(Change { is_stated: false, tick: *tick, signal, at: self.words.len() });
             push_words(&mut self.words, level, width);
         }
     }
 
     fn sorted(mut self) -> Self {
-        // the changes of a signal stand in their order already, those of one tick too
-        self.changes.sort_by_key(|change| (change.tick, change.signal));
+        // the changes of a signal stand in their order already, those of one tick too; what is stated comes before them all
+        self.changes.sort_by_key(|change| (change.tick, !change.is_stated, change.signal));
         self
     }
 
@@ -116,14 +126,26 @@ impl<'r> Bank<'r> {
     pub(crate) fn open(run: &'r RunReader, track: TrackId) -> Result<Self, StoreError> {
         let bank = run.bank(track)?;
         let open = bank.open().map(|open| open_changes(&bank, open)).unwrap_or_default();
-        let mut starts = Vec::with_capacity(bank.chunks().len() + 2);
+        let open_stated = open.changes.iter().filter(|change| change.is_stated).count() as u64;
+        let counts = bank.chunks().iter().map(|chunk| chunk.count);
+        let counts = counts.chain([(open.changes.len() as u64).saturating_sub(open_stated)]);
+        let in_chunks = (0..bank.chunks().len()).map(|unit| stated::count(run, &bank, unit).get());
+        let stated: Vec<u64> = in_chunks.chain([open_stated]).collect();
+        let mut starts = Vec::with_capacity(stated.len() + 1);
         let mut held = 0_u64;
-        for count in bank.chunks().iter().map(|chunk| chunk.count).chain([open.changes.len() as u64]) {
+        for (count, stated) in counts.zip(&stated) {
             starts.push(held);
-            held = held.saturating_add(count);
+            held = held.saturating_add(count).saturating_add(*stated);
         }
         starts.push(held);
-        Ok(Self { run, bank, starts, open: Arc::new(open), kept: Mutex::new(None) })
+        Ok(Self {
+            run,
+            bank,
+            starts,
+            stated,
+            open: Arc::new(open),
+            kept: Mutex::new(None),
+        })
     }
 
     pub(crate) fn len(&self) -> u64 {
@@ -142,10 +164,7 @@ impl<'r> Bank<'r> {
 
     /// The ordinal of the first change of unit `unit`: a chunk, or the open changes behind the last one.
     fn first_ordinal(&self, unit: usize) -> u64 {
-        let chunks = self.bank.chunks();
-        chunks
-            .get(unit)
-            .map_or_else(|| chunks.last().map_or(0, |last| last.end_item()), |chunk| chunk.first_item)
+        first_ordinal(&self.bank, unit)
     }
 
     fn unit(&self, unit: usize) -> Result<Arc<InOrder>, StoreError> {
@@ -157,7 +176,7 @@ impl<'r> Bank<'r> {
             return Ok(changes);
         }
         let chunk = self.chunk(unit)?;
-        let changes = Arc::new(self.in_order(&chunk)?);
+        let changes = Arc::new(self.in_order(unit, &chunk)?);
         *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = Some((unit, Arc::clone(&changes)));
         Ok(changes)
     }
@@ -167,8 +186,12 @@ impl<'r> Bank<'r> {
         chunk.ok_or_else(|| damaged(LevelsReadError::NoStretch))
     }
 
-    fn in_order(&self, chunk: &BankChunk) -> Result<InOrder, StoreError> {
+    fn in_order(&self, unit: usize, chunk: &BankChunk) -> Result<InOrder, StoreError> {
         let (mut all, mut read) = (InOrder::default(), StretchBuf::default());
+        if self.stated.get(unit).is_some_and(|stated| *stated > 0) {
+            let start = self.bank.chunks().get(unit).map_or(0, |chunk| chunk.first_tick);
+            stated::take(&mut all, self.bank.shape(), (start, chunk));
+        }
         for (signal, of) in (0_u32..).zip(self.bank.shape().signals()) {
             for stretch in chunk.stretches(signal).iter().filter(|stretch| !stretch.is_gap()) {
                 chunk.changes(stretch, &mut read).map_err(damaged)?;
@@ -194,12 +217,32 @@ impl<'r> Bank<'r> {
     }
 
     /// The position of the item of that ordinal; `None` for one a rule let go of.
-    pub(crate) fn position(&self, ordinal: u64) -> Option<u64> {
+    pub(crate) fn position(&self, ordinal: u64) -> Result<Option<u64>, StoreError> {
         let units = 0..=self.bank.chunks().len();
-        let places = units.map(|unit| (self.first_ordinal(unit), self.starts.get(unit), self.starts.get(unit + 1)));
-        places
-            .filter_map(|(first, from, to)| Some((first, *from?, *to?)))
-            .find_map(|(first, from, to)| ordinal.checked_sub(first).map(|nth| from.saturating_add(nth)).filter(|at| *at < to))
+        if let Some(name) = stated::Name::of(ordinal) {
+            return self.position_stated(name);
+        }
+        let places = units.map(|unit| (self.first_ordinal(unit), self.first_change(unit), self.starts.get(unit + 1)));
+        Ok(places
+            .filter_map(|(first, from, to)| Some((first, from?, *to?)))
+            .find_map(|(first, from, to)| ordinal.checked_sub(first).map(|nth| from.saturating_add(nth)).filter(|at| *at < to)))
+    }
+
+    /// The position of the first change of unit `unit`, behind what it states.
+    fn first_change(&self, unit: usize) -> Option<u64> {
+        Some(self.starts.get(unit)?.saturating_add(*self.stated.get(unit)?))
+    }
+
+    /// The position of the level stated that `name` names.
+    fn position_stated(&self, name: stated::Name) -> Result<Option<u64>, StoreError> {
+        let is_of = |unit: &usize| self.first_ordinal(*unit) == name.first && self.stated.get(*unit).is_some_and(|stated| *stated > 0);
+        let Some(unit) = (0..self.stated.len()).find(is_of) else {
+            return Ok(None);
+        };
+        let changes = self.unit(unit)?;
+        let mut stated = changes.changes.iter().take_while(|change| change.is_stated);
+        let nth = stated.position(|change| change.signal == name.signal);
+        Ok(nth.zip(self.starts.get(unit)).map(|(nth, start)| start.saturating_add(nth as u64)))
     }
 
     pub(crate) fn start(&self, position: u64) -> Result<Option<i64>, StoreError> {
@@ -226,8 +269,13 @@ impl<'r> Bank<'r> {
 
     fn item(&self, changes: &InOrder, unit: usize, position: u64) -> Option<EventItem> {
         let nth = position.checked_sub(*self.starts.get(unit)?)?;
-        let ordinal = self.first_ordinal(unit).saturating_add(nth);
-        changes.item(usize::try_from(nth).ok()?, ordinal, |signal| self.width(signal))
+        let first = self.first_ordinal(unit);
+        let place = usize::try_from(nth).ok()?;
+        let ordinal = match nth.checked_sub(*self.stated.get(unit)?) {
+            Some(nth) => first.saturating_add(nth),
+            None => stated::Name { first, signal: changes.changes.get(place)?.signal }.ordinal(),
+        };
+        changes.item(place, ordinal, |signal| self.width(signal))
     }
 
     /// The changes at `positions`; it ends after an error.
@@ -290,9 +338,20 @@ impl<'r> Bank<'r> {
     }
 }
 
+/// The ordinal of the first change of unit `unit` of `bank`: a chunk, or the open changes behind the last one.
+fn first_ordinal(bank: &BankReader, unit: usize) -> u64 {
+    let chunks = bank.chunks();
+    chunks
+        .get(unit)
+        .map_or_else(|| chunks.last().map_or(0, |last| last.end_item()), |chunk| chunk.first_item)
+}
+
 /// The changes of `open` that its writer told to be all there.
 fn open_changes(bank: &BankReader, open: &OpenBank) -> InOrder {
     let mut all = InOrder::default();
+    if open.known_to() > open.start() && stated::is_beginning(bank, bank.chunks().len()) {
+        stated::take_open(&mut all, bank.shape(), open);
+    }
     for (signal, of) in (0_u32..).zip(bank.shape().signals()) {
         for run in runs(open, signal) {
             let count = run.ticks().partition_point(|tick| *tick < open.known_to());

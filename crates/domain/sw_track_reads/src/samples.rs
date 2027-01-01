@@ -13,7 +13,7 @@ use sw_api_types::{ItemRef, LookupError, SessionTime, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture_api::{BLOCK_SAMPLES_MAX, BlockTimesOwned, CaptureError, ItemPlace, SampleBlockOwned, SamplesSpec};
-use sw_reader::{ItemNumber, PlacedItem};
+use sw_reader::{ItemNumber, PlacedItem, is_stated};
 use sw_session_host::calls::invalid;
 use sw_session_host::host::{Tasks, blocking};
 use wire_weaver::call::{CallError, Error, ItemStream, item_stream};
@@ -184,9 +184,10 @@ impl Rest {
     }
 }
 
-/// The samples lost between two that follow each other: an item number counts them too.
+/// The samples lost between two that follow each other: an item number counts them too. A level stated has no such number.
 fn lost(before: Option<ItemRef>, item: Option<ItemRef>) -> Count<Item, u64> {
     let between = before.zip(item).filter(|(before, item)| (before.run, before.track) == (item.run, item.track));
+    let between = between.filter(|(before, item)| !is_stated(before.ordinal) && !is_stated(item.ordinal));
     Count::new(between.map_or(0, |(before, item)| item.ordinal.saturating_sub(before.ordinal).saturating_sub(1)))
 }
 
@@ -332,8 +333,10 @@ mod tests {
             (item(1, 1), item(1, 5)),
             (item(1, 1), item(2, 5)),
             (item(1, 1), None),
+            (item(1, 1), item(1, 1 << 63)),
+            (item(1, 1 << 63), item(1, 5)),
         ];
-        assert_eq!(told.map(|(before, item)| lost(before, item).get()), [0, 0, 3, 0, 0]);
+        assert_eq!(told.map(|(before, item)| lost(before, item).get()), [0, 0, 3, 0, 0, 0, 0]);
     }
 
     #[test]

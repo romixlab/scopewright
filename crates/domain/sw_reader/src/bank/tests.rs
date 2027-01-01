@@ -166,6 +166,31 @@ fn a_change_is_found_by_its_place_and_by_its_lasting_name() {
 }
 
 #[test]
+fn a_level_said_anew_behind_lost_data_is_told_and_one_that_holds_on_is_not() {
+    let mut bank = Bank::filled();
+    bank.writer.seal().expect("a chunk");
+    bank.hold(45);
+    bank.writer.seal().expect("a chunk in which nothing changes");
+    bank.writer.restart(Tick(60), GapCause::LOST).expect("later");
+    bank.set(60, 0, 1);
+    let behind = [(60, 0, "top.clk=1"), (70, 0, "top.clk=0"), (70, 1, "top.state=RUN")];
+    bank.set(70, 0, 0);
+    bank.set(70, 1, 2);
+    bank.hold(80);
+    let told = owned(&[&ALL[..], &behind[..]].concat());
+    assert_eq!(bank.told(&ALL_TIME), told, "changes no chunk has");
+    assert_eq!(bank.told(&(Tick(40)..Tick(60))), owned(&[]), "no chunk repeats what holds on");
+    bank.writer.seal().expect("a chunk");
+    assert_eq!(bank.told(&ALL_TIME), told);
+    let source = bank.source();
+    let reader = bank.reader(&source);
+    for item in reader.items(&ALL_TIME).expect("it reads").map(|item| item.expect("it reads")) {
+        let name = item.lasting.expect("a change told of is final");
+        assert_eq!(reader.named(name).expect("it reads"), Some(item), "its name leads back to it");
+    }
+}
+
+#[test]
 fn a_change_no_writer_vouched_for_is_not_told() {
     let mut bank = Bank::new();
     bank.set(0, 0, 1);
