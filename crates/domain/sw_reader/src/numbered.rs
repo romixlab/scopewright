@@ -31,7 +31,7 @@ pub struct Ordinals {
 }
 
 impl TrackReader<'_> {
-    /// The numbers its events have; `None` for a series, whose samples are no events.
+    /// The numbers its events have; `None` for a series and for a bank of signals, whose samples and changes are no events.
     pub fn numbers(&self) -> Option<Ordinals> {
         match &self.track.main {
             Some(TrackItems::Events { reads, ends }) => {
@@ -42,7 +42,7 @@ impl TrackReader<'_> {
                     end,
                 })
             }
-            Some(TrackItems::Series(_)) => None,
+            Some(TrackItems::Series(_) | TrackItems::Bank(_)) => None,
             None => Some(Ordinals::default()),
         }
     }
@@ -51,7 +51,7 @@ impl TrackReader<'_> {
     pub fn numbered(&self, ordinals: Range<u64>) -> impl Iterator<Item = Result<NumberedItem, StoreError>> + '_ {
         let reads = match &self.track.main {
             Some(TrackItems::Events { reads, .. }) => Some(reads.iter_items(ordinals)),
-            Some(TrackItems::Series(_)) | None => None,
+            Some(TrackItems::Series(_) | TrackItems::Bank(_)) | None => None,
         };
         reads.into_iter().flatten().map(|item| {
             let EventItem { ordinal, start, flags, payload, .. } = item?;
@@ -63,7 +63,7 @@ impl TrackReader<'_> {
     pub fn start_of(&self, ordinal: u64) -> Option<Tick> {
         match &self.track.main {
             Some(TrackItems::Events { reads, .. }) => reads.start(ordinal).ok().flatten().map(Tick),
-            Some(TrackItems::Series(_)) | None => None,
+            Some(TrackItems::Series(_) | TrackItems::Bank(_)) | None => None,
         }
     }
 }

@@ -4,11 +4,14 @@ use crate::{Made, job};
 use core::num::{NonZeroU16, NonZeroU32};
 use serde_json::{Value, json};
 use sw_api_types::TrackRef;
-use sw_capture::{Capture, Captures, EventsTrack, SeriesTrack, Tick, TrackHints};
+use sw_capture::eventfull_store::BankOptions;
+use sw_capture::{BankSignalShape, BankTrack, Capture, Captures, EventsTrack, SeriesTrack, Tick, Ticks, TrackHints};
 use sw_chart_tracks::{ChartKind, EyeMask, Fields, Figure, From, Hexagon, NoChart, Progress, Spec, clocks_of, lanes_of, offers_of};
 use sw_session_clock::SessionClock;
 use ve_chart_kinds::timing::{Bathtub, EdgeTiming};
 use ww_si::Magnitude;
+use ww_tape::bank::SignalLevels;
+use ww_tape::levels::GapCause;
 use ww_tape::Element;
 
 /// Samples a second: one each 10 ns.
@@ -361,4 +364,39 @@ fn the_settings_of_timing_read_as_they_were_written() {
     assert_eq!(wrong(&eye, json!({ "mask": { "limits": [2.0, 1.0] } })), "input.mask.limits");
     assert_eq!(wrong(&edges, json!({ "show": "phase" })), "input.show");
     assert_eq!(wrong(&bathtub, json!({ "target": 0.9 })), "input.target");
+}
+
+#[test]
+fn each_change_of_a_signal_of_a_bank_is_an_edge_and_none_after_a_gap() {
+    let mut signals = Signals::new();
+    let wire = |name| BankSignalShape { scope: &[], name, width: NonZeroU16::MIN, levels: SignalLevels::Two };
+    let shape = BankTrack { label: "logic", dimensions: &[], signals: &[wire("data"), wire("clock")], early: Ticks(0) };
+    let at = (Tick(START), BankOptions::default());
+    let (track, mut bank) = signals.capture.add_bank(&shape, at, TrackHints::default()).expect("a bank");
+    bank.push_word(0, Tick(START), 0).expect("in order");
+    // a clock of 2 µs in two chunks, whose first level is no edge
+    for n in 0..200_i64 {
+        let at = Tick(START + 1_000 * n);
+        bank.push_word(1, at, u64::from(n % 2 == 1)).expect("in order");
+        if n == 100 {
+            bank.advance(at).expect("in order");
+            bank.seal().expect("a chunk");
+        }
+    }
+    let end = START + 200_000;
+    bank.gap(1, Tick(end), GapCause::LOST).expect("in order");
+    bank.push_word(1, Tick(end + 50_000), 1).expect("in order");
+    bank.advance(Tick(end + 60_000)).expect("in order");
+    bank.seal().expect("a chunk");
+
+    let lane = TrackRef { run: signals.capture.id(), track };
+    let mut spec = Spec::new(ChartKind::EdgeTiming, lane);
+    spec.settings.timing.channel = 1;
+    let figure = signals.figure(spec.clone()).expect("a chart");
+    assert_eq!(number(&figure.read, "/edges"), 100.0, "the rising edges, the level after the gap not among them");
+    assert!(is_near(number(&figure.read, "/period_s/value"), 2e-6, 1e-9), "{}", figure.read);
+
+    spec.settings.timing.channel = 2;
+    assert!(matches!(signals.figure(spec), Err(NoChart::Lacks(..))), "the bank has two signals");
+    assert!(matches!(signals.figure(Spec::new(ChartKind::Eye, lane)), Err(NoChart::Lacks(..))));
 }

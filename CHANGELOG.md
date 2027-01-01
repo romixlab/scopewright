@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The edge timing and the bathtub of one signal of a bank; the channel names the signal (TL-375).
 - A clip of a span copies banks of signals, with what each signal was as the clip begins (SCR-1).
 - A program run on a part of a track takes banks of signals too (SCR-14).
 - Captures stored as banks of signals share one lane, with the names, triggers and menu a lane of bits has (LA-4).
