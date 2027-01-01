@@ -99,6 +99,12 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("TILE", tiles[0].clone());
             known.insert("OTHER", tiles[1].clone());
         }
+        "layouts.text.get" => {
+            let text = ok.as_str().expect("the layout as text");
+            assert!(text.contains("column "), "one tile over the other: {text}");
+            // the edit that the topic tells of
+            known.insert("TEXT", text.replace("column ", "row ").into());
+        }
         "session.analyses.presets" => {
             assert_eq!(ok[0]["name"], "Ice crackle", "{answer}");
             known.insert("SETTINGS", ok[0]["settings"].clone());
@@ -173,6 +179,7 @@ pub(crate) async fn example_bench(folder: &SoundFolder) -> Bench {
     let left_out = bench.commands.use_bursts_presets(&sw_settings::BurstsSettings::default());
     assert!(left_out.is_empty(), "the app's own presets are taken");
     crate::pictures::tiled(&bench);
+    crate::arranger::arranged(&bench);
     bench.device.i2cs()[0].add_chip(0x48, &[0x12, 0x34]);
     let device = bench.device.clone();
     tokio::spawn(async move {
