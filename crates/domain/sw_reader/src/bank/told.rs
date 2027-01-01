@@ -108,13 +108,12 @@ impl Level {
     /// The level in `bytes`, the planes one after the other; `None` where they are not those of `width` wires.
     fn read(bytes: &[u8], width: u32) -> Option<Self> {
         let words = usize::try_from(width.div_ceil(u64::BITS)).ok()?;
-        let plane_bytes = words * size_of::<u64>();
-        if width == 0 || bytes.len() != plane_bytes * PLANES {
+        let (held, rest) = bytes.as_chunks::<{ size_of::<u64>() }>();
+        if width == 0 || !rest.is_empty() || held.len() != words * PLANES {
             return None;
         }
         let mut planes = [const { Vec::new() }; PLANES];
-        for (plane, bytes) in planes.iter_mut().zip(bytes.chunks_exact(plane_bytes)) {
-            let words = bytes.as_chunks::<{ size_of::<u64>() }>().0;
+        for (plane, words) in planes.iter_mut().zip(held.chunks_exact(words)) {
             plane.extend(words.iter().map(|word| u64::from_le_bytes(*word)));
         }
         Some(Self { planes, width })

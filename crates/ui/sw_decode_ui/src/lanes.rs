@@ -9,6 +9,7 @@ use sw_capture::eventfull_store::{JoinedReads, StoreError};
 use sw_capture::{Captures, DEVICE_DIMENSION, RunId, RunWithLate, TrackId};
 use sw_decode::{DecodeError, channels_of};
 use sw_items::logic::{ANALYZER_DIMENSION, LOGIC_MARK_LABEL, LogicMarkOwned, LogicTakeOwned, LogicWhatOwned};
+use sw_reader::signal_path;
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_si::units::{Channel, Item};
 use ww_si::{Count, Index};
@@ -144,7 +145,7 @@ fn in_bank(levels: &LevelsDefOwned) -> Vec<Named> {
     let wires = signals.flat_map(|(signal, of)| (0..of.width.0).map(move |wire| (signal, wire, of.width.0)));
     let name_of = |(signal, wire, width): (u32, u32, u32)| {
         let Some(name) = names.get(&signal) else { return String::new() };
-        let path = path_of(levels, name);
+        let path = signal_path(levels, name);
         if width > 1 {
             format!("{path}[{}]", number_of(name, wire))
         } else {
@@ -153,19 +154,6 @@ fn in_bank(levels: &LevelsDefOwned) -> Vec<Named> {
     };
     let named = |(at, place): (u16, (u32, u32, u32))| Named { number: Index::new(at), name: name_of(place) };
     (0..u16::MAX).zip(wires).map(named).collect()
-}
-
-/// `name` behind the scopes it stands in: `top.cpu.clk`.
-fn path_of(levels: &LevelsDefOwned, name: &SignalNameOwned) -> String {
-    let mut path = vec![name.name.as_str()];
-    let mut above = name.scope.0;
-    // each scope stands behind the one around it, so the numbers fall and the way up ends
-    while let Some(scope) = above.checked_sub(1).and_then(|at| levels.scopes.get(usize::try_from(at).ok()?)) {
-        path.push(&scope.name);
-        above = scope.parent.0.min(above - 1);
-    }
-    path.reverse();
-    path.join(".")
 }
 
 /// The number the source gives wire `wire` of the signal called `name`, wire 0 without a range.

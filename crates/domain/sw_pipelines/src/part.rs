@@ -72,20 +72,20 @@ fn read(
 ) -> Result<bool, PartError> {
     let source = TrackSource::Stored { run: input.run, held: Box::new(store.read_relations(input.run)?) };
     let reader = TrackReader::open(&source, input.track, Ticks(0), LATE_MAX)?.ok_or("the track has no items to read")?;
+    if let Some(bank) = items.bank() {
+        let (span, stopped) = on;
+        return Ok(reader.copy_signals(bank, &(span.start()..span.end()), (Ticks(0), &|| !stopped()))?);
+    }
     fill(items, &reader, gaps, on)
 }
 
-/// [read] of the items `reader` has.
+/// [read] of the items `reader` has, of a track that is no bank.
 fn fill(
     items: &mut CopyWriter,
     reader: &TrackReader<'_>,
     gaps: Vec<(Tick, Tick)>,
     (span, stopped): (TickSpan, &dyn Fn() -> bool),
 ) -> Result<bool, PartError> {
-    if let Some(bank) = items.bank() {
-        let range = span.start()..span.end();
-        return Ok(reader.copy_signals(bank, &range, (Ticks(0), &|| !stopped()))?);
-    }
     let mut gaps = gaps.into_iter().peekable();
     // a program takes streams alone, so no state from before the part is missing
     for item in reader.items(&(span.start()..span.end()))? {

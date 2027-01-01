@@ -139,17 +139,8 @@ impl Fields {
     ///
     /// Why it takes no filter; a [StoreError] when its first items do not read.
     pub fn of(opened: &Opened<'_>, database: Option<Arc<Database>>) -> Result<Result<Self, NotFilterable>, StoreError> {
-        match opened.info.kind {
-            TrackKind::Series => return Ok(Err(NotFilterable::Series)),
-            TrackKind::Grid => return Ok(Err(NotFilterable::Grid)),
-            _ => {}
-        }
-        if opened.reader.is_bank() {
-            return Ok(Err(NotFilterable::Bank));
-        }
-        // a series a run keeps under another kind has no numbered items
-        if opened.reader.numbers().is_none() {
-            return Ok(Err(NotFilterable::Series));
+        if let Some(why) = Self::without_items(opened) {
+            return Ok(Err(why));
         }
         if Self::has_database(opened) {
             return Ok(Ok(Self::can(database)));
@@ -167,6 +158,17 @@ impl Fields {
             return Ok(Err(NotFilterable::Untyped));
         }
         Ok(Ok(Self { of: Of::Told, offered: told_names(opened)? }))
+    }
+
+    /// Why `opened` takes no filter, where it holds no items to ask.
+    fn without_items(opened: &Opened<'_>) -> Option<NotFilterable> {
+        match opened.info.kind {
+            TrackKind::Series => Some(NotFilterable::Series),
+            TrackKind::Grid => Some(NotFilterable::Grid),
+            _ if opened.reader.is_bank() => Some(NotFilterable::Bank),
+            // a series a run keeps under another kind has no numbered items
+            _ => opened.reader.numbers().is_none().then_some(NotFilterable::Series),
+        }
     }
 
     /// Whether a DBC file may name more fields of `opened`: it holds received CAN frames.

@@ -12,6 +12,7 @@ use sw_api_types::TrackId;
 use sw_capture::{Tick, TickSpan};
 use ww_self::signature::Resolve;
 use ww_si::Count;
+use ww_tape::bank::LevelsDefOwned;
 use ww_tape::{Ends, TrackDefOwned};
 
 /// The lanes of a chart of timing.
@@ -61,20 +62,31 @@ pub(crate) fn lacks(def: &TrackDefOwned, kind: ChartKind) -> Option<&'static str
             1 => None,
             _ => Some("The samples of this lane are complex: they do not rise or fall."),
         },
-        (TrackKindOwned::Levels(_), _) if kind == ChartKind::Eye => {
-            Some("An eye is of the samples of a signal, and this lane holds changes between 0 and 1.")
-        }
-        (TrackKindOwned::Levels(bank), _) if bank.signals.iter().all(|signal| signal.width.0 != 1) => {
-            Some("This lane holds buses alone, and an edge is of a single wire.")
-        }
-        (TrackKindOwned::Levels(_), _) => None,
-        (TrackKindOwned::Events(_), _) if kind == ChartKind::Eye => {
-            Some("An eye is of the samples of a signal, and this lane holds items.")
-        }
-        (TrackKindOwned::Events(_), _) if def.repeat.state().is_some() => Some("This lane holds a state that lasts, not edges."),
-        (TrackKindOwned::Events(events), _) if events.ends == Ends::Instants => None,
-        (TrackKindOwned::Events(_), _) => Some("These items last a while, and an edge is an instant."),
+        (TrackKindOwned::Levels(bank), _) => bank_lacks(bank, kind),
+        (TrackKindOwned::Events(events), _) => items_lack(events.ends, def.repeat.state().is_some(), kind),
         _ => Some("This lane holds no signal."),
+    }
+}
+
+/// What the signals of `bank` lack for a chart of timing of `kind`.
+fn bank_lacks(bank: &LevelsDefOwned, kind: ChartKind) -> Option<&'static str> {
+    if kind == ChartKind::Eye {
+        return Some("An eye is of the samples of a signal, and this lane holds changes between 0 and 1.");
+    }
+    let has_wire = bank.signals.iter().any(|signal| signal.width.0 == 1);
+    (!has_wire).then_some("This lane holds buses alone, and an edge is of a single wire.")
+}
+
+/// What items that end as `ends` says lack for a chart of timing of `kind`; `is_state`: each is a state that lasts.
+fn items_lack(ends: Ends, is_state: bool, kind: ChartKind) -> Option<&'static str> {
+    if kind == ChartKind::Eye {
+        Some("An eye is of the samples of a signal, and this lane holds items.")
+    } else if is_state {
+        Some("This lane holds a state that lasts, not edges.")
+    } else if ends == Ends::Instants {
+        None
+    } else {
+        Some("These items last a while, and an edge is an instant.")
     }
 }
 
@@ -121,6 +133,16 @@ impl Source {
         if matches!(def.kind, TrackKindOwned::Levels(_)) {
             return Ok(Self::Wire(Box::new(Wire::new(held.run(), (track, settings.channel), (kind, span))?)));
         }
+        Self::of_items(held, (track, settings), span, resolve)
+    }
+
+    /// A read of the items of `track` over `span` of its clock, each start an edge.
+    fn of_items(
+        held: &JoinedRun,
+        (track, settings): (TrackId, &TimingSettings),
+        span: Option<TickSpan>,
+        resolve: Resolve<'_, '_>,
+    ) -> Result<Self, NoChart> {
         let direction = match settings.taken() {
             EdgesTaken::Rising => Direction::Rising,
             EdgesTaken::Falling => Direction::Falling,

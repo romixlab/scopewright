@@ -2,6 +2,7 @@
 
 use crate::progress::Progress;
 use crate::{ChartKind, EdgesTaken, NoChart};
+use core::ops::Range;
 use eventfull_core::TrackKindOwned;
 use eventfull_store::{BankChunk, CodecError, RunReader, StoreError};
 use sw_api_types::TrackId;
@@ -75,13 +76,7 @@ impl Wire {
             if progress.is_stopped() {
                 return Err(NoChart::Stopped);
             }
-            // what was between two chunks is lost: the level after it is no edge
-            if self.covered != Some(head.first_tick) {
-                self.level = None;
-            }
-            self.covered = Some(head.latest_end);
-            if self.span.is_some_and(|span| head.latest_end <= span.start().0) {
-                self.level = None;
+            if !self.cover(head.first_tick..head.latest_end) {
                 continue;
             }
             match run.bank_chunk(&bank, i)? {
@@ -91,6 +86,17 @@ impl Wire {
             progress.add(Count::new(head.count));
         }
         Ok(())
+    }
+
+    /// Goes on to the chunk over `ticks`; false where it ends before the span, so that its edges are not taken.
+    fn cover(&mut self, ticks: Range<i64>) -> bool {
+        let is_before = self.span.is_some_and(|span| ticks.end <= span.start().0);
+        // what was between two chunks is lost: the level after it is no edge
+        if is_before || self.covered != Some(ticks.start) {
+            self.level = None;
+        }
+        self.covered = Some(ticks.end);
+        !is_before
     }
 
     /// Takes the edges of `chunk`.

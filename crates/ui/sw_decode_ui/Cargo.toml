@@ -23,6 +23,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
 # what a decoder says of its parameters, and the source a lane is
 sw_decode = { workspace = true }
+# the name of a signal of a bank
+sw_reader = { workspace = true }
 # the store the lanes are read from, and where that work runs
 sw_commands = { workspace = true }
 # the marks of a capture, with the names of its channels
