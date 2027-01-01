@@ -4,14 +4,16 @@
 //! what changed in between runs on no yes.
 
 pub use crate::leaves::{IMPORTING, PUTTING};
+pub use crate::ruling::Shown;
 
-use crate::asks::{self, OnData};
+use crate::asks;
 use crate::calls::{self, CALLING};
 use crate::host::{DataHost, DataSession};
 use crate::leaves::{
     CHANGING_A_SETTING, CREATING, CREATING_WHOLE, DERIVING, GOING_BACK, KEEPING_A_RECIPE, KEEPING_EXPORTS, KEEPING_ON_PC, REMOVING,
     RUNNING_A_RECIPE, RUNNING_ON_EACH, SETTING, TAKING_FROM_PC, TAKING_OUT, giver, is_held,
 };
+use crate::ruling::OnData;
 use serde_json::Value;
 use std::sync::Arc;
 use sw_actors::DataReason;
@@ -46,15 +48,6 @@ const LOOKED_AT: [&str; 16] = [
     RUNNING_A_RECIPE,
     RUNNING_ON_EACH,
 ];
-
-/// What the gate shows of a call on data, and what it leaves for its command.
-#[derive(Debug, Default)]
-pub struct Shown {
-    /// The state the call was let run on; empty for a person's, and for one that looks at none.
-    pub mark: Vec<u8>,
-    /// What the call asks in words, where it asks.
-    pub says: String,
-}
 
 impl Shown {
     /// Of the call at `path` of the caller of `cx` with `args`, ruled as `on_data` and writing the files `instructions`.

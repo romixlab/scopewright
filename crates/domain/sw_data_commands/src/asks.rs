@@ -3,6 +3,7 @@
 //! What each command counts as is [sw_actors::asks]'s to say. Here are the arguments it needs, read from the call.
 
 pub use crate::leaves::TAKING_OUT;
+pub use crate::ruling::OnData;
 
 use crate::calls;
 #[cfg(not(target_arch = "wasm32"))]
@@ -11,8 +12,8 @@ use crate::host::DataHost;
 use crate::leaves::KEEPING_EXPORTS;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
-use sw_api_types::{ActorId, ActorKind, DataRoot, Effects};
+use sw_actors::{DataCall, DataFrom, DataReason, DataRules};
+use sw_api_types::{ActorId, ActorKind, DataRoot};
 use sw_calls::Args;
 use sw_capture::eventfull_store::Store;
 use sw_data_api::RECIPE_SERIES_MAX;
@@ -22,31 +23,6 @@ use sw_scripts::ScriptedSession;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
-
-/// How a call is ruled as one on data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OnData {
-    /// As any other: it is none on data, a person's, or one the setting says nothing of.
-    AsAny,
-    /// It asks the person first.
-    Asks(DataReason),
-    /// It asks the person each time, whoever calls, a person too.
-    AsksAnyone,
-    /// The setting asks nothing, and stands in for the built-in policy.
-    Settled,
-}
-
-impl OnData {
-    /// What decides the call, where `by_itself` would.
-    pub fn rights(self, by_itself: Rights) -> Rights {
-        match (self, by_itself) {
-            (Self::Asks(_), Rights::Policy) => Rights::Asks,
-            (Self::AsksAnyone, _) => Rights::AsksAnyone,
-            (Self::Settled, Rights::Policy) => Rights::Settled(Effects::PERSIST),
-            _ => by_itself,
-        }
-    }
-}
 
 /// The command of `data` that the call at `path` is ruled as; `None` for one that touches no data.
 ///
