@@ -26,12 +26,12 @@ type App = Harness<'static, Settled>;
 /// Most frames until the layout forgot a widget that was removed.
 const FORGOTTEN_MAX: usize = 200;
 
-fn agent() -> CallContext {
+pub(crate) fn agent() -> CallContext {
     CallContext::local().with_connection(ConnectionId(1))
 }
 
 /// An agent joins `session`.
-fn join(session: &TestSession) {
+pub(crate) fn join(session: &TestSession) {
     let commands = session.commands();
     let joining = Joining {
         name: "claude-code",

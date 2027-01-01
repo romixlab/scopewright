@@ -15,6 +15,7 @@ use ww_si::Percent;
 
 use crate::keep::{until, while_drawn};
 use crate::settled::TestSession;
+use crate::tiles::{agent, join};
 use crate::ui::{Settled, app_on};
 
 type App = Harness<'static, Settled>;
@@ -25,7 +26,7 @@ const APPLY: &str = "Apply";
 const UNDO: &str = "Undo";
 const BACK: &str = "Back to the layout as it came";
 
-/// The person opens a view of `kind` at a side of a tile, over half its room.
+/// An agent opens a view of `kind` at a side of a tile, over half its room: it learns the number of the tile.
 fn open(h: &mut App, session: &TestSession, (kind, role): (&str, Option<&str>), at: Option<(WidgetPlace, TileNumber)>) -> TileNumber {
     let source = role.map(|role| {
         WidgetSourceOwned::Device(SourceRefOwned {
@@ -36,22 +37,22 @@ fn open(h: &mut App, session: &TestSession, (kind, role): (&str, Option<&str>), 
     let kind = MaxLen::new(kind.to_owned()).expect("short");
     let (place, tile) = at.unzip();
     let share = at.map(|_| Percent::new(50));
-    let cx = CallContext::local();
-    let opened = while_drawn(h, session.served().layouts().open_widget(&cx, kind, source, place, tile, share));
+    let opened = while_drawn(h, session.served().layouts().open_widget(&agent(), kind, source, place, tile, share));
     opened.expect("a known kind").tile.expect("the app drew it")
 }
 
-/// Where the view of the device `role` says that none is connected.
-fn rect(h: &App, role: &str) -> Rect {
-    h.get_by_label(&format!("No device connected as {role}, waiting")).rect()
+/// Where the views of pw0 and of pw1 say that none is connected, once both are drawn.
+fn rects(h: &App) -> Option<[Rect; 2]> {
+    let rect = |role| Some(h.query_by_label(&format!("No device connected as {role}, waiting"))?.rect());
+    Some([rect("pw0")?, rect("pw1")?])
 }
 
 fn is_over(h: &App) -> bool {
-    rect(h, "pw0").bottom() < rect(h, "pw1").top()
+    rects(h).is_some_and(|[first, second]| first.bottom() < second.top())
 }
 
 fn is_beside(h: &App) -> bool {
-    rect(h, "pw0").right() < rect(h, "pw1").left()
+    rects(h).is_some_and(|[first, second]| first.right() < second.left())
 }
 
 fn is_off(h: &App, button: &str) -> bool {
@@ -78,6 +79,7 @@ fn held(h: &App) -> Vec<usize> {
 /// The app with the view of pw0 over that of pw1, and the layout as text beside both; the text too.
 fn app() -> (App, String) {
     let session = TestSession::new("roman", [1; 16]);
+    join(&session);
     let mut h = app_on(session.clone());
     let first = open(&mut h, &session, (sw_panels::DEVICE_API, Some("pw0")), None);
     let text = open(&mut h, &session, (sw_script_ui::LAYOUT_TEXT, None), Some((WidgetPlace::Beside, first)));
