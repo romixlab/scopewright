@@ -20,7 +20,6 @@ mod draw;
 mod entries;
 mod leaves;
 mod parts;
-mod places;
 mod seats;
 mod settings;
 mod tile;

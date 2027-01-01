@@ -1,14 +1,13 @@
 //! The devices of a panel: each entry with the device it stands for, followed as every device panel follows its own.
 
 use crate::entries::Revision;
-use crate::places;
 use egui::Context;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api::sw_session_api::ChangeKind;
 use sw_device_panels::{DevicePanel, PanelApi, Place};
 use sw_panel_files::bind::{self, DeviceEntry};
-use sw_panel_files::{PanelOwned, UseIndex};
+use sw_panel_files::{PanelOwned, UseIndex, places};
 use sw_panels::{Api, Changes, Failed, Home, LaneLooks};
 use sw_tree::Items;
 use sw_tree::device::{Connected, connected};
