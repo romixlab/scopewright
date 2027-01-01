@@ -570,6 +570,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A field filter by a hex number, such as the identifier 0x101 of a CAN frame, finds its items (AI-20).
 - The start page's script keeps moving its timeline after a click or a scroll there (SCR-13).
 - The start page no longer shows the bar that offers to stop following its own script (SCR-13).
 - A lane split from a track, or of a field, ends with the recording; its last value ran on to the window's edge (TL-381).
