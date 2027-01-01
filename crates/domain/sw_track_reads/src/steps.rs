@@ -169,10 +169,12 @@ impl<'a> Track<'a> {
             let holds = self.holds(item, next, &range);
             self.tell((item, &holds), (picks, &columns), take);
         };
+        // a track without an item in the range looks too
+        within.go_on(0)?;
         let mut held = reader.last_at(range.start).map_err(|error| unread(&error))?;
         // the one in effect at the start is read already
         let after = Tick(range.start.0.saturating_add(1))..range.end;
-        for (item, nth) in reader.items(&after).map_err(|error| unread(&error))?.zip(0_u32..) {
+        for (item, nth) in reader.items(&after).map_err(|error| unread(&error))?.zip(1_u32..) {
             within.go_on(nth)?;
             let item = item.map_err(|error| unread(&error))?;
             if let Some(before) = held.replace(item) {
@@ -241,20 +243,26 @@ mod tests {
     use super::*;
     use crate::fixtures::placed;
 
-    /// Reads a short track to its end, or until `stop` is seen.
-    fn read(stop: bool) -> Reply<()> {
+    /// Reads a short track up to `end`, or until `stop` is seen.
+    fn read(stop: bool, end: i64) -> Reply<()> {
         let placed = placed(3);
         let opened = Opened::new(&placed).expect("readable");
         let track = Track { opened, recording: 0, gaps: Vec::new(), last: None };
         let stop = AtomicBool::new(stop);
-        let range = TimeRange { start: time(Tick(0)), end: time(Tick(10)) };
+        let range = TimeRange { start: time(Tick(0)), end: time(Tick(end)) };
         let within = Within { run: None, range, items_max: Count::new(10), stop: &stop };
         track.steps((&[], &within), &mut |_: Step<'_>| {})
     }
 
     #[test]
     fn a_read_of_a_short_track_stops_too() {
-        read(false).expect("nobody stops it");
-        assert!(matches!(read(true), Err(CallError::Common(_))), "it was told to stop");
+        read(false, 10).expect("nobody stops it");
+        assert!(matches!(read(true, 10), Err(CallError::Unavailable(_))), "it was told to stop");
+    }
+
+    #[test]
+    fn a_read_without_an_item_in_its_range_stops_too() {
+        read(false, 1).expect("nobody stops it");
+        assert!(matches!(read(true, 1), Err(CallError::Unavailable(_))), "it was told to stop");
     }
 }
