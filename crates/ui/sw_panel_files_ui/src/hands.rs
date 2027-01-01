@@ -116,10 +116,7 @@ impl Drawing<'_> {
     fn drop_on(&mut self, ui: &Ui, rect: Rect, to: (Option<String>, Option<Position>)) {
         let Some(item) = dragged_item(ui.ctx()) else { return };
         let fits = self.palette.fitting(&self.view.seats, &item);
-        let does = fits
-            .as_ref()
-            .map(|(word, _)| format!("Adds a {} of {}", word.text(), item.path))
-            .unwrap_or_default();
+        let does = fits.as_ref().map(|(word, _)| format!("Adds {} of {}", word.named(), item.path)).unwrap_or_default();
         let takes = fits.as_ref().map(drop).map_err(String::as_str);
         let id = ui.scope_id().with(("panel drop", &to.0));
         if offer_item(ui, id, rect, (&does, takes)).is_some()

@@ -81,7 +81,8 @@ fn the_list_neither_moves_the_parts_nor_changes_its_buttons() {
 #[test]
 fn plain_parts_are_added_and_those_of_modules_are_off() {
     let (bench, mut h) = arranging(FREE);
-    assert!(is_off(&h, "Add a canvas") && is_off(&h, "Add a settings"));
+    assert!(is_off(&h, "Add a canvas") && is_off(&h, "Add settings"));
+    assert!(!is_off(&h, "Add pages") && !is_off(&h, "Add a free area"));
     click(&mut h, "Add a text");
     until(&mut h, "the text in the file", |_| text(&bench).contains("text text says=\"Text\""));
     let line = text(&bench);

@@ -264,7 +264,7 @@ impl Maker {
         let shown = ui.add_enabled(off.is_none(), egui::Checkbox::new(&mut is_ticked, &item.name));
         let name = format!("Put {} in the panel", item.path);
         shown.widget_info(|| WidgetInfo::selected(Role::CheckBox, off.is_none(), is_ticked, &name));
-        let part = word.map_or_else(String::new, |word| format!("The panel gets a {} of it. {}.", word.text(), word.about()));
+        let part = word.map_or_else(String::new, |word| format!("The panel gets {} of it. {}.", word.named(), word.about()));
         let about = format!("{}\n{part}", item.docs);
         if Tip::new(&item.path).text(about.trim()).off_because(off).show(shown).changed() {
             if is_ticked {

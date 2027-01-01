@@ -24,10 +24,10 @@ use ve_theme::Tip;
 use ve_theme::props::hint;
 use ww_self::ApiBundleOwned;
 
-/// The words of `ww_panel` that a file of a project cannot have, each with what it is.
-const OF_MODULES: [(&str, &str); 2] = [
-    ("settings", "The settings of a module as a form"),
-    ("canvas", "A picture that a module draws"),
+/// The parts of `ww_panel` that a file of a project cannot have: what is on the button, its name, and what the part is.
+const OF_MODULES: [(&str, &str, &str); 2] = [
+    ("settings", "Add settings", "The settings of a module as a form"),
+    ("canvas", "Add a canvas", "A picture that a module draws"),
 ];
 /// Why not.
 const NO_MODULE: &str = "It shows what a module sends, and no module stands behind a panel file";
@@ -176,14 +176,14 @@ fn in_hand(ui: &mut Ui, view: &PanelView, asks: &mut Vec<Ask>) {
 fn plain(ui: &mut Ui, into: Option<&str>, asks: &mut Vec<Ask>) {
     ui.horizontal_wrapped(|ui| {
         for word in Word::PLAIN {
-            if button(ui, (word.text(), &format!("Add a {}", word.text())), word.about(), None) {
+            if button(ui, (word.noun(), &format!("Add {}", word.named())), word.about(), None) {
                 let into = into.map(str::to_owned);
                 let new = Addition { word, item: None, label: String::new(), into, near: None };
                 asks.push(Ask::Add { new: Box::new(new), role: None });
             }
         }
-        for (word, about) in OF_MODULES {
-            button(ui, (word, &format!("Add a {word}")), about, Some(NO_MODULE));
+        for (noun, name, about) in OF_MODULES {
+            button(ui, (noun, name), about, Some(NO_MODULE));
         }
     });
 }
@@ -259,13 +259,13 @@ fn item_ui(ui: &mut Ui, palette: &mut Palette, item: &Offered) -> Option<Word> {
         };
         let usual = words
             .first()
-            .map_or_else(String::new, |word| format!("A click adds a {}. {}.", word.text(), word.about()));
+            .map_or_else(String::new, |word| format!("A click adds {}. {}.", word.named(), word.about()));
         let about = format!("{}\n{usual}", item.docs);
         if button(ui, (&item.name, &format!("Add {}", item.path)), about.trim(), off) {
             clicked = words.first().copied();
         }
         for word in words.iter().skip(1) {
-            if button(ui, (word.text(), &format!("Add a {} of {}", word.text(), item.path)), word.about(), None) {
+            if button(ui, (word.noun(), &format!("Add {} of {}", word.named(), item.path)), word.about(), None) {
                 clicked = Some(*word);
             }
         }
