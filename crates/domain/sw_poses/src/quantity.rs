@@ -1,5 +1,7 @@
-//! What numbers count in that are no angle and no length: forces, torques, temperatures. Units that differ by a prefix convert.
+//! What numbers count in, one unit in another: forces, torques, temperatures by their prefix, angles, lengths and their rates by
+//! what they are.
 
+use crate::units::{Sort, one_of};
 use sw_poses_api::NoValue;
 
 /// The unit of a force in the scale of the arrows.
@@ -33,15 +35,35 @@ fn readings(symbol: &str) -> impl Iterator<Item = (f64, &str)> {
     core::iter::once((1.0, symbol)).chain(prefixed)
 }
 
+/// The seconds of the times a rate is told by.
+const TIMES: [(&str, f64); 4] = [("s", 1.0), ("ms", 1e-3), ("min", 60.0), ("h", 3_600.0)];
+
+/// What `symbol` is as an angle or a length, or as how fast one changes: what it measures, whether by time, and how many radians
+/// or metres, a second for a rate.
+fn moved(symbol: &str) -> Option<((Sort, bool), f64)> {
+    let symbol = if symbol == "rpm" { "rev/min" } else { symbol };
+    let Some((way, time)) = symbol.split_once('/') else {
+        let (sort, one) = one_of(symbol)?;
+        return Some(((sort, false), one));
+    };
+    let (sort, one) = one_of(way)?;
+    let (_, seconds) = TIMES.iter().find(|(name, _)| *name == time)?;
+    Some(((sort, true), one / seconds))
+}
+
 /// How many of `wanted` one of `told` is; `None` where the two are no units of one kind.
 pub(crate) fn factor(told: &str, wanted: &str) -> Option<f64> {
     let (told, wanted) = (plain(told), plain(wanted));
     if told == wanted {
         return Some(1.0);
     }
-    readings(&told).find_map(|(size, rest)| {
+    let by_prefix = readings(&told).find_map(|(size, rest)| {
         let (other, _) = readings(&wanted).find(|(_, other)| *other == rest)?;
         Some(size / other)
+    });
+    by_prefix.or_else(|| {
+        let ((kind, one), (other_kind, other)) = (moved(&told)?, moved(&wanted)?);
+        (kind == other_kind).then_some(one / other)
     })
 }
 
@@ -79,6 +101,21 @@ mod tests {
         is("A", "mA", 1e3);
         is("kA", "mA", 1e6);
         for (told, wanted) in [("Nm", NEWTON), ("V", NEWTON), ("min", "in"), ("K", "°C"), ("nm", NEWTON_METRE)] {
+            assert_eq!(factor(told, wanted), None, "{told} is no {wanted}");
+        }
+    }
+
+    #[test]
+    fn angles_lengths_and_their_rates_convert() {
+        is("rev", "°", 360.0);
+        is("turn", "rad", core::f64::consts::TAU);
+        is("mm", "m", 1e-3);
+        is("in", "mm", 25.4);
+        is("°/s", "rad/s", core::f64::consts::PI / 180.0);
+        is("rev/min", "°/s", 6.0);
+        is("rpm", "rev/s", 1.0 / 60.0);
+        is("mm/s", "m/min", 0.06);
+        for (told, wanted) in [("rad", "m"), ("rad", "rad/s"), ("rev/s", "m/s"), ("code", "rad"), ("m/K", "m/s")] {
             assert_eq!(factor(told, wanted), None, "{told} is no {wanted}");
         }
     }

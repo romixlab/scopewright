@@ -12,7 +12,7 @@ use core::cell::OnceCell;
 use std::collections::HashMap;
 use sw_api_types::{RunId, SessionTime, SourceRefOwned, TrackId};
 use sw_capture::Tick;
-use sw_reader::{FieldCell, ItemColumns, ItemDecoder, ItemValue};
+use sw_reader::{ItemColumns, ItemDecoder, ItemNumber, ItemValue};
 use wire_weaver::call::CallError;
 use ww_si::units::Channel;
 use ww_si::{Index, Nanos};
@@ -174,7 +174,7 @@ impl<'w> Wanted<'w> {
 
     /// The places of those the track `found` answers.
     fn by(&self, found: &Found) -> Vec<usize> {
-        let source = found.info.source.as_ref().and_then(|source| self.by_source.get(source));
+        let source = found.source().and_then(|source| self.by_source.get(source));
         let track = self.by_track.get(&found.info.track.track);
         source.into_iter().chain(track).flatten().copied().collect()
     }
@@ -288,13 +288,14 @@ pub(super) struct Fields<'a> {
     /// What the fields of its track are: the same for every item of it.
     columns: &'a OnceCell<ItemColumns>,
     value: &'a ItemValue<'a>,
-    cells: Option<Vec<FieldCell>>,
+    /// The number of each of them.
+    numbers: Option<Vec<Option<ItemNumber<'a>>>>,
 }
 
 impl<'a> Fields<'a> {
     /// Those of `value`, an item `decoder` told, whose track has the fields `columns`: empty until one is asked for.
     pub(super) fn of(decoder: &'a ItemDecoder, columns: &'a OnceCell<ItemColumns>, value: &'a ItemValue<'a>) -> Self {
-        Self { decoder, columns, value, cells: None }
+        Self { decoder, columns, value, numbers: None }
     }
 
     /// The number `pick` names; `None` where the item has none there, or an infinite one.
@@ -310,34 +311,19 @@ impl<'a> Fields<'a> {
     /// The number of the field `name`: one its type declares, else one the item tells of itself.
     fn field(&mut self, name: &str) -> Option<HeldNumber> {
         let columns = self.columns.get_or_init(|| self.decoder.fields());
-        let cells = self.cells.get_or_insert_with(|| columns.cells(self.value));
-        let mut declared = columns.columns().iter().zip(cells);
-        let declared = declared.find(|(column, _)| column.name == name);
-        if let Some((number, column)) = declared.and_then(|(column, cell)| Some((number_of(cell)?, column))) {
-            return Some(HeldNumber { number, unit: column.unit.clone() });
+        let numbers = self.numbers.get_or_insert_with(|| columns.numbers(self.value));
+        let mut declared = columns.columns().iter().zip(numbers);
+        if let Some((_, Some(number))) = declared.find(|(column, _)| column.name == name) {
+            return Some(told(number.clone()));
         }
         let told = self.value.told_cells();
         let (_, cell) = told.iter().find(|(told, _)| *told == name)?;
-        Some(HeldNumber { number: number_of(cell)?, unit: String::new() })
+        Some(HeldNumber { number: cell.number()?, unit: String::new() })
     }
 }
 
-fn told(number: sw_reader::ItemNumber<'_>) -> HeldNumber {
+fn told(number: ItemNumber<'_>) -> HeldNumber {
     HeldNumber { number: number.number, unit: number.unit.into_owned() }
-}
-
-/// The number in `cell`; `None` for a yes or no, a text and bytes.
-pub(super) fn number_of(cell: &FieldCell) -> Option<f64> {
-    match cell {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a number of more than 53 bits is told to the digits an f64 holds"
-        )]
-        FieldCell::Int(whole) => Some(*whole as f64),
-        FieldCell::F32(number) => Some(f64::from(*number)),
-        FieldCell::F64(number) => Some(*number),
-        FieldCell::Empty | FieldCell::Bool(_) | FieldCell::Text(_) | FieldCell::Bytes(_) => None,
-    }
 }
 
 #[cfg(test)]

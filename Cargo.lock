@@ -10597,6 +10597,7 @@ dependencies = [
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_mcap",
  "sw_mock_portwright",
  "sw_module_entries",
  "sw_modules",

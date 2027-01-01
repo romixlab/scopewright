@@ -3,7 +3,7 @@
 
 use crate::columns::{ColumnKind, FieldCell, FieldColumn};
 use crate::into_value::{Step, held_at};
-use crate::value::{ItemField, json, text_of, valued};
+use crate::value::{ItemField, ItemNumber, json, text_of, valued};
 use ww_quantity::{DynCount, DynQuantity, coded_of, count_of, fixed_of, is_any_quantity, point_of, unit_of};
 use ww_self::units::storage_of;
 use ww_self::{ApiBundleOwned, FieldOwned, FieldsOwned, ItemEnumOwned, NumericBaseType, TypeOwned, ValueOwned};
@@ -42,6 +42,8 @@ enum Form {
     Present,
     /// The value as JSON.
     Json,
+    /// A quantity whose unit comes with each value, as JSON.
+    Quantity,
 }
 
 /// What a column holds: its kind, its unit and how it is read.
@@ -201,7 +203,7 @@ fn held(api: &ApiBundleOwned, ty: &TypeOwned) -> Option<Held> {
 fn measured(api: &ApiBundleOwned, ty: &TypeOwned) -> Option<Held> {
     let float = |unit| Some((ColumnKind::F64, unit, Form::Measured));
     if is_any_quantity(ty, api) {
-        return Some(text());
+        return Some((ColumnKind::Text, String::new(), Form::Quantity));
     }
     if let Some((origin, _)) = point_of(ty, api) {
         return float(origin.symbol);
@@ -298,12 +300,24 @@ impl Typed {
             Form::Stored => DynQuantity::from_value(part, &self.ty, api).and_then(|own| own.value.to_i128()).map(FieldCell::Int),
             Form::Measured => DynQuantity::from_value(part, &self.ty, api).map(|own| FieldCell::F64(own.to_f64())),
             Form::Counted => DynCount::from_value(part, &self.ty, api).and_then(|own| own.value.to_i128()).map(FieldCell::Int),
-            Form::Json => {
+            Form::Json | Form::Quantity => {
                 let text = json(api, &self.ty, part).map_or_else(|| format!("{part:?}"), |json| text_of(&json));
                 Some(FieldCell::Text(text))
             }
         };
         cell.unwrap_or(FieldCell::Empty)
+    }
+
+    /// The number of `item` in `column`, its own, with the unit it counts in; `None` where there is no number.
+    pub(crate) fn number<'c>(&self, api: &ApiBundleOwned, column: &'c FieldColumn, item: &ValueOwned) -> Option<ItemNumber<'c>> {
+        match self.form {
+            Form::Json => None,
+            Form::Quantity => {
+                let own = DynQuantity::from_value(self.part(item)?, &self.ty, api)?;
+                Some(ItemNumber { number: own.to_f64(), unit: own.symbol().into() })
+            }
+            _ => self.cell(api, column.kind, item).number_in(column),
+        }
     }
 
     /// The part of `item`; `None` for an item without it.

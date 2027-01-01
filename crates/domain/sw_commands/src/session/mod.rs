@@ -30,6 +30,7 @@ pub use analyses::KEEP_TASK;
 pub(crate) use analyses::{drop_lane, known as known_analyses};
 pub(crate) use can_open::HeldBefore;
 pub use fields::TrackFields;
+pub(crate) use fields::unit_of_number;
 pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of};
 pub(crate) use looks::lane_decoders;
 pub(crate) use sources::host_of;

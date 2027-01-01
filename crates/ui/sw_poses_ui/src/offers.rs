@@ -1,4 +1,4 @@
-//! The numbers of the project that a joint can be bound to: those of the tracks that a device wrote.
+//! The numbers of the project that a joint can be bound to: those of the tracks that a device wrote or a file holds.
 
 use std::collections::HashSet;
 use sw_api_types::{FieldRefOwned, RoleOwned, SourceRefOwned, TrackId};
@@ -12,8 +12,8 @@ use ww_si::{Count, Index};
 
 /// Most numbers a list offers.
 pub(crate) const OFFERS_MAX: Count<Item, u32> = Count::new(2_000);
-/// Why a track is not taken that belongs to no device.
-const NO_DEVICE: &str = "This track belongs to no device, and a joint is bound to a device and a path in it.";
+/// Why a track is not taken that belongs to no device and no file.
+const NO_DEVICE: &str = "This track belongs to no device and no file, and a joint is bound to one of them and a path in it.";
 /// Why a state or a text is not taken.
 const WORDS: &str = "It is a state or a text: a joint takes numbers.";
 /// Why a track is not taken whose name no command holds.
@@ -21,7 +21,7 @@ const LONG_NAME: &str = "The name of this track is longer than a binding holds."
 /// Why a field of a track that is gone is not taken.
 const GONE: &str = "The project does not have this track any more.";
 
-/// A number of a track, by the track's device and path.
+/// A number of a track, by the track's device, or its file, and its path.
 pub(crate) type Named = (SourceRefOwned, NumberPickOwned);
 
 /// A number of a track.
@@ -31,7 +31,7 @@ pub(crate) struct Offer {
     pub(crate) name: String,
     pub(crate) source: SourceRefOwned,
     pub(crate) number: NumberPickOwned,
-    /// The symbol of its unit; empty where the track tells none beforehand, as a series of samples.
+    /// The symbol of its unit; empty where the track tells none.
     pub(crate) unit: String,
 }
 
@@ -55,7 +55,7 @@ pub(crate) fn read(commands: &Commands) -> Result<Offers, String> {
     let mut seen = HashSet::new();
     for facts in tracks.facts().filter(|facts| facts.project.is_none()) {
         let Ok(source) = source_of(facts) else { continue };
-        for (number, unit) in numbers(commands.held_fields(facts.id)) {
+        for (number, unit) in numbers(commands.held_fields(facts.id), || commands.samples_unit(facts.id)) {
             let offer = Offer {
                 name: name(&source, &number),
                 source: source.clone(),
@@ -80,17 +80,20 @@ fn name(source: &SourceRefOwned, number: &NumberPickOwned) -> String {
     crate::rows::source_text(source, number)
 }
 
-/// The device of a track and its path there.
+/// The device of a track, or else its file, and its path there.
 fn source_of(facts: &TrackFacts) -> Result<SourceRefOwned, &'static str> {
     let device = facts.dimensions.iter().find(|(name, _)| name == sw_capture::DEVICE_DIMENSION);
-    let (_, role) = device.ok_or(NO_DEVICE)?;
+    let Some((_, role)) = device else {
+        let dimension = |name: &str| facts.dimensions.iter().find(|(own, _)| own == name).map(|(_, value)| value.as_str());
+        return sw_poses::source_in_file(dimension, &facts.label).ok_or(NO_DEVICE);
+    };
     let role = MaxLen::new(role.clone()).ok().ok_or(LONG_NAME)?;
     let path = MaxLen::new(facts.label.clone()).ok().ok_or(LONG_NAME)?;
     Ok(SourceRefOwned { role: RoleOwned(role), path })
 }
 
-/// The numbers among `fields`, each with its unit.
-fn numbers(fields: TrackFields) -> Vec<(NumberPickOwned, String)> {
+/// The numbers among `fields`, each with its unit; `of_samples` tells that of a series.
+fn numbers(fields: TrackFields, of_samples: impl FnOnce() -> String) -> Vec<(NumberPickOwned, String)> {
     match fields {
         TrackFields::Items(fields) => {
             let numbers = fields.iter().filter(|field| field.shows == sw_api::sw_session_api::FieldShows::Number);
@@ -98,9 +101,10 @@ fn numbers(fields: TrackFields) -> Vec<(NumberPickOwned, String)> {
                 .filter_map(|field| Some((field_number(field.path.as_str())?, field.unit.as_str().to_owned())))
                 .collect()
         }
-        TrackFields::Samples(channels) => (0..channels)
-            .map(|channel| (NumberPickOwned::Channel(Index::new(channel)), String::new()))
-            .collect(),
+        TrackFields::Samples(channels) => {
+            let unit = of_samples();
+            (0..channels).map(|channel| (NumberPickOwned::Channel(Index::new(channel)), unit.clone())).collect()
+        }
         TrackFields::None => Vec::new(),
     }
 }

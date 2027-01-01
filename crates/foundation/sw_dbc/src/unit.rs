@@ -226,6 +226,8 @@ const NAMED: &[Named] = &[
     (&["deg/s^2", "deg/s2", "°/s²"], Prefix::Unit, SIExpr::of::<Per<Per<Degree, Second>, Second>>),
     (&["rad", "radians"], Prefix::Unit, SIExpr::of::<Radian>),
     (&["mrad"], Prefix::Milli, SIExpr::of::<Radian>),
+    (&["rev", "turn", "turns", "revolution", "revolutions"], Prefix::Unit, SIExpr::of::<Turn>),
+    (&["rev/s", "turn/s", "turns/s"], Prefix::Unit, SIExpr::of::<Per<Turn, Second>>),
     (
         &["rad/s", "radians/s", "radians/sec", "radians/second"],
         Prefix::Unit,

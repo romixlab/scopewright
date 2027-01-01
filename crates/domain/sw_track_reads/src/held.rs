@@ -4,6 +4,7 @@
 //! The tapes are locked only to note which runs there are ([Held::of]); their definitions are read after.
 
 use super::clocks::Clocks;
+use super::in_file::source_in_file;
 use super::numbers::NoNumbers;
 use super::{TrackHost, marks, name, tick, unknown, unread};
 use core::ops::Range;
@@ -63,6 +64,8 @@ type Apis = BTreeMap<Vec<u8>, Option<Arc<ApiBundleOwned>>>;
 pub struct Found {
     /// What the track is.
     pub info: TrackInfoOwned,
+    /// What a binding finds it by where no device wrote it: a track of a file.
+    in_file: Option<SourceRefOwned>,
     pub(super) decoder: ItemDecoder,
     /// The key of the clock its items count; `None` for one its run does not define.
     pub(super) clock: Option<ClockKey>,
@@ -73,6 +76,13 @@ pub struct Found {
     pub(super) paced: bool,
     /// Whether a caller made it and gave its items their times (SCR-1).
     pub(super) made: bool,
+}
+
+impl Found {
+    /// What its numbers are found by: the stream of its device, else its file and its label.
+    pub(super) fn source(&self) -> Option<&SourceRefOwned> {
+        self.info.source.as_ref().or(self.in_file.as_ref())
+    }
 }
 
 impl HeldRun {
@@ -193,6 +203,7 @@ impl Held {
                 on_timeline,
             };
             let found_here = Found {
+                in_file: source_in_file(|name| dimension(def, name), &def.label),
                 info,
                 decoder: ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers),
                 clock: described.clocks.get(&def.clock.0.0).map(|clock| names.name(run.id, clock.key())),
@@ -382,6 +393,7 @@ impl Placed {
     pub(super) fn of_test(info: TrackInfoOwned, source: TrackSource, shift: Ticks) -> Self {
         let found = Found {
             info,
+            in_file: None,
             decoder: ItemDecoder::untyped(),
             clock: None,
             series: false,

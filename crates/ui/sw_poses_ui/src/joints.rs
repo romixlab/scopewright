@@ -214,7 +214,12 @@ fn dropped(ui: &Ui, at: egui::Rect, (nth, row): (usize, &Row), shown: &Shown<'_>
         Moves::No(why) => Err(why),
         Moves::Turns | Moves::Slides => offers::of_field(shown.commands, &over),
     };
-    let binding = to.and_then(|to| bound_to(row, to));
+    let tells_unit = matches!(&over.kind, field::FieldKind::Number(unit) if !unit.is_empty());
+    let binding = to.and_then(|to| bound_to(row, to)).map(|bound| {
+        // the unit that the track tells holds, as in the list
+        let unit = if tells_unit { None } else { bound.unit };
+        sw_poses_api::JointBindingOwned { unit, ..bound }
+    });
     let does = format!("Moves {} by this number", row.name);
     let takes = binding.as_ref().map(|_| ()).map_err(|why| *why);
     field::offer(ui, Id::unique(("robot.drop", shown.set, nth)), at, (&does, takes))?;

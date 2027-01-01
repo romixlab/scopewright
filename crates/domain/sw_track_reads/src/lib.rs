@@ -9,6 +9,7 @@ mod clocks;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod held;
+mod in_file;
 mod items;
 mod live;
 pub mod marks;
@@ -39,6 +40,7 @@ use ww_si::Nanos;
 
 use held::Found;
 pub use held::{Held, Placed};
+pub use in_file::source_in_file;
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
 pub use numbers::{

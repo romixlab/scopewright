@@ -52,9 +52,9 @@ fn each_change_is_one_step_that_an_undo_takes_back() {
     let store = with_arm(root.path());
     kept::make(&store, BY, ("crane", path(ARM))).expect("made");
     assert_eq!(kept::list(&store).sets[0].name.as_str(), "crane");
-    kept::bind(&store, BY, ("crane", binding("joint shoulder track=\"crane/m1\" unit=deg"))).expect("bound");
-    kept::bind(&store, BY, ("crane", binding("joint shoulder track=\"crane/m2\" unit=deg"))).expect("bound anew");
-    kept::bind(&store, BY, ("crane", binding("joint lift track=\"crane/m3\" unit=mm"))).expect("bound");
+    kept::bind(&store, BY, ("crane", binding("joint shoulder track=\"crane/m1\" unit=deg"), "")).expect("bound");
+    kept::bind(&store, BY, ("crane", binding("joint shoulder track=\"crane/m2\" unit=deg"), "")).expect("bound anew");
+    kept::bind(&store, BY, ("crane", binding("joint lift track=\"crane/m3\" unit=mm"), "")).expect("bound");
     assert_eq!(joints(&store), ["shoulder m2", "lift m3"]);
     kept::unbind(&store, BY, ("crane", "shoulder")).expect("taken away");
     assert_eq!(joints(&store), ["lift m3"]);
@@ -84,7 +84,7 @@ fn what_does_not_fit_changes_nothing() {
 
     make("crane", ARM).expect("made");
     assert_eq!(make("crane", ARM), Err(PoseErrorOwned::Taken));
-    let bind = |line: &str| kept::bind(&store, BY, ("crane", binding(line)));
+    let bind = |line: &str| kept::bind(&store, BY, ("crane", binding(line), ""));
     assert_eq!(bind("joint tail track=\"crane/m1\""), Err(PoseErrorOwned::NotInRobot));
     for line in [
         "joint wrist track=\"crane/m1\"",
@@ -93,6 +93,12 @@ fn what_does_not_fit_changes_nothing() {
     ] {
         assert!(matches!(bind(line), Err(PoseErrorOwned::BadBinding { .. })), "{line}");
     }
+    let told = |line: &str, unit: &str| kept::bind(&store, BY, ("crane", binding(line), unit));
+    let Err(PoseErrorOwned::BadBinding { why }) = told("joint shoulder track=\"crane/m1\"", "V") else {
+        panic!("volts turn no joint")
+    };
+    assert_eq!(why.as_str(), "the track counts in V, and this joint turns and takes an angle");
+    assert!(matches!(told("joint lift track=\"crane/m1\"", "°"), Err(PoseErrorOwned::BadBinding { .. })));
     assert_eq!(kept::unbind(&store, BY, ("crane", "lift")), Err(PoseErrorOwned::NotBound));
     assert!(matches!(kept::write(&store, BY, ("crane", "pose-set {")), Err(PoseErrorOwned::BadText { .. })));
     assert!(joints(&store).is_empty());
@@ -116,7 +122,7 @@ fn the_joints_of_a_robot_are_numbered_from_1_and_come_by_pages() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let store = with_arm(root.path());
     kept::make(&store, BY, ("crane", path(ARM))).expect("made");
-    kept::bind(&store, BY, ("crane", binding("joint lift track=\"crane/m3\""))).expect("bound");
+    kept::bind(&store, BY, ("crane", binding("joint lift track=\"crane/m3\""), "")).expect("bound");
     let set = kept::load(&store, "crane").expect("a pose set").set;
     let page = robot::page(&robot::read(&store, ARM).expect("a robot"), &set, IndexFrom1::try_new(1).expect("from 1"));
     let told: Vec<_> = page

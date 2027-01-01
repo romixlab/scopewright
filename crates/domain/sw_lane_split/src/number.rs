@@ -27,6 +27,11 @@ pub(crate) fn unit(ty: &TypeOwned, bundle: &ApiBundleOwned) -> Option<String> {
     eventfull_field::is_counter(ty, bundle).then(String::new)
 }
 
+/// Whether `ty` is a number whose unit comes with each value.
+pub(crate) fn has_unit_in_value(ty: &TypeOwned, bundle: &ApiBundleOwned) -> bool {
+    is_any_quantity(ty, bundle)
+}
+
 /// The number that `value`, of type `ty` of `bundle`, is in the unit [unit] tells; `None` for a value that is none.
 pub(crate) fn number(value: &ValueOwned, ty: &TypeOwned, bundle: &ApiBundleOwned) -> Option<f64> {
     if let ValueOwned::Numeric(number) = value {

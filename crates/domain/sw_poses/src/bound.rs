@@ -2,7 +2,8 @@
 
 use crate::convention::numbers_of;
 use crate::shown::ARROW_SCALE;
-use crate::units::{Sort, amount, meant, sort_of};
+pub use crate::units::{Sort, other_dimension};
+use crate::units::{amount, meant, sort_of};
 use crate::{Answer, unfit};
 use sw_api_types::{DataPathOwned, SourceRefOwned, role_is_valid};
 use sw_poses_api::{

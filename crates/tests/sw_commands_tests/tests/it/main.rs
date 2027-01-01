@@ -106,6 +106,7 @@ mod pictures;
 mod pose_ghosts;
 mod pose_shown;
 mod poses;
+mod poses_files;
 mod poses_find;
 mod project;
 mod quitting;

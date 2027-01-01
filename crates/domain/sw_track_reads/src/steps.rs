@@ -123,7 +123,7 @@ type Picks<'w> = Vec<(usize, &'w NumberPick)>;
 
 /// Which of `wanted` are of the track `found`, each with its place.
 fn picks_of<'w>(found: &Found, wanted: &'w [(SourceRefOwned, NumberPick)]) -> impl Iterator<Item = (usize, &'w NumberPick)> {
-    let source = found.info.source.clone();
+    let source = found.source().cloned();
     let of_track = move |(_, (own, _)): &(usize, &(SourceRefOwned, NumberPick))| source.as_ref() == Some(own);
     wanted.iter().enumerate().filter(of_track).map(|(place, (_, pick))| (place, pick))
 }
