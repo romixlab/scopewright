@@ -246,13 +246,13 @@ fn number_kept(number: &api::OrientationNumberOwned) -> Result<SourceOwned, NoCo
     Ok(SourceOwned { track: number.track, at })
 }
 
-fn mounting_kept(mounting: api::OrientationMounting) -> Turn {
+pub(crate) fn mounting_kept(mounting: api::OrientationMounting) -> Turn {
     let angles = [mounting.roll, mounting.pitch, mounting.yaw].map(|angle| angle.get().to_radians());
     Turn::of_angles(AngleOrder::ROLL_PITCH_YAW, angles)
 }
 
 /// The roll, the pitch and the yaw that make `turn`; the roll is 0 where the nose points straight up or down.
-fn mounting_told(turn: Turn) -> api::OrientationMounting {
+pub(crate) fn mounting_told(turn: Turn) -> api::OrientationMounting {
     let Turn { w, x, y, z } = turn;
     let sine = (2.0 * (w * y - z * x)).clamp(-1.0, 1.0);
     let (roll, yaw) = if sine.abs() >= UPRIGHT {

@@ -14885,8 +14885,10 @@ dependencies = [
  "eventfull_view",
  "sw_api_types",
  "sw_capture",
+ "sw_capture_api",
  "sw_session_api",
  "sw_track_reads",
+ "wire_weaver",
  "ww_api",
  "ww_si",
 ]

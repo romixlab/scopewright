@@ -16,10 +16,13 @@ eventfull_orientation = { workspace = true, features = ["std"] }
 eventfull_view = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+# what a read of a track refuses
+sw_capture_api = { workspace = true }
 # an orientation as the commands take and tell it
 sw_session_api = { workspace = true, features = ["std"] }
 # the numbers in effect at a time
 sw_track_reads = { workspace = true }
+wire_weaver = { workspace = true }
 ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 
