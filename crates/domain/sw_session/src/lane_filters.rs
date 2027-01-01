@@ -1,12 +1,12 @@
 //! The filters of the lanes (TL-380): a user item of the project per track that has one. A filter is an entry of the actor who
 //! wrote it, and undoes like one.
 
-use crate::item::item;
-use crate::items::{Editor, ItemError, edit_call, new_item};
+use crate::items::{Editor, ItemError};
+use crate::one_each::{self, items_read};
 use crate::tapes::Tapes;
 use std::collections::BTreeMap;
-use sw_api_types::eventfull_core::{CallOwned, DeleteItem, EntryRef, ItemEditOwned, ProjectState, TypedItemOwned};
-use sw_api_types::{LookupError, TrackId};
+use sw_api_types::TrackId;
+use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypedItemOwned};
 use sw_items::track_filter::{self, TRACK_FILTER_MAX, TRACK_FILTER_PATH, TrackFilterOwned};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
 
@@ -32,16 +32,7 @@ impl Tapes {
     ) -> Result<EntryRef, ItemError> {
         let value = TrackFilterOwned { track, text }.to_ww_bytes_owned().map_err(ItemError::Encode)?;
         let payload = TypedItemOwned { ty: sw_items::type_ref_owned(TRACK_FILTER_PATH), value };
-        self.edit(by, |model, at| {
-            let mut had = items_of(&model.state, track);
-            match had.pop() {
-                None => new_item(at, Vec::new(), None, payload),
-                Some(id) => {
-                    let put = ItemEditOwned::Put(item(id, payload));
-                    edit_call(core::iter::once(put).chain(had.into_iter().map(deleted)).collect())
-                }
-            }
-        })
+        self.edit(by, |model, at| one_each::put(at, items_of(&model.state, track), payload))
     }
 
     /// Takes the filter off the lane of `track`.
@@ -50,26 +41,13 @@ impl Tapes {
     ///
     /// [LookupError::UnknownEntry] when it has none, and whatever the store refuses the entry for.
     pub fn clear_lane_filter(&mut self, by: Editor<'_>, track: TrackId) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _at| -> Result<CallOwned, ItemError> {
-            let had = items_of(&model.state, track);
-            if had.is_empty() {
-                return Err(ItemError::Lookup(LookupError::UnknownEntry));
-            }
-            edit_call(had.into_iter().map(deleted).collect())
-        })
+        self.edit(by, |model, _at| one_each::clear(items_of(&model.state, track)))
     }
-}
-
-fn deleted(id: EntryRef) -> ItemEditOwned {
-    ItemEditOwned::Delete(DeleteItem { id })
 }
 
 /// The filters the project of `state` holds with their items, the oldest first.
 fn filters(state: &ProjectState) -> impl Iterator<Item = (EntryRef, TrackFilterOwned)> {
-    state.items.iter().filter_map(|(id, item)| {
-        let TypedItemOwned { ty, value } = &item.payload;
-        track_filter::read(&ty.krate.crate_id, &ty.path, value).map(|filter| (*id, filter))
-    })
+    items_read(state, track_filter::read)
 }
 
 /// The items that hold a filter of `track`, the oldest first.
@@ -82,7 +60,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{at, clock, doer};
     use std::path::Path;
-    use sw_api_types::ActorId;
+    use sw_api_types::{ActorId, LookupError};
     use sw_capture::Captures;
 
     const ANNA: ActorId = ActorId(1);

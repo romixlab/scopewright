@@ -2639,6 +2639,7 @@ dependencies = [
  "sw_delay",
  "sw_devices",
  "sw_items",
+ "sw_keeps",
  "sw_session_clock",
  "wire_weaver",
  "ww_self",
@@ -2764,6 +2765,7 @@ dependencies = [
  "sw_decode_api",
  "sw_describe",
  "sw_items",
+ "sw_keeps",
  "sw_lines",
  "sw_link",
  "sw_reader",
@@ -2967,6 +2969,19 @@ dependencies = [
  "ww_api",
  "ww_i2c",
  "ww_si",
+]
+
+[[package]]
+name = "sw_keeps"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
+ "logweaver_marks",
+ "sw_items",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

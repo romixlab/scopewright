@@ -1,14 +1,12 @@
 //! The keep rules of the tracks (REC-27): a user item of the project per track that has one. A rule is an entry of the actor who set
 //! it, and undoes like one. The store follows it while it records: what a rule let go of no undo brings back.
 
-use crate::item::item;
-use crate::items::{Editor, ItemError, edit_call, markers, new_item};
+use crate::items::{Editor, ItemError, markers};
+use crate::one_each::{self, items_read};
 use crate::tapes::Tapes;
 use std::collections::BTreeMap;
-use sw_api_types::eventfull_core::{
-    CallOwned, DeleteItem, EntryRef, ItemEditOwned, NamedByOwned, ProjectState, TypedItemOwned,
-};
-use sw_api_types::{LookupError, RunId, TimeRange, TrackId};
+use sw_api_types::eventfull_core::{EntryRef, NamedByOwned, ProjectState, TypedItemOwned};
+use sw_api_types::{RunId, TimeRange, TrackId};
 use sw_capture::eventfull_store::{KeepAsk, Kept, StoreError};
 use sw_capture::{Actor, Tick, TickSpan};
 use sw_items::keep_rule::{self, StoredKeepItemsOwned, TRACK_KEEP_RULE_PATH, TrackKeepRuleOwned};
@@ -31,16 +29,7 @@ impl Tapes {
         let value = rule.to_ww_bytes_owned().map_err(ItemError::Encode)?;
         let payload = TypedItemOwned { ty: sw_items::type_ref_owned(TRACK_KEEP_RULE_PATH), value };
         let track = rule.track;
-        self.edit(by, |model, at| {
-            let mut had = items_of(&model.state, track);
-            match had.pop() {
-                None => new_item(at, Vec::new(), None, payload),
-                Some(id) => {
-                    let put = ItemEditOwned::Put(item(id, payload));
-                    edit_call(core::iter::once(put).chain(had.into_iter().map(deleted)).collect())
-                }
-            }
-        })
+        self.edit(by, |model, at| one_each::put(at, items_of(&model.state, track), payload))
     }
 
     /// Takes the rule off `track`. [Self::follow_keep_rules] has the store let nothing more go.
@@ -49,13 +38,7 @@ impl Tapes {
     ///
     /// [LookupError::UnknownEntry] when it has none, and whatever the store refuses the entry for.
     pub fn clear_keep_rule(&mut self, by: Editor<'_>, track: TrackId) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _at| -> Result<CallOwned, ItemError> {
-            let had = items_of(&model.state, track);
-            if had.is_empty() {
-                return Err(ItemError::Lookup(LookupError::UnknownEntry));
-            }
-            edit_call(had.into_iter().map(deleted).collect())
-        })
+        self.edit(by, |model, _at| one_each::clear(items_of(&model.state, track)))
     }
 
     /// Has the tracks that are written now follow the rules as the project has them: after one was set, taken off or undone, and
@@ -134,8 +117,15 @@ impl Tapes {
         let place = self.captures().place_of(run).map_err(|error| ItemError::Tape(crate::TapeError::Capture(error)))?;
         let Some(place) = place else { return Ok(None) };
         let on_track = |time: i64| Tick(time.saturating_sub(place.shift.0));
-        let Some(span) = TickSpan::new(on_track(from), on_track(to)) else { return Ok(None) };
-        let ask = KeepAsk { span, by: NamedByOwned::Hand, item: None, why: why.map(str::to_owned) };
+        let Some(span) = TickSpan::new(on_track(from), on_track(to)) else {
+            return Ok(None);
+        };
+        let ask = KeepAsk {
+            span,
+            by: NamedByOwned::Hand,
+            item: None,
+            why: why.map(str::to_owned),
+        };
         let kept = self.captures().store().keep(actor, (run, track), ask).map_err(ItemError::Store)?;
         Ok(Some(kept))
     }
@@ -149,16 +139,9 @@ fn margins(rule: &TrackKeepRuleOwned) -> Option<(i64, i64)> {
     margins.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))
 }
 
-fn deleted(id: EntryRef) -> ItemEditOwned {
-    ItemEditOwned::Delete(DeleteItem { id })
-}
-
 /// The rules the project of `state` holds with their items, the oldest first.
 fn rules(state: &ProjectState) -> impl Iterator<Item = (EntryRef, TrackKeepRuleOwned)> {
-    state.items.iter().filter_map(|(id, item)| {
-        let TypedItemOwned { ty, value } = &item.payload;
-        keep_rule::read(&ty.krate.crate_id, &ty.path, value).map(|rule| (*id, rule))
-    })
+    items_read(state, keep_rule::read)
 }
 
 /// The items that hold a rule of `track`, the oldest first.
@@ -171,7 +154,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{at, clock, doer};
     use std::path::Path;
-    use sw_api_types::ActorId;
+    use sw_api_types::{ActorId, LookupError};
     use sw_capture::Captures;
     use sw_items::keep_rule::{StoredKeepAroundOwned, StoredKeepDisk, StoredKeepFull, StoredKeepHung};
     use ww_api::prelude::MaxLen;
@@ -217,7 +200,10 @@ mod tests {
         let path = folder.path().join("bench.wwt");
         let mut tapes = on(&path, 1);
         assert!(kept(&tapes).is_empty(), "no track has one until one is set");
-        let rules = [rule(LINES, 60, StoredKeepItemsOwned::Errors), rule(SUPPLY, 5, StoredKeepItemsOwned::Markers)];
+        let rules = [
+            rule(LINES, 60, StoredKeepItemsOwned::Errors),
+            rule(SUPPLY, 5, StoredKeepItemsOwned::Markers),
+        ];
         for rule in &rules {
             tapes.set_keep_rule(by(), rule).expect("set");
         }

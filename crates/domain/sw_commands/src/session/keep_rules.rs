@@ -14,11 +14,12 @@ use sw_api_types::{LookupError, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::keep::takes_rule;
 use sw_items::keep_rule::TrackKeepRuleOwned;
+use sw_keeps::takes_rule;
 use sw_session::{ItemError, Tapes};
 use sw_session_api::{
-    ChangeKind, KEEP_RULES_MAX, KEEP_WHY_MAX, KeepItemsOwned, KeepRuleInfoOwned, KeepRuleOwned, KeepWorks, KeptByHand, SessionError,
+    ChangeKind, KEEP_RULES_MAX, KEEP_WHY_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleInfoOwned,
+    KeepRuleOwned, KeepWorks, KeptByHand, SessionError,
 };
 use sw_session_host::calls::{invalid, too_many, wrong_state};
 use wire_weaver::CallContext;
@@ -63,7 +64,11 @@ fn works(tapes: &Tapes, track: TrackId) -> KeepWorks {
     }
     let store = captures.store();
     let is_recorded = sw_jobs::runs_over(store, track).into_iter().any(|run| store.is_written(run) && tapes.grows(run));
-    if is_recorded { KeepWorks::AfterThisRecording } else { KeepWorks::NextRecording }
+    if is_recorded {
+        KeepWorks::AfterThisRecording
+    } else {
+        KeepWorks::NextRecording
+    }
 }
 
 /// Why a track of `captures` takes no rule, in words; an error for one the session does not have.
@@ -114,19 +119,28 @@ fn check(captures: &Captures, rule: &KeepRuleOwned) -> Reply<()> {
     if rule.wait_max.get() == 0 {
         return no("with `wait_max` 0 no decoder could read the data");
     }
-    for around in rule.around.iter() {
-        if around.before.get() < 0 || around.after.get() < 0 {
-            return no("a time before or after an item is at least 0");
-        }
-        let of_markers = matches!(around.items, KeepItemsOwned::Markers);
-        let Some(on) = around.on else { continue };
-        if of_markers {
-            return no("markers are on no track: leave `on` out");
-        }
-        let lane = sw_chart_tracks::lane_of(captures.store(), on);
-        if !lane.is_some_and(|lane| is_computed(captures, lane)) {
-            return no("`on` names the track of a decoder");
-        }
+    if matches!(rule.hung, KeepHung::Unknown(_)) || matches!(rule.full, KeepFull::Unknown(_)) || matches!(rule.disk, KeepDisk::Unknown(_)) {
+        return no("a choice of the rule is not known to this version");
+    }
+    rule.around.iter().try_for_each(|around| check_around(captures, around))
+}
+
+/// Refuses an `around` with a time below zero, or on a track that no decoder made.
+fn check_around(captures: &Captures, around: &KeepAroundOwned) -> Reply<()> {
+    let no = |why: &str| Err(invalid(1, why));
+    if around.before.get() < 0 || around.after.get() < 0 {
+        return no("a time before or after an item is at least 0");
+    }
+    if matches!(around.items, KeepItemsOwned::Unknown(_)) {
+        return no("the items are not known to this version");
+    }
+    let Some(on) = around.on else { return Ok(()) };
+    if matches!(around.items, KeepItemsOwned::Markers) {
+        return no("markers are on no track: leave `on` out");
+    }
+    let lane = sw_chart_tracks::lane_of(captures.store(), on);
+    if !lane.is_some_and(|lane| is_computed(captures, lane)) {
+        return no("`on` names the track of a decoder");
     }
     Ok(())
 }
@@ -172,7 +186,13 @@ impl sw_session_api::keep_rules::KeepRules for KeepRulesLevel<'_> {
         followed(done)
     }
 
-    async fn keep(&self, cx: &CallContext, track: TrackId, range: TimeRange, why: Option<MaxLen<String, KEEP_WHY_MAX>>) -> Reply<KeptByHand> {
+    async fn keep(
+        &self,
+        cx: &CallContext,
+        track: TrackId,
+        range: TimeRange,
+        why: Option<MaxLen<String, KEEP_WHY_MAX>>,
+    ) -> Reply<KeptByHand> {
         let session = self.process.session(cx)?;
         if !session.tapes().keep_rules().contains_key(&track) {
             return Err(wrong_state("the track has no keep rule: all of it stays"));

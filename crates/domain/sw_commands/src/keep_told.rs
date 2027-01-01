@@ -10,6 +10,7 @@ use sw_capture::eventfull_store::{JudgeNotice, JudgeNoticeWhat};
 use sw_session::Stopped;
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
+use ww_si::Secs;
 
 /// Most texts of a session that wait for the app to show them; past them the oldest goes: the state of a rule still says it.
 const TOLD_MAX: usize = 32;
@@ -34,6 +35,16 @@ impl KeepTold {
     }
 }
 
+/// What the keeper of a session last found of its store.
+#[derive(Debug, Default)]
+pub(crate) struct Fill {
+    /// When the store is expected to hold its RAM limit, as last forecast: within the setting `session.memory_warn` alone
+    /// ([sw_session_host::fill]).
+    pub(crate) full_in: Mutex<Option<Secs<u32>>>,
+    /// What the keep rules have to tell the person.
+    pub(crate) keep_told: KeepTold,
+}
+
 /// Tells of the decoders that `captures`, the store of `session`, waits for, and stops the recording where a rule says so.
 pub(crate) fn look(session: &Session, captures: &Captures) {
     let notices = captures.store().take_judge_notices();
@@ -50,7 +61,7 @@ pub(crate) fn look(session: &Session, captures: &Captures) {
                 }
             });
         }
-        session.keep_told.put(text(&label(captures, notice), notice));
+        session.fill.keep_told.put(text(&label(captures, notice), notice));
     }
     session.note(ChangeKind::Storage);
 }
@@ -64,7 +75,11 @@ fn label(captures: &Captures, notice: &JudgeNotice) -> String {
 
 /// `notice` as a sentence about the track called `track`.
 fn text(track: &str, notice: &JudgeNotice) -> String {
-    let who = if notice.judges.is_empty() { "a decoder".to_owned() } else { notice.judges.join(", ") };
+    let who = if notice.judges.is_empty() {
+        "a decoder".to_owned()
+    } else {
+        notice.judges.join(", ")
+    };
     let (waiting, max) = (notice.waiting.get() / MIB, notice.wait_max.get() / MIB);
     match notice.what {
         JudgeNoticeWhat::HalfWaits => format!("{who} is behind: {waiting} of {max} MiB of {track} wait for it"),
@@ -77,7 +92,10 @@ impl Commands {
     /// What the keep rules of the open projects have to tell the person since the last call, oldest first; the app shows it as toasts.
     pub fn take_keep_told(&self) -> Vec<(SessionId, String)> {
         let sessions = self.process.sessions();
-        sessions.iter().flat_map(|session| session.keep_told.take().into_iter().map(|text| (session.id, text))).collect()
+        sessions
+            .iter()
+            .flat_map(|session| session.fill.keep_told.take().into_iter().map(|text| (session.id, text)))
+            .collect()
     }
 }
 
@@ -97,7 +115,8 @@ mod tests {
             wait_max: Bytes::new(64 * MIB),
             what,
         };
-        let told = [JudgeNoticeWhat::HalfWaits, JudgeNoticeWhat::Unjudged, JudgeNoticeWhat::Stopped].map(|what| text("lines", &notice(what)));
+        let told =
+            [JudgeNoticeWhat::HalfWaits, JudgeNoticeWhat::Unjudged, JudgeNoticeWhat::Stopped].map(|what| text("lines", &notice(what)));
         assert_eq!(
             told,
             [

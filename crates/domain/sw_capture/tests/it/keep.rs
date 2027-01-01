@@ -4,12 +4,12 @@ use crate::{NOW, session};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_capture::eventfull_store::{EventsWriter, KeepHole, KeepHoleWhy};
-use sw_capture::keep::{Found, KeepReader, Reads};
 use sw_capture::{Capture, Captures, EventsTrack, Tick, TrackHints, TrackId};
 use sw_items::keep_rule::{
     StoredKeepAroundOwned, StoredKeepDisk, StoredKeepFull, StoredKeepHung, StoredKeepItemsOwned, TrackKeepRuleOwned,
 };
-use ww_api::prelude::MaxLen;
+use sw_keeps::{Found, KeepReader, Reads};
+use wire_weaver::ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};
 
 const MIB: u64 = 1 << 20;

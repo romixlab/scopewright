@@ -105,7 +105,11 @@ fn check(process: &impl DataHost, key: &str, value: &str) -> Reply<()> {
         return if is_file { Ok(()) } else { Err(why(SettingError::WrongValue)) };
     }
     if track_settings::of_band(key).is_some() {
-        return if track_settings::is_band_value(value) { Ok(()) } else { Err(why(SettingError::WrongValue)) };
+        return if track_settings::is_band_value(value) {
+            Ok(())
+        } else {
+            Err(why(SettingError::WrongValue))
+        };
     }
     project_keys::may_set(key).map_err(|error| {
         why(match error {

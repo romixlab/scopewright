@@ -33,7 +33,5 @@ pub use samples::{Number, PIECES_MAX, PointAxis, Reach, SamplePiece, SampleReade
 pub use signal::{Signal, length_of};
 pub use source::TrackSource;
 pub use stored::StoredError;
-pub use uncertain::{
-    Accuracy, SPREAD, UncertaintyFrom, spread_of, spread_relation, spreads, uncertainty_words, with_uncertainty,
-};
+pub use uncertain::{Accuracy, SPREAD, UncertaintyFrom, spread_of, spread_relation, spreads, uncertainty_words, with_uncertainty};
 pub use value::{DIGITS, END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemNumber, ItemValue};

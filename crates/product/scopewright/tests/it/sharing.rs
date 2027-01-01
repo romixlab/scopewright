@@ -287,14 +287,25 @@ fn the_switches_hide_the_cursors_of_others_and_keep_back_the_own_one() {
     let mut two = two_apps();
     until_they_meet(&mut two);
     two.owner.get_by_label(sw_timeline_ui::SHOW_CURSORS).click();
-    until("the owner sees none", (&mut two.owner, &mut two.guest), |owner, guest| {
-        owner.query_by_label("Cursor of Ada").is_none() && guest.query_by_label("Cursor of Owner").is_some()
+    until("the owner sees none", (&mut two.owner, &mut two.guest), |owner, _| {
+        owner.query_by_label("Cursor of Ada").is_none()
+    });
+    // the click took the owner's pointer off the lanes
+    points(&mut two.owner, 0.5);
+    until("the guest still sees the owner's", (&mut two.owner, &mut two.guest), |_, guest| {
+        guest.query_by_label("Cursor of Owner").is_some()
     });
     assert!(two.owner.query_by_role_and_label(Role::Button, "Ada").is_some(), "who looks is still named");
     two.owner.get_by_label(sw_timeline_ui::SEND_CURSOR).click();
     until("the guest sees none", (&mut two.owner, &mut two.guest), |_, guest| {
         guest.query_by_label("Cursor of Owner").is_none()
     });
+    points(&mut two.owner, 0.4);
+    for _ in 0..8 {
+        two.owner.step();
+        two.guest.step();
+        assert!(two.guest.query_by_label("Cursor of Owner").is_none(), "also with the pointer on the lanes");
+    }
     quit(two);
 }
 

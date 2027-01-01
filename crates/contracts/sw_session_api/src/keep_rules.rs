@@ -194,7 +194,7 @@ pub struct KeepReader<'i> {
     pub name: MaxLen<&'i str, KEEP_READER_MAX>,
     /// It is done with all before this time; `None` while it has read nothing.
     pub read_to: Option<SessionTime>,
-    /// It is the one that data waits for now.
+    /// It is the one whose reading the data waits for.
     pub holds: bool,
     /// It failed without a word, and holds what it had not read until it is attached again.
     pub is_lost: bool,

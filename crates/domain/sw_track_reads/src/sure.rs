@@ -7,7 +7,10 @@ use sw_api_types::TrackId;
 use sw_capture::Ticks;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture_api::{SCAN_MAX, Uncertainty, UncertaintySource};
-use sw_reader::{Accuracy, ItemDecoder, ItemNumber, ItemValue, PlacedItem, ReadError, TrackReader, TrackSource, UncertaintyFrom, uncertainty_words, with_uncertainty};
+use sw_reader::{
+    Accuracy, ItemDecoder, ItemNumber, ItemValue, PlacedItem, ReadError, TrackReader, TrackSource, UncertaintyFrom, uncertainty_words,
+    with_uncertainty,
+};
 
 /// What tells how far off the values of an opened track may be.
 pub(super) enum Sure<'a> {
@@ -38,7 +41,10 @@ impl<'a> Sure<'a> {
             Self::Unknown => None,
             Self::Declared(accuracy) => accuracy.of(number).map(|plus_minus| {
                 let Accuracy { of_reading, fixed } = *accuracy;
-                Uncertainty { plus_minus, source: UncertaintySource::Declared { of_reading, fixed } }
+                Uncertainty {
+                    plus_minus,
+                    source: UncertaintySource::Declared { of_reading, fixed },
+                }
             }),
             Self::Spread { reader, decoder } => {
                 // a mean without a deviation has none of an earlier one

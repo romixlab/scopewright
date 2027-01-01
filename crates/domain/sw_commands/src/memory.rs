@@ -228,7 +228,7 @@ fn forecast(
 
 /// Keeps `ahead` as `session`'s forecast, and tells its callers when it changed.
 fn tell_forecast(session: &Session, ahead: Option<Secs<u32>>) {
-    let before = core::mem::replace(&mut *locked(&session.full_in), ahead);
+    let before = core::mem::replace(&mut *locked(&session.fill.full_in), ahead);
     if before != ahead {
         session.note(ChangeKind::Storage);
     }
@@ -358,7 +358,7 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
     let (note, on_files) = locked(&session.project)
         .as_ref()
         .map_or((None, KeptOwned::Saved), |project| (project.spill_note(), on_files(project)));
-    let full_in = *locked(&session.full_in);
+    let full_in = *locked(&session.fill.full_in);
     let (kept, disk) = kept(&captures, saved, note);
     StorageOwned {
         kept: if held.is_none() && !saved { on_files } else { kept },

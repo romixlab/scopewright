@@ -302,23 +302,25 @@ async fn a_mean_is_told_with_the_spread_of_its_samples() {
     assert!(uncertainty.plus_minus > 0.0, "{uncertainty:?}");
     assert!(first.line.contains(" ± ") && first.line.ends_with('V'), "{first:?}");
     let item = capture.value_at(&lab.cx, made.output, ms(0)).await.expect("it reads").expect("a value");
-    let field = item.fields.iter().flat_map(|fields| fields.iter()).find(|field| field.name.as_str() == "uncertainty").expect("it is told");
+    let field = item
+        .fields
+        .iter()
+        .flat_map(|fields| fields.iter())
+        .find(|field| field.name.as_str() == "uncertainty")
+        .expect("it is told");
     assert!(field.value.contains("standard deviation"), "{field:?}");
 
-    let what = ExportWhatOwned::Series(SeriesExportOwned {
-        track: made.output,
-        span: None,
-        channels: MaxLen::default(),
-    });
+    let what = ExportWhatOwned::Series(SeriesExportOwned { track: made.output, span: None, channels: MaxLen::default() });
     let shown = lab.bench.served.session().exports().preview(&lab.cx, what, id("csv"), settings("")).await;
     let shown = shown.expect("a preview");
-    let last = |row: &sw_exports_api::ExportRowOwned| row.cells.last().cloned().flatten().and_then(|cell| cell.parse::<f64>().ok());
+    let last =
+        |row: &sw_exports_api::ExportRowOwned| row.cells.last().cloned().flatten().and_then(|cell| cell.as_str().parse::<f64>().ok());
     let columns: Vec<_> = shown.rows.iter().filter_map(last).collect();
     assert_eq!(columns.first(), Some(&uncertainty.plus_minus), "a file has it in a column of its own: {shown:?}");
 
     let second = said(ms(99)).await;
     assert_eq!(second.number.expect("a number").uncertainty, None, "a value the script put itself");
-    assert!(!second.line.contains('±'), "{}", second.line);
+    assert!(!second.line.contains('±'), "{}", second.line.as_str());
 }
 
 /// TL-387: the band of a mean names its source, is turned off and comes back by an undo; a series that was recorded has none.

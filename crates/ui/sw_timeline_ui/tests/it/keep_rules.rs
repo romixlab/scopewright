@@ -11,9 +11,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::sync::atomic::Ordering;
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{
-    KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleOwned, KeepRules as _, Session as _,
-};
+use sw_api::sw_session_api::{KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleOwned, KeepRules as _, Session as _};
 use sw_api_types::{RunId, TrackId};
 use sw_capture_api::Capture as _;
 use sw_timeline_ui::TimelinePanel;
@@ -53,7 +51,9 @@ fn with_console() -> (Bench, TrackId, Harness<'static, State>) {
 }
 
 fn stop(bench: &Bench) {
-    bench.run(bench.commands.clone().served().capture().stop(&CallContext::local(), None)).expect("stopped");
+    bench
+        .run(bench.commands.clone().served().capture().stop(&CallContext::local(), None))
+        .expect("stopped");
 }
 
 fn open_dialog(h: &mut Harness<'_, State>, track: TrackId) {

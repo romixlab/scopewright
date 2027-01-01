@@ -19,7 +19,7 @@ const MIB: u64 = 1 << 20;
 const SECOND: f64 = 1e9;
 const MILLI: f64 = 1e6;
 /// The longest time and the largest size typed: a day, a TiB.
-const SECS_MAX: f64 = 86_400.0;
+const TIME_MAX: Nanos<i64> = Nanos::new(86_400_000_000_000);
 const MIB_MAX: u64 = 1 << 20;
 /// What a setting says that is kept with the rule and does nothing so far.
 const NOT_YET: &str = "Saved with the rule. It has no effect yet";
@@ -143,18 +143,25 @@ impl Dialog {
     fn settings(&mut self, ui: &mut Ui) {
         let form = &mut self.form;
         ui.strong("When a decoder hangs");
-        number(ui, ("Data that may wait for it", "Data older than the newest part waits here until every decoder has read it."), |ui| {
-            mebibytes(ui, &mut form.wait_max, 1)
-        });
+        number(
+            ui,
+            (
+                "Data that may wait for it",
+                "Data older than the newest part waits here until every decoder has read it.",
+            ),
+            |ui| mebibytes(ui, &mut form.wait_max, 1),
+        );
         let about = "The oldest data goes unread. Its hole on the lane and a notice say so, and the recording goes on.";
         choice(ui, &mut form.hung, KeepHung::DropAndTell, ("Drop unread data and tell me", about));
         let about = "Nothing goes unread, but all that would come after is not recorded.";
         choice(ui, &mut form.hung, KeepHung::StopRecording, ("Stop the recording", about));
 
         ui.strong("When the kept parts are full");
-        number(ui, ("Data kept around items", "All that stays around items together takes at most this much."), |ui| {
-            mebibytes(ui, &mut form.kept_max, 0)
-        });
+        number(
+            ui,
+            ("Data kept around items", "All that stays around items together takes at most this much."),
+            |ui| mebibytes(ui, &mut form.kept_max, 0),
+        );
         let about = "The first errors of a fault often say the most. Later ones are counted, and their data goes.";
         choice(ui, &mut form.full, KeepFull::KeepFirst, ("Keep the first", about));
         let about = "The oldest part kept goes to make room for a new one.";
@@ -162,11 +169,18 @@ impl Dialog {
 
         ui.strong("What went");
         let check = ui.checkbox(&mut form.overview, "Keep a thin overview of it");
-        Tip::new("Thin overview").text(format!("A few values for each stretch that went. {NOT_YET}.")).show(check);
+        Tip::new("Thin overview")
+            .text(format!("A few values for each stretch that went. {NOT_YET}."))
+            .show(check);
 
         ui.strong("On the disk");
         let about = format!("What stays around items is written while the session is recorded to disk. {NOT_YET}.");
-        choice(ui, &mut form.disk, KeepDisk::KeptWhileRecording, ("The kept parts, while recording to disk", &about));
+        choice(
+            ui,
+            &mut form.disk,
+            KeepDisk::KeptWhileRecording,
+            ("The kept parts, while recording to disk", &about),
+        );
         let about = format!("Nothing of this track is written by itself. {NOT_YET}.");
         choice(ui, &mut form.disk, KeepDisk::Nothing, ("Nothing", &about));
         let about = format!("The newest part too: all of the track is written once. {NOT_YET}.");
@@ -227,8 +241,12 @@ fn line(ui: &mut Ui, around: &mut Around, decoded: &[(TrackId, String)]) -> bool
         remove.clicked()
     });
     ui.horizontal(|ui| {
-        number(ui, ("Before", "How much of the track before such an item stays."), |ui| millis(ui, &mut around.before));
-        number(ui, ("After", "How much of it after the item stays, and never less than the item is long."), |ui| millis(ui, &mut around.after));
+        number(ui, ("Before", "How much of the track before such an item stays."), |ui| {
+            millis(ui, &mut around.before)
+        });
+        number(ui, ("After", "How much of it after the item stays, and never less than the item is long."), |ui| {
+            millis(ui, &mut around.after)
+        });
     });
     is_gone.inner
 }
@@ -236,14 +254,21 @@ fn line(ui: &mut Ui, around: &mut Around, decoded: &[(TrackId, String)]) -> bool
 /// The choice of the track whose items count.
 fn on(ui: &mut Ui, on: &mut Option<TrackId>, decoded: &[(TrackId, String)]) {
     const EVERY: &str = "of every decoder";
-    let name = |track: TrackId| decoded.iter().find(|(of, _)| *of == track).map_or("of a track that is gone", |(_, name)| name.as_str());
+    let name = |track: TrackId| {
+        decoded
+            .iter()
+            .find(|(of, _)| *of == track)
+            .map_or("of a track that is gone", |(_, name)| name.as_str())
+    };
     let shown = ComboBox::from_id_salt("on").selected_text(on.map_or(EVERY, name)).show_ui(ui, |ui| {
         ui.selectable_value(on, None, EVERY);
         for (track, name) in decoded {
             ui.selectable_value(on, Some(*track), name.as_str());
         }
     });
-    Tip::new("Whose items").text("The track of a decoder that reads this one, or all of them.").show(shown.response);
+    Tip::new("Whose items")
+        .text("The track of a decoder that reads this one, or all of them.")
+        .show(shown.response);
 }
 
 /// A bound that a check turns on, `first` at first, with its number drawn by `field`.
@@ -275,17 +300,22 @@ fn choice<T: PartialEq>(ui: &mut Ui, value: &mut T, this: T, (name, about): (&st
 }
 
 fn seconds(ui: &mut Ui, time: &mut Nanos<i64>) -> Response {
-    scaled(ui, time, (SECOND, 0.001..=SECS_MAX), " s")
+    scaled(ui, time, (SECOND, 0.001), " s")
 }
 
 fn millis(ui: &mut Ui, time: &mut Nanos<i64>) -> Response {
-    scaled(ui, time, (MILLI, 0.0..=SECS_MAX * 1e3), " ms")
+    scaled(ui, time, (MILLI, 0.0), " ms")
 }
 
-/// A field for `time` in units of `unit` ns; a time that nobody changes stays to the nanosecond.
-fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, range): (f64, core::ops::RangeInclusive<f64>), suffix: &str) -> Response {
+/// A field for `time` in units of `unit` ns, `least` of them at least; a time that nobody changes stays to the nanosecond.
+fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, least): (f64, f64), suffix: &str) -> Response {
     let mut shown = time.get() as f64 / unit;
-    let field = ui.add(DragValue::new(&mut shown).range(range).clamp_existing_to_range(false).suffix(suffix));
+    let field = ui.add(
+        DragValue::new(&mut shown)
+            .range(least..=TIME_MAX.get() as f64 / unit)
+            .clamp_existing_to_range(false)
+            .suffix(suffix),
+    );
     if field.changed() {
         // at most a day, so it fits
         *time = Nanos::new((shown * unit).round() as i64);
@@ -295,7 +325,7 @@ fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, range): (f64, core::ops::Ra
 
 /// A field for `size` in MiB, `least` at least; a size that nobody changes stays to the byte.
 fn mebibytes(ui: &mut Ui, size: &mut Count<Byte, u64>, least: u64) -> Response {
-    let mut shown = size.get() / MIB;
+    let mut shown = size.get() / MIB; // spirit-level: allow(C0036) a field takes a plain number
     let field = ui.add(DragValue::new(&mut shown).range(least..=MIB_MAX).clamp_existing_to_range(false).suffix(" MiB"));
     if field.changed() {
         *size = Count::new(shown * MIB);

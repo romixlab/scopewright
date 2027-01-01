@@ -65,8 +65,16 @@ impl Around {
             KeepItemsOwned::Errors => (What::Errors, String::new()),
             KeepItemsOwned::Kind(kind) => (What::Kind, kind.as_str().to_owned()),
             KeepItemsOwned::Markers => (What::Markers, String::new()),
+            // of a newer version: the person names a kind before the rule is set again
+            KeepItemsOwned::Unknown(_) => (What::Kind, String::new()),
         };
-        Self { what, kind, on: around.on, before: around.before, after: around.after }
+        Self {
+            what,
+            kind,
+            on: around.on,
+            before: around.before,
+            after: around.after,
+        }
     }
 
     fn asked(&self) -> Result<KeepAroundOwned, String> {
@@ -166,6 +174,7 @@ pub(super) fn brief(rule: &KeepRuleOwned) -> String {
         KeepItemsOwned::Errors => "errors".to_owned(),
         KeepItemsOwned::Kind(kind) => kind.as_str().to_owned(),
         KeepItemsOwned::Markers => "markers".to_owned(),
+        KeepItemsOwned::Unknown(_) => "items only a newer version knows".to_owned(),
     };
     let around: Vec<String> = rule.around.iter().map(name).collect();
     if around.is_empty() {
@@ -198,7 +207,12 @@ mod tests {
     fn a_rule_goes_through_the_form_unchanged() {
         let mut form = Form::of(&first());
         form.bytes = Some(Count::new(5));
-        form.around.push(Around { what: What::Kind, kind: "0x50".to_owned(), on: Some(TrackId(4)), ..Around::first() });
+        form.around.push(Around {
+            what: What::Kind,
+            kind: "0x50".to_owned(),
+            on: Some(TrackId(4)),
+            ..Around::first()
+        });
         form.around.push(Around { what: What::Markers, ..Around::first() });
         let rule = form.asked().expect("a rule");
         assert_eq!(Form::of(&rule), form);
@@ -212,7 +226,10 @@ mod tests {
         let mut no_kind = Form::of(&first());
         no_kind.around[0].what = What::Kind;
         assert!(no_kind.asked().expect_err("no kind").contains("kind of the items"));
-        let too_many = Form { around: vec![Around::first(); KEEP_AROUND_MAX + 1], ..Form::of(&first()) };
+        let too_many = Form {
+            around: vec![Around::first(); KEEP_AROUND_MAX + 1],
+            ..Form::of(&first())
+        };
         assert!(too_many.asked().expect_err("too many").contains("at most 8"));
     }
 

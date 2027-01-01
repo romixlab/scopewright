@@ -38,7 +38,11 @@ impl Moments {
         let mean = sum / float(count.get());
         let apart = squares - sum * mean;
         // equal samples leave only what the squares were rounded by; a NaN stays one
-        let apart = if apart <= squares * f64::EPSILON * ROUNDINGS_MAX { 0.0 } else { apart };
+        let apart = if apart <= squares * f64::EPSILON * ROUNDINGS_MAX {
+            0.0
+        } else {
+            apart
+        };
         self.merge(count, mean, apart);
     }
 

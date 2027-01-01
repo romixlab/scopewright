@@ -16,7 +16,11 @@ const PAD: egui::Vec2 = egui::vec2(2.0, 0.0);
 pub(super) fn show(info: &KeepRuleInfoOwned, ui: &mut Ui) -> bool {
     let kept = std::mem::replace(&mut ui.spacing_mut().button_padding, PAD);
     let text = RichText::new(format!("{} {}", ph::CLOCK, word(info))).small();
-    let text = if is_wrong(info) { text.color(Tokens::of_ui(ui).colors.warn) } else { text };
+    let text = if is_wrong(info) {
+        text.color(Tokens::of_ui(ui).colors.warn)
+    } else {
+        text
+    };
     let size = vec2(SIGN_WIDTH_PT, ui.available_height().min(ui.spacing().interact_size.y));
     let sign = ui.add_sized(size, Button::new(text).truncate());
     let label = format!("Keep rule: {}", word(info));
@@ -34,7 +38,7 @@ fn is_wrong(info: &KeepRuleInfoOwned) -> bool {
 
 /// Whether half of what may wait does.
 fn is_behind(info: &KeepRuleInfoOwned, held: &KeepHeldOwned) -> bool {
-    held.waiting.get() >= (info.rule.wait_max.get() / 2).max(1)
+    held.waiting.get() > 0 && held.waiting + held.waiting >= info.rule.wait_max
 }
 
 /// How the rule stands, in one short word.
@@ -46,6 +50,7 @@ fn word(info: &KeepRuleInfoOwned) -> &'static str {
         KeepWorks::NextRecording | KeepWorks::AfterThisRecording => "next time",
         KeepWorks::Now if is_wrong(info) => "behind",
         KeepWorks::Now => "on",
+        KeepWorks::Unknown(_) => "unknown",
     }
 }
 
@@ -56,6 +61,7 @@ pub(super) fn told(info: &KeepRuleInfoOwned) -> String {
         KeepWorks::NextRecording => "Begins with the next recording of the track.",
         KeepWorks::AfterThisRecording => "The recording that runs began without the rule and keeps all: it begins with the next one.",
         KeepWorks::OnDisk => "The project lies on the disk, where nothing is let go of yet: all of the track stays.",
+        KeepWorks::Unknown(_) => "Whether it works only a newer version can tell.",
     };
     let held = info.held.as_ref().map(state).unwrap_or_default();
     format!("Keeps {}.\n{works}{held}\nA click changes it.", brief(&info.rule))
@@ -74,7 +80,11 @@ pub(super) fn state(held: &KeepHeldOwned) -> String {
         lines.push(format!("{} from before the rule stay.", bytes(held.before_rule)));
     }
     if let Some(reader) = held.readers.iter().find(|reader| reader.holds) {
-        let why = if reader.is_lost { "which failed: attach it again or detach it" } else { "which has not read them yet" };
+        let why = if reader.is_lost {
+            "which failed: attach it again or detach it"
+        } else {
+            "which has not read them yet"
+        };
         lines.push(format!("{} wait for {}, {why}.", bytes(held.waiting), reader.name.as_str()));
     }
     if held.unread.get() > 0 {
@@ -94,9 +104,9 @@ mod tests {
     use super::super::form;
     use super::*;
     use sw_api::sw_session_api::KeepReaderOwned;
+    use sw_api_types::ww_si::Count;
     use sw_api_types::{RunId, TrackId};
     use ww_api::prelude::MaxLen;
-    use sw_api_types::ww_si::Count;
 
     fn held() -> KeepHeldOwned {
         KeepHeldOwned {
@@ -143,7 +153,10 @@ mod tests {
             ..held()
         };
         let told = told(&info(KeepWorks::Now, Some(waits)));
-        assert!(told.contains("Holds 20 MiB of newest data and 64 KiB around 2 places. 100 MiB went for good."), "{told}");
+        assert!(
+            told.contains("Holds 20 MiB of newest data and 64 KiB around 2 places. 100 MiB went for good."),
+            "{told}"
+        );
         assert!(told.contains("12 MiB wait for decoder-1 UART, which failed"), "{told}");
     }
 }

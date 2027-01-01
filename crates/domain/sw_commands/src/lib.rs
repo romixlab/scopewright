@@ -76,8 +76,8 @@ mod freeing;
 mod gate;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
-mod known_analyses;
 mod keep_told;
+mod known_analyses;
 mod lane_checks;
 mod lasting;
 mod layout_host;

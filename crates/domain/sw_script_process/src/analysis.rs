@@ -210,11 +210,7 @@ impl Made {
             return Err(garbled("a track is made twice"));
         }
         let data = match holds {
-            HoldsOwned::Series { unit } => MadeData::Series {
-                unit: unit.into_inner(),
-                points: Vec::new(),
-                spread: Vec::new(),
-            },
+            HoldsOwned::Series { unit } => MadeData::Series { unit: unit.into_inner(), points: Vec::new(), spread: Vec::new() },
             HoldsOwned::Items => MadeData::Items(Vec::new()),
             HoldsOwned::Unknown(_) => return Err(garbled("a track holds something unknown")),
         };

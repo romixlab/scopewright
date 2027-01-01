@@ -134,7 +134,11 @@ impl KeepRules {
         }
         let lane = chosen?.track;
         let name = commands.track_label(lane.track).unwrap_or_else(|| "the track".to_owned());
-        self.dialog = Some(Dialog::new((lane.track, name), self.rules.of(lane).map(|info| info.rule), commands.decoded_tracks()));
+        self.dialog = Some(Dialog::new(
+            (lane.track, name),
+            self.rules.of(lane).map(|info| info.rule),
+            commands.decoded_tracks(),
+        ));
         ctx.request_repaint();
         None
     }

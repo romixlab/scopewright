@@ -1,0 +1,22 @@
+[package]
+name = "sw_keeps"
+description = "The keep rules of recorded tracks at work: which track has which, the decoders that data waits for, and what these found"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_store = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+logweaver_marks = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["information", "counting", "time"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

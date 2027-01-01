@@ -18,6 +18,7 @@ eventfull_signal_store = { workspace = true }
 # the decoders the app links
 inventory = { workspace = true }
 sw_capture = { workspace = true }
+sw_keeps = { workspace = true }
 sw_describe = { workspace = true }
 sw_decode_api = { workspace = true }
 sw_can_items = { workspace = true }

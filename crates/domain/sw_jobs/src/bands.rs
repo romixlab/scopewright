@@ -8,8 +8,7 @@ pub use sw_reader::UncertaintyFrom;
 use sw_reader::{ItemDecoder, spreads, unit_of};
 
 /// Why a lane has no band.
-pub const NO_SOURCE: &str =
-    "Nobody says how far off its values may be: its device declares no accuracy, and it is no average that the app computed with its spread";
+pub const NO_SOURCE: &str = "Nobody says how far off its values may be: its device declares no accuracy, and it is no average that the app computed with its spread";
 
 /// The source of the band of a lane.
 #[derive(Clone, Debug, PartialEq)]

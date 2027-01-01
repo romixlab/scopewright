@@ -297,7 +297,11 @@ struct Has {
 impl Has {
     fn of(def: &TrackDefOwned) -> Self {
         match &def.kind {
-            TrackKindOwned::Events(EventsDef { ends, flags }) => Self { ends: !matches!(ends, Ends::Instants), flags: *flags, accuracy: None },
+            TrackKindOwned::Events(EventsDef { ends, flags }) => Self {
+                ends: !matches!(ends, Ends::Instants),
+                flags: *flags,
+                accuracy: None,
+            },
             _ => Self { ends: true, flags: false, accuracy: None },
         }
     }

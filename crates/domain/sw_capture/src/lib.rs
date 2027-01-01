@@ -19,7 +19,7 @@ mod device;
 mod events;
 mod files;
 mod head;
-pub mod keep;
+mod keep;
 mod kept_off;
 mod lanes;
 mod late;
@@ -32,8 +32,8 @@ mod stamp;
 
 use eventfull_core::{InputReadOwned, ProducerOwned, RunRecordOwned, TrackIdentityOwned, TrackReadOwned, TypedItemOwned};
 use eventfull_store::{
-    CloseAs, EventsChain, EventsOptions, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
-    StoreOptions, StoreWriter, describe,
+    CloseAs, EventsChain, EventsOptions, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain,
+    SeriesWriter, Store, StoreError, StoreOptions, StoreWriter, describe,
 };
 use eventfull_time::{At, ClockError, Rounding};
 #[cfg(not(target_arch = "wasm32"))]
@@ -175,7 +175,7 @@ pub struct Captures {
     /// How far the sources written now are behind (REC-26).
     delays: sw_delay::Delays,
     /// The keep rules of the tracks, and the decoders these wait for (REC-27).
-    keeps: keep::Keeps,
+    keeps: sw_keeps::Keeps,
 }
 
 impl Captures {
@@ -408,7 +408,7 @@ impl Captures {
             drops: false,
             bundles: vec![Carried::of(&sw_items::ITEMS)],
             delays: sw_delay::Delays::default(),
-            keeps: keep::Keeps::default(),
+            keeps: sw_keeps::Keeps::default(),
         })
     }
 
@@ -636,7 +636,7 @@ pub struct Capture {
     bundles: Vec<(FullVersionOwned, Vec<u8>)>,
     /// The store it is written into, whose keep rules its tracks are under.
     store: Weak<Store>,
-    keeps: keep::Keeps,
+    keeps: sw_keeps::Keeps,
 }
 
 impl Capture {

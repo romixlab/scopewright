@@ -164,6 +164,15 @@ fn name_at(now: Now, commands: &Commands) -> String {
     }
 }
 
+/// Has `timeline` name its runs by their files, and write comments and paths through `commands`.
+fn write_by(timeline: &mut Timeline, commands: &Commands, (key, sending): (sw_capture::ClockKey, &Sending)) {
+    let named = commands.clone();
+    timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
+    timeline.set_comments(Some(CommentView::new(key)));
+    timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
+    timeline.set_path_writer(Some(Box::new(crate::convention::AsPerson(commands.clone()))));
+}
+
 impl Drawn {
     /// The timeline of the session of `commands`, on the view `held` where it goes on with one.
     pub(crate) fn new(
@@ -205,11 +214,7 @@ impl Drawn {
         timeline.set_lane_actions(Some(rows.on_lanes(marks.on_lanes(actions))));
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(splits.noted(notes::lane_notes(Arc::clone(captures.store()), commands.clone()))));
-        let named = commands.clone();
-        timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
-        timeline.set_comments(Some(CommentView::new(key)));
-        timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
-        timeline.set_path_writer(Some(Box::new(crate::convention::AsPerson(commands.clone()))));
+        write_by(&mut timeline, commands, (key, sending));
         let lanes = crate::xy::gpu_lanes(ctx, window).map(ModelLanes::new);
         let lane_folds = LaneFolds::given(ctx);
         let (layout, kept) = compared::Kept::of(commands, ("session", lane_folds));

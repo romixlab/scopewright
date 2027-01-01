@@ -51,7 +51,7 @@ struct Kept {
     open: Option<Stretch>,
 }
 
-/// What a decoder tells the tracks it reads ([Captures::keep_reader](crate::Captures::keep_reader)).
+/// What a decoder tells the tracks it reads.
 ///
 /// Dropped without [Self::finished] it counts as hung: what it did not read waits, up to what the rule allows, for a decoder of
 /// its name that begins again.
@@ -71,7 +71,7 @@ pub struct KeepReader {
 
 impl KeepReader {
     /// The reader of the tracks that `judges` speak for, whose tick 0 lies at `shift` of session time.
-    pub(super) fn new(keeps: Keeps, judges: Vec<(TrackId, Judge)>, shift: Ticks) -> Self {
+    pub fn new(keeps: Keeps, judges: Vec<(TrackId, Judge)>, shift: Ticks) -> Self {
         Self {
             keeps,
             tracks: judges.into_iter().map(|(track, judge)| Kept { track, judge, open: None }).collect(),
@@ -99,7 +99,9 @@ impl KeepReader {
             let asks = rule.around.iter().filter(|around| around.on.is_none_or(|on| on == found.on) && is_one(around));
             // a project may come from anyone: a margin below zero is none
             let margins = asks.map(|around| (around.before.get().max(0), around.after.get().max(0)));
-            let Some((before, after)) = margins.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1))) else { continue };
+            let Some((before, after)) = margins.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1))) else {
+                continue;
+            };
             let from = found.start.get().saturating_sub(before);
             // as much after a long item as it is long; past the last tick, also of an instant
             let to = found.end.max(found.start).get().saturating_add(after.max(length)).saturating_add(1);

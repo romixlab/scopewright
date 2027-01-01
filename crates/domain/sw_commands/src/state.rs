@@ -199,11 +199,8 @@ pub struct Session {
     pub(crate) compared: AtomicBool,
     /// Its project is being opened: the empty session it takes the place of is still there ([crate::opening]).
     pub(crate) opening: AtomicBool,
-    /// When its store is expected to hold its RAM limit, as its keeper last forecast it: within the setting
-    /// `session.memory_warn` alone ([sw_session_host::fill]).
-    pub(crate) full_in: Mutex<Option<Secs<u32>>>,
-    /// What its keep rules have to tell the person (REC-27).
-    pub(crate) keep_told: crate::keep_told::KeepTold,
+    /// What its keeper last found of its store.
+    pub(crate) fill: crate::keep_told::Fill,
     /// The live values of its open panels, once one asked ([crate::live]).
     pub(crate) live: Mutex<Option<sw_live::Live>>,
 }
@@ -305,8 +302,7 @@ impl Session {
             compares: AtomicBool::new(false),
             compared: AtomicBool::new(false),
             opening: AtomicBool::new(false),
-            full_in: Mutex::new(None),
-            keep_told: crate::keep_told::KeepTold::default(),
+            fill: crate::keep_told::Fill::default(),
             live: Mutex::default(),
         }
     }

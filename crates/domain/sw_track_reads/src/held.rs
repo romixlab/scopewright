@@ -479,7 +479,9 @@ fn api_of(def: &TrackDefOwned, bundles: &BTreeMap<Vec<u8>, Arc<[u8]>>, known: &m
 
 /// What decodes the deviations that `from` names, a track of the run `described`.
 fn deviations(from: UncertaintyFrom, described: &Described, describers: &Describers) -> ItemDecoder {
-    let UncertaintyFrom::Spread(track) = from else { return ItemDecoder::untyped() };
+    let UncertaintyFrom::Spread(track) = from else {
+        return ItemDecoder::untyped();
+    };
     let def = described.track_by_id(track);
     def.map_or_else(ItemDecoder::untyped, |def| ItemDecoder::of_def(def, None, None, describers))
 }

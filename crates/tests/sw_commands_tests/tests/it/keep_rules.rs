@@ -41,7 +41,9 @@ struct Finder;
 
 impl Decoder for Finder {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
-        let Ok(chunk) = ReceivedOwned::from_ww_bytes_owned(input.item) else { return Ok(()) };
+        let Ok(chunk) = ReceivedOwned::from_ww_bytes_owned(input.item) else {
+            return Ok(());
+        };
         if chunk.text.starts_with(WRONG) {
             let flags = RxFlags {
                 parity_error: false,
@@ -75,7 +77,12 @@ inventory::submit!(sw_decode::Linked(&FINDER));
 
 /// A rule that holds the newest 4 MiB, and [MARGIN] around each error.
 fn rule() -> KeepRuleOwned {
-    let errors = KeepAroundOwned { items: KeepItemsOwned::Errors, on: None, before: MARGIN, after: MARGIN };
+    let errors = KeepAroundOwned {
+        items: KeepItemsOwned::Errors,
+        on: None,
+        before: MARGIN,
+        after: MARGIN,
+    };
     KeepRuleOwned {
         age: None,
         bytes: Some(Count::new(4 << 20)),
@@ -176,7 +183,10 @@ async fn the_old_data_goes_but_for_what_lies_around_an_error() {
     let wrong_at = send_all(&bench).await;
 
     let gone = holes(&bench, (tape, track));
-    assert!(gone.iter().all(|hole| matches!(hole.why, KeepHoleWhy::PastWindow(_))), "nothing went unread: {gone:?}");
+    assert!(
+        gone.iter().all(|hole| matches!(hole.why, KeepHoleWhy::PastWindow(_))),
+        "nothing went unread: {gone:?}"
+    );
     let shift = shift(&bench, tape);
     let (from, to) = (wrong_at - shift - MARGIN.get(), wrong_at - shift + MARGIN.get());
     assert!(gone.iter().any(|hole| hole.span.end().0 <= from), "what was before it went: {gone:?}");
@@ -185,7 +195,11 @@ async fn the_old_data_goes_but_for_what_lies_around_an_error() {
     assert!(!gone.iter().any(is_near), "all around the error is there: {gone:?}");
 
     let held = held(&bench).await;
-    assert_eq!((held.run, held.stretches.get(), held.unread.get(), held.not_kept.get()), (tape.run, 1, 0, 0), "{held:?}");
+    assert_eq!(
+        (held.run, held.stretches.get(), held.unread.get(), held.not_kept.get()),
+        (tape.run, 1, 0, 0),
+        "{held:?}"
+    );
     assert!(held.dropped.get() > 20 << 20 && held.kept.get() > 0, "{held:?}");
     let readers: Vec<&str> = held.readers.iter().map(|reader| reader.name.as_str()).collect();
     assert_eq!(readers, ["decoder-1 Finder"]);
@@ -279,8 +293,18 @@ async fn the_track_of_a_decoder_takes_no_rule() {
     bench.device.consoles()[0].receive(WRONG);
     tokio::time::sleep(Duration::from_secs(1)).await;
     let lanes = crate::reads::listed(&bench, crate::reads::everything()).await;
-    let made = lanes.iter().map(|lane| lane.track).find(|track| *track != raw).expect("the lane of the decoder");
+    let made = lanes
+        .iter()
+        .map(|lane| lane.track.track)
+        .find(|track| *track != raw)
+        .expect("the lane of the decoder");
     let error = set(&bench, made, rule()).await.expect_err("it is computed");
     assert!(error.to_string().contains("stays whole"), "{error}");
-    bench.served.session().sources().detach_decoder(&Bench::person(), attached.attachment).await.expect("it detaches");
+    bench
+        .served
+        .session()
+        .sources()
+        .detach_decoder(&Bench::person(), attached.attachment)
+        .await
+        .expect("it detaches");
 }

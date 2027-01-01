@@ -4,10 +4,10 @@
 use crate::pass::Recipe;
 use crate::tracks::decoded_by;
 use std::sync::Arc;
-use sw_capture::keep::{Found, KeepReader};
 use sw_capture::{Captures, RunId, TrackId};
 use sw_describe::{Describe, Describers, Description};
 use sw_items::keep_rule::{StoredKeepAroundOwned, StoredKeepItemsOwned};
+use sw_keeps::{Found, KeepReader};
 use sw_link::PutOwned;
 use ww_si::Nanos;
 
@@ -60,8 +60,12 @@ impl Keeping {
         for put in puts {
             // a held value that is no longer known has no bytes
             let output = self.outputs.get(usize::from(put.port)).filter(|_| !put.item.is_empty());
-            let Some(Output { track, describer: Some(describer) }) = output else { continue };
-            let Some(told) = describer.describe(&put.item, 0, DIGITS) else { continue };
+            let Some(Output { track, describer: Some(describer) }) = output else {
+                continue;
+            };
+            let Some(told) = describer.describe(&put.item, 0, DIGITS) else {
+                continue;
+            };
             let found = Found { on: *track, start: put.start, end: put.end, line: &told.line };
             self.reader.found(found, |around| names(around, &told, describer.kind().name()));
         }
@@ -92,8 +96,8 @@ fn names(around: &StoredKeepAroundOwned, told: &Description, kind: &str) -> bool
     match &around.items {
         StoredKeepItemsOwned::Errors => told.is_trouble(),
         StoredKeepItemsOwned::Kind(wanted) => told.like.as_deref() == Some(wanted.as_str()) || wanted.as_str() == kind,
-        // a person sets them, no decoder makes one
-        StoredKeepItemsOwned::Markers => false,
+        // a person sets markers, no decoder makes one; the other came with the project of a newer version
+        StoredKeepItemsOwned::Markers | StoredKeepItemsOwned::Unknown(_) => false,
     }
 }
 

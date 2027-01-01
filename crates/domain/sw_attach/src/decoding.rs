@@ -410,6 +410,9 @@ pub(super) async fn follow(
     turn: Option<Turn>,
     (mut stopped, done): (oneshot::Receiver<()>, oneshot::Sender<Result<(), String>>),
 ) {
+    if let Some(session) = following.session.upgrade() {
+        following.wait_for_it(&*session, false);
+    }
     let dropped = match decode_all(following, turn, &mut stopped).await {
         Ok(following) => close(following).await,
         Err(error) => Err(error),
@@ -426,9 +429,6 @@ pub(super) async fn follow(
 async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &mut oneshot::Receiver<()>) -> Result<Following, String> {
     // a job cancelled ends the decoding: what is made stays until the decoder is detached, or its text changes
     let mut rests = false;
-    if let Some(session) = following.session.upgrade() {
-        following.wait_for_it(&*session, rests);
-    }
     while !is_over(stopped) {
         if let Some(turn) = turn.take() {
             let how = following.decode(turn, stopped).await;

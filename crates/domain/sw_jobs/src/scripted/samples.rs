@@ -513,7 +513,11 @@ pub(super) mod tests {
         let (captures, input) = recorded(&values);
         let samples = StoreSamples::open(&captures, input, None).expect("it reads");
         let (from, to) = samples.span().expect("it has samples");
-        let deviation = samples.stats(from, to, &|_| true).expect("samples").deviation.expect("its summaries keep the squares");
+        let deviation = samples
+            .stats(from, to, &|_| true)
+            .expect("samples")
+            .deviation
+            .expect("its summaries keep the squares");
         // the span leaves out the last sample
         let read = &values[..values.len() - 1];
         let count = f64::from(u32::try_from(read.len()).expect("few"));
@@ -524,7 +528,14 @@ pub(super) mod tests {
     }
 
     fn node(first: u64, items: u64, (min, max): (f64, f64)) -> Node {
-        Node { first, items: Count::new(items), min, max, sum: 0.0, squares: Some(0.0) }
+        Node {
+            first,
+            items: Count::new(items),
+            min,
+            max,
+            sum: 0.0,
+            squares: Some(0.0),
+        }
     }
 
     fn crossings(max: usize) -> Crossings {

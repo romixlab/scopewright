@@ -99,11 +99,7 @@ impl ItemDecoder {
 
     /// The decoder of a track whose items have no type of their own, such as a sound file's series (FILE-2).
     pub fn untyped() -> Self {
-        Self {
-            of: ItemType::Untyped,
-            name: UNTYPED.to_owned(),
-            accuracy: None,
-        }
+        Self { of: ItemType::Untyped, name: UNTYPED.to_owned(), accuracy: None }
     }
 
     /// The decoder of the items of `source`, a stream or an observed property: told by the describer of their type among `describers`, else

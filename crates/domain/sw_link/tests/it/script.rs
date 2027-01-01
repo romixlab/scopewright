@@ -106,7 +106,13 @@ fn all_the_app_says_arrives_as_it_was_said() {
         AnswerOwned::Names { names: Some(names()) },
         AnswerOwned::Span { span: Some(within()) },
         AnswerOwned::Summary {
-            summary: Some(Summary { min: -1.0, max: 2.0, mean: 0.5, count: Count::new(10_000_000), deviation: Some(0.1) }),
+            summary: Some(Summary {
+                min: -1.0,
+                max: 2.0,
+                mean: 0.5,
+                count: Count::new(10_000_000),
+                deviation: Some(0.1),
+            }),
         },
         AnswerOwned::Crossings {
             crossings: short!(vec![Crossing { at: Nanos::new(1), is_rising: true }]),

@@ -8,6 +8,8 @@ use sw_api_types::TrackId;
 use sw_commands::Commands;
 use sw_jobs::bands::{Band, NO_SOURCE};
 
+/// What the entry is called.
+const ENTRY: &str = "Uncertainty band";
 /// The id of the entry while the band is off: it turns it on.
 const SHOW: &str = "uncertainty.show";
 /// The id of the entry while the band is on: it turns it off.
@@ -23,7 +25,11 @@ pub(crate) fn offered_on_lane(commands: Commands, rest: LaneActions) -> LaneActi
     Box::new(move |lane| {
         let mut entries = rest(lane);
         entries.push(if lane.project.is_some() {
-            LaneAction { off: Some(COMPARED.to_owned()), checked: None, ..entry(None, true) }
+            LaneAction {
+                off: Some(COMPARED.to_owned()),
+                checked: None,
+                ..entry(None, true)
+            }
         } else {
             let (band, shows) = commands.band_of(lane.track);
             entry(band.as_ref(), shows)
@@ -37,7 +43,7 @@ fn entry(band: Option<&Band>, shows: bool) -> LaneAction {
     let about = "Draws how far off the values may be as a band around the curve";
     LaneAction {
         id: if shows { HIDE } else { SHOW }.to_owned(),
-        label: "Uncertainty band".to_owned(),
+        label: ENTRY.to_owned(),
         hover: band.map_or_else(|| about.to_owned(), |band| format!("{about}. {}", band.words)),
         off: Some(if band.is_some() { NOT_DRAWN } else { NO_SOURCE }.to_owned()),
         checked: Some(shows && band.is_some()),
@@ -56,14 +62,16 @@ fn read_id(id: &str) -> Option<bool> {
 
 /// The command of the entry `chosen`, said in words, as a call to send; `None` for another entry.
 pub(crate) fn command(api: Caller, chosen: &LaneActionChosen) -> Option<(String, Call)> {
-    let shows = read_id(&chosen.id)?;
-    let what = "Uncertainty band".to_owned();
-    Some((what.clone(), Box::pin(sent(api, chosen.track.track, shows, what))))
+    let (shows, track) = (read_id(&chosen.id)?, chosen.track.track);
+    Some((ENTRY.to_owned(), Box::pin(sent(api, track, shows))))
 }
 
-async fn sent(api: Caller, track: TrackId, shows: bool, what: String) -> Done {
+async fn sent(api: Caller, track: TrackId, shows: bool) -> Done {
     let result = api.session().bands().show(&api.cx(), track, shows).await;
-    Done::Sent { what, result: result.map_err(|error| error.to_string()) }
+    Done::Sent {
+        what: ENTRY.to_owned(),
+        result: result.map_err(|error| error.to_string()),
+    }
 }
 
 #[cfg(test)]

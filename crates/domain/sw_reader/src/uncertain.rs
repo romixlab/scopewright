@@ -122,7 +122,10 @@ pub fn spread_relation(run: RunId, of: TrackId) -> RelationDefOwned {
 /// The track whose means the deviations on the track `def` belong to; `None` for any other track.
 #[must_use]
 pub fn spread_of(def: &TrackDefOwned) -> Option<TrackId> {
-    let tie = def.relations.iter().find(|relation| relation.name == SPREAD && relation.values == RelationValues::None)?;
+    let tie = def
+        .relations
+        .iter()
+        .find(|relation| relation.name == SPREAD && relation.values == RelationValues::None)?;
     tie.target.as_ref().map(|target| TrackId(target.track.get()))
 }
 

@@ -58,8 +58,13 @@ fn the_mean_of_each_second_is_a_value() {
     let (unit, times, values) = series(&tracks);
     assert_eq!((unit, times), ("V", vec![at(0), at(1_000), at(2_000)]), "one at the start of each second");
     assert_near(values, &[1.0, 3.0, 3.0]);
-    let MadeData::Series { spread, .. } = &tracks[0].data else { panic!("a series") };
-    assert!(spread.len() == 3 && spread.iter().all(|spread| spread.deviation.abs() < 1e-9), "each is level: {spread:?}");
+    let MadeData::Series { spread, .. } = &tracks[0].data else {
+        panic!("a series")
+    };
+    assert!(
+        spread.len() == 3 && spread.iter().all(|spread| spread.deviation.abs() < 1e-9),
+        "each is level: {spread:?}"
+    );
 }
 
 #[test]

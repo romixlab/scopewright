@@ -87,7 +87,9 @@ mod tests {
 
     /// `data` with a deviation for each value.
     fn averaged(data: MadeData) -> MadeData {
-        let MadeData::Series { unit, points, .. } = data else { panic!("a series") };
+        let MadeData::Series { unit, points, .. } = data else {
+            panic!("a series")
+        };
         let spread = |(at, mean): &(SessionTime, f64)| Spread { at: *at, mean: *mean, deviation: mean.sqrt() };
         MadeData::Series { spread: points.iter().map(spread).collect(), unit, points }
     }

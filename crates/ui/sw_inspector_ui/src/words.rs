@@ -190,13 +190,20 @@ mod tests {
     const MS: i64 = 1_000_000;
 
     fn volts(number: f64) -> ValueNumberOwned {
-        ValueNumberOwned { number, unit: MaxLen::new("V".to_owned()).expect("short"), uncertainty: None }
+        ValueNumberOwned {
+            number,
+            unit: MaxLen::new("V".to_owned()).expect("short"),
+            uncertainty: None,
+        }
     }
 
     #[test]
     fn a_tooltip_names_the_source_of_an_uncertainty_and_makes_none_up() {
         assert_eq!(uncertainty(&volts(1.204)), "");
-        let known = |source| ValueNumberOwned { uncertainty: Some(Uncertainty { plus_minus: 0.003, source }), ..volts(1.204) };
+        let known = |source| ValueNumberOwned {
+            uncertainty: Some(Uncertainty { plus_minus: 0.003, source }),
+            ..volts(1.204)
+        };
         let averaged = uncertainty(&known(UncertaintySource::Averaged));
         assert!(averaged.contains("± 3 mV") && averaged.contains("standard deviation"), "{averaged}");
         let declared = uncertainty(&known(UncertaintySource::Declared { of_reading: 0.001, fixed: 0.002 }));
