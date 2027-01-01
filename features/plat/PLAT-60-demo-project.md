@@ -13,6 +13,9 @@ tests:
   - crates/product/scopewright/tests/it/pages.rs
   - crates/product/scopewright/tests/it/demo_loop.rs
   - crates/product/scopewright/tests/it/demo_tiles.rs
+  - crates/product/scopewright/tests/it/readme.rs
+media:
+  - crates/product/scopewright/tests/snapshots/readme_demo.png
 related: [PLAT-10, PLAT-87, SCR-13]
 agents:
   area: project
@@ -39,3 +42,5 @@ The pretend Portwright that comes with it is PLAT-10. The robot demo, which `ses
   `crates/ui/sw_timeline_ui/src/xy.rs`; test `scopewright/tests/it/demo_tiles.rs`).
 - Done: with the setting `start.script_tour` on, it brings the loop's tour as scripts on the timeline (SCR-13; test
   `sw_commands_tests/tests/it/demo_tour.rs`).
+- Done: the README shows the demo as the app opens it. The test `scopewright/tests/it/readme.rs` draws that picture and compares
+  it, without the bottom bar, whose count of bytes moves with the dependencies.

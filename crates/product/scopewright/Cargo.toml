@@ -271,6 +271,8 @@ eventfull_headless = { workspace = true }
 # a hub in memory, for the Devices page
 sw_devices = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
+# the picture of the README, cut above the bottom bar
+image = { workspace = true }
 # an agent's call that waits for the person, polled by the Agents window's test
 futures-lite = { workspace = true }
 # a library that logs through `log`, and the log's run read back from a scratch folder
