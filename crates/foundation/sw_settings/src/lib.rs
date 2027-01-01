@@ -28,7 +28,7 @@ mod updates;
 mod video;
 
 pub use agents::AgentsSettings;
-pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
+pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, ComputeThreads, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use bursts_read::{PresetsAlone, UnreadValue, presets_tool};
 pub use calls::{CallsSettings, SlowFrame};

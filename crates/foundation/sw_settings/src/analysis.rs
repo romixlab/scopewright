@@ -1,14 +1,19 @@
 //! What a save keeps of the derived tracks the analyses compute: per kind, their data or their recipe alone (TL-230),
-//! and whether a run placed on an analysed lane later is computed at once (TL-244).
+//! and whether a run placed on an analysed lane later is computed at once (TL-244). And on how many threads all of them
+//! compute (PLAT-88).
 
 use crate::session::Bytes;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::num::NonZeroUsize;
 
 /// What a save keeps of each analysis' results. A project always keeps a result's recipe; its data only as its kind's
 /// `save` says. A result whose data the project lacks is computed again when the project opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AnalysisSettings {
+    /// Threads that compute at once, shared by the analyses, filters, charts and decoders in turns (PLAT-88): all the
+    /// machine has, or a count. They run at low priority, except on Windows. A change takes effect at once.
+    pub threads: ComputeThreads,
     /// The spectrograms of sound tracks (TL-10): fast to compute again, large to keep.
     pub spectrogram: AnalysisKind,
     /// The bursts of series tracks (TL-15).
@@ -30,6 +35,7 @@ pub struct AnalysisSettings {
 impl Default for AnalysisSettings {
     fn default() -> Self {
         Self {
+            threads: ComputeThreads::All,
             spectrogram: AnalysisKind { save: SaveData::Never, added: AddedRun::Compute },
             bursts: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             rate: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
@@ -38,6 +44,26 @@ impl Default for AnalysisSettings {
             packets: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             operator: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             script: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
+        }
+    }
+}
+
+/// How many threads compute at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ComputeThreads {
+    /// As many as the machine runs at once.
+    All,
+    /// This many, at least one.
+    Count(NonZeroUsize),
+}
+
+impl ComputeThreads {
+    /// The count chosen; `None` for all the machine has.
+    pub fn chosen(self) -> Option<NonZeroUsize> {
+        match self {
+            Self::All => None,
+            Self::Count(count) => Some(count),
         }
     }
 }
@@ -88,8 +114,9 @@ impl SaveData {
 
 #[cfg(test)]
 mod tests {
-    use super::{AddedRun, AnalysisSettings, SaveData};
-    use crate::Bytes;
+    use super::{AddedRun, AnalysisSettings, ComputeThreads, SaveData};
+    use crate::{Bytes, tool};
+    use vc_settings::Layer;
 
     #[test]
     fn a_spectrogram_is_computed_again_and_the_others_are_saved_by_default() {
@@ -121,6 +148,23 @@ mod tests {
             settings.script,
         ];
         assert!(kinds.iter().all(|kind| kind.added == AddedRun::Compute), "{kinds:?}");
+    }
+
+    #[test]
+    fn all_threads_compute_unless_a_file_says_how_many() {
+        let threads = |text: &str| {
+            let loaded = tool("0.0.0").layers().text(Layer::User, "/u/scopewright.toml", text).resolve();
+            loaded.settings.analysis.threads
+        };
+        assert_eq!(threads(""), ComputeThreads::All, "the default");
+        assert_eq!(threads("[analysis]\nthreads = \"all\"\n"), ComputeThreads::All);
+        let three = threads("[analysis]\nthreads = { count = 3 }\n");
+        assert_eq!(three.chosen().map(|count| count.get()), Some(3));
+        assert_eq!(
+            threads("[analysis]\nthreads = { count = 0 }\n"),
+            ComputeThreads::All,
+            "no thread would compute nothing"
+        );
     }
 
     #[test]

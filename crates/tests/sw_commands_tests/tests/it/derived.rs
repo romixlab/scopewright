@@ -13,7 +13,7 @@ use std::path::Path;
 use sw_analyses_api::{Analyses as _, BurstsSettings, RateSettingsOwned, ResultLane, SpectrogramInfo};
 use sw_api::Scopewright as _;
 use sw_session_api::{JobStateOwned, Project as _, Session as _, SessionError};
-use sw_settings::{AnalysisKind, AnalysisSettings, Bytes, SaveData};
+use sw_settings::{AnalysisKind, AnalysisSettings, Bytes, ComputeThreads, SaveData};
 use ww_si::Nanos;
 
 /// The default analysis settings with the spectrogram's data saved as `save` says.
@@ -284,4 +284,20 @@ async fn an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps() {
         let found = analysed(&session, &cx).await.spectrograms.first().copied().expect("the kept spectrogram");
         assert_eq!(found, SpectrogramInfo { job: None, ..made }, "kept by {keep}: opens with its data");
     }
+}
+
+/// `analysis.threads` sizes the compute pool of the process as soon as the settings change, with no restart (PLAT-88).
+#[tokio::test(start_paused = true)]
+async fn the_threads_setting_sizes_the_pool_at_once() {
+    let bench = Bench::new();
+    let pool = sw_compute::shared();
+    let three = std::num::NonZeroUsize::new(3).expect("not zero");
+    let settings = AnalysisSettings {
+        threads: ComputeThreads::Count(three),
+        ..AnalysisSettings::default()
+    };
+    bench.commands.use_analysis_settings(settings);
+    assert_eq!(pool.threads().get(), 3);
+    bench.commands.use_analysis_settings(AnalysisSettings::default());
+    assert_eq!(pool.threads(), sw_compute::machine_threads(), "all the machine has");
 }
