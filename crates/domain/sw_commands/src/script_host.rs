@@ -162,7 +162,7 @@ impl ScriptHost for Process {
     }
 
     fn text_changed(&self, session: &Arc<Session>, actor: ActorId, script: ScriptId) {
-        self.decoders.text_changed(&crate::session::host_of(session), script);
+        self.decoders.text_changed(&crate::decoders::host_of(session), script);
         sw_jobs::scripted::text_changed(session, actor, script);
         self.looks.moved();
     }

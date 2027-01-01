@@ -1,7 +1,7 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
-use super::decoders::{self, attach_kept, host_of};
 use super::{Reply, SessionArea};
+use crate::decoders::{self, attach_kept, host_of};
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};

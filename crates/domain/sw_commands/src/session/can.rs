@@ -1,9 +1,9 @@
 //! `session.can`: frames sent on a CAN bus (CAN-7), and the DBC files of the project that name its signals (CAN-6).
 
+use super::Reply;
 use super::can_acts::{self, Acts};
-use super::decoders::attach_kept;
-use super::{Reply, dbc};
 use crate::can_calls;
+use crate::decoders::{attach_kept, dbc};
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, OutcomeOwned, SourceRefOwned};

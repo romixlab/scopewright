@@ -71,7 +71,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         // the first: what follows is computed and shown by them
         sw_data_commands::settings::follow(process, &**session);
         sw_scripts::opened(process, session);
-        left_out = crate::session::decoders::opened(process, session, me.id);
+        left_out = crate::decoders::opened(process, session, me.id);
         sw_jobs::recipes::resume((session, me.id));
         sw_layout_commands::layouts::arrange_project(process, session);
     }

@@ -1,7 +1,9 @@
 //! The decoders a project keeps attached (DEC-12): written down as a person or an agent attaches one, attached again when the
 //! project opens, and followed when an edit is taken back or done again.
 
-use super::{can_open, dbc};
+pub(crate) mod can_open;
+pub(crate) mod dbc;
+
 use crate::edits::{self, Args, edit_in};
 use crate::process::Process;
 use crate::state::Session;

@@ -37,6 +37,7 @@ mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
 mod data_host;
+mod decoders;
 mod default_colour;
 mod demo;
 mod demo_arm;

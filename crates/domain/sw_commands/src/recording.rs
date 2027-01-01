@@ -18,7 +18,7 @@ pub(crate) async fn record(
     let of = process.fixed(cx)?;
     let (spec, cameras) = crate::camera_record::split(spec);
     let cameras = crate::camera_record::Wanted::of(process, cx, cameras)?;
-    let held = crate::session::HeldBefore::of(&of.1).await;
+    let held = crate::decoders::can_open::HeldBefore::of(&of.1).await;
     let started = match (cameras, spec) {
         (None, Some(spec)) => within(&of, record_devices(process, cx, &of, spec)).await?,
         (Some(cameras), spec) => within(&of, cameras.record(cx, &of, spec)).await?,

@@ -114,6 +114,6 @@ pub(crate) fn tell_left_out(process: &Process, of: (sw_api_types::ActorId, Sessi
         && let Err(error) = crate::notify::tell(process, of, words)
     {
         // the log has the words already
-        crate::session::decoders::not_attached(&error);
+        crate::decoders::not_attached(&error);
     }
 }

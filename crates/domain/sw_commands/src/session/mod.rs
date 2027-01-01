@@ -9,9 +9,6 @@
 mod analyses;
 mod can;
 pub(crate) mod can_acts;
-mod can_open;
-mod dbc;
-pub(crate) mod decoders;
 mod delays;
 mod fields;
 mod history;
@@ -31,8 +28,6 @@ use crate::attaching;
 use crate::edits::edit_in;
 use crate::making;
 pub use analyses::KEEP_TASK;
-pub(crate) use can_open::HeldBefore;
-pub(crate) use decoders::host_of;
 pub use fields::TrackFields;
 pub(crate) use fields::unit_of_number;
 pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of};
