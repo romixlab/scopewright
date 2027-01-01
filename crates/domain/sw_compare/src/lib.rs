@@ -6,11 +6,11 @@
 //! each clock keeps every one placed, and moving it lines the projects up.
 
 use eventfull_core::{CallOwned, ClockRef, DropMapSegment, EntryRef, ItemRef, Place, ProjectId, PutMapSegment, RunId, TrackId};
-use eventfull_store::{Aborted, ClockGraph, Store};
+use eventfull_store::{Aborted, ClockGraph, Store, StoreError};
 use eventfull_time::{At, ClockKey, MapFit, MapSegment, Rounding, Tick, Ticks};
 use std::path::Path;
 use std::sync::Arc;
-use sw_capture::{CaptureError, Captures};
+use sw_capture::{CaptureError, Captures, RunWithLate};
 use sw_session_clock::WALL_CLOCK;
 use ww_si::exact_units::Ratio64;
 
@@ -281,17 +281,33 @@ fn walls(captures: &Captures, (member, run, track): (&Member, RunId, TrackId)) -
     let Some(store) = captures.store().referenced(member.project) else {
         return Ok(Vec::new());
     };
-    let read = store.read_run(run)?;
-    let reads = read.events.event_reads(track)?;
-    let first = reads.first_ordinal().unwrap_or(0);
-    let end = reads.end_ordinal().min(first.saturating_add(FIT_PAIRS_MAX));
-    let mut walls = Vec::new();
-    for ordinal in first..end {
-        if let Some(times) = reads.times(ordinal)? {
-            walls.push(Tick(times.start.saturating_add(placed.wall_zero.0)));
-        }
+    let starts = starts_of(&store, run, track)?;
+    let walls = starts.into_iter().map(|start| Tick(start.0.saturating_add(placed.wall_zero.0)));
+    Ok(walls.collect())
+}
+
+/// The starts of the events of track `track` of `run`, the first [FIT_PAIRS_MAX] in order of time, on the track's clock. One
+/// that came late is among them in its place.
+fn starts_of(store: &Store, run: RunId, track: TrackId) -> Result<Vec<Tick>, StoreError> {
+    let read = store.read_joined(run)?;
+    let reads = read.events(track)?;
+    let first = reads.first().unwrap_or(0);
+    let end = reads.end().min(first.saturating_add(FIT_PAIRS_MAX));
+    reads.iter_times(first..end)?.map(|times| times.map(|times| Tick(times.start))).collect()
+}
+
+/// The run whose tracks hold the items of `run`, one of this store or of an attached project: another one for a run of late
+/// items, else `run` itself.
+pub fn home_of(captures: &Captures, run: RunId) -> RunId {
+    let own = sw_capture::home_of(captures.store(), run);
+    if own != run {
+        return own;
     }
-    Ok(walls)
+    // the comparison shows no run of late items, so only the attached project knows whose it is
+    let state = captures.store().project().state();
+    let attached = state.references.keys().filter_map(|project| captures.store().referenced(*project));
+    let mut homes = attached.map(|store| sw_capture::home_of(&store, run));
+    homes.find(|home| *home != run).unwrap_or(run)
 }
 
 /// Session time `at` of this store as a tick of the clock of `run` that `member` anchors, through this store's
@@ -340,14 +356,17 @@ pub fn attached_span(captures: &Captures, run: RunId) -> Result<Option<(Tick, Ti
 ///
 /// [CaptureError::Store] when the track or the graph cannot be read.
 pub fn attached_item(captures: &Captures, item: ItemRef) -> Result<Option<(Tick, Tick)>, CaptureError> {
-    let members = members(captures)?;
-    let Some(member) = members.iter().find(|member| member.runs.contains(&item.run)) else {
+    let (members, run) = (members(captures)?, home_of(captures, item.run));
+    let Some(member) = members.iter().find(|member| member.runs.contains(&run)) else {
         return Ok(None);
     };
-    let Some(placed) = member.clock_of(captures.store(), item.run)? else {
+    let Some(placed) = member.clock_of(captures.store(), run)? else {
         return Ok(None);
     };
-    let Some(times) = captures.store().read_run(item.run)?.events.event_reads(item.track)?.times(item.ordinal)? else {
+    let Some(store) = captures.store().referenced(member.project) else {
+        return Ok(None);
+    };
+    let Some(times) = RunWithLate::open(&store, run)?.times_of(item)? else {
         return Ok(None);
     };
     let graph = captures.store().clock_graph()?;
@@ -449,4 +468,17 @@ fn put(clock: ClockKey, segment: MapSegment) -> CallOwned {
 /// `tick` of clock `from` on clock `to` through `graph`; `None` without a path.
 fn convert(graph: &ClockGraph, (from, tick): (ClockKey, Tick), to: ClockKey) -> Option<Tick> {
     graph.convert(At::new(from, tick), to, Rounding::NearestEven).ok().map(|on| on.mapped.at.tick)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_late_testkit::LateTrack;
+
+    #[test]
+    fn a_fit_takes_an_event_that_came_late_in_its_place() {
+        let made = LateTrack::of_texts().close();
+        let starts = starts_of(made.captures.store(), made.run, made.track).expect("the track reads");
+        assert_eq!(starts, [10, 20, 30, 40].map(Tick));
+    }
 }

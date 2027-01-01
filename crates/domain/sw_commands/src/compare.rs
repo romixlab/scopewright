@@ -293,7 +293,7 @@ pub(crate) fn route(
     }
     let captures = session.tapes().captures().clone();
     let members = sw_compare::members(&captures).map_err(|e| project::io("read", &e))?;
-    let owners: Vec<Option<&Member>> = targets.iter().map(|target| owner(&members, target)).collect();
+    let owners: Vec<Option<&Member>> = targets.iter().map(|target| owner(&captures, &members, target)).collect();
     let Some(Some(first)) = owners.first().copied() else {
         return stay();
     };
@@ -326,10 +326,10 @@ pub(crate) fn elsewhere<E>(error: CallError<SessionError>) -> CallError<E> {
 
 /// The compared project `target` names: that of its run, or of its comment or marker; `None` for one of the
 /// comparison's own, as a time.
-fn owner<'m>(members: &'m [Member], target: &TargetOwned) -> Option<&'m Member> {
+fn owner<'m>(captures: &Captures, members: &'m [Member], target: &TargetOwned) -> Option<&'m Member> {
     let run = match target {
         TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => track.run,
-        TargetOwned::Item(item) | TargetOwned::Items { first: item, .. } => item.run,
+        TargetOwned::Item(item) | TargetOwned::Items { first: item, .. } => sw_compare::home_of(captures, item.run),
         TargetOwned::Entry(EntryRef::Project(at)) => return members.iter().find(|member| member.project == at.project),
         _ => return None,
     };

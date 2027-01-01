@@ -34,3 +34,6 @@ inside one project still merge (TRK-21). Code: `sw_commands/src/compare.rs`, `sw
 `sw_compare/src/lib.rs`, `sw_session_api/src/compare.rs`, `sw_timeline_ui/src/compared.rs`. It
 opens on the span of the compared projects' recordings (`Tapes::attached_span`). Tests:
 `sw_commands_tests/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`, `scopewright/tests/it/opens_on_span.rs`.
+
+An item that came late to a track of a compared project is found by the run that holds it, for markers and for events that
+align.

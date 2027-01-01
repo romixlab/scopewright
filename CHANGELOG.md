@@ -738,6 +738,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A device connected without a hub, as in the browser, has its clock steered, so `clock.time_map` has points (PLAT-6).
 - The device list no longer shows an older state when two changes come at the same moment (PLAT-10, DEV-19).
 - Packets that came late open and select with their connection (NET-6).
+- Markers and links lead to items that came late to a lane (TL-377, AI-28).
+- A lasting link to an item that came late leads to its time, not to another item (PLAT-86).
+- A comparison aligns by events that came late too (PLAT-32).
 
 ### Removed
 

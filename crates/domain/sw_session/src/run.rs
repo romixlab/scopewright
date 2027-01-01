@@ -5,8 +5,8 @@ use crate::buses::BusTracks;
 use crate::made::{ITEM_HEAD_BYTES, MadeTracks};
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
-use sw_capture::eventfull_store::{EventItem, OpenSeries, Refused, RunSnapshot, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, TickSpan};
+use sw_capture::eventfull_store::{EventItem, OpenSeries, RunSnapshot, StoreError};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunWithLate, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use sw_session_clock::RunPlace;
 use ww_api::prelude::MaxLen;
@@ -377,23 +377,42 @@ impl Run {
         who.acts(&read, (range, self.place.shift), actor)
     }
 
-    /// The start and end ticks of `item` on the session's clock; `None` when the run has no such track, or the track
+    /// The start and end ticks of `item`, one of this run or one that came late to it, on the session's clock; `None` when the run has no such track, or the track
     /// no such item.
     pub(crate) fn item_times(&self, captures: &Captures, item: ItemRef) -> Result<Option<(i64, i64)>, StoreError> {
         let store = captures.store();
-        let times = if let Some(capture) = &self.capture {
-            let run = capture.snapshot();
-            let Some(track) = run.tracks.get(&item.track) else {
-                return Ok(None);
-            };
-            track.reads(store.cache().clone())?.times(item.ordinal)?
-        } else {
-            match store.read_run(item.run)?.events.event_reads(item.track) {
-                Err(StoreError::Refused(Refused::UnknownTrackId { .. })) => return Ok(None),
-                reads => reads?.times(item.ordinal)?,
-            }
+        let run = match &self.capture {
+            Some(capture) => RunWithLate::written(store, capture.snapshot()),
+            None => RunWithLate::kept(store, self.id)?,
         };
+        let times = run.times_of(item)?;
         let shift = self.place.shift.0;
         Ok(times.map(|times| (times.start.saturating_add(shift), times.end.saturating_add(shift))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::at;
+    use sw_capture::Ticks;
+    use sw_late_testkit::LateTrack;
+
+    #[test]
+    fn an_item_that_came_late_has_its_times_by_the_run_that_holds_it() {
+        let made = LateTrack::of_texts().close();
+        let [(holder, ordinal)] = made.late()[..] else {
+            panic!("one item came late")
+        };
+        let clock = made.captures.place_of(made.run).expect("it reads").expect("it is placed").clock;
+        let place = RunPlace { clock, shift: Ticks(100) };
+        let run = Run::closed((made.run, place), RunKind::Recording, (at(0), Some(at(100))), None);
+        let times = |run_id, ordinal| {
+            let item = ItemRef { run: run_id, track: made.track, ordinal };
+            run.item_times(&made.captures, item).expect("the track reads")
+        };
+        assert_eq!(times(holder, ordinal), Some((120, 120)));
+        assert_eq!(times(made.run, 1), Some((130, 130)), "the second of its own");
+        assert_eq!(times(holder, ordinal + 1), None);
     }
 }

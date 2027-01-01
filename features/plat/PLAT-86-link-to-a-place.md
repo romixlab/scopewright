@@ -61,3 +61,4 @@ of the crate `sw_address` list its keys. The links of an agent (`sw:12`, AI-28) 
 - In the web build (PLAT-6) the link stands after `#` in the page's address and waits for the project the person opens
   there. `?project=` names a file of the page's own server; another server and a redirect are refused. Links that a server
   shares are left for the design of sharing.
+- A link to an item that came late to its track leads to its track and time: the form of a link has no name for such an item.
