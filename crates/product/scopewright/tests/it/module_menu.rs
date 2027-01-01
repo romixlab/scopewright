@@ -88,8 +88,10 @@ fn a_module_turned_off_while_its_menu_is_open_leaves_it() {
 
 /// Chooses the entry "Do erase" of the made module in the menu of the lane, and waits for the question before the call.
 fn choose_erase(h: &mut Harness<'static, Settled>) {
-    open_lane_menu(h, TITLE);
-    for label in [TITLE, "Do erase"] {
+    // as the menu names it while it is folded
+    let submenu = format!("{TITLE} ⏵");
+    open_lane_menu(h, &submenu);
+    for label in [submenu.as_str(), "Do erase"] {
         h.get_by_label(label).scroll_to_me();
         h.run_steps(8);
         h.get_by_label(label).click();
