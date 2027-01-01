@@ -184,8 +184,8 @@ pub(crate) struct Marks {
 pub(crate) type Aimed<'a> = (&'a Timeline, &'a ViewState, Rect, Orientation);
 
 /// The time under the pointer of `ui` on the lanes `aimed` at; `None` beside them or under another window.
-pub(crate) fn pointed_at(ui: &Ui, (timeline, view, lanes, o): Aimed<'_>) -> Option<Tick> {
-    aim::pointed(ui, timeline, (view, lanes, o)).map(|pointed| pointed.at)
+pub(crate) fn pointed_at(ui: &Ui, (_, view, lanes, o): Aimed<'_>) -> Option<Tick> {
+    aim::tick_at(ui, (view, lanes, o))
 }
 
 impl Marks {
@@ -202,7 +202,7 @@ impl Marks {
     /// The first item under the pointer at the last right click on the lanes, and how many there were.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn clicked_items(&self) -> Option<crate::packets::Under> {
-        self.clicked?.items
+        self.clicked?.items.map(|under| (under.first, under.count))
     }
 
     /// Sends the changes of markers over `api` and takes their answers.
@@ -215,7 +215,7 @@ impl Marks {
     pub(crate) fn before(&mut self, ui: &Ui, session: Session<'_>, (timeline, view, lanes, o): Aimed<'_>) {
         let ctx = ui.ctx();
         self.editing.escape(ui);
-        let pointed = || aim::pointed(ui, timeline, (view, lanes, o));
+        let pointed = || aim::pointed(ui, session.captures, (timeline, view, lanes, o));
         if ctx.input(|input| input.pointer.secondary_clicked()) {
             self.clicked = pointed();
         }
