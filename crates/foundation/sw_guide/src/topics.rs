@@ -47,6 +47,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/devices.md"),
     },
     Topic {
+        name: "panels",
+        about: "write a panel for a bench as a file: values, fields, switches, buttons and charts of devices and settings",
+        text: include_str!("../guide/panels.md"),
+    },
+    Topic {
         name: "buses",
         about: "read and send on UART, I2C, SPI and pins, record a register, capture lines with a logic analyzer and decode them",
         text: include_str!("../guide/buses.md"),

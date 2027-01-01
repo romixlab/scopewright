@@ -1,0 +1,53 @@
+[package]
+name = "sw_panel_files_ui"
+description = "A panel file of a project drawn with the widgets of the device panels, beside its text"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the tile as a widget of the app: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+# the settings by their keys
+serde_json = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the widgets of the device panels
+ve_basics = { workspace = true }
+ve_device = { workspace = true }
+ve_theme = { workspace = true }
+# the settings of a project through the command API, as an agent changes them
+sw_api = { workspace = true, features = ["local"] }
+# what the person allowed, which no command carries
+sw_commands = { workspace = true }
+# the file as the Data page follows it, and its text
+sw_data_ui = { workspace = true }
+sw_plot_ui = { workspace = true }
+# the devices, with the gate and the questions of every device panel
+sw_device_panels = { workspace = true }
+sw_lane_ui = { workspace = true }
+sw_live = { workspace = true }
+sw_panels = { workspace = true }
+sw_tree = { workspace = true }
+# the panel itself: its text, its bindings, what it may set
+sw_panel_files = { workspace = true }
+sw_settings = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_fake_device = { workspace = true }
+sw_panel_testkit = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

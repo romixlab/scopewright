@@ -1,0 +1,29 @@
+//! What the person asked of a panel in one frame.
+
+use sw_panel_files::{NodeIndex, UseIndex};
+use ww_self::ValueOwned;
+
+/// One thing asked for. The panel changes only when the device or the project has answered.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Ask {
+    /// The property `path` of a device to take this value.
+    Set {
+        device: UseIndex,
+        path: String,
+        value: ValueOwned,
+        /// What it is then, in words: `3.3 V`.
+        said: String,
+    },
+    /// The method `path` of a device to run.
+    Call { device: UseIndex, path: String },
+    /// A value for `path` that is not sent, and why.
+    Refuse { device: UseIndex, path: String, why: String },
+    /// A setting of the project to take this value, as a person types it.
+    Setting { key: &'static str, text: String },
+    /// This page of these tabs.
+    Page { tabs: NodeIndex, page: usize },
+    /// The device under this role for an entry of the panel.
+    Role { device: UseIndex, role: String },
+    /// The panel to be allowed what its list says.
+    Allow,
+}
