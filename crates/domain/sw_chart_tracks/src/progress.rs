@@ -30,8 +30,9 @@ impl Progress {
         self.read.load(Ordering::Relaxed)
     }
 
-    /// Adds `items` just read.
+    /// Adds `items` just read, and lets the other jobs of the compute pool have their turns (PLAT-88).
     pub(crate) fn add(&self, items: Count<Item, u64>) {
         self.read.fetch_add(items.get(), Ordering::Relaxed);
+        sw_compute::give_way();
     }
 }

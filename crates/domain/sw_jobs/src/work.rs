@@ -31,7 +31,8 @@ pub trait Host: Send + Sync + 'static {
     /// Which of the session's stores its tapes are in: it counts the stores it opened.
     fn store(&self) -> u64;
 
-    /// Runs `work`, called `name`, until it is done, off the caller's thread.
+    /// Runs `work`, called `name`, until it is done, off the caller's thread: on the compute pool, in turns with the other
+    /// jobs (PLAT-88).
     ///
     /// # Errors
     ///

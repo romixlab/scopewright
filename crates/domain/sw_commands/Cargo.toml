@@ -24,6 +24,8 @@ test-support = [
 [dependencies]
 # what the gate leaves for a call until its command runs
 sw_calls = { workspace = true }
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 # the data area (DATA-1)
 sw_data_commands = { workspace = true }
 # the layouts area (PLAT-9)

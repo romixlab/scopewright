@@ -19,6 +19,8 @@ eventfull_signal_store = { workspace = true }
 inventory = { workspace = true }
 sw_capture = { workspace = true }
 sw_keeps = { workspace = true }
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 sw_describe = { workspace = true }
 sw_decode_api = { workspace = true }
 sw_can_items = { workspace = true }

@@ -1,0 +1,42 @@
+[package]
+name = "sw_compute"
+description = "The one pool all analysis work runs on: as many cores as the machine has or a setting says, at low priority, in turns between the jobs"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the threads of the pool counted in a type
+exact_units = { workspace = true, features = ["counting"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# lends what a job borrows to other threads, in safe code
+rayon = { workspace = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+# the nice value of a thread
+rustix = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# the priority of a thread, in safe code
+objc2-foundation = { workspace = true, features = ["std", "NSThread"] }
+
+# the page's event loop, between two pieces of a job
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-channel = { workspace = true }
+gloo-timers = { workspace = true, features = ["futures"] }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["MessageChannel", "MessagePort"] }
+
+[dev-dependencies]
+# a job that waits for its input
+futures-channel = { workspace = true }
+
+[lints]
+workspace = true

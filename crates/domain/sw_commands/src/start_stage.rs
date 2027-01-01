@@ -439,6 +439,15 @@ impl Tasks for Metered {
         let meter = self.meter.clone();
         self.rest.blocking(name, Box::new(move || meter.measured(work)))
     }
+
+    fn spawn_computing(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        self.rest.spawn_computing(name, Box::pin(Measured { work, meter: self.meter.clone() }))
+    }
+
+    fn computing(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        let meter = self.meter.clone();
+        self.rest.computing(name, Box::new(move || meter.measured(work)))
+    }
 }
 
 /// Work whose steps are measured; its waits between them are not.

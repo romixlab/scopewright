@@ -71,6 +71,7 @@ impl Frames {
             if progress.is_stopped() {
                 return Err(NoChart::Stopped);
             }
+            sw_compute::give_way();
             let imaginary = stretch.imaginary.and_then(|all| all.get(at..at + points));
             let is_whole = real.iter().chain(imaginary.unwrap_or_default()).all(|value| value.is_finite());
             if !is_whole {

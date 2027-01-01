@@ -145,7 +145,8 @@ async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &
         match after(grows, (stepped.all, stuck))? {
             After::Done => return Ok(true),
             After::Wait => growth.past(stepped.sealed, &job.stops()).await,
-            After::More => {}
+            // a short job does not wait for the end of this one (PLAT-88)
+            After::More => sw_compute::next_turn().await,
         }
     }
 }

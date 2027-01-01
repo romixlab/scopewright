@@ -392,7 +392,11 @@ impl Task {
     /// What the script asks before each step: whether the job was asked to stop.
     fn go(&self) -> Arc<dyn Fn() -> Go + Send + Sync> {
         let stop = self.stop.clone();
-        Arc::new(move || if stop.asked() { Go::End } else { Go::On })
+        Arc::new(move || {
+            // asked many times while the script runs: the other jobs get their turns (PLAT-88)
+            sw_compute::give_way();
+            if stop.asked() { Go::End } else { Go::On }
+        })
     }
 
     /// The settings its calls get; `None` once the job is asked to stop.

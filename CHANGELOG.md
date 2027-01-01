@@ -581,6 +581,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Analyses, filters, charts, decoders and imports share one pool of threads in turns, so short jobs finish early (PLAT-88).
+- Analyses use every core at low priority on Linux and macOS, so the window and recordings stay responsive (PLAT-88).
 - The README shows the demo, how to install, what works with and without a Portwright, and what is unfinished (PLAT-60).
 - Captures and streams of a logic analyzer store only where the channels change, so quiet lines take little room (LA-1).
 - A filter track of `id >= 256` is named "id from 256", not by the number just below it (TL-263).

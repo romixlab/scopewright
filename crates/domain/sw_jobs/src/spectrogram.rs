@@ -10,8 +10,7 @@ use crate::offer::{Offer, choice};
 use crate::spectrogram_made::wire;
 use crate::work::{Host, Reply, settings_refused};
 use eventfull_core::ClockSpan;
-use std::num::NonZeroUsize;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use sw_analyses_api::{ResultLane, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
@@ -19,7 +18,7 @@ use sw_capture::{Captures, TickSpan};
 use sw_producers::recorded;
 use sw_producers::series::Series;
 use sw_session_api::{JobId, SessionError, SpectrumWindow};
-use sw_sound::{EngineKind, SoundError, Spectrogram, SpectrogramThreads, SpectrogramThreadsError, WindowKind};
+use sw_sound::{EngineKind, SoundError, Spectrogram, SpectrogramThreads, ThreadSource, WindowKind};
 use wire_weaver::call::{CallError, Error};
 use ww_si::Count;
 use ww_si::exact_units::format::{Digits, Format};
@@ -37,11 +36,6 @@ pub const COMPUTE: &str = "spectrogram.compute";
 pub const REMOVE: &str = "spectrogram.remove";
 /// Samples of the track a job reads between two looks at its stop flag: about a second at 192 kHz.
 const BATCH: Count<Sample, u64> = Count::new(1 << 18);
-/// Most threads the spectrograms compute on; they take at most half the machine's.
-const THREADS_MAX: usize = 8;
-/// The threads every spectrogram of the process computes on, started with the first and kept: one pool, so
-/// spectrograms side by side share the machine's half instead of each taking it.
-static THREADS: LazyLock<Result<SpectrogramThreads, SpectrogramThreadsError>> = LazyLock::new(|| SpectrogramThreads::new(threads().get()));
 /// The FFT sizes offered wherever one is chosen, in points: a spectrogram's menu and the Spectrum view (TL-291).
 pub const FFT_SIZES: [Count<Sample, u32>; 16] = [
     Count::new(256),
@@ -103,6 +97,19 @@ pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
     reads: |store, input| Series::of_numbers(store, (input.run, input.track)).is_some(),
     live: true,
 };
+
+/// The compute pool of the process (PLAT-88): a batch of time steps is split over the cores no other job waits for.
+struct SharedPool;
+
+impl ThreadSource for SharedPool {
+    fn width(&self) -> usize {
+        usize::try_from(sw_compute::shared().threads().get()).unwrap_or(1)
+    }
+
+    fn run(&self, jobs: &mut [&mut (dyn FnMut() + Send)]) {
+        sw_compute::shared().for_each(jobs.iter_mut().collect(), |job| job());
+    }
+}
 
 /// A spectrogram being computed, and the time steps it wrote.
 struct Computing {
@@ -180,7 +187,7 @@ pub(crate) fn part<H: Host>(
     analysis::start(&KIND, (session, actor), (input, (lane, span), settings), |captures, options, window| {
         let input = (input.run, input.track);
         let settings = (producer(settings, (lane, window.read)), options);
-        let threads = THREADS.as_ref().map_err(threads_refused)?.clone();
+        let threads = SpectrogramThreads::shared(Arc::new(SharedPool));
         let begun = Spectrogram::begin(captures, input, settings, (window.range, threads));
         let spectrogram = begun.map_err(|error| refused(&error))?;
         let track = spectrogram.track();
@@ -433,18 +440,6 @@ fn producer(settings: SpectrogramSettings, (lane, span): (ResultLane, Option<Tic
         channel: settings.channel,
         ..sw_sound::SpectrogramSettings::stft(settings.fft.get(), settings.overlap.get())
     }
-}
-
-/// Threads of the spectrograms' pool: half the machine's, at least one, at most [THREADS_MAX].
-fn threads() -> NonZeroUsize {
-    let machine = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    NonZeroUsize::new((machine / 2).clamp(1, THREADS_MAX)).unwrap_or(NonZeroUsize::MIN)
-}
-
-/// The answer to a spectrogram whose threads did not start.
-fn threads_refused(error: &SpectrogramThreadsError) -> CallError<SessionError> {
-    analysis::failed(&KIND, error);
-    Error::internal(error.to_string()).into()
 }
 
 /// The answer to a spectrogram that did not begin.

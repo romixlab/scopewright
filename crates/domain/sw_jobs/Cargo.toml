@@ -43,6 +43,8 @@ sw_camera = { workspace = true }
 sw_can = { workspace = true }
 # which charts a lane has (TL-375)
 sw_chart_tracks = { workspace = true }
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 sw_describe = { workspace = true }
 # the eventfull producers the analyses run (TL-15, TL-17, TL-263, TL-264)
 sw_producers = { workspace = true }

@@ -26,6 +26,8 @@ serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_can = { workspace = true }
 sw_capture = { workspace = true }
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 # the words of an item, as its lane has them
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }

@@ -20,6 +20,8 @@ sw_can = { workspace = true }
 sw_can_items = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 sw_dbc = { workspace = true }
 sw_filter = { workspace = true }
 sw_looks = { workspace = true }

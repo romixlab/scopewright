@@ -217,11 +217,11 @@ pub(super) struct Job {
     pub(super) up: Option<[f64; 2]>,
 }
 
-/// Runs `job` on `captures` on the pool for blocking work of `commands`, waited for on `api`'s runtime.
+/// Runs `job` on `captures` on the compute pool, waited for on `api`'s runtime.
 pub(super) fn compute(api: &Api, commands: Commands, captures: Captures, job: Job) -> Promise<Shown, Failed> {
     sw_panels::spawn(api, TASK, move |_caller| async move {
         let work = move || run(&captures, job);
-        commands.blocking(TASK, work).await?.map_err(Failed::new)
+        commands.computing(TASK, work).await?.map_err(Failed::new)
     })
 }
 

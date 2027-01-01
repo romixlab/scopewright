@@ -34,7 +34,8 @@ impl SessionRuntime {
         self.runtime.handle()
     }
 
-    /// The session's background work: the long jobs on threads of their own, the disk work on the blocking pool.
+    /// The session's background work: the long jobs on threads of their own, the disk work on the blocking pool,
+    /// what computes on the compute pool.
     pub fn tasks(&self) -> Arc<dyn Tasks> {
         Arc::new(SessionTasks { handle: self.handle().clone() })
     }
@@ -53,8 +54,22 @@ impl Tasks for SessionTasks {
 
     fn blocking(&self, _name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
         // The task ends by itself and answers through `work`, so nothing joins it.
-        drop(self.handle.spawn_blocking(work));
+        if sw_compute::is_computing() {
+            // The runtime may start a thread for it, which takes the priority of the thread that asks and later saves a
+            // recording: a worker asks, whose priority is normal (PLAT-88).
+            drop(self.handle.spawn(async move { drop(tokio::task::spawn_blocking(work)) }));
+        } else {
+            drop(self.handle.spawn_blocking(work));
+        }
         Ok(())
+    }
+
+    fn spawn_computing(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        Threads.spawn_computing(name, work)
+    }
+
+    fn computing(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        Threads.computing(name, work)
     }
 }
 

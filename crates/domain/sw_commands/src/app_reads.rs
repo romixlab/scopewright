@@ -42,7 +42,7 @@ impl Commands {
     }
 
     /// Runs `work`, called `name`, on the session's pool for work that blocks, never on a thread that serves calls nor
-    /// the UI's: a view's computation over a track, such as a span's spectrum (TL-291). Ready with its answer.
+    /// the UI's: a look at the disk or into the store. Ready with its answer.
     ///
     /// # Errors
     ///
@@ -53,6 +53,20 @@ impl Commands {
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, wire_weaver::call::Error> {
         host::blocking(&*self.process.tasks, name, work).await
+    }
+
+    /// Runs `work`, called `name`, on the compute pool, in turns with the analyses (PLAT-88): a view's computation over a track,
+    /// such as a chart or a span's spectrum (TL-291). Ready with its answer.
+    ///
+    /// # Errors
+    ///
+    /// When the work cannot be started, or ends without an answer because it panicked.
+    pub async fn computing<T: Send + 'static>(
+        &self,
+        name: &str,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, wire_weaver::call::Error> {
+        host::computing(&*self.process.tasks, name, work).await
     }
 
     /// Where work that blocks runs, for a widget that reads the shown project's store itself.
