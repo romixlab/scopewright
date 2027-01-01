@@ -2,6 +2,7 @@
 //!
 //! No connection is held here: the caller says whose keys are connected now.
 
+use crate::looks::{Pace, Slot};
 use core::time::Duration;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -15,6 +16,8 @@ pub(crate) type Key = [u8; 32];
 
 /// Most guests one link takes at once, and most that ask at once, whatever is set: a list of them stays short.
 pub(crate) const PLACES_MAX: usize = 64;
+/// Calls about looks that one guest may have at once: two connections, each telling and asking.
+pub(crate) const LOOK_CALLS_MAX: usize = 4;
 /// Most guests let in that are remembered, those who are away among them.
 const LET_IN_MAX: usize = 128;
 /// Most keys remembered as refused. A key costs nothing to make, so an older one that asks again is no new danger.
@@ -35,6 +38,14 @@ pub(crate) struct Guest {
     pub(crate) requests: Arc<Semaphore>,
     /// One of its reads at a time waits for the upload, so guests take turns.
     pub(crate) turn: Arc<Semaphore>,
+    /// Its calls about looks that may still start: they take no place from its requests.
+    pub(crate) look_calls: Arc<Semaphore>,
+    /// Where it looks, once it told.
+    pub(crate) look: Option<Slot>,
+    /// How often it may tell where it looks.
+    pub(crate) tells: Pace,
+    /// How often it may ask where the others look.
+    pub(crate) hears: Pace,
 }
 
 /// The guests of a link.
@@ -86,7 +97,7 @@ impl Guests {
     }
 
     /// The guests let in that are connected.
-    fn looking<'a>(&'a self, connected: &'a BTreeSet<Key>) -> impl Iterator<Item = &'a Key> {
+    pub(crate) fn looking<'a>(&'a self, connected: &'a BTreeSet<Key>) -> impl Iterator<Item = &'a Key> {
         self.guests
             .iter()
             .filter(|(key, guest)| guest.is_in && connected.contains(*key))
@@ -121,6 +132,10 @@ impl Guests {
             sent: 0,
             requests: Arc::new(Semaphore::new(self.requests_max)),
             turn: Arc::new(Semaphore::new(1)),
+            look_calls: Arc::new(Semaphore::new(LOOK_CALLS_MAX)),
+            look: None,
+            tells: Pace::default(),
+            hears: Pace::default(),
         };
         self.next = self.next.wrapping_add(1);
         self.guests.insert(*key, guest);
@@ -135,6 +150,11 @@ impl Guests {
     /// The guest with `key`.
     pub(crate) fn get(&self, key: &Key) -> Option<&Guest> {
         self.guests.get(key)
+    }
+
+    /// The guest with `key`, if it is let in.
+    pub(crate) fn who_is_in(&mut self, key: &Key) -> Option<&mut Guest> {
+        self.guests.get_mut(key).filter(|guest| guest.is_in)
     }
 
     /// Notes that the guest with `key` was sent `len` bytes more.

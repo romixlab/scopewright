@@ -1,5 +1,5 @@
 //! What a guest may call at the other end of a link (SHR-1): say its name, list the files of the shared project, read
-//! ranges of them.
+//! ranges of them, and tell and learn who looks where (SHR-3).
 //!
 //! The connection has proven the link's secret before any of these is reached. All but [ShareGuestApi::knock] are refused
 //! until the owner says yes, and again once the owner ends the guest or the link.
@@ -9,7 +9,7 @@
 
 use ww_api::prelude::*;
 use ww_si::units::Item;
-use ww_si::{Bytes, Count, Millis};
+use ww_si::{Bytes, Count, Millis, Nanos};
 
 /// The protocol name (ALPN) of this API over iroh.
 pub const PROTOCOL: &[u8] = b"scopewright-share/1";
@@ -29,6 +29,12 @@ pub const REQUEST_LEN_MAX: Bytes<u32> = Bytes::new(256 << 10);
 pub const READ_LEN_MIN: Bytes<u32> = Bytes::new(64 << 10);
 /// The longest answer a guest's app takes, whatever the owner's PC would send.
 pub const ANSWER_LEN_MAX: Bytes<u32> = Bytes::new(8 << 20);
+/// Most lanes a selection names.
+pub const LANES_MAX: usize = 32;
+/// Most people one answer lists: the owner and as many guests as a link ever takes.
+pub const PEOPLE_MAX: usize = 65;
+/// Most looks a guest may tell in a second, and most answers about the others it may take in one.
+pub const LOOKS_PER_SECOND_MAX: u32 = 20;
 
 /// The API of a shared project, for the guests of its link.
 #[ww_api_root]
@@ -49,6 +55,16 @@ pub trait ShareGuestApi {
         generation: Generation,
         ranges: MaxLen<RefVec<'i, ByteRange>, RANGES_WIRE_MAX>,
     ) -> Result<FileBytes<'i>, GuestError>;
+
+    /// Tells where this guest looks now, in place of what it told before. Only the newest counts. More than
+    /// [LOOKS_PER_SECOND_MAX] are refused as `Busy`.
+    #[effect(read)]
+    fn look(look: Look<'i>) -> Result<(), GuestError>;
+
+    /// Where the owner looks, and the other guests where the owner lets them see each other: once it differs from `seen`,
+    /// or after `wait` at most.
+    #[effect(read)]
+    fn people(seen: PeopleMark, wait: Millis<u32>) -> Result<PeopleNow<'i>, GuestError>;
 }
 
 /// The owner's answer so far.
@@ -140,6 +156,74 @@ impl core::fmt::Debug for FileBytesOwned {
     }
 }
 
+/// A part of the time. Times of a look are nanoseconds since 1970, as each PC's session has a zero of its own.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Stretch {
+    /// Where it starts.
+    pub start: Nanos<i64>,
+    /// Where it ends, never before its start.
+    pub end: Nanos<i64>,
+}
+
+/// A track of the shared project, by its number there.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Lane(pub u64);
+
+/// Where a pointer is on the timeline.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Pointed {
+    /// The time under it, in nanoseconds since 1970.
+    pub at: Nanos<i64>,
+    /// The lane it is over.
+    pub lane: Option<Lane>,
+}
+
+/// A selection on the timeline.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Picked<'i> {
+    /// The time it covers.
+    pub span: Stretch,
+    /// The lanes it covers; empty where it covers all.
+    pub lanes: MaxLen<RefVec<'i, Lane>, LANES_MAX>,
+}
+
+/// Where somebody looks.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Look<'i> {
+    /// The pointer, while it is over the timeline.
+    pub pointer: Option<Pointed>,
+    /// What is selected.
+    pub picked: Option<Picked<'i>>,
+    /// The time the window shows, for those who follow; `None` while this one follows somebody.
+    pub shown: Option<Stretch>,
+}
+
+/// How far a guest knows where the others look. Zero knows nothing.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Default))]
+pub struct PeopleMark(pub u64);
+
+/// Who looks at the project besides the guest who asks.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct PeopleNow<'i> {
+    /// What the guest knows with this answer.
+    pub mark: PeopleMark,
+    /// All of them.
+    pub people: MaxLen<RefVec<'i, Person<'i>>, PEOPLE_MAX>,
+}
+
+/// Somebody who looks at the project.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Person<'i> {
+    /// Its number on the link; 0 is the owner.
+    pub id: u32,
+    /// What it calls itself. Nothing proves it.
+    pub name: MaxLen<&'i str, NAME_MAX>,
+    /// How long ago it last told where it looks.
+    pub still: Millis<u32>,
+    /// Where it looks.
+    pub look: Look<'i>,
+}
+
 /// Why a guest's call was refused.
 #[derive_shrink_wrap(
     borrowed,
@@ -165,6 +249,8 @@ pub enum GuestError {
     OutOfRange,
     /// The owner's PC cannot read the file now.
     Unreadable,
+    /// A time of the look ends before it starts.
+    BadLook,
 }
 ww_api::api_error!(GuestError);
 

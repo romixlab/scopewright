@@ -1,5 +1,6 @@
 //! A link of another PC opened here: the owner is asked, and then the project's files are read through a private cache.
 
+use crate::company::Company;
 use crate::files::PROJECT_FILE;
 use crate::ground::{Ground, address};
 use crate::link::Link;
@@ -38,6 +39,8 @@ const LOCK: &str = "in_use.lock";
 /// A link of another PC opened here.
 pub(crate) struct Join {
     pub(crate) id: JoinId,
+    /// Those who look at the project too.
+    pub(crate) company: Arc<Company>,
     state: Mutex<State>,
 }
 
@@ -76,7 +79,7 @@ impl Join {
             cache: None,
             is_left: false,
         };
-        Self { id, state: Mutex::new(state) }
+        Self { id, company: Arc::new(Company::new(id)), state: Mutex::new(state) }
     }
 
     /// Opens `link` as a guest called `name`, up to where the project can be shown.
@@ -113,6 +116,7 @@ impl Join {
             Err(RoadError::Refused) => return Ok(()),
             Err(error) => return Err(told(&error)),
         }
+        way.runtime.spawn(Arc::clone(&self.company).keep(Arc::clone(&road), Arc::clone(&way.news)));
         let runtime = way.runtime.clone();
         let opened = runtime.spawn_blocking(move || files_of(road, &way)).await.map_err(|failed| failed.to_string())?;
         let (files, cache) = opened?;

@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::error::Error as StdError;
 use std::sync::{Arc, LazyLock, Mutex};
 use sw_share_guest_api::{
-    ANSWER_LEN_MAX, ByteRange, FILES_MAX, FilesNowOwned, Generation, GuestError, KnockOwned, PROTOCOL, READ_LEN_MIN, ReadLimits, Seen,
-    TITLE_MAX,
+    ANSWER_LEN_MAX, ByteRange, FILES_MAX, FilesNowOwned, Generation, GuestError, KnockOwned, LookOwned, PROTOCOL, PeopleMark,
+    PeopleNowOwned, READ_LEN_MIN, ReadLimits, Seen, TITLE_MAX,
 };
 use tokio::runtime::Handle;
 use wire_weaver_client::snapshots::Resolver;
@@ -280,16 +280,54 @@ impl Road {
         wait: Duration,
         call: impl AsyncFnOnce(&GuestClient) -> Result<T, CallError<GuestError>>,
     ) -> Result<T, TransportError> {
-        let live = self.client().await.map_err(|error| match error {
+        let live = self.welcome().await?;
+        let answer = tokio::time::timeout(ANSWER_WAIT.saturating_add(wait), call(&live.client)).await;
+        self.answered(&live, answer).await
+    }
+
+    /// Tells the owner's PC where this one looks.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not told; once the owner lets this PC look no more, [Standing::is_over] holds.
+    pub(crate) async fn look(&self, look: LookOwned) -> Result<(), TransportError> {
+        let live = self.welcome().await?;
+        let answer = tokio::time::timeout(ANSWER_WAIT, live.client.look(look).call()).await;
+        self.answered(&live, answer).await
+    }
+
+    /// Who else looks, once it differs from `seen` or after `wait`.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::look].
+    pub(crate) async fn people(&self, seen: PeopleMark, wait: Duration) -> Result<PeopleNowOwned, TransportError> {
+        let live = self.welcome().await?;
+        let asked = Millis::new(u32::try_from(wait.as_millis()).unwrap_or(u32::MAX));
+        let answer = tokio::time::timeout(ANSWER_WAIT.saturating_add(wait), live.client.people(seen, asked).call()).await;
+        self.answered(&live, answer).await
+    }
+
+    /// [Self::client] for a call of the project's own.
+    async fn welcome(&self) -> Result<Live, TransportError> {
+        self.client().await.map_err(|error| match error {
             RoadError::Refused | RoadError::BadName => TransportError::refused(error),
             _ => TransportError::link(error),
-        })?;
-        match tokio::time::timeout(ANSWER_WAIT.saturating_add(wait), call(&live.client)).await {
+        })
+    }
+
+    /// What `answer` of a call on `live` comes to. One that came too late costs the connection.
+    async fn answered<T>(
+        &self,
+        live: &Live,
+        answer: Result<Result<T, CallError<GuestError>>, tokio::time::error::Elapsed>,
+    ) -> Result<T, TransportError> {
+        match answer {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(CallError::Device(GuestError::NoSuchFile | GuestError::OldGeneration))) => Err(TransportError::Gone),
             Ok(Err(CallError::Device(error @ (GuestError::TooMuch | GuestError::OutOfRange)))) => Err(TransportError::refused(error)),
             Ok(Err(CallError::Device(error @ GuestError::Unreadable))) => Err(TransportError::link(error)),
-            Ok(Err(error)) => Err(match self.failed(&live, error) {
+            Ok(Err(error)) => Err(match self.failed(live, error) {
                 RoadError::Refused => TransportError::refused(RoadError::Refused),
                 other => TransportError::link(other),
             }),
@@ -476,7 +514,9 @@ pub(crate) mod testing {
     use crate::ground::{Ground, address};
     use crate::link::Link;
     use core::time::Duration;
-    use sw_share_guest_api::{ByteRange, FileBytesOwned, FilesNowOwned, Generation, GuestError, KnockOwned, Seen};
+    use sw_share_guest_api::{
+        ByteRange, FileBytesOwned, FilesNowOwned, Generation, GuestError, KnockOwned, LookOwned, PeopleMark, PeopleNowOwned, Seen,
+    };
     use wire_weaver_client::CallError;
     use ww_api::prelude::MaxLen;
     use ww_iroh::iroh::Endpoint;
@@ -594,6 +634,24 @@ pub(crate) mod testing {
         pub async fn read(&self, name: &str, generation: Generation, ranges: Vec<ByteRange>) -> Answer<FileBytesOwned> {
             let (name, ranges) = (MaxLen::new(name.to_owned()).expect("a name"), MaxLen::new(ranges).expect("ranges"));
             answer(self.client.read(name, generation, ranges).call().await)
+        }
+
+        /// Tells where it looks.
+        ///
+        /// # Errors
+        ///
+        /// Why it may not.
+        pub async fn look(&self, look: LookOwned) -> Answer<()> {
+            answer(self.client.look(look).call().await)
+        }
+
+        /// Who else looks.
+        ///
+        /// # Errors
+        ///
+        /// Why it learns nothing.
+        pub async fn people(&self, seen: PeopleMark, wait: Millis<u32>) -> Answer<PeopleNowOwned> {
+            answer(self.client.people(seen, wait).call().await)
         }
 
         /// Waits until the other end closes the connection, and says why it did.

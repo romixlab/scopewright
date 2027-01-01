@@ -85,6 +85,7 @@ mod operators;
 mod packet_rows;
 #[cfg(not(target_arch = "wasm32"))]
 mod packets;
+mod people;
 #[cfg(not(target_arch = "wasm32"))]
 mod pictures;
 mod place;
@@ -168,6 +169,7 @@ pub use marks::{
     give_marker_key, take_time_picked,
 };
 pub use onto::{Onto, Zone, onto_at};
+pub use people::{CursorChoice, SEND_CURSOR, SHOW_CURSORS, give_cursor_choice, take_cursor_choice};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 pub use play::give_sound_out;
 #[cfg(not(target_arch = "wasm32"))]

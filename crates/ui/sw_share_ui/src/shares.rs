@@ -6,8 +6,11 @@ use egui::{Role, Ui, WidgetInfo};
 use sw_panels::{shown, shown_name};
 use sw_share_api::{GuestPresence, GuestViewOwned, GuestWay, ShareId, SharePhase, ShareViewOwned};
 use ve_basics::fold_rest;
-use ve_theme::props::{Group, notice};
+use ve_theme::props::{Group, Switch, notice};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+
+/// The switch of a link: whether its guests see each other.
+const TOGETHER: &str = "Guests see each other";
 
 /// The links `shares`, the newest first, those that ended under a fold.
 pub(crate) fn ui(ui: &mut Ui, shares: &[ShareViewOwned], acts: &mut Vec<Act>) {
@@ -55,6 +58,11 @@ fn live_ui(ui: &mut Ui, share: &ShareViewOwned, acts: &mut Vec<Act>) {
                 acts.push(Act::End(share.id));
             }
         });
+        let mut is_together = share.together;
+        let about = "Each guest sees the names of the others, where they point and what they select. Off, each sees you alone";
+        if ui.add(Switch::new(&mut is_together, TOGETHER).tooltip(about)).clicked() {
+            acts.push(Act::Together(share.id, is_together));
+        }
         if let Some(trouble) = &share.trouble {
             notice(ui, Tone::Crit, shown(trouble));
         }

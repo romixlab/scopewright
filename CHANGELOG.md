@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The owner and the guests of a link see each other's cursor and selection on the timeline, with the name (SHR-3).
+- A click on a name over the lanes moves the view with theirs, until an own scroll, zoom or Esc (SHR-3).
+- Switches hide the cursors of others, stop sending the own one, and keep the guests of a link apart (SHR-3).
 - A project opened by a link asks for exactly the bytes a view needs, many parts in one request (SHR-2).
 - "Try the robot demo" opens a made arm whose elbow encoder loses a step, seen in lanes and model (PLAT-87).
 - `session.demo` takes which demo to open, and the web page's address `?demo=arm` opens the robot demo (PLAT-87).

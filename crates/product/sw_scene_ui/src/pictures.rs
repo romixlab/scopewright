@@ -294,6 +294,9 @@ pub fn take(ctx: &egui::Context) {
     let waiting = std::mem::take(&mut *taking);
     taking.extend(waiting.into_iter().filter_map(|taking| scene.go_on(taking)));
     taking.extend(sent.into_iter().filter_map(|sent| scene.start(sent)));
+    if !taking.is_empty() {
+        sw_panels::pictured::tell(ctx);
+    }
 }
 
 /// The window that takes a picture, as its frame begins.

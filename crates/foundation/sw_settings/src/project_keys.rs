@@ -138,6 +138,8 @@ const KEYS: &[(&str, Side)] = &[
     ("share.upload", Out),
     ("share.name_max", Out),
     ("share.cache_max", Out),
+    ("share.show_cursors", Out),
+    ("share.send_cursor", Out),
 ];
 
 /// Lays the fields of each group of `from` over those of `to`, as a later settings file does.

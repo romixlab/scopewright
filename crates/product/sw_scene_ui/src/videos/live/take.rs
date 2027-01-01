@@ -468,6 +468,9 @@ fn follow_as(ctx: &egui::Context, begins: Begins) {
     }
     let windows: Vec<Shown> = scene::own(ctx).into_iter().collect();
     for take in takes {
+        if !take.is_over() {
+            sw_panels::pictured::tell(ctx);
+        }
         take.pass(ctx, &windows, begins);
     }
 }

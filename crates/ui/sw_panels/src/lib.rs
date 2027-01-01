@@ -20,6 +20,7 @@ pub mod dialog;
 pub mod every;
 pub mod inspected;
 pub mod notice;
+pub mod pictured;
 pub mod preview;
 pub mod puck;
 pub mod tile;

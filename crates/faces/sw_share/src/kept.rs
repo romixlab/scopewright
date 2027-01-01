@@ -40,6 +40,13 @@ pub(crate) struct Kept {
     pub(crate) ends: Option<u64>,
     /// How long it was to live, in seconds.
     pub(crate) life: Option<u32>,
+    /// Whether its guests see each other (SHR-3); so in a file of before there was a choice.
+    #[serde(default = "yes")]
+    pub(crate) together: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl fmt::Debug for Kept {
@@ -68,6 +75,7 @@ impl Kept {
             port: None,
             ends: None,
             life: None,
+            together: true,
         }
     }
 
@@ -114,11 +122,24 @@ impl KeptFile {
     /// The link that `file` keeps; `None` where another process serves it.
     fn take(file: PathBuf) -> io::Result<Option<(Self, Kept)>> {
         let Some(lock) = lock(&file)? else { return Ok(None) };
-        let Some(open) = open_own(&file)? else { return Ok(None) };
+        let Some(kept) = Self::read(&file)? else { return Ok(None) };
+        Ok(Some((Self { file, _lock: lock }, kept)))
+    }
+
+    /// Changes what the file keeps.
+    pub(crate) fn change(&self, change: impl FnOnce(&mut Kept)) -> io::Result<()> {
+        let mut kept = Self::read(&self.file)?.ok_or(io::ErrorKind::NotFound)?;
+        change(&mut kept);
+        let text = Zeroizing::new(serde_json::to_string(&kept).map_err(Error::other)?);
+        write_private(&self.file, &text)
+    }
+
+    /// What `file` keeps; `None` where there is none of this person's.
+    fn read(file: &Path) -> io::Result<Option<Kept>> {
+        let Some(open) = open_own(file)? else { return Ok(None) };
         let mut text = Zeroizing::new(String::new());
         open.take(FILE_MAX).read_to_string(&mut text)?;
-        let kept = serde_json::from_str(&text).map_err(Error::other)?;
-        Ok(Some((Self { file, _lock: lock }, kept)))
+        serde_json::from_str(&text).map(Some).map_err(Error::other)
     }
 
     /// Removes the file: its link ended.
@@ -165,6 +186,22 @@ mod tests {
         assert_eq!((*key, secret.bytes()), ([7; 32], &[9; 16]));
         file.remove().expect("removed");
         assert_eq!(std::fs::read_dir(&folder).expect("there").count(), 0);
+    }
+
+    #[test]
+    fn a_change_is_kept_and_a_file_of_before_reads_as_together() {
+        let root = tempfile::tempdir().expect("a folder");
+        let folder = root.path().join("shares");
+        let file = KeptFile::write(&folder, &kept()).expect("written");
+        file.change(|kept| kept.together = false).expect("changed");
+        drop(file);
+        let (file, read) = KeptFile::all(&folder).pop().expect("kept");
+        assert!(!read.together && read.keys().is_some());
+        let mut before: serde_json::Value = serde_json::to_value(kept()).expect("JSON");
+        before.as_object_mut().expect("an object").remove("together").expect("there");
+        let before: Kept = serde_json::from_value(before).expect("reads");
+        assert!(before.together);
+        file.remove().expect("removed");
     }
 
     #[cfg(unix)]

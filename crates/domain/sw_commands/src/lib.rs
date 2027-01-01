@@ -74,6 +74,7 @@ mod marks;
 mod memory;
 mod net;
 mod notify;
+mod onlookers;
 mod open_refused;
 #[cfg(not(target_arch = "wasm32"))]
 mod opened_elsewhere;
@@ -151,6 +152,7 @@ pub use logic_takes::{LogicRow, LogicShot, logic_shot};
 pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use page_files::{PageFile, PageFiles};
+pub use onlookers::{LOOK_LANES_MAX, LinkEnd, Look, Onlooker, OnlookerId, Picked, Pointed};
 pub use poses::Posed;
 pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
@@ -171,7 +173,7 @@ pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, Sta
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, NoCameras, ReportPngs};
 pub use sw_camera_in::CameraPicture;
-pub use sw_capture::Tick;
+pub use sw_capture::{Tick, TickSpan, TrackId};
 pub use sw_entries::EditTold;
 pub use sw_jobs::Ended;
 pub use sw_jobs::bursts::PresetLeftOut;

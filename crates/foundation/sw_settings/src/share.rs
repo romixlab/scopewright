@@ -47,6 +47,10 @@ pub struct ShareSettings {
     /// ago go first.
     #[schemars(with = "u64")]
     pub cache_max: Bytes,
+    /// Whether the pointers and the selections of the others show on your timeline while a project is shared.
+    pub show_cursors: bool,
+    /// Whether the others see where you point, what you select and what time you look at while a project is shared.
+    pub send_cursor: bool,
 }
 
 impl Default for ShareSettings {
@@ -66,6 +70,8 @@ impl Default for ShareSettings {
             upload: ShareUpload::Half,
             name_max: count(32),
             cache_max: Bytes::new(2 << 30),
+            show_cursors: true,
+            send_cursor: true,
         }
     }
 }

@@ -87,6 +87,16 @@ fn the_person_answers_who_asks_and_ends_who_looks() {
 }
 
 #[test]
+fn a_switch_of_the_link_keeps_its_guests_apart() {
+    let links = Arc::new(MadeUp::default());
+    links.set(vec![share(1, SharePhase::Live, vec![])], vec![]);
+    let mut h = panel(Some(&links));
+    h.get_by_label("Guests see each other").click();
+    h.run_steps(4);
+    assert_eq!(links.take(), ["set_together 1 false"]);
+}
+
+#[test]
 fn copy_link_puts_it_on_the_clipboard_and_never_on_the_screen() {
     let links = Arc::new(MadeUp::default());
     links.set(vec![share(1, SharePhase::Live, vec![])], vec![]);

@@ -17,6 +17,8 @@ pub(crate) enum Act {
     Answer(ShareId, GuestId, bool),
     /// Ends a guest.
     EndGuest(ShareId, GuestId),
+    /// Lets the guests of a link see each other, or not.
+    Together(ShareId, bool),
     /// Ends a link.
     End(ShareId),
     /// Ends every link.
@@ -61,6 +63,11 @@ const fn answered(yes: bool) -> &'static str {
     if yes { "The guest is let in" } else { "The guest is refused" }
 }
 
+/// What the person set for the guests of a link.
+const fn together(on: bool) -> &'static str {
+    if on { "The guests see each other" } else { "The guests no longer see each other" }
+}
+
 /// Runs `act`.
 pub(crate) async fn run(api: Caller, act: Act) -> Result<Done, Failed> {
     let (cx, area) = (api.cx(), api.share());
@@ -72,6 +79,7 @@ pub(crate) async fn run(api: Caller, act: Act) -> Result<Done, Failed> {
         Act::Copy(share) => area.link(&cx, share).await.map(Done::Link).map_err(not("The link was not copied")),
         Act::Answer(share, guest, yes) => said(area.answer(&cx, share, guest, yes).await, answered(yes), "The guest got no answer"),
         Act::EndGuest(share, guest) => said(area.end_guest(&cx, share, guest).await, "The guest is ended", "The guest was not ended"),
+        Act::Together(share, on) => said(area.set_together(&cx, share, on).await, together(on), "The link was not changed"),
         Act::End(share) => said(area.end(&cx, share).await, "The link is ended", "The link was not ended"),
         Act::EndAll => said(area.end_all(&cx).await, "Every link is ended", "The links were not ended"),
         Act::Join(link, name) => area.join(&cx, link, name).await.map(Done::Joined).map_err(not("The link was not opened")),
