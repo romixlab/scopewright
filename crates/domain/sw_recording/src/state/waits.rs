@@ -9,7 +9,7 @@ use sw_session_host::lock::locked;
 /// A source whose recording waits, as it is told while its device tells nothing.
 #[derive(Clone)]
 pub struct Away {
-    /// The source, by [away].
+    /// The source, by [away](crate::sources::away).
     pub info: SourceInfoOwned,
     /// What a sound card records at.
     pub(crate) format: Option<InputFormat>,

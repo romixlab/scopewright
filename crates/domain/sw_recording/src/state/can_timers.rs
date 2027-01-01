@@ -29,7 +29,7 @@ pub(crate) struct Sending {
 }
 
 /// Hears of a timer that ended by itself, as it was then, and why. It is called without a lock held, and never for one that
-/// [stop] ended or that did not start.
+/// [stop](crate::can_timers::stop) ended or that did not start.
 pub type OnOver = Box<dyn FnOnce(&CanTimerOwned, &Over) + Send>;
 
 /// Why a frame on a timer is sent no more, though nobody stopped the timer.

@@ -9,5 +9,10 @@ The devices under the roles and what is recorded of them:
 - `firmware`: the `firmware` area, which takes each device out of the session while it is updated.
 - `keeper`: what is remembered of each device over restarts.
 
+The modules depend one way. `streaming` is what a source streams over, and `state` what the process and its sessions keep:
+the bench, the inputs, the takes and the timers. Neither asks the app. `host` holds the traits that hand the state out, and
+every other module works through those. Of them `hub` stands below `sources`, `sources` below `record`, and `outside` above
+`record`. A type that the process keeps goes into `state`, what works on it into the module of its job.
+
 Layer `domain`, builds for wasm32 without the sound cards. It reaches the app through `RecordHost` and a session through
 `RecordedSession`, the `firmware` area through `FirmwareHost`. `sw_commands` implements all three.

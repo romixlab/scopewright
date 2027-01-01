@@ -111,7 +111,7 @@ pub struct Bench {
     /// Why this app cannot talk to a device, by its key, as found when it was last connected; kept until it is opened
     /// or unplugged (DEV-36).
     pub(crate) mismatched: BTreeMap<String, FirmwareMismatch>,
-    /// The keys of the devices that are kept out of the session ([Aside]).
+    /// The keys of the devices that are kept out of the session ([Aside](crate::hub::Aside)).
     pub(crate) aside: BTreeSet<String>,
 }
 
