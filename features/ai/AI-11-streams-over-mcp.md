@@ -15,6 +15,8 @@ agents:
 - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream,
   `session.history.changes` among them, answers each item at its position, its gaps and a cursor; `from` goes on from
   it.
+- `follow` answers as soon as `limit` items came. `more` tells that items are left: the next one is there already, or
+  the backlog of a resume is not at its end.
 - `follow` opens only streams that only read. `send` writes up to 256 items into a sink; each item passes the gate.
 - An item larger than a reply (`mcp.reply_max`) is never dropped in silence. A plain stream answers an error with both
   sizes. A counted one marks the item `unreadable` and goes on after it.

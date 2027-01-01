@@ -230,9 +230,27 @@ struct Taken {
     more: bool,
 }
 
+/// How long a `follow` waits for the next item.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wait {
+    /// Until its deadline.
+    Deadline,
+    /// Not at all: it has its `limit` items, and only looks whether one more is there.
+    Ready,
+}
+
 impl Taken {
     fn new() -> Self {
         Self { entries: Vec::new(), size: ReplySize::new(0), more: false }
+    }
+
+    /// How long the next item is waited for: with `room`'s limit reached, only one that is ready tells there is more.
+    fn wait(&self, room: &Room) -> Wait {
+        if self.entries.len() >= room.limit.get() {
+            Wait::Ready
+        } else {
+            Wait::Deadline
+        }
     }
 
     /// Keeps `entry` if it fits `room`; `false` when it did not, and the follow stops.
@@ -263,8 +281,8 @@ enum Next<T> {
     Waited,
 }
 
-/// The next item of `items`, or [Next::Waited] at the deadline of `until`; an item ready at the deadline still comes.
-async fn next<T>(items: &mut ItemStream<T>, until: &Until<'_>) -> Next<T> {
+/// The next item of `items`, or [Next::Waited] at the end of `wait`; an item ready by then still comes.
+async fn next<T>(items: &mut ItemStream<T>, until: &Until<'_>, wait: Wait) -> Next<T> {
     tokio::select! {
         biased;
         item = items.next() => match item {
@@ -272,6 +290,7 @@ async fn next<T>(items: &mut ItemStream<T>, until: &Until<'_>) -> Next<T> {
             Some(Err(error)) => Next::Failed(error),
             None => Next::Ended,
         },
+        () = std::future::ready(()), if wait == Wait::Ready => Next::Waited,
         () = until.clock.sleep_until(until.deadline) => Next::Waited,
     }
 }
@@ -284,7 +303,7 @@ async fn plain(
 ) -> Result<Map<String, Value>, FaceError> {
     let mut taken = Taken::new();
     let end = loop {
-        match next(&mut items, until).await {
+        match next(&mut items, until, taken.wait(&until.room)).await {
             Next::Item(bytes) => {
                 let value = read(&bytes).unwrap_or_else(|error| unreadable(&error));
                 if !taken.keep(value, &until.room)? {
@@ -312,8 +331,9 @@ async fn positioned(
     let mut taken = Taken::new();
     let mut reply = Map::new();
     let mut cursor: Option<Cursor> = None;
+    let mut live_from = 0;
     let end = loop {
-        let item = match next(&mut items, until).await {
+        let item = match next(&mut items, until, taken.wait(&until.room)).await {
             Next::Item(item) => item,
             Next::Failed(error) => break Some(Err(error)),
             Next::Ended => break Some(Ok(())),
@@ -321,6 +341,7 @@ async fn positioned(
         };
         if let Positioned::Session(session) = &item {
             reply.insert("session".to_owned(), session_json(session));
+            live_from = session.live_from;
             cursor = Some(Cursor {
                 session: session.session,
                 pos: session.resume_from.unwrap_or(session.live_from),
@@ -335,12 +356,19 @@ async fn positioned(
             cursor.pos = pos;
         }
     };
+    let more = is_more_left(&taken, cursor, (live_from, &until.room));
     reply.insert("items".to_owned(), Value::Array(taken.entries));
     if let Some(cursor) = cursor {
         reply.insert("next".to_owned(), json!({ "session": cursor.session, "pos": cursor.pos }));
     }
-    ending(&mut reply, taken.more, end);
+    ending(&mut reply, more, end);
     Ok(reply)
+}
+
+/// Whether items are left behind the reply: one came that it has no room for, or the limit ended it before the end of the
+/// backlog at `live_from`, whose next item was still on its way.
+fn is_more_left(taken: &Taken, cursor: Option<Cursor>, (live_from, room): (u64, &Room)) -> bool {
+    taken.more || taken.wait(room) == Wait::Ready && cursor.is_some_and(|cursor| cursor.pos < live_from)
 }
 
 /// `entry`, its value replaced by the reason where no reply has room for it: the cursor goes past it, so a reader is
