@@ -10,11 +10,11 @@ use core::num::{NonZeroU16, NonZeroU32};
 use sw_capture::{Capture, SeriesTrack, Tick, TickSpan, TrackHints};
 use ww_si::prefix::One;
 use ww_si::units::{Degree, Sample};
-use ww_si::{Count, Fixed, Magnitude, Micros};
+use ww_si::{Count, Fixed, Magnitude, MaybeNan, Micros};
 use ww_tape::Element;
 
-/// An angle in degrees.
-pub type Degrees = Fixed<Degree, One, f64>;
+/// An angle in degrees, computed without a check as no step of it can give a NaN.
+pub type Degrees = Fixed<Degree, One, f64, MaybeNan>;
 
 /// The name of the demo's pose set, and of the tape its joints are recorded on.
 pub const POSE_SET: &str = "arm";
@@ -38,7 +38,7 @@ pub const LOST_JOINT: &str = "elbow";
 pub const LOST_AT: Micros<u32> = Micros::new(5_000_000);
 
 /// How far the measured elbow is from its setpoint once the step is lost.
-pub const LOST_STEP: Degrees = Degrees::new(-15.0);
+pub const LOST_STEP: Degrees = Degrees::of(-15.0);
 
 /// How long the arm moves.
 pub const RECORDING: Micros<u32> = Micros::new(8_000_000);
@@ -63,19 +63,15 @@ struct Swing {
 
 /// How each of [JOINTS] moves.
 const SWINGS: [Swing; JOINTS.len()] = [
+    Swing { middle: Degrees::of(0.0), reach: Degrees::of(40.0), periods: 1.0 },
     Swing {
-        middle: Degrees::new(0.0),
-        reach: Degrees::new(40.0),
-        periods: 1.0,
-    },
-    Swing {
-        middle: Degrees::new(35.0),
-        reach: Degrees::new(12.0),
+        middle: Degrees::of(35.0),
+        reach: Degrees::of(12.0),
         periods: 2.0,
     },
     Swing {
-        middle: Degrees::new(70.0),
-        reach: Degrees::new(25.0),
+        middle: Degrees::of(70.0),
+        reach: Degrees::of(25.0),
         periods: 3.0,
     },
 ];
@@ -116,7 +112,7 @@ fn frames(joint: &str, swing: Swing) -> Vec<f32> {
         let setpoint = swing.at(f64::from(at) / f64::from(all));
         let is_lost = joint == LOST_JOINT && at >= lost_from;
         let measured = if is_lost {
-            Degrees::new(setpoint.get() + LOST_STEP.get())
+            Degrees::of(setpoint.get() + LOST_STEP.get())
         } else {
             setpoint
         };
@@ -141,7 +137,7 @@ fn single(angle: Degrees) -> f32 {
 impl Swing {
     /// The angle at `part` of the recording, 0 its start and 1 its end.
     fn at(self, part: f64) -> Degrees {
-        Degrees::new(self.middle.get() + self.reach.get() * libm::sin(TAU * self.periods * part))
+        Degrees::of(self.middle.get() + self.reach.get() * libm::sin(TAU * self.periods * part))
     }
 }
 
