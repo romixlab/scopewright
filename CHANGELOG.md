@@ -572,7 +572,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The sliders under a map get shorter where there are many, so that they stay in the tile (DATA-10).
 - The button of a folded legend counts the tables that the plot cannot hold: "32 of 40 tables" (DATA-10).
-- The tooltip of an axis shows its whole name and what a click does, also where the chart cuts it (DATA-5).
+- The tooltip of an axis shows its whole name and what a click does, also for a cut name (DATA-5).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).
 - `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).
