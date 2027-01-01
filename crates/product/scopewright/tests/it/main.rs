@@ -23,6 +23,7 @@ mod chart_cli;
 mod charts;
 mod check_cli;
 mod closed_tiles;
+mod config_project;
 mod data_import;
 mod data_outside;
 mod dated;

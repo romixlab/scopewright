@@ -2,11 +2,13 @@
 //! streams `main` gives it.
 
 use crate::cli::{Cli, Config};
+use crate::export_cli::{ProjectSettings, project_settings};
 use scopewright::Sources;
 use std::io::Write;
 use std::path::Path;
+use sw_settings::project_keys::{Base, Became};
 use sw_settings::{PresetsAlone, Settings, TOOL};
-use vc_settings::{Entry, Loaded, Part, Problem, Refused, Tool, show, show_json};
+use vc_settings::{Entry, Layer, Loaded, Part, Problem, Refused, Tool, show, show_json};
 use vc_ui::{Exit, ExitError, Paint, Warning, error_line};
 
 /// The sources of this process: the system, user and project files with `--config` in place of the project's, the
@@ -47,8 +49,15 @@ pub fn config(
     err: &mut dyn Write,
 ) -> Result<(), ExitError> {
     match command {
-        Config::Show { key, origin, json } => {
-            let loaded = load(tool, sources, err)?;
+        Config::Show { key, origin, json, of } => {
+            let own = load(tool, sources, err)?;
+            let project = project_settings(of, err)?;
+            // who asks for a project asks which values are the project's
+            let origin = *origin || project.is_some();
+            let loaded = match &project {
+                Some(project) => with_project((tool, sources), &own, project, err)?,
+                None => own,
+            };
             let entries = match key {
                 None => loaded.entries,
                 Some(key) => loaded.entries_at(key),
@@ -58,10 +67,45 @@ pub fn config(
                 let why = format!("there is no setting `{key}`: `scopewright config show` lists them");
                 return Err(ExitError::new(Exit::BAD_ARGS, why));
             }
-            show_entries(&entries, *origin, *json, out)
+            show_entries(&entries, origin, *json, out)
         }
         Config::Schema => writeln!(out, "{:#}", tool.schema()).map_err(broken),
     }
+}
+
+/// The settings as they hold in `project`: its values over the files of `own`, and under the environment and the command
+/// line, as in the app (DATA-11). A value that is not used is a warning to `err`.
+fn with_project(
+    (tool, sources): (&Tool<Settings>, &Sources),
+    own: &Loaded<Settings>,
+    project: &ProjectSettings,
+    err: &mut dyn Write,
+) -> Result<Loaded<Settings>, ExitError> {
+    let (_, became) = Base::new(own.settings.clone(), &own.entries).with(&project.values);
+    let mut layers = sources.layers(tool);
+    for (value, became) in project.values.iter().zip(became) {
+        let why = match became {
+            Became::Used => {
+                layers = layers.text(Layer::Project, &project.from, &format!("{} = {}", value.key, value.value));
+                continue;
+            }
+            // the origin of the value that holds says what sets it
+            Became::Overruled(_) => continue,
+            Became::NotForProjects(why) => why.to_string(),
+            Became::Wrong(_) if value.value.is_empty() => "this version cannot read what the project keeps there".to_owned(),
+            Became::Wrong(why) => why,
+        };
+        let unused = Warning(format!("the project's `{}` is not used: {why}", value.key));
+        writeln!(err, "{}", error_line(TOOL, &unused, Paint::stderr())).map_err(broken)?;
+    }
+    let mut loaded = layers.resolve();
+    for entry in &mut loaded.entries {
+        if entry.origin.layer == Layer::Project && entry.origin.source == project.from {
+            // a project has no lines
+            entry.origin.line = None;
+        }
+    }
+    Ok(loaded)
 }
 
 /// Writes `entries` as TOML, each with its origin when `origin` asks for it, or as JSON when `json` does.

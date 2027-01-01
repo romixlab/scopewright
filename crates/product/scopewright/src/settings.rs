@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_across::Across;
 use sw_settings::VideoSettings;
+use vc_settings::Entry;
 use ve_theme::settings::SettingsUi;
 
 pub use ve_settings::Sources;
@@ -155,13 +156,14 @@ impl Shared {
         self.0.version.load(Ordering::Acquire)
     }
 
-    /// Declares the pages of the settings on the Settings window, and those of the devices and the page `ctx` keeps. A
-    /// change reaches every window in its next frame.
-    pub(crate) fn declare(&self, ctx: &egui::Context, s: &mut SettingsUi<'_>) {
+    /// Declares the pages of the settings on the Settings window, and those of the devices and the page `ctx` keeps. `below`
+    /// draws under the control of each setting's row, and takes no settings: they are held meanwhile. A change reaches every
+    /// window in its next frame.
+    pub(crate) fn declare(&self, ctx: &egui::Context, s: &mut SettingsUi<'_>, below: &mut dyn FnMut(&mut egui::Ui, &Entry)) {
         let mut layered = self.layered();
         let before = layered.settings().clone();
         for (section, title, about) in PAGES {
-            layered.category(s, section, title, about);
+            layered.category_with_below(s, (section, title, about), below);
         }
         let not_saved = crate::undo::declare(&mut layered, s);
         let on_path = (layered.settings().exports.path_programs, fixed(&layered, PATH_PROGRAMS));

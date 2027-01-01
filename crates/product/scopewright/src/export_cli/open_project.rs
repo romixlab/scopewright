@@ -16,13 +16,12 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use sw_project_reader::nanos_of_text;
 use sw_serve::Window;
+use sw_settings::project_keys::ProjectValue;
 use vc_ui::{Exit, ExitError};
 
-/// What the command is called in the Agents panel.
-const NAME: &str = "scopewright export";
 /// Tracks asked for at once, so that an answer stays within the window's limit.
 const PAGE: usize = 50;
-/// Most pages of tracks read.
+/// Most pages of tracks, or of settings, read.
 const PAGES_MAX: usize = 1_000;
 /// Between two looks at the job.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -92,6 +91,25 @@ pub(super) async fn names(to: (&str, Option<Window>), told: &Told<'_>) -> Result
     Ok(lanes(&mut agent, told).await?.into_iter().map(|lane| lane.name).collect())
 }
 
+/// What the open project `name` sets (DATA-11).
+pub(super) async fn settings(to: (&str, Option<Window>), told: &Told<'_>) -> Result<Vec<ProjectValue>, ExitError> {
+    const PATH: &str = "data.settings";
+    let mut agent = find(to, told).await?;
+    let (mut all, mut after) = (Vec::new(), Value::Null);
+    for _page in 0..PAGES_MAX {
+        let page = agent.query(PATH, json!({ "after": after }), told).await?;
+        for one in page["settings"].as_array().ok_or_else(|| strange(PATH))? {
+            let text = |field: &str| one[field].as_str().map(str::to_owned).ok_or_else(|| strange(PATH));
+            all.push(ProjectValue { key: text("key")?, value: text("value")? });
+        }
+        after = page["next"].clone();
+        if after.is_null() {
+            return Ok(all);
+        }
+    }
+    Err(Exit::FAILURE.error(format!("the project has more than {PAGES_MAX} pages of settings")))
+}
+
 /// Every open project with its window: those of `window`, else of all that run.
 async fn opened(window: Option<Window>, told: &Told<'_>) -> Result<Vec<(Window, Value)>, ExitError> {
     let dir = sw_serve::socket_dir()
@@ -99,7 +117,7 @@ async fn opened(window: Option<Window>, told: &Told<'_>) -> Result<Vec<(Window, 
     let windows = window.map_or_else(|| sw_serve::running(&dir), |window| vec![window]);
     let (mut all, mut failed) = (Vec::new(), None);
     for one in windows {
-        let listed = async { Agent::connect(NAME, one, told).await?.query("session.list", json!({}), told).await };
+        let listed = async { Agent::connect(told.command(), one, told).await?.query("session.list", json!({}), told).await };
         match listed.await {
             Ok(projects) => {
                 let projects = projects.as_array().ok_or_else(|| strange("session.list"))?;
@@ -130,7 +148,7 @@ async fn find((name, window): (&str, Option<Window>), told: &Told<'_>) -> Result
         let why = format!("several open projects are called {name}, in the windows {window} and {other}: ");
         return Err(Exit::BAD_ARGS.error(why + "give --window N, or save one under another name"));
     }
-    let mut agent = Agent::connect(NAME, *window, told).await?;
+    let mut agent = Agent::connect(told.command(), *window, told).await?;
     agent.go_on_in(project["id"].clone());
     Ok(agent)
 }

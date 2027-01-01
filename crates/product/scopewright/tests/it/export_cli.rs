@@ -193,7 +193,7 @@ fn what_cannot_be_exported_says_why_and_writes_nothing() {
 
 /// Over the socket of a window: only there is a project open.
 #[cfg(unix)]
-mod in_the_app {
+pub(crate) mod in_the_app {
     use super::{ALL_SAMPLES, batches, command, levels, made, stored_bytes, told};
     use crate::keep::until;
     use crate::settled::TestSession;
@@ -212,7 +212,7 @@ mod in_the_app {
     use wire_weaver::CallContext;
 
     /// A window with the made project open, its sockets under `home` and its projects in `root`.
-    fn window(home: &Path, root: &Path) -> (TestSession, Harness<'static, Settled>) {
+    pub(crate) fn window(home: &Path, root: &Path) -> (TestSession, Harness<'static, Settled>) {
         let limits = sw_commands::Limits::default();
         let session = TestSession::on_files("roman", [3; 16], root.to_owned(), limits).expect("a session on files");
         let mut h = app_on(session.clone());

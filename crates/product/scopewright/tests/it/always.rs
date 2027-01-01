@@ -4,7 +4,7 @@ use crate::keep::until;
 use crate::project_layout::on_files;
 use crate::settled::TestSession;
 use crate::ui::app_on;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Tile};
 use sw_api::sw_api_types::ww_si::{Bytes, Nanos};
 use sw_api::sw_api_types::{ActorKind, AnswerOwned, Effects, Face, WallTime};

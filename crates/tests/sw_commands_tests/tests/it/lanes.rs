@@ -88,6 +88,7 @@ pub(crate) fn clock_of(bench: &Bench, run: RunId) -> u64 {
 pub(crate) fn added(added: AddedRun) -> AnalysisSettings {
     let defaults = AnalysisSettings::default();
     AnalysisSettings {
+        threads: defaults.threads,
         spectrogram: AnalysisKind { added, ..defaults.spectrogram },
         bursts: AnalysisKind { added, ..defaults.bursts },
         rate: AnalysisKind { added, ..defaults.rate },

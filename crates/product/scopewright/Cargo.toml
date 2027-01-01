@@ -198,6 +198,8 @@ logweaver_tracing = { workspace = true }
 sw_charts = { workspace = true }
 # `scopewright guide` (AI-31)
 sw_guide = { workspace = true }
+# the settings in a project's file, for `scopewright config show --project` (DATA-11)
+sw_data = { workspace = true }
 # `scopewright export`: a project's file read without the app (FILE-21)
 sw_capture = { workspace = true }
 sw_project_file = { workspace = true }

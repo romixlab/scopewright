@@ -3,7 +3,7 @@
 
 use crate::call_cli::{self, CallArgs};
 use crate::check_cli::CheckArgs;
-use crate::export_cli::{ExportArgs, windows};
+use crate::export_cli::{ExportArgs, ProjectArgs, windows};
 use crate::guide_cli::GuideArgs;
 use crate::script_cli::Script;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueHint};
@@ -50,7 +50,8 @@ Examples:
 /// What `scopewright config --help` says after its options.
 const CONFIG_HELP: &str = "Settings come in layers, the later over the earlier: the defaults, /etc/scopewright/
 scopewright.toml, ~/.config/scopewright/scopewright.toml, the nearest scopewright.toml
-in this folder or above it (or --config FILE), the SCOPEWRIGHT_* variables, then --set.
+in this folder or above it (or --config FILE), the open project, the SCOPEWRIGHT_*
+variables, then --set. A project sets how it is shown and analysed, never what is allowed.
 
 Examples:
   scopewright config show --origin         every setting and where it came from
@@ -293,7 +294,9 @@ pub enum Config {
     #[command(
         after_help = "Examples:\n  scopewright config show --origin         every setting and where it came from\n  \
                             scopewright config show mcp.socket       one setting\n  \
-                            scopewright config show mcp --json       the MCP settings as JSON"
+                            scopewright config show mcp --json       the MCP settings as JSON\n  \
+                            scopewright config show timeline --project bench.wwt\n                                          \
+                            what holds in that project"
     )]
     Show {
         /// Only this setting or section
@@ -305,6 +308,8 @@ pub enum Config {
         /// Print JSON, always with the origins
         #[arg(long)]
         json: bool,
+        #[command(flatten)]
+        of: ProjectArgs,
     },
     /// Print the JSON Schema of the settings: types, limits, doc lines and defaults
     #[command(after_help = "Examples:\n  scopewright config schema > scopewright.schema.json   for an editor that checks the file")]

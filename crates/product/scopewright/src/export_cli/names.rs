@@ -49,6 +49,13 @@ pub fn numbers(typed: &OsStr) -> Vec<CompletionCandidate> {
     filtered(open.unwrap_or_default(), typed)
 }
 
+/// The files of projects, and the projects open in the running windows.
+pub fn files_and_projects(typed: &OsStr) -> Vec<CompletionCandidate> {
+    let mut all = PathCompleter::any().filter(|path| is_project(path)).complete(typed);
+    all.extend(projects(typed));
+    all
+}
+
 /// The windows that run, for the completion of `--window`.
 pub fn windows() -> Vec<CompletionCandidate> {
     let running = sw_serve::socket_dir().map(|dir| sw_serve::running(&dir)).unwrap_or_default();

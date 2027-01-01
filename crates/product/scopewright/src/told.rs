@@ -13,8 +13,13 @@ const EVERY: Duration = Duration::from_millis(100);
 /// Back to the start of the line, and the line cleared.
 const CLEAR: &str = "\r\x1b[K";
 
-/// The standard error of an export.
+/// The command that writes a track, as the Agents panel lists it.
+const EXPORT: &str = "scopewright export";
+
+/// The standard error of a command: an export, or another that reads a project.
 pub(super) struct Told<'a> {
+    /// What the Agents panel of a window lists the command as.
+    command: &'static str,
     err: RefCell<&'a mut dyn Write>,
     /// Whether the progress is drawn: only where a person looks at a terminal.
     is_live: bool,
@@ -23,12 +28,24 @@ pub(super) struct Told<'a> {
 }
 
 impl<'a> Told<'a> {
+    /// That of an export.
     pub(super) fn new(err: &'a mut dyn Write) -> Self {
+        Self::of(EXPORT, err)
+    }
+
+    /// That of `command`.
+    pub(super) fn of(command: &'static str, err: &'a mut dyn Write) -> Self {
         Self {
+            command,
             err: RefCell::new(err),
             is_live: std::io::stderr().is_terminal(),
             drawn: RefCell::new(None),
         }
+    }
+
+    /// What the Agents panel of a window lists the command as.
+    pub(super) const fn command(&self) -> &'static str {
+        self.command
     }
 
     /// Draws how far the export is, over what was drawn before.
