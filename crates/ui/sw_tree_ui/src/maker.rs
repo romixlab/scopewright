@@ -66,6 +66,8 @@ pub(crate) struct Maker {
     sent: Started<()>,
     path: String,
     failed: Option<String>,
+    /// The file of the panel made last, empty for none: the groups of the next one are folded as at first.
+    made: String,
 }
 
 impl Maker {
@@ -103,7 +105,7 @@ impl Maker {
     fn poll(&mut self, ctx: &Context) {
         for ended in self.sent.poll() {
             match ended {
-                Ok(()) => *self = Self::default(),
+                Ok(()) => *self = Self { made: core::mem::take(&mut self.path), ..Self::default() },
                 Err(why) => {
                     // no tile of it opens, so none is to be unlocked
                     sw_panels::take_made(ctx, &self.path);
@@ -226,7 +228,7 @@ impl Maker {
         let usable: Vec<&Offered> = group.items.iter().filter(|item| item.words.is_ok()).collect();
         let count = usable.iter().filter(|item| self.ticked.contains(&item.path)).count();
         let title = format!("{called}: {count} of {} items ticked", group.items.len());
-        let salt = group.array.as_ref().unwrap_or(&group.path);
+        let salt = (group.array.as_ref().unwrap_or(&group.path), &self.made);
         let mut fold = FoldRest::new(ui, salt).default_open(ui, is_open);
         let header = fold.header(ui, title);
         Tip::new("Group")

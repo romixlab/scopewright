@@ -83,6 +83,19 @@ fn a_panel_that_exists_is_not_written_over() {
 }
 
 #[test]
+fn the_next_list_is_folded_as_the_first_was() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    choose(&mut h);
+    assert!(h.query_by_label("Put plug.vbus in the panel").is_some());
+    make(&mut h);
+    click(&mut h, "Make a panel");
+    h.run_steps(20);
+    assert!(h.query_by_label("plug: 0 of 4 items ticked").is_some(), "no item is ticked");
+    assert!(h.query_by_label("Put plug.vbus in the panel").is_none(), "its group is folded");
+}
+
+#[test]
 fn what_cannot_be_made_is_off() {
     let bench = Bench::new(true);
     let mut h = bench.view();
