@@ -1,10 +1,12 @@
 //! A track of one run copied onto another (SCR-1): its definition, its hints and where its items come from as they
-//! are, its items as a reader gives them. The copy keeps the track's id, so it shows on the same lane.
+//! are, its items as a reader gives them, or what the signals of a bank are. The copy keeps the track's id, so it shows on the same lane.
 
 use std::sync::Arc;
 use sw_api_types::eventfull_core::{ItemsOwned, TrackKindOwned};
 use sw_capture::eventfull_store::describe::is_grid;
-use sw_capture::eventfull_store::{EventsWriter, Refused, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter, describe};
+use sw_capture::eventfull_store::{
+    BankOptions, BankWriter, EventsWriter, Instants, Refused, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter, describe,
+};
 use sw_capture::{Capture, CaptureError, RunId, Tick, TickSpan, TrackHints, TrackId, bundle_hash};
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Byte;
@@ -73,7 +75,8 @@ impl TrackCopy {
         match &self.def.kind {
             TrackKindOwned::Series(_) => numbers && !is_grid(&self.def),
             TrackKindOwned::Events(_) => !matches!(self.def.repeat, TrackRepeat::Keyed(_)),
-            TrackKindOwned::Bytes | TrackKindOwned::Levels(_) | TrackKindOwned::Unknown(_) => false,
+            TrackKindOwned::Levels(_) => true,
+            TrackKindOwned::Bytes | TrackKindOwned::Unknown(_) => false,
         }
     }
 
@@ -137,6 +140,7 @@ pub struct CopyWriter {
 enum Kind {
     Events(EventsCopy),
     Series(SeriesCopy),
+    Bank(Box<BankWriter>),
 }
 
 struct EventsCopy {
@@ -180,6 +184,11 @@ fn add_kind(writer: &mut StoreWriter, def: &TrackDefOwned) -> Result<Kind, Captu
             last: None,
             pending: Vec::new(),
         }),
+        (TrackKindOwned::Levels(_), _) => {
+            // two changes of a signal at one time stay two
+            let options = BankOptions { instants: Instants::Every, ..BankOptions::default() };
+            Kind::Bank(Box::new(writer.add_bank_track(def, Tick(0), options)?))
+        }
         _ => Kind::Events(EventsCopy { writer: writer.add_events_track(def)?, reached: Tick(i64::MIN) }),
     })
 }
@@ -189,6 +198,7 @@ impl core::fmt::Debug for CopyWriter {
         let kind = match self.kind {
             Kind::Events(_) => "events",
             Kind::Series(_) => "series",
+            Kind::Bank(_) => "bank",
         };
         f.debug_struct("CopyWriter").field("kind", &kind).finish_non_exhaustive()
     }
@@ -233,12 +243,20 @@ impl CopyWriter {
         Ok(Self { kind })
     }
 
+    /// What writes a bank of signals, which takes levels and no items; `None` for any other track.
+    pub fn bank(&mut self) -> Option<&mut BankWriter> {
+        match &mut self.kind {
+            Kind::Bank(bank) => Some(bank),
+            Kind::Events(_) | Kind::Series(_) => None,
+        }
+    }
+
     /// Writes an item over `(start, end)` as a reader gives it: of a series its values little-endian, each stored
     /// number worth `scale`. A sample less than a period after the last is left out: two runs held the same stretch.
     ///
     /// # Errors
     ///
-    /// [CaptureError::Store] when the store refuses the item.
+    /// [CaptureError::Store] when the store refuses the item, or the track is a bank ([Self::bank]).
     pub fn push(&mut self, (start, end): (Tick, Tick), flags: u32, payload: &[u8], scale: Option<Magnitude>) -> Result<(), CaptureError> {
         match &mut self.kind {
             Kind::Events(events) => {
@@ -247,6 +265,7 @@ impl CopyWriter {
                 Ok(())
             }
             Kind::Series(series) => series.push(start, payload, scale),
+            Kind::Bank(bank) => Err(StoreError::Refused(Refused::WrongKind { number: bank.number() }).into()),
         }
     }
 
@@ -285,6 +304,7 @@ impl CopyWriter {
                 series.flush()?;
                 series.writer.seal()?;
             }
+            Kind::Bank(mut bank) => bank.seal()?,
         }
         Ok(())
     }

@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A clip of a span copies banks of signals, with what each signal was as the clip begins (SCR-1).
+- A program run on a part of a track takes banks of signals too (SCR-14).
 - Captures stored as banks of signals share one lane, with the names, triggers and menu a lane of bits has (LA-4).
 - `session.logic.name_row` names the rows of a bank of one-wire signals without scopes (LA-4).
 - `capture.*` reads a bank of signals as the changes of its signals, with each signal's name and value (AI-2).

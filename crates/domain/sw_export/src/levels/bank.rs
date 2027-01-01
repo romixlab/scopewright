@@ -60,7 +60,7 @@ impl Places {
     fn of_step<'a>(&'a self, step: &'a SignalStep) -> impl Iterator<Item = (usize, Level)> + 'a {
         let start = usize::try_from(step.signal.get()).ok().and_then(|signal| self.starts.get(signal));
         let lines = start.and_then(|start| self.lines.get(*start..)).unwrap_or_default();
-        lines.iter().zip(&step.wires).filter_map(|(line, wire)| Some(((*line)?, level(*wire))))
+        lines.iter().zip(step.wires()).filter_map(|(line, wire)| Some(((*line)?, level(wire))))
     }
 }
 

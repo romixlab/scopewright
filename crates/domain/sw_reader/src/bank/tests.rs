@@ -224,7 +224,7 @@ fn the_wires_of_each_signal_come_part_by_part_with_what_held_and_what_was_lost()
     let part = |part| -> Vec<(i64, u32, String)> {
         let steps = reader.signal_steps(Count::new(part)).expect("it reads").expect("the bank has the part");
         let letter = |wire: &Option<bool>| wire.map_or('?', |is_high| if is_high { '1' } else { '0' });
-        steps.iter().map(|step| (step.at.0, step.signal.get(), step.wires.iter().rev().map(letter).collect())).collect()
+        steps.iter().map(|step| (step.at.0, step.signal.get(), step.wires().iter().rev().map(letter).collect())).collect()
     };
     let of = |steps: &[(i64, u32, &str)]| -> Vec<(i64, u32, String)> {
         steps.iter().map(|(at, signal, wires)| (*at, *signal, (*wires).to_owned())).collect()
