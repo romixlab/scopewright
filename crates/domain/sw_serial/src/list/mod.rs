@@ -36,10 +36,8 @@ pub struct PcPort {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbPort {
     /// Its vendor id.
-    // spirit-level: allow(exact-units-plain-number) an identifier, not an amount
     pub vid: u16,
     /// Its product id.
-    // spirit-level: allow(exact-units-plain-number) an identifier, not an amount
     pub pid: u16,
     /// Who made it.
     pub maker: Option<String>,
@@ -50,7 +48,6 @@ pub struct UsbPort {
     /// Where it is plugged in, as bus and ports: `3-1.2`.
     pub place: String,
     /// The number of its interface the port is, which tells the ports of one adapter apart.
-    // spirit-level: allow(exact-units-plain-number) an identifier, not an amount
     pub interface: Option<u8>,
 }
 

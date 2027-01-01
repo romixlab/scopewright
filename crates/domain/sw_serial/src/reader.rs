@@ -1,6 +1,7 @@
 //! The thread that reads an open port: it alone waits for bytes, so nothing else does.
 
 use crate::chunks::{Chunker, Timing};
+use crate::lock::held;
 use crate::marked::{Arrived, Marked};
 use crate::marks;
 use crate::queue::Received;
@@ -15,7 +16,6 @@ use ww_si::Micros;
 const REST: Duration = Duration::from_millis(100);
 
 /// Most bytes of one read.
-// spirit-level: allow(exact-units-plain-number) the length of an array
 const READ_MAX: usize = 4_096;
 
 /// The clock of a port: the time since its device was made.
@@ -76,7 +76,7 @@ pub(crate) fn read_on(
 }
 
 fn timing(how: &Reading) -> Timing {
-    *how.timing.lock().expect("a panic while the timing was held poisoned it")
+    *held(&how.timing)
 }
 
 /// Whether nothing came: the line rests.

@@ -5,13 +5,14 @@
 use crate::chunks::Timing;
 use crate::fault::PortFault;
 use crate::line::{ControlLine, Levels, Line};
+use crate::lock::held;
 use crate::marks;
 use crate::queue::Received;
 use crate::reader::{PortClock, Reading, read_on};
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
@@ -173,7 +174,7 @@ impl Port {
     /// Has the thread look at what changed.
     fn look(&self) {
         if let Some(calls) = &*held(&self.calls) {
-            // no room means calls wait, and the thread looks before each
+            // without room there are calls waiting, and the thread looks before each
             calls.try_send(Order::Look).ok();
         }
     }
@@ -215,10 +216,6 @@ impl Port {
         *held = Some(calls.clone());
         (calls, Some(orders))
     }
-}
-
-fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a panic while a serial port's state was held poisoned it")
 }
 
 /// The baud rate of `config` as the systems take it: a whole number above 0.

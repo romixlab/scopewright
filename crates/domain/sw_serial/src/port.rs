@@ -2,11 +2,12 @@
 
 use crate::keys::{Keys, serial_of};
 use crate::list::{PcPort, PortSystem, UsbPort};
+use crate::lock::held;
 use crate::marks;
 use crate::serve::Served;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::sw_api_types::PRODUCT_MAX;
 use sw_api::sw_devices_api::{FIRMWARE_MAX, LOCATION_MAX, REASON_MAX, SERIAL_KEY_PREFIX};
@@ -100,15 +101,11 @@ impl<S: PortSystem> SerialPorts<S> {
     }
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a panic while the serial ports were held poisoned them")
-}
-
 impl<S: PortSystem> Shared<S> {
     /// Asks the system for its ports, and tells what changed.
     fn look(&self) {
         let (ports, state) = self.ask();
-        let mut held = locked(&self.held);
+        let mut held = held(&self.held);
         let is_changed = held.ports != ports || held.state != state;
         if let Serial::Off(why) = &state
             && held.state != state
@@ -125,7 +122,7 @@ impl<S: PortSystem> Shared<S> {
 
     /// The system's ports by key, and whether it told them.
     fn ask(&self) -> (BTreeMap<String, PcPort>, Serial) {
-        let mut asked = locked(&self.system);
+        let mut asked = held(&self.system);
         let (system, keys) = &mut *asked;
         match system.ports() {
             Ok(mut ports) => {
@@ -139,7 +136,7 @@ impl<S: PortSystem> Shared<S> {
 
     /// The server of the port of `key`, noted as open; `None` when there is no such port.
     fn opened(&self, key: &str) -> Option<Arc<Served>> {
-        let mut held = locked(&self.held);
+        let mut held = held(&self.held);
         if !held.ports.contains_key(key) {
             return None;
         }
@@ -152,7 +149,7 @@ impl<S: PortSystem> Shared<S> {
 
     /// Closes the port of `key`.
     fn closed(&self, key: &str) {
-        let mut held = locked(&self.held);
+        let mut held = held(&self.held);
         if held.open.remove(key)
             && let Some(served) = held.served.get(key)
         {
@@ -195,7 +192,7 @@ impl<S: PortSystem> Beside for Shared<S> {
     }
 
     fn merged(&self, mut merged: Listing) -> Listing {
-        let held = locked(&self.held);
+        let held = held(&self.held);
         let ports = held.ports.iter().map(|(key, port)| found((key, port), held.open.contains(key), &merged.found));
         let ports: Vec<Found> = ports.collect();
         merged.found.extend(ports);

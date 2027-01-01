@@ -27,6 +27,8 @@ mod line;
 #[cfg(not(target_arch = "wasm32"))]
 mod list;
 #[cfg(not(target_arch = "wasm32"))]
+mod lock;
+#[cfg(not(target_arch = "wasm32"))]
 mod marked;
 #[cfg(not(target_arch = "wasm32"))]
 mod marks;
