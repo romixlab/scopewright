@@ -444,6 +444,18 @@ impl Commands {
         self.shown().tapes().lane_filters().contains_key(&track)
     }
 
+    /// The keep rules of the session shown, each with what the track holds (REC-27). It reads the store's counts, so a window asks it
+    /// some times a second, not with every frame.
+    pub fn keep_rules(&self) -> Vec<sw_session_api::KeepRuleInfoOwned> {
+        crate::session::keep_rules_of(&self.shown())
+    }
+
+    /// Why `track` of the session shown takes no keep rule, in words; `None` when it takes one.
+    pub fn no_keep_rule(&self, track: TrackId) -> Option<&'static str> {
+        let captures = self.shown().tapes().captures().clone();
+        crate::session::lacks_keep_rule(&captures, track).unwrap_or(Some("the lane has no recording yet"))
+    }
+
     /// Has the filters of the session shown judge what lies in `range` first: the window shows it.
     pub fn filters_look_first(&self, range: &Range<Tick>) {
         self.process.lane_filters.look_first(self.shown().id, range);

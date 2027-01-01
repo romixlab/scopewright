@@ -121,6 +121,11 @@ impl Keeps {
         self.state().alone.contains(&at)
     }
 
+    /// The runs that have `track` in pieces of its own, the oldest first.
+    pub fn runs_of(&self, track: TrackId) -> Vec<RunId> {
+        self.state().alone.iter().filter(|(_, of)| *of == track).map(|(run, _)| *run).collect()
+    }
+
     /// Takes `rules` for those of the project, and has `store` apply them to the tracks it writes that they can take effect on.
     ///
     /// # Errors

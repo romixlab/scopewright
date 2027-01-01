@@ -98,7 +98,8 @@ pub struct KeepAround<'i> {
 pub enum KeepItems<'i> {
     /// Those that tell of trouble: a framing error, an address nobody answered, a value a check calls bad.
     Errors,
-    /// Those of one kind, as a card of the lane names it, such as `0x123`: a trigger.
+    /// Those of one kind, as a card of the lane names it, such as `0x123`, or by the name of their type, such as `I2cCall`: a
+    /// trigger.
     Kind(MaxLen<&'i str, KEEP_KIND_MAX>),
     /// The markers a person or an agent sets while the track is recorded: a mark by hand.
     Markers,
@@ -142,7 +143,7 @@ pub struct KeepRuleInfo<'i> {
     pub rule: KeepRule<'i>,
     /// Whether the rule lets go of data now.
     pub works: KeepWorks,
-    /// The newest recording under the rule; `None` before the first.
+    /// The newest recording under the rule, until it is saved or closed; `None` before the first.
     pub held: Option<KeepHeld<'i>>,
 }
 

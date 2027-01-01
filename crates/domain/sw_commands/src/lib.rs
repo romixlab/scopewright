@@ -64,6 +64,7 @@ mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
+mod keep_told;
 mod lane_checks;
 mod lasting;
 mod layout_host;

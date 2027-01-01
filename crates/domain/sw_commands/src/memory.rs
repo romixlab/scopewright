@@ -227,6 +227,7 @@ fn look(session: &Session, stores: u64, watch: &mut Watch) -> Then {
         let tapes = session.tapes();
         (tapes.captures().clone(), tapes.unstored(), tapes.recording().is_some())
     };
+    crate::keep_told::look(session, &captures);
     let Some(held) = counted(session, &captures, stores, watch) else {
         tell_forecast(session, None);
         return Then::Wait { at: None, timed: false };
