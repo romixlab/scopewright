@@ -8,7 +8,7 @@ use eventfull_store::{BankChunk, CodecError, RunReader, StoreError};
 use sw_api_types::TrackId;
 use sw_capture::{Tick, TickSpan};
 use ww_si::Count;
-use ww_tape::levels::StretchBuf;
+use ww_tape::levels::{LevelBuf, Planes, StretchBuf};
 
 /// Most edges a chart takes.
 const EDGES_MAX: usize = 1_000_000;
@@ -101,6 +101,11 @@ impl Wire {
 
     /// Takes the edges of `chunk`.
     fn take(&mut self, chunk: &BankChunk) -> Result<(), StoreError> {
+        if self.level.is_none() {
+            // what the signal is where its bank begins is no edge, but the change after it is one
+            let mut level = LevelBuf::default();
+            self.level = chunk.level_at_start(self.signal, &mut level).then(|| known(level.planes())).flatten();
+        }
         let mut read = StretchBuf::default();
         for stretch in chunk.stretches(self.signal) {
             if stretch.is_gap() {
@@ -111,13 +116,7 @@ impl Wire {
                 .changes(stretch, &mut read)
                 .map_err(|error| StoreError::Codec(CodecError::LevelsRead(error)))?;
             for (i, tick) in read.ticks().iter().enumerate() {
-                let planes = read.levels().part(i, 1, 1).map(|level| level.by_number());
-                let is_set = |plane: usize| {
-                    let words = planes.as_ref().and_then(|planes| *planes.get(plane)?);
-                    words.and_then(<[u64]>::first).is_some_and(|word| word & 1 == 1)
-                };
-                let level = (planes.is_some() && !is_set(OTHER)).then(|| is_set(0));
-                self.step(*tick, level);
+                self.step(*tick, read.levels().part(i, 1, 1).and_then(known));
             }
         }
         Ok(())
@@ -163,4 +162,14 @@ impl Wire {
         let cut = format!("The chart is of the first {EDGES_MAX} edges, the most it takes: select a shorter span for others.");
         self.is_cut.then_some(cut).into_iter().collect()
     }
+}
+
+/// The level of one wire; `None` for one that is neither 0 nor 1.
+fn known(level: Planes<'_>) -> Option<bool> {
+    let planes = level.by_number();
+    let is_set = |plane: usize| {
+        let words = planes.get(plane).copied().flatten();
+        words.and_then(<[u64]>::first).is_some_and(|word| word & 1 == 1)
+    };
+    (!is_set(OTHER)).then(|| is_set(0))
 }
