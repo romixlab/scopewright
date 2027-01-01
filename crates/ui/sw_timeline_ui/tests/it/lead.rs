@@ -108,3 +108,30 @@ fn the_puck_pauses_it_and_the_agent_leaving_ends_it() {
     h.run_steps(REST_STEPS);
     assert!(h.query_by_label(PAUSED).is_none() && h.query_by_label(FOLLOWS).is_none(), "nobody is followed");
 }
+
+/// A panel, such as the Robot view at the largest error, puts the playhead by the same command, in the person's name.
+#[test]
+fn the_timeline_goes_where_a_panel_of_the_person_puts_the_playhead() {
+    let (bench, mut h, track) = following();
+    h.get_by_label("Stop following").click();
+    h.run_steps(REST_STEPS);
+    let puts = |at: Option<i64>| {
+        let at = at.map(|ns| SessionTime::new(Nanos::new(ns)));
+        let served = bench.commands.clone().served();
+        bench
+            .run(served.view().set_cursor(&CallContext::local(), CursorId::Playhead, at))
+            .expect("the person moves it");
+    };
+    for ns in [400_000_000, 700_000_000] {
+        puts(Some(ns));
+        h.run_steps(REST_STEPS);
+        assert_eq!(crate::transport::playhead(&h), ns, "the timeline is there");
+        assert_eq!(playhead(&bench), Some(ns), "and does not put it back");
+    }
+    let lane = h.state().panel.lane_rect(track).expect("the lane is on screen");
+    click_at(&mut h, (first, track), lane.center().x);
+    h.run_steps(REST_STEPS);
+    let own = crate::transport::playhead(&h);
+    assert_ne!(own, 700_000_000, "a click of the person counts after it");
+    assert_eq!(playhead(&bench), Some(own));
+}

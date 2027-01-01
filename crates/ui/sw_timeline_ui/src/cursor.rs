@@ -1,7 +1,8 @@
 //! The timeline's cursor in the session's shared view (AI-5): where it rests is the view's playhead, which a panel or
 //! an agent reads with `view.get`, as File, Import does to place a file at the cursor (FILE-13). While a file plays
 //! or the view follows, the cursor moves every frame: it is sent once it rests. The other way, a link followed to a
-//! moment moves it ([crate::shown]), and so does the agent or program that the person follows.
+//! moment moves it ([crate::shown]), and so does the agent or program that the person follows, and a panel where the person
+//! clicks on a moment, such as the largest error of a robot's joint.
 
 use crate::drawn::Drawn;
 use crate::shown::{Lanes, held};
@@ -56,9 +57,15 @@ impl Shared {
         failed
     }
 
-    /// Goes where whoever the person follows put the playhead. While the person holds the lanes, that is dropped.
+    /// Where the view has the playhead, once it is not where this timeline put it: a panel of the person's moved it.
+    fn put_elsewhere(&self, commands: &Commands) -> Option<Option<SessionTime>> {
+        let sent = self.sent.filter(|_| self.calls.is_empty())?;
+        Some(commands.playhead()).filter(|now| *now != sent)
+    }
+
+    /// Goes where whoever the person follows, or a panel of theirs, put the playhead. While the person holds the lanes, that is dropped.
     fn go(&mut self, ctx: &egui::Context, (commands, drawn): (&Commands, &mut Drawn), lanes: Lanes) -> Result<(), String> {
-        let Some(PlayheadPut(at)) = commands.take_playhead() else {
+        let Some(at) = commands.take_playhead().map(|PlayheadPut(at)| at).or_else(|| self.put_elsewhere(commands)) else {
             return Ok(());
         };
         if lanes == Lanes::Drawn && held(ctx, drawn.lanes_area) {
