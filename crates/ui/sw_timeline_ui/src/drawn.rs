@@ -194,6 +194,7 @@ impl Drawn {
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
+        timeline.set_path_writer(Some(Box::new(crate::convention::AsPerson(commands.clone()))));
         let lanes = crate::xy::gpu_lanes(ctx, window).map(ModelLanes::new);
         let lane_folds = LaneFolds::given(ctx);
         let (layout, kept) = compared::Kept::of(commands, ("session", lane_folds));
@@ -344,7 +345,7 @@ impl Drawn {
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
         let clicked = on_heads.clicked;
-        // TODO(TL-384): write the orientation a person chose in the lane's menu as theirs, once the library hands it over
+        crate::convention::tell_refused(ui.ctx(), response.edit);
         ui.advance_cursor_after_rect(rect);
         self.seat(ui, rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());

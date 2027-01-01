@@ -9,8 +9,8 @@ use eventfull_view::decode::Decoders;
 use eventfull_view::icons::{IconTrack, OrientationPart, orientation_parts};
 use eventfull_view::series::radians_per;
 use sw_api_types::{SessionTime, TrackId};
-use sw_capture::{Actor, Captures};
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError, TrackFacts, TrackShape, Tracks};
+use sw_capture::{Actor, Captures};
 use sw_track_reads::{HeldNumber, NoNumbers, NumberPick, NumbersAt, Reply, TrackHost, TrackNumbersWanted, numbers_of_tracks};
 use ww_si::Index;
 

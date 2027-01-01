@@ -1,0 +1,32 @@
+//! Edits of the project that a view makes for its person without a command of the API: what the timeline's own menu changes
+//! (TL-384).
+
+use crate::Commands;
+use sw_api_types::EntryRef;
+use sw_api_types::eventfull_core::PathEditOwned;
+use sw_capture::eventfull_store::{Refused, StoreError};
+use sw_session::{Doer, Editor};
+use sw_session_api::ChangeKind;
+
+/// Why an edit of a caller that left is refused.
+const GONE: &str = "the session does not know this window any more";
+
+impl Commands {
+    /// Makes `edit` of a path in the project shown, as this handle's caller: an undo of theirs takes it back, and the project
+    /// counts it as unsaved.
+    ///
+    /// # Errors
+    ///
+    /// When the caller is not known any more, or the project refuses the edit, as one of a value that changed since.
+    pub fn edit_path(&self, edit: PathEditOwned) -> Result<EntryRef, StoreError> {
+        let session = self.shown();
+        let me = self.process.actors.me(self.caller);
+        let me = me.map_err(|_unknown| StoreError::Refused(Refused::Vetoed { why: GONE }))?;
+        let who = session.who_is(me.id);
+        let doer = Doer { name: &who.name, kind: who.kind };
+        let by = Editor { actor: who.id, doer, now: session.clock.now() };
+        let entry = session.change_tapes(|tapes| tapes.edit_paths(by, vec![edit]))?;
+        session.note(ChangeKind::Data);
+        Ok(entry)
+    }
+}

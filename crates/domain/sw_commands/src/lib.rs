@@ -39,6 +39,7 @@ mod demo_reset;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
+mod edits_for;
 mod export_host;
 mod export_programs;
 mod extent;

@@ -1,15 +1,19 @@
 //! A track of numbers as an orientation, from its lane's menu (TL-384): what the person chose is
-//! kept with the project.
+//! theirs, kept with the project and taken back by one undo.
 
 use crate::session::TestSession;
 use crate::sound::person_at_held;
 use crate::spectrogram::{choose, open_menu};
 use crate::{harness_of, settle};
 use eventfull_orientation::{TrackOrientationsOwned, path_of};
+use egui_kittest::kittest::Queryable as _;
 use std::num::{NonZeroU16, NonZeroU32};
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{History as _, Session as _};
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TickSpan, TrackHints};
 use sw_timeline_ui::TimelinePanel;
+use wire_weaver::CallContext;
 use ww_si::Magnitude;
 use ww_tape::Element;
 
@@ -54,16 +58,26 @@ fn kept(commands: &TestSession, track: TrackId) -> Option<String> {
 }
 
 #[test]
-fn an_orientation_chosen_in_the_lanes_menu_is_kept_with_the_project() {
+fn an_orientation_chosen_in_the_lanes_menu_is_the_persons_and_undone_by_one_step() {
     let (actors, clock) = person_at_held();
     let commands = TestSession::new(actors, clock);
     let imu = recorded(&commands);
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     assert_eq!(kept(&commands, imu.track), None, "nobody said it yet");
+    assert_eq!(commands.next_steps(commands.focused()).undo, None, "nothing was changed yet");
 
     open_menu(&mut h, imu.track);
     choose(&mut h, ORIENTATION);
     h.run_steps(2);
     assert_eq!(kept(&commands, imu.track).as_deref(), Some("wxyz, body to world, Z up"));
+    assert!(commands.next_steps(commands.focused()).undo.is_some(), "the choice is the person's");
+    assert!(h.query_by_label("The lane was not changed").is_none());
+
+    let served = commands.clone().served();
+    futures_lite::future::block_on(served.session().history().undo(&CallContext::local())).expect("taken back");
+    h.run_steps(2);
+    assert_eq!(kept(&commands, imu.track), None, "one step");
+    futures_lite::future::block_on(served.session().history().redo(&CallContext::local())).expect("done again");
+    assert!(kept(&commands, imu.track).is_some());
 }

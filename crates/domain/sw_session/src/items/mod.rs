@@ -29,9 +29,11 @@ use note::Note;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
     ANCHORS_MAX, AnchorOwned, BlobRef, CallOwned, ClockRef, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind,
-    MarkerOwned, NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UndoKinds, UndoStep, UserItemOwned,
+    MarkerOwned, NewItemOwned, PathEditOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UndoKinds, UndoStep,
+    UserItemOwned,
 };
 use sw_api_types::{ActorId, EntryRef, LookupError, SessionTime, TargetOwned};
+use sw_capture::eventfull_store::StoreError;
 use sw_capture::Actor;
 
 /// Who edits the project, and when.
@@ -318,6 +320,21 @@ impl Tapes {
     pub fn writes_as(&mut self, by: Editor<'_>) -> Actor {
         self.name_actor(by.actor, by.doer);
         Actor { id: by.actor, ..self.captures().actor() }
+    }
+
+    /// Makes `edits` of the project's paths as one entry of `by`, which one undo of theirs takes back. The session has unsaved
+    /// changes then.
+    ///
+    /// # Errors
+    ///
+    /// What the store refused, as a path that changed since the edit was made.
+    pub fn edit_paths(&mut self, by: Editor<'_>, edits: Vec<PathEditOwned>) -> Result<EntryRef, StoreError> {
+        let actor = self.writes_as(by);
+        let entry = self.captures().store().edit_paths_as(actor, edits)?;
+        if let EntryRef::Project(entry) = entry {
+            self.note_unsaved(entry);
+        }
+        Ok(entry)
     }
 
     /// Counts `entry`, an actor's, among the unsaved changes.
