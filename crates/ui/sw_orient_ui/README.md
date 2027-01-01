@@ -14,3 +14,7 @@ gives the lane the same model. Drawing and camera are `ve_view3d`'s. The turn is
 | `reading` | The time shown, the convention and the turn there |
 | `body` | The model with the ground and the axes, and how it is turned |
 | `choice` | The choice of the model, kept with the project |
+| `finding` | *Find from the data*: the ranked answers of `session.orientations.find`, each with its error |
+| `motions` | The mounting by three motions: level, tilted forward, turned left |
+| `asking` | A question to the session on its way, and its answer |
+| `keeping` | The answer picked, set by `session.orientations.set` |
