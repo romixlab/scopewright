@@ -42,6 +42,13 @@ pub fn projects(typed: &OsStr) -> Vec<CompletionCandidate> {
     filtered(open.unwrap_or_default(), typed)
 }
 
+/// The numbers of the projects open in the running windows, as the commands name them.
+pub fn numbers(typed: &OsStr) -> Vec<CompletionCandidate> {
+    let window = after(&comp_words(), "--app").and_then(|app| app.parse().ok());
+    let open = asked(async |told: &Told<'_>| open_project::numbers(window, told).await);
+    filtered(open.unwrap_or_default(), typed)
+}
+
 /// The windows that run, for the completion of `--window`.
 pub fn windows() -> Vec<CompletionCandidate> {
     let running = sw_serve::socket_dir().map(|dir| sw_serve::running(&dir)).unwrap_or_default();

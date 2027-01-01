@@ -18,6 +18,8 @@ use sw_project_reader::nanos_of_text;
 use sw_serve::Window;
 use vc_ui::{Exit, ExitError};
 
+/// What the command is called in the Agents panel.
+const NAME: &str = "scopewright export";
 /// Tracks asked for at once, so that an answer stays within the window's limit.
 const PAGE: usize = 50;
 /// Most pages of tracks read.
@@ -78,6 +80,12 @@ pub(super) async fn projects(window: Option<Window>, told: &Told<'_>) -> Result<
     Ok(open.collect())
 }
 
+/// The numbers of the open projects, each with its name.
+pub(super) async fn numbers(window: Option<Window>, told: &Told<'_>) -> Result<Vec<(String, String)>, ExitError> {
+    let open = opened(window, told).await?;
+    Ok(open.iter().map(|(_, project)| (project["id"].to_string(), named(project).to_owned())).collect())
+}
+
 /// The names of the tracks of the open project `name`.
 pub(super) async fn names(to: (&str, Option<Window>), told: &Told<'_>) -> Result<Vec<String>, ExitError> {
     let mut agent = find(to, told).await?;
@@ -91,7 +99,7 @@ async fn opened(window: Option<Window>, told: &Told<'_>) -> Result<Vec<(Window, 
     let windows = window.map_or_else(|| sw_serve::running(&dir), |window| vec![window]);
     let (mut all, mut failed) = (Vec::new(), None);
     for one in windows {
-        let listed = async { Agent::connect(one, told).await?.query("session.list", json!({}), told).await };
+        let listed = async { Agent::connect(NAME, one, told).await?.query("session.list", json!({}), told).await };
         match listed.await {
             Ok(projects) => {
                 let projects = projects.as_array().ok_or_else(|| strange("session.list"))?;
@@ -122,7 +130,7 @@ async fn find((name, window): (&str, Option<Window>), told: &Told<'_>) -> Result
         let why = format!("several open projects are called {name}, in the windows {window} and {other}: ");
         return Err(Exit::BAD_ARGS.error(why + "give --window N, or save one under another name"));
     }
-    let mut agent = Agent::connect(*window, told).await?;
+    let mut agent = Agent::connect(NAME, *window, told).await?;
     agent.go_on_in(project["id"].clone());
     Ok(agent)
 }

@@ -63,6 +63,22 @@ async fn answered(bench: &Bench, answer: AnswerOwned) {
     actors.answer(Connection::LOCAL, asked.id, answer, now).expect("answered");
 }
 
+/// AI-49.
+#[tokio::test]
+async fn a_program_that_only_looks_sees_every_window_and_is_no_actor() {
+    let (first, second) = (Bench::new(), Bench::new());
+    assert!(sw_serve::seen(&first.dir(), "looker").await.expect("a name").is_empty(), "no window runs");
+    let _one = first.host();
+    let face = sw_mcp::McpFace::new(&second.commands, sw_settings::McpSettings::default());
+    let _two = sw_serve::McpHost::start(face, &first.dir(), crate::OUTSIDE).expect("the second window");
+    let seen = sw_serve::seen(&first.dir(), "looker").await.expect("a name");
+    assert_eq!(seen.iter().map(|one| one.window).collect::<Vec<_>>(), [window(1), window(2)]);
+    if cfg!(any(target_os = "linux", windows)) {
+        assert!(seen.iter().all(|one| one.pid == Some(std::process::id())), "{seen:?}");
+    }
+    assert_eq!((first.actors(), second.actors()), (1, 1), "the person alone");
+}
+
 /// A program that takes everything.
 struct Quiet;
 

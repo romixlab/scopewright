@@ -16,6 +16,7 @@ mod at_playhead;
 mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
+mod call_cli;
 mod camera;
 mod camera_preview;
 mod chart_cli;

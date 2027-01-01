@@ -19,6 +19,7 @@ pub const LAUNCHER: ve_launch::Launcher<'static> = ve_launch::Launcher {
         "-h",
         "help",
         "mcp",
+        "call",
         "config",
         "check",
         "script",

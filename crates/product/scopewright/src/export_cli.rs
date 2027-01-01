@@ -12,7 +12,7 @@ mod stored;
 mod wanted;
 
 pub use args::ExportArgs;
-pub use names::windows;
+pub use names::{numbers, windows};
 pub use wanted::time;
 
 use self::output::Output;
