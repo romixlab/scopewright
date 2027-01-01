@@ -5,7 +5,6 @@
 
 mod form;
 mod menu;
-pub(crate) mod others;
 mod typed;
 mod values;
 
@@ -13,12 +12,12 @@ pub use menu::{ABOUT, Chosen, title, ui as menu};
 
 use crate::controls::{Act, Group, Item, Tool, picture};
 use crate::open::OpenTable;
+use crate::others::{self, Others};
 use crate::plot::{add_curve, has_fine_lines, heights, turn_fine_lines, view_group};
 use crate::reading::{Reader, Reading};
 use egui::{Context, ScrollArea, Ui};
 use eventfull_store::Store;
 use eventfull_timeline::input::input_map;
-use others::Others;
 use serde_json::Value;
 use std::sync::{Arc, Weak};
 use sw_chart_tables::{DocError, Field, Kind, Made, TableChart, Takes, field_title, kind_title};

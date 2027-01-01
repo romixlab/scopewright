@@ -3,8 +3,8 @@
 
 use super::read::Tables;
 use super::{Overlay, words};
-use crate::kind::others::Others;
 use crate::open::OpenTable;
+use crate::others::Others;
 use crate::reading::{Reader, Reading};
 use eventfull_dataset::Unit;
 use eventfull_dataset_view::PlotSpec;

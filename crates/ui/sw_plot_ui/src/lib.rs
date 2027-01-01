@@ -11,6 +11,7 @@ pub mod kind;
 mod limits;
 mod map;
 mod open;
+mod others;
 mod picked;
 mod plot;
 mod reading;

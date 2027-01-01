@@ -4,7 +4,7 @@ use super::edit::{Change, other};
 use super::legend::curve_button;
 use super::menu::{LOOKS, More, WIDTH, choice};
 use super::{PlotView, chart};
-use crate::kind::others::{free, under};
+use crate::others::{free, under};
 use egui::containers::menu::{MenuConfig, SubMenuButton};
 use egui::{DragValue, PopupCloseBehavior, Ui};
 use eventfull_dataset::{Column, Unit};
