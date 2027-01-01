@@ -11,6 +11,7 @@ use crate::draw::Draw;
 use crate::due::Due;
 use crate::folding;
 use crate::level;
+use crate::maker::{Device, Maker};
 use crate::question::{self, Guard};
 use crate::request::{self, Ask, Done, Opening, Pending};
 use crate::slot::Slots;
@@ -65,6 +66,8 @@ pub struct TreePanel {
     guard: Guard,
     /// The fields of what is recorded of the device, dragged by its labels; `None` for a view that reads no project.
     fields: Option<Arc<DeviceFields>>,
+    /// The panel file that the person makes of its items.
+    maker: Maker,
     /// When, in the frames' time in seconds, the open questions are read next.
     next_asked: f64,
 }
@@ -115,6 +118,7 @@ impl TreePanel {
                 policy: None,
             },
             fields: None,
+            maker: Maker::default(),
             next_asked: 0.0,
         }
     }
@@ -215,8 +219,11 @@ impl TreePanel {
         }
         let Some((named, model)) = self.reached(ui) else { return };
         let walking = self.walking;
+        let (mut maker, api, role) = (core::mem::take(&mut self.maker), self.api.clone(), self.role.clone());
         self.paint(ui, &model, settings, |draw, ui| {
-            crate::header::header(draw, ui, &named, walking);
+            crate::header::header(draw, ui, (&named, walking), &mut maker);
+            let device = Device { api: &api, role: &role, named: &named, model: &model };
+            maker.ui(ui, device, draw.places);
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 if !draw.settings.hide_docs {
                     crate::docs::draw(ui, &model.root.docs);
@@ -225,6 +232,7 @@ impl TreePanel {
                 level::level(draw, ui, &model.root, &Path::root());
             });
         });
+        self.maker = maker;
     }
 
     /// Draws with `paint` on the API of `model`, and sends what the drawing asked for.

@@ -35,7 +35,4 @@ A panel file (DEV-41) has two groups that give each part its place. In a `grid` 
 - **A narrow tile** packs a grid into half or a quarter of its columns and does not change the file. Parts cannot be moved then.
 - **A part higher than its place** scrolls in it. A chart fills its place.
 
-What stays open:
-
-- A grid or a free area inside a part of another one is arranged in the text only.
-- A part is added and removed in the text only.
+DEV-43 adds and removes parts by hand, and arranges a grid or a free area inside a part of another one.

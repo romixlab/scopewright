@@ -23,6 +23,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `panels.check` tells each faulty part of a panel with its line, and what its parts find (DEV-41).
 - The parts of a panel file can stand on a `grid` or in a `free` area in points (DEV-42).
 - "Arrange" on a panel moves and resizes its parts by hand or keyboard, and writes the file (DEV-42).
+- An unlocked panel lists the parts that fit each item of a device; a click adds one (DEV-43).
+- An item dragged from the tree of a device onto an unlocked panel becomes a part there (DEV-43).
+- Delete, a part's menu or a button removes a part of a panel; one undo brings it back (DEV-43).
+- "Arrange inside" arranges a grid, free area or section inside a part of another by hand (DEV-43).
+- "Make a panel" in a device's view makes a panel file from the ticked items and opens it unlocked (DEV-43).
 - "Orientation" in a lane's menu draws quaternions, angles or matrices as small turned models, kept with the project (TL-384).
 - "Show large" opens the model of such a track: at the pointer, playhead or live, with the age (TL-385).
 - A mesh file of the project can be that model, on the lane and large (TL-385).
