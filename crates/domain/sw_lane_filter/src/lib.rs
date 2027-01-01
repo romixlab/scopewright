@@ -3,6 +3,8 @@
 //! [Fields] is what the items of a track offer a filter, and reads its text. [LaneFilters] keeps one thread for each lane
 //! with a filter. It judges the runs of the lane, the visible part first, and goes on as they grow. Its results are
 //! snapshots, so a window that draws waits for no lock that a judging thread holds for long.
+//!
+//! [Watch] asks the same filter of the items of a recording as they come, for an entry that waits for one (SCR-15).
 
 mod fields;
 mod judge;
@@ -10,6 +12,7 @@ mod open;
 mod results;
 mod todo;
 mod tried;
+mod watch;
 mod worker;
 
 pub use fields::{Fields, Keep, NotFilterable, Offered};
@@ -27,6 +30,7 @@ use sw_session_host::lock::locked;
 use sw_track_reads::Placed;
 use tried::Changes;
 pub use tried::TriedFilter;
+pub use watch::{Watch, Watched};
 use worker::Worker;
 
 /// Most lanes with a filter in one project: each has a thread.
