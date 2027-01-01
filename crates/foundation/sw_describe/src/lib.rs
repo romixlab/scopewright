@@ -99,6 +99,8 @@ pub struct Description {
     pub short: String,
     /// Its class among the items of its type, 0 the usual one: what a lane colours it by.
     pub class: u8,
+    /// It tells of trouble, which no row at the title's right says ([Self::trouble]).
+    trouble: bool,
     rows: Vec<Row>,
     fields: Vec<Field>,
 }
@@ -175,6 +177,7 @@ impl Description {
             like: None,
             short,
             class,
+            trouble: false,
             rows: Vec::new(),
             fields: Vec::new(),
         }
@@ -192,6 +195,19 @@ impl Description {
     pub fn like(mut self, kind: String) -> Self {
         self.like = Some(kind);
         self
+    }
+
+    /// Says whether it tells of trouble, for one whose card has no value in [Tone::Error] to say so.
+    #[must_use]
+    pub fn trouble(mut self, is_trouble: bool) -> Self {
+        self.trouble = is_trouble;
+        self
+    }
+
+    /// Whether the item tells of trouble: a line error, a chip that did not answer, a value a check calls bad. A keep rule keeps
+    /// the data around such items (REC-27).
+    pub fn is_trouble(&self) -> bool {
+        self.trouble || self.rows.iter().any(|row| row.place == Place::Key(Tone::Error))
     }
 
     /// Adds the row `name` with `text`, to give a unit, a mark or its place in a card.
@@ -357,6 +373,18 @@ mod tests {
         assert_eq!((&*row.name, row.text.as_str(), &*row.unit, row.place), ("level", "−12.0", "dB", Place::Main));
         let [field] = told.fields() else { panic!("one field: {told:?}") };
         assert_eq!((&field.value, field.decimals), (&level, Decimals::Places(1)), "the field keeps every digit");
+    }
+
+    #[test]
+    fn an_item_tells_of_trouble_by_its_own_word_or_a_value_in_red() {
+        let plain = || Description::new("one".to_owned(), String::new(), 1);
+        assert!(!plain().is_trouble(), "a class alone is no trouble");
+        assert!(plain().trouble(true).is_trouble());
+        let mut told = plain();
+        told.row("ended", String::new()).outcome(Tone::Warn);
+        assert!(!told.is_trouble(), "a cancelled command is no fault");
+        told.row("ended", String::new()).outcome(Tone::Error);
+        assert!(told.is_trouble());
     }
 
     #[test]

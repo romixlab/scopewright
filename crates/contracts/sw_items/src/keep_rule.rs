@@ -98,6 +98,15 @@ pub enum StoredKeepDisk {
     Everything,
 }
 
+#[cfg(feature = "std")]
+impl TrackKeepRuleOwned {
+    /// The longest of what stays before an item, 0 for a rule around none; a margin below 0 counts as none.
+    pub fn before_max(&self) -> Nanos<i64> {
+        let before = self.around.iter().map(|around| around.before);
+        before.fold(Nanos::new(0), Nanos::max)
+    }
+}
+
 /// The rule that the item `value` of type `path` of `krate` holds; none for an item of another type, or one that does not read.
 #[cfg(feature = "std")]
 pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<TrackKeepRuleOwned> {

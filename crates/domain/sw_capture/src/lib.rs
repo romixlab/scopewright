@@ -19,6 +19,7 @@ mod device;
 mod events;
 mod files;
 mod head;
+pub mod keep;
 mod kept_off;
 mod lanes;
 mod late;
@@ -31,20 +32,20 @@ mod stamp;
 
 use eventfull_core::{InputReadOwned, ProducerOwned, RunRecordOwned, TrackIdentityOwned, TrackReadOwned, TypedItemOwned};
 use eventfull_store::{
-    CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
+    CloseAs, EventsChain, EventsOptions, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
     StoreOptions, StoreWriter, describe,
 };
 use eventfull_time::{At, ClockError, Rounding};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock, Weak};
 use sw_items::ItemCrate;
 use sw_session_clock::{PRODUCER, Placement, RunPlace, SessionClock, WALL_CLOCK};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
 use ww_tape::ClockNum;
-use ww_tape::TrackRepeat;
+use ww_tape::{TrackDefOwned, TrackRepeat};
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 use carried::Carried;
@@ -173,6 +174,8 @@ pub struct Captures {
     lanes: lanes::Lanes,
     /// How far the sources written now are behind (REC-26).
     delays: sw_delay::Delays,
+    /// The keep rules of the tracks, and the decoders these wait for (REC-27).
+    keeps: keep::Keeps,
 }
 
 impl Captures {
@@ -405,6 +408,7 @@ impl Captures {
             drops: false,
             bundles: vec![Carried::of(&sw_items::ITEMS)],
             delays: sw_delay::Delays::default(),
+            keeps: keep::Keeps::default(),
         })
     }
 
@@ -537,7 +541,14 @@ impl Captures {
         writer.add_clock(&self.wall)?;
         writer.add_map(&self.session.anchor())?;
         let ticks_per_second = self.clock.ticks_per_second().expect("the session's clock counts nanoseconds");
-        Ok(Capture { writer, clock, ticks_per_second, bundles: self.hashes() })
+        Ok(Capture {
+            writer,
+            clock,
+            ticks_per_second,
+            bundles: self.hashes(),
+            store: Arc::downgrade(&self.store),
+            keeps: self.keeps.clone(),
+        })
     }
 
     /// The options of a run told by `nonce`, carrying the bundles: for a run another crate begins in the store.
@@ -623,6 +634,9 @@ pub struct Capture {
     ticks_per_second: Ratio64,
     /// The API hash of the bundle the run carries for each item crate.
     bundles: Vec<(FullVersionOwned, Vec<u8>)>,
+    /// The store it is written into, whose keep rules its tracks are under.
+    store: Weak<Store>,
+    keeps: keep::Keeps,
 }
 
 impl Capture {
@@ -677,8 +691,19 @@ impl Capture {
         let def = shape.def((self.writer.next_track_number()?, self.clock), repeat, bundle);
         let id = describe::track_def_id(&def);
         self.writer.hint(id, hints)?;
-        let events = self.writer.add_events_track(&def)?;
+        let events = self.add_ruled(&def)?;
         Ok((id, events))
+    }
+
+    /// Adds the events track `def`: one with a keep rule in pieces of its own, which the rule lets go of.
+    fn add_ruled(&mut self, def: &TrackDefOwned) -> Result<EventsWriter, CaptureError> {
+        if !self.has_rule(def) {
+            return Ok(self.writer.add_events_track(def)?);
+        }
+        let options = EventsOptions { chain: EventsChain::Pieces, ..EventsOptions::default() };
+        let events = self.writer.add_events_track_with(def, options)?;
+        self.keep_by_rule(def)?;
+        Ok(events)
     }
 
     /// Adds a series track of `shape` whose first sample stands at `first`, placed as `hints` say, its samples in a
@@ -692,7 +717,12 @@ impl Capture {
         let def = shape.def(self.writer.next_track_number()?, self.clock, self.ticks_per_second);
         let id = describe::track_def_id(&def);
         self.writer.hint(id, hints)?;
-        let series = self.writer.add_series_track(&def, first, None, SeriesChain::Own)?;
+        let is_ruled = self.has_rule(&def);
+        let chain = if is_ruled { SeriesChain::Pieces } else { SeriesChain::Own };
+        let series = self.writer.add_series_track(&def, first, None, chain)?;
+        if is_ruled {
+            self.keep_by_rule(&def)?;
+        }
         Ok((id, series))
     }
 
@@ -723,7 +753,7 @@ impl Capture {
         let parked = self.writer.track_number(id).and_then(|number| self.writer.events(number));
         let events = match parked {
             Some(events) => events,
-            None => self.writer.add_events_track(&def)?,
+            None => self.add_ruled(&def)?,
         };
         if let Some(origin) = &source.origin {
             self.writer.origin(id, &origin.rows())?;

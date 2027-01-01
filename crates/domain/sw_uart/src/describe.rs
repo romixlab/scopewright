@@ -54,6 +54,7 @@ impl Describe for ChunkDescriber {
         let shown = text(&chunk.bytes);
         let length = chunk.bytes.len();
         let mut told = Description::new(shown.clone(), format!("{length} B"), class).like("chunk".to_owned());
+        told = told.trouble(!errors.is_empty());
         if !errors.is_empty() {
             told.row("line errors", errors.join(", ")).mark().main();
         }
@@ -121,6 +122,8 @@ mod tests {
         assert_eq!(row(END_ESTIMATED, "end").as_deref(), Some("estimated"));
         assert_eq!(row(0, "bytes").as_deref(), Some("2"));
         assert_eq!(row(0, "line errors").as_deref(), Some("framing, overrun"));
+        assert!(told(&chunk, 0).is_trouble(), "a keep rule keeps the data around it");
+        assert!(!told(&payload(b"hi", None), 0).is_trouble());
     }
 
     #[test]

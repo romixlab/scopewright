@@ -56,6 +56,7 @@ impl Describe for TransferDescriber {
         let words = transfer.words.len();
         let told = Description::new(transfer.line(), format!("{words} words"), class_of(&transfer));
         let mut told = told.titled("SPI transfer".to_owned()).like("transfer".to_owned());
+        told = told.trouble(transfer.outcome != SpiOutcomeOwned::Done);
         for (name, text) in [
             ("out", transfer.side_text(|word| word.mosi)),
             ("in", transfer.side_text(|word| word.miso)),
