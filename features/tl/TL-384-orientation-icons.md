@@ -13,6 +13,8 @@ tests:
   - crates/domain/sw_data/tests/it/settings.rs
   - crates/domain/sw_entries/tests/it/pages.rs
   - crates/ui/sw_timeline_ui/tests/it/orientation.rs
+agents:
+  inside: what the numbers of a track mean as an orientation, which the view of TL-385 shows
 ---
 
 Written, not yet compiled or run.

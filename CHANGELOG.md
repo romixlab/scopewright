@@ -9,6 +9,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - "Orientation" in a lane's menu draws quaternions, angles or matrices as small turned models, kept with the project (TL-384).
+- "Show large" opens the model of such a track: at the pointer, playhead or live, with the age (TL-385).
+- A mesh file of the project can be that model, on the lane and large (TL-385).
+- The robot demo records a tumbling orientation sensor on the arm's hand, with a gap (PLAT-87).
 - A project opened by a link asks for exactly the bytes a view needs, many parts in one request (SHR-2).
 - "Try the robot demo" opens a made arm whose elbow encoder loses a step, seen in lanes and model (PLAT-87).
 - `session.demo` takes which demo to open, and the web page's address `?demo=arm` opens the robot demo (PLAT-87).

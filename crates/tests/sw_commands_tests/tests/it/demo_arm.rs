@@ -1,18 +1,22 @@
 //! `session.demo` with `RobotArm` (PLAT-87): the made arm opens with its joints bound, its measured pose on its setpoints before
-//! the encoder of the elbow loses a step and apart from them after, and the playhead on that moment.
+//! the encoder of the elbow loses a step and apart from them after, and the playhead on that moment. The sensor on its hand says
+//! its turn.
 
 use crate::Bench;
 use crate::session::name;
 use sw_api::Scopewright as _;
 use sw_api_types::{DataPlaceOwned, SessionTime, WidgetSourceOwned};
-use sw_demo::arm;
+use sw_capture::eventfull_store::Catalogue;
+use sw_demo::{arm, imu};
 use sw_layouts_api::Layouts as _;
 use sw_poses::ROBOT_VIEW;
 use sw_poses_api::{GhostOf, JointValue, Poses as _};
 use sw_session_api::{DemoKind, Session as _, Tapes as _};
+use sw_track_reads::NoNumbers;
+use sw_turns::TurnAt;
 use sw_view_api::View as _;
 use wire_weaver::CallContext;
-use ww_si::Nanos;
+use ww_si::{Micros, Nanos};
 
 const MILLISECOND: i64 = 1_000_000;
 /// A sample of a joint.
@@ -90,6 +94,33 @@ async fn the_robot_demo_opens_on_the_lost_step_with_its_robot() {
     };
     assert_eq!(data.place, DataPlaceOwned::Project);
     assert_eq!(data.path.0.as_str(), "files/poses/arm.kdl");
+}
+
+/// The numbers of the sensor are a turn by the project itself, and where its samples are lost there is none.
+#[tokio::test(start_paused = true)]
+async fn the_sensor_of_the_robot_demo_says_how_it_is_turned() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let person = Bench::person();
+    let id = session.demo(&person, Some(DemoKind::RobotArm)).await.expect("the demo opens");
+    let mut lanes = Catalogue::new();
+    lanes.refresh(bench.commands.captures().store(), &[]).expect("the store reads");
+    let track = lanes.tracks().facts().find(|lane| lane.label == imu::NAME).map(|lane| lane.id).expect("the sensor's track");
+    let says = bench.commands.convention_of(id, track).expect("open").expect("its numbers are a turn");
+    assert_eq!(says.words(), "wxyz, body to world, Z up");
+
+    let lost_step = playhead(&bench, &person).await.raw() - i64::from(arm::LOST_AT.get()) * 1_000;
+    let turned = |at: Micros<u32>| {
+        let at = SessionTime::new(Nanos::new(lost_step + i64::from(at.get()) * 1_000));
+        bench.commands.turn_at(id, &says, at).expect("open").expect("the project reads")
+    };
+    for at in [0, 1_000_000, 2_960_000, 3_400_000, 7_960_000].map(Micros::new) {
+        let TurnAt::Held(stands) = turned(at) else { panic!("no turn at {at:?}: {:?}", turned(at)) };
+        let wanted = imu::turn(at).map(f64::from);
+        assert!(stands.numbers.iter().zip(wanted).all(|(part, wanted)| (part - wanted).abs() < 1e-6), "at {at:?}: {stands:?}");
+    }
+    assert_eq!(turned(Micros::new(3_200_000)), TurnAt::Missing(NoNumbers::Gap), "its samples are lost there");
+    assert_eq!(bench.commands.next_steps(id).undo, None, "what the numbers mean is the demo's own, nothing to undo");
 }
 
 /// An agent does the same by the command, in a process that draws no Robot view.

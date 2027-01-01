@@ -35,7 +35,7 @@ fn the_robot_demo_opens_on_the_lost_step_with_the_robot_beside_the_lanes() {
     let tiles = shown(&h, session.commands().focused());
     assert_eq!(tiles["dir"], "Horizontal", "side by side: {tiles}");
     assert_eq!(tiles["parts"][1][1], "RobotWidget", "the robot beside the timeline: {tiles}");
-    for lane in ["turn", "shoulder", "elbow"] {
+    for lane in ["turn", "shoulder", "elbow", "imu"] {
         assert!(says(&h, &format!("info on {lane}")), "the lane of {lane} is in view");
     }
 
