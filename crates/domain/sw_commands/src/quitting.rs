@@ -9,6 +9,7 @@
 
 use crate::process::Process;
 use crate::project::Project;
+use crate::project::close;
 use crate::state::Session;
 use crate::{marks, memory};
 use std::sync::MutexGuard;
@@ -126,12 +127,5 @@ fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'
     leave(&captures);
     if dropped {
         project.drop_scratch();
-    }
-}
-
-/// Closes the store of `captures`; one that fails is logged, its file as after a crash.
-pub(crate) fn close(captures: &Captures) {
-    if let Err(error) = captures.close() {
-        marks::project_failed("closed", &error);
     }
 }

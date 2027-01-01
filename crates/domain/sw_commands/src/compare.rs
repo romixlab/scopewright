@@ -13,6 +13,7 @@
 use crate::opening;
 use crate::process::Process;
 use crate::project;
+use crate::references;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::state::Session;
@@ -180,7 +181,7 @@ pub(crate) fn opened(process: &Process, cx: &CallContext, folders: &Folders, ses
         let captures = tapes.captures();
         projects.into_iter().map(|project| (project, attached_path(captures, project))).collect()
     };
-    let references_in = project::references_in(process, folders, cx)?;
+    let references_in = references::references_in(process, folders, cx)?;
     let mut members = Vec::new();
     for (project, file) in files {
         let place = (folders, references_in.as_deref());
@@ -303,7 +304,7 @@ pub(crate) fn route(
     #[cfg(not(target_arch = "wasm32"))]
     let to = {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
-        let references_in = project::references_in(process, &folders, cx)?;
+        let references_in = references::references_in(process, &folders, cx)?;
         let place = (&folders, references_in.as_deref());
         member_session((process, cx), place, first.project, attached_path(&captures, first.project).as_deref())?
     };

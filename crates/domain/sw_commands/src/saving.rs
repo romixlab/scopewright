@@ -18,6 +18,7 @@
 use crate::joining;
 use crate::project::{self, NO_FILES, Saved};
 use crate::spilling::Claim;
+use crate::state;
 use crate::state::Session;
 use crate::storing::{keep_layout, stored};
 use crate::working::{Fixed, PROJECT_CLOSED, denied};
@@ -211,7 +212,7 @@ pub(crate) async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId),
         joining::join(session, &captures)?;
         sw_jobs::recipes::resume((session, actor));
     }
-    project::moved(session);
+    state::moved(session);
     Ok(())
 }
 
@@ -237,7 +238,7 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), (file, layo
     if let Some(project) = locked(&session.project).as_mut() {
         project.settle(Some(saved), None);
     }
-    project::moved(session);
+    state::moved(session);
     Ok(())
 }
 

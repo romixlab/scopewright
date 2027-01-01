@@ -3,7 +3,7 @@
 
 use crate::limits::Limits;
 use crate::marks;
-use crate::memory::{self};
+use crate::memory;
 use crate::project::Project;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
@@ -463,7 +463,7 @@ impl Session {
     /// its way out, a frame being drawn.
     pub(crate) fn leave(&self, captures: &Captures) {
         sw_jobs::leave(self, captures);
-        crate::quitting::close(captures);
+        crate::project::close(captures);
     }
 
     /// Runs `change` on the view, and notes it when the view is another one then.
@@ -633,6 +633,14 @@ impl Host for Session {
     fn job_ended(session: &Arc<Self>, actor: ActorId) {
         sw_jobs::fill(session, actor);
     }
+}
+
+/// Tells the callers that follow the session that its tapes, capture state, storage and data are others now.
+pub(crate) fn moved(session: &Session) {
+    session.note(ChangeKind::Tapes);
+    session.note(ChangeKind::Capture);
+    session.note(ChangeKind::Storage);
+    session.note(ChangeKind::Data);
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@ use crate::limits;
 use crate::process::Process;
 use crate::project::{self, EXTENSION};
 use crate::session::UNTITLED;
+use crate::state;
 use crate::state::Session;
 use crate::storing::{keep_layout, stored};
 use crate::{opening, suggest};
@@ -219,7 +220,7 @@ pub(crate) async fn save(process: &Process, cx: &CallContext, files: &dyn PageFi
     };
     written.map_err(Error::unavailable)?;
     done(files, &session, target);
-    project::moved(&session);
+    state::moved(&session);
     process.note(ChangeKind::Sessions);
     Ok(())
 }

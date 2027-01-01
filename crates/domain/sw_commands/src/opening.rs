@@ -10,11 +10,13 @@
 //! A close ends the caller's session: the person's windows on it go to the focused one, an agent whose
 //! default it was names a project in each call from then on ([crate::working]). The only session gets a new untitled project in its place instead.
 
+use crate::closing;
 use crate::limits;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
 use crate::reaching;
+use crate::references;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
@@ -154,7 +156,7 @@ pub(crate) fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<SessionId> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
     let file = named(process, cx, &folders, path)?;
-    let references_in = project::references_in(process, &folders, cx)?;
+    let references_in = references::references_in(process, &folders, cx)?;
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let left = leaving(process, cx);
     let found = session_for((process, cx), &folders, (&file, references_in.as_deref()));
@@ -287,7 +289,7 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
 
 /// Ends `session` as [close] does for the caller of `cx`.
 async fn end(process: &Process, cx: &CallContext, session: Arc<Session>, discard: bool) -> Reply<()> {
-    project::may_close(&session, discard)?;
+    closing::may_close(&session, discard)?;
     let key = session.key();
     let _nothing_binds = session.closes();
     let _none_starts = sw_scripts::end_of(process, cx, &session).await?;
@@ -296,12 +298,12 @@ async fn end(process: &Process, cx: &CallContext, session: Arc<Session>, discard
         return Ok(());
     }
     // Its scripts took their time: nothing has changed when it is refused now.
-    project::may_close(&session, discard)?;
+    closing::may_close(&session, discard)?;
     let left = sw_scripts::left_by(process, &session);
     let widgets = layouts::widgets_of(process, &session);
     process.end_project(&session);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
-        project::close(&session, discard, After::Untitled)?;
+        closing::close(&session, discard, After::Untitled)?;
         layouts::close_widgets(process, &widgets);
         sw_scripts::closed(process, &session, left);
         crate::page_files::forget(process, &session);
@@ -312,7 +314,7 @@ async fn end(process: &Process, cx: &CallContext, session: Arc<Session>, discard
         process.note(ChangeKind::Sessions);
         return Ok(());
     }
-    project::close(&session, discard, After::Ended)?;
+    closing::close(&session, discard, After::Ended)?;
     layouts::close_widgets(process, &widgets);
     sw_scripts::closed(process, &session, left);
     crate::demo_dongle::let_go(&session);

@@ -126,7 +126,7 @@ fn holds_something(path: &Path) -> Result<bool, Unopened> {
     let captures = Captures::open(path, limits::app_session([0; 16]), clock)
         .map_err(|error| if error.locked() { Unopened::Held } else { Unopened::NoProject })?;
     let tapes = Tapes::stored(captures.clone(), [0; 16]);
-    crate::quitting::close(&captures);
+    crate::project::close(&captures);
     if let Some(before) = before
         && let Err(error) = written_at_most(path, before)
     {

@@ -27,6 +27,7 @@ mod camera_leave;
 mod camera_record;
 mod capture;
 mod charts;
+mod closing;
 mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
@@ -84,6 +85,7 @@ mod memory;
 #[cfg(not(target_arch = "wasm32"))]
 mod moves;
 mod net;
+mod newer_refused;
 mod notify;
 mod onlookers;
 mod open_refused;
@@ -106,6 +108,8 @@ mod read_only;
 mod recent;
 mod record_host;
 mod recovery;
+#[cfg(not(target_arch = "wasm32"))]
+mod references;
 mod renaming;
 mod reports;
 mod root;
