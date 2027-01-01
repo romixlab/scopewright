@@ -236,7 +236,7 @@ mod tests {
     }
 
     /// The commands that take the path of a file and read none of this PC for their caller, each with the reason.
-    const OTHERS: [(&str, &str); 13] = [
+    const OTHERS: [(&str, &str); 16] = [
         ("capture.ask", "its question names tracks of the open project"),
         ("data.attach", "not built: once it reads a folder it has to ask"),
         ("data.take_out", "writes, in the projects folder alone"),
@@ -249,7 +249,10 @@ mod tests {
         ("session.discard_untitled", "removes a project the app itself lists"),
         ("session.exports.start", "writes, in the projects folder alone"),
         ("session.exports.targets", "names files in the projects folder alone"),
+        ("session.fields.put_on_axis", "the path of a field in an item"),
+        ("session.fields.show", "the path of a field in an item"),
         ("session.project.save_as", "writes, in the projects folder alone"),
+        ("session.splits.choose", "the paths of the parts of an item"),
     ];
 
     /// Whether `ty`, held under `name`, holds the path of a file: one of the types for it, or a text called so. `seen` are the
