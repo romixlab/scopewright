@@ -65,8 +65,8 @@ fn series(track: &FoundTrackOwned) -> Option<&GridDefOwned> {
 fn says(captures: &Captures) -> String {
     let kinds = [(captures.digital, "digital channel"), (captures.analog, "analog channel")];
     let kinds = kinds.into_iter().filter(|(many, _)| *many > 0).map(|(many, name)| counted(many.into(), name));
-    // a millionth of a second is more than a person judges by
-    let length = (captures.length.get() * 1e6).round() / 1e6;
+    // the timeline counts nanoseconds
+    let length = (captures.length.get() * 1e9).round() / 1e9;
     let kinds = kinds.collect::<Vec<_>>().join(" and ");
     format!("{kinds}, {} s, {} samples a second", number(length), number(captures.rate.round()))
 }

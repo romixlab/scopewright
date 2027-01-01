@@ -18,6 +18,7 @@ mod can_health;
 mod can_logs;
 mod can_project;
 mod can_timers;
+mod capture_files;
 mod capture_texts;
 mod chained;
 mod changes;

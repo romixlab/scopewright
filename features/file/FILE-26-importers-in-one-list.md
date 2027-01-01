@@ -18,7 +18,7 @@ tests:
   - crates/ui/sw_session_ui/src/open/importers/tests.rs
   - crates/product/scopewright/tests/it/import_menu.rs
   - crates/ui/sw_import_ui/tests/it/file_window.rs
-related: [FILE-1, FILE-3, FILE-28, FILE-38, DATA-3, DATA-14, DATA-15, AI-1]
+related: [FILE-1, FILE-3, FILE-28, FILE-38, FILE-39, DATA-3, DATA-14, DATA-15, AI-1]
 agents:
   area: data
   can: List the importers of the app and of its modules, and take a file in with one.

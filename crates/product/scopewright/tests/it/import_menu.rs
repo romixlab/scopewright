@@ -189,6 +189,34 @@ fn a_simulation_dropped_on_the_timeline_lists_its_scopes() {
     until(&mut h, "its window closed", |h| h.query_by_label("Take in top.cpu").is_none());
 }
 
+/// A capture of sigrok goes onto the timeline by itself, and the channels of it are lanes (FILE-39).
+#[test]
+fn a_capture_of_sigrok_dropped_on_the_timeline_is_taken_in() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("i2c.sr");
+    std::fs::write(&file, include_bytes!("../../../../../fuzz/corpus/captures/session")).expect("written");
+    let (_session, mut h, _picker) = app_with(InUse::own(), PathBuf::new());
+    h.run_steps(4);
+    let pos = over_lanes(&h);
+    drop_at(&mut h, pos, file);
+    until(&mut h, "the curve of its analog channel", |h| h.query_all_by_label_contains("VCC").next().is_some());
+}
+
+/// Nobody but Logic 2 reads its own files, so a person is told which export works (FILE-39).
+#[test]
+fn a_file_of_logic_2_dropped_on_the_timeline_says_which_export_works() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("Session 0.sal");
+    std::fs::write(&file, b"PK\x03\x04 and more").expect("written");
+    let (_session, mut h, _picker) = app_with(InUse::own(), PathBuf::new());
+    h.run_steps(4);
+    let pos = over_lanes(&h);
+    drop_at(&mut h, pos, file);
+    until(&mut h, "the way out", |h| {
+        h.query_all_by_label_contains("with Binary or CSV as the format").next().is_some()
+    });
+}
+
 /// A picture is no recording, so it goes to the import window, which says what becomes of it.
 #[test]
 fn a_picture_dropped_on_the_timeline_is_offered_to_be_kept() {
