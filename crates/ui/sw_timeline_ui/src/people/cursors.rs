@@ -177,7 +177,8 @@ fn say(ui: &Ui, (who, what): (OnlookerId, &str), (name, place): (&str, Rect)) {
     let id = Id::unique(("sw_timeline_ui::people", ui.scope_id(), who, what));
     ui.ctx().accesskit_node_builder(id, |node| {
         node.set_role(Role::Label);
-        node.set_label(format!("{what} of {name}"));
+        // the text of a label is its value
+        node.set_value(format!("{what} of {name}"));
         node.set_bounds(accesskit::Rect {
             x0: place.min.x.into(),
             y0: place.min.y.into(),
