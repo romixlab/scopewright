@@ -19,11 +19,11 @@ use sw_analyses_api::{
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TrackHints};
-use sw_capture_api::Capture as _;
+use sw_capture_api::{Capture as _, UncertaintySource, ValueAtOwned, ValuesQueryOwned};
 use sw_decode_api::DecoderKind;
 use sw_items::script::{ScriptItemOwned, Verdict};
 use sw_jobs::scripted::chosen;
-use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Table, Value};
+use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Spread, Table, Value};
 use sw_script_api::{
     NewScriptOwned, SCRIPTS_MAX, ScriptId, ScriptRevision, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, TextChangeOwned, TextPlace,
 };
@@ -92,7 +92,7 @@ impl Language for Counts {
             let points = (0..60_000)
                 .map(|us: i32| (SessionTime::new(Nanos::new(i64::from(us) * 1_000)), f64::from(us)))
                 .collect();
-            let data = MadeData::Series { unit: "V".to_owned(), points };
+            let data = MadeData::Series { unit: "V".to_owned(), points, spread: Vec::new() };
             return Ok(vec![MadeTrack { name: "many".to_owned(), data }]);
         }
         if !text.starts_with("mean") {
@@ -103,6 +103,12 @@ impl Language for Counts {
         let series = MadeData::Series {
             unit: "V".to_owned(),
             points: vec![(span.0, stats.mean), (span.1, stats.mean)],
+            // of the first alone: the second is as any other value
+            spread: vec![Spread {
+                at: span.0,
+                mean: stats.mean,
+                deviation: stats.deviation.expect("more than one sample"),
+            }],
         };
         let item = ScriptItemOwned {
             title: short(&settings.to_json().to_string()),
@@ -267,6 +273,39 @@ async fn a_script_runs_over_a_series_and_its_tracks_lie_in_one_run() {
     let described = lab.bench.commands.captures().store().described(made.output.run).expect("described");
     let series = described.track_by_id(made.output.track).expect("the first track");
     assert_eq!(series.label, "mean", "as the script named it");
+}
+
+/// TL-387: a mean the app computed tells how far its samples lie from it, and a value beside it tells nothing.
+#[tokio::test(start_paused = true)]
+async fn a_mean_is_told_with_the_spread_of_its_samples() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let made = lab.made(input, script).await;
+    let capture = lab.bench.served.capture();
+    let said = async |at| {
+        let query = ValuesQueryOwned {
+            tracks: MaxLen::new(vec![made.output]).expect("one"),
+            at,
+            after: None,
+            limit: 1,
+        };
+        match capture.values_at(&lab.cx, query).await.expect("it reads").values.into_inner().remove(0).value {
+            ValueAtOwned::Held(held) => held,
+            other => panic!("no value: {other:?}"),
+        }
+    };
+    let first = said(ms(0)).await;
+    let uncertainty = first.number.as_ref().and_then(|number| number.uncertainty).expect("the mean of 99 samples");
+    assert_eq!(uncertainty.source, UncertaintySource::Averaged);
+    assert!(uncertainty.plus_minus > 0.0, "{uncertainty:?}");
+    assert!(first.line.contains(" ± ") && first.line.ends_with('V'), "{first:?}");
+    let item = capture.value_at(&lab.cx, made.output, ms(0)).await.expect("it reads").expect("a value");
+    let field = item.fields.iter().find(|field| field.name.as_str() == "uncertainty").expect("it is told");
+    assert!(field.value.contains("standard deviation"), "{field:?}");
+
+    let second = said(ms(99)).await;
+    assert_eq!(second.number.expect("a number").uncertainty, None, "a value the script put itself");
+    assert!(!second.line.contains('±'), "{}", second.line);
 }
 
 #[tokio::test(start_paused = true)]

@@ -45,7 +45,7 @@ A script puts its values on the timeline. Its tracks behave like recorded ones: 
    values on, `track(name)` one for `item(from, to, title, #{ .. })`. `fn settings()` gives defaults.
 
 ```json
-{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"means","used_as":"Analysis","text":"// scopewright 47\n// The mean of each 100 ms.\nfn analyse(input, settings) {\n    let means = track(\"mean\", input.unit);\n    if input.start == () { return; }\n    let from = input.start;\n    while from < input.end {\n        let to = from + q(\"100 ms\");\n        try { means.put(from, input.mean(from, to)); } catch { }\n        from = to;\n    }\n}\n"}}}}
+{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"means","used_as":"Analysis","text":"// scopewright 47\n// The mean of each 100 ms.\nfn analyse(input, settings) {\n    let means = track(\"mean\", input.unit);\n    if input.start == () { return; }\n    let from = input.start;\n    while from < input.end {\n        let to = from + q(\"100 ms\");\n        try { means.average(input, from, to); } catch { }\n        from = to;\n    }\n}\n"}}}}
 ```
 
 ```json

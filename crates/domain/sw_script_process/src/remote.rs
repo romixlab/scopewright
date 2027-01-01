@@ -147,6 +147,7 @@ impl Samples for RemoteSamples {
                 max: summary.max,
                 mean: summary.mean,
                 count: summary.count,
+                deviation: summary.deviation,
             }),
             _ => None,
         }

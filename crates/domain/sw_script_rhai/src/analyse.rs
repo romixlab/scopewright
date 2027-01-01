@@ -9,7 +9,7 @@ use rhai::{Array, Dynamic, Engine, EvalAltResult, FLOAT, INT, ImmutableString, M
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::SessionTime;
 use sw_script::analysis::{MADE_MAX, Spend, TRACKS_MAX, UNIT_MAX};
-use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Stats, Steps, Value};
+use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Spread, Stats, Steps, Value};
 use ww_quantity::DynQuantity;
 
 /// The function an analysis has.
@@ -19,6 +19,9 @@ const SETTINGS: &str = "settings";
 
 /// Entries of the map that tells one crossing: `at` and `rising`.
 const EDGE_ENTRIES: usize = 2;
+
+/// Why a track of items takes no value.
+const NO_VALUES: &str = "this track holds items: give it a unit for values";
 
 /// The series, as the script holds it.
 #[derive(Clone)]
@@ -72,7 +75,10 @@ pub fn run(
     let mut tracks = std::mem::take(&mut *locked(&made));
     for track in &mut tracks {
         match &mut track.data {
-            MadeData::Series { points, .. } => points.sort_by_key(|(at, _)| at.raw()),
+            MadeData::Series { points, spread, .. } => {
+                points.sort_by_key(|(at, _)| at.raw());
+                spread.sort_by_key(|spread| spread.at.raw());
+            }
             MadeData::Items(items) => items.sort_by_key(|((from, _), _)| from.raw()),
         }
     }
@@ -194,7 +200,27 @@ impl Track {
                 points.push((time, value));
                 Ok(())
             }
-            MadeData::Items(_) => Err("this track holds items: give it a unit for values"),
+            MadeData::Items(_) => Err(NO_VALUES),
+        })
+    }
+
+    /// Puts the mean of `input` over `span` at its start, and keeps how far the samples lie from it.
+    fn average(&self, input: &Input, span: (SessionTime, SessionTime), at: Position) -> Result<(), Failed> {
+        let unit = input.samples.unit();
+        // before the input is read: a mean under another unit would be a wrong value
+        self.add(at, |data| match data {
+            MadeData::Series { unit: own, .. } if own == unit => Ok(()),
+            MadeData::Series { .. } => Err("this track has another unit than the input: make it with `input.unit`"),
+            MadeData::Items(_) => Err(NO_VALUES),
+        })?;
+        let stats = input.stats(span, at)?;
+        self.add(at, |data| match data {
+            MadeData::Series { points, spread, .. } => {
+                points.push((span.0, stats.mean));
+                spread.extend(stats.deviation.map(|deviation| Spread { at: span.0, mean: stats.mean, deviation }));
+                Ok(())
+            }
+            MadeData::Items(_) => Err(NO_VALUES),
         })
     }
 
@@ -240,7 +266,7 @@ fn register(engine: &mut Engine, made: &Made) {
     });
     let making = made.clone();
     engine.register_fn("track", move |cx: Cx<'_>, name: ImmutableString, unit: ImmutableString| {
-        let data = MadeData::Series { unit: unit.to_string(), points: Vec::new() };
+        let data = MadeData::Series { unit: unit.to_string(), points: Vec::new(), spread: Vec::new() };
         track(&making, &name, data, cx.call_position())
     });
     let making = made.clone();
@@ -252,6 +278,9 @@ fn register(engine: &mut Engine, made: &Made) {
         track.put(at, value as FLOAT, cx.call_position())
     });
     engine.register_fn("put", |cx: Cx<'_>, track: &mut Track, at: T, value: FLOAT| track.put(at, value, cx.call_position()));
+    engine.register_fn("average", |cx: Cx<'_>, track: &mut Track, input: Input, from: T, to: T| {
+        track.average(&input, (from, to), cx.call_position())
+    });
     engine.register_fn("item", |cx: Cx<'_>, track: &mut Track, from: T, to: T, title: ImmutableString, values: Map| {
         track.item((from, to), (&title, &values), cx.call_position())
     });

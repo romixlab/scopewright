@@ -31,7 +31,7 @@ fn analysed(name: &str, unit: &str, end: i64, settings: &Value, value: impl Fn(i
 /// The unit, the times and the values of the only track, a series.
 #[track_caller]
 fn series(tracks: &[MadeTrack]) -> (&str, Vec<SessionTime>, Vec<f64>) {
-    let [MadeTrack { data: MadeData::Series { unit, points }, .. }] = tracks else {
+    let [MadeTrack { data: MadeData::Series { unit, points, .. }, .. }] = tracks else {
         panic!("one series: {tracks:?}")
     };
     let (times, values) = points.iter().copied().unzip();
@@ -58,6 +58,8 @@ fn the_mean_of_each_second_is_a_value() {
     let (unit, times, values) = series(&tracks);
     assert_eq!((unit, times), ("V", vec![at(0), at(1_000), at(2_000)]), "one at the start of each second");
     assert_near(values, &[1.0, 3.0, 3.0]);
+    let MadeData::Series { spread, .. } = &tracks[0].data else { panic!("a series") };
+    assert!(spread.len() == 3 && spread.iter().all(|spread| spread.deviation.abs() < 1e-9), "each is level: {spread:?}");
 }
 
 #[test]

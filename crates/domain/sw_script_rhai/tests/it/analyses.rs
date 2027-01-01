@@ -57,10 +57,11 @@ fn analyse(input, settings) {
     let spans: Vec<_> = items.iter().map(|(span, _)| *span).collect();
     assert_eq!(spans, [(at(100), at(200)), (at(300), at(400))]);
     assert!(items.iter().all(|(_, item)| item.verdict == sw_items::script::Verdict::Ok), "{items:?}");
-    let MadeData::Series { unit, points } = &mean.data else {
+    let MadeData::Series { unit, points, spread } = &mean.data else {
         panic!("a series: {mean:?}")
     };
     assert_eq!(unit, "V");
+    assert_eq!(spread, &[], "a mean the script puts itself has no spread");
     assert!(points.len() == 2 && points.iter().all(|(_, volts)| (volts - 3.3).abs() < 1e-9), "{points:?}");
 }
 
@@ -138,6 +139,39 @@ fn analyse(input, settings) {
 }"#;
     let tracks = analyse(text, &Value::Unit);
     assert!(matches!(&tracks[0].data, MadeData::Series { points, .. } if points.len() == 100), "{tracks:?}");
+}
+
+#[test]
+fn an_average_keeps_the_spread_of_its_samples() {
+    let text = r#"
+fn analyse(input, settings) {
+    let mean = track("mean", input.unit);
+    mean.average(input, input.start + q("100 ms"), input.start + q("300 ms"));
+    mean.average(input, input.start, input.start + q("1 ms"));
+}"#;
+    let tracks = analyse(text, &Value::Unit);
+    let MadeData::Series { points, spread, .. } = &tracks[0].data else {
+        panic!("a series: {tracks:?}")
+    };
+    assert_eq!(points.iter().map(|(at, _)| *at).collect::<Vec<_>>(), [at(0), at(100)], "in time order");
+    let [spread] = spread.as_slice() else {
+        panic!("one sample alone has no spread: {spread:?}")
+    };
+    // half of 200 samples at 3.3 V, half at 0 V
+    let expected = 1.65 * (200.0_f64 / 199.0).sqrt();
+    assert_eq!((spread.at, spread.mean), points[1], "of the second");
+    assert!((spread.deviation - expected).abs() < 1e-9, "{spread:?}");
+}
+
+#[test]
+fn an_average_on_a_track_of_another_kind_or_an_empty_span_is_refused() {
+    let refused = |text: &str| made_of(text, &rail()).expect_err("refused").message;
+    let why = refused("track(\"m\", \"A\").average(input, input.start, input.end);");
+    assert!(why.contains("another unit"), "{why}");
+    let why = refused("track(\"m\").average(input, input.start, input.end);");
+    assert!(why.contains("holds items"), "{why}");
+    let why = refused("track(\"m\", \"V\").average(input, input.start, input.start);");
+    assert!(why.contains("no sample"), "{why}");
 }
 
 /// What an analysis with `body` over `input` makes.

@@ -29,6 +29,19 @@ pub struct Stats {
     pub mean: f64,
     /// The samples in the span.
     pub count: Count<Sample, u64>,
+    /// One standard deviation of the samples; `None` for one sample, and where the series does not tell.
+    pub deviation: Option<f64>,
+}
+
+/// How far the samples lie from a mean that a script put on a track (TL-387).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spread {
+    /// Where the mean is.
+    pub at: SessionTime,
+    /// The mean itself: another value put at the same time has no spread.
+    pub mean: f64,
+    /// One standard deviation of the samples it is the mean of.
+    pub deviation: f64,
 }
 
 /// A crossing of a level.
@@ -67,6 +80,8 @@ pub enum MadeData {
         unit: String,
         /// The values, in time order.
         points: Vec<(SessionTime, f64)>,
+        /// The spreads of those that are means the app computed, in time order; never one for another value.
+        spread: Vec<Spread>,
     },
     /// Items, each with its start and end, in time order.
     Items(Vec<((SessionTime, SessionTime), ScriptItemOwned)>),

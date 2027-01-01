@@ -29,7 +29,9 @@ pub(super) fn of(made: &[MadeTrack], settings: &str) -> Result<Count<Byte, u64>,
     let run = RUN_BYTES.get().saturating_add(settings.len() as u64);
     made.iter().try_fold(Count::new(run), |sum: Count<Byte, u64>, track| {
         let data = match &track.data {
-            MadeData::Series { points, .. } => series(points),
+            MadeData::Series { points, spread, .. } if spread.is_empty() => series(points),
+            // the deviations are a track of their own, as long as the means
+            MadeData::Series { points, .. } => series(points).saturating_mul(2).saturating_add(TRACK_BYTES),
             MadeData::Items(made) => items(made)?,
         };
         Ok(Count::new(sum.get().saturating_add(TRACK_BYTES).saturating_add(data)))
@@ -64,6 +66,7 @@ mod tests {
     use crate::scripted::write::{SettingsOwned, Target, write};
     use sw_analyses_api::ResultLane;
     use sw_items::script::Verdict;
+    use sw_script::analysis::Spread;
     use sw_script_api::{ScriptId, ScriptRevision};
     use ww_api::prelude::MaxLen;
     use ww_si::Nanos;
@@ -78,7 +81,15 @@ mod tests {
         MadeData::Series {
             unit: "V".to_owned(),
             points: times.map(|ns| (at(ns), value(ns))).collect(),
+            spread: Vec::new(),
         }
+    }
+
+    /// `data` with a deviation for each value.
+    fn averaged(data: MadeData) -> MadeData {
+        let MadeData::Series { unit, points, .. } = data else { panic!("a series") };
+        let spread = |(at, mean): &(SessionTime, f64)| Spread { at: *at, mean: *mean, deviation: mean.sqrt() };
+        MadeData::Series { spread: points.iter().map(spread).collect(), unit, points }
     }
 
     fn items(count: i64) -> MadeData {
@@ -100,6 +111,8 @@ mod tests {
             ("an even pace", values((0..100_000).map(|n| n * 1_000))),
             ("an even pace of rounded times", values((0..100_000).map(|n| n * 1_000 / 3))),
             ("no pace", values((0..100_000).map(|n| n * 50_000 + late(n)))),
+            ("means", averaged(values((0..100_000).map(|n| n * 1_000)))),
+            ("means at no pace", averaged(values((0..100_000).map(|n| n * 50_000 + late(n))))),
             ("one item", items(1)),
             ("many items", items(20_000)),
         ];

@@ -252,6 +252,11 @@ pub enum FromScript<'i> {
         /// It.
         said: LookSaid<'i>,
     },
+    /// The next spreads of the points of the last [FromScript::Track].
+    Spreads {
+        /// In time order.
+        spreads: MaxLen<RefVec<'i, SpreadPoint>, POINTS_MAX>,
+    },
 }
 
 /// What a look answers. The app cleans it before it shows any of it.
@@ -435,6 +440,8 @@ pub struct Summary {
     pub mean: f64,
     /// The samples in the span.
     pub count: Count<Sample, u64>,
+    /// One standard deviation of the samples; `None` where it is not known.
+    pub deviation: Option<f64>,
 }
 
 /// Where a series crosses a level.
@@ -465,6 +472,17 @@ pub struct Point {
     pub at: Nanos<i64>,
     /// The value.
     pub value: f64,
+}
+
+/// How far the samples lie from a mean of a made series.
+#[derive_shrink_wrap(borrowed, owned, derive(Debug, Clone, Copy, PartialEq))]
+pub struct SpreadPoint {
+    /// When the mean is.
+    pub at: Nanos<i64>,
+    /// The mean.
+    pub mean: f64,
+    /// One standard deviation of the samples.
+    pub deviation: f64,
 }
 
 /// An item of a made track.

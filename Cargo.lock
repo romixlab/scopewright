@@ -11862,6 +11862,7 @@ dependencies = [
  "sw_commands",
  "sw_fields_ui",
  "sw_panels",
+ "sw_reader",
  "sw_timeline_ui",
  "ve_basics",
  "ve_theme",

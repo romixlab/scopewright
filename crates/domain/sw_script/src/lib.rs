@@ -54,7 +54,7 @@ pub mod table;
 pub mod unasked;
 pub mod value;
 
-pub use analysis::{Edge, MadeData, MadeTrack, Samples, Stats};
+pub use analysis::{Edge, MadeData, MadeTrack, Samples, Spread, Stats};
 pub use api::{Api, CallFailed, written_value};
 pub use clean_up::CleansUp;
 pub use control::Control;

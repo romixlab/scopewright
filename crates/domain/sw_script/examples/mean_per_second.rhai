@@ -1,5 +1,5 @@
 // scopewright 47
-// Makes a track with the mean of each second.
+// Makes a track with the mean of each second, which tells how far the samples lie from it.
 
 fn analyse(input, settings) {
     let means = track("mean per second", input.unit);
@@ -9,9 +9,7 @@ fn analyse(input, settings) {
     while from < input.end {
         let to = from + q("1 s");
         // A second without a sample gets no value: its mean is an error.
-        let mean = ();
-        try { mean = input.mean(from, to); } catch { }
-        if mean != () { means.put(from, mean); }
+        try { means.average(input, from, to); } catch { }
         from = to;
     }
 }
