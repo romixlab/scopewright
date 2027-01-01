@@ -115,7 +115,7 @@ async fn the_scopes_of_a_simulation_are_picked_with_the_settings() {
     let vcd = bench.root.path().join("adder.vcd");
     std::fs::write(&vcd, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
     let importer = named(&bench, "VCD").await;
-    let picked = r#"{"tech.vhrd.scopewright-readers.vcd": {"scopes": ["top.cpu"]}}"#;
+    let picked = r#"{"tech.vhrd.scopewright-readers.waves": {"scopes": ["top.cpu"]}}"#;
     let job = import(&bench, &Bench::person(), new(disk(&vcd), importer, picked)).await;
     assert_eq!(bench.ended(job.expect("begun")).await, JobStateOwned::Done);
     let tracks = listed(&bench, everything()).await;

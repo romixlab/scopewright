@@ -26,7 +26,7 @@ agents:
 ---
 
 File, Import, VCD… and a drop open the import window, which lists the scopes of the file. `session.tapes.open_file` takes
-in all of it, and `data.import` the scopes named in the setting `scopes` of the group `tech.vhrd.scopewright-readers.vcd`.
+in all of it, and `data.import` the scopes named in the setting `scopes` of the group `tech.vhrd.scopewright-readers.waves`.
 
 - Done: a signal is a track under its scopes. A signal of several bits is one track with its value. Each bit has one of
   nine levels: 0, 1, X, Z, U, W, L, H and `-`.

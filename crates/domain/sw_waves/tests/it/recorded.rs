@@ -6,29 +6,34 @@ use eventfull_table_host::{FeedLink, RunError};
 use eventfull_table_testkit::{RecordedTrack, Whole, read_whole};
 use sw_can_items::SignalNumber;
 use sw_items::wave::{WaveFineNumber, WaveLevelsOwned, WaveScopesOwned, WaveTextOwned, WaveTime};
-use sw_waves::{Levels, VCD, VcdSettingsOwned};
+use sw_waves::{Levels, VCD, WaveSettingsOwned};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
 /// The start and the end of an item in femtoseconds. The end is that of its nanosecond.
 pub type Span = (i64, i64);
 
-/// A module with the reader alone.
+/// A module with the readers alone.
 pub fn module() -> Module {
-    sw_waves::add(Module::new("test.vcd", "VCD", "1.0.0", "MIT"))
+    sw_waves::add(Module::new("test.waves", "Waveforms", "1.0.0", "MIT"))
 }
 
-/// What the reader makes of the file `run.vcd` with these `bytes`, of which `scopes` are picked.
+/// What the reader of VCD makes of a file with these `bytes`, of which `scopes` are picked.
 pub fn read(bytes: &[u8], scopes: &[&str]) -> Result<Whole, RunError> {
+    read_as(VCD, bytes, scopes)
+}
+
+/// What the reader with the id `format` makes of the file `run` of its format with these `bytes`, of which `scopes` are picked.
+pub fn read_as(format: &str, bytes: &[u8], scopes: &[&str]) -> Result<Whole, RunError> {
     let module = module();
     let readers = module.readers().readers;
-    let info = readers.iter().find(|info| info.id == VCD).expect("the module has the reader");
+    let info = readers.iter().find(|info| info.id == format).expect("the module has the reader");
     let link = FeedLink::in_app(|request, carrier| module.attach(request, carrier));
-    read_whole(&module, &link, info, "run.vcd", bytes, picked(scopes))
+    read_whole(&module, &link, info, &format!("run.{format}"), bytes, picked(scopes))
 }
 
 /// The settings that pick `scopes`.
 fn picked(scopes: &[&str]) -> Vec<GroupValueOwned> {
-    let settings = VcdSettingsOwned { scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect() };
+    let settings = WaveSettingsOwned { scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect() };
     vec![value(&settings).expect("they encode")]
 }
 

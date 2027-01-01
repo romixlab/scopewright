@@ -1,8 +1,13 @@
-//! The corpus of the fuzz target `vcd`, replayed, and made anew where [WRITE_ENV] says so.
+//! The corpus of the fuzz target of each format, replayed, and made anew where [WRITE_ENV] says so.
 
 use crate::fuzzed::read;
+use crate::ghw_files::{self, Order};
 use std::path::PathBuf;
 use sw_waves::vcd::Counts;
+use sw_waves::{GHW, VCD};
+
+/// The formats, by the ids of their readers.
+const FORMATS: [&str; 2] = [VCD, GHW];
 
 /// Set to 1, the seeds are written to the corpus.
 const WRITE_ENV: &str = "UPDATE_SNAPSHOTS";
@@ -19,57 +24,97 @@ $upscope $end\n$upscope $end\n$enddefinitions $end\n\
 const ODD: &str = "$timescale 1 s $end $var wire 4 ab n $end $var port 1 < p $end $var wire 9999 = w $end $enddefinitions $end \
 #5 b10101 ab #3 0ab 1zz pH 6 6 < rnan ab b12 ab ? #9223372036 1ab #9223372037 0ab ";
 
-/// The seeds by name.
-fn seeds() -> [(&'static str, Vec<u8>); 4] {
-    let cut = ALL.len() - 4;
-    [
-        ("all", ALL.as_bytes().to_vec()),
-        ("cut", ALL.as_bytes()[..cut].to_vec()),
-        ("odd", ODD.as_bytes().to_vec()),
-        ("no_changes", b"$var wire 1 ! a $end $upscope $end $enddefinitions $end".to_vec()),
-    ]
+/// The seeds of `format` by name.
+fn seeds(format: &str) -> Vec<(&'static str, Vec<u8>)> {
+    let cut = |file: &[u8]| file[..file.len() - 4].to_vec();
+    match format {
+        VCD => vec![
+            ("all", ALL.as_bytes().to_vec()),
+            ("cut", cut(ALL.as_bytes())),
+            ("odd", ODD.as_bytes().to_vec()),
+            ("no_changes", b"$var wire 1 ! a $end $upscope $end $enddefinitions $end".to_vec()),
+        ],
+        GHW => vec![
+            ("all", ghw_files::all(Order::Little)),
+            ("big_endian", ghw_files::all(Order::Big)),
+            ("cut", cut(&ghw_files::all(Order::Little))),
+            ("memory", ghw_files::memory()),
+        ],
+        _ => panic!("no reader {format}"),
+    }
 }
 
-fn folder() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fuzz/corpus/vcd")
+fn folder(format: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fuzz/corpus").join(format)
 }
 
 #[test]
 fn the_seeds_are_those_that_are_made_here() {
-    for (name, seed) in seeds() {
-        let path = folder().join(name);
-        if std::env::var(WRITE_ENV).is_ok_and(|value| value == "1") {
-            std::fs::create_dir_all(folder()).expect("the folder of the corpus");
-            std::fs::write(&path, &seed).expect("a file of the corpus");
+    for format in FORMATS {
+        let folder = folder(format);
+        for (name, seed) in seeds(format) {
+            let path = folder.join(name);
+            if std::env::var(WRITE_ENV).is_ok_and(|value| value == "1") {
+                std::fs::create_dir_all(&folder).expect("the folder of the corpus");
+                std::fs::write(&path, &seed).expect("a file of the corpus");
+            }
+            let known = std::fs::read(&path).unwrap_or_default();
+            assert!(known == seed, "{} is another: {WRITE_ENV}=1 writes it", path.display());
         }
-        assert_eq!(std::fs::read(&path).expect("a file of the corpus"), seed, "{name}: {WRITE_ENV}=1 writes it");
     }
+}
+
+/// Reads each file of the corpus of `format` whole and in pieces, with the same outcome.
+fn replay(format: &str) {
+    let mut changes = 0;
+    for entry in std::fs::read_dir(folder(format)).expect("the corpus") {
+        let path = entry.expect("a file of the corpus").path();
+        let file = std::fs::read(&path).expect("a file of the corpus");
+        let whole = read(format, &file, file.len().max(1));
+        for size in [1, 2, 7, 64] {
+            assert_eq!(read(format, &file, size), whole, "{} in pieces of {size} bytes", path.display());
+        }
+        changes += whole.map_or(0, |(changes, _)| changes);
+    }
+    assert!(changes > 0, "no changes in {}", folder(format).display());
 }
 
 #[test]
 fn the_corpus_of_vcd_is_read_in_pieces_of_any_size() {
-    let mut changes = 0;
-    for entry in std::fs::read_dir(folder()).expect("the corpus") {
-        let path = entry.expect("a file of the corpus").path();
-        let file = std::fs::read(&path).expect("a file of the corpus");
-        let whole = read(&file, file.len().max(1));
-        for size in [1, 2, 7, 64] {
-            assert_eq!(read(&file, size), whole, "{} in pieces of {size} bytes", path.display());
-        }
-        changes += whole.map_or(0, |(changes, _)| changes);
-    }
-    assert!(changes > 0, "no changes in {}", folder().display());
+    replay(VCD);
+}
+
+#[test]
+fn the_corpus_of_ghw_is_read_in_pieces_of_any_size() {
+    replay(GHW);
 }
 
 /// A cut file gives its good part: at every byte it reads, and never more changes than the whole file.
 #[test]
 fn a_file_cut_at_any_byte_is_read_or_refused() {
-    let (whole, counts) = read(ALL.as_bytes(), 64).expect("it reads");
+    let (whole, counts) = read(VCD, ALL.as_bytes(), 64).expect("it reads");
     assert_eq!(counts, Counts::default(), "nothing is wrong with the whole file");
     let changes = ALL.find("#0\n").expect("the changes");
     for end in 0..ALL.len() {
-        let read = read(&ALL.as_bytes()[..end], 64);
+        let read = read(VCD, &ALL.as_bytes()[..end], 64);
         assert_eq!(read.is_ok(), end >= changes - 1, "cut at {end}");
         assert!(read.is_ok_and(|(changes, _)| changes <= whole) || end < changes, "cut at {end}");
+    }
+}
+
+/// A file with one bit turned reads, or is refused, and never more than that.
+#[test]
+fn a_ghw_file_that_is_cut_or_damaged_anywhere_is_read_or_refused() {
+    let file = ghw_files::all(Order::Little);
+    let (whole, counts) = read(GHW, &file, 64).expect("it reads");
+    assert_eq!(counts, Counts::default(), "nothing is wrong with the whole file");
+    for end in 0..file.len() {
+        let read = read(GHW, &file[..end], 64);
+        assert!(read.is_err() || read.is_ok_and(|(changes, _)| changes <= whole), "cut at {end}");
+        for bit in 0..8 {
+            let mut damaged = file.clone();
+            damaged[end] ^= 1 << bit;
+            let _ = crate::fuzzed::read(GHW, &damaged, 64);
+        }
     }
 }

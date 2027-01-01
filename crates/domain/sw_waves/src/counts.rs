@@ -33,6 +33,12 @@ pub struct Counts {
     pub cut: Count<Item, u64>,
     /// Values with strengths, of an extended VCD file.
     pub strengths: Count<Item, u64>,
+    /// Whole numbers that a real number cannot hold exactly.
+    pub inexact: Count<Item, u64>,
+    /// Pauses in which the simulation wrote no values.
+    pub pauses: Count<Item, u64>,
+    /// The file is damaged in the midst of its changes, and is read up to there.
+    pub is_broken: bool,
     /// The file ends in the midst of something.
     pub is_cut: bool,
     /// The file has times past the end of the timeline, and is read up to them.

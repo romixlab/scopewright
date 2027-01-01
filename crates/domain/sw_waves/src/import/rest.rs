@@ -1,6 +1,6 @@
 //! What only the reading of the changes showed.
 
-use crate::vcd::Counts;
+use crate::counts::Counts;
 use eventfull_reader_module::api::{LeftOutOwned, RestOwned};
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place};
 use ww_si::Count;
@@ -11,6 +11,8 @@ pub(super) fn rest(counts: &Counts) -> RestOwned {
     let notes = [
         (counts.back, "Times that go back, whose changes stand at the time before them"),
         (counts.cut, "Values with more bits than their signal, or texts, that are too long and are cut"),
+        (counts.inexact, "Whole numbers past 2 to the power of 53, which stand as the nearest real number"),
+        (counts.pauses, "Pauses in which the simulation wrote no values, and each signal keeps its last one"),
     ];
     let left_out = [
         (counts.damaged, "Damaged places among the changes"),
@@ -20,6 +22,7 @@ pub(super) fn rest(counts: &Counts) -> RestOwned {
         (counts.strengths, "Values with strengths, as extended VCD files have them"),
     ];
     let ends = [
+        (counts.is_broken, "The file is damaged in the midst of its changes. All before that is read."),
         (
             counts.is_cut,
             "The file ends in the midst of a change or a time, as if it were cut. All before that is read.",
