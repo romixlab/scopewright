@@ -28,8 +28,9 @@ round the duty with second-order error feedback. Then the view zooms into 8 carr
 
 The robot demo (PLAT-87) is no scene of the loop. The module `arm` has a small robot arm written for it: a URDF file of
 plain shapes, a pose set, and 8 s of its three joints, each a track with what its encoder measured and its setpoint.
-At 5 s the encoder of the elbow loses a step, and what it measures stays 15 degrees off. The recording and both files
-take less than 32 kB.
+At 5 s the encoder of the elbow loses a step, and what it measures stays 15 degrees off. The module `imu` adds the
+orientation sensor on its hand: a tumbling quaternion at 25 samples a second, with no sample from 3.0 s to 3.4 s. The
+recording and both files take less than 32 kB.
 
 [`TOUR`] and [`scene_start`] give the loop's times as a plan for the demo project, over whose scenes scripts of the
 app play the same tour (SCR-13).

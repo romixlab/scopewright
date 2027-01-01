@@ -73,7 +73,12 @@ impl PanelView {
 
     /// Where the values of the parts come from.
     pub(crate) fn sources(&self) -> Sources<'_> {
-        Sources { panel: &self.panel, seats: &self.seats, settings: &self.settings, entries: &self.entries }
+        Sources {
+            panel: &self.panel,
+            seats: &self.seats,
+            settings: &self.settings,
+            entries: &self.entries,
+        }
     }
 
     /// The node `at` and what it shows.
@@ -107,7 +112,12 @@ impl PanelView {
         }
         self.allowance.poll();
         self.entries.refresh(self.now, &self.seats, &self.settings);
-        let from = Sources { panel: &self.panel, seats: &self.seats, settings: &self.settings, entries: &self.entries };
+        let from = Sources {
+            panel: &self.panel,
+            seats: &self.seats,
+            settings: &self.settings,
+            entries: &self.entries,
+        };
         for (node, part) in self.panel.nodes.iter().zip(&mut self.parts) {
             part.refresh(node, self.now, from);
         }

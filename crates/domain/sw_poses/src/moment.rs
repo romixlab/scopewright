@@ -441,6 +441,7 @@ mod tests {
             numbers: numbers.iter().map(|number| Some(HeldNumber { number: *number, unit: unit.to_owned() })).collect(),
             since: SessionTime::new(Nanos::new(since * SECOND)),
             clock_error: error.map(Nanos::new),
+            due: None,
         })
     }
 

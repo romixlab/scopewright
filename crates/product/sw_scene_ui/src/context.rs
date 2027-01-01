@@ -31,6 +31,7 @@ const KINDS: [(&str, &str, Holds); 30] = [
     // what it shows of a camera is hidden from an agent by `pictures::cameras`, whatever is recorded
     ("CameraWidget", "camera", Holds::Recorded),
     ("RobotWidget", "robot", Holds::Recorded),
+    ("OrientationWidget", "orientation", Holds::Recorded),
     ("SpectrumWidget", "spectrum", Holds::Recorded),
     ("ChartWidget", "chart", Holds::Recorded),
     ("XyWidget", "XY view", Holds::Recorded),

@@ -5,7 +5,9 @@
 
 use sw_tree::value;
 use ww_panel::{Number, PanelOwned};
-use ww_quantity::{DynCount, DynQuantity, DynUnit, coded_of, count_of, fixed_of, is_any_quantity, parse_point_in, parse_quantity, point_of, unit_of};
+use ww_quantity::{
+    DynCount, DynQuantity, DynUnit, coded_of, count_of, fixed_of, is_any_quantity, parse_point_in, parse_quantity, point_of, unit_of,
+};
 use ww_self::{ApiBundleOwned, TypeOwned, ValueOwned};
 
 /// What the numbers of a type measure.
@@ -64,9 +66,7 @@ impl Measure {
         let symbol = symbol_of(panel, number);
         let has_unit = !symbol.is_empty();
         match self {
-            Self::Plain | Self::Count(_) if has_unit => {
-                Err(format!("{} {symbol} has a unit, the item has none", written(number)))
-            }
+            Self::Plain | Self::Count(_) if has_unit => Err(format!("{} {symbol} has a unit, the item has none", written(number))),
             Self::Plain | Self::Count(_) => Ok(number.to_f64()),
             Self::Point(own) if own == symbol => Ok(number.to_f64()),
             Self::Point(own) => Err(format!("{} {symbol} is not on the scale of the item, {own}", written(number))),
@@ -205,7 +205,11 @@ mod tests {
     use ww_quantity::DynUnit;
 
     fn number(digits: i32, decimals: u8, unit: Option<u8>) -> Number {
-        Number { digits, decimals: Count::new(decimals), unit: unit.map(UnitIndex::new) }
+        Number {
+            digits,
+            decimals: Count::new(decimals),
+            unit: unit.map(UnitIndex::new),
+        }
     }
 
     /// A panel whose units are mV, A and °C, in this order.

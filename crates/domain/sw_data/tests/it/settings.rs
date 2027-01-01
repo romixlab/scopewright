@@ -72,6 +72,16 @@ fn what_is_no_value_of_a_setting_is_told_as_such() {
 }
 
 #[test]
+fn how_a_track_says_an_orientation_is_no_setting_of_the_app() {
+    let root = tempfile::tempdir().expect("scratch");
+    let project = store(root.path());
+    put(&project, by(1), (FOLD, None), "true").expect("set");
+    put(&project, by(1), ("orientation/00000000000004d2", None), "1").expect("put for a track");
+    assert_eq!(values(&project), [stored(FOLD, "true")], "its lane tells it");
+    assert!(is_set(&project, "orientation/00000000000004d2"));
+}
+
+#[test]
 fn a_value_that_does_not_fit_and_a_change_of_the_key_are_refused() {
     let root = tempfile::tempdir().expect("scratch");
     let project = store(root.path());

@@ -47,9 +47,7 @@ impl Items {
     pub fn after(&self, name: &str, seen: Count<Item, u64>) -> impl Iterator<Item = &Value> {
         let kept = self.0.get(name);
         let new = kept.map_or(0, |kept| kept.came.get().saturating_sub(seen.get()));
-        let skipped = kept.map_or(0, |kept| {
-            kept.recent.len().saturating_sub(usize::try_from(new).unwrap_or(usize::MAX))
-        });
+        let skipped = kept.map_or(0, |kept| kept.recent.len().saturating_sub(usize::try_from(new).unwrap_or(usize::MAX)));
         kept.into_iter().flat_map(move |kept| kept.recent.iter().skip(skipped))
     }
 }

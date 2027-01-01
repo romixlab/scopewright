@@ -41,7 +41,10 @@ use held::Found;
 pub use held::{Held, Placed};
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
-pub use numbers::{HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, WANTED_MAX, numbers_at, numbers_in};
+pub use numbers::{
+    HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, TrackNumbersWanted, WANTED_MAX, numbers_at, numbers_in,
+    numbers_of_tracks,
+};
 pub use over::{NumberSeries, NumbersOver, SAMPLES_MAX, SERIES_MAX, numbers_over};
 pub use runs::{SourceRun, runs_of};
 pub use samples::samples;

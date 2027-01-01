@@ -17,11 +17,12 @@ const RELEASES: [(&str, &str); 2] = [
     ("0.37.0-beta.2", include_str!("../fixtures/saved/0.37.0-beta.2.json")),
 ];
 /// The widgets no release has yet: each goes into the fixture of the first one that has it.
-const UNRELEASED: [&str; 8] = [
+const UNRELEASED: [&str; 9] = [
     "CameraWidget",
     "ChartWidget",
     "DataWidget",
     "LogicWidget",
+    "OrientationWidget",
     "RobotWidget",
     "SpiWidget",
     "StagePanel",

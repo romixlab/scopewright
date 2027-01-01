@@ -43,7 +43,9 @@ fn of_two_the_person_picks_one() {
     right.measure(Fixed::new(9_000), Fixed::new(0));
     bench.commands.mount("right", right).expect("the role is free");
     let mut h = open(&bench);
-    until(&mut h, "the question which", |h| shows(h, "Several devices have the API sw_fake_device: choose one"));
+    until(&mut h, "the question which", |h| {
+        shows(h, "Several devices have the API sw_fake_device: choose one")
+    });
     h.get_by_label("right").click_accesskit();
     until(&mut h, "the values of the one picked", |h| shows(h, "Voltage: 9.000 V"));
 }

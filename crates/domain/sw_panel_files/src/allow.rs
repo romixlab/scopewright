@@ -102,11 +102,14 @@ mod tests {
              switch d label=\"P\" to=timeline-fold-lanes\nreading e of=\"psu.output.current\" label=\"P\"",
         );
         let lines: Vec<String> = all.iter().map(Wanted::line).collect();
-        assert_eq!(lines, [
-            "sets output.voltage of psu (bench_supply)",
-            "calls restart of psu (bench_supply)",
-            "sets the project setting timeline.fold_lanes",
-        ]);
+        assert_eq!(
+            lines,
+            [
+                "sets output.voltage of psu (bench_supply)",
+                "calls restart of psu (bench_supply)",
+                "sets the project setting timeline.fold_lanes",
+            ]
+        );
     }
 
     #[test]

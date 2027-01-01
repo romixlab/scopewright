@@ -11,7 +11,10 @@ fn a_panel_shows_its_list_and_sets_nothing_before_the_yes() {
     supply.measure(Fixed::new(4_987), Fixed::new(0));
     let mut h = open(&bench);
     until(&mut h, "the values", |h| shows(h, "Voltage: 4.987 V"));
-    for line in ["sets output.voltage of psu (sw_fake_device)", "calls restart of psu (sw_fake_device)"] {
+    for line in [
+        "sets output.voltage of psu (sw_fake_device)",
+        "calls restart of psu (sw_fake_device)",
+    ] {
         assert!(shows(&h, line), "{line}");
     }
     for control in ["Set voltage", "Output on", "Restart", "Clear the log"] {

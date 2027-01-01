@@ -37,7 +37,9 @@ pub(crate) struct History {
 impl History {
     /// Takes the values that `seat` sent of `path` since the last call.
     pub(crate) fn follow(&mut self, seat: &Seat, path: &str, fit: &Fit) {
-        let (Some(device), Some(model), Some(ty)) = (&seat.device, &seat.model, &fit.ty) else { return };
+        let (Some(device), Some(model), Some(ty)) = (&seat.device, &seat.model, &fit.ty) else {
+            return;
+        };
         let items = device.model();
         let came = items.came(path);
         if came == self.seen {
@@ -48,7 +50,9 @@ impl History {
             *self = Self::default();
         }
         for value in items.after(path, self.seen) {
-            let Ok(value) = fit::decoded(value.bytes(), ty, model) else { continue };
+            let Ok(value) = fit::decoded(value.bytes(), ty, model) else {
+                continue;
+            };
             self.samples.extend(fit::charted_numbers(&value, ty, model).into_iter().map(|number| number as f32));
         }
         let over = self.samples.len().saturating_sub(SAMPLES_MAX);
@@ -83,7 +87,9 @@ pub(crate) fn give_spans(panel: &PanelOwned, before: Option<&PanelOwned>, looks:
 
 /// The span that the chart `node` of `panel` asks for, no longer than a lane may be.
 fn span_of(panel: &PanelOwned, node: &NodeOwned) -> Option<Millis<u32>> {
-    let KindOwned::Chart { span: Some(span), .. } = &node.kind else { return None };
+    let KindOwned::Chart { span: Some(span), .. } = &node.kind else {
+        return None;
+    };
     let most = f64::from(PANEL_LANE_SPAN_MAX.get());
     Some(Millis::new((number::seconds(panel, span)? * 1_000.0).clamp(1.0, most) as u32))
 }
@@ -105,7 +111,11 @@ impl Drawing<'_> {
             (Some((device, path)), Bound::Item(fit)) if !fit.is_stream => {
                 let item = LiveItem { role: device.place().role.clone(), name: path.to_owned() };
                 let refused = device.missing(path);
-                PanelLane::new(&lane_name(node), &item).about(&part.about).size(size).refused(refused).show(ui, device.lanes());
+                PanelLane::new(&lane_name(node), &item)
+                    .about(&part.about)
+                    .size(size)
+                    .refused(refused)
+                    .show(ui, device.lanes());
             }
             _ => {
                 let samples: Vec<f32> = part.history.samples.iter().copied().collect();
@@ -124,7 +134,9 @@ impl Drawing<'_> {
             ui.add(Value::new(&node.label, &part.about, Number::text(None::<String>, "")).state(state));
             return;
         };
-        let (Some(device), Some(ty)) = (&seat.device, &fit.ty) else { return };
+        let (Some(device), Some(ty)) = (&seat.device, &fit.ty) else {
+            return;
+        };
         let values: Vec<_> = device.model().after(path, Count::new(0)).collect();
         ui.vertical(|ui| {
             if values.is_empty() {
@@ -132,7 +144,10 @@ impl Drawing<'_> {
                 return;
             }
             ui.muted_label(format!("the last {} values, the newest first", values.len()));
-            let area = ScrollArea::vertical().id_salt(&node.id).max_height(f32::from(ROWS) * ROW).auto_shrink([false, true]);
+            let area = ScrollArea::vertical()
+                .id_salt(&node.id)
+                .max_height(f32::from(ROWS) * ROW)
+                .auto_shrink([false, true]);
             area.show_rows(ui, ROW, values.len(), |ui, rows| {
                 for value in values.iter().rev().skip(rows.start).take(rows.len()) {
                     let text = match fit::decoded(value.bytes(), ty, model) {

@@ -31,7 +31,11 @@ pub(crate) struct Company {
 
 impl Company {
     pub(crate) fn new(join: JoinId) -> Self {
-        Self { join, own: watch::Sender::new(Look::default()), others: Mutex::default() }
+        Self {
+            join,
+            own: watch::Sender::new(Look::default()),
+            others: Mutex::default(),
+        }
     }
 
     /// This PC's window looks so now.

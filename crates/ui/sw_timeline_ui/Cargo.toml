@@ -16,6 +16,9 @@ test-support = []
 [dependencies]
 egui = { workspace = true }
 eventfull_gpu = { workspace = true }
+# the models of tracks that say an orientation, and the view that shows one large (TL-385)
+sw_models_ui = { workspace = true }
+sw_turns = { workspace = true }
 # the column of an event table that its head drags (TL-383)
 egui_tabular = { workspace = true }
 eventfull_table = { workspace = true }
@@ -98,6 +101,7 @@ sw_export_ui = { workspace = true }
 sw_module_menus = { workspace = true }
 
 [dev-dependencies]
+eventfull_orientation = { workspace = true, features = ["std"] }
 # the Spectrum view beside the timeline (TL-291)
 sw_spectrum_ui = { workspace = true }
 # made modules with entries for the menus (DATA-25)

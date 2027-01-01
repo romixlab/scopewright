@@ -74,7 +74,13 @@ pub(crate) struct Scene {
 
 impl Scene {
     pub(crate) fn new(is_together: bool) -> Self {
-        Self { owner: None, is_together, mark: 1, listed: 1, there: BTreeSet::new() }
+        Self {
+            owner: None,
+            is_together,
+            mark: 1,
+            listed: 1,
+            there: BTreeSet::new(),
+        }
     }
 
     fn next(&mut self) -> u64 {

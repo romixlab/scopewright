@@ -125,7 +125,10 @@ impl Lanes<'_> {
         let lanes: Vec<Rect> = if picked.lanes.is_empty() {
             vec![self.area]
         } else {
-            tracks(&self.drawn.timeline).filter(|(track, _)| picked.lanes.contains(track)).map(|(_, rect)| rect).collect()
+            tracks(&self.drawn.timeline)
+                .filter(|(track, _)| picked.lanes.contains(track))
+                .map(|(_, rect)| rect)
+                .collect()
         };
         let stroke = Stroke::new(self.tokens.stroke.thin, colour);
         let places = lanes.into_iter().map(|lane| self.stretch(lane, (from, to)));

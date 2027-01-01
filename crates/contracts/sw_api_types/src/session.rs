@@ -59,7 +59,9 @@ pub enum SessionError {
     UnknownJob,
     /// The file or track is no sound that can be read: WAV, RF64, W64, AIFF, CAF, FLAC, MP3, AAC-LC or Apple Lossless
     /// in MP4, Opus or Vorbis in Ogg, at most 2^32 samples, or a series of them.
-    #[display("The file or track is no sound that can be read: WAV, RF64, W64, AIFF, CAF, FLAC, MP3, AAC-LC or Apple Lossless in MP4, Opus or Vorbis in Ogg, at most 2^32 samples, or a series of them.")]
+    #[display(
+        "The file or track is no sound that can be read: WAV, RF64, W64, AIFF, CAF, FLAC, MP3, AAC-LC or Apple Lossless in MP4, Opus or Vorbis in Ogg, at most 2^32 samples, or a series of them."
+    )]
     NotSound,
     /// The comment changed since it was read.
     Conflict,
@@ -69,7 +71,9 @@ pub enum SessionError {
     PartOfRun,
     /// No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`,
     /// `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64` or `.rf64`.
-    #[display("No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64` or `.rf64`.")]
+    #[display(
+        "No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64` or `.rf64`."
+    )]
     NotOpenable,
     /// The track is no events track the analysis reads: a series, or a state track.
     NotEvents,
@@ -137,7 +141,9 @@ pub enum SessionError {
     },
     /// The capture has {levels} levels, one for each sample of each line, and a capture holds at most {levels_max}: take fewer
     /// samples or fewer lines.
-    #[display("The capture has {levels} levels, one for each sample of each line, and a capture holds at most {levels_max}: take fewer samples or fewer lines.")]
+    #[display(
+        "The capture has {levels} levels, one for each sample of each line, and a capture holds at most {levels_max}: take fewer samples or fewer lines."
+    )]
     TooManyLevels {
         /// The levels of the capture asked for.
         levels: Count<Item, u64>,
@@ -182,7 +188,9 @@ pub enum CompareError {
     Nested,
     /// Two of the projects count one clock: one is a copy of the other, or both were saved before sessions had clocks
     /// of their own.
-    #[display("Two of the projects count one clock: one is a copy of the other, or both were saved before sessions had clocks of their own.")]
+    #[display(
+        "Two of the projects count one clock: one is a copy of the other, or both were saved before sessions had clocks of their own."
+    )]
     SharedClock,
     /// A project has no marker among those named, or two markers are of one project.
     NoMarker,

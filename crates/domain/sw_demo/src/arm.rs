@@ -7,7 +7,7 @@
 use crate::DemoError;
 use core::f64::consts::TAU;
 use core::num::{NonZeroU16, NonZeroU32};
-use sw_capture::{Capture, SeriesTrack, Tick, TickSpan, TrackHints};
+use sw_capture::{Capture, SeriesTrack, Tick, TickSpan, TrackHints, TrackId};
 use ww_si::prefix::One;
 use ww_si::units::{Degree, Sample};
 use ww_si::{Count, Fixed, Magnitude, MaybeNan, Micros};
@@ -49,8 +49,8 @@ pub const RATE: NonZeroU32 = NonZeroU32::new(100).expect("above 0");
 /// The channels of a joint's track: measured, then setpoint, as [POSES] names them.
 const CHANNELS: NonZeroU16 = NonZeroU16::new(2).expect("two");
 
-/// The device the joints' tracks are of, as [POSES] names it.
-const DEVICE: &str = "arm";
+/// The device the joints' tracks are of, as [POSES] names it, and the sensor on its hand.
+pub(crate) const DEVICE: &str = "arm";
 
 /// A joint's setpoint over time: a sine around a middle, a whole number of periods in the recording.
 #[derive(Clone, Copy)]
@@ -81,12 +81,13 @@ pub fn span() -> TickSpan {
     TickSpan::new(Tick(0), crate::project::end_of(RECORDING)).expect("the recording lasts")
 }
 
-/// Writes the recording whole on `capture`'s run from its tick 0, a track a joint, every track sealed.
+/// Writes the recording whole on `capture`'s run from its tick 0, a track a joint and that of [crate::imu], every track sealed.
+/// The track of the sensor is given back: its four numbers are a turn once the project says so.
 ///
 /// # Errors
 ///
 /// [DemoError::Capture] when a track cannot be added, [DemoError::Store] when the store refuses the samples.
-pub fn write(capture: &mut Capture) -> Result<(), DemoError> {
+pub fn write(capture: &mut Capture) -> Result<TrackId, DemoError> {
     for (joint, swing) in JOINTS.into_iter().zip(SWINGS) {
         let dimensions = [("bus", joint), ("device", DEVICE)];
         let shape = SeriesTrack {
@@ -101,7 +102,7 @@ pub fn write(capture: &mut Capture) -> Result<(), DemoError> {
         writer.push_samples(&angles(joint, swing)).map_err(DemoError::Store)?;
         writer.seal().map_err(DemoError::Store)?;
     }
-    Ok(())
+    crate::imu::write(capture)
 }
 
 /// The samples of `joint`, which moves as `swing`: measured and setpoint in turn, in degrees.
@@ -186,6 +187,7 @@ mod tests {
             .zip(SWINGS)
             .map(|(joint, swing)| size_of_val(angles(joint, swing).as_slice()))
             .sum();
+        let samples = samples + crate::imu::sample_bytes();
         let texts = ROBOT.len() + POSES.len();
         assert!(samples + texts < 32 * 1_024, "{samples} bytes of samples, {texts} bytes of text");
     }

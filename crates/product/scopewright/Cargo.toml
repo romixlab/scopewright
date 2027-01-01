@@ -56,6 +56,8 @@ sw_panel_files = { workspace = true }
 sw_panel_files_ui = { workspace = true }
 # the tile that draws a robot at the playhead, and its import (FILE-32)
 sw_poses_ui = { workspace = true }
+# the large model of a track that says an orientation (TL-385)
+sw_orient_ui = { workspace = true }
 sw_can_ui = { workspace = true }
 sw_logic_ui = { workspace = true }
 sw_spi_ui = { workspace = true }

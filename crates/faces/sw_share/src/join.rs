@@ -79,7 +79,11 @@ impl Join {
             cache: None,
             is_left: false,
         };
-        Self { id, company: Arc::new(Company::new(id)), state: Mutex::new(state) }
+        Self {
+            id,
+            company: Arc::new(Company::new(id)),
+            state: Mutex::new(state),
+        }
     }
 
     /// Opens `link` as a guest called `name`, up to where the project can be shown.

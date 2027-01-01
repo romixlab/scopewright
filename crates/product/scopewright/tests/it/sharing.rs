@@ -179,7 +179,14 @@ fn two_apps() -> Two {
 
 #[test]
 fn a_link_opens_in_a_second_app_with_the_same_lanes_until_its_owner_ends_it() {
-    let Two { mut owner, mut guest, secret, shared: _shared, opened: _opened, _folders } = two_apps();
+    let Two {
+        mut owner,
+        mut guest,
+        secret,
+        shared: _shared,
+        opened: _opened,
+        _folders,
+    } = two_apps();
 
     // the end cuts at once
     click(&mut owner, "End all links");

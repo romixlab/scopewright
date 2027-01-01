@@ -98,7 +98,10 @@ fn moved(look: &Look, by: Ticks) -> Look {
     let span = |span: TickSpan| TickSpan::new(span.start().checked_sub(by)?, span.end().checked_sub(by)?);
     Look {
         pointer: look.pointer.and_then(|pointed| Some(Pointed { at: pointed.at.checked_sub(by)?, ..pointed })),
-        picked: look.picked.as_ref().and_then(|picked| Some(Picked { span: span(picked.span)?, lanes: picked.lanes.clone() })),
+        picked: look
+            .picked
+            .as_ref()
+            .and_then(|picked| Some(Picked { span: span(picked.span)?, lanes: picked.lanes.clone() })),
         shown: look.shown.and_then(span),
     }
 }
@@ -127,7 +130,9 @@ impl Drawn {
         if is_moved || ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
             return;
         }
-        let Some(other) = self.people.there.iter().find(|other| other.id == followed.who) else { return };
+        let Some(other) = self.people.there.iter().find(|other| other.id == followed.who) else {
+            return;
+        };
         if let Some(shown) = other.look.shown.filter(|shown| followed.shown != Some(*shown)) {
             if go_to(&mut self.view, shown).is_none() {
                 return;
@@ -175,9 +180,8 @@ impl Drawn {
         if !choice(ui).send {
             return Some(Look::default());
         }
-        let is_over = |at: &egui::Pos2| {
-            self.lanes_area.contains(*at) && ui.ctx().layer_id_at(*at).is_none_or(|layer| layer == ui.layer_id())
-        };
+        let is_over =
+            |at: &egui::Pos2| self.lanes_area.contains(*at) && ui.ctx().layer_id_at(*at).is_none_or(|layer| layer == ui.layer_id());
         let pointer = ui.ctx().pointer_hover_pos().filter(is_over);
         if pointer.is_none() && active::active(ui.ctx()).is_some_and(|id| id != self.timeline.id()) {
             return None;
@@ -246,15 +250,18 @@ impl People {
 fn name_ui(ui: &mut Ui, other: &Onlooker, is_followed: bool) -> bool {
     let name = sw_panels::shown_name(&other.name);
     let (dot, _) = ui.allocate_exact_size(Vec2::splat(DOT_PX), Sense::hover());
-    ui.painter().circle_filled(dot.center(), DOT_PX / 2.0, cursors::colour(&Tokens::of_ui(ui), other.id));
+    ui.painter()
+        .circle_filled(dot.center(), DOT_PX / 2.0, cursors::colour(&Tokens::of_ui(ui), other.id));
     if is_followed {
         let help = format!("Your view moves with the view of {name}. Your own scroll or zoom, Esc or a click here ends it");
         return ui.add(ActionButton::new(format!("Stop following {name}"), help).primary()).clicked();
     }
     let help = format!("Moves your view with the view of {name}, until you scroll, zoom or press Esc");
-    let silent = other.look.shown.is_none().then(|| {
-        format!("{name} tells no view to follow: their cursor is not sent, they follow somebody, or no timeline shows there")
-    });
+    let silent = other
+        .look
+        .shown
+        .is_none()
+        .then(|| format!("{name} tells no view to follow: their cursor is not sent, they follow somebody, or no timeline shows there"));
     ui.add(ActionButton::new(name, help).disabled_because(silent)).clicked()
 }
 

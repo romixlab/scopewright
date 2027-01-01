@@ -57,7 +57,13 @@ pub(crate) struct Entry {
 
 impl Entry {
     fn new(source: Source) -> Self {
-        Self { source, given: Given::Nothing, ty: None, bytes: Vec::new(), changed: Revision::default() }
+        Self {
+            source,
+            given: Given::Nothing,
+            ty: None,
+            bytes: Vec::new(),
+            changed: Revision::default(),
+        }
     }
 
     /// Takes the newest value; cheap while it is the same.

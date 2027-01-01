@@ -41,7 +41,11 @@ fn set(commands: &TestSession, track: TrackId, text: &str) {
 fn until(h: &mut Harness<'_, State>, what: &str, is_there: impl Fn(&Harness<'_, State>) -> bool) {
     let since = Instant::now();
     while !is_there(h) {
-        let labels = || h.query_all_by_label_contains("ilter").filter_map(|node| node.accesskit_node().label()).collect::<Vec<_>>();
+        let labels = || {
+            h.query_all_by_label_contains("ilter")
+                .filter_map(|node| node.accesskit_node().label())
+                .collect::<Vec<_>>()
+        };
         assert!(since.elapsed() < WAIT, "{what} never came: {:?}, {:?}", h.state().panel.error(), labels());
         h.step();
     }

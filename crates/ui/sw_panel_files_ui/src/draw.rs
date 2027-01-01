@@ -137,7 +137,14 @@ impl Drawing<'_> {
         let names = pages.iter().filter_map(|page| view.node(*page)).map(|(page, _)| page);
         let name = if node.label.is_empty() { "Pages" } else { node.label.as_str() };
         let choice = names.fold(Choice::new(name, &node.help, Some(front)), |choice, page| {
-            choice.item(if page.label.is_empty() { page.id.as_str() } else { page.label.as_str() }, &page.help)
+            choice.item(
+                if page.label.is_empty() {
+                    page.id.as_str()
+                } else {
+                    page.label.as_str()
+                },
+                &page.help,
+            )
         });
         if let Some(page) = choice.show(ui).wanted {
             self.asks.push(Ask::Page { tabs: at, page });
@@ -145,7 +152,11 @@ impl Drawing<'_> {
         let Some(page) = pages.get(front) else { return };
         // the page is named already: a section in front is its content alone
         let is_section = view.node(*page).is_some_and(|(node, _)| matches!(node.kind, KindOwned::Section));
-        let nodes = if is_section { view.children(*page) } else { core::slice::from_ref(page) };
+        let nodes = if is_section {
+            view.children(*page)
+        } else {
+            core::slice::from_ref(page)
+        };
         self.nodes(ui, nodes, Room::Column);
     }
 

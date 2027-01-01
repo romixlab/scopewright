@@ -120,6 +120,8 @@ sw_decode_api = { workspace = true }
 # the signals of a DBC file, linked as the app links them (CAN-6)
 sw_decode_dbc = { workspace = true }
 sw_demo = { workspace = true }
+sw_turns = { workspace = true }
+sw_track_reads = { workspace = true }
 # the demo's pretend dongle, as the app gives it
 sw_demo_dongle = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }

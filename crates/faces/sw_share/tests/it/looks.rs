@@ -17,7 +17,10 @@ const PAUSE: Duration = Duration::from_millis(50);
 
 /// A pointer at `at`, as the app tells it.
 fn at(at: i64) -> Look {
-    Look { pointer: Some(Pointed { at: Tick(at), lane: Some(TrackId(3)) }), ..Look::default() }
+    Look {
+        pointer: Some(Pointed { at: Tick(at), lane: Some(TrackId(3)) }),
+        ..Look::default()
+    }
 }
 
 /// The same as a guest sends it.
@@ -68,7 +71,9 @@ async fn both_ends_see_where_the_other_looks_and_a_guest_the_owner_ended_is_gone
     as_time_passes(&owner, until("the owner sees Ada", || pointer(&owner, SESSION, "Ada") == Some(10))).await;
     owner.shares.look(SESSION, &at(20));
     as_time_passes(&owner, until("Ada sees the owner", || pointer(&guest, SHOWN, "Owner") == Some(20))).await;
-    let Some(Onlooker { id, look, .. }) = owner.shares.onlookers(SESSION).pop() else { panic!("Ada looks") };
+    let Some(Onlooker { id, look, .. }) = owner.shares.onlookers(SESSION).pop() else {
+        panic!("Ada looks")
+    };
     assert!(matches!(id.link, LinkEnd::Own(own) if own == share));
     assert_eq!(look, at(10));
     assert!(owner.shares.onlookers(SHOWN).is_empty(), "another session has nobody");
@@ -167,7 +172,10 @@ async fn a_look_that_runs_backward_is_refused() {
     let pc = Pc::new();
     let (share, link) = pc.link().await;
     let ada = pc.guest((share, &link), "Ada").await;
-    let backward = LookOwned { shown: Some(Stretch { start: Nanos::new(2), end: Nanos::new(1) }), ..wire(1) };
+    let backward = LookOwned {
+        shown: Some(Stretch { start: Nanos::new(2), end: Nanos::new(1) }),
+        ..wire(1)
+    };
     assert_eq!(ada.look(backward).await, Err(Ok(GuestError::BadLook)));
     assert!(pc.shares.onlookers(SESSION).is_empty());
 }

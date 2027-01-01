@@ -1,4 +1,5 @@
-//! The numbers in effect at one time on many sources, each found by the role of its device and its path there (FILE-31).
+//! The numbers in effect at one time on many sources, each found by the role of its device and its path there (FILE-31), or on many
+//! tracks (TL-385).
 //!
 //! Of the recordings that hold a source, the one whose last item at or before the time is the latest counts, so a session of
 //! several recordings reads as one. The recordings are listed once, however many sources are asked for.
@@ -9,7 +10,7 @@ use super::values::{Missing, in_effect};
 use super::{Held, Reply, TrackHost, marks, tick, time, too_many};
 use core::cell::OnceCell;
 use std::collections::HashMap;
-use sw_api_types::{RunId, SessionTime, SourceRefOwned};
+use sw_api_types::{RunId, SessionTime, SourceRefOwned, TrackId};
 use sw_capture::Tick;
 use sw_reader::{FieldCell, ItemColumns, ItemDecoder, ItemValue};
 use wire_weaver::call::CallError;
@@ -24,6 +25,15 @@ pub const WANTED_MAX: usize = 256;
 pub struct NumbersWanted {
     /// The source.
     pub source: SourceRefOwned,
+    /// Which numbers of an item, answered in this order.
+    pub picks: Vec<NumberPick>,
+}
+
+/// Some numbers of the items of one track, whichever recordings hold it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrackNumbersWanted {
+    /// The track.
+    pub track: TrackId,
     /// Which numbers of an item, answered in this order.
     pub picks: Vec<NumberPick>,
 }
@@ -57,6 +67,8 @@ pub struct HeldNumbers {
     pub since: SessionTime,
     /// How far that time may be off; `None` where nobody knows.
     pub clock_error: Option<Nanos<u64>>,
+    /// When the next item is due, on a track of a pace that [numbers_of_tracks] read; `None` on any other.
+    pub due: Option<SessionTime>,
 }
 
 /// A number with its unit as the track tells it.
@@ -110,7 +122,7 @@ impl HeldNumbers {
 /// More than [WANTED_MAX] sources; an internal error when the store does not read. A track that does not read says so in its
 /// place.
 pub fn numbers_at(session: &impl TrackHost, at: SessionTime, wanted: &[NumbersWanted]) -> Reply<Vec<NumbersAt>> {
-    read(session, at, (wanted, None))
+    read(session, at, (Wanted::of_sources(wanted), None))
 }
 
 /// As [numbers_at], read from the recording `run` alone.
@@ -119,25 +131,67 @@ pub fn numbers_at(session: &impl TrackHost, at: SessionTime, wanted: &[NumbersWa
 ///
 /// As [numbers_at].
 pub fn numbers_in(session: &impl TrackHost, run: RunId, (at, wanted): (SessionTime, &[NumbersWanted])) -> Reply<Vec<NumbersAt>> {
-    read(session, at, (wanted, Some(run)))
+    read(session, at, (Wanted::of_sources(wanted), Some(run)))
+}
+
+/// As [numbers_at], of tracks named by themselves, each with when its next item is due.
+///
+/// # Errors
+///
+/// As [numbers_at].
+pub fn numbers_of_tracks(session: &impl TrackHost, at: SessionTime, wanted: &[TrackNumbersWanted]) -> Reply<Vec<NumbersAt>> {
+    read(session, at, (Wanted::of_tracks(wanted), None))
+}
+
+/// What one read asks for.
+struct Wanted<'w> {
+    /// Which numbers each of them asks of an item.
+    picks: Vec<&'w [NumberPick]>,
+    /// Which of them name each source.
+    by_source: HashMap<&'w SourceRefOwned, Vec<usize>>,
+    /// Which of them name each track.
+    by_track: HashMap<TrackId, Vec<usize>>,
+}
+
+impl<'w> Wanted<'w> {
+    fn of_sources(wanted: &'w [NumbersWanted]) -> Self {
+        let mut by_source: HashMap<_, Vec<usize>> = HashMap::new();
+        for (index, wanted) in wanted.iter().enumerate() {
+            by_source.entry(&wanted.source).or_default().push(index);
+        }
+        let picks = wanted.iter().map(|wanted| wanted.picks.as_slice()).collect();
+        Self { picks, by_source, by_track: HashMap::new() }
+    }
+
+    fn of_tracks(wanted: &'w [TrackNumbersWanted]) -> Self {
+        let mut by_track: HashMap<_, Vec<usize>> = HashMap::new();
+        for (index, wanted) in wanted.iter().enumerate() {
+            by_track.entry(wanted.track).or_default().push(index);
+        }
+        let picks = wanted.iter().map(|wanted| wanted.picks.as_slice()).collect();
+        Self { picks, by_source: HashMap::new(), by_track }
+    }
+
+    /// The places of those the track `found` answers.
+    fn by(&self, found: &Found) -> Vec<usize> {
+        let source = found.info.source.as_ref().and_then(|source| self.by_source.get(source));
+        let track = self.by_track.get(&found.info.track.track);
+        source.into_iter().chain(track).flatten().copied().collect()
+    }
 }
 
 /// What the sources `wanted` say at `at`, of the recording `of` alone where there is one.
-fn read(session: &impl TrackHost, at: SessionTime, (wanted, of): (&[NumbersWanted], Option<RunId>)) -> Reply<Vec<NumbersAt>> {
-    if wanted.len() > WANTED_MAX {
+fn read(session: &impl TrackHost, at: SessionTime, (wanted, of): (Wanted<'_>, Option<RunId>)) -> Reply<Vec<NumbersAt>> {
+    if wanted.picks.len() > WANTED_MAX {
         return Err(CallError::Api(too_many(WANTED_MAX)));
     }
     let mut held = Held::of(session)?;
     let mut read = Read {
         clocks: held.clocks(session)?,
         at: tick(at),
+        said: vec![NumbersAt::Missing(NoNumbers::NoTrack); wanted.picks.len()],
         wanted,
-        by_source: HashMap::new(),
-        said: vec![NumbersAt::Missing(NoNumbers::NoTrack); wanted.len()],
     };
-    for (index, wanted) in wanted.iter().enumerate() {
-        read.by_source.entry(&wanted.source).or_default().push(index);
-    }
     let runs = held.runs_from(None)?;
     for run in runs.into_iter().filter(|run| of.is_none_or(|of| run.id == of)) {
         read.run(session, &held, run);
@@ -149,9 +203,7 @@ fn read(session: &impl TrackHost, at: SessionTime, (wanted, of): (&[NumbersWante
 struct Read<'w> {
     clocks: Clocks,
     at: Tick,
-    wanted: &'w [NumbersWanted],
-    /// Which of `wanted` name each source.
-    by_source: HashMap<&'w SourceRefOwned, Vec<usize>>,
+    wanted: Wanted<'w>,
     /// What each of `wanted` says so far.
     said: Vec<NumbersAt>,
 }
@@ -175,22 +227,16 @@ impl Read<'_> {
         }
     }
 
-    /// The places in `wanted` of those the track `found` is the source of.
-    fn wants(&self, found: &Found) -> Vec<usize> {
-        let source = found.info.source.as_ref();
-        source.and_then(|source| self.by_source.get(source)).cloned().unwrap_or_default()
-    }
-
     /// Notes that the track `found` has nothing at the time, for `why`.
     fn miss(&mut self, found: &Found, why: NoNumbers) {
-        for index in self.wants(found) {
+        for index in self.wanted.by(found) {
             self.say(index, NumbersAt::Missing(why));
         }
     }
 
     /// Takes what the track `found` of `run` says.
     fn track(&mut self, held: &Held, (run, found): (&PlacedRun, &Found)) {
-        let wants = self.wants(found);
+        let wants = self.wanted.by(found);
         if wants.is_empty() {
             return;
         }
@@ -202,13 +248,16 @@ impl Read<'_> {
         };
         let own = held.shift(found).map(|shift| Tick(item.start.0.saturating_sub(shift.0)));
         let clock_error = own.ok().and_then(|own| self.clocks.error(found, (own, item.start)));
+        let is_due_asked = found.paced && self.wanted.by_track.contains_key(&found.info.track.track);
+        // a pace that does not read is one nobody knows
+        let due = is_due_asked.then(|| opened.reader.due(&item).ok().flatten()).flatten().map(time);
         let value = opened.decoder.decode(&item);
         let columns = OnceCell::new();
         let mut fields = Fields::of(opened.decoder, &columns, &value);
         for index in wants {
-            let Some(wanted) = self.wanted.get(index) else { continue };
-            let numbers = wanted.picks.iter().map(|pick| fields.number(pick)).collect();
-            let held = HeldNumbers { numbers, since: time(item.start), clock_error };
+            let Some(picks) = self.wanted.picks.get(index) else { continue };
+            let numbers = picks.iter().map(|pick| fields.number(pick)).collect();
+            let held = HeldNumbers { numbers, since: time(item.start), clock_error, due };
             self.say(index, NumbersAt::Held(held));
         }
     }
@@ -301,6 +350,7 @@ mod tests {
             numbers: numbers.iter().map(|found| found.map(number)).collect(),
             since: time(Tick(since)),
             clock_error: None,
+            due: None,
         })
     }
 

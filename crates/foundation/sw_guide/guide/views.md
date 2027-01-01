@@ -64,6 +64,7 @@ A word in capitals stands for a value of an earlier answer.
    `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid,
    `data-step` a step on one, `data-recipe` several, `data-series` one on many. `robot` shows a pose set, its `Data` source
    `files/poses/NAME.kdl`. `traffic` lists what `traffic.record` captures.
+   `orientation` is the large model of a track that says an orientation, on its `Track` source.
 
 6. `layouts.reveal` brings a view to front; the open ones:
 

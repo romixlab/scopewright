@@ -37,12 +37,7 @@ pub fn holds(
     }
 }
 
-fn is(
-    panel: &PanelOwned,
-    given: &Constant,
-    value: &ValueOwned,
-    (ty, model): (&TypeOwned, &ApiBundleOwned),
-) -> Result<bool, String> {
+fn is(panel: &PanelOwned, given: &Constant, value: &ValueOwned, (ty, model): (&TypeOwned, &ApiBundleOwned)) -> Result<bool, String> {
     if let (Constant::Number(limit), Some(measure)) = (given, Measure::of(ty, model)) {
         let limit = measure.constant(panel, limit)?;
         // as far apart as a step of the smallest number a device stores is from a rounding of f64

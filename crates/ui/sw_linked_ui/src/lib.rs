@@ -4,6 +4,7 @@
 //! ([names]) and what it offers the export window ([exporting]).
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod ages;
 pub mod exporting;
 pub mod frequency;
 mod kept;

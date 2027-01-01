@@ -173,13 +173,20 @@ fn described(item: &ApiItemOwned, model: &ApiBundleOwned) -> Fit {
 
 /// `fit` for a part that shows its value.
 fn shown(path: &str, fit: Fit) -> Result<Fit, String> {
-    if fit.is_read { Ok(fit) } else { Err(format!("{path} has no value to show")) }
+    if fit.is_read {
+        Ok(fit)
+    } else {
+        Err(format!("{path} has no value to show"))
+    }
 }
 
 /// `fit` for a part that sets its value.
 fn set(path: &str, item: &ApiItemOwned, fit: Fit) -> Result<Fit, String> {
     match &item.kind {
-        ApiItemKindOwned::Property { access: PropertyAccess::ReadWrite { .. } | PropertyAccess::WriteOnly, .. } => Ok(fit),
+        ApiItemKindOwned::Property {
+            access: PropertyAccess::ReadWrite { .. } | PropertyAccess::WriteOnly,
+            ..
+        } => Ok(fit),
         ApiItemKindOwned::Property { .. } => Err(format!("{path} can only be read")),
         _ => Err(format!("{path} is no property, and only a property can be set")),
     }
@@ -200,7 +207,11 @@ fn progress(panel: &PanelOwned, path: &str, mut fit: Fit, [min, max]: [Option<Nu
     let Some(high) = high else {
         return Err(format!("{path} is in {}: a bar needs max, the value at its end", fit.symbol()));
     };
-    fit.limits = Limits { low: Some(given.low.unwrap_or(0.0)), high: Some(high), step: None };
+    fit.limits = Limits {
+        low: Some(given.low.unwrap_or(0.0)),
+        high: Some(high),
+        step: None,
+    };
     Ok(fit)
 }
 
@@ -247,13 +258,7 @@ fn limits(panel: &PanelOwned, fit: &Fit, [low, high, step]: [Option<Number>; 3])
 }
 
 /// What a choice offers: its own options, else the variants of the item's type.
-fn offers(
-    panel: &PanelOwned,
-    path: &str,
-    fit: &Fit,
-    options: &[ChoiceOptionOwned],
-    model: &ApiBundleOwned,
-) -> Result<Vec<Offer>, String> {
+fn offers(panel: &PanelOwned, path: &str, fit: &Fit, options: &[ChoiceOptionOwned], model: &ApiBundleOwned) -> Result<Vec<Offer>, String> {
     let Some(ty) = &fit.ty else {
         return Err(format!("{path} has no value to choose"));
     };
@@ -265,7 +270,11 @@ fn offers(
     let offer = |option: &ChoiceOptionOwned| {
         let value = constant(panel, &option.value, ty, model)?;
         let docs = variants.iter().find(|variant| variant.value == value).map(|variant| variant.docs.clone());
-        let label = if option.label.is_empty() { constant_text(panel, &option.value) } else { option.label.clone() };
+        let label = if option.label.is_empty() {
+            constant_text(panel, &option.value)
+        } else {
+            option.label.clone()
+        };
         Ok(Offer { value, label, docs: docs.unwrap_or_default() })
     };
     options.iter().map(offer).collect()

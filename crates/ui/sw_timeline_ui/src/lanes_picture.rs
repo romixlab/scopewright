@@ -8,7 +8,6 @@ use crate::notes::lane_notes;
 use crate::pictures::gpu;
 use crate::{compared, folds};
 use core::time::Duration;
-use eventfull_gpu::GpuLanes;
 use eventfull_timeline::surface::SurfaceProvider;
 use eventfull_timeline::theme;
 use eventfull_timeline::widget::{Frame, Timeline};
@@ -28,6 +27,7 @@ use sw_linked_ui::exporting::fact;
 use sw_linked_ui::exporting::{range, ticks};
 use sw_linked_ui::linked::lane_theme;
 use sw_linked_ui::names::lane_name;
+use sw_models_ui::{ModelLanes, Named};
 
 /// The passes after which the lanes of a running recording are taken as they are: its store never comes to rest.
 const LIVE_PASSES: u32 = 300;
@@ -58,6 +58,8 @@ pub(crate) struct Lanes {
     texts: Vec<Head>,
     /// The lights the host gave the lanes on screen.
     states: Vec<(LaneTrack, LaneState)>,
+    /// The models of the tracks with one of their own.
+    models: Named,
     /// Whether the session recorded.
     live: bool,
     /// The lane whose menu asked for it.
@@ -74,7 +76,7 @@ pub(crate) struct Lanes {
 pub(crate) struct BuiltLanes {
     ctx: egui::Context,
     pub(crate) timeline: Timeline,
-    lanes: Option<GpuLanes>,
+    lanes: Option<ModelLanes>,
     pub(crate) view: ViewState,
     layout: LayoutOwned,
     facts: Facts,
@@ -113,6 +115,7 @@ impl Lanes {
             levels: crate::levels::given(ctx),
             texts: heads.texts.clone(),
             states: drawn.marked.iter().filter_map(state).collect(),
+            models: sw_models_ui::named(ctx, (commands, commands.focused())),
             live: now.records,
             lane,
             of: PictureOf { view: LANE, span: None, at: None, beside: None },
@@ -162,6 +165,7 @@ impl Lanes {
             levels: crate::levels::given(ctx),
             texts: sw_jobs::heads::of(&known, folds::Folds::of(commands).wall_zero()),
             states: Vec::new(),
+            models: sw_models_ui::named(ctx, (commands, commands.focused())),
             live: now.records,
             lane: LaneTrack::of(track),
             of: PictureOf { view: LANE, span, at: None, beside: None },
@@ -238,7 +242,7 @@ impl Lanes {
     }
 
     /// The timeline in `ctx`, its bodies drawn by `lanes`.
-    fn build(&self, ctx: &egui::Context, lanes: Option<GpuLanes>) -> BuiltLanes {
+    fn build(&self, ctx: &egui::Context, lanes: Option<ModelLanes>) -> BuiltLanes {
         let (view, store, commands) = (self.view.clone(), self.captures.store(), &self.commands);
         let is_alone = self.of.view == LANE;
         let mut timeline = Timeline::new(Arc::clone(store), ctx, &view);
@@ -332,7 +336,7 @@ impl DrawsPicture for Lanes {
             return Readiness::Waiting;
         }
         if self.built.as_ref().is_none_or(|built| built.ctx != *ui.ctx()) {
-            self.built = Some(self.build(ui.ctx(), gpu(ui.ctx(), state)));
+            self.built = Some(self.build(ui.ctx(), gpu(ui.ctx(), state).map(|lanes| ModelLanes::of_picture(lanes, &self.models))));
         }
         let Some(built) = &mut self.built else { return Readiness::Waiting };
         built.passes = built.passes.saturating_add(1);
@@ -348,7 +352,7 @@ impl DrawsPicture for Lanes {
             narrow_ruler: NarrowRuler::AsSet,
         };
         let (rect, theme) = (ui.available_rect_before_wrap(), lane_theme(ui));
-        let lanes = built.lanes.as_mut().map(|lanes| lanes as &mut dyn SurfaceProvider);
+        let lanes = built.lanes.as_mut().map(|lanes| lanes.lanes() as &mut dyn SurfaceProvider);
         let shown = built.timeline.show_with(ui, rect, &theme, &mut built.view, &mut built.layout, &frame, lanes, None);
         // a lane's height and head are known once it was drawn: what they change shows in the next pass
         moved |= built.facts.give(&mut built.timeline, self.captures.store(), &self.texts);

@@ -2954,6 +2954,7 @@ dependencies = [
  "sw_layouts_api",
  "sw_paths",
  "tempfile",
+ "ww_kdl",
  "ww_si",
 ]
 
@@ -4667,6 +4668,15 @@ dependencies = [
  "ww_numeric",
  "ww_quantity",
  "ww_self",
+]
+
+[[package]]
+name = "ww_kdl"
+version = "0.36.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#4acd36198c9b8665a863a03c7b569cf07be8c4bd"
+dependencies = [
+ "exact_units",
+ "kdl",
 ]
 
 [[package]]

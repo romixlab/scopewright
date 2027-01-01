@@ -417,6 +417,7 @@ impl Analyses {
         }
         let begun = begin_spectrogram(api.clone(), store, track, id)
             .or_else(|| spectrum_view(api.clone(), store, (track, id)))
+            .or_else(|| crate::large::view(api.clone(), store, (track, id)))
             .or_else(|| begin_on_track(api.clone(), store, (track, id)))
             .or_else(|| {
                 let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);

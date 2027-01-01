@@ -100,10 +100,14 @@ impl Part {
 
     fn take_value(&mut self, node: &NodeOwned, from: Sources<'_>) {
         (self.text, self.number, self.is_on, self.picked, self.fault) = (None, None, None, None, None);
-        let Some(entry) = binding(&node.kind).and_then(|of| from.entries.of_index(of)) else { return };
+        let Some(entry) = binding(&node.kind).and_then(|of| from.entries.of_index(of)) else {
+            return;
+        };
         match (&entry.given, &self.bound) {
             (Given::Value(value), Bound::Item(fit)) => {
-                let Some(model) = item_of(node, from).and_then(|(seat, _)| seat.model.as_deref()) else { return };
+                let Some(model) = item_of(node, from).and_then(|(seat, _)| seat.model.as_deref()) else {
+                    return;
+                };
                 let digits = match &node.kind {
                     KindOwned::Reading { digits, .. } => digits.map(|digits| digits.get()),
                     _ => None,
@@ -153,7 +157,9 @@ impl Part {
             Bound::Off(why) => return off(why),
             Bound::Setting(key, _) => (from.settings.state(key), None),
             Bound::Waiting | Bound::Item(_) => {
-                let Some((seat, path)) = item_of(node, from) else { return State::Ready };
+                let Some((seat, path)) = item_of(node, from) else {
+                    return State::Ready;
+                };
                 let effects = match &self.bound {
                     Bound::Item(fit) => Some((seat, fit.effects)),
                     _ => None,
@@ -245,9 +251,7 @@ fn of_setting(node: &NodeOwned, key: &'static str, panel: &PanelOwned) -> Bound 
         KindOwned::Choice { options, .. } if options.is_empty() => {
             Bound::Off(format!("The choice needs options: the setting {key} does not tell its values"))
         }
-        KindOwned::Choice { options, .. } => {
-            Bound::Setting(key, options.iter().map(|option| setting_text(panel, &option.value)).collect())
-        }
+        KindOwned::Choice { options, .. } => Bound::Setting(key, options.iter().map(|option| setting_text(panel, &option.value)).collect()),
         KindOwned::Chart { .. } | KindOwned::Table { .. } => Bound::Off(format!("The setting {key} has no course over time")),
         KindOwned::Button { .. } => Bound::Off(format!("The setting {key} cannot be called")),
         _ => Bound::Setting(key, Vec::new()),
@@ -267,9 +271,7 @@ fn held(condition: &ConditionOwned, from: Sources<'_>) -> Option<String> {
     let entry = from.entries.of_index(condition.of)?;
     let model = |device| from.seats.of(device).and_then(|seat: &Seat| seat.model.as_deref());
     let does_hold = match (&entry.given, &entry.source, &entry.ty) {
-        (Given::Value(value), Source::Item { device, .. }, Some(ty)) => {
-            holds(from.panel, &condition.test, value, (ty, model(*device)?))
-        }
+        (Given::Value(value), Source::Item { device, .. }, Some(ty)) => holds(from.panel, &condition.test, value, (ty, model(*device)?)),
         (Given::Setting(text), ..) => holds_for_setting(from.panel, &condition.test, text),
         (Given::Garbled(why), ..) => Err(why.clone()),
         (_, Source::Nothing(why), _) => Err((*why).to_owned()),
@@ -326,7 +328,11 @@ fn limits_text(limits: &Limits, symbol: &str, decimals: Option<u8>) -> String {
     let said = |word: &str, number: Option<f64>| {
         number.map(|number| format!("{word} {} {symbol}", number::shown(number, None, decimals)).trim_end().to_owned())
     };
-    let parts = [said("from", limits.low), said("up to", limits.high), said("in steps of", limits.step)];
+    let parts = [
+        said("from", limits.low),
+        said("up to", limits.high),
+        said("in steps of", limits.step),
+    ];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 

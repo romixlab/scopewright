@@ -60,7 +60,10 @@ mod tests {
     }
 
     fn there(devices: &[(&str, &str)]) -> Vec<Connected> {
-        devices.iter().map(|(role, api)| Connected { role: (*role).to_owned(), api: (*api).to_owned() }).collect()
+        devices
+            .iter()
+            .map(|(role, api)| Connected { role: (*role).to_owned(), api: (*api).to_owned() })
+            .collect()
     }
 
     #[test]

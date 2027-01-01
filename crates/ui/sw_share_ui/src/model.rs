@@ -65,7 +65,11 @@ const fn answered(yes: bool) -> &'static str {
 
 /// What the person set for the guests of a link.
 const fn together(on: bool) -> &'static str {
-    if on { "The guests see each other" } else { "The guests no longer see each other" }
+    if on {
+        "The guests see each other"
+    } else {
+        "The guests no longer see each other"
+    }
 }
 
 /// Runs `act`.

@@ -170,7 +170,18 @@ impl Share {
     ///
     /// Outside a tokio runtime.
     pub(crate) fn start(parts: Parts, common: Arc<Common>) -> Result<Arc<Self>, ww_iroh::BoundsError> {
-        let Parts { id, title, place, secret, session, end, kept, is_together, files, settings } = parts;
+        let Parts {
+            id,
+            title,
+            place,
+            secret,
+            session,
+            end,
+            kept,
+            is_together,
+            files,
+            settings,
+        } = parts;
         let bounds = bounds(&settings);
         let endpoint = place.endpoint.clone();
         let clock = crate::time::Shared(Arc::clone(&common.time));

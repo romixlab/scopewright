@@ -15,6 +15,5 @@ pub mod fit;
 pub mod number;
 
 pub use ww_panel::{
-    ComparisonOwned, ConditionOwned, KindOwned, NodeIndex, NodeOwned, PanelOwned, UseIndex, UseKindOwned, ValueOwned,
-    WORDS,
+    ComparisonOwned, ConditionOwned, KindOwned, NodeIndex, NodeOwned, PanelOwned, UseIndex, UseKindOwned, ValueOwned, WORDS,
 };

@@ -2,13 +2,14 @@
 //! the elbow loses a step.
 //!
 //! The robot's file and the pose set are the app's own entries, as the scripts of the other demo are: nothing to save, and an
-//! undo leaves them. The playhead opens on the lost step, with the Robot view of the pose set where the process draws one.
+//! undo leaves them. So is what the numbers of the sensor on its hand mean. The playhead opens on the lost step, with the Robot view of the pose set where the process draws one.
 
 use crate::demo::{DEMO_TASK, Reply, dropped, open_view};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SessionTime, WidgetSourceOwned};
+use sw_capture::{Actor, Store};
 use sw_data::files::FileWriter;
 use sw_data_api::DataError;
 use sw_demo::arm;
@@ -39,12 +40,15 @@ pub(crate) async fn fill(process: &Arc<Process>, cx: &CallContext, session: &Arc
     open_view(process, (cx, session), (ROBOT_VIEW, WidgetSourceOwned::Data(source)))
 }
 
+/// The project of `session`, and the app as who writes it.
+fn project_of(session: &Session) -> (Arc<Store>, Actor) {
+    let tapes = session.tapes();
+    (Arc::clone(tapes.captures().store()), tapes.captures().actor())
+}
+
 /// Puts the robot's file and its pose set into the project of `session`, as the app.
 fn bring_robot(session: &Session) -> Reply<()> {
-    let (store, app) = {
-        let tapes = session.tapes();
-        (Arc::clone(tapes.captures().store()), tapes.captures().actor())
-    };
+    let (store, app) = project_of(session);
     let robot = || -> Result<(), DataError> {
         let mut file = FileWriter::begin(&store, arm::ROBOT_PATH, false)?;
         file.write(arm::ROBOT.as_bytes())?;
@@ -60,10 +64,14 @@ fn record(session: &Session, from: SessionTime) -> Reply<()> {
     let joins = Joins::Own(Some(MaxLen::new(arm::POSE_SET.to_owned()).expect("the name fits a tape's")));
     let mut run = session.tapes().begin_file(&joins, None, from).map_err(tape_error)?;
     run.name(MaxLen::new(arm::POSE_SET.to_owned()).expect("the name fits a file's"));
-    if let Err(error) = arm::write(run.capture()) {
-        return Err(dropped(run, &error));
-    }
-    session.change_tapes(|tapes| tapes.add_file(run, joins, arm::span())).map(drop).map_err(tape_error)
+    let sensor = match arm::write(run.capture()) {
+        Ok(sensor) => sensor,
+        Err(error) => return Err(dropped(run, &error)),
+    };
+    session.change_tapes(|tapes| tapes.add_file(run, joins, arm::span())).map_err(tape_error)?;
+    let (store, app) = project_of(session);
+    let kept = sw_turns::keep(&store, app, sensor, sw_turns::wxyz());
+    kept.map_err(|error| failed("what its sensor says was not written", &error))
 }
 
 /// `what` went wrong because of `error`: told in the log, and to the caller.

@@ -41,6 +41,7 @@ mod bursts;
 mod calling;
 mod comments;
 mod compared;
+mod convention;
 mod copy_link;
 mod cursor;
 mod dbc_onto;
@@ -70,6 +71,8 @@ mod lane_list;
 mod lane_looks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lanes_picture;
+#[cfg(not(target_arch = "wasm32"))]
+mod large;
 mod last_frame;
 mod lead;
 mod levels;

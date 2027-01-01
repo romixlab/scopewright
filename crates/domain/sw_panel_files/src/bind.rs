@@ -109,9 +109,7 @@ pub fn binding(kind: &KindOwned) -> Option<UseIndex> {
         | KindOwned::Status { of }
         | KindOwned::Chart { of, .. }
         | KindOwned::Table { of } => Some(*of),
-        KindOwned::Field { to, .. } | KindOwned::Slider { to, .. } | KindOwned::Switch { to } | KindOwned::Choice { to, .. } => {
-            Some(*to)
-        }
+        KindOwned::Field { to, .. } | KindOwned::Slider { to, .. } | KindOwned::Switch { to } | KindOwned::Choice { to, .. } => Some(*to),
         KindOwned::Button { does } => Some(*does),
         _ => None,
     }

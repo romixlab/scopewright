@@ -1,6 +1,8 @@
 //! What a query finds, its order, and its pages.
 
 use crate::made::{Project, all, len, path, paths};
+use eventfull_core::{Actor, ActorId as StoreActor, TrackId};
+use eventfull_orientation::{FormOwned, OrientationOwned, SourceOwned, TrackOrientationsOwned};
 use sw_api_types::ActorId;
 use sw_data_api::{
     DataError, ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, EntryQueryOwned, EntrySort, EntryStateOwned, KindFilter, PathError,
@@ -87,6 +89,19 @@ fn each_kind_finds_its_own_entries_and_no_others() {
     let entry = project.entry("settings/timeline.fold_lanes");
     assert_eq!((entry.kind, entry.size), (EntryKindOwned::Setting, Bytes::new(4)));
     assert_eq!(project.found(&with_text("fold_lanes")), ["settings/timeline.fold_lanes"]);
+}
+
+#[test]
+fn how_a_track_says_an_orientation_is_a_setting_found_by_its_words() {
+    let project = Project::new();
+    let [w, x, y, z] = [0, 1, 2, 3].map(SourceOwned::channel);
+    let orientation = TrackOrientationsOwned::one(OrientationOwned::of(FormOwned::Quaternion { w, x, y, z }));
+    let edit = orientation.put(TrackId(1234), None).expect("a convention");
+    let by = Actor { id: StoreActor(1), session: 0 };
+    project.store.edit_paths_as(by, vec![edit]).expect("chosen on its lane");
+    let at = eventfull_orientation::path_of(TrackId(1234));
+    assert_eq!(project.entry(&at).kind, EntryKindOwned::Setting, "not damaged");
+    assert_eq!(project.found(&with_text("body to world")), [at]);
 }
 
 #[test]
