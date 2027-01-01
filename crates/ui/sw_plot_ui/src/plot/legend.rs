@@ -18,7 +18,8 @@ use eventfull_dataset_view::{Drawn, PlotSpec};
 use std::ops::Range;
 use ve_theme::props::Checkbox;
 use ve_theme::{Tip, Tokens};
-use ww_si::Index;
+use ww_si::units::Item;
+use ww_si::{Count, Index};
 
 /// The curves a legend names before the rest goes under a fold.
 const LEGEND: usize = 8;
@@ -49,6 +50,7 @@ pub(crate) struct Tick {
 /// The tables of a family that the plot cannot hold.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Rest {
+    pub(crate) count: Count<Item, u64>,
     /// How many there are, short: `2 further tables`.
     pub(crate) name: String,
     pub(crate) about: String,
@@ -172,16 +174,18 @@ impl PlotView {
         Placed { names, room: laid.room.size(), at: at + beside, size, is_button }
     }
 
-    /// What the button of the legend says: `4 curves`, or `3 of 4 curves` where one is not drawn.
+    /// What the button of the legend says: `4 curves`, or `3 of 4 curves` where one is not drawn. The tables that the plot
+    /// cannot hold count too: nothing else on the screen says that they are missing.
     fn legend_count(&self, own: &PlotSpec) -> String {
         let (drawn, all, what) = if let Some(ticks) = &self.ticks {
             let drawn = ticks.tables.iter().filter(|tick| tick.drawn.is_some()).count();
-            (drawn, ticks.tables.len(), "tables")
+            let rest = ticks.rest.as_ref().map_or(0, |rest| rest.count.get());
+            (drawn as u64, ticks.tables.len() as u64 + rest, "tables")
         } else {
             let added = self.beside.plan.curves().added();
             let hidden = added.iter().filter(|added| added.is_hidden).count();
             let all = self.names(own).len();
-            (all - hidden.min(all), all, "curves")
+            ((all - hidden.min(all)) as u64, all as u64, "curves")
         };
         if drawn == all {
             format!("{all} {what}")

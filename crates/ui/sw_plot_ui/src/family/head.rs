@@ -9,6 +9,7 @@ use egui::{Button, Role, ScrollArea, Ui, WidgetInfo};
 use eventfull_dataset::RowCount;
 use ve_theme::props::{Checkbox, notice};
 use ve_theme::{Tip, Tone};
+use ww_si::Count;
 
 /// The most of the tile's height that the head takes; a longer one scrolls.
 const HEIGHT_MAX_POINTS: f32 = 160.0;
@@ -182,6 +183,7 @@ pub(super) fn ticks(view: &FamilyView) -> Ticks {
     };
     let further = further(view);
     let rest = (further > 0).then(|| Rest {
+        count: Count::new(further),
         name: if further == 1 {
             "1 further table".to_owned()
         } else {

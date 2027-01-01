@@ -467,8 +467,9 @@ fn of_more_than_32_tables_the_others_are_counted_and_named() {
     assert_eq!(h.state().legends().first().map(String::as_str), Some("0 °C"));
     assert_eq!(h.state().legends().last().map(String::as_str), Some("39 °C"), "the one it was opened for");
     assert!(h.query_by_label("38 °C").is_none());
-    h.get_by_label_contains("8 further tables of this family are not drawn").click_accesskit();
-    h.run_steps(20);
+    click(&mut h, Role::Button, "32 of 40 tables");
+    click(&mut h, Role::Button, "Curves, 8 further tables");
+    click(&mut h, Role::Button, "8 further tables");
     h.get_by_label("31 °C");
     h.get_by_label("38 °C");
 }
@@ -481,9 +482,12 @@ fn many(of: &str, count: u32) -> Vec<Condition> {
 #[test]
 fn a_table_that_brings_too_many_conditions_of_its_own_is_counted_and_not_drawn() {
     let other = table("b", cut(60.0, 0, &many("b", 40)));
-    let h = family(table("a", cut(25.0, 0, &many("a", 40))), vec![other, at_celsius("c", 85.0)]);
+    let mut h = family(table("a", cut(25.0, 0, &many("a", 40))), vec![other, at_celsius("c", 85.0)]);
     assert_eq!(h.state().legends().len(), 2, "{:?}", h.state().legends());
-    h.get_by_label_contains("1 further table of this family is not drawn");
+    click(&mut h, Role::Button, "2 of 3 tables");
+    click(&mut h, Role::Button, "Curves, 1 further table");
+    click(&mut h, Role::Button, "1 further table");
+    h.get_by_label_contains("1 of them have no name here");
 }
 
 #[test]
@@ -492,6 +496,7 @@ fn many_tables_of_many_conditions_are_not_all_held_against_each_other() {
     // 62 conditions a table, so 66 tables have 4092
     let mut h = family(of(0), (1..70).map(of).collect());
     assert_eq!(h.state().legends().len(), 32);
+    click(&mut h, Role::Button, "32 of 70 tables");
     click(&mut h, Role::Button, "Curves, 38 further tables");
     click(&mut h, Role::Button, "38 further tables");
     h.get_by_label_contains("4 of them have no name here");
