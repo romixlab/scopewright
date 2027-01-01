@@ -1,4 +1,5 @@
-//! `session.orientations`: how the numbers of a track say an orientation, and the model that turns by them (TL-384, TL-385).
+//! `session.orientations`: how the numbers of a track say an orientation, and the model that turns by them (TL-384, TL-385),
+//! and what the data says they mean (TL-386).
 
 use super::{Reply, edit_in, looks};
 use crate::edits::Args;
@@ -13,16 +14,23 @@ use sw_data_api::{Data as _, DataError, SETTING_KEY_MAX, SETTING_VALUE_MAX};
 use sw_data_commands::DataArea;
 use sw_mesh::Format;
 use sw_session::ItemError;
-use sw_session_api::{ChangeKind, ORIENTATION_WORDS_MAX, OrientationOwned, SessionError, TrackOrientationInfoOwned};
+use sw_session_api::{
+    ChangeKind, MountingFound, MountingMotions, ORIENTATION_FITS_MAX, ORIENTATION_WORDS_MAX, OrientationDoubt, OrientationFitOwned,
+    OrientationOwned, OrientationSearch, OrientationsFoundOwned, SessionError, TrackOrientationInfoOwned,
+};
 use sw_session_host::calls::{cut, invalid, wrong_state};
-use sw_turns::{Convention, NoConvention};
+use sw_session_host::host::blocking;
+use sw_track_reads::told_by;
+use sw_turns::{Convention, Doubt, Fit, Found, NoConvention, NoMounting, NoSearch, Search};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// What an agent is told of a track whose numbers say nothing: a lane's menu is the person's.
 const NOT_SAID: &str = "its numbers say no orientation: session.orientations.set says what they mean";
-/// The argument that holds the orientation, and the one that holds the file of the model.
+/// The name of the work that reads many items of a track.
+const TASK: &str = "sw-orientations";
+/// The argument that holds the orientation, the file of the model, the search or the motions.
 const SECOND: u8 = 1;
 
 /// The `orientations` level of `session`, as [Commands](crate::Commands) serves it.
@@ -112,6 +120,62 @@ fn info(found: &Result<Convention, NoConvention>, model: Option<DataPathOwned>) 
     }
 }
 
+/// The answer to a search that had nothing to look at, for `why`.
+fn no_search(why: NoSearch) -> CallError<SessionError> {
+    match why {
+        NoSearch::Convention(why @ (NoConvention::NoTrack | NoConvention::Store(_))) => answer(why),
+        NoSearch::Unread(why) => told_by(why, lookup),
+        NoSearch::Sensor(_) => invalid(SECOND, &why.to_string()),
+        NoSearch::Convention(_) | NoSearch::Numbers(_) => wrong_state(&why.to_string()),
+    }
+}
+
+/// The answer to three motions that say no mounting, for `why`.
+fn no_mounting(why: NoMounting) -> CallError<SessionError> {
+    match why {
+        NoMounting::Unread(why) => told_by(why, lookup),
+        NoMounting::NoTurn(..) | NoMounting::Motions(_) => invalid(SECOND, &why.to_string()),
+    }
+}
+
+/// What a search `found`, as `find` answers it.
+fn found(found: &Found) -> Result<OrientationsFoundOwned, NoConvention> {
+    let Found { ranking, accelerometer, gyroscope } = found;
+    let fits: Vec<_> = ranking.fits.iter().take(ORIENTATION_FITS_MAX).map(fit).collect::<Result<_, _>>()?;
+    let left_out = ranking.fits.len().saturating_sub(fits.len());
+    Ok(OrientationsFoundOwned {
+        fits: MaxLen::new(fits).expect("at most ORIENTATION_FITS_MAX were taken"),
+        left_out: ww_si::Count::new(u32::try_from(left_out).unwrap_or(u32::MAX)),
+        doubt: ranking.doubt.as_ref().map(doubt),
+        words: short(&ranking.doubt.as_ref().map(Doubt::words).unwrap_or_default()),
+        accelerometer: *accelerometer,
+        gyroscope: *gyroscope,
+        at_rest: ranking.at_rest,
+        turning: ranking.turning,
+        tilt: ranking.tilt,
+    })
+}
+
+fn fit(fit: &Fit) -> Result<OrientationFitOwned, NoConvention> {
+    Ok(OrientationFitOwned {
+        orientation: sw_turns::told(&fit.of)?,
+        words: short(&fit.words),
+        error: fit.error(),
+        up_error: fit.up_error,
+        turn_error: fit.turn_error,
+    })
+}
+
+const fn doubt(doubt: &Doubt) -> OrientationDoubt {
+    match doubt {
+        Doubt::NoAccelerometer => OrientationDoubt::NoAccelerometer,
+        Doubt::TooFew(_) => OrientationDoubt::TooFew,
+        Doubt::NeverTilted(_) => OrientationDoubt::NeverTilted,
+        Doubt::NoneFits(_) => OrientationDoubt::NoneFits,
+        Doubt::Alike(_) => OrientationDoubt::Alike,
+    }
+}
+
 impl sw_session_api::orientations::Orientations for OrientationsLevel<'_> {
     async fn get(&self, cx: &CallContext, track: TrackId) -> Reply<TrackOrientationInfoOwned> {
         let session = self.process.session(cx)?;
@@ -150,6 +214,38 @@ impl sw_session_api::orientations::Orientations for OrientationsLevel<'_> {
             Ok(DataError::Conflict) => refusal(SessionError::Conflict),
             Ok(other) => wrong_state(&other.to_string()),
             Err(common) => common.into(),
+        })
+    }
+
+    async fn find(&self, cx: &CallContext, track: TrackId, wanted: OrientationSearch) -> Reply<OrientationsFoundOwned> {
+        let session = self.process.session(cx)?;
+        let tasks = Arc::clone(&session.tasks);
+        let process = Arc::clone(self.process);
+        let OrientationSearch { range, accelerometer, gyroscope } = wanted;
+        let work = move || {
+            let decoders = looks::lane_decoders(&process, &session);
+            let captures = session.tapes().captures().clone();
+            let search = Search { track, range, accelerometer, gyroscope };
+            sw_turns::find(&*session, (&captures, &decoders), &search)
+        };
+        let answered = blocking(&*tasks, TASK, work).await?.map_err(no_search)?;
+        found(&answered).map_err(answer)
+    }
+
+    async fn find_mounting(&self, cx: &CallContext, track: TrackId, motions: MountingMotions) -> Reply<MountingFound> {
+        let session = self.process.session(cx)?;
+        let tasks = Arc::clone(&session.tasks);
+        let decoders = looks::lane_decoders(self.process, &session);
+        let captures = session.tapes().captures().clone();
+        let convention = Convention::of(&captures, &decoders, track).map_err(answer)?;
+        let MountingMotions { level, forward, left } = motions;
+        let work = move || convention.mounting(&*session, [level, forward, left]);
+        let mounted = blocking(&*tasks, TASK, work).await?.map_err(no_mounting)?;
+        Ok(MountingFound {
+            measured: mounted.measured,
+            right_angled: mounted.right_angled,
+            apart: mounted.apart,
+            astray: mounted.astray,
         })
     }
 }

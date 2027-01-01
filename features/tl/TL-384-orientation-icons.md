@@ -3,7 +3,7 @@ id: TL-384
 title: A track as an orientation
 status: wip
 summary: A lane draws a track of quaternions, angles or matrices as small turned models; how the numbers say it is kept with the project.
-related: [TL-378, TL-385, DATA-11]
+related: [TL-378, TL-385, TL-386, DATA-11]
 code:
   - crates/domain/sw_data/src/track_settings.rs
   - crates/domain/sw_commands/src/edits_for.rs

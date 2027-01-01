@@ -2,9 +2,20 @@
 //!
 //! [Convention::of] finds what the numbers of a track mean, as its lane does. [Convention::at] reads the numbers in effect at a time
 //! and gives the turn they say. Where there are none it says why, and never gives an older turn.
+//!
+//! [find] ranks the conventions by what an accelerometer and a gyroscope measured beside the numbers, and [Convention::mounting] says
+//! how the sensor sits on its thing by three motions (TL-386). Neither keeps anything.
 
+mod candidates;
+mod find;
+mod fit;
+mod mounting;
+mod sensors;
 mod told;
 
+pub use find::{Found, MOMENTS, NoSearch, Search, Sensor, find, may_find};
+pub use fit::{Degrees, Doubt, ERROR_MAX, Fit, LEAD_MIN, MOMENTS_MIN, Ranking, TILT_MIN, TILTED_MIN};
+pub use mounting::{ASTRAY_MAX, MOTION_MIN, Motion, MotionFault, Motions, Mounted, NoMounting, RIGHT_ANGLES_MAX, mounting_of};
 pub use told::{kept, told};
 
 use core::fmt;

@@ -25,6 +25,8 @@ const SECOND_NS: i64 = 1_000_000_000;
 const SECONDS: u32 = 4;
 /// The button of a lane's menu.
 const ORIENTATION: &str = "Orientation";
+/// The entry that looks for what the numbers mean (TL-386).
+const FIND: &str = "Find orientation from the data\u{2026}";
 
 /// Writes `imu`: a sensor that turns once about its Z axis, as quaternions w, x, y, z from the first second on.
 fn recorded(commands: &TestSession) -> TrackRef {
@@ -79,4 +81,19 @@ fn an_orientation_chosen_in_the_lanes_menu_is_the_persons_and_undone_by_one_step
     assert_eq!(kept(&commands, imu.track), None, "one step");
     futures_lite::future::block_on(served.session().history().redo(&CallContext::local())).expect("done again");
     assert!(kept(&commands, imu.track).is_some());
+}
+
+#[test]
+fn the_lanes_menu_asks_the_large_view_to_look_at_the_data_and_keeps_nothing() {
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let imu = recorded(&commands);
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    open_menu(&mut h, imu.track);
+    choose_far(&mut h, FIND);
+    let project = commands.focused();
+    assert!(sw_timeline_ui::wants_find(&h.ctx, project, imu.track), "the view is asked");
+    assert!(!sw_timeline_ui::wants_find(&h.ctx, project, imu.track), "once");
+    assert_eq!(kept(&commands, imu.track), None, "the person picks an answer first");
 }

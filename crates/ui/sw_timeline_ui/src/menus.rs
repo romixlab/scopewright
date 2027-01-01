@@ -63,7 +63,13 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
     {
         match lane_asks::chosen_on_lane(commands, entry) {
             Some(asked) => ask::tell(ctx, asked),
-            None => analyses.choose(entry, (commands, heads, store)),
+            None => {
+                if entry.id == crate::large::FIND {
+                    // the view this entry opens takes it in its first frame
+                    crate::find_asked::ask(ctx, commands.focused(), entry.track.track);
+                }
+                analyses.choose(entry, (commands, heads, store));
+            }
         }
     }
     if let Some(unsaved) = &chosen.1 {

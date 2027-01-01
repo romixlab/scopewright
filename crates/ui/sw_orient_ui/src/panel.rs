@@ -2,6 +2,7 @@
 
 use crate::body::Body;
 use crate::choice::Choice;
+use crate::finding::Finding;
 use crate::reading::{Around, Reading, Shown, old, why};
 use egui::{Ui, vec2};
 use sw_data::track_settings::model_of;
@@ -38,6 +39,7 @@ pub(crate) struct Panel {
     body: Option<Body>,
     reading: Reading,
     choice: Choice,
+    finding: Finding,
     pointer: LanePointer,
     /// How the model was turned in the last frame.
     turned: Option<Quat>,
@@ -56,6 +58,7 @@ impl Panel {
             body: None,
             reading: Reading::default(),
             choice: Choice::default(),
+            finding: Finding::default(),
             pointer: LanePointer::default(),
             turned: None,
         }
@@ -84,9 +87,11 @@ impl Panel {
         ui.horizontal_wrapped(|ui| {
             self.head(ui);
             self.choice.ui(ui, (around, api), own.as_deref());
+            self.finding.button(ui, (around, api));
         });
         self.choice.problems(ui, shape.as_ref());
         self.words(ui, shown);
+        self.finding.ui(ui, (around, api), (self.reading.convention(), shown));
         if !matches!(self.reading.convention(), Some(Ok(_))) {
             self.turned = None;
             self.pointer.point(ui.ctx(), around.project, None);

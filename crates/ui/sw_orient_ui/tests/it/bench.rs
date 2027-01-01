@@ -72,6 +72,46 @@ pub(crate) fn recorded() -> (Bench, TrackRef) {
     (bench, TrackRef { run, track })
 }
 
+/// A session with a tumbling sensor whose numbers nobody gave a meaning, `imu`, and the accelerometer beside it.
+pub(crate) fn sensed() -> (Bench, TrackRef) {
+    let bench = Bench::start_on_clock(Arc::new(HeldClock::at(Nanos::new(NOW * MILLISECOND))));
+    let captures = bench.commands.captures();
+    let mut capture = captures.begin(1).expect("a run");
+    let tick = |milliseconds: i64| Tick(milliseconds * MILLISECOND);
+    let times = || (STARTS..ENDS).step_by((1_000 / RATE) as usize).map(|at| (at - STARTS) as f64 / 500.0);
+    let turns: Vec<f32> = times().flat_map(|at| tumbling(at).0).map(|part| part as f32).collect();
+    let ups: Vec<f32> = times().flat_map(|at| tumbling(at).1).map(|part| part as f32).collect();
+    let mut tracks = Vec::new();
+    for (label, channels, samples) in [("imu", 4, turns), ("accel", 3, ups)] {
+        let shape = SeriesTrack {
+            label,
+            dimensions: &[],
+            channels: NonZeroU16::new(channels).expect("not 0"),
+            element: Element::F32,
+            rate: NonZeroU32::new(RATE as u32).expect("not 0"),
+            scale: Magnitude::ONE,
+        };
+        let (track, mut series) = capture.add_series(&shape, tick(STARTS), TrackHints::default()).expect("a track");
+        series.push_samples(&samples).expect("written");
+        tracks.push(track);
+    }
+    let run = capture.id();
+    capture.close().expect("closed");
+    let span = TickSpan::new(tick(STARTS), tick(ENDS)).expect("in order");
+    captures.show_over(run, &tracks, (captures.clock().key(), span)).expect("shown");
+    (bench, TrackRef { run, track: tracks[0] })
+}
+
+/// The turn of a sensor at `seconds` as w, x, y and z, tilted both ways and turned, and the up it measures in its own axes.
+fn tumbling(seconds: f64) -> ([f64; 4], [f64; 3]) {
+    let (roll, pitch, yaw) = ((0.9 * seconds).sin(), 0.8 * (0.7 * seconds + 1.0).sin(), 1.5 * (0.5 * seconds).sin());
+    let ((sr, cr), (sp, cp), (sy, cy)) = ((roll / 2.0).sin_cos(), (pitch / 2.0).sin_cos(), (yaw / 2.0).sin_cos());
+    // the roll first, then the pitch, then the yaw
+    let (w, x, y, z) = (cp * cr, cp * sr, sp * cr, -sp * sr);
+    let turn = [cy * w - sy * z, cy * x - sy * y, cy * y + sy * x, cy * z + sy * w];
+    (turn, [-pitch.sin(), roll.sin() * pitch.cos(), roll.cos() * pitch.cos()])
+}
+
 /// What a window holds.
 pub(crate) struct State {
     pub(crate) timeline: TimelinePanel,

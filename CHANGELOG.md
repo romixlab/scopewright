@@ -31,6 +31,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - "Make a panel" in a device's view makes a panel file from the ticked items and opens it unlocked (DEV-43).
 - "Orientation" in a lane's menu draws quaternions, angles or matrices as small turned models, kept with the project (TL-384).
 - "Show large" opens the model of such a track: at the pointer, playhead or live, with the age (TL-385).
+- "Find from the data" ranks what an orientation's numbers mean by the accelerometer and gyroscope, each with its error (TL-386).
+- Three motions, held level, tilted forward and turned left, say how a sensor sits on its thing (TL-386).
+- `session.orientations.find` and `find_mounting` give agents the same answers, and set nothing (TL-386).
 - A mesh file of the project can be that model, on the lane and large (TL-385).
 - The robot demo records a tumbling orientation sensor on the arm's hand, with a gap (PLAT-87).
 - A project opened by a link asks for exactly the bytes a view needs, many parts in one request (SHR-2).
