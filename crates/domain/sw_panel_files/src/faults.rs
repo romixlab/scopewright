@@ -59,9 +59,9 @@ pub fn read_all(bytes: &[u8]) -> Result<PanelOwned, Vec<Fault>> {
             Ok(_) => break,
             Err(error) => error,
         };
-        faults.push(fault(&error, &out));
+        faults.push(fault(&text, &error, &out));
         let is_full = faults.len() >= FAULTS_MAX.get() as usize;
-        let Some(place) = node_of(&text, place_of(&error), &out).filter(|_| !is_full) else {
+        let Some(place) = node_of(&text, place_of(&text, &error), &out).filter(|_| !is_full) else {
             break;
         };
         text.insert_str(offset(&text, place), OUT);
@@ -76,7 +76,7 @@ pub fn lines(text: &str) -> BTreeMap<String, IndexFrom1<Line, u32>> {
     let Ok(read) = Text::parse(text, &TEXT) else {
         return BTreeMap::new();
     };
-    let nodes = walked(&read).into_iter().filter(|found| !found.is_in_uses);
+    let nodes = walked(text, &read).into_iter().filter(|found| !found.is_in_uses);
     nodes.filter_map(|found| Some((id(found.node)?, numbered(found.place.0)))).collect()
 }
 
@@ -90,10 +90,10 @@ struct Found<'t> {
     is_in_uses: bool,
 }
 
-/// The nodes of `text`, each before those in it.
-fn walked<'t>(text: &'t Text<'_>) -> Vec<Found<'t>> {
+/// The nodes of `text`, which reads as `read`, each before those in it.
+fn walked<'t>(text: &str, read: &'t Text<'_>) -> Vec<Found<'t>> {
     let mut found = Vec::new();
-    let mut open: Vec<(Node<'t>, usize, bool)> = text.nodes().map(|node| (node, 0, false)).collect();
+    let mut open: Vec<(Node<'t>, usize, bool)> = read.nodes().map(|node| (node, 0, false)).collect();
     open.reverse();
     while let Some((node, depth, is_in_uses)) = open.pop() {
         let is_in_uses = is_in_uses || (depth == 1 && node.name() == "uses");
@@ -102,7 +102,7 @@ fn walked<'t>(text: &'t Text<'_>) -> Vec<Found<'t>> {
         if let Some(children) = open.get_mut(at..) {
             children.reverse();
         }
-        found.push(Found { node, place: place_of(&node.refuse("")), depth, is_in_uses });
+        found.push(Found { node, place: place_of(text, &node.refuse("")), depth, is_in_uses });
     }
     found
 }
@@ -120,7 +120,7 @@ fn id(node: Node<'_>) -> Option<String> {
 /// follow from the nodes taken `out` before.
 fn node_of(text: &str, place: Place, out: &[Place]) -> Option<Place> {
     let read = Text::parse(text, &TEXT).ok()?;
-    let nodes = walked(&read);
+    let nodes = walked(text, &read);
     let at = nodes.iter().rposition(|found| found.place <= place)?;
     let found = nodes.get(at)?;
     if found.depth == 0 || found.is_in_uses {
@@ -139,13 +139,18 @@ fn offset(text: &str, (line, column): Place) -> usize {
     start + rest.chars().take(before(column)).map(char::len_utf8).sum::<usize>()
 }
 
-fn place_of(error: &LineError) -> Place {
-    (error.line.get(), error.column.get())
+/// Where `error` of `text` is. Of a node behind one taken out in the same line, the parser tells the end of that one: this is
+/// the node itself.
+fn place_of(text: &str, error: &LineError) -> Place {
+    let (line, column) = (error.line.get(), error.column.get());
+    let rest = text.get(offset(text, (line, column))..).unwrap_or_default();
+    let between = rest.chars().take_while(|char| matches!(char, ';' | ' ' | '\t')).count();
+    (line, column.saturating_add(u32::try_from(between).unwrap_or(0)))
 }
 
-/// `error` of a text in which the nodes at `out` were taken out, at its place in the text as it was written.
-fn fault(error: &LineError, out: &[Place]) -> Fault {
-    let (line, mut column) = place_of(error);
+/// `error` of `text`, in which the nodes at `out` were taken out, at its place in the text as it was written.
+fn fault(text: &str, error: &LineError, out: &[Place]) -> Fault {
+    let (line, mut column) = place_of(text, error);
     // each place is one of the text with those before it taken out, so they are undone from the last on
     for (gone_line, gone_column) in out.iter().rev() {
         if *gone_line == line && column > *gone_column {
@@ -210,6 +215,14 @@ mod tests {
         let faults = read_all(text.as_bytes()).expect_err("no part is a knob");
         let at: Vec<_> = faults.iter().map(|fault| (fault.line.get(), fault.column.get())).collect();
         assert_eq!(at, [(5, 5), (5, 13)]);
+    }
+
+    #[test]
+    fn a_fault_behind_two_in_its_line_keeps_its_character() {
+        let text = format!("{HEAD}    knob a; knob b;  knob c\n}}\n");
+        let faults = read_all(text.as_bytes()).expect_err("no part is a knob");
+        let columns: Vec<_> = faults.iter().map(|fault| fault.column.get()).collect();
+        assert_eq!(columns, [5, 13, 22]);
     }
 
     #[test]
