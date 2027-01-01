@@ -41,6 +41,8 @@ sw_filter = { workspace = true }
 sw_item_text = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script_api = { workspace = true, features = ["std"] }
+# the bytes of an item of a sink
+sw_tree = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 # the I2C transfers a decoder script reads

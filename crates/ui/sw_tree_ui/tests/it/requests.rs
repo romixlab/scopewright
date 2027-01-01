@@ -49,6 +49,16 @@ fn a_property_is_written_then_read_back() {
     h.get_by_label("700");
 }
 
+/// The bytes typed are the ones on the line, without their length behind them.
+#[test]
+fn bytes_for_a_sink_are_sent_as_they_are() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    type_in(&mut h, "Value of uart[0].tx", r#"b"hello\n""#);
+    click(&mut h, "Send uart[0].tx");
+    assert_eq!(bench.device.uarts()[0].sent(), b"hello\n");
+}
+
 #[test]
 fn a_value_that_does_not_parse_keeps_its_text_and_is_refused() {
     let bench = Bench::new(true);

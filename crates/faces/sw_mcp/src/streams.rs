@@ -429,7 +429,7 @@ pub(crate) async fn send(root: &Root, cx: &CallContext, args: &Map<String, Value
         .iter()
         .map(|item| {
             let value = codec(model).from_json(item, ty).map_err(FaceError::Json)?;
-            value.ser_shrink_wrap_dyn(ty, model).map_err(|error| FaceError::Model(error.into()))
+            sw_tree::value::encode_item(&value, ty, model).map_err(|error| FaceError::Model(Box::new(error)))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let sent = encoded.len();

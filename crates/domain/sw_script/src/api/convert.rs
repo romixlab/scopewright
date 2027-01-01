@@ -68,17 +68,27 @@ fn by_codec(model: &ApiBundleOwned, (params, fields): (&[ArgumentOwned], &[Field
     ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| CallFailed::Model(error.to_string()))
 }
 
-/// The bytes of `value` as one of type `ty`, for the item at `path`. It takes a number as [encoded] does.
+/// The bytes of `value` as one of type `ty`, for a write to the property at `path`. It takes a number as [encoded] does.
 pub(super) fn item(model: &ApiBundleOwned, path: &str, ty: &TypeOwned, value: &Value) -> Result<Vec<u8>, CallFailed> {
+    let fitting = fitting(model, path, ty, value)?;
+    fitting.ser_shrink_wrap_dyn(ty, model).map_err(|error| CallFailed::Model(error.to_string()))
+}
+
+/// The bytes of `value` as an item of the sink at `path`, whose items are of type `ty`: bytes go out without their length.
+pub(super) fn sink_item(model: &ApiBundleOwned, path: &str, ty: &TypeOwned, value: &Value) -> Result<Vec<u8>, CallFailed> {
+    let fitting = fitting(model, path, ty, value)?;
+    sw_tree::value::encode_item(&fitting, ty, model).map_err(|error| CallFailed::Model(error.to_string()))
+}
+
+/// `value` as one of type `ty`, for the item at `path`.
+fn fitting(model: &ApiBundleOwned, path: &str, ty: &TypeOwned, value: &Value) -> Result<ValueOwned, CallFailed> {
     let json = sent(model, value, Some(Place::Type(ty)), DEPTH_MAX);
     let fitting = ww_json::Codec::new(model).strict_units().from_json(&json, ty).map_err(|error| {
         let name = path.rsplit('.').next().unwrap_or(path);
         let told = told(model, name, &error, &error.path.steps, Some((value, ty)));
         CallFailed::Argument { told, cause: error }
     })?;
-    widened(fitting)
-        .ser_shrink_wrap_dyn(ty, model)
-        .map_err(|error| CallFailed::Model(error.to_string()))
+    Ok(widened(fitting))
 }
 
 /// `cause` in a script's words: which of `fields` it is about, what that takes and what `given` has for it.

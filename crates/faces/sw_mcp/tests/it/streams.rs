@@ -5,10 +5,10 @@ use crate::{Bench, params};
 use serde_json::{Value, json};
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::Actors as _;
-use sw_api_types::{AnswerOwned, SessionTime, TimeRange};
+use sw_api_types::{AnswerOwned, ApprovalOwned, SessionTime, TimeRange};
 use sw_fake_device::{NUMBERED_SESSION, TICKS, sample_time, vbus_cycle_args, vbus_cycle_path};
 use wire_weaver::CallContext;
-use ww_si::{Millis, Nanos};
+use ww_si::{Bytes, Millis, Nanos};
 
 /// The values of a follow's items.
 fn values(reply: &Value) -> Vec<&Value> {
@@ -138,4 +138,44 @@ async fn a_send_waits_for_the_person_and_is_one_act() {
         .into_inner();
     let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
     assert_eq!(act.path.as_str(), "devices.nb0.written");
+}
+
+/// The next question to the person about `path` whose arguments read `args`. Each progress note of the call is a turn to look.
+async fn asked(bench: &mut Bench, path: &str, args: &str) -> ApprovalOwned {
+    loop {
+        bench.notes.recv().await.expect("a progress notification while the call waits");
+        let pending = bench.pending().await;
+        let Some(approval) = pending.into_iter().next() else { continue };
+        assert_eq!(approval.path.as_str(), path);
+        if approval.args.as_str() == args {
+            return approval;
+        }
+        assert_eq!(approval.args.as_str(), "", "the question before it opens the sink alone: {approval:?}");
+        once(bench, &approval).await;
+    }
+}
+
+/// The person lets the call of `approval` run this once.
+async fn once(bench: &Bench, approval: &ApprovalOwned) {
+    let actors = bench.served.actors();
+    actors.answer(&CallContext::local(), approval.id, AnswerOwned::Once).await.expect("the person answers");
+}
+
+/// The bytes the agent names are the ones the person reads and the ones on the line, without their length behind them.
+#[tokio::test(start_paused = true)]
+async fn bytes_for_a_uart_are_shown_and_sent_as_they_are() {
+    let mut bench = Bench::new().await;
+    let peer = bench.client.peer().clone();
+    let path = "devices.pw0.uart[1].tx";
+    let send = json!({ "path": path, "items": ["68656c6c6f0a"] });
+    let call = tokio::spawn(async move { peer.call_tool(params("send", send)).await });
+
+    let approval = asked(&mut bench, path, r#""68656c6c6f0a""#).await;
+    assert_eq!(approval.args_hidden, Bytes::new(0), "the person sees all of it: {approval:?}");
+    assert_eq!(bench.device.uarts()[1].sent(), b"", "nothing goes out before the answer");
+    once(&bench, &approval).await;
+
+    let result = call.await.expect("the call's task").expect("the tool answers");
+    assert_eq!(crate::text(&result), r#"{"sent":1}"#);
+    assert_eq!(bench.device.uarts()[1].sent(), b"hello\n");
 }

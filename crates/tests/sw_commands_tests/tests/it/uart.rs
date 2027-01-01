@@ -3,14 +3,19 @@
 
 use crate::Bench;
 use crate::record::{of_pw0, record, recorded, sources};
+use crate::scripts::person;
 use futures_lite::StreamExt as _;
+use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TapeRun, TimeRange};
 use sw_capture::END_ESTIMATED;
 use sw_capture_api::{Capture as _, Detail, ItemFilterOwned, ItemQueryOwned, TrackFilterOwned, TrackKind};
 use sw_mock_portwright::MockPortwright;
+use sw_script_api::Scripts as _;
+use sw_script_rhai::Rhai;
 use sw_session_api::{InputState, Inputs as _, Session as _};
+use sw_settings::ScriptsSettings;
 use sw_uart::port::{Method, answer, configure_args, port};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
@@ -202,4 +207,18 @@ async fn two_readers_of_a_dongles_port_get_every_byte() {
     slot.request(&cx, header.path(Method::Tx), op).await.expect("sent");
     assert_eq!(bytes(&mut first, sent.len()).await, sent, "the reader that came first");
     assert_eq!(bytes(&mut second, sent.len()).await, sent, "the one that came later");
+}
+
+/// A script's bytes come out as it wrote them, without their length behind them, whether listed or as hex text. A script's
+/// thread runs in the time of the PC, so this test does too.
+#[tokio::test]
+async fn a_script_sends_its_bytes_as_they_are() {
+    let bench = Bench::new();
+    bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
+    let text = r#"pw0.uart[1].tx.send([[0x68, 0x65, 0x6c], "6c6f0a"]);"#;
+    let script = person(&bench).program(text).await;
+    let run = person(&bench).run(script, true).await.expect("it starts");
+    person(&bench).ended(run).await;
+    let status = bench.served.scripts().status(&Bench::person(), run).await.expect("the run is kept");
+    assert_eq!(bench.device.uarts()[1].sent(), b"hello\n", "{status:?}");
 }
