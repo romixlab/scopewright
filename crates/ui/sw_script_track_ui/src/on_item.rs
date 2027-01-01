@@ -3,7 +3,7 @@
 
 mod form;
 
-pub(crate) use form::{Form, Went};
+pub(crate) use form::{Around, Form, Went};
 
 use crate::armed;
 use crate::left::{Ask, Left, Shared, lock};

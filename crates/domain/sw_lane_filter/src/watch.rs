@@ -144,7 +144,10 @@ impl Watch {
     /// Takes the items from `from` on as not judged, and remembers which matches were told.
     fn judge_again(&mut self, from: u64) {
         let (matches, _) = self.open.named();
-        let starts: Vec<Tick> = matches.filter(|ordinal| *ordinal >= from).filter_map(|ordinal| self.open.start_of(ordinal)).collect();
+        let starts: Vec<Tick> = matches
+            .filter(|ordinal| *ordinal >= from)
+            .filter_map(|ordinal| self.open.start_of(ordinal))
+            .collect();
         for start in starts {
             let count = self.told.entry(start).or_default();
             *count = count.saturating_add(1);
