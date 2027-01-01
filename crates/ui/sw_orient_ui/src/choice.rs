@@ -2,9 +2,8 @@
 
 use crate::reading::Around;
 use egui::{ComboBox, Role, Ui, WidgetInfo};
-use sw_api::sw_data_api::{Data as _, SETTING_KEY_MAX, SETTING_VALUE_MAX};
-use sw_api_types::DataRoot;
-use sw_data::track_settings::{model_key, model_value};
+use sw_api::sw_session_api::{Orientations as _, Session as _};
+use sw_api_types::{DataPathOwned, DataRoot, TrackId};
 use sw_mesh::Format;
 use sw_models_ui::Shape;
 use sw_panels::{Api, Failed};
@@ -30,13 +29,6 @@ pub(crate) struct Choice {
 /// The mesh file at `path` of a project, as a person reads it.
 fn name_of(path: &str) -> String {
     sw_panels::shown(path.strip_prefix(DataRoot::Files.prefix()).unwrap_or(path))
-}
-
-/// Whether the file at `path` holds a mesh, by its name.
-fn is_mesh(path: &str) -> bool {
-    let ending = path.rsplit_once('.').map(|(_, ending)| ending);
-    let mut endings = Format::ALL.into_iter().flat_map(|format| format.extensions().iter());
-    ending.is_some_and(|ending| endings.any(|known| ending.eq_ignore_ascii_case(known)))
 }
 
 impl Choice {
@@ -66,7 +58,7 @@ impl Choice {
             .off_because(off)
             .show(list.inner);
         if let Some((api, chosen)) = api.zip(chosen) {
-            self.send(api, model_key(around.track.track), chosen);
+            self.send(api, around.track.track, chosen);
         }
     }
 
@@ -98,18 +90,16 @@ impl Choice {
         self.refused = answer.and_then(Result::err).map(|why| why.to_string());
     }
 
-    /// Sets `key` to the file `chosen`, or takes it out for the built-in body.
-    fn send(&mut self, api: &Api, key: String, chosen: Option<String>) {
-        let key = MaxLen::<_, SETTING_KEY_MAX>::new(key);
-        let value = chosen.map(|path| MaxLen::<_, SETTING_VALUE_MAX>::new(model_value(&path))).transpose();
-        let (Ok(key), Ok(value)) = (key, value) else {
+    /// Has the file `chosen` turn as `track` says, or the built-in body for none.
+    fn send(&mut self, api: &Api, track: TrackId, chosen: Option<String>) {
+        let Ok(file) = chosen.map(|path| MaxLen::new(path).map(DataPathOwned)).transpose() else {
             self.refused = Some("the path of the file is too long".to_owned());
             return;
         };
         self.refused = None;
-        self.sent = Some(sw_panels::run(api, Spec::command("data.set_setting"), move |caller| {
-            let (key, value) = (key.clone(), value.clone());
-            async move { Ok(caller.data().set_setting(&caller.cx(), key, value).await?) }
+        self.sent = Some(sw_panels::run(api, Spec::command("session.orientations.set_model"), move |caller| {
+            let file = file.clone();
+            async move { Ok(caller.session().orientations().set_model(&caller.cx(), track, file).await?) }
         }));
     }
 }
@@ -122,7 +112,7 @@ fn entries(ui: &mut Ui, around: Around<'_>, own: Option<&str>) -> Option<Option<
     }
     let page = around.captures.store().paths_below(DataRoot::Files.prefix(), None, FILES_MAX);
     let is_cut = page.more;
-    let meshes: Vec<String> = page.paths.into_iter().filter(|path| is_mesh(path)).collect();
+    let meshes: Vec<String> = page.paths.into_iter().filter(|path| Format::of_name(path).is_some()).collect();
     for path in &meshes {
         if ui.selectable_label(own == Some(path.as_str()), name_of(path)).clicked() {
             chosen = Some(Some(path.clone()));
@@ -140,14 +130,6 @@ fn entries(ui: &mut Ui, around: Around<'_>, own: Option<&str>) -> Option<Option<
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_mesh_is_told_by_its_ending() {
-        assert!(is_mesh("files/models/Board.STL"));
-        assert!(is_mesh("files/models/case.glb"));
-        assert!(!is_mesh("files/models/arm.urdf"), "a robot is no model of one part");
-        assert!(!is_mesh("files/notes"));
-    }
 
     #[test]
     fn a_file_is_named_below_the_files_of_the_project() {

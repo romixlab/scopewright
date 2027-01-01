@@ -97,6 +97,7 @@ mod observed;
 mod ogg;
 mod old_scripts;
 mod onto;
+mod orientations;
 mod own_types;
 mod packet_lane;
 mod packets;

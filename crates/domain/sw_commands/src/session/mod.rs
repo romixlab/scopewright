@@ -19,6 +19,7 @@ mod jobs;
 mod lane_filters;
 mod logic;
 mod looks;
+mod orientations;
 mod project;
 mod sources;
 mod spi;
@@ -298,6 +299,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn looks(&self) -> looks::LooksLevel<'_> {
         looks::LooksLevel::new(self.process)
+    }
+
+    type Orientations<'a>
+        = orientations::OrientationsLevel<'a>
+    where
+        Self: 'a;
+
+    fn orientations(&self) -> orientations::OrientationsLevel<'_> {
+        orientations::OrientationsLevel::new(self.process)
     }
 
     type Splits<'a>

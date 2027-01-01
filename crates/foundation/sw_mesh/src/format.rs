@@ -44,12 +44,18 @@ impl Format {
         }
     }
 
+    /// The format of a file by the end of its name alone; none for another ending.
+    #[must_use]
+    pub fn of_name(name: &str) -> Option<Self> {
+        let (_, ending) = name.rsplit_once('.')?;
+        let has = |format: &Self| format.extensions().iter().any(|known| ending.eq_ignore_ascii_case(known));
+        Self::ALL.into_iter().find(has)
+    }
+
     /// The format of a file by the end of its name, else by its first bytes; none for another file.
     #[must_use]
     pub fn of(name: &str, bytes: &[u8]) -> Option<Self> {
-        let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase());
-        let named = extension.and_then(|end| Self::ALL.into_iter().find(|format| format.extensions().contains(&end.as_str())));
-        named.or_else(|| {
+        Self::of_name(name).or_else(|| {
             if bytes.starts_with(GLB_MAGIC) {
                 Some(Self::Gltf)
             } else if is_stl_text(bytes) || is_stl_binary(bytes) {

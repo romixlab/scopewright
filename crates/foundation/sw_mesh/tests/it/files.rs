@@ -17,6 +17,10 @@ fn the_format_is_told_by_the_name_or_by_the_first_bytes() {
     ];
     for (name, format) in names {
         assert_eq!(Format::of(name, b""), Some(format), "{name}");
+        assert_eq!(Format::of_name(name), Some(format), "{name}");
+    }
+    for other in ["files/models/arm.urdf", "files/notes", "download"] {
+        assert_eq!(Format::of_name(other), None, "{other}");
     }
     assert_eq!(Format::of("download", &made::stl()), Some(Format::Stl));
     assert_eq!(Format::of("download", made::stl_text().as_bytes()), Some(Format::Stl));

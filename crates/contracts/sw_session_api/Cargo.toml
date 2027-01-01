@@ -46,7 +46,7 @@ ww_can_bus = { workspace = true }
 ww_logic_analyzer = { workspace = true }
 # how the monitor of an SPI bus reads it (SPI-2)
 ww_spi = { workspace = true }
-ww_si = { workspace = true, features = ["time", "counting", "information", "dimensionless", "logarithmic"] }
+ww_si = { workspace = true, features = ["time", "angle", "counting", "information", "dimensionless", "logarithmic"] }
 
 [lints]
 workspace = true
