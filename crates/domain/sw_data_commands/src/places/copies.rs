@@ -4,7 +4,8 @@ use crate::files::{Unfinished, start};
 use crate::filled::{Reply, TABLE_TASK, changed, writes_as};
 use crate::host::{DataHost, DataSession};
 use crate::kept_on_pc::needed;
-use crate::shown::{self, KEEPING_ON_PC, TAKING_FROM_PC};
+use crate::leaves;
+use crate::leaves::{KEEPING_ON_PC, TAKING_FROM_PC};
 use core::ops::ControlFlow;
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataRefOwned};
@@ -80,8 +81,8 @@ pub(crate) async fn keep_on_pc(process: &impl DataHost, cx: &CallContext, paths:
         Keeping::new(&places, &store, &paths, replace)
     };
     let keeping = blocking(&**session.tasks(), TABLE_TASK, look).await?.map_err(CallError::Api)?;
-    if me.kind != ActorKind::Person && shown::leave_of(process, cx, KEEPING_ON_PC, (Some(&keeping.mark()), &[])).is_none() {
-        return Err(shown::changed());
+    if me.kind != ActorKind::Person && leaves::leave_of(process, cx, KEEPING_ON_PC, (Some(&keeping.mark()), &[])).is_none() {
+        return Err(leaves::changed());
     }
     let maker = maker(&*session, (me.id, me.kind));
     let everywhere = process.sessions();
@@ -134,7 +135,7 @@ async fn looked_at(
     let places = needed(process)?;
     let store = Arc::clone(session.tapes().captures().store());
     // one that names no entry takes no place
-    let is_held = takes_places(kind, &entries, replace) && shown::is_held(process);
+    let is_held = takes_places(kind, &entries, replace) && leaves::is_held(process);
     let look = move || {
         let (taking, scripts) = TakingIn::new(&places, &store, &entries, replace)?;
         let paths: Vec<&str> = entries.iter().map(|entry| entry.path.0.as_str()).collect();
@@ -143,9 +144,9 @@ async fn looked_at(
         Ok((taking.held_to(seen.clone()), scripts, seen.map(|seen| seen.mark)))
     };
     let (taking, scripts, seen) = blocking(&**session.tasks(), TABLE_TASK, look).await?.map_err(CallError::Api)?;
-    let is_let = |seen| shown::leave_of(process, cx, TAKING_FROM_PC, (Some(seen), &[])).is_some();
+    let is_let = |seen| leaves::leave_of(process, cx, TAKING_FROM_PC, (Some(seen), &[])).is_some();
     if !seen.as_ref().is_none_or(is_let) {
-        return Err(shown::changed());
+        return Err(leaves::changed());
     }
     let taken = |script| taken(script, is_held);
     let scripts = scripts.into_iter().map(taken).collect::<Result<Vec<_>, _>>().map_err(CallError::Api)?;

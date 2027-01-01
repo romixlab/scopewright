@@ -18,6 +18,7 @@ mod host;
 pub mod import;
 #[cfg(not(target_arch = "wasm32"))]
 mod kept_on_pc;
+mod leaves;
 mod marks;
 pub mod places;
 pub mod recipes;

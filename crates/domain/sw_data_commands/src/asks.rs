@@ -2,10 +2,13 @@
 //!
 //! What each command counts as is [sw_actors::asks]'s to say. Here are the arguments it needs, read from the call.
 
+pub use crate::leaves::TAKING_OUT;
+
 use crate::calls;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::goes::Goes;
 use crate::host::DataHost;
+use crate::leaves::KEEPING_EXPORTS;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
@@ -19,12 +22,6 @@ use sw_scripts::ScriptedSession;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
-
-/// The command that writes entries to disk.
-pub const TAKING_OUT: &str = "data.take_out";
-
-/// The command that keeps export settings as the project's own: they lie at the path of one setting.
-pub(crate) const KEEPING_EXPORTS: &str = "session.exports.set_project_settings";
 
 /// How a call is ruled as one on data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,9 +100,6 @@ pub fn ruled(process: &impl DataHost, cx: &CallContext, (path, args): (&str, &Ar
         None => OnData::AsAny,
     })
 }
-
-/// The command that removes entries.
-pub(crate) const REMOVING: &str = "data.remove";
 
 /// What a call says of itself.
 #[derive(Debug, Default)]

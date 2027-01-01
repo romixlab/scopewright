@@ -4,11 +4,12 @@
 //! What they do is [sw_data::files]', [sw_data::edit]'s and [sw_data::disk]'s. Here is who calls, on which project, where the
 //! files go, and a thread that may wait for the disk.
 
-use crate::asks::REMOVING;
 use crate::filled::{Reply, TABLE_TASK, changed, connected, writes_as};
 use crate::host::{DataHost, DataSession};
+use crate::leaves;
+use crate::leaves::REMOVING;
+use crate::leaves::SETTING;
 use crate::places;
-use crate::shown::{self, SETTING};
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_calls::caller;
@@ -52,8 +53,8 @@ pub(crate) async fn put(process: &impl DataHost, cx: &CallContext, part: NewPart
     let by = writes_as(&*session, me.id, me.kind);
     let keep = locked(process.settings()).settings_of(session.id()).data.keep_free;
     let (of, path) = (Arc::clone(&session), part.path.clone());
-    let giver = shown::giver(cx, &me);
-    let leave = shown::put_leave(process, cx, &*session, &part).await?;
+    let giver = leaves::giver(cx, &me);
+    let leave = leaves::put_leave(process, cx, &*session, &part).await?;
     let work = move || {
         let room = Room { free: of.free(), keep };
         of.moving().puts(&store(&*of)).take(giver, by, &part, room, leave)
@@ -118,7 +119,7 @@ pub(crate) async fn set(process: &impl DataHost, cx: &CallContext, path: DataPat
     let session = process.session_of(cx)?;
     let me = caller(process.actors(), cx)?;
     let by = writes_as(&*session, me.id, me.kind);
-    let seen = shown::held(process, cx, &*session, (SETTING, path.0.as_str())).await?;
+    let seen = leaves::held(process, cx, &*session, (SETTING, path.0.as_str())).await?;
     let store = store(&*session);
     let work = move || sw_data::edit::set(&store, by, (path.0.as_str(), seen), &change);
     let made = blocking(&**session.tasks(), TABLE_TASK, work).await?.map_err(CallError::Api)?;
@@ -153,7 +154,7 @@ async fn as_shown(process: &impl DataHost, cx: &CallContext, session: &impl Data
     let store = store(session);
     let look = move || Lying::at(&store, &paths.iter().map(|path| path.0.as_str()).collect::<Vec<_>>());
     let seen = blocking(&**session.tasks(), TABLE_TASK, look).await?.mark;
-    if shown::leave_of(process, cx, REMOVING, (Some(&seen), &[])).is_none() {
+    if leaves::leave_of(process, cx, REMOVING, (Some(&seen), &[])).is_none() {
         return Err(CallError::Api(DataError::Path { why: PathError::Changed }));
     }
     Ok(seen)
@@ -184,7 +185,7 @@ mod out {
     use crate::asks::{self, TAKING_OUT};
     use crate::goes::{Goes, taking};
     use crate::host::{DataHost, DataSession};
-    use crate::shown;
+    use crate::leaves;
     use core::ops::ControlFlow;
     use std::sync::Arc;
     use sw_api_types::{ActorKind, DataPlaceOwned, DataRefOwned, LimitError, OutcomeOwned, REASON_MAX};
@@ -288,7 +289,7 @@ mod out {
         (mark, files): (Option<&Mark>, &[String]),
         what: &TakeOutOwned,
     ) -> Reply<Option<Binding>> {
-        let mut left = shown::leave_of(process, cx, TAKING_OUT, (mark, files));
+        let mut left = leaves::leave_of(process, cx, TAKING_OUT, (mark, files));
         if mark.is_some() && left.is_none() {
             return Err(CallError::Api(DataError::Path { why: PathError::Changed }));
         }
