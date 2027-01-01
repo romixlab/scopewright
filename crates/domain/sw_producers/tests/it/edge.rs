@@ -122,13 +122,56 @@ fn a_filter_is_complete_up_to_the_last_event_read() {
     let store = captures.store();
     let (track, mut writer) = capture.add_events(&keys(), TrackHints::default()).expect("a track");
     push(&mut writer, 0..19);
-    let settings = FilterSettings::of(eventfull_filter::FilterOwned { field: "item".to_owned(), above: Some(0.5), below: None });
-    let mut filter = Filter::begin(store, (capture.id(), track), (&settings, options()), (None, &no_resolve)).expect("the filter");
+    let mut filter = Filter::begin(store, (capture.id(), track), (&odd(), options()), (None, &no_resolve)).expect("the filter");
     filter.step().expect("a step");
     assert_eq!(last_item(store, (filter.run(), filter.track())), Some(Tick(17 * MS)), "the odd items pass");
     assert_eq!(edge(store, filter.run()), Some(Tick(18 * MS)), "the one after was read too");
     let share = store.timeline().expect("a timeline").progress(filter.run()).expect("written").fraction();
     assert!(share > 0.99, "all of the input is read: {share}");
+}
+
+/// The settings of a filter that passes the odd items.
+fn odd() -> FilterSettings {
+    FilterSettings::of(eventfull_filter::FilterOwned { field: "item".to_owned(), above: Some(0.5), below: None })
+}
+
+#[test]
+fn a_result_over_a_closed_input_counts_the_events_that_came_late() {
+    let (captures, mut capture) = recording();
+    let store = captures.store();
+    let (track, mut writer) = capture.add_events(&keys(), TrackHints::default()).expect("a track");
+    push(&mut writer, 0..20);
+    // before the newest item that is sealed: the store keeps it beside the run
+    push(&mut writer, 5..6);
+    let input = capture.id();
+    drop(writer);
+    capture.close().expect("the input closed");
+    let mut filter = Filter::begin(store, (input, track), (&odd(), options()), (None, &no_resolve)).expect("the filter");
+    let read = filter.step().expect("a step").read;
+    assert_eq!(read.get(), 21, "the late one is read in its place");
+    assert_eq!(edge(store, filter.run()), Some(Tick(19 * MS)), "up to the last event");
+}
+
+#[test]
+fn a_filter_found_again_counts_the_late_events_it_copied() {
+    let (captures, mut capture) = recording();
+    let store = captures.store();
+    let (track, mut writer) = capture.add_events(&keys(), TrackHints::default()).expect("a track");
+    push(&mut writer, 0..20);
+    let mut filter = Filter::begin(store, (capture.id(), track), (&odd(), options()), (None, &no_resolve)).expect("the filter");
+    filter.step().expect("a step");
+    push(&mut writer, 5..6);
+    filter.step().expect("a step");
+    assert_eq!(
+        edge(store, filter.run()),
+        Some(Tick(19 * MS)),
+        "the late one is counted apart while the input is written"
+    );
+    assert_eq!(filter.written(), 11, "ten odd items, and the late one");
+    let run = filter.run();
+    let (_, written) = filter.finish().expect("the filter closed");
+    assert_eq!(written, 11);
+    assert_eq!(Filter::of_run(store, run).expect("its record reads").written, 11);
 }
 
 /// A series of one channel sampled at 1 kHz.
