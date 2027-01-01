@@ -319,7 +319,9 @@ pub enum ViewError {
     /// The person does not follow you now, so you may not move their view. Only they switch it on: "Follow" in your row under
     /// Edit, Agents, or "Go on" over the timeline after they moved it by hand. A script that play started moves it too, until
     /// the person moves it by hand; the next script play starts may move it again. The script may catch this and go on.
-    #[display("The person does not follow you now, so you may not move their view. Only they switch it on: \"Follow\" in your row under Edit, Agents, or \"Go on\" over the timeline after they moved it by hand. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on.")]
+    #[display(
+        "The person does not follow you now, so you may not move their view. Only they switch it on: \"Follow\" in your row under Edit, Agents, or \"Go on\" over the timeline after they moved it by hand. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
+    )]
     NotFollowed,
     /// The timeline does not play at {speed} times real time: from 1 to {top}, either way.
     Speed {

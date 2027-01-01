@@ -21,8 +21,8 @@ use place::{Listed, Place};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::TrackId;
-use sw_capture::{ClockKey, Tick};
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, Tracks};
+use sw_capture::{ClockKey, Tick};
 use sw_commands::Commands;
 use sw_lane_split::{Choice, GraphLanes, RecordedTo, RunEnds, Source, Words};
 
@@ -225,12 +225,7 @@ impl Splits {
 }
 
 /// The tracks of `tracks` on `clock` that split. One on a clock of its own, or of a project compared, does not.
-fn found(
-    commands: &Commands,
-    store: &Store,
-    (tracks, clock): (&Tracks, ClockKey),
-    recorded: &RecordedTo,
-) -> Vec<Arc<SplitTrack>> {
+fn found(commands: &Commands, store: &Store, (tracks, clock): (&Tracks, ClockKey), recorded: &RecordedTo) -> Vec<Arc<SplitTrack>> {
     let decoders = commands.lane_decoders();
     let stored = tracks
         .facts()

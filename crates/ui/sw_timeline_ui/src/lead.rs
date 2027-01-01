@@ -90,7 +90,9 @@ impl Lead {
     /// Says over the lanes whose lead the timeline follows, with what ends it or goes on; draws nothing while it follows
     /// nobody.
     pub(crate) fn strip(&mut self, ui: &mut Ui, commands: &Commands) {
-        let Some((now, name)) = commands.following().filter(|_| !self.is_off) else { return };
+        let Some((now, name)) = commands.following().filter(|_| !self.is_off) else {
+            return;
+        };
         let name = sw_panels::shown_name(&name);
         let t = Tokens::of_ui(ui);
         let margin = Margin::symmetric(t.space.m as i8, t.space.xs as i8);

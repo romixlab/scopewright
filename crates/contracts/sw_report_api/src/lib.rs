@@ -104,7 +104,9 @@ pub enum SendError {
     Offline,
     /// The inbox did not answer in time, or the connection broke. The report may have arrived. Send it again, or save it
     /// as a file.
-    #[display("The inbox did not answer in time, or the connection broke. The report may have arrived. Send it again, or save it as a file.")]
+    #[display(
+        "The inbox did not answer in time, or the connection broke. The report may have arrived. Send it again, or save it as a file."
+    )]
     Unanswered,
     /// The inbox is busy or not running. The report may have arrived all the same. Send it again later, or save it as
     /// a file.
@@ -151,7 +153,9 @@ pub enum ReportError {
     NotAReport,
     /// Not yet: a picture is not drawn, the report changed just now or is on its way, or an agent changed its draft less
     /// than 10 s ago.
-    #[display("Not yet: a picture is not drawn, the report changed just now or is on its way, or an agent changed its draft less than 10 s ago.")]
+    #[display(
+        "Not yet: a picture is not drawn, the report changed just now or is on its way, or an agent changed its draft less than 10 s ago."
+    )]
     NotNow,
     /// {why}
     NotSent {

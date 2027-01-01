@@ -190,9 +190,7 @@ fn a_lane_split_off_a_track_shows_no_value_past_the_end_of_what_is_recorded() {
     let bench = Bench::new();
     let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALLER, 1.0 / 60.0));
     let tape = bench.record(&["plug.port"]);
-    bench.send(tape, 1_000_000_000, |pw0| {
-        pw0.plug().bring(PortState::Attached { contract: Fixed::new(5_000) })
-    });
+    bench.send(tape, 1_000_000_000, |pw0| pw0.plug().bring(PortState::Attached { contract: Fixed::new(5_000) }));
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
     settle(&mut h);
     let end = share_at(&h, &bench, HELD_AT_NS);

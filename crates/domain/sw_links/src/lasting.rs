@@ -149,7 +149,9 @@ fn named<H: LinkHost>(look: &Look<'_, H>, name: &str) -> Vec<TrackRef> {
     let runs: Vec<_> = look.session.tapes().list().iter().flat_map(Tape::runs).map(Run::id).collect();
     let mut found: Vec<TrackRef> = Vec::new();
     for run in runs {
-        let Ok(described) = look.captures.store().described(run) else { continue };
+        let Ok(described) = look.captures.store().described(run) else {
+            continue;
+        };
         for def in described.tracks.values().filter(|def| def.label == name) {
             let at = TrackRef { run, track: track_def_id(def) };
             // a lane that shows it has another name

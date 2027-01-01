@@ -55,7 +55,9 @@ fn no_error_of_a_contract_loses_the_end_of_its_text() {
 #[test]
 fn a_message_on_two_lines_is_found() {
     let made = |text: &str| {
-        format!("#[derive_shrink_wrap(\n    owned,\n    display\n)]\npub enum Why {{\n    /// It goes on\n    /// here.\n{text}    Long,\n    /// Short.\n    Short,\n}}\n")
+        format!(
+            "#[derive_shrink_wrap(\n    owned,\n    display\n)]\npub enum Why {{\n    /// It goes on\n    /// here.\n{text}    Long,\n    /// Short.\n    Short,\n}}\n"
+        )
     };
     assert_eq!(cut_short(&made("")), ["Long"]);
     assert!(cut_short(&made("    #[display(\"It goes on here.\")]\n")).is_empty());
