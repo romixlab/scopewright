@@ -68,3 +68,5 @@ after `show` narrows it:
 ```sh
 scopewright config show --origin
 ```
+
+With `--project`, and a project's file or the name of an open one, it prints what holds in that project.

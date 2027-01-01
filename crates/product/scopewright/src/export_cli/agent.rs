@@ -12,8 +12,6 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use vc_ui::{Exit, ExitError};
 
-/// What the command is called in the Agents panel.
-const NAME: &str = "scopewright export";
 /// The version of the protocol it speaks.
 const PROTOCOL: &str = "2025-06-18";
 /// Bytes on their way to the window and back.
@@ -58,7 +56,7 @@ impl Agent {
             project: None,
             waiting: String::new(),
         };
-        let client = json!({ "name": NAME, "version": env!("CARGO_PKG_VERSION") });
+        let client = json!({ "name": told.command(), "version": env!("CARGO_PKG_VERSION") });
         let hello = json!({ "protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": client });
         agent.request("initialize", &hello, told).await?;
         agent.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await?;

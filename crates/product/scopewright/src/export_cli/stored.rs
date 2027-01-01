@@ -20,6 +20,7 @@ use sw_project_reader::{Project, Run};
 use sw_session::Tapes;
 use sw_session_clock::SessionClock;
 use sw_settings::ExportsSettings;
+use sw_settings::project_keys::ProjectValue;
 use vc_ui::{Exit, ExitError};
 use ww_api::prelude::MaxLen;
 
@@ -138,6 +139,14 @@ impl Stored {
     fn open_runs(lane: &Lane) -> impl Iterator<Item = RunId> {
         lane.runs.iter().filter(|run| run.is_open()).map(Run::id)
     }
+}
+
+/// What the project in `file` sets (DATA-11); the value is empty where this version does not read it.
+pub(super) fn settings(file: &Path) -> Result<Vec<ProjectValue>, ExitError> {
+    let unread = |error| Exit::FAILURE.error(format!("{} does not open as a project", file.display())).with_source(error);
+    let captures = Captures::open_still(file, SessionClock::new(NO_RECORD, Tick(0))).map_err(unread)?;
+    let value = |stored: sw_data::settings::Stored| ProjectValue { key: stored.key, value: stored.value.unwrap_or_default() };
+    Ok(sw_data::settings::values(captures.store()).into_iter().map(value).collect())
 }
 
 /// A list of `track` alone, for a command that takes at most `MAX`.

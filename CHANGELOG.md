@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A Settings row shows, sets and removes the project's value where it may have one, and says which holds (DATA-11).
+- `scopewright config show --project PATH|NAME` prints what holds in a project and where each value comes from (DATA-11).
 - A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
 - `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
 - `average(input, from, to)` in an analysis script adds a mean with the spread of its samples (TL-387).

@@ -17,7 +17,7 @@ agents:
 They load through vhrd_cli's `vc_settings`; `sw_settings` declares them, each with its default and doc line (`Settings`,
 `McpSettings`).
 
-- `scopewright config show [KEY] [--origin] [--json]` prints them with where each value came from;
+- `scopewright config show [KEY] [--origin] [--json] [--project PATH|NAME]` prints them with where each value came from;
   `config schema` prints the JSON Schema; `check` refuses unknown keys and bad values (`scopewright/src/config.rs`).
 - The window starts without a bad value and says so in the bottom bar. Settings > Agents shows each setting with
   its origin and writes a change into the user file, keeping its comments; a setting a later layer decides is off

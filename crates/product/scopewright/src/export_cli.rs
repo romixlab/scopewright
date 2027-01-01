@@ -9,12 +9,14 @@ mod args;
 mod names;
 mod open_project;
 mod output;
+mod settings;
 mod stored;
 mod told;
 mod wanted;
 
 pub use args::ExportArgs;
 pub use names::windows;
+pub use settings::{ProjectArgs, ProjectSettings, project_settings};
 pub use wanted::time;
 
 use self::output::Output;
