@@ -1,0 +1,35 @@
+[package]
+name = "sw_models_ui"
+description = "The models of tracks that say an orientation: a mesh file of the project, read once for all windows, for the lanes and the large view"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# where a project keeps how a track says an orientation
+eventfull_orientation = { workspace = true, features = ["std"] }
+# what draws the small models of a lane
+eventfull_gpu = { workspace = true }
+# one reading of each file for all windows
+sw_across = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+# which file a project has for a track, and which version of it
+sw_data = { workspace = true }
+sw_mesh = { workspace = true }
+sw_poses = { workspace = true }
+ve_theme = { workspace = true }
+ve_view3d = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_session_clock = { workspace = true }
+
+[lints]
+workspace = true

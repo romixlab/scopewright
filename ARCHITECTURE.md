@@ -282,6 +282,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_linked_ui`](crates/ui/sw_linked_ui) | ui | What the views of a project's tracks share: one view context, the project each follows, the names of lanes, and what a view offers the export window |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_logic_ui`](crates/ui/sw_logic_ui) | ui | The logic analyzer panel: channels, rate, depth, trigger, and the state of the capture |
+| [`sw_models_ui`](crates/ui/sw_models_ui) | ui | The models of tracks that say an orientation: a mesh file of the project, read once for all windows, for the lanes and the large view |
 | [`sw_module_form`](crates/ui/sw_module_form) | ui | The settings of a module as a form, made from the model the module gives: a module the app has never seen gets the same rows as one of its own |
 | [`sw_module_menus`](crates/ui/sw_module_menus) | ui | The entries of modules as the menus of the app show them: on a lane, a selection, a table and a device, and in the menu of modules |
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | The Packets panel: a capture's packets by a filter, one of them as a tree and as bytes |

@@ -10,7 +10,6 @@ use crate::logic_rows::LogicRows;
 use crate::place::Put;
 use crate::play::Playback;
 use crate::{compared, folds, glide, hints, notes, place, transport};
-use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, FloatSecs};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::theme::Theme;
@@ -29,6 +28,7 @@ use sw_capture::{Tick, TickSpan};
 use sw_commands::{Commands, RunsExtent};
 use sw_delay::Frame as DrawnFrame;
 use sw_linked_ui::linked;
+use sw_models_ui::ModelLanes;
 use ve_theme::Tokens;
 
 /// The session time a fresh panel shows.
@@ -58,7 +58,7 @@ pub(crate) struct Drawn {
     /// The keeper of the layout in the project.
     pub(crate) kept: compared::Kept,
     /// The span bars' painter; none without a wgpu render state, when only the labels draw.
-    pub(crate) lanes: Option<GpuLanes>,
+    pub(crate) lanes: Option<ModelLanes>,
     /// Where the lanes were on screen in the last frame.
     pub(crate) lanes_area: egui::Rect,
     /// Whether the session recorded or a file played at the last frame: follow turns on as either starts, off as it
@@ -194,7 +194,7 @@ impl Drawn {
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
-        let lanes = crate::xy::gpu_lanes(ctx, window);
+        let lanes = crate::xy::gpu_lanes(ctx, window).map(ModelLanes::new);
         let lane_folds = LaneFolds::given(ctx);
         let (layout, kept) = compared::Kept::of(commands, ("session", lane_folds));
         // a lane the project keeps settings of has had its axis set, and a person may have turned it since
@@ -330,7 +330,8 @@ impl Drawn {
             run: self.run(now),
             narrow_ruler: NarrowRuler::AsSet,
         };
-        let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
+        let lanes = self.lanes.as_mut().map(|lanes| lanes.follow(ui.ctx(), (commands, commands.focused())));
+        let lanes = lanes.map(|lanes| lanes as &mut dyn eventfull_timeline::surface::SurfaceProvider);
         let mut on_heads = OnHeads {
             heads,
             #[cfg(not(target_arch = "wasm32"))]
@@ -431,7 +432,7 @@ impl Drawn {
     /// again; the view, the selection and the folds stay.
     pub(crate) fn changed_window(&mut self, ctx: &egui::Context) {
         self.timeline.moved(ctx);
-        self.lanes = crate::xy::gpu_lanes(ctx, &self.window);
+        self.lanes = crate::xy::gpu_lanes(ctx, &self.window).map(ModelLanes::new);
         self.drawn = false;
     }
 

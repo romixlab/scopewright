@@ -10,6 +10,7 @@ use egui::Color32;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_mesh::{Limits, Triangle, Unit, UpAxis};
+use sw_models_ui::MESH_TRIANGLES_MAX;
 use sw_poses::meshes::{drawn, file_of, read};
 use sw_poses::moment::Moment;
 use sw_robot::{FilePath, Folder, Form, Metres, Place, Placed, Position, Robot, Turn};
@@ -18,8 +19,6 @@ use ve_view3d::glam::{Affine3A, Quat, Vec3};
 use ve_view3d::{Bounds, Mark, Mesh, Model, Part, Scene, shapes};
 use ww_si::Count;
 
-/// Most triangles of one mesh; a larger one is drawn coarse.
-const MESH_TRIANGLES_MAX: Count<Triangle, u32> = Count::new(100_000);
 /// Most triangles of one robot; over it the largest meshes are drawn coarse, then shapes are left out.
 const ROBOT_TRIANGLES_MAX: Count<Triangle, u32> = Count::new(1_000_000);
 /// Corners around a round shape.
@@ -189,7 +188,7 @@ fn shape_of(form: &Form, loaded: &BTreeMap<FilePath, Loaded>, colour: Color32) -
         Form::Mesh { path, scale } => {
             let scale = Vec3::from_array(scale.map(|side| side as f32));
             let is_mirrored = scale.x * scale.y * scale.z < 0.0;
-            Some((of_file(&loaded.get(path)?.mesh, colour, is_mirrored), scale))
+            Some((sw_models_ui::drawn(&loaded.get(path)?.mesh, colour, is_mirrored), scale))
         }
     }
 }
@@ -209,29 +208,6 @@ fn plane(half: Vec3, colour: Color32) -> Mesh {
     let positions = corners.iter().chain(&corners).copied().collect();
     let normals = [Vec3::Z; 4].into_iter().chain([Vec3::NEG_Z; 4]).collect();
     Mesh::single_face(positions, normals, vec![[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6]], colour)
-}
-
-/// A mesh of a file as the view takes it, each of its parts a face in its colour. One that `is_mirrored` by its scale has its
-/// triangles the other way round, so that they still face outside.
-fn of_file(mesh: &sw_mesh::Mesh, colour: Color32, is_mirrored: bool) -> Mesh {
-    let mut face_of_triangle = vec![0; mesh.triangles().len()];
-    let mut face_colors = vec![colour];
-    for part in mesh.parts() {
-        if let Some(own) = part.colour
-            && let Some(triangles) = face_of_triangle.get_mut(part.triangles.clone())
-        {
-            triangles.fill(face_colors.len() as u32);
-            face_colors.push(Color32::from_rgb(own.r, own.g, own.b));
-        }
-    }
-    let turned = |[a, b, c]: [u32; 3]| if is_mirrored { [a, c, b] } else { [a, b, c] };
-    Mesh {
-        positions: mesh.positions().iter().copied().map(Vec3::from_array).collect(),
-        normals: mesh.normals().iter().copied().map(Vec3::from_array).collect(),
-        triangles: mesh.triangles().iter().copied().map(turned).collect(),
-        face_of_triangle,
-        face_colors,
-    }
 }
 
 /// Where `place` is, and how it is turned.

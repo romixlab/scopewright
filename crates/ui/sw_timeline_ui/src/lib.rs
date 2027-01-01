@@ -70,6 +70,8 @@ mod lane_list;
 mod lane_looks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lanes_picture;
+#[cfg(not(target_arch = "wasm32"))]
+mod large;
 mod last_frame;
 mod lead;
 mod levels;

@@ -5,7 +5,7 @@ use crate::TimelinePanel;
 use crate::drawn::{Drawn, Menus};
 use crate::head::Heads;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{analyse, copy_link, dbc_onto, exporting, lane_asks, lane_entries, lane_looks, sounds};
+use crate::{analyse, copy_link, dbc_onto, exporting, lane_asks, lane_entries, lane_looks, large, sounds};
 use crate::{ask, frequency, lane_list};
 use eventfull_view::status::LaneState;
 use sw_api_types::TrackId;
@@ -37,6 +37,7 @@ impl TimelinePanel {
         let lanes = sw_module_menus::offered_on_lane(commands.clone(), lanes);
         let lanes = lane_looks::offered_on_lane(commands.clone(), lanes);
         let lanes = lane_entries::offered_again(commands.clone(), lanes);
+        let lanes = large::offered_on_lane(commands.clone(), lanes);
         let lanes = sounds::offered_on_lane(commands.clone(), lanes);
         let lanes = copy_link::offered_on_lane(commands.clone(), lanes);
         (Some(lanes), Some(spans))

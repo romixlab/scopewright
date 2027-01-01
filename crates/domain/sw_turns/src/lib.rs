@@ -14,6 +14,9 @@ use sw_capture::eventfull_store::{LaneTrack, Store, StoreError, TrackFacts, Trac
 use sw_track_reads::{HeldNumber, NoNumbers, NumberPick, NumbersAt, Reply, TrackHost, TrackNumbersWanted, numbers_of_tracks};
 use ww_si::Index;
 
+/// The kind of the view that shows the model of a track large (TL-385).
+pub const ORIENTATION_VIEW: &str = "orientation";
+
 /// What the numbers of a track mean as an orientation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Convention {
