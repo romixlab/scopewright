@@ -171,6 +171,7 @@ jobs:
         run: |
           mkdir pkg
           cp "target/deploy/scopewright$EXE" "target/deploy/scopewright-launch$EXE" "target/deploy/sw_worker$EXE" deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE pkg/
+          cp -r skills pkg/
       - name: Add the desktop entry
         if: runner.os == 'Linux'
         run: cp deploy/scopewright.desktop pkg/
@@ -358,7 +359,7 @@ jobs:
       - name: Find the menu entry and the icon
         run: |
           desktop-file-validate "$HOME/$ENTRY"
-          grep -qx "Exec=\"$HOME/.local/bin/scopewright\"" "$HOME/$ENTRY"
+          grep -qx "Exec=\"$HOME/.local/bin/scopewright\" %u" "$HOME/$ENTRY"
           test -s "$HOME/$ICON"
       - name: Uninstall, and find none of it left
         run: |
@@ -399,15 +400,21 @@ jobs:
           cargo install --locked --git https://github.com/vhrdtech/vhrd_egui --rev "$rev" ve_release_cli
       # The serial grows with every run; the signing step keeps it or raises it above the published one. A nightly's
       # follows from its version
+      # The signed list of withdrawn module programs goes along, where the commit has one (deploy/withdrawn-modules)
       - name: Write the channel's manifest, not signed yet
-        run: >-
-          ve-release manifest --app scopewright --channel "$CHANNEL" --version "$VERSION" --commit "$COMMIT"
-          --serial "$SERIAL" --base-url "$REPO_URL/releases/download/$TAG"
-          --notes-url "$REPO_URL/blob/$NOTES_AT/CHANGELOG.md" --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          --out "dist/$CHANNEL.json"
-          x86_64-unknown-linux-gnu=dist/scopewright-$VERSION-x86_64-unknown-linux-gnu.tar.gz
-          aarch64-unknown-linux-gnu=dist/scopewright-$VERSION-aarch64-unknown-linux-gnu.tar.gz
-          x86_64-pc-windows-msvc=dist/scopewright-$VERSION-x86_64-pc-windows-msvc.zip
+        run: |
+          list=deploy/withdrawn-modules/list.txt
+          attach=()
+          if [[ -e $list || -e $list.minisig ]]; then
+            attach=(--attach "withdrawn-modules=$list" --attach "withdrawn-modules.minisig=$list.minisig")
+          fi
+          ve-release manifest --app scopewright --channel "$CHANNEL" --version "$VERSION" --commit "$COMMIT" \
+            --serial "$SERIAL" --base-url "$REPO_URL/releases/download/$TAG" \
+            --notes-url "$REPO_URL/blob/$NOTES_AT/CHANGELOG.md" --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --out "dist/$CHANNEL.json" "${attach[@]}" \
+            "x86_64-unknown-linux-gnu=dist/scopewright-$VERSION-x86_64-unknown-linux-gnu.tar.gz" \
+            "aarch64-unknown-linux-gnu=dist/scopewright-$VERSION-aarch64-unknown-linux-gnu.tar.gz" \
+            "x86_64-pc-windows-msvc=dist/scopewright-$VERSION-x86_64-pc-windows-msvc.zip"
       - name: Check every package against its checksum
         run: cd dist && sha256sum -c ./*.sha256 && cat "$CHANNEL.json"
       # releases/latest/download/install.sh then fetches the script of the newest stable release, which fetches
