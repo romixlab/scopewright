@@ -7,7 +7,6 @@ use crate::signals::{Kind, Signals, count};
 use crate::time::{Step, Times};
 use crate::{Level, Levels};
 use sw_items::wave::WAVE_TEXT_MAX;
-use ww_si::units::Item;
 use ww_si::{Bytes, Count};
 
 /// Words of a strength and of a code behind a value of an extended VCD file, `p0011 6 6 !`.
