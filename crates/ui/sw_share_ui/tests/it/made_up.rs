@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use sw_api::sw_api_types::SessionId;
-use sw_commands::{NewShare, ShareReply, Sharer, Shown};
+use sw_commands::{Look, NewShare, Onlooker, ShareReply, Sharer, Shown};
 use sw_share_api::{
     GuestId, GuestPresence, GuestViewOwned, GuestWay, JoinId, JoinStateOwned, JoinViewOwned, LinkTextOwned, ShareError, ShareId,
     SharePhase, ShareStateOwned, ShareViewOwned,
@@ -61,6 +61,7 @@ pub fn share(id: u32, phase: SharePhase, guests: Vec<GuestViewOwned>) -> ShareVi
         title: text("bench"),
         session: None,
         kept: false,
+        together: true,
         phase,
         left: Some(Secs::new(14_340)),
         relay: Some(text("https://relay.example/")),
@@ -106,6 +107,17 @@ impl Sharer for MadeUp {
     fn end_guest(&self, share: ShareId, guest: GuestId) -> ShareReply<()> {
         self.note(format!("end_guest {} {}", share.0, guest.0));
         Ok(())
+    }
+
+    fn set_together(&self, share: ShareId, on: bool) -> ShareReply<()> {
+        self.note(format!("set_together {} {on}", share.0));
+        Ok(())
+    }
+
+    fn look(&self, _session: SessionId, _look: &Look) {}
+
+    fn onlookers(&self, _session: SessionId) -> Vec<Onlooker> {
+        Vec::new()
     }
 
     fn end(&self, share: ShareId) -> ShareReply<()> {

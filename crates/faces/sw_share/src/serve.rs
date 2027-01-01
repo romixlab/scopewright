@@ -1,14 +1,15 @@
 //! What a guest's calls do: each is checked against who calls, how much it asks for and what is shared, before and after every
 //! wait.
 
-use crate::guests::Key;
+use crate::guests::{Key, LOOK_CALLS_MAX};
 use crate::share::{Admission, Share, Standing};
 use core::num::NonZeroUsize;
 use core::time::Duration;
 use exact_units::Bytes;
 use std::sync::{Arc, Weak};
 use sw_share_guest_api::{
-    ByteRange, FILE_NAME_MAX, FileBytesOwned, FilesNowOwned, Generation, GuestError, KnockOwned, NAME_MAX, RANGES_WIRE_MAX, Seen, TITLE_MAX,
+    ByteRange, FILE_NAME_MAX, FileBytesOwned, FilesNowOwned, Generation, GuestError, KnockOwned, LookOwned, NAME_MAX, PeopleMark,
+    PeopleNowOwned, RANGES_WIRE_MAX, Seen, TITLE_MAX,
 };
 use tokio::sync::OwnedSemaphorePermit;
 use wire_weaver::call::{CallError, Error};
@@ -25,17 +26,20 @@ pub(crate) const KNOCK_WAIT: Duration = Duration::from_secs(10);
 pub(crate) const CHANGE_WAIT_MAX: Duration = Duration::from_secs(20);
 /// How often the files are measured while a guest waits for a change.
 const MEASURE_EVERY: Duration = Duration::from_millis(500);
+/// How often a guest who waits for a look learns who came and left.
+const PRESENCE_EVERY: Duration = Duration::from_secs(1);
 
 type Reply<T> = Result<T, CallError<GuestError>>;
 
 /// Serves the guests of `share` on `listener` until the link is let go.
 pub(crate) async fn serve<L: Listener>(share: Weak<Share>, listener: L, bounds: Bounds, requests_max: NonZeroUsize) {
     let connections_max = bounds.streams_total_max();
+    let calls_max = requests_max.get().saturating_add(LOOK_CALLS_MAX);
     let limits = Limits {
         connections_max,
-        requests_max: connections_max.saturating_mul(requests_max.get()),
-        calls_max: requests_max.get(),
-        pending_max: requests_max.get(),
+        requests_max: connections_max.saturating_mul(calls_max),
+        calls_max,
+        pending_max: calls_max,
         ..Limits::default()
     };
     let make = move |connection: &Connection| Served {
@@ -104,6 +108,11 @@ impl GuestService {
 /// One of the guest's requests that run at once.
 fn request(admission: &Admission) -> Reply<OwnedSemaphorePermit> {
     Arc::clone(&admission.requests).try_acquire_owned().or(Err(CallError::Api(GuestError::Busy)))
+}
+
+/// One of the guest's calls about looks.
+fn look_call(admission: &Admission) -> Reply<OwnedSemaphorePermit> {
+    Arc::clone(&admission.look_calls).try_acquire_owned().or(Err(CallError::Api(GuestError::Busy)))
 }
 
 /// What `work` gives on the one thread that reads files for guests.
@@ -209,5 +218,30 @@ impl sw_share_guest_api::ShareGuest for GuestService {
         let bytes = bytes.or(Err(CallError::Api(GuestError::Unreadable)))?;
         share.send(&key, Bytes::new(len.get())).map_err(CallError::Api)?;
         Ok(FileBytesOwned { bytes })
+    }
+    async fn look(&self, cx: &CallContext, look: LookOwned) -> Reply<()> {
+        let (share, key) = self.caller(cx)?;
+        let _call = look_call(&share.admission(&key).map_err(CallError::Api)?)?;
+        share.look(&key, &look).map_err(CallError::Api)
+    }
+
+    async fn people(&self, cx: &CallContext, seen: PeopleMark, wait: Millis<u32>) -> Reply<PeopleNowOwned> {
+        let (share, key) = self.caller(cx)?;
+        let _call = look_call(&share.admission(&key).map_err(CallError::Api)?)?;
+        share.may_hear(&key).map_err(CallError::Api)?;
+        let until = tokio::time::Instant::now() + Duration::from_millis(u64::from(wait.get())).min(CHANGE_WAIT_MAX);
+        let mut news = share.looks.subscribe();
+        loop {
+            // refused once the person ended the guest
+            let people = share.people(&key).map_err(CallError::Api)?;
+            let now = tokio::time::Instant::now();
+            if people.mark != seen || now >= until {
+                return Ok(people);
+            }
+            tokio::select! {
+                told = news.changed() => told.map_err(|gone| Error::unavailable(gone.to_string()))?,
+                () = tokio::time::sleep_until((now + PRESENCE_EVERY).min(until)) => {}
+            }
+        }
     }
 }

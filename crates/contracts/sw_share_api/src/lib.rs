@@ -60,6 +60,11 @@ pub trait ShareApi {
     #[effect(outbound)]
     fn end_guest(share: ShareId, guest: GuestId) -> Result<(), ShareError>;
 
+    /// Lets the guests of `share` see each other's names, pointers and selections (`on`, as every link starts), or only the
+    /// owner's.
+    #[effect(outbound, persist)]
+    fn set_together(share: ShareId, on: bool) -> Result<(), ShareError>;
+
     /// Ends a link and all its guests at once. An ended link never lives again.
     #[effect(outbound, persist)]
     fn end(share: ShareId) -> Result<(), ShareError>;
@@ -144,6 +149,8 @@ pub struct ShareView<'i> {
     pub session: Option<SessionId>,
     /// Whether it goes on when the project is closed and when the app starts again.
     pub kept: bool,
+    /// Whether its guests see each other, and not the owner alone.
+    pub together: bool,
     /// How it stands.
     pub phase: SharePhase,
     /// The time left; `None` for one that lives until it is ended.

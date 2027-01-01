@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, SessionId};
-use sw_commands::{NewShare, ShareReply, Sharer, Shown};
+use sw_commands::{Look, NewShare, Onlooker, ShareReply, Sharer, Shown};
 use sw_session_api::{Project as _, Session as _};
 use sw_share_api::{GuestId, JoinId, LinkLife, LinkTextOwned, NAME_MAX, Share as _, ShareError, ShareId, ShareStateOwned};
 use wire_weaver::call::{BoxFuture, CallError};
@@ -56,6 +56,19 @@ impl Sharer for Noting {
     fn end_guest(&self, _share: ShareId, _guest: GuestId) -> ShareReply<()> {
         self.note("end_guest");
         Ok(())
+    }
+
+    fn set_together(&self, _share: ShareId, on: bool) -> ShareReply<()> {
+        self.note(format!("set_together {on}"));
+        Ok(())
+    }
+
+    fn look(&self, _session: SessionId, _look: &Look) {
+        self.note("look");
+    }
+
+    fn onlookers(&self, _session: SessionId) -> Vec<Onlooker> {
+        Vec::new()
     }
 
     fn end(&self, _share: ShareId) -> ShareReply<()> {
@@ -120,6 +133,7 @@ async fn allowed(bench: &Bench, cx: &CallContext) -> Vec<&'static str> {
         ("link", share.link(cx, ShareId(1)).await.err()),
         ("answer", share.answer(cx, ShareId(1), GuestId(1), true).await.err()),
         ("end_guest", share.end_guest(cx, ShareId(1), GuestId(1)).await.err()),
+        ("set_together", share.set_together(cx, ShareId(1), false).await.err()),
         ("end", share.end(cx, ShareId(1)).await.err()),
         ("end_all", share.end_all(cx).await.err()),
         ("join", share.join(cx, link(), name("Ada")).await.err()),
@@ -150,7 +164,7 @@ async fn no_agent_and_no_script_shares_answers_or_reads_a_link() {
     assert_eq!(allowed(&bench, &Bench::agent()).await, Vec::<&str>::new());
     assert_eq!(allowed(&bench, &as_script).await, Vec::<&str>::new());
     assert_eq!(sharer.take(), Vec::<String>::new(), "nothing reached the links");
-    assert_eq!(allowed(&bench, &Bench::person()).await.len(), 10, "the person may do all of it");
+    assert_eq!(allowed(&bench, &Bench::person()).await.len(), 11, "the person may do all of it");
 }
 
 #[tokio::test(start_paused = true)]

@@ -21087,6 +21087,58 @@
         ]
       }
     },
+    "share.set_together": {
+      "description": "Lets the guests of `share` see each other's names, pointers and selections (`on`, as every link starts), or only the owner's.",
+      "effects": [
+        "persist",
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "share": {
+            "$ref": "#/$defs/ShareId"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "share",
+          "on"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ShareError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "share.end": {
       "description": "Ends a link and all its guests at once. An ended link never lives again.",
       "effects": [
@@ -49769,6 +49821,10 @@
           "type": "boolean",
           "description": "Whether it goes on when the project is closed and when the app starts again."
         },
+        "together": {
+          "type": "boolean",
+          "description": "Whether its guests see each other, and not the owner alone."
+        },
         "phase": {
           "$ref": "#/$defs/SharePhase",
           "description": "How it stands."
@@ -49840,6 +49896,7 @@
         "id",
         "title",
         "kept",
+        "together",
         "phase",
         "guests",
         "sent",

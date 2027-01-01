@@ -49,12 +49,13 @@ const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 /// (DATA-8), takes the guard off a device (SCR-10), says how the window plays, whom
 /// the view follows (AI-5), what this PC plays by itself (SCR-13), or who looks at a project from another PC (SHR-1). The reads
 /// of `share` are among them: a link is its secret, and what guests call themselves is for no agent to follow.
-const PERSON_ONLY: [(&str, &str); 26] = [
+const PERSON_ONLY: [(&str, &str); 27] = [
     ("share", "list"),
     ("share", "start"),
     ("share", "link"),
     ("share", "answer"),
     ("share", "end_guest"),
+    ("share", "set_together"),
     ("share", "end"),
     ("share", "end_all"),
     ("share", "join"),

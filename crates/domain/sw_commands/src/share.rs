@@ -2,11 +2,12 @@
 //!
 //! The app does the work through a [Sharer] it gives [Commands](crate::Commands::use_sharer); without one, as in a headless
 //! session or the web build, `list` says so and every other command is refused. The gate gives every command of this area to
-//! the person alone.
+//! the person alone. Who looks where (SHR-3) is no command: see [crate::onlookers].
 //!
 //! A project looked at over a link opens in a session of its own that changes nothing. What such a project keeps to be started
 //! at its opening, its scripts, recipes, settings and layout, is left alone: it came from another PC.
 
+use crate::onlookers::{Look, Onlooker};
 use crate::process::Process;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -90,6 +91,20 @@ pub trait Sharer: Send + Sync {
     ///
     /// `NoSuchLink` or `NoSuchGuest`.
     fn end_guest(&self, share: ShareId, guest: GuestId) -> ShareReply<()>;
+
+    /// Lets the guests of a link see each other, or the owner alone.
+    ///
+    /// # Errors
+    ///
+    /// `NoSuchLink` or `Ended`, or the kept link could not be written.
+    fn set_together(&self, share: ShareId, on: bool) -> ShareReply<()>;
+
+    /// The window that shows `session` looks at it so, in place of what it told before. Nothing waits for it: the newest
+    /// goes out as the links carry it.
+    fn look(&self, session: SessionId, look: &Look);
+
+    /// Those at the other ends of the links of `session`, and where they look.
+    fn onlookers(&self, session: SessionId) -> Vec<Onlooker>;
 
     /// Ends a link at once.
     ///
@@ -217,6 +232,10 @@ impl sw_share_api::Share for ShareArea<'_> {
 
     async fn end_guest(&self, _cx: &CallContext, share: ShareId, guest: GuestId) -> ShareReply<()> {
         self.sharer()?.end_guest(share, guest)
+    }
+
+    async fn set_together(&self, _cx: &CallContext, share: ShareId, on: bool) -> ShareReply<()> {
+        self.sharer()?.set_together(share, on)
     }
 
     async fn end(&self, _cx: &CallContext, share: ShareId) -> ShareReply<()> {

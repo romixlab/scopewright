@@ -5,6 +5,7 @@ use crate::ground::Place;
 use crate::guests::{Guests, Key};
 use crate::kept::KeptFile;
 use crate::link::Link;
+use crate::looks::Scene;
 use crate::marks;
 use crate::rate::{SECOND, Upload};
 use crate::secret::Secret;
@@ -43,6 +44,8 @@ pub(crate) struct Common {
     pub(crate) links: Mutex<Vec<Weak<Share>>>,
     /// Told when a list of links or guests changed.
     pub(crate) changed: Box<dyn Fn() + Send + Sync>,
+    /// Told when somebody looks elsewhere: no list changed.
+    pub(crate) looked: Box<dyn Fn() + Send + Sync>,
 }
 
 /// How a link stands.
@@ -59,6 +62,8 @@ pub(crate) struct Admission {
     pub(crate) requests: Arc<Semaphore>,
     /// Its turn to wait for the upload.
     pub(crate) turn: Arc<Semaphore>,
+    /// Its calls about looks that may still start.
+    pub(crate) look_calls: Arc<Semaphore>,
     pub(crate) ranges_max: usize,
     pub(crate) answer_max: Bytes<u64>,
 }
@@ -93,6 +98,8 @@ pub(crate) struct Share {
     state: Mutex<State>,
     /// Counts what changed for the guests.
     pub(crate) news: watch::Sender<u64>,
+    /// Counts the looks, and what else changes who sees whom.
+    pub(crate) looks: watch::Sender<u64>,
     /// The project's files, measured by one guest's request at a time.
     pub(crate) files: Arc<tokio::sync::Mutex<Files>>,
     /// What keeps guests from reading.
@@ -100,15 +107,18 @@ pub(crate) struct Share {
     pub(crate) common: Arc<Common>,
 }
 
-struct State {
+/// What changes of a link.
+pub(crate) struct State {
     phase: Phase,
     /// `None` once the link ended: wiped.
     secret: Option<Secret>,
     session: Option<SessionId>,
     end: Option<End>,
-    guests: Guests,
+    pub(crate) guests: Guests,
+    /// Where its people look.
+    pub(crate) scene: Scene,
     sent: u64,
-    kept: Option<KeptFile>,
+    pub(crate) kept: Option<KeptFile>,
 }
 
 /// What a new [Share] is made of.
@@ -120,6 +130,8 @@ pub(crate) struct Parts {
     pub(crate) session: Option<SessionId>,
     pub(crate) end: Option<End>,
     pub(crate) kept: Option<KeptFile>,
+    /// Whether its guests see each other.
+    pub(crate) is_together: bool,
     pub(crate) files: Files,
     pub(crate) settings: ShareSettings,
 }
@@ -139,6 +151,7 @@ pub(crate) struct Seen {
 pub(crate) struct Shown {
     pub(crate) phase: Phase,
     pub(crate) session: Option<SessionId>,
+    pub(crate) is_together: bool,
     pub(crate) left: Option<Duration>,
     pub(crate) guests: Vec<Seen>,
     pub(crate) sent: u64,
@@ -157,7 +170,7 @@ impl Share {
     ///
     /// Outside a tokio runtime.
     pub(crate) fn start(parts: Parts, common: Arc<Common>) -> Result<Arc<Self>, ww_iroh::BoundsError> {
-        let Parts { id, title, place, secret, session, end, kept, files, settings } = parts;
+        let Parts { id, title, place, secret, session, end, kept, is_together, files, settings } = parts;
         let bounds = bounds(&settings);
         let endpoint = place.endpoint.clone();
         let clock = crate::time::Shared(Arc::clone(&common.time));
@@ -173,11 +186,13 @@ impl Share {
                 session,
                 end,
                 guests: Guests::new(&settings),
+                scene: Scene::new(is_together),
                 sent: 0,
                 kept,
             }),
             settings,
             news: watch::Sender::new(0),
+            looks: watch::Sender::new(0),
             files: Arc::new(tokio::sync::Mutex::new(files)),
             trouble: Mutex::default(),
             common,
@@ -199,7 +214,7 @@ impl Share {
     }
 
     /// The keys that are connected now.
-    fn connected(&self) -> BTreeSet<Key> {
+    pub(crate) fn connected(&self) -> BTreeSet<Key> {
         self.link
             .get()
             .map(|link| link.guests().iter().map(|guest| guest.key.0).collect())
@@ -207,7 +222,7 @@ impl Share {
     }
 
     /// The state of the link while it lives; one whose time ran out ends here.
-    fn live(&self) -> Option<MutexGuard<'_, State>> {
+    pub(crate) fn live(&self) -> Option<MutexGuard<'_, State>> {
         let state = self.state();
         if state.phase != Phase::Live {
             return None;
@@ -275,6 +290,7 @@ impl Share {
         Ok(Admission {
             requests: Arc::clone(&guest.requests),
             turn: Arc::clone(&guest.turn),
+            look_calls: Arc::clone(&guest.look_calls),
             ranges_max: self.settings.ranges_max.get(),
             answer_max: self.settings.answer_max.clamp(ANSWER_MAX.0, ANSWER_MAX.1),
         })
@@ -336,6 +352,7 @@ impl Share {
             state.phase = phase;
             state.secret = None;
             state.guests.clear();
+            state.scene.forget_owner();
             state.kept.take()
         };
         if let Some(link) = self.link.get() {
@@ -352,6 +369,7 @@ impl Share {
     /// Tells the guests who wait and the app that something changed.
     pub(crate) fn tell(&self) {
         self.news.send_modify(|news| *news = news.wrapping_add(1));
+        self.looks.send_modify(|news| *news = news.wrapping_add(1));
         (self.common.changed)();
     }
 
@@ -361,7 +379,12 @@ impl Share {
             return;
         }
         if self.is_kept {
-            self.state().session = None;
+            {
+                let mut state = self.state();
+                state.session = None;
+                state.scene.forget_owner();
+            }
+            self.looked();
         } else {
             self.finish(Phase::Ended);
         }
@@ -421,6 +444,7 @@ impl Share {
         Shown {
             phase: state.phase,
             session: state.session,
+            is_together: state.scene.is_together,
             left: state.end.filter(|_| state.phase == Phase::Live).map(|end| end.left(&*self.common.time)),
             guests: guests.collect(),
             sent: state.sent,

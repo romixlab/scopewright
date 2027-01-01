@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_api_types::SessionId;
-use sw_commands::{NewShare, ShareReply, Sharer, Shown};
+use sw_commands::{Look, NewShare, Onlooker, ShareReply, Sharer, Shown};
 use sw_paths::Folders;
 use sw_settings::{ShareRelay, ShareSettings, ShareUpload};
 use sw_share_api::{
@@ -112,13 +112,14 @@ impl Shares {
             count.fetch_add(1, Ordering::Release);
             wake();
         });
-        let told = Arc::clone(&changed);
+        let (told, looked) = (Arc::clone(&changed), Arc::clone(&news));
         let common = Common {
             time: time.unwrap_or_else(|| Arc::new(SystemTime::new())),
             upload: Upload::new(settings.as_ref().map_or(ShareUpload::Half, |settings| settings.upload)),
             disk: Arc::new(Semaphore::new(1)),
             links: Mutex::default(),
             changed: Box::new(move || told()),
+            looked: Box::new(move || looked()),
         };
         Self(Arc::new(Inner {
             folders,
@@ -239,6 +240,13 @@ impl Inner {
         locked(&self.joins).iter().find(|join| join.id == id).cloned().ok_or(ShareError::NoSuchLink)
     }
 
+    /// The links to the project of `session`, and the one it was opened by.
+    fn of_session(&self, session: SessionId) -> (Vec<Arc<Share>>, Vec<Arc<Join>>) {
+        let shares = locked(&self.shares).iter().filter(|share| share.session() == Some(session)).cloned().collect();
+        let joins = locked(&self.joins).iter().filter(|join| join.session() == Some(session)).cloned().collect();
+        (shares, joins)
+    }
+
     /// A new link for `new`.
     async fn begin(&self, new: NewShare) -> ShareReply<ShareId> {
         let settings = self.settings()?;
@@ -273,6 +281,7 @@ impl Inner {
             session: Some(new.session),
             end,
             kept,
+            is_together: true,
             files: Files::new(new.file, list_number()?),
             settings,
         };
@@ -307,6 +316,7 @@ impl Inner {
             session: None,
             end,
             kept: Some(file),
+            is_together: kept.together,
             files: Files::new(PathBuf::clone(&kept.project), list),
             settings,
         };
@@ -389,6 +399,26 @@ impl Sharer for Shares {
 
     fn end_guest(&self, share: ShareId, guest: GuestId) -> ShareReply<()> {
         self.0.share(share).and_then(|share| share.end_guest(guest)).map_err(CallError::Api)
+    }
+
+    fn set_together(&self, share: ShareId, on: bool) -> ShareReply<()> {
+        self.0.share(share).map_err(CallError::Api)?.set_together(on)
+    }
+
+    fn look(&self, session: SessionId, look: &Look) {
+        let (shares, joins) = self.0.of_session(session);
+        for share in shares {
+            share.owner_looks(look);
+        }
+        for join in joins {
+            join.company.look(look);
+        }
+    }
+
+    fn onlookers(&self, session: SessionId) -> Vec<Onlooker> {
+        let (shares, joins) = self.0.of_session(session);
+        let guests = shares.iter().flat_map(|share| share.onlookers());
+        guests.chain(joins.iter().flat_map(|join| join.company.others())).collect()
     }
 
     fn end(&self, share: ShareId) -> ShareReply<()> {
@@ -498,6 +528,7 @@ fn view(share: &Share, shown: ShownShare) -> ShareViewOwned {
         title: text::<TITLE_MAX>(&share.title),
         session: shown.session,
         kept: share.is_kept,
+        together: shown.is_together,
         phase: match shown.phase {
             Phase::Live => SharePhase::Live,
             Phase::Ended => SharePhase::Ended,
