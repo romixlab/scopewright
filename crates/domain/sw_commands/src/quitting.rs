@@ -33,7 +33,7 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
     let mut left = Vec::new();
     for session in process.sessions() {
         #[cfg(not(target_arch = "wasm32"))]
-        let saving = crate::saving::runs(&session);
+        let saving = crate::store_jobs::runs(&session);
         // no disk to save to
         #[cfg(target_arch = "wasm32")]
         let saving = false;

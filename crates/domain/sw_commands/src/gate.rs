@@ -1,13 +1,13 @@
 //! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
 //! hardware leaves what let it run for the act its device writes.
 
-use crate::can_calls;
 pub(crate) mod held;
 
 pub use sw_calls::BINDINGS_MAX;
 use sw_calls::{Args, Binding, BindingKey};
 
 use crate::camera_leave;
+use crate::can_calls;
 use crate::far_reads;
 use crate::marks;
 use crate::process::Process;

@@ -112,6 +112,7 @@ mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
 mod record_host;
+mod recording;
 mod recovery;
 #[cfg(not(target_arch = "wasm32"))]
 mod references;
@@ -143,6 +144,8 @@ mod spilling;
 mod start_stage;
 mod starting;
 mod state;
+#[cfg(not(target_arch = "wasm32"))]
+mod store_jobs;
 mod storing;
 mod suggest;
 mod tabs;

@@ -93,7 +93,7 @@ fn begun(session: &Session, why: SpillWhy) -> Reply<Option<Move>> {
     let project = project.as_mut().ok_or_else(|| Error::unavailable(NO_FILES))?;
     let moved = session.stores.load(Ordering::Acquire) != stores;
     // A save moves the store itself, and nudges the keeper once it ends.
-    if moved || captures.spilled_to().is_some() || crate::saving::runs(session) {
+    if moved || captures.spilled_to().is_some() || crate::store_jobs::runs(session) {
         return Ok(None);
     }
     let file = project.spill_file().map_err(|e| project::io("made", &e))?;

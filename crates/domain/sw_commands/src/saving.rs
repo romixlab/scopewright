@@ -20,6 +20,10 @@ use crate::project::{self, NO_FILES, Saved};
 use crate::spilling::Claim;
 use crate::state;
 use crate::state::Session;
+use crate::store_jobs::SAVE;
+use crate::store_jobs::SAVE_AS;
+use crate::store_jobs::busy;
+use crate::store_jobs::runs_alone;
 use crate::storing::{keep_layout, stored};
 use crate::working::{Fixed, PROJECT_CLOSED, denied};
 use std::path::{Path, PathBuf};
@@ -38,10 +42,6 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_si::Permille;
 
-/// The job of `session.project.save`.
-pub(crate) const SAVE: &str = "session.project.save";
-/// The job of `session.project.save_as`.
-pub(crate) const SAVE_AS: &str = "session.project.save_as";
 /// The task a save runs on.
 pub const TASK: &str = "sw-save";
 
@@ -128,27 +128,6 @@ fn file_for(session: &Session, cx: &CallContext, path: &str) -> Reply<PathBuf> {
     let project = locked(&session.project);
     let project = project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?;
     project::file_for(project.folders(), &session.actors, (cx, Access::Write), path)
-}
-
-/// Whether a save of `session` runs, or a deletion of files, which saves too.
-pub(crate) fn runs(session: &Session) -> bool {
-    session.work.jobs().list().any(|job| runs_alone(&job.path) && job.state == JobStateOwned::Running)
-}
-
-/// Whether job `id` of `session` is one that [runs] to its end.
-pub(crate) fn uncancellable(session: &Session, id: JobId) -> bool {
-    let jobs = session.work.jobs();
-    jobs.get(id).is_some_and(|job| runs_alone(&job.path) && job.state == JobStateOwned::Running)
-}
-
-/// The refusal of a call that waits for the save that runs.
-pub(crate) fn busy() -> CallError<SessionError> {
-    wrong_state("a save runs: wait for it to end")
-}
-
-/// Whether the job of the command `path` runs alone: it moves the session's store or writes its file again.
-fn runs_alone(path: &str) -> bool {
-    [SAVE, SAVE_AS, crate::reaching::FREEING].contains(&path)
 }
 
 /// Starts the job of `command` for `actor`; refused while a save runs.

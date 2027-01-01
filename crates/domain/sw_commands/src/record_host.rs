@@ -4,12 +4,12 @@ use crate::acting;
 use crate::commands::Commands;
 use crate::process::Process;
 use crate::state::Session;
-use crate::working::{Fixed, PROJECT_CLOSED, denied, within};
+use crate::working::{Fixed, PROJECT_CLOSED, denied};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};
 use sw_api_types::SessionId;
-use sw_capture_api::{CaptureError, RecordErrorOwned, RecordSpecOwned, RecordStartedOwned};
+use sw_capture_api::{RecordErrorOwned, RecordSpecOwned, RecordStartedOwned};
 use sw_devices::{HubPort, KeptInput};
 use sw_recording::hub::Bench;
 use sw_recording::keeper::Keeper;
@@ -21,7 +21,6 @@ use sw_recording::waiting::WaitingLane;
 use sw_recording::{RecordHost, RecordedSession};
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, InputInfoOwned};
-use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use sw_session_host::mounts::{Devices, Seated};
 use sw_session_host::recorders::Recorders;
@@ -140,26 +139,6 @@ impl RecordHost for Process {
     fn mounted(self: &Arc<Self>, backend: Arc<dyn MountBackend>, seated: Seated<'_>) -> Arc<dyn MountBackend> {
         acting::around(backend, self, seated)
     }
-}
-
-/// Records what `spec` asks for in the caller's project: see [sw_recording::record::record].
-pub(crate) async fn record(
-    process: &Arc<Process>,
-    cx: &CallContext,
-    spec: RecordSpecOwned,
-) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
-    let of = process.fixed(cx)?;
-    let (spec, cameras) = crate::camera_record::split(spec);
-    let cameras = crate::camera_record::Wanted::of(process, cx, cameras)?;
-    let held = crate::session::HeldBefore::of(&of.1).await;
-    let started = match (cameras, spec) {
-        (None, Some(spec)) => within(&of, record_devices(process, cx, &of, spec)).await?,
-        (Some(cameras), spec) => within(&of, cameras.record(cx, &of, spec)).await?,
-        (None, None) => return Err(CallError::Api(CaptureError::NoSources.into())),
-    };
-    sw_script_track::recording(process, &of.1, connection(cx), true);
-    held.attach_new(process, cx, &of.1).await;
-    Ok(started)
 }
 
 /// Records what `spec` names of the devices in `of`, the caller's project.

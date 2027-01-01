@@ -44,8 +44,8 @@ impl sw_session_api::jobs::Jobs for JobsLevel<'_> {
             return Err(Error::denied(NOT_YOURS.to_owned()).into());
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if crate::saving::uncancellable(&session, job) {
-            return Err(crate::saving::busy());
+        if crate::store_jobs::uncancellable(&session, job) {
+            return Err(crate::store_jobs::busy());
         }
         if session.work.jobs().cancel(job) {
             Ok(())

@@ -53,8 +53,8 @@ pub(crate) fn may_close(session: &Session, discard: bool) -> Reply<()> {
 /// unless `discard`.
 fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Reply<()> {
     #[cfg(not(target_arch = "wasm32"))]
-    if crate::saving::runs(session) {
-        return Err(crate::saving::busy());
+    if crate::store_jobs::runs(session) {
+        return Err(crate::store_jobs::busy());
     }
     if session.page_saving.load(Ordering::Acquire) {
         return Err(crate::page_files::busy());
