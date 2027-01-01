@@ -33,7 +33,7 @@ sw_actors = { workspace = true }
 sw_actors_api = { workspace = true, features = ["std"] }
 sw_api = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
-sw_commands = { workspace = true }
+sw_commands = { workspace = true, features = ["test-support"] }
 sw_decode = { workspace = true }
 # the loop the shipped tour is held to, and the snapshots its CAN scene reads
 sw_demo = { workspace = true }
