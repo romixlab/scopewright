@@ -59,7 +59,7 @@ impl SoundSession for Session {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn free(&self) -> Option<Bytes> {
-        crate::disk::free(self)
+        crate::disk_left::free(self)
     }
 }
 

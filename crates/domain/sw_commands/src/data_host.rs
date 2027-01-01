@@ -64,7 +64,7 @@ impl DataSession for Session {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn free(&self) -> Option<Bytes<u64>> {
-        crate::disk::free(self)
+        crate::disk_left::free(self)
     }
 
     /// A browser keeps everything in memory.

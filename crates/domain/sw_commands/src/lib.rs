@@ -41,12 +41,16 @@ mod demo_parts;
 mod demo_reset;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
+#[cfg(not(target_arch = "wasm32"))]
+mod disk_left;
 mod edits;
 mod edits_for;
 mod export_host;
 mod export_programs;
 mod extent;
 mod extract;
+#[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+mod fake_disk;
 #[cfg(feature = "test-support")]
 mod fake_photographer;
 #[cfg(feature = "test-support")]

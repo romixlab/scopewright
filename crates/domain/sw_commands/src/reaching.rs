@@ -165,7 +165,7 @@ pub(crate) fn harmless(process: &Process, cx: &CallContext, (path, args): (&str,
 fn has_room(process: &Process, cx: &CallContext) -> bool {
     process.session(cx).is_ok_and(|session| {
         let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
-        crate::disk::beside(&session).is_none_or(|free| free.get() >= keep.get())
+        crate::disk_left::beside(&session).is_none_or(|free| free.get() >= keep.get())
     })
 }
 
