@@ -2,17 +2,21 @@
 
 use crate::{BUILT_IN_CSV, clipboard, origin, refused};
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
-use sw_capture::{Capture, Captures, EventsTrack, Tick, TickSpan, TrackHints};
+use core::num::NonZeroU16;
+use sw_capture::eventfull_store::{BankOptions, BankWriter};
+use sw_capture::{BankSignalShape, BankTrack, Capture, Captures, EventsTrack, Tick, TickSpan, Ticks, TrackHints};
 use sw_describe::Describers;
 use sw_export::api::Level::{self, High, Low, NotRecorded};
 use sw_export::api::{DataOwned, ShapeOwned};
 use sw_export::{Modules, offers, open, text};
-use sw_exports_api::{ExportKind, ExportWhatOwned, LevelsExportOwned};
+use sw_exports_api::{ExportKind, ExportWhatOwned, ItemsExport, LevelsExportOwned};
 use sw_session_clock::SessionClock;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_gpio::IoPinEvent::{self, FallingEdge, RisingEdge};
 use ww_si::Nanos;
+use ww_tape::bank::SignalLevels;
+use ww_tape::levels::{GapCause, Planes, Strength};
 use ww_version::{FullVersion, Version, WireVersion};
 
 /// A session in memory.
@@ -174,4 +178,112 @@ fn levels_are_offered_as_a_table_and_never_as_a_log_of_frames() {
 fn a_pin_of_no_edges_and_none_are_refused() {
     let (captures, _) = one_pin();
     refused(&captures, &levels(&[], None));
+}
+
+/// Adds a bank of the clock `top.clk` and the bus `top.bus` of two wires to `run`.
+fn bank(run: &mut Capture) -> (TrackId, BankWriter) {
+    let signal = |name, width| BankSignalShape { scope: &["top"], name, width, levels: SignalLevels::Nine };
+    let signals = [signal("clk", NonZeroU16::MIN), signal("bus", NonZeroU16::new(2).expect("not zero"))];
+    let shape = BankTrack { label: "wave", dimensions: &[], signals: &signals, early: Ticks(0) };
+    run.add_bank(&shape, (Tick(0), BankOptions::default()), TrackHints::default()).expect("a bank")
+}
+
+/// A session with one closed bank: the clock rises at 10 and falls at 20, in another chunk, the bus is 2 from 0 on and lost
+/// at 30; what is known ends at 40.
+fn one_bank() -> (Captures, TrackRef) {
+    let captures = session();
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let (track, mut writer) = bank(&mut capture);
+    for (signal, at, value) in [(0, 0, 0), (1, 0, 2), (0, 10, 1)] {
+        writer.push_word(signal, Tick(at), value).expect("in order");
+    }
+    writer.advance(Tick(15)).expect("in order");
+    writer.seal().expect("a chunk");
+    writer.push_word(0, Tick(20), 0).expect("in order");
+    writer.gap(1, Tick(30), GapCause::LOST).expect("in order");
+    writer.advance(Tick(40)).expect("in order");
+    drop(writer);
+    capture.close().expect("closed");
+    captures.show(run).expect("shown");
+    (captures, TrackRef { run, track })
+}
+
+#[test]
+fn a_bank_gives_the_levels_of_each_of_its_wires() {
+    let (captures, track) = one_bank();
+    let what = levels(&[track], Some((0, 40)));
+    let opened = open(&captures, &what, &origin(), &Describers::default()).expect("opens");
+    let ShapeOwned::Levels { signals, .. } = &opened.source().track().shape else { panic!("levels") };
+    assert_eq!(signals, &["top.clk", "top.bus[0]", "top.bus[1]"]);
+    let (given, end) = changes(&captures, &what);
+    let expected = [
+        (0, 0, Low),
+        (1, 0, Low),
+        (2, 0, High),
+        (0, 10, High),
+        (0, 20, Low),
+        (1, 30, NotRecorded),
+        (2, 30, NotRecorded),
+        (0, 40, NotRecorded),
+    ];
+    assert_eq!((given.as_slice(), end), (&expected[..], 40), "the joint of two chunks is no change");
+}
+
+#[test]
+fn a_span_of_a_bank_begins_with_what_its_wires_were() {
+    let (captures, track) = one_bank();
+    let given = changes(&captures, &levels(&[track], Some((17, 25))));
+    let expected = vec![(0, 17, High), (1, 17, Low), (2, 17, High), (0, 20, Low), (0, 25, NotRecorded), (1, 25, NotRecorded), (2, 25, NotRecorded)];
+    assert_eq!(given, (expected, 25));
+}
+
+#[test]
+fn a_bank_and_a_pin_merge_by_time() {
+    let captures = session();
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let pin = pin(&mut capture, "A", &[(5, RisingEdge), (40, FallingEdge)]);
+    let (track, mut writer) = bank(&mut capture);
+    writer.push_word(0, Tick(7), 1).expect("in order");
+    writer.advance(Tick(40)).expect("in order");
+    drop(writer);
+    capture.close().expect("closed");
+    captures.show(run).expect("shown");
+    let asked = [TrackRef { run, track: pin }, TrackRef { run, track }];
+    let (given, _) = changes(&captures, &levels(&asked, Some((0, 30))));
+    assert_eq!(given.get(4..6), Some(&[(0, 5, High), (1, 7, High)][..]), "after the four at the start: {given:?}");
+}
+
+#[test]
+fn a_wire_that_is_neither_0_nor_1_is_not_recorded_and_a_weak_one_is_its_level() {
+    let captures = session();
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let (track, mut writer) = bank(&mut capture);
+    let unknown = Planes { value: &[1], other: Some(&[1]), strength: None };
+    let weak = Planes { value: &[1], other: None, strength: Some(Strength { weak: &[1], special: &[0] }) };
+    writer.push(0, &[0], unknown).expect("an X");
+    writer.push(0, &[10], weak).expect("an H");
+    writer.advance(Tick(20)).expect("in order");
+    drop(writer);
+    capture.close().expect("closed");
+    captures.show(run).expect("shown");
+    let (given, _) = changes(&captures, &levels(&[TrackRef { run, track }], Some((0, 15))));
+    let of_clock: Vec<_> = given.iter().filter(|(signal, ..)| *signal == 0).copied().collect();
+    assert_eq!(of_clock.get(..2), Some(&[(0, 0, NotRecorded), (0, 10, High)][..]));
+}
+
+#[test]
+fn a_bank_is_offered_as_a_dump_and_as_a_table_of_its_changes() {
+    let (captures, track) = one_bank();
+    let listed = offers(&Modules::built_in().expect("built in"), &captures, track.track);
+    let of = |kind, ends: &str| listed.iter().any(|offer| offer.kind == kind && offer.format.as_str().ends_with(ends) && offer.off.is_none());
+    assert!(of(ExportKind::Levels, "vcd") && of(ExportKind::Levels, "csv") && of(ExportKind::Items, "csv"), "{listed:?}");
+
+    let items = ExportWhatOwned::Items(ItemsExport { track, span: None });
+    let opened = open(&captures, &items, &origin(), &Describers::default()).expect("opens");
+    let text = text(opened, &clipboard()).expect("text");
+    let rows: Vec<&str> = text.lines().skip(1).map(|line| line.split('\t').nth(1).expect("the line of a change")).collect();
+    assert_eq!(rows, ["top.clk=0", "top.bus=0x2", "top.clk=1", "top.clk=0"], "{text}");
 }

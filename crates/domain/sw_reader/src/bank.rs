@@ -3,10 +3,12 @@
 //! Chunks follow each other in time and each counts its changes, so the place of an item is known from the chunks alone.
 //! The changes of one chunk are put in order when one of them is asked for, and kept until another chunk is.
 
+mod steps;
 #[cfg(test)]
 mod tests;
 mod told;
 
+pub use steps::SignalStep;
 pub use told::signal_path;
 pub(crate) use told::{FIELDS, Signals};
 
@@ -132,6 +134,11 @@ impl<'r> Bank<'r> {
 
     pub(crate) fn len(&self) -> u64 {
         self.starts.last().copied().unwrap_or(0)
+    }
+
+    /// The first tick not known yet; `None` while nothing is.
+    pub(crate) fn known_to(&self) -> Option<i64> {
+        Some(self.bank.known_to()).filter(|at| *at != i64::MIN)
     }
 
     /// The words of a plane of `signal`.

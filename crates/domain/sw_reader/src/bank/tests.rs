@@ -212,3 +212,26 @@ fn a_level_that_is_not_known_is_its_letters() {
     bank.hold(5);
     assert_eq!(bank.told(&ALL_TIME), owned(&[(3, 0, "top.state=00000X10")]));
 }
+
+#[test]
+fn the_wires_of_each_signal_come_part_by_part_with_what_held_and_what_was_lost() {
+    let mut bank = Bank::filled();
+    bank.writer.gap(1, Tick(50), GapCause::LOST).expect("in order");
+    bank.hold(60);
+    let source = bank.source();
+    let reader = bank.reader(&source);
+    assert_eq!(reader.signals_known_to(), Some(Tick(60)));
+    let part = |part| -> Vec<(i64, u32, String)> {
+        let steps = reader.signal_steps(Count::new(part)).expect("it reads").expect("the bank has the part");
+        let letter = |wire: &Option<bool>| wire.map_or('?', |is_high| if is_high { '1' } else { '0' });
+        steps.iter().map(|step| (step.at.0, step.signal.get(), step.wires.iter().rev().map(letter).collect())).collect()
+    };
+    let of = |steps: &[(i64, u32, &str)]| -> Vec<(i64, u32, String)> {
+        steps.iter().map(|(at, signal, wires)| (*at, *signal, (*wires).to_owned())).collect()
+    };
+    let second = [(15, 0, "1"), (15, 1, "00000010"), (20, 0, "0")];
+    assert_eq!(part(1), of(&second), "a part begins with what held before it");
+    let third = [(25, 0, "0"), (25, 1, "00000010"), (30, 0, "1"), (30, 1, "10100101"), (50, 1, "????????")];
+    assert_eq!(part(2), of(&third), "the changes no chunk has, and where a signal was lost");
+    assert_eq!(reader.signal_steps(Count::new(3)).expect("it reads"), None);
+}

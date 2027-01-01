@@ -22,7 +22,7 @@ mod stored;
 mod typed;
 mod value;
 
-pub use bank::signal_path;
+pub use bank::{SignalStep, signal_path};
 pub use columns::{ColumnKind, FIELDS_COLUMN, FieldCell, FieldColumn, ItemColumns, OTHER_FIELDS_COLUMN};
 pub use decoders::decoders;
 pub use eventfull_view::decode::Decoders;

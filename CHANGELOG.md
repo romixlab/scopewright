@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Captures stored as banks of signals share one lane, with the names, triggers and menu a lane of bits has (LA-4).
+- `session.logic.name_row` names the rows of a bank of one-wire signals without scopes (LA-4).
+- `capture.*` reads a bank of signals as the changes of its signals, with each signal's name and value (AI-2).
+- A bank of signals exports as levels, one line per wire, to VCD and tables, and as items (GPIO-3).
 - Analyse ▸ Filter in an events lane's menu asks for a field and its range, then makes the filter track (TL-265).
 - `session.orientations.get`, `set` and `clear` tell and change what a track's numbers mean as an orientation (TL-384).
 - `session.orientations.set_model` chooses the mesh that turns as a track says (TL-385).
