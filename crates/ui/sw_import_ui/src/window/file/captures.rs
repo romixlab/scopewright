@@ -5,7 +5,7 @@ use egui::Ui;
 use eventfull_reader_api::{Amount, FoundOwned, FoundTrackOwned};
 use ve_theme::Tip;
 use ve_theme::props::hint;
-use ww_si::Secs;
+use ww_si::Nanos;
 use ww_tape::samples::Scalar;
 use ww_tape::{GridDefOwned, ItemsOwned, TrackKindOwned};
 
@@ -17,7 +17,7 @@ pub(super) struct Captures {
     /// The analog channels, each a curve.
     analog: u32,
     /// From the first sample to the last, without the pauses.
-    length: Secs<f64>,
+    length: Nanos<u64>,
     /// The samples a second.
     rate: f64,
 }
@@ -49,7 +49,7 @@ pub(super) fn of(found: &FoundOwned) -> Option<Captures> {
     Some(Captures {
         digital,
         analog,
-        length: Secs::new(samples as f64 * period),
+        length: Nanos::new((samples as f64 * period * 1e9).round() as u64),
         rate: period.recip(),
     })
 }
@@ -65,8 +65,7 @@ fn series(track: &FoundTrackOwned) -> Option<&GridDefOwned> {
 fn says(captures: &Captures) -> String {
     let kinds = [(captures.digital, "digital channel"), (captures.analog, "analog channel")];
     let kinds = kinds.into_iter().filter(|(many, _)| *many > 0).map(|(many, name)| counted(many.into(), name));
-    // the timeline counts nanoseconds
-    let length = (captures.length.get() * 1e9).round() / 1e9;
+    let length = captures.length.get() as f64 / 1e9;
     let kinds = kinds.collect::<Vec<_>>().join(" and ");
     format!("{kinds}, {} s, {} samples a second", number(length), number(captures.rate.round()))
 }
@@ -90,7 +89,7 @@ mod tests {
 
     #[test]
     fn a_capture_is_told_by_its_channels_length_and_rate() {
-        let captures = Captures { digital: 8, analog: 1, length: Secs::new(1.5), rate: 24e6 };
+        let captures = Captures { digital: 8, analog: 1, length: Nanos::new(1_500_000_000), rate: 24e6 };
         assert_eq!(says(&captures), "8 digital channels and 1 analog channel, 1.5 s, 24000000 samples a second");
         let curve = Captures { digital: 0, analog: 2, ..captures };
         assert_eq!(says(&curve), "2 analog channels, 1.5 s, 24000000 samples a second");
