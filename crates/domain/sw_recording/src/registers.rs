@@ -5,8 +5,9 @@
 
 use crate::host::RecordHost;
 use crate::record::{self, record};
+use crate::state::timers::{Starting, Timer};
 use crate::stop::stop_source;
-use crate::timers::{Starting, Timer, forget_ended};
+use crate::timers::forget_ended;
 use std::sync::Arc;
 use sw_actors::ProjectKey;
 use sw_api_types::{LookupError, SOURCE_PATH_MAX, SourceRefOwned};

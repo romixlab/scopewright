@@ -1,11 +1,11 @@
 //! What the devices and their recordings need of the app that serves them.
 
-use crate::hub::Bench;
 use crate::keeper::Keeper;
 use crate::lines::Lines;
-use crate::sources::Inputs;
+use crate::state::bench::Bench;
+use crate::state::inputs::Inputs;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::takes::Takes;
+use crate::state::takes::Takes;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};

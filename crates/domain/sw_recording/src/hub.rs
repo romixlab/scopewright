@@ -8,20 +8,17 @@
 mod aside;
 mod held;
 
+pub use crate::state::bench::{Bench, Listed};
 pub use aside::{Aside, bound, is_final};
-pub(crate) use held::{Hold, hold, kept};
+pub(crate) use held::{hold, kept};
 
 use crate::host::RecordHost;
 use crate::marks;
-use held::Holds;
-use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_capture::DeviceOrigin;
 use sw_devices::{
-    Binding, FirmwareMismatch, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Serial, SlotModule, Sound,
-    Sources, Wanted, slots_of,
+    Found, HubPort, Listing, MoveRefusal, PortError, Presence, RolesError, Serial, SlotModule, Sound, Sources, Wanted, slots_of,
 };
 use sw_devices_api::{
     API_NAME_MAX, BACKEND_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX,
@@ -37,73 +34,6 @@ use ww_api::prelude::MaxLen;
 
 /// What a hub command answers.
 type Reply<T> = Result<T, CallError<HubError>>;
-
-/// The session's roles, and the devices last found.
-#[derive(Default)]
-pub struct Bench {
-    roles: Roles,
-    found: Vec<Found>,
-    /// Where the devices were looked for last.
-    sources: Sources,
-    /// The devices were read last; false before they were and while they cannot be.
-    reached: bool,
-    /// The devices the recordings keep.
-    holds: Holds,
-    /// Why this app cannot talk to a device, by its key, as found when it was last connected; kept until it is opened
-    /// or unplugged (DEV-36).
-    mismatched: BTreeMap<String, FirmwareMismatch>,
-    /// The keys of the devices that are kept out of the session ([Aside]).
-    aside: BTreeSet<String>,
-}
-
-impl Bench {
-    /// The first role of the bench, as `hub.roles` lists them.
-    pub fn first_role(&self) -> Option<&str> {
-        self.roles.bindings().first().map(|binding| binding.role.as_str())
-    }
-
-    /// What `hub.roles` shows of each role: its name, product, device and whether it is pinned.
-    fn bindings(&self) -> Vec<(String, String, Option<String>, bool)> {
-        let shown = |binding: &Binding| {
-            let device = binding.device.as_ref().map(|bound| bound.key.clone());
-            (binding.role.clone(), binding.product.clone(), device, binding.pin.is_some())
-        };
-        self.roles.bindings().iter().map(shown).collect()
-    }
-
-    /// Each role with the key of its device.
-    fn bound(&self) -> Vec<Bound> {
-        let bindings = self.roles.bindings().iter();
-        bindings
-            .map(|binding| (binding.role.clone(), binding.device.as_ref().map(|device| device.key.clone())))
-            .collect()
-    }
-
-    /// The role of the device of `key`: the one bound to it, or the one a recording keeps for it while it is away.
-    fn role_of(&self, key: &str) -> Option<&str> {
-        let kept = || self.holds.role_of(key).filter(|role| self.roles.device(role).is_err());
-        self.roles.role_of(key).or_else(kept)
-    }
-
-    /// Whether `key` is a device plugged in.
-    pub(crate) fn is_present(&self, key: &str) -> bool {
-        self.found.iter().any(|found| found.key == key && found.presence != Presence::Gone)
-    }
-
-    /// What `hub.devices` shows of each device: the hub's findings, its label, its role and why this app cannot talk
-    /// to it.
-    fn devices(&self) -> Vec<Listed> {
-        let shown = |found: &Found| {
-            let label = self.roles.label(&found.key).map(str::to_owned);
-            let role = self.role_of(&found.key).map(str::to_owned);
-            (found.clone(), label, role, self.mismatched.get(&found.key).copied())
-        };
-        self.found.iter().map(shown).collect()
-    }
-}
-
-/// A device the hub found, its label, its role and why this app cannot talk to it.
-pub type Listed = (Found, Option<String>, Option<String>, Option<FirmwareMismatch>);
 
 /// The devices as they were found last.
 pub fn devices<H: RecordHost>(process: &H) -> Vec<Listed> {
@@ -209,7 +139,7 @@ pub fn rearrange<H: RecordHost>(process: &Arc<H>) -> Result<(), MountError> {
 /// told of as open before it was.
 fn seat<H: RecordHost>(process: &Arc<H>, seating: &Seating) -> Result<(), MountError> {
     let seated = process.devices().seat(seating, |seated, backend| process.mounted(backend, seated));
-    crate::sources::follow(process);
+    crate::arrivals::follow(process);
     if seated.as_ref().map_or(true, |changed| *changed) {
         process.note(ChangeKind::Devices);
     }

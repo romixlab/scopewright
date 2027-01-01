@@ -8,10 +8,11 @@ use crate::host::{RecordHost, RecordedSession};
 use crate::marks;
 use crate::placed::Place;
 use crate::record::{joins, running, start};
-use crate::sources::{Away, Wait};
+use crate::state::lanes::Lanes;
+use crate::state::takes::Outside;
+pub use crate::state::takes::OutsideTake;
+use crate::state::waits::{Away, Wait};
 use crate::stop::stop_source;
-use crate::takes::Outside;
-use crate::waiting::Lanes;
 use std::sync::{Arc, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 use sw_actors::ProjectKey;
@@ -26,17 +27,6 @@ use sw_session_host::Clock;
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-
-/// A take of a source outside the devices that runs.
-///
-/// Dropping it ends it, with nobody waiting for its end.
-pub trait OutsideTake: Send {
-    /// Asks it to end, and does not wait.
-    fn ask_stop(&self);
-
-    /// Asks it to end and waits until its run is on its tape, but no more than a moment: it goes on by itself then.
-    fn stop(self: Box<Self>);
-}
 
 /// Where the run of a take of a source outside the devices goes.
 pub struct OutsidePlace<H: RecordHost> {

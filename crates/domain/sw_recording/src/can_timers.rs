@@ -7,26 +7,30 @@
 //!
 //! While the queue of the bus is full a send waits. The times that pass meanwhile count as missed and are never made up.
 
-use crate::can_frames::Sending;
 use crate::host::{RecordHost, RecordedSession as _};
+use crate::state::can_timers::Origin;
+use crate::state::can_timers::Sending;
+use crate::state::can_timers::Timer;
+use crate::state::can_timers::passed;
+use crate::state::can_timers::sum;
+pub use crate::state::can_timers::{OnOver, Over};
 use core::future::poll_fn;
 use core::pin::pin;
 use core::task::Poll;
 use futures_channel::oneshot;
 use futures_lite::future::or;
 use logweaver_marks::Text;
-use std::sync::{Arc, Mutex, Weak};
-use sw_actors::{Arrival, Connection, ProjectKey};
-use sw_api_types::{ActorId, SessionTime, SourceRefOwned};
+use std::sync::{Arc, Weak};
+use sw_actors::ProjectKey;
+use sw_api_types::{SessionTime, SourceRefOwned};
 use sw_i2c::watch::Schedule;
-use sw_session_api::{CAN_EVERY_MAX, CAN_EVERY_MIN, CAN_TIMERS_LISTED_MAX, CAN_TIMERS_MAX, CanTimerId, CanTimerOwned, SessionError};
+use sw_session_api::{CAN_EVERY_MAX, CAN_EVERY_MIN, CanTimerId, CanTimerOwned, SessionError};
 use sw_session_host::Clock;
-use sw_session_host::calls::{connection, invalid, too_many};
+use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use wire_weaver::call::{BoxFuture, CallError, Error, ErrorKind};
 use wire_weaver::{CallContext, ConnectionId, Principal};
 use ww_can_bus::FrameOwned;
-use ww_si::units::Item;
 use ww_si::{Count, Millis, Nanos};
 
 /// The connection the timers send on: nobody's, as that of the registers read on a timer.
@@ -47,147 +51,6 @@ pub struct Asked {
     pub every: Millis<u32>,
     /// Hears that the timer ended by itself.
     pub over: OnOver,
-}
-
-/// Hears of a timer that ended by itself, as it was then, and why. It is called without a lock held, and never for one that
-/// [stop] ended or that did not start.
-pub type OnOver = Box<dyn FnOnce(&CanTimerOwned, &Over) + Send>;
-
-/// Why a frame on a timer is sent no more, though nobody stopped the timer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Over {
-    /// Its caller left or may do no more, or the app quits.
-    CallerLeft,
-    /// The device left its slot, also when it or another came since.
-    DeviceLeft,
-    /// Its project closed.
-    ProjectClosed,
-    /// The device refuses every send, for this reason.
-    Refused(String),
-}
-
-/// The frames sent on a timer, of every project.
-#[derive(Default)]
-pub(crate) struct CanTimers(Mutex<Timers>);
-
-#[derive(Default)]
-struct Timers {
-    /// The number of the next timer.
-    next: u32,
-    /// The oldest first.
-    all: Vec<Timer>,
-}
-
-/// A frame on a timer.
-struct Timer {
-    id: CanTimerId,
-    from: Arc<Origin>,
-    bus: SourceRefOwned,
-    frame: FrameOwned,
-    sent: Count<Item, u64>,
-    missed: Count<Item, u64>,
-    schedule: Schedule,
-    /// Whether a send is under way.
-    is_sending: bool,
-    /// Ends its work.
-    stop: oneshot::Sender<()>,
-    over: OnOver,
-}
-
-/// A timer that is no longer listed.
-struct Gone {
-    /// The timer as it ended.
-    told: CanTimerOwned,
-    over: OnOver,
-}
-
-impl Timer {
-    /// The timer as `sending` tells it at `now`.
-    fn told(&self, now: Nanos<i64>) -> CanTimerOwned {
-        // a send that waits still missed the times that passed since it began
-        let mut schedule = self.schedule;
-        let waited = if self.is_sending {
-            passed(&mut schedule, now)
-        } else {
-            Count::new(0)
-        };
-        CanTimerOwned {
-            id: self.id,
-            bus: self.bus.clone(),
-            frame: self.frame.clone(),
-            every: self.schedule.every(),
-            by: self.from.by,
-            sent: self.sent,
-            missed: sum(self.missed, waited),
-        }
-    }
-}
-
-fn sum(one: Count<Item, u64>, other: Count<Item, u64>) -> Count<Item, u64> {
-    Count::new(one.get().saturating_add(other.get()))
-}
-
-/// Takes the times of `schedule` that came by `now` without a send for them; how many.
-fn passed(schedule: &mut Schedule, now: Nanos<i64>) -> Count<Item, u64> {
-    if schedule.due().is_none_or(|due| due.get() > now.get()) {
-        return Count::new(0);
-    }
-    sum(schedule.take(now), Count::new(1))
-}
-
-impl CanTimers {
-    /// Adds the timer that `make` gives for its number.
-    ///
-    /// # Errors
-    ///
-    /// When the bus of `from` or the app has as many as it may.
-    fn add(&self, from: &Origin, make: impl FnOnce(CanTimerId) -> Timer) -> Result<CanTimerId, CallError<SessionError>> {
-        let mut timers = locked(&self.0);
-        let of_bus = timers.all.iter().filter(|timer| timer.from.sending.shares_bus(&from.sending));
-        if of_bus.count() >= CAN_TIMERS_MAX {
-            return Err(too_many(CAN_TIMERS_MAX));
-        }
-        if timers.all.len() >= CAN_TIMERS_LISTED_MAX {
-            return Err(too_many(CAN_TIMERS_LISTED_MAX));
-        }
-        let id = CanTimerId(timers.next);
-        // no number is given twice, so the last one is never given
-        timers.next = timers.next.checked_add(1).ok_or_else(|| Error::internal("every number of a timer was given"))?;
-        timers.all.push(make(id));
-        Ok(id)
-    }
-
-    /// Ends the timers `ended` names at `now`, a send of them that waits too. Each is given out once, so its end is told once.
-    fn end(&self, now: Nanos<i64>, ended: impl Fn(&Timer) -> bool) -> Vec<Gone> {
-        let gone: Vec<Timer> = locked(&self.0).all.extract_if(.., |timer| ended(timer)).collect();
-        gone.into_iter()
-            .map(|timer| {
-                let told = timer.told(now);
-                // work that ended by itself listens no more
-                timer.stop.send(()).ok();
-                Gone { told, over: timer.over }
-            })
-            .collect()
-    }
-
-    /// [CanTimers::end] for timers that end by themselves: tells of each `why`.
-    fn end_by_itself(&self, now: Nanos<i64>, ended: impl Fn(&Timer) -> bool, why: &Over) {
-        for Gone { told, over } in self.end(now, ended) {
-            over(&told, why);
-        }
-    }
-}
-
-/// Whom and what a timer lives with.
-struct Origin {
-    project: ProjectKey,
-    connection: Connection,
-    /// Who asked for it.
-    by: ActorId,
-    /// Tells the caller from a later one on a connection of the same number.
-    arrival: Arrival,
-    /// The frame and the device it goes to.
-    sending: Sending,
 }
 
 impl Origin {

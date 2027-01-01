@@ -4,7 +4,8 @@
 use super::recording::{Kept, recording_of};
 use super::{recording_session, stands};
 use crate::host::RecordHost;
-use crate::sources::{Away, ClosedCard, device_key, readings_of, streaming};
+use crate::sources::{ClosedCard, device_key, readings_of, streaming};
+use crate::state::waits::Away;
 use crate::streaming::{SOUND_SOURCE, samples};
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;

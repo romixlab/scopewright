@@ -4,6 +4,7 @@
 //! The app is reached through [RecordHost] and its sessions through [RecordedSession]; `sw_commands` implements both,
 //! and [firmware::FirmwareHost].
 
+mod arrivals;
 pub mod can_frames;
 pub mod can_timers;
 pub mod delay_tracks;
@@ -24,6 +25,7 @@ mod registers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sound_take;
 pub mod sources;
+mod state;
 mod stop;
 pub mod stray;
 mod streaming;

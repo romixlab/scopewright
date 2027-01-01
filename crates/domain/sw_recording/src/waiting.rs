@@ -4,19 +4,11 @@
 //! sound card on those of its last take.
 
 use crate::host::RecordedSession;
-use crate::sources::Away;
+pub use crate::state::lanes::Lanes;
+use crate::state::waits::Away;
 use sw_api_types::{SessionId, SourceRefOwned, TrackId};
 use sw_session_host::recorders::source_ref;
 use ww_si::Nanos;
-
-/// Where the recording of a source goes on once its device is back.
-#[derive(Clone)]
-pub struct Lanes {
-    session: SessionId,
-    tracks: Vec<TrackId>,
-    /// When the wait began, in UTC.
-    since: Nanos<i64>,
-}
 
 /// A lane whose recording waits for its device.
 #[derive(Clone, Debug, PartialEq, Eq)]
