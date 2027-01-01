@@ -6,10 +6,11 @@
 //! [BYTES_MAX] and [TRACKS_MAX] in all, and it is stopped after a while. While it runs it is a job of the session its
 //! caller is on, where it shows how far it is and can be cancelled.
 
+use crate::commands::Commands;
 use crate::demo_parts::{PARTS, Parts, StillTime, Turns, Watch, text_of};
 use crate::process::Process;
+use crate::served::Served;
 use crate::state::Session;
-use crate::{Commands, Served};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use sw_actors::Connection;
@@ -129,7 +130,7 @@ fn filling(
     caller: Connection,
     (part, turns, counts): (usize, Arc<Turns>, Arc<Counts>),
 ) -> Filling<ScopewrightByPath<Served>> {
-    let root = ScopewrightByPath::<Served>::new(commands(process, caller).served()).with_api(crate::api());
+    let root = ScopewrightByPath::<Served>::new(commands(process, caller).served()).with_api(crate::commands::api());
     Filling { root, part, turns, counts }
 }
 
@@ -369,7 +370,8 @@ impl Drop for Listed {
 #[cfg(test)]
 mod tests {
     use super::{Allowed, BYTES_MAX, COMMANDS, Counts, Filling, TRACKS_MAX, filling};
-    use crate::{Commands, Served};
+    use crate::commands::Commands;
+    use crate::served::Served;
     use futures_lite::future::block_on;
     use std::sync::Arc;
     use std::sync::atomic::Ordering;

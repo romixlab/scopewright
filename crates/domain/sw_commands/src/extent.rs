@@ -1,7 +1,7 @@
 //! What a timeline needs of the shown session before its first frame: where its recordings lie, whether it is still
 //! being opened, and its analyses.
 
-use crate::Commands;
+use crate::commands::Commands;
 use sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_session::RunsExtent;
 use ww_si::Nanos;

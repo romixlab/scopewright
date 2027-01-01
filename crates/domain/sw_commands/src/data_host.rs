@@ -1,6 +1,6 @@
 //! What `session.data` needs of the process (DATA-1), and what the app's own windows ask about the project's data.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::state::Session;
 #[cfg(not(target_arch = "wasm32"))]

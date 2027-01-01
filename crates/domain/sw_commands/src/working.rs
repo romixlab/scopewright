@@ -9,7 +9,7 @@
 //!
 //! A person's window is no program: it acts on the session it shows ([sw_session_host::sessions]).
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::process::works::Program;
 use crate::process::works::WorkingProject;

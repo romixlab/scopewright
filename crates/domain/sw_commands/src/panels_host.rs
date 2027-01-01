@@ -1,6 +1,6 @@
 //! What the panel files of a project need of the app (DEV-41).
 
-use crate::Commands;
+use crate::commands::Commands;
 use std::sync::Arc;
 use sw_api::ScopewrightDyn;
 use sw_capture::eventfull_store::Store;

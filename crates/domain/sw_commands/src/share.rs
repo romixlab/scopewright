@@ -71,7 +71,7 @@ impl<'a> ShareArea<'a> {
     }
 }
 
-impl crate::Commands {
+impl crate::commands::Commands {
     /// Counts what changed in the links of this PC and those opened here, for a window that asks in every frame.
     pub fn shares_revision(&self) -> u64 {
         locked(&self.process.sharer).as_ref().map_or(0, |sharer| sharer.revision())

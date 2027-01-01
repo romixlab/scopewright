@@ -3,7 +3,7 @@
 //! A link names a project by its id. Following one never opens a file here: [Commands::project_file] only reads the id of a
 //! file the caller may open, and the app opens it with `session.open` once the person agreed.
 
-use crate::Commands;
+use crate::commands::Commands;
 use sw_api_types::{ProjectId, SessionId, TargetOwned};
 
 /// The name of the look for a project's file, run through [Commands::blocking].

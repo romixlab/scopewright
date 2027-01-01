@@ -1,7 +1,7 @@
 //! The gate of the stage, call by call. What a script does there is tested with the language (`sw_script_rhai`).
 
 use super::{Meter, Metered, Scene};
-use crate::Commands;
+use crate::commands::Commands;
 use futures_lite::future::block_on;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Settings};
@@ -65,8 +65,8 @@ impl Clock for Moved {
         SessionTime::new(Nanos::new(*locked(&self.0)))
     }
 
-    fn wall_zero(&self) -> crate::Tick {
-        crate::Tick(0)
+    fn wall_zero(&self) -> sw_capture::Tick {
+        sw_capture::Tick(0)
     }
 
     fn sleep_until(&self, _at: SessionTime) -> BoxFuture<'static, ()> {

@@ -146,7 +146,7 @@ pub(crate) async fn as_sources(_process: &Arc<Process>, _listed: &[SourceInfoOwn
     Vec::new()
 }
 
-impl crate::Commands {
+impl crate::commands::Commands {
     /// Uses the cameras of this PC from now on, for the app itself. It opens none (CAM-4).
     pub fn use_cameras(&self) {
         self.process.cameras.use_this_pc();

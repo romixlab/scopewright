@@ -1,9 +1,10 @@
 //! What the devices and their recordings need of the process, and what the app reads of them.
 
+use crate::acting;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::state::Session;
 use crate::working::{Fixed, PROJECT_CLOSED, denied, within};
-use crate::{Commands, acting};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};

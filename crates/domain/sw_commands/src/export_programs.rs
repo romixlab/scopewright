@@ -1,7 +1,7 @@
 //! The modules in use as the app uses them, and the programs of this PC they come from (FILE-15, DATA-14). None of it is a
 //! command.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 #[cfg(not(target_arch = "wasm32"))]
 use eventfull_module_host::Relay;

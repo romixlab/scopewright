@@ -178,7 +178,7 @@ fn causes(error: &dyn core::error::Error) -> String {
 }
 
 #[cfg(feature = "test-support")]
-impl crate::Commands {
+impl crate::commands::Commands {
     /// Closes the store of every open project as soon as a deletion took its files out, so that what comes after fails.
     pub fn close_after_freeing(&self) {
         for session in self.process.sessions() {

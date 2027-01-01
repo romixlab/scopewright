@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn every_destructive_command_asks_each_time_or_says_why_not() {
-        let (api, mut found) = (crate::api(), BTreeSet::new());
+        let (api, mut found) = (crate::commands::api(), BTreeSet::new());
         destructive(&api.root, "", &api, &mut found);
         let granted = GRANTED.map(|(path, _)| path);
         let named: BTreeSet<String> = LOSING.iter().chain(&granted).map(|path| (*path).to_owned()).collect();

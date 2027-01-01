@@ -10,7 +10,7 @@ use crate::ports::onlookers::Onlooker;
 use sw_api_types::SessionId;
 use sw_session_host::lock::locked;
 
-impl crate::Commands {
+impl crate::commands::Commands {
     /// Tells the other ends of the links of `session` that this window looks at it so, in place of what was told before.
     pub fn tell_look(&self, session: SessionId, look: &Look) {
         let sharer = locked(&self.process.sharer).clone();

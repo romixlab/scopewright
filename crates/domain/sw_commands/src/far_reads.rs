@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn every_command_that_reads_a_file_is_one_of_the_api() {
-        let api = crate::api();
+        let api = crate::commands::api();
         for (path, keys) in READING {
             let mut level = &api.root;
             for name in path.split('.') {
@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn every_command_with_the_path_of_a_file_is_decided_on() {
-        let (api, mut found) = (crate::api(), BTreeSet::new());
+        let (api, mut found) = (crate::commands::api(), BTreeSet::new());
         with_paths(&api, (&api.root, ""), &mut found);
         let decided = READING.iter().map(|(path, _)| *path).chain(OTHERS.iter().map(|(path, _)| *path));
         let decided: BTreeSet<String> = decided.map(str::to_owned).collect();

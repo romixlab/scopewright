@@ -1,7 +1,7 @@
 //! Edits of the project that a view makes for its person without a command of the API: what the timeline's own menu changes
 //! (TL-384).
 
-use crate::Commands;
+use crate::commands::Commands;
 use sw_api_types::EntryRef;
 use sw_api_types::eventfull_core::PathEditOwned;
 use sw_capture::eventfull_store::{Refused, StoreError};

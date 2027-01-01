@@ -1,6 +1,6 @@
 //! What the links need of the process (AI-28), and the links as the app reads them.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::atomic::Ordering;

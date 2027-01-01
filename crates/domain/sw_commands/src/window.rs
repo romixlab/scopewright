@@ -5,7 +5,7 @@
 //! [Commands::caller] is the command API as that caller. [Commands::window] joins a new connection to the caller's
 //! actor; the [Window] it gives holds it, and the connection leaves when the window drops.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

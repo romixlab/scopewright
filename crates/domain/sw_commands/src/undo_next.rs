@@ -1,7 +1,7 @@
 //! What the person's next undo and redo take back, and what they step over (DATA-12). The menu that names them reads it
 //! here, and the commands choose by the same list.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use sw_api_types::eventfull_core::{Actor, EntryRef, UndoKind, UndoKinds, UndoStep};
 use sw_api_types::{ActorKind, SessionId};

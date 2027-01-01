@@ -1,8 +1,10 @@
 //! A fake of [Tasks] for UI tests: it counts the work that ends by itself, so a harness waits for it each frame.
 
-use crate::{READ_TASK, SAVE_TASK, SPILL_TASK};
+use crate::saving::TASK as SAVE_TASK;
+use crate::spilling::TASK as SPILL_TASK;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use sw_session_host::{Tasks, Threads};
+use sw_sound_commands::READ_TASK;
 use wire_weaver::call::BoxFuture;
 
 /// Background work on threads, whose pieces that end by themselves a test waits for with [Self::settle]: the disk
@@ -110,7 +112,7 @@ mod tests {
             gate.recv().expect("the test opens the gate");
             disk.send("disk").expect("the test waits");
         });
-        tasks.blocking(crate::OPEN_TASK, work).expect("the work starts");
+        tasks.blocking(crate::session::OPEN_TASK, work).expect("the work starts");
         tasks
             .spawn(SAVE_TASK, Box::pin(async move { done.send("save").expect("the test waits") }))
             .expect("the save starts");
@@ -140,7 +142,7 @@ mod tests {
     fn a_panicking_piece_still_ends() {
         let tasks = SettledTasks::new();
         tasks
-            .blocking(crate::OPEN_TASK, Box::new(|| panic!("the disk work fails")))
+            .blocking(crate::session::OPEN_TASK, Box::new(|| panic!("the disk work fails")))
             .expect("the work starts");
         tasks.settle();
         assert!(!tasks.busy(), "the panic ended the piece");

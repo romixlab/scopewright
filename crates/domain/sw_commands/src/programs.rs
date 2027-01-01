@@ -1,7 +1,8 @@
 //! The programs outside the app that call its commands over a socket (AI-1, SCR-3): each joins the actors on a connection
 //! of its own and leaves with it, whatever protocol it speaks.
 
-use crate::{Commands, SeatError};
+use crate::commands::Commands;
+use crate::seats::SeatError;
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use sw_actors::{Actors, Connection, JoinError, Joining, Tile, clipped};

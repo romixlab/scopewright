@@ -1,7 +1,7 @@
 //! The tiles of the start page's stage: where each is, as the script arranged them. The window draws them as they are here.
 
 use super::STAGE_TILES_MAX;
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::Connection;

@@ -1,7 +1,7 @@
 //! The tile each connection of an agent that runs in the app comes from (AI-27): what it opens goes beside that tile,
 //! and all connections of the tile work in one project ([crate::working]).
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::process::works::Program;
 use sw_actors::Connection;

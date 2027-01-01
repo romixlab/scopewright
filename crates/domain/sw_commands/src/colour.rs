@@ -1,7 +1,7 @@
 //! A project's own colour (PLAT-8): the default a session takes when it opens with none of its own, and
 //! `session.set_colour`, which a tab's menu calls on the project it belongs to.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::compare;
 use crate::opening;
 use crate::process::Process;

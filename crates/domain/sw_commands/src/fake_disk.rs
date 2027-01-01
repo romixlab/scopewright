@@ -11,7 +11,7 @@ use sw_session_host::lock::locked;
 use ww_si::units::Byte;
 use ww_si::{Count, Nanos};
 
-impl crate::Commands {
+impl crate::commands::Commands {
     /// Has `free` tell the bytes free on the disk of every project, also of those opened later, in the place of the
     /// system, for a test. [`Self::answer_disk_left`] goes before it in the projects open then.
     pub fn use_disk(&self, free: impl Fn(&Path) -> Result<u64, IoError> + Send + Sync + 'static) {

@@ -1,6 +1,6 @@
 //! That a person asked for a project of a newer build, until the window offers the newer release (PLAT-8).
 
-use crate::Commands;
+use crate::commands::Commands;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::process::Process;
 use std::sync::atomic::Ordering;

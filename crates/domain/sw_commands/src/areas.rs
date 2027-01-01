@@ -3,7 +3,7 @@
 //! The app keeps an area with [Commands::keep_area] once its picture is there. An agent sees the areas given to it;
 //! `areas.give` is a person's call, which the gate holds to whatever the policy says.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_agent::{TellError, TileId};

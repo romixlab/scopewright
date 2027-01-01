@@ -1,6 +1,6 @@
 //! The settings of the program the sessions follow, handed over at the start and after each change.
 
-use crate::Commands;
+use crate::commands::Commands;
 use std::sync::Arc;
 use sw_api_types::SessionId;
 use sw_session_host::lock::locked;

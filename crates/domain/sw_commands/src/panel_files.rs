@@ -4,7 +4,7 @@
 //! These are no commands of the API on purpose. Only the window asks the person, so no agent and no script allows a
 //! panel.
 
-use crate::Commands;
+use crate::commands::Commands;
 use sw_scripts::ScriptsArea;
 
 impl Commands {

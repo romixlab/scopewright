@@ -6,8 +6,11 @@
 //! the commands known to stay in the demo are passed on ([stays]). The run itself is one of the caller's session, which
 //! lists, follows and stops it.
 
+use crate::commands::Commands;
+use crate::demo_dongle;
+use crate::limits::Limits;
 use crate::process::Process;
-use crate::{Commands, Limits, Served, demo_dongle};
+use crate::served::Served;
 use core::num::NonZeroUsize;
 use std::sync::Arc;
 use sw_actors::{Actors, Connection, Settings, Trust};
@@ -152,7 +155,7 @@ impl Demo {
     }
 
     fn apart(&self, starter: Starter) -> Apart<ScopewrightByPath<Served>> {
-        let root = ScopewrightByPath::<Served>::new(self.commands.clone().served()).with_api(crate::api());
+        let root = ScopewrightByPath::<Served>::new(self.commands.clone().served()).with_api(crate::commands::api());
         Apart { root, starter }
     }
 }
@@ -235,7 +238,7 @@ fn runnable(text: &ScriptTextOwned, spec: &ScriptRunSpec) -> Result<(), ScriptsE
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::{Demo, Starter, run, stays};
-    use crate::Commands;
+    use crate::commands::Commands;
     use futures_lite::future::block_on;
     use std::sync::{Arc, Mutex, Weak};
     use std::time::{Duration, Instant};
@@ -563,9 +566,10 @@ mod tests {
     fn a_demo_holds_no_more_memory_than_one_session_of_the_callers() {
         const MEMORY_MAX: u64 = 8 << 20;
         let bench = Bench::new();
-        bench
-            .commands
-            .set_limits(crate::Limits { memory_max: Count::new(MEMORY_MAX), ..crate::Limits::default() });
+        bench.commands.set_limits(crate::limits::Limits {
+            memory_max: Count::new(MEMORY_MAX),
+            ..crate::limits::Limits::default()
+        });
         let demo = block_on(Demo::open(&bench.commands.process, "roman", "try")).expect("the demo opens");
         demo.commands.use_scripts(Arc::new(Lines), ScriptsSettings::default());
         let (served, cx) = (

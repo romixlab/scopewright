@@ -17,10 +17,13 @@ use crate::limits;
 pub use bounds::{COMMANDS_MAX, STAGE_TILES_MAX, STAGE_TRACKS_MAX};
 pub use desk::StageDesk;
 
+use crate::commands::Commands;
+use crate::limits::Limits;
+use crate::memory;
 use crate::process::Process;
 use crate::script_demo::DemoTime;
+use crate::served::Served;
 use crate::state::{Common, Session};
-use crate::{Commands, Limits, Served, memory};
 use bounds::{Bounded, Bounds};
 use core::convert::Infallible;
 use core::pin::Pin;
@@ -353,7 +356,7 @@ impl Scene {
     }
 
     fn bounded(&self) -> Bounded<ScopewrightByPath<Served>> {
-        let root = ScopewrightByPath::<Served>::new(self.commands.clone().served()).with_api(crate::api());
+        let root = ScopewrightByPath::<Served>::new(self.commands.clone().served()).with_api(crate::commands::api());
         Bounded { root, bounds: self.bounds.clone() }
     }
 

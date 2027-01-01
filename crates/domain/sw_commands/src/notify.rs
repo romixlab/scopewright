@@ -1,6 +1,6 @@
 //! `session.notify`: short notices of the actors, which the app shows the person (SCR-13).
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::process::notices::NoticeOf;
 use std::sync::Arc;
