@@ -7,7 +7,7 @@ use eventfull_core::eventfull_time::Clock;
 use eventfull_core::{Tick, Ticks, TrackId};
 use eventfull_follow::EventsProducer;
 use eventfull_rate::Windows;
-use eventfull_store::{ChainReader, PieceSources, StoreError};
+use eventfull_store::{ChainReader, JoinedReads, PieceSources, StoreError};
 use ww_si::Count;
 use ww_si::units::Sample;
 use ww_tape::ItemNum;
@@ -42,14 +42,15 @@ impl Behind for eventfull_histogram::Producer {
     }
 }
 
-/// Where the last of the `read` events of `track` starts; `None` with none read.
+/// Where the last of the first `read` events of `reads` starts; `None` with none read. The reads join the events that came
+/// late where the producer read them in place, as `read` counts those too.
 ///
 /// # Errors
 ///
 /// The store's when the event does not read.
-pub(crate) fn last_event<P: PieceSources + Sync>(chain: &ChainReader<P>, track: TrackId, read: u64) -> Result<Option<Tick>, StoreError> {
+pub(crate) fn last_event(reads: &JoinedReads<'_>, read: u64) -> Result<Option<Tick>, StoreError> {
     let Some(last) = read.checked_sub(1) else { return Ok(None) };
-    let times = chain.event_reads(track)?.iter_times(last..read).next().transpose()?;
+    let times = reads.iter_times(last..read)?.next().transpose()?;
     Ok(times.map(|times| Tick(times.start)))
 }
 

@@ -76,6 +76,8 @@ fn the_camera_is_saved_with_the_layout_once_the_model_was_drawn() {
     assert!(first["camera"].is_object(), "{first}");
     let again: OrientationWidget = serde_json::from_value(first.clone()).expect("it reads");
     let mut h = window(&bench, again);
+    // a timeline that opens tells its own playhead, which is nowhere
+    put_playhead(&bench, 2_000);
     until(&mut h, "the model again", |h| is_at(h.state().view.turned(), 2_000));
     assert_eq!(saved(&h.state().view)["camera"], first["camera"], "it looks from where it did");
 }

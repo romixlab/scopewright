@@ -1,6 +1,7 @@
 //! Which time the view shows, in its window and in one of its own, and what it says where the track has no value.
 
 use crate::bench::{is_at, on_lane, put_playhead, recorded, window};
+use core::time::Duration;
 use egui::ViewportId;
 use im_promise::{Runtime, Settings, Wake};
 use std::sync::Arc;
@@ -71,6 +72,9 @@ fn in_a_gap_and_outside_the_recording_no_model_is_drawn_and_the_view_says_why() 
     }
 }
 
+/// More frames than a window draws of its own until it rests.
+const FRAMES_MAX: usize = 120;
+
 /// An OS window with the view alone.
 struct Popped {
     ctx: egui::Context,
@@ -97,12 +101,18 @@ impl Popped {
         let cx = sw_panels::context(bench.commands.clone(), runtime, (ctx.clone(), None));
         let mut popped = Self { ctx, cx, view, woken, _joined: joined };
         popped.view.init(&popped.cx);
-        popped.draw();
-        popped.draw();
+        popped.rest();
         popped
     }
 
-    fn draw(&mut self) {
+    /// Draws until it asks for no frame of its own: a window that will draw anyway is not woken again.
+    fn rest(&mut self) {
+        let is_at_rest = (0..FRAMES_MAX).any(|_| !self.draw().is_zero());
+        assert!(is_at_rest, "the window draws without an end");
+    }
+
+    /// Draws a frame, and tells how long it may wait for the next.
+    fn draw(&mut self) -> Duration {
         let room = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(500.0, 400.0));
         let input = egui::RawInput { screen_rect: Some(room), ..egui::RawInput::default() };
         let (view, cx) = (&mut self.view, &self.cx);
@@ -111,6 +121,7 @@ impl Popped {
             view.ui(ui, cx, egui::Id::unique("popped"));
         });
         out.textures_delta.clear();
+        out.viewport_output.get(&ViewportId::ROOT).map_or(Duration::MAX, |root| root.repaint_delay)
     }
 
     fn woken(&self) -> u32 {
@@ -128,7 +139,7 @@ fn a_view_in_a_window_of_its_own_turns_with_the_pointer_over_the_lane() {
         let (pointer, before) = (on_lane(&h, imu, at), popped.woken());
         h.hover_at(pointer);
         until(&mut h, "the other window woken by the pointer over the lane", |_| popped.woken() > before);
-        popped.draw();
+        popped.rest();
         let turned = popped.view.turned();
         assert!(is_at(turned, at), "at {at}: {turned:?}");
     }

@@ -278,7 +278,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-262 XY view](features/tl/TL-262-xy-view.md): An XY view beside the timeline draws two series channels on one clock as x and y, linked to its cursor and selection.
 - ✅ [TL-263 Filter tracks](features/tl/TL-263-filter-tracks.md): A filter track keeps events whose field passes a filter, such as CAN frames in an ID range, under its source.
 - ✅ [TL-264 ID heat map](features/tl/TL-264-id-heat-map.md): Events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
-- 📋 [TL-265 Filter from the menu](features/tl/TL-265-filter-from-the-menu.md): Analyse ▸ Filter in a lane's menu asks for a field of the events and its range, then starts the filter track.
+- ✅ [TL-265 Filter from the menu](features/tl/TL-265-filter-from-the-menu.md): Analyse ▸ Filter in a lane's menu asks for a field of the events and its range, then starts the filter track.
 - ✅ [TL-266 Heat map low end on top](features/tl/TL-266-heat-map-low-end.md): A heat map's settings say whether its lane draws the lowest bin on top, as a list of identifiers reads.
 - ✅ [TL-267 Heat map direction kept](features/tl/TL-267-heat-map-direction-kept.md): A project opened again draws a heat map with its low end on top as it was made.
 - ✅ [TL-272 Analysis views keep their project](features/tl/TL-272-analysis-views-keep-their.md): A table, histogram or XY view keeps reading its own project's track when another project comes to the front.

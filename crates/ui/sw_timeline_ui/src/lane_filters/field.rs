@@ -1,9 +1,11 @@
 //! The field of a lane's filter (TL-380), under the lane's head. The lane follows what is typed after a short rest; a text that is
 //! no filter leaves the last one that was. The session keeps the text once the field loses the keyboard or closes, so typing is one
 //! step to undo. Enter closes the field, and so does Esc.
+//!
+//! The same field asks for the range of a filter track (TL-265): the lane stays as it is, and Enter starts the track.
 
 use super::calls::{Call, Change};
-use super::known::Answer;
+use super::known::{Answer, Goal};
 use egui::{Area, Context, Frame, Order, Pos2, Rect, ScrollArea, Ui};
 use std::time::Duration;
 use sw_capture::eventfull_store::LaneTrack;
@@ -23,9 +25,14 @@ const WIDTH_PX: f32 = 420.0;
 const NAMES_HEIGHT_MAX: f32 = 200.0;
 const ABOUT: &str = "Dims what does not match: id == 0x123 && length > 4, port in [80, 443], !extended. Packets also take the filters of the Packets panel. The lane follows as you type. Enter closes the field, Esc too; an empty text takes the filter off. Tab writes the name offered first, the arrow keys choose another.";
 
+/// What the field for a new track is to a screen reader.
+const TRACK_LABEL: &str = "Range of the new track";
+const TRACK_ABOUT: &str = "Copies the events whose field is in a range to a track of their own under this lane, which stays as it is: length > 4, id >= 0x100 && id <= 0x10F. One field with a lower bound, an upper bound or both. Enter starts the track, Esc closes the field. Tab writes the name offered first, the arrow keys choose another.";
+
 /// The field while it is open.
 pub(super) struct Field {
     pub(super) lane: LaneTrack,
+    pub(super) goal: Goal,
     line: FilterLine,
     /// The text of the last frame.
     was: String,
@@ -42,6 +49,8 @@ pub(super) struct Field {
 /// What a frame of the field asks for.
 pub(super) struct Asks {
     pub(super) change: Option<Change>,
+    /// The filter to make a new track by.
+    pub(super) track: Option<String>,
     pub(super) is_over: bool,
 }
 
@@ -52,10 +61,11 @@ pub(super) struct Place {
 }
 
 impl Field {
-    /// The field for the filter of `lane`, which has the filter `text` now; empty for none.
-    pub(super) fn new(lane: LaneTrack, text: String) -> Self {
+    /// The field for the filter of `lane` for `goal`, with `text` in it: the filter the lane has now, empty for none.
+    pub(super) fn new((lane, goal): (LaneTrack, Goal), text: String) -> Self {
         Self {
             lane,
+            goal,
             line: FilterLine::new(text.clone(), true),
             was: text.clone(),
             shown: text,
@@ -85,6 +95,12 @@ impl Field {
             frame.inner
         });
         let (is_right, is_entered) = shown.inner;
+        if self.goal == Goal::Track {
+            self.was.clear();
+            self.was.push_str(self.line.typed());
+            let track = (is_entered && !self.was.trim().is_empty()).then(|| self.was.clone());
+            return Asks { change: None, track, is_over: is_entered };
+        }
         // a click on an example or a name in the field goes on writing
         let is_left = !self.line.has_keys(ui.ctx()) && !shown.response.contains_pointer();
         self.follow(ui.ctx(), commands, (is_right, is_entered || is_left));
@@ -95,7 +111,7 @@ impl Field {
         } else {
             None
         };
-        Asks { change, is_over: is_entered }
+        Asks { change, track: None, is_over: is_entered }
     }
 
     /// Whether the person left with Esc. Call it before the timeline draws, which would clear the selection with it.
@@ -117,19 +133,18 @@ impl Field {
                 None
             }
         };
-        let check = |text: &str| match offered {
-            Some(offered) if !text.trim().is_empty() => commands.check_filter(&offered.fields, text),
+        let goal = self.goal;
+        let check = |text: &str| match (offered, goal) {
+            (Some(offered), Goal::Dim) if !text.trim().is_empty() => commands.check_filter(&offered.fields, text),
+            (Some(offered), Goal::Track) if !text.trim().is_empty() => commands.check_filter_track(&offered.fields, text),
             _ => Ok(()),
         };
-        let names: &[Name] = offered.map_or(&[], |offered| &offered.names);
-        let asking = Asking {
-            label: LABEL,
-            hint: "Filter, as id == 0x123",
-            about: ABOUT,
-            names,
-            unread: None,
-            check: &check,
+        let (label, hint, about) = match goal {
+            Goal::Dim => (LABEL, "Filter, as id == 0x123", ABOUT),
+            Goal::Track => (TRACK_LABEL, "A field and its range, as length > 4", TRACK_ABOUT),
         };
+        let names: &[Name] = offered.map_or(&[], |offered| &offered.names);
+        let asking = Asking { label, hint, about, names, unread: None, check: &check };
         let entered = self.line.ui(ui, &asking, |_, _| {});
         if let Some(why) = &self.refused {
             ve_theme::props::notice(ui, Tone::Warn, format!("The lane keeps the filter it had: {why}"));

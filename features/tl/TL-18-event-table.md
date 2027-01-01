@@ -11,7 +11,7 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/live.rs
 agents:
   area: views
-  can: Open a table of a track's events, a row each with their fields.
+  can: Open a table of a track's events with their fields.
   reach: [layouts.open_widget#event-table]
   words: [rows, list]
 ---

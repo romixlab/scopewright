@@ -20,7 +20,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/orientations.rs
 agents:
   area: views
-  can: Say how the numbers of a track are an orientation, show its model large, and choose a mesh file as the model.
+  can: Say how a track's numbers are an orientation, show its model large, choose a mesh file for it.
   reach: [session.orientations.get, session.orientations.set, session.orientations.clear, session.orientations.set_model, layouts.open_widget#orientation]
   lacks: On lanes, two tracks with one label share a model.
   words: [IMU, attitude, quaternion, Euler, rotation, gyroscope, 3D, pose]

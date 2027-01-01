@@ -12,7 +12,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/pictures.rs
 agents:
   area: views
-  can: Get what the person drew around in a window, as a picture and as text.
+  can: Get what the person drew around, as picture and text.
   reach: [areas.list, areas.look, picture.take#Area]
   words: [lasso, circled, marked area]
 ---

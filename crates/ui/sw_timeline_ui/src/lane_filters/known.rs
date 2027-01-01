@@ -24,10 +24,40 @@ pub(super) struct Offered {
 /// What a track offers, or why it takes no filter.
 pub(super) type Answer = Result<Arc<Offered>, Arc<str>>;
 
+/// What a filter is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Goal {
+    /// The lane dims what does not match.
+    Dim,
+    /// What matches goes to a new track (TL-265).
+    Track,
+}
+
+/// What a track offers for each [Goal].
+struct Answers {
+    dim: Answer,
+    track: Answer,
+}
+
+impl Answers {
+    fn of(&self, goal: Goal) -> &Answer {
+        match goal {
+            Goal::Dim => &self.dim,
+            Goal::Track => &self.track,
+        }
+    }
+}
+
+/// The fields of a track for each [Goal], as the session gives them.
+struct Found {
+    dim: Result<Fields, String>,
+    track: Result<Fields, String>,
+}
+
 #[derive(Default)]
 struct Read {
     /// Each with the version of the project it was read at.
-    answers: BTreeMap<TrackId, (u64, Answer)>,
+    answers: BTreeMap<TrackId, (u64, Answers)>,
     /// The tracks asked for since the last frame.
     wanted: BTreeSet<TrackId>,
 }
@@ -38,7 +68,7 @@ pub(super) struct Known(Arc<Mutex<Read>>);
 
 /// The reads on their way.
 pub(super) struct Reads {
-    started: Started<(TrackId, u64, Result<Fields, String>)>,
+    started: Started<(TrackId, u64, Found)>,
     /// The tracks they are of.
     waits: BTreeSet<TrackId>,
 }
@@ -54,11 +84,20 @@ impl Known {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// What `track` offers, as last read; `None` before it was, which has it read.
-    pub(super) fn of(&self, track: TrackId) -> Option<Answer> {
+    /// What `track` offers for `goal`, as last read; `None` before it was, which has it read.
+    pub(super) fn of(&self, track: TrackId, goal: Goal) -> Option<Answer> {
         let mut read = self.lock();
         read.wanted.insert(track);
-        read.answers.get(&track).map(|(_, answer)| answer.clone())
+        read.answers.get(&track).map(|(_, answers)| answers.of(goal).clone())
+    }
+
+    /// Has the tracks that offered nothing read again once they are asked for: their items may have names by now.
+    pub(super) fn retry(&self) {
+        for (version, answers) in self.lock().answers.values_mut() {
+            if answers.dim.is_err() || answers.track.is_err() {
+                *version = u64::MAX;
+            }
+        }
     }
 
     /// Has `track` read again: its items may have more names by now.
@@ -74,9 +113,10 @@ impl Known {
     pub(super) fn follow(&self, reads: &mut Reads, (api, commands): (&Api, &Commands)) {
         for done in reads.started.poll() {
             match done {
-                Ok((track, version, fields)) => {
+                Ok((track, version, found)) => {
                     reads.waits.remove(&track);
-                    self.lock().answers.insert(track, (version, answer(fields)));
+                    let answers = Answers { dim: answer(found.dim), track: answer(found.track) };
+                    self.lock().answers.insert(track, (version, answers));
                 }
                 // which one it was is not known: those still wanted are asked again
                 Err(_) => reads.waits.clear(),
@@ -93,8 +133,8 @@ impl Known {
             let commands = commands.clone();
             let read = move |_caller| async move {
                 let of = commands.clone();
-                let fields = commands.blocking(TASK, move || of.filter_fields(track)).await?;
-                Ok((track, version, fields))
+                let found = move || Found { dim: of.filter_fields(track), track: of.range_fields(track) };
+                Ok((track, version, commands.blocking(TASK, found).await?))
             };
             // more than READS_MAX: the next frame asks again
             if reads.started.start(|| sw_panels::spawn(api, TASK, read)).is_ok() {

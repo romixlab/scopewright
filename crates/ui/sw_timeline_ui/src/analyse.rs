@@ -3,8 +3,9 @@
 //! and engine, each ticked where it holds, and Remove. A change of settings computes it again. Any series lane's menu
 //! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`),
 //! Filter (TL-263), Heat map (TL-264), Table (TL-18) and Histogram (TL-19): those last two open a widget of the layout
-//! bound to the track, with `layouts.open_widget`. Only the command `session.analyses.start` makes a filter or a heat
-//! map, as it names the field and its range or bins; their lanes' menus hold Compute and Remove. The lane of a capture's
+//! bound to the track, with `layouts.open_widget`. Filter opens a field for the range (TL-265, module `lane_filters`).
+//! Only the command `session.analyses.start` makes a heat map, as it names the field and its bins. The menus of both lanes hold
+//! Compute and Remove. The lane of a capture's
 //! packets opens the Packets panel, whose button makes a lane of a filter (NET-7, module `packets`). XY with ▸ another series of the
 //! run opens the XY view bound to the pair (TL-262).
 //! Any series lane's menu offers Operators ▸ Split channels too (TL-283, module `operators`), and the project's

@@ -93,16 +93,16 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
 }
 
-/// The entry Analyse ▸ Filter of an events lane: off, as a filter names a field and its range, which only the command
-/// says.
+/// The entry Analyse ▸ Filter of an events lane, which asks for the field and its range (TL-265). The lane's menu turns it off
+/// where no field of the events reads as a number: that takes a read of the type or of the items.
 pub fn analyse_entry() -> Offer {
     Offer {
         id: FILTER.to_owned(),
         label: "Filter".to_owned(),
-        hover: "Keeps the events of this lane whose field is in a range, such as CAN frames of an ID range, as a lane of \
-                their own under it. Each filter is a lane of its own."
+        hover: "Asks for a field and its range, and keeps the events of this lane that are in it, such as CAN frames of an ID \
+                range, as a lane of their own under it. Each filter is a lane of its own."
             .to_owned(),
-        off: Some("Only the command session.analyses.start makes a filter: it names the field and its range".to_owned()),
+        off: None,
         menu: vec![crate::offer::ANALYSE.to_owned()],
         checked: None,
     }
@@ -130,15 +130,39 @@ pub fn settings_entries(found: &FilterInfoOwned) -> Vec<Offer> {
     ]
 }
 
-/// What `filter` passes, in words: "peak over 0.25", "length 4 to 16".
+/// What `filter` passes, in words: "peak over 0.25", "length 4 to 16". A bound that stands right beside a shorter number, as
+/// that of `id >= 256` does, is said as that number.
 pub(crate) fn filtered(filter: &FieldFilterOwned) -> String {
     let field = filter.field.as_str();
-    match (filter.above, filter.below) {
+    let above = filter.above.map(|above| beside(above, above.next_up()));
+    let below = filter.below.map(|below| beside(below, below.next_down()));
+    match (above, below) {
         (Some(above), Some(below)) => format!("{field} {above} to {below}"),
+        (Some(above), None) if above.is_in => format!("{field} from {above}"),
         (Some(above), None) => format!("{field} over {above}"),
+        (None, Some(below)) if below.is_in => format!("{field} up to {below}"),
         (None, Some(below)) => format!("{field} under {below}"),
         (None, None) => format!("{field}: no bound"),
     }
+}
+
+/// A bound of a filter in words.
+struct Bound {
+    number: f64,
+    /// Whether the number passes.
+    is_in: bool,
+}
+
+impl core::fmt::Display for Bound {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.number)
+    }
+}
+
+/// The bound `number`, or `inner`, the first number that passes, where that is the shorter one to say.
+fn beside(number: f64, inner: f64) -> Bound {
+    let is_in = inner.to_string().len() < number.to_string().len();
+    Bound { number: if is_in { inner } else { number }, is_in }
 }
 
 /// `filter` with its field at `path`.
@@ -207,5 +231,25 @@ impl FollowKind for Producer {
 
     fn span(settings: &FilterSettings) -> Option<TickSpan> {
         settings.span
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(above: Option<f64>, below: Option<f64>) -> String {
+        let field = MaxLen::new("id".to_owned()).expect("short");
+        filtered(&FieldFilterOwned { field, above, below })
+    }
+
+    #[test]
+    fn a_bound_is_said_as_the_number_it_was_written_as() {
+        assert_eq!(said(Some(0.25), None), "id over 0.25");
+        assert_eq!(said(None, Some(16.0)), "id under 16");
+        assert_eq!(said(Some(0.0), Some(1.0)), "id 0 to 1");
+        assert_eq!(said(Some(256.0_f64.next_down()), None), "id from 256");
+        assert_eq!(said(None, Some(271.0_f64.next_up())), "id up to 271");
+        assert_eq!(said(Some(256.0_f64.next_down()), Some(271.0_f64.next_up())), "id 256 to 271");
     }
 }

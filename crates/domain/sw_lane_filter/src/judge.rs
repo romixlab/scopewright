@@ -60,7 +60,7 @@ fn items(opened: &Opened<'_>, (of, filter): (&Of, &Filter), (ordinals, is_open):
         let is_read = match of {
             Of::Can(database) => tell_frame(&mut found, &item.payload, database.as_deref()),
             Of::Columns(columns) => tell_columns(&mut found, opened, columns, &item),
-            Of::Told | Of::Packets => tell_told(&mut found, opened, &item),
+            Of::Told | Of::Packets | Of::Numbers => tell_told(&mut found, opened, &item),
         };
         piece.note(item.ordinal, if is_read { filter.judge(&found) } else { None });
     }

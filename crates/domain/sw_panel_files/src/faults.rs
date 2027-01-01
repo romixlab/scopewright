@@ -218,11 +218,11 @@ mod tests {
     }
 
     #[test]
-    fn a_fault_behind_two_in_its_line_keeps_its_character() {
-        let text = format!("{HEAD}    knob a; knob b;  knob c\n}}\n");
+    fn a_fault_far_behind_another_in_its_line_keeps_its_character() {
+        let text = format!("{HEAD}    knob a;\t  knob b\n}}\n");
         let faults = read_all(text.as_bytes()).expect_err("no part is a knob");
         let columns: Vec<_> = faults.iter().map(|fault| fault.column.get()).collect();
-        assert_eq!(columns, [5, 13, 22]);
+        assert_eq!(columns, [5, 15]);
     }
 
     #[test]

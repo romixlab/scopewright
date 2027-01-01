@@ -14,7 +14,6 @@ agents:
   area: analyse
   can: Keep only the events whose field is in a range, as a track of their own.
   reach: [session.analyses.start#Filter, capture.fields]
-  lacks: "The menu of a lane starts none: only the command does."
   words: [CAN id, range]
 ---
 
@@ -27,7 +26,7 @@ source.
   also those of a saved project opened again, and `session.analyses.drop` drops them (`sw_jobs/src/filter.rs`,
   `sw_jobs/src/producer/filter.rs`). Rate and filter run through eventfull's `EventsProducer` in one wrapper
   (`sw_jobs/src/producer/follow.rs`) and share their jobs, recipes and refusals (`sw_jobs/src/follow.rs`).
-- Done: an events lane's menu shows Analyse ▸ Filter, off, saying that the command sets field and range; the filter
+- Done: Analyse ▸ Filter in an events lane's menu asks for the field and its range (TL-265); the filter
   lane's menu says what it passes, computes waiting runs and removes it (`sw_timeline_ui/src/analyse.rs`).
 - Done: the field takes the name `capture.items` shows, as well as its path; `capture.fields` lists the fields
   a track has, and a refusal names them (`sw_commands_tests/tests/it/made/fields.rs`).

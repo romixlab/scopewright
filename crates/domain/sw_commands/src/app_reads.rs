@@ -27,6 +27,9 @@ use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks, host};
 use sw_view_api::{ActivityOwned, Following, ViewError};
 
+/// Why no filter track is made of events without a number.
+const NO_RANGE: &str = "no field of these events reads as a number, and a filter track keeps the events whose number is in a range";
+
 impl Commands {
     /// The actors the gate asks.
     pub fn actors(&self) -> &Arc<Actors> {
@@ -462,6 +465,39 @@ impl Commands {
     /// Why the lane takes no filter, in words.
     pub fn filter_fields(&self, track: TrackId) -> Result<sw_lane_filter::Fields, String> {
         crate::session::filter_fields_of(&self.process, &self.shown(), track).map_err(|error| error.to_string())
+    }
+
+    /// What a filter track of the events of `track` may be made by, in the session shown: their fields that read as numbers, as
+    /// `capture.fields` lists them. It may read the first items of the track, so a window asks it off its drawing thread.
+    ///
+    /// # Errors
+    ///
+    /// Why no filter track is made of them, in words.
+    pub fn range_fields(&self, track: TrackId) -> Result<sw_lane_filter::Fields, String> {
+        let session = self.shown();
+        let store = Arc::clone(session.tapes().captures().store());
+        let events = sw_jobs::rate::events_of(&store, track).ok_or("the lane holds no events")?;
+        let fields = sw_jobs::fields::of(&*session, events).map_err(|error| error.to_string())?;
+        if fields.is_empty() {
+            return Err(NO_RANGE.to_owned());
+        }
+        let offered = fields.iter().map(|field| {
+            if field.is_flag {
+                sw_lane_filter::Offered::flag(&field.name)
+            } else {
+                sw_lane_filter::Offered::number(&field.name, &field.unit)
+            }
+        });
+        Ok(sw_lane_filter::Fields::numbers(offered.collect()))
+    }
+
+    /// Reads `text` as the filter of a new track of what it matches, by the `fields` of the events.
+    ///
+    /// # Errors
+    ///
+    /// Where it is wrong and why, also for a filter that no analysis takes.
+    pub fn check_filter_track(&self, fields: &sw_lane_filter::Fields, text: &str) -> Result<(), sw_filter::FilterError> {
+        fields.check_track(text, self.process.scripts.language().as_deref())
     }
 
     /// Reads `text` as a filter over `fields`, as `session.lane_filters.set` would.

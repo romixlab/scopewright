@@ -12,6 +12,7 @@ mod cursor;
 mod demo;
 mod export;
 mod field_drag;
+mod filter_track;
 mod folds;
 mod graphs;
 mod heat_map;

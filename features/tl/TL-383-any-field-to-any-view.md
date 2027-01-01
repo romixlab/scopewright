@@ -25,7 +25,7 @@ tests:
   - crates/product/scopewright/tests/it/at_playhead.rs
 agents:
   area: views
-  can: Put a field of an item, a device or a table onto a lane, a new lane or an axis.
+  can: Put a field of an item, device or table onto a lane or an axis.
   reach: [session.fields]
   words: [drag, column, field, axis]
 ---

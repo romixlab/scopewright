@@ -25,7 +25,8 @@ pub trait ProjectApi {
     #[effect(persist)]
     fn rename(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<(), SessionError>;
 
-    /// A free path in the projects folder to save the session under: the first opened file's name, else the first
+    /// A free path in the projects folder to save the session under, as `save_as` takes it from the caller: whole for a
+    /// person, relative to that folder for an agent or a script. It has the first opened file's name, else the first
     /// device role, with the date (UTC). Unavailable without a disk.
     #[effect(read)]
     fn suggest_path() -> Result<ProjectPath<'i>, SessionError>;

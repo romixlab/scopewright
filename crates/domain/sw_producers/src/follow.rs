@@ -12,7 +12,7 @@ use super::{Recorded, recorded};
 use eventfull_core::eventfull_time::Clock;
 use eventfull_core::{ClockSpan, RunId, Tick, Ticks, TrackId, TrackKindOwned};
 use eventfull_follow::{EventsInput, EventsProducer, Progress};
-use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
+use eventfull_store::{HeldRun, JoinedReads, LateRead, RunClosed, RunOptions, Store, StoreError, describe};
 use std::sync::Arc;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_self::signature::Resolve;
@@ -51,6 +51,15 @@ enum Shows {
     KeptBack,
 }
 
+/// How the producer reads the events that came late to its input, which its count of events read goes by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LateEvents {
+    /// Each in its place: the input was closed when the producer began.
+    InPlace,
+    /// Apart from the run's own: the input was still written.
+    Apart,
+}
+
 /// A result being made by producer `F` over an events track.
 pub struct Follow<F> {
     store: Arc<Store>,
@@ -63,8 +72,8 @@ pub struct Follow<F> {
     range: Option<ClockSpan>,
     /// When the run shows over its track.
     shows: Shows,
-    /// The input's clock, and how far before the last event read the result is complete.
-    behind: Option<(Clock, Ticks)>,
+    /// The input's clock, how far before the last event read the result is complete, and what the events read count.
+    behind: Option<(Clock, Ticks, LateEvents)>,
 }
 
 impl<F: EventsProducer> core::fmt::Debug for Follow<F> {
@@ -103,10 +112,17 @@ where
     ) -> Result<Self, F::Error> {
         let held = store.read_run(input_run)?;
         let shows = if options.kept_back { Shows::KeptBack } else { Shows::Waits };
+        let was_written = store.is_written(input_run);
         let producer = F::begin(store, (input_run, held.chain_of(input), input), settings, options, resolve)?;
+        let late = match (was_written, store.is_written(input_run)) {
+            (false, _) => Some(LateEvents::InPlace),
+            (true, true) => Some(LateEvents::Apart),
+            // it closed as the producer began: which of the two the producer took is not known, so no edge is said
+            (true, false) => None,
+        };
         let track = describe::track_def_id(producer.def());
         let clock = EventsInput::of(held.chain_of(input), input).ok().map(|input| input.clock);
-        let behind = clock.and_then(|clock| F::behind(settings, &clock).map(|behind| (clock, behind)));
+        let behind = clock.and_then(|clock| F::behind(settings, &clock).zip(late).map(|(behind, late)| (clock, behind, late)));
         Ok(Self {
             store: Arc::clone(store),
             held,
@@ -162,8 +178,14 @@ where
 
     /// Says how far the result is complete once `followed` is read.
     fn cover(&self, followed: Followed) -> Result<(), StoreError> {
-        let Some((clock, behind)) = &self.behind else { return Ok(()) };
-        let last = edge::last_event(self.held.chain_of(self.input), self.input, followed.read.get())?;
+        let Some((clock, behind, late)) = &self.behind else { return Ok(()) };
+        let run = self.held.run_id();
+        let late = match late {
+            LateEvents::InPlace => self.store.late(run, self.input, LateRead::Whole)?,
+            LateEvents::Apart => None,
+        };
+        let reads = JoinedReads::new(run, self.held.chain_of(self.input).event_reads(self.input)?, late);
+        let last = edge::last_event(&reads, followed.read.get())?;
         if let Some(edge) = last.and_then(|last| last.0.checked_sub(behind.0)) {
             self.producer.run().cover_to(clock, Tick(edge));
         }
@@ -201,7 +223,8 @@ where
     }
 }
 
-/// The items track `track` of run `run` of `store` holds, a grid's time steps: none before the producer adds it.
+/// The items track `track` of run `run` of `store` holds, those that came late to it included, a grid's time steps: none before
+/// the producer adds it.
 fn written_of(store: &Store, run: RunId, track: TrackId) -> Result<u64, StoreError> {
     let grid = match store.described(run)?.track_by_id(track) {
         Some(def) => describe::is_grid(def),
@@ -212,5 +235,6 @@ fn written_of(store: &Store, run: RunId, track: TrackId) -> Result<u64, StoreErr
     if grid {
         return Ok(chain.grid_index(track)?.items().end);
     }
-    Ok(chain.sealed_end(track)?.items)
+    let late = store.late(run, track, LateRead::Whole)?.map_or(0, |late| late.count());
+    Ok(chain.sealed_end(track)?.items.saturating_add(late))
 }
