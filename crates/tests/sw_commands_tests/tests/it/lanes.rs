@@ -91,6 +91,7 @@ pub(crate) fn added(added: AddedRun) -> AnalysisSettings {
         threads: defaults.threads,
         spectrogram: AnalysisKind { added, ..defaults.spectrogram },
         bursts: AnalysisKind { added, ..defaults.bursts },
+        burst_groups: AnalysisKind { added, ..defaults.burst_groups },
         rate: AnalysisKind { added, ..defaults.rate },
         filter: AnalysisKind { added, ..defaults.filter },
         heat_map: AnalysisKind { added, ..defaults.heat_map },

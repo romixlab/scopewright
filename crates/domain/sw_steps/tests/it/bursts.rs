@@ -113,7 +113,7 @@ fn a_curve_alone_is_one_burst_with_its_figures() {
 #[test]
 fn no_burst_is_an_empty_table_and_a_note() {
     let made = decay(&signal(500, &[]), Some(&places(&[])), DecaySettings::default()).expect("no bursts");
-    assert_eq!(column(&made, "Decay"), []);
+    assert!(column(&made, "Decay").is_empty());
     assert!(notes(&made).contains("no rows"), "{}", notes(&made));
 }
 
