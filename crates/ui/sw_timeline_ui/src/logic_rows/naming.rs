@@ -136,15 +136,16 @@ impl Naming {
             let frame = egui::Frame::popup(ui.style()).show(ui, |ui| strip.contents(ui, theme, (field, is_sent)));
             frame.inner
         });
-        let Some(end) = shown.inner else { return };
-        match end {
-            End::Set => {
-                self.waits = strip.wanted().ok().map(|name| ((strip.lane.track, strip.channel), name));
-                strip.refused = None;
+        if let Some(end) = shown.inner {
+            match end {
+                End::Set => {
+                    self.waits = strip.wanted().ok().map(|name| ((strip.lane.track, strip.channel), name));
+                    strip.refused = None;
+                }
+                End::Left => self.strip = None,
             }
-            End::Left => self.strip = None,
+            ui.ctx().request_repaint();
         }
-        ui.ctx().request_repaint();
     }
 }
 

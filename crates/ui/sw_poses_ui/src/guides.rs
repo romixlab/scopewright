@@ -6,6 +6,9 @@ use sw_poses_api::PosePoint;
 use ve_view3d::glam::{Quat, Vec3};
 use ve_view3d::{Part, Scene, shapes};
 
+/// The meshes have no colour of their own: each part colours its own.
+// spirit-level: allow(ui-colour-literal) white takes the colour of a part as it is, in every theme
+const BARE: Color32 = Color32::WHITE;
 /// How thick an arrow is, of the side of a square of the ground.
 const ARROW: f32 = 0.05;
 /// How thick a path is, of that side.
@@ -71,9 +74,9 @@ impl Guides {
     /// Adds the meshes to `scene`, for a ground whose squares have the side `square`, in metres.
     pub(crate) fn add(scene: &mut Scene, square: f32) -> Self {
         let first = scene.meshes.len();
-        scene.meshes.push(shapes::arrow_shaft(Color32::WHITE));
-        scene.meshes.push(shapes::arrow_head(Color32::WHITE));
-        scene.meshes.push(shapes::curved_arrow(1.0, CURVE, shapes::THREE_QUARTERS, Color32::WHITE));
+        scene.meshes.push(shapes::arrow_shaft(BARE));
+        scene.meshes.push(shapes::arrow_head(BARE));
+        scene.meshes.push(shapes::curved_arrow(1.0, CURVE, shapes::THREE_QUARTERS, BARE));
         Self { shaft: first, head: first + 1, curve: first + 2, square }
     }
 

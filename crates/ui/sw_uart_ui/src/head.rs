@@ -7,7 +7,7 @@ use sw_uart::kept::Options;
 use sw_uart::line::{self, parse_baud};
 use sw_uart::send::LineEnding;
 use ve_theme::segments::{Segment, Segments};
-use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_si::Millis;
 use ww_uart::{CapabilitiesOwned, UartConfig};
 
@@ -70,7 +70,8 @@ enum Part {
 pub(crate) fn ui(ui: &mut Ui, shown: &Shown<'_>, typed: &mut String) -> Vec<Ask> {
     let mut asks = Vec::new();
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+        let space = Tokens::of_ui(ui).space;
+        ui.spacing_mut().item_spacing.x = space.s + space.xs;
         let (is_recorded, record_off) = &shown.recording;
         let short = shown.line.map(line::short);
         let rate = shown.line.map_or_else(|| "baud".to_owned(), |line| line.baud_rate.to_string());

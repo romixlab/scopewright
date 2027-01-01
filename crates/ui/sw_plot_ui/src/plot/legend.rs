@@ -29,8 +29,6 @@ const SHARE: Vec2 = vec2(0.5, 0.6);
 const HANDLES: f32 = 22.0;
 /// How opaque the ground of the legend is: a line under it is still sensed.
 const GROUND: f32 = 0.92;
-/// The room around the legend's lines, in points.
-const AROUND: Margin = Margin::symmetric(6, 4);
 /// How much the size of the area may differ, in points, before the legend is placed anew.
 const SAME: f32 = 0.5;
 
@@ -210,11 +208,13 @@ impl PlotView {
     /// The legend on its ground, in a chart of `size`.
     fn legend_lines(&self, ui: &mut Ui, size: Vec2, own: &PlotSpec, changes: &mut Vec<Change>) {
         let tokens = Tokens::of_ui(ui);
+        let space = tokens.space;
+        let around = Margin::from(vec2(space.s + space.xs, space.s));
         let ground = Frame::new()
             .fill(tokens.colors.surface.gamma_multiply(GROUND))
             .stroke(Stroke::new(tokens.stroke.thin, tokens.colors.line))
             .corner_radius(tokens.radius.s)
-            .inner_margin(AROUND);
+            .inner_margin(around);
         ground.show(ui, |ui| {
             // a name longer than its share is cut there, and its tip has all of it
             ui.set_max_width(size.x * SHARE.x);
