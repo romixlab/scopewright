@@ -1,15 +1,14 @@
 //! The fields of what is recorded, for the widgets that name a track, or an item of a device: a value is dragged as the
 //! track it is recorded on.
 
-use crate::{DraggedField, Puts, click_menu};
+use crate::item::LoneItem;
+use crate::{DeviceItem, DraggedField, Puts, click_menu};
 use egui::{Context, CursorIcon, DragAndDrop, Id, Popup, Response};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use sw_api::sw_api_types::TrackId;
 use sw_commands::{Commands, TrackFields};
-use sw_panels::{Api, notice};
+use sw_panels::Api;
 
-/// What a notice of a drag that takes nothing along is headed.
-const NOT_DRAGGED: &str = "Nothing to drag";
 /// Why an item of a device has no field yet.
 const NOT_RECORDED: &str = "It is not recorded in this project: record it first, then it has a track to show.";
 /// Why a track has no field.
@@ -46,16 +45,19 @@ fn one(mut fields: Vec<DraggedField>, field: Option<&str>) -> Result<DraggedFiel
     }
 }
 
-/// Lets the person drag the item `of` a device, a role and a path, by `response`, which senses drags: its value at `field`
-/// there, else the one it has. A notice says why where there is nothing to drag.
+/// Lets the person drag the item `of` a device, a role and a path, by `response`, which senses drags: as its value at `field`
+/// there, else the one it has. Where it has none, the item goes along alone: a panel takes it, and a lane says why it does not.
 pub fn pick_up_item(response: &Response, commands: &Commands, of: (&str, &str), field: Option<&str>) {
     if response.drag_started() {
+        let item = DeviceItem { role: of.0.to_owned(), path: of.1.to_owned() };
         match of_item(commands, of).and_then(|fields| one(fields, field)) {
-            Ok(field) => DragAndDrop::set_payload(&response.ctx, field),
-            Err(why) => notice::raise(&response.ctx, NOT_DRAGGED, why),
+            Ok(field) => DragAndDrop::set_payload(&response.ctx, DraggedField { item: Some(item), ..field }),
+            Err(why) => DragAndDrop::set_payload(&response.ctx, LoneItem { item, why }),
         }
     }
-    if response.dragged() && DragAndDrop::has_payload_of_type::<DraggedField>(&response.ctx) {
+    let is_carried =
+        DragAndDrop::has_payload_of_type::<DraggedField>(&response.ctx) || DragAndDrop::has_payload_of_type::<LoneItem>(&response.ctx);
+    if response.dragged() && is_carried {
         response.ctx.set_cursor_icon(CursorIcon::Grabbing);
     }
 }
@@ -88,6 +90,11 @@ impl DeviceFields {
     /// Tells in a notice why a command was refused. Called each frame.
     pub fn frame(&self, ctx: &Context) {
         self.kept().puts.frame(ctx);
+    }
+
+    /// Lets the person drag the item `of` a device that has no track, by its label `response`, which senses drags.
+    pub fn plain_label(&self, response: &Response, of: (&str, &str)) {
+        pick_up_item(response, &self.commands, of, None);
     }
 
     /// Lets the person drag the item `of` a device, a role and a path, by its label `response`, which senses clicks and
