@@ -29,7 +29,7 @@ pub async fn read_file(api: &Caller, path: &DataPathOwned, len_max: Bytes<u64>) 
             PartContentOwned::Unknown(_) => return Err(Failed::new("the file came in a form this version does not know")),
         }
         if bytes.len() as u64 > len_max.get() {
-            return Err(Failed::new(format!("{} is longer than {len_max}", path.0)));
+            return Err(Failed::new(format!("{} is longer than {len_max}", path.0.as_str())));
         }
         wanted = part.next;
     }

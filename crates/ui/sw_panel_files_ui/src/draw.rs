@@ -177,7 +177,7 @@ impl Drawing<'_> {
     /// other.
     fn placed(&mut self, ui: &mut Ui, at: NodeIndex) {
         let view = self.view;
-        let Some(mut open) = self.boards.take(view, at, ui.id()) else {
+        let Some(mut open) = self.boards.take(view, at, ui.scope_id()) else {
             return self.nodes(ui, view.children(at), Room::Column);
         };
         // a board in a part of another one is moved with it: its own parts rest then
