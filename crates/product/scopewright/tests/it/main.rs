@@ -70,6 +70,7 @@ mod projects;
 mod quit_ask;
 mod quit_scripts;
 mod quitting;
+mod readme;
 mod record_panel;
 pub(crate) mod recover;
 mod replaced;

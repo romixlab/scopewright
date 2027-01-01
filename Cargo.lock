@@ -8695,6 +8695,7 @@ dependencies = [
  "futures-lite",
  "getrandom 0.4.4",
  "im_promise",
+ "image",
  "inventory",
  "log",
  "logweaver",
