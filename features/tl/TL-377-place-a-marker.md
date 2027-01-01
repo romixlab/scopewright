@@ -38,3 +38,5 @@ agents:
 - Placing, a rename, another kind and a removal are each one entry of the project: one undo takes each back.
 - The setting `timeline.marker_key` names the key: a letter, alone or with Shift or Alt. A, C, J, K, L, N and P are the
   timeline's own and are refused. The menus show the key set.
+- An item that came late to its lane takes a marker as the others do. Among several drawn as one, or items selected in a row with
+  it, the marker covers their time on the lane. Missing: on a lane that joins several recordings, which item is meant.

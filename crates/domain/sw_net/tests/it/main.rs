@@ -2,6 +2,7 @@
 
 mod filter;
 mod fuzzed;
+mod late;
 
 use sw_net::{Line, fields, tree};
 use sw_net_api::PacketRowKind;

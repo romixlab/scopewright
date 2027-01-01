@@ -12,6 +12,7 @@ writes too much ends its pass alone, with the reason. A thread cannot be stopped
 started there again until the app is.
 
 An item that comes after later ones were fed is told to the decoder as lost, never out of its turn.
+One that came late to a closed stretch of its track, but before the decoder got there, is fed in its place.
 
 A decoder of logic lines reads channels of digital lanes (DEC-8). `levels.rs` opens a lane in either form it is stored in:
 a series of bits, or a bank of signals with their changes (`banked.rs`). The decoder is fed the same from both.

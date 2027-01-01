@@ -34,8 +34,7 @@ use sw_api_types::{
     EntryRef, ItemRef, LimitError, LookupError, RunId, SELECTION_MAX, SelectionOwned, SessionId, SessionTime, SourceRefOwned,
     TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef,
 };
-use sw_capture::eventfull_store::{ItemTimes, RunSnapshot};
-use sw_capture::{Captures, Tick};
+use sw_capture::{Captures, RunWithLate, Tick};
 use sw_session::{Cursor, Mover, Tapes};
 use sw_session_api::{ChangeKind, UserItemInfoOwned};
 use sw_session_host::calls::invalid;
@@ -452,7 +451,7 @@ impl<'a, H: LinkHost> Look<'a, H> {
 
     /// The `count` items from `first`, from the start of the first to the end of the last.
     fn items(&self, first: ItemRef, count: Count<Item, u32>) -> Result<Spot, LookupError> {
-        let track = TrackRef { run: first.run, track: first.track };
+        let track = self.track_of(first);
         self.track(track)?;
         let count = u64::from(count.get());
         let last = count
@@ -474,29 +473,28 @@ impl<'a, H: LinkHost> Look<'a, H> {
         Ok(Spot { tracks: vec![track], items, ..Spot::at(span(start, end)) })
     }
 
+    /// The track that holds `item`: that of the run it came late to, for an item that did.
+    fn track_of(&self, item: ItemRef) -> TrackRef {
+        TrackRef {
+            run: sw_compare::home_of(&self.captures, item.run),
+            track: item.track,
+        }
+    }
+
     /// When `item` starts and ends in session time; `None` for one its track does not hold.
     fn times(&self, item: ItemRef) -> Option<(i64, i64)> {
-        let own = self.session.tapes().run(item.run).map(|(_, run)| (run.place().shift.0, run.snapshot()));
+        let run = self.track_of(item).run;
+        let own = self.session.tapes().run(run).map(|(_, run)| (run.place().shift.0, run.snapshot()));
         let Some((shift, written)) = own else {
             return sw_compare::attached_item(&self.captures, item).ok()?.map(|(start, end)| (start.0, end.0));
         };
-        let times = match written {
-            Some(run) => self.written(&run, item),
-            None => self.kept(item),
-        }?;
+        let store = self.captures.store();
+        let run = match written {
+            Some(written) => RunWithLate::written(store, written),
+            None => RunWithLate::kept(store, run).ok()?,
+        };
+        let times = run.times_of(item).ok()??;
         Some((times.start.saturating_add(shift), times.end.saturating_add(shift)))
-    }
-
-    /// The times of `item` of `run`, which the session writes.
-    fn written(&self, run: &RunSnapshot, item: ItemRef) -> Option<ItemTimes> {
-        let cache = self.captures.store().cache().clone();
-        run.tracks.get(&item.track)?.reads(cache).ok()?.times(item.ordinal).ok()?
-    }
-
-    /// The times of `item` of a finished run of the project.
-    fn kept(&self, item: ItemRef) -> Option<ItemTimes> {
-        let run = self.captures.store().read_run(item.run).ok()?;
-        run.events.event_reads(item.track).ok()?.times(item.ordinal).ok()?
     }
 
     /// Comment or marker `entry`, as the open project that holds it lists it; `None` for one of a compared project whose
@@ -542,9 +540,9 @@ impl<'a, H: LinkHost> Look<'a, H> {
                 TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => *track,
                 TargetOwned::Item(item) => {
                     spot.items.push(*item);
-                    TrackRef { run: item.run, track: item.track }
+                    self.track_of(*item)
                 }
-                TargetOwned::Items { first, .. } => TrackRef { run: first.run, track: first.track },
+                TargetOwned::Items { first, .. } => self.track_of(*first),
                 _ => continue,
             };
             if !spot.tracks.contains(&track) {

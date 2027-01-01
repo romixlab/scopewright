@@ -1,6 +1,7 @@
 //! The frames of a recorded track (CAN-5): a log read from a file, or what a device's bus left. They are read from the
 //! project's store a step at a time, away from the window's thread, into a table like that of a bus. A track that is still
-//! written is read on as it grows.
+//! written is read on as it grows. The table takes frames in order alone: one that came late before what was read has the track
+//! read again from its start.
 
 use egui::{Context, Ui};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -9,8 +10,8 @@ use sw_api::sw_api_types::{SourceRefOwned, TrackRef};
 use sw_api::sw_session_api::ChangeKind;
 use sw_can::bench::BusFile;
 use sw_can::table::{Came, FrameTable};
-use sw_capture::Captures;
-use sw_capture::eventfull_store::{EventReads, Store, StoreError};
+use sw_capture::eventfull_store::{JoinedReads, LateSeen, Store, StoreError};
+use sw_capture::{Captures, RunWithLate};
 use sw_commands::Commands;
 use sw_decode::Source;
 use sw_panels::{Api, Changes, Failed};
@@ -41,19 +42,39 @@ const NOT_IN_FRONT: &str = "The track is in another project: bring that one to t
 /// How far a track is read.
 #[derive(Default)]
 struct Cursor {
-    /// The ordinal of the next item.
+    /// The place of the next item.
     next: u64,
     /// When the first frame started, on the track's clock.
     first: Option<i64>,
+    /// When the last frame read started.
+    last: Option<i64>,
+    /// The late frames as they were at the last step.
+    seen: LateSeen,
     table: FrameTable,
     /// The table as the panel shows it.
     shown: Arc<FrameTable>,
+    /// The track is read again: the table of before is shown until that is done.
+    is_again: bool,
 }
 
 impl Cursor {
-    /// Takes the items of `reads` from where it stands, before the ordinal `end`, a step at most. True when none is left.
-    fn take(&mut self, reads: &EventReads<'_>, end: u64) -> Result<bool, StoreError> {
-        let held = reads.first_ordinal().unwrap_or(end).min(end);
+    /// Goes back to the start of the track when a late frame came before the last one read.
+    fn look_back(&mut self, reads: &JoinedReads<'_>) {
+        let changed = self.seen.changed_tick(reads);
+        if changed.zip(self.last).is_some_and(|(changed, last)| changed <= last) {
+            *self = Self {
+                seen: self.seen,
+                shown: Arc::clone(&self.shown),
+                is_again: true,
+                ..Self::default()
+            };
+        }
+    }
+
+    /// Takes the items of `reads` from where it stands, before the place `end`, a step at most. True when none is left.
+    fn take(&mut self, reads: &JoinedReads<'_>, end: u64) -> Result<bool, StoreError> {
+        self.look_back(reads);
+        let held = reads.first().unwrap_or(end).min(end);
         if held > self.next {
             // what went before the first look is told by nobody: the track holds no more of it
             if self.first.is_some() {
@@ -65,9 +86,10 @@ impl Cursor {
         if until <= self.next {
             return Ok(true);
         }
-        for item in reads.iter_items(self.next..until) {
+        for item in reads.iter_items(self.next..until)? {
             let item = item?;
             self.next = item.ordinal.saturating_add(1);
+            self.last = Some(item.start);
             let first = *self.first.get_or_insert(item.start);
             match RxFrameOwned::from_ww_bytes_owned(&item.payload) {
                 Ok(received) => self.table.push(Came {
@@ -79,8 +101,12 @@ impl Cursor {
             }
         }
         self.next = self.next.max(until);
-        self.shown = Arc::new(self.table.clone());
-        Ok(until >= end)
+        let is_end = until >= end;
+        if is_end || !self.is_again {
+            self.shown = Arc::new(self.table.clone());
+            self.is_again = false;
+        }
+        Ok(is_end)
     }
 }
 
@@ -110,17 +136,10 @@ fn step(captures: &Captures, track: TrackRef, cursor: &Mutex<Cursor>) -> Result<
 
 /// Moves `cursor` a step on in `track` of `store`. True when it has all that the track holds.
 fn read_on(store: &Store, track: TrackRef, cursor: &mut Cursor) -> Result<bool, StoreError> {
-    if let Some(live) = store.snapshot()?.runs.remove(&track.run) {
-        let Some(live) = live.tracks.get(&track.track) else {
-            return Ok(true);
-        };
-        // items still open may take another place: they are read once they are final
-        return cursor.take(&live.reads(store.cache().clone())?, live.stable_items());
-    }
-    let held = store.read_run(track.run)?;
-    let chain = held.chain_of(track.track);
-    let reads = chain.event_reads(track.track)?;
-    let end = reads.end_ordinal();
+    let run = RunWithLate::open(store, track.run)?;
+    let Some(reads) = run.events(track.track)? else { return Ok(true) };
+    // items still open may take another place: they are read once they are final
+    let end = run.settled_end(track.track, &reads)?;
     cursor.take(&reads, end)
 }
 
@@ -247,5 +266,48 @@ impl Recorded {
         if let Some(why) = &self.trouble {
             props::notice(ui, Tone::Warn, format!("Frames may be missing: {why}"));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_can::table::Entry;
+    use sw_late_testkit::{LateTrack, of_items};
+    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+    use ww_can_bus::CanId;
+
+    /// A received frame with the one byte `data`.
+    fn frame(data: u8) -> Vec<u8> {
+        let frame = sw_can::data_frame(CanId::standard(0x100).expect("11 bits"), &[data]).expect("a frame");
+        RxFrameOwned { frame, filter: None }.to_ww_bytes_owned().expect("the frame encodes")
+    }
+
+    /// The time and the byte of each frame `cursor` shows, once it read all of `made`.
+    fn shown(made: &LateTrack, cursor: &mut Cursor) -> Vec<(i64, u8)> {
+        let track = TrackRef { run: made.run, track: made.track };
+        while !read_on(made.captures.store(), track, cursor).expect("the track reads") {}
+        let frames = cursor.shown.recent().map(|entry| match entry {
+            Entry::Frame(came) => (came.at.expect("a time").get(), came.frame.data[0]),
+            Entry::Lost(count) => panic!("{count:?} are lost"),
+        });
+        frames.collect()
+    }
+
+    #[test]
+    fn a_frame_that_came_late_stands_in_its_place() {
+        let mut made = LateTrack::new(&of_items("RxFrame"));
+        for (at, data) in [(10, 1), (30, 3), (40, 4)] {
+            made.push(at, &frame(data));
+        }
+        made.push_late(20, &frame(2));
+        let mut cursor = Cursor::default();
+        assert_eq!(shown(&made, &mut cursor), [(0, 1), (10, 2), (20, 3), (30, 4)]);
+        made.push_late(35, &frame(9));
+        assert_eq!(shown(&made, &mut cursor), [(0, 1), (10, 2), (20, 3), (25, 9), (30, 4)], "read again, none twice");
+        made.push(50, &frame(5));
+        made.push_late(45, &frame(6));
+        let all = [(0, 1), (10, 2), (20, 3), (25, 9), (30, 4), (35, 6), (40, 5)];
+        assert_eq!(shown(&made, &mut cursor), all);
     }
 }

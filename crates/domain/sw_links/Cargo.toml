@@ -37,5 +37,9 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
+[dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
+
 [lints]
 workspace = true

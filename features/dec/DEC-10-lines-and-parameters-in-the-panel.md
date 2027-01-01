@@ -21,3 +21,4 @@ agents:
 - The parameters of a decoder show as a form made from their type, with their first values.
 - A value the decoder does not take is told at its field, before the decoder is attached.
 - What the session refuses shows at the line or field it names.
+- A capture that the recording got late names the channels as any other.

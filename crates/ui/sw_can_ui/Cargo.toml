@@ -48,6 +48,8 @@ ww_si = { workspace = true, features = ["std"] }
 rfd = { workspace = true }
 
 [dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }

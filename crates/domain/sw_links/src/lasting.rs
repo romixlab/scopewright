@@ -15,6 +15,7 @@ use sw_session_api::ChangeKind;
 use sw_track_reads::TrackHost as _;
 use sw_view_api::ViewError;
 use wire_weaver::call::CallError;
+use ww_si::units::Item;
 use ww_si::{Index, Nanos};
 
 /// The place of `target` in `session`, whose project is called `name`: the track when it is on one, its time, its item and
@@ -42,10 +43,16 @@ pub fn place_in<H: LinkHost>(host: &H, session: SessionId, (name, target): (&str
     };
     Ok(Place {
         track: track.map(|at| Track { name: look.label(at).unwrap_or_default(), at: Some(at) }),
-        item: spot.items.first().map(|item| Index::new(item.ordinal)),
+        item: spot.items.first().and_then(|item| lasting_item(*item, track)),
         time: (time.at.is_some() || time.view.is_some()).then_some(time),
         ..Place::of(captures.store().project().id(), name)
     })
+}
+
+/// The number of `item` on its track, as a link gives it beside `track`. `None` for one that came late: another run holds it, and
+/// its number there is that of another item of the track. Such a link leads to the item's time.
+fn lasting_item(item: ItemRef, track: Option<TrackRef>) -> Option<Index<Item, u64>> {
+    track.is_none_or(|track| track.run == item.run).then_some(Index::new(item.ordinal))
 }
 
 /// Shows, as `by`, what of `place` is in `session`, as a click on a link to it does; what is not there, in words.
@@ -217,4 +224,26 @@ fn run_clock(captures: &Captures, track: TrackRef) -> Option<(Clock, Ticks)> {
 /// UTC, and what to add to a time on it for the session's.
 fn utc(captures: &Captures) -> (Clock, Ticks) {
     (Clock::Utc, Ticks(captures.session().wall_zero().0.saturating_neg()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_late_testkit::LateTrack;
+
+    #[test]
+    fn a_lasting_link_gives_no_number_of_an_item_that_came_late() {
+        let made = LateTrack::of_texts().close();
+        let [(holder, ordinal)] = made.late()[..] else {
+            panic!("one item came late")
+        };
+        let track = TrackRef {
+            run: sw_compare::home_of(&made.captures, holder),
+            track: made.track,
+        };
+        assert_eq!(track.run, made.run, "its track is that of the run it came late to");
+        let item = |run, ordinal| ItemRef { run, track: made.track, ordinal };
+        assert_eq!(lasting_item(item(holder, ordinal), Some(track)), None);
+        assert_eq!(lasting_item(item(made.run, 1), Some(track)), Some(Index::new(1)));
+    }
 }

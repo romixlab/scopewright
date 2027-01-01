@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::eventfull_store::{EventReads, StoreError};
-use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
+use sw_capture::eventfull_store::{JoinedReads, StoreError};
+use sw_capture::{Captures, DEVICE_DIMENSION, RunId, RunWithLate, TrackId};
 use sw_decode::{DecodeError, channels_of};
 use sw_items::logic::{ANALYZER_DIMENSION, LOGIC_MARK_LABEL, LogicMarkOwned, LogicTakeOwned, LogicWhatOwned};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
@@ -98,21 +98,16 @@ fn tells_of(marks: &TrackDefOwned, lane: &TrackDefOwned) -> bool {
 
 /// What the newest capture on the track `marks` of `run` was set to; `None` while none is told.
 fn take_of(captures: &Captures, (run, marks): (RunId, TrackId)) -> Result<Option<LogicTakeOwned>, StoreError> {
-    let store = captures.store();
-    if let Some(live) = store.snapshot()?.runs.remove(&run) {
-        let Some(live) = live.tracks.get(&marks) else { return Ok(None) };
-        return newest_take(&live.reads(store.cache().clone())?, live.stable_items());
-    }
-    let held = store.read_run(run)?;
-    let reads = held.chain_of(marks).event_reads(marks)?;
-    let end = reads.end_ordinal();
+    let run = RunWithLate::open(captures.store(), run)?;
+    let Some(reads) = run.events(marks)? else { return Ok(None) };
+    let end = run.settled_end(marks, &reads)?;
     newest_take(&reads, end)
 }
 
-/// The newest capture `reads` tells of before the ordinal `end`.
-fn newest_take(reads: &EventReads<'_>, end: u64) -> Result<Option<LogicTakeOwned>, StoreError> {
-    let from = end.saturating_sub(MARKS_MAX.get()).max(reads.first_ordinal().unwrap_or(end));
-    for item in reads.iter_items(from..end).rev() {
+/// The newest capture `reads` tells of before the place `end`.
+fn newest_take(reads: &JoinedReads<'_>, end: u64) -> Result<Option<LogicTakeOwned>, StoreError> {
+    let from = end.saturating_sub(MARKS_MAX.get()).max(reads.first().unwrap_or(end));
+    for item in reads.iter_items(from..end)?.rev() {
         // a mark of a later version is passed over
         if let Ok(mark) = LogicMarkOwned::from_ww_bytes_owned(&item?.payload)
             && let LogicWhatOwned::Taken(take) = mark.what
@@ -186,7 +181,12 @@ fn number_of(name: &SignalNameOwned, wire: u32) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_items::logic::{LOGIC_MARK_PATH, LogicLineOwned, LogicWayOwned};
+    use sw_late_testkit::{LateTrack, of_items};
+    use ww_api::prelude::MaxLen;
     use ww_api::prelude::UNib32;
+    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+    use ww_si::{Hertz, Nanos};
     use ww_tape::bank::{ScopeDefOwned, SignalDefOwned, SignalLevels, WireRange};
 
     fn signal(width: u32) -> SignalDefOwned {
@@ -244,5 +244,47 @@ mod tests {
         ];
         assert_eq!(names, expected);
         assert!((0..8).eq(named.iter().map(|named| named.number.get())), "numbered through");
+    }
+
+    /// The mark `what` at `at`.
+    fn mark(at: i64, what: LogicWhatOwned) -> Vec<u8> {
+        let mark = LogicMarkOwned { start: Nanos::new(at), end: Nanos::new(at), what };
+        mark.to_ww_bytes_owned().expect("a mark encodes")
+    }
+
+    /// A capture of the one line called `name`.
+    fn take(name: &str) -> LogicWhatOwned {
+        let line = LogicLineOwned {
+            channel: Index::new(4),
+            name: MaxLen::new(name.to_owned()).expect("short"),
+        };
+        LogicWhatOwned::Taken(LogicTakeOwned {
+            way: LogicWayOwned::Stream,
+            lines: MaxLen::new(vec![line]).expect("one"),
+            rate_asked: Hertz::mega(1_u32),
+            rate: Hertz::mega(1_u32),
+            threshold: None,
+            samples: Count::new(0),
+            ended: None,
+        })
+    }
+
+    #[test]
+    fn a_capture_told_late_names_the_channels() {
+        let mut made = LateTrack::new(&of_items(LOGIC_MARK_PATH));
+        made.push(10, &mark(10, take("old")));
+        made.push(30, &mark(30, LogicWhatOwned::Triggered));
+        made.push_late(20, &mark(20, take("new")));
+        let names = |captures: &Captures, of: (RunId, TrackId)| {
+            let take = take_of(captures, of).expect("the track reads");
+            named(Count::new(1), take.as_ref())
+                .into_iter()
+                .map(|channel| (channel.number.get(), channel.name))
+                .collect::<Vec<_>>()
+        };
+        let expected = [(4, "new".to_owned())];
+        assert_eq!(names(&made.captures, (made.run, made.track)), expected);
+        let made = made.close();
+        assert_eq!(names(&made.captures, (made.run, made.track)), expected, "after the run closed");
     }
 }

@@ -101,6 +101,8 @@ sw_export_ui = { workspace = true }
 sw_module_menus = { workspace = true }
 
 [dev-dependencies]
+# a track with an item that came late
+sw_late_testkit = { workspace = true }
 eventfull_orientation = { workspace = true, features = ["std"] }
 # the Spectrum view beside the timeline (TL-291)
 sw_spectrum_ui = { workspace = true }

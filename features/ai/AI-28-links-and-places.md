@@ -57,3 +57,4 @@ agents:
 - Missing: a whole track and a source get no light in the timeline.
 - Missing: a decoder's lane is on no tape, so no link leads to it. The reads of `capture` have it (TL-7).
 - Missing: `reveal` finds neither of two equal tiles restored from a saved arrangement.
+- An item that came late to its track is shown by the run that holds it, on the lane of the track it came to.

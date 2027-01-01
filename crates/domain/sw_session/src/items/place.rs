@@ -20,9 +20,9 @@ pub(super) enum Spot {
     Track(TrackRef, Place),
     /// A stretch of the lane of an analysis, which the project need not hold.
     Lane(TrackId, Place),
-    /// Items of a track in a row, from the first, how many, and when they were; no time when the track does not hold
+    /// Items of a track in a row, from the first, how many, and when they were; the track instead when it does not hold
     /// them all.
-    Items(ItemRef, NonZeroU64, Option<Place>),
+    Items(ItemRef, NonZeroU64, Result<Place, TrackRef>),
     /// A comment or marker.
     Entry(EntryRef),
 }
@@ -74,15 +74,19 @@ impl Tapes {
         span.map(Place::Span).ok_or(ItemError::Lookup(LookupError::UnknownTape))
     }
 
-    /// From the start of item `first` to the end of the item `count` - 1 after it; `None` when its track does not
-    /// hold them all.
-    fn items_place(&self, first: ItemRef, count: NonZeroU64) -> Result<Option<Place>, ItemError> {
-        let own = self.run(first.run).map(|(_, run)| run);
+    /// From the start of item `first` to the end of the item `count` - 1 after it in the run that holds it; their track when
+    /// it does not hold them all. An item that came late is one of the track of the run it came late to.
+    fn items_place(&self, first: ItemRef, count: NonZeroU64) -> Result<Result<Place, TrackRef>, ItemError> {
+        let track = TrackRef {
+            run: sw_compare::home_of(self.captures(), first.run),
+            track: first.track,
+        };
+        let own = self.run(track.run).map(|(_, run)| run);
         if own.is_none() {
-            self.attached_whole(first.run)?;
+            self.attached_whole(track.run)?;
         }
         let Some(ordinal) = first.ordinal.checked_add(count.get() - 1) else {
-            return Ok(None);
+            return Ok(Err(track));
         };
         let last = ItemRef { ordinal, ..first };
         let times = |item| {
@@ -93,9 +97,9 @@ impl Tapes {
             Ok(times.map(|(start, end)| (start.0, end.0)))
         };
         let (Some((start, _)), Some((_, end))) = (times(first)?, times(last)?) else {
-            return Ok(None);
+            return Ok(Err(track));
         };
-        Ok(Some(match TickSpan::new(Tick(start), Tick(end)) {
+        Ok(Ok(match TickSpan::new(Tick(start), Tick(end)) {
             Some(span) if start != end => Place::Span(span),
             _ => Place::At(Tick(start)),
         }))
@@ -140,16 +144,15 @@ impl Spot {
             Self::Track(track, _) if !holds(model, *track) => return lookup(LookupError::UnknownTrack),
             Self::Track(track, place) => anchor(clock, *place, OnOwned::Track(track.track)),
             Self::Lane(track, place) => anchor(clock, *place, OnOwned::Track(*track)),
-            Self::Items(item, _, None) => {
-                let track = TrackRef { run: item.run, track: item.track };
-                let known = holds(model, track);
+            Self::Items(_, _, Err(track)) => {
+                let known = holds(model, *track);
                 return lookup(if known {
                     LookupError::UnknownItem
                 } else {
                     LookupError::UnknownTrack
                 });
             }
-            Self::Items(first, count, Some(place)) => {
+            Self::Items(first, count, Ok(place)) => {
                 anchor(clock, *place, OnOwned::Items { first: *first, count: count.get(), field: String::new() })
             }
             Self::Entry(entry) => on_entry(model, *entry, (now, clock))?,
