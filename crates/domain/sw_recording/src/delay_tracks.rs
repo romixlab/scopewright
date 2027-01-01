@@ -10,8 +10,6 @@
 use crate::host::RecordHost;
 use crate::state::delays::DelayTracks;
 use crate::streaming::Streaming;
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::Mutex;
 use std::sync::{Arc, OnceLock};
 use sw_api_types::{SOURCE_PATH_MAX, SessionTime};
 use sw_capture::Tick;
@@ -243,6 +241,7 @@ fn hash() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
     use sw_capture::TrackId;
     use wire_weaver::by_path::item_at;
 

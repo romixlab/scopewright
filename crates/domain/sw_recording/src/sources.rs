@@ -41,8 +41,6 @@ use sw_devices::{
     Blocked, DeviceStream, DeviceStreams, Feed, InputReadings, ReadingClock, SOUND_KEY_PREFIX, SoundInput, StreamReadings, StreamsError,
     device_streams,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use sw_session_api::WhenBack;
 use sw_session_api::{RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned};
 use sw_session_host::host::Clock;
 use sw_session_host::lock::locked;
@@ -350,6 +348,7 @@ mod tests {
     use super::*;
     use crate::state::inputs::WHEN_BACK_MAX;
     use futures_lite::future::block_on;
+    use sw_session_api::WhenBack;
 
     /// A device that answers a request to open a stream with the arguments it got.
     struct Echo;
