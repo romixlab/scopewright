@@ -110,17 +110,21 @@ enum Plan {
     },
 }
 
+/// Finds the channels of the file `name` by the format it has.
+async fn find(desk: &mut Desk, name: &str) -> ReadResult<Found> {
+    let head = desk.bytes(0, desk.size().min(HEAD_LEN)).await?;
+    if head.starts_with(SIGNATURE) {
+        channel::find(desk, name, &head).await
+    } else if has_extension(name, &[OWN]) || head.starts_with(b"PK") {
+        Err(unfit(Place::All, OWN_REFUSED))
+    } else {
+        rows::find(desk).await
+    }
+}
+
 async fn read(request: RequestOwned, mut desk: Desk) -> ReadResult<RestOwned> {
     let (name, size) = (&request.file.name, Bytes::new(desk.size()));
-    let head = desk.bytes(0, size.get().min(HEAD_LEN)).await?;
-    let found = if head.starts_with(SIGNATURE) {
-        channel::find(&mut desk, name, &head).await?
-    } else if has_extension(name, &[OWN]) || head.starts_with(b"PK") {
-        return Err(unfit(Place::All, OWN_REFUSED));
-    } else {
-        rows::find(&mut desk).await?
-    };
-    let Found { channels, told, plan } = found;
+    let Found { channels, told, plan } = find(&mut desk, name).await?;
     let wanted = desk.choose(channels.found(name, told)?).await;
     let Some(recording) = wanted.recordings.first() else {
         return Ok(RestOwned::default());

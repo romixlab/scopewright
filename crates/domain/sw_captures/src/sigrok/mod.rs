@@ -18,7 +18,7 @@ use crate::curve::NANOS_A_SECOND;
 use crate::lane::Lane;
 use crate::recording::{Channels, fits};
 use crate::told::Told;
-use crate::zip::{self, Directory, End, Entry, FILE_HEAD_LEN, LONG_END_LEN, TAIL_MAX, UNPACKED_STEP_MAX, ZipError};
+use crate::zip::{self, Directory, End, Entry, FILE_HEAD_LEN, LONG_END_LEN, TAIL_MAX, UNPACKED_STEP_MAX, Unpacker, ZipError};
 use chunks::{Chunks, chunks};
 use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned, RestOwned, Sure};
 use eventfull_reader_module::tables::{JobErrorOwned, Place, sentence};
@@ -152,21 +152,25 @@ async fn text(desk: &mut Desk, entries: &[Entry], name: &str, most: Bytes<u64>) 
         return Err(too_large(sentence(&format!("Its part {name} has more than {} bytes.", most.get()))));
     }
     let damaged = |error: ZipError| refused(&format!("its part {name} does not read, as {error}"));
-    let mut unpacker = entry.unpacker().map_err(damaged)?;
+    let unpacker = entry.unpacker().map_err(damaged)?;
     let head = desk.bytes(entry.at.get(), FILE_HEAD_LEN.get()).await?;
     let first = entry.first_byte(&head).map_err(damaged)?;
     let packed = desk.bytes(first.get(), entry.packed_len.get()).await?;
+    unpacked(unpacker, &packed).map_err(damaged)
+}
+
+/// All that `packed` unpacks to.
+fn unpacked(mut unpacker: Unpacker, packed: &[u8]) -> Result<Vec<u8>, ZipError> {
     let (mut text, mut piece, mut used) = (Vec::new(), Vec::new(), 0);
     loop {
-        let taken = unpacker.step(packed.get(used..).unwrap_or_default(), &mut piece).map_err(damaged)?;
+        let taken = unpacker.step(packed.get(used..).unwrap_or_default(), &mut piece)?;
         used += taken.get() as usize;
         text.extend_from_slice(&piece);
         if taken.get() == 0 && piece.is_empty() {
             break;
         }
     }
-    unpacker.finish().map_err(damaged)?;
-    Ok(text)
+    unpacker.finish().map(|()| text)
 }
 
 /// The channels that `metadata` names, with the files of their samples among `entries`.

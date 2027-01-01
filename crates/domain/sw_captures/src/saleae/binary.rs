@@ -18,9 +18,9 @@ pub const TIME_LEN: Bytes<u64> = Bytes::new(8);
 pub const VOLTS_LEN: Bytes<u64> = Bytes::new(4);
 
 /// The bytes before the runs, without their count.
-const HEAD_LEN: u64 = 16;
+const HEAD_LEN: Bytes<u64> = Bytes::new(16);
 /// The bytes of the count of runs.
-const COUNT_LEN: u64 = 8;
+const COUNT_LEN: Bytes<u64> = Bytes::new(8);
 
 /// Why a file is none that is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,8 +79,8 @@ pub struct Run {
 pub struct Runs {
     kind: Kind,
     version: i32,
-    size: u64,
-    at: u64,
+    size: Bytes<u64>,
+    at: Bytes<u64>,
     /// The runs still to find; `None` before their count is read.
     left: Option<u64>,
     found: Vec<Run>,
@@ -107,7 +107,7 @@ impl Runs {
         Ok(Self {
             kind,
             version,
-            size: size.get(),
+            size,
             at: HEAD_LEN,
             left: (version == 0).then_some(1),
             found: Vec::new(),
@@ -131,13 +131,13 @@ impl Runs {
     }
 
     /// The bytes before the samples of a run.
-    fn run_head(&self) -> u64 {
-        match (self.version, self.kind) {
+    fn run_head(&self) -> Bytes<u64> {
+        Bytes::new(match (self.version, self.kind) {
             (0, Kind::Digital) => 28,
             (0, Kind::Analog) => 32,
             (_, Kind::Digital) => 36,
             (_, Kind::Analog) => 40,
-        }
+        })
     }
 
     /// Which bytes it has to see next: their place and their number. `None` once all runs are found.
@@ -151,7 +151,7 @@ impl Runs {
             self.is_cut = true;
             return None;
         }
-        Some((Bytes::new(self.at), Bytes::new(len)))
+        Some((self.at, len))
     }
 
     /// Takes the `bytes` it wanted.
@@ -166,7 +166,7 @@ impl Runs {
             if runs > RUNS_MAX.get() {
                 return Err(BinaryError::TooMany(runs));
             }
-            (self.left, self.at) = (Some(runs), self.at + COUNT_LEN);
+            (self.left, self.at) = (Some(runs), self.at.saturating_add(COUNT_LEN));
             return Ok(());
         };
         let run = match self.kind {
@@ -177,16 +177,16 @@ impl Runs {
             self.is_cut = true;
             return Ok(());
         };
-        let at = self.at + self.run_head();
+        let at = self.at.saturating_add(self.run_head());
         let unit = match self.kind {
-            Kind::Digital => TIME_LEN.get(),
-            Kind::Analog => VOLTS_LEN.get(),
+            Kind::Digital => TIME_LEN,
+            Kind::Analog => VOLTS_LEN,
         };
-        let there = self.size.saturating_sub(at) / unit;
+        let there = self.size.saturating_sub(at).get() / unit.get();
         self.is_cut = run.items.get() > there;
         run.items = Count::new(run.items.get().min(there));
-        run.at = Bytes::new(at);
-        self.at = at + run.items.get() * unit;
+        run.at = at;
+        self.at = at.saturating_add(Bytes::new(run.items.get() * unit.get()));
         self.left = Some(left - 1);
         self.found.push(run);
         Ok(())

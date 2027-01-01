@@ -16,7 +16,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::eventfull_core::RunRecordOwned;
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Tick, TickSpan};
-use ww_si::Bytes;
+use ww_si::units::Sample;
+use ww_si::{Bytes, Count};
 use ww_tape::{ClockDefOwned, DescribeOwned, GridDefOwned, ItemNum, Ratio64, SeriesGrid, TrackKindOwned, TrackNum};
 
 /// The record and options for the run, until it begins.
@@ -157,9 +158,9 @@ impl Samples {
     }
 
     /// Goes on by `samples`; gives where they start and end.
-    fn go_on(&mut self, samples: u64) -> (Tick, Tick) {
+    fn go_on(&mut self, samples: Count<Sample, u64>) -> (Tick, Tick) {
         let start = self.tick(self.next);
-        self.next = self.next.saturating_add(samples);
+        self.next = self.next.saturating_add(samples.get());
         (start, self.tick(self.next))
     }
 }
@@ -226,7 +227,7 @@ impl WriteItems for ItemsWriter {
     fn push_flagged<T: FeedSample>(&mut self, track: TrackNum, values: &[T], flags: u32) -> Result<(), OutputError> {
         self.out.push_flagged(track, values, flags)?;
         if let Some(samples) = self.series.get_mut(&track) {
-            let span = samples.go_on(values.len() as u64 / samples.channels);
+            let span = samples.go_on(Count::new(values.len() as u64 / samples.channels));
             self.reached(span);
         }
         Ok(())
@@ -236,7 +237,7 @@ impl WriteItems for ItemsWriter {
         let (track, items) = (gap.track, gap.items);
         self.out.gap(gap)?;
         if let Some(samples) = self.series.get_mut(&track) {
-            let span = samples.go_on(items);
+            let span = samples.go_on(Count::new(items));
             self.reached(span);
         }
         Ok(())
@@ -267,10 +268,10 @@ mod tests {
             grid: (0, Tick(0)),
             next: 0,
         };
-        assert_eq!(samples.go_on(24), (Tick(0), Tick(1_000)), "24 MHz");
-        assert_eq!(samples.go_on(1), (Tick(1_000), Tick(1_041)));
+        assert_eq!(samples.go_on(Count::new(24)), (Tick(0), Tick(1_000)), "24 MHz");
+        assert_eq!(samples.go_on(Count::new(1)), (Tick(1_000), Tick(1_041)));
         // a pause: the next sample is number 25
         samples.grid = (25, Tick(5_000));
-        assert_eq!(samples.go_on(3), (Tick(5_000), Tick(5_125)));
+        assert_eq!(samples.go_on(Count::new(3)), (Tick(5_000), Tick(5_125)));
     }
 }

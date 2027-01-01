@@ -4,7 +4,7 @@ use super::{ANALOG_UNIT, Bits, PACKED_PIECE, Parts, Samples};
 use crate::lane::Lane;
 use crate::recording::{Channels, tick};
 use crate::told::Told;
-use crate::zip::{Entry, FILE_HEAD_LEN, ZipError};
+use crate::zip::{Entry, FILE_HEAD_LEN, Unpacker, ZipError};
 use eventfull_reader_module::api::RestOwned;
 use eventfull_reader_module::{Recording, Result as ReadResult};
 use sw_capture::Tick;
@@ -57,6 +57,29 @@ struct Source<'r> {
     told: Told,
 }
 
+/// The packed bytes of an entry, which are read piece by piece.
+struct Packed {
+    /// Where the bytes that are not read yet begin.
+    at: Bytes<u64>,
+    /// How many they are.
+    left: Bytes<u64>,
+    piece: Vec<u8>,
+    /// How many bytes of the piece are unpacked.
+    used: usize,
+}
+
+impl Packed {
+    /// The bytes of the piece that are not unpacked yet.
+    fn unused(&self) -> &[u8] {
+        self.piece.get(self.used..).unwrap_or_default()
+    }
+
+    /// Whether the piece is used up, and not the last one.
+    fn wants_more(&self) -> bool {
+        self.used == self.piece.len() && self.left.get() > 0
+    }
+}
+
 /// Writes the samples of `parts` on the tracks of `channels`.
 pub(super) async fn write((out, size): (Recording<'_>, Bytes<u64>), channels: &Channels, parts: &Parts) -> ReadResult<RestOwned> {
     let logic = parts.logic.as_ref().filter(|_| Lane::is_wanted(&out));
@@ -107,35 +130,47 @@ impl Source<'_> {
 
     /// Writes the samples in `entry`. Gives the unpacked bytes that are missing, and why they are.
     async fn chunk(&mut self, target: &Target<'_>, samples: &mut Samples, entry: &Entry) -> ReadResult<(Bytes<u64>, Result<(), ZipError>)> {
-        let mut unpacker = match entry.unpacker() {
-            Ok(unpacker) => unpacker,
+        let (mut unpacker, mut packed) = match self.open(entry).await? {
+            Ok(opened) => opened,
             Err(error) => return Ok((entry.len, Err(error))),
         };
-        let mut at = match self.first_byte(entry).await? {
-            Ok(first) => first.get(),
-            Err(error) => return Ok((entry.len, Err(error))),
-        };
-        let mut left = entry.packed_len.get();
-        let (mut packed, mut used, mut piece) = (Vec::new(), 0, Vec::new());
+        let mut piece = Vec::new();
         loop {
-            if used == packed.len() && left > 0 {
-                let next = left.min(PACKED_PIECE.get());
-                (packed, used) = (self.out.bytes(at, next).await?, 0);
-                (at, left) = (at + next, left - next);
-                self.read = Bytes::new(self.read.get().saturating_add(next));
-            }
-            let taken = match unpacker.step(packed.get(used..).unwrap_or_default(), &mut piece) {
+            self.refill(&mut packed).await?;
+            let taken = match unpacker.step(packed.unused(), &mut piece) {
                 Ok(taken) => taken.get(),
                 Err(error) => return Ok((unpacker.left(), Err(error))),
             };
-            used += taken as usize;
+            packed.used += taken as usize;
             target.push(&mut self.out, samples, &piece).await?;
             self.out.rest(Some(share_read((self.read, self.all)))).await;
             let is_still = taken == 0 && piece.is_empty();
-            if is_still && (left == 0 || used < packed.len()) {
+            if is_still && !packed.wants_more() {
                 return Ok((unpacker.left(), unpacker.finish()));
             }
         }
+    }
+
+    /// What unpacks `entry`, and its packed bytes, of which none is read yet.
+    async fn open(&mut self, entry: &Entry) -> ReadResult<Result<(Unpacker, Packed), ZipError>> {
+        let unpacker = match entry.unpacker() {
+            Ok(unpacker) => unpacker,
+            Err(error) => return Ok(Err(error)),
+        };
+        let first = self.first_byte(entry).await?;
+        Ok(first.map(|at| (unpacker, Packed { at, left: entry.packed_len, piece: Vec::new(), used: 0 })))
+    }
+
+    /// Reads the next piece of `packed` once the one before is used up.
+    async fn refill(&mut self, packed: &mut Packed) -> ReadResult<()> {
+        if packed.wants_more() {
+            let next = packed.left.min(PACKED_PIECE);
+            (packed.piece, packed.used) = (self.out.bytes(packed.at.get(), next.get()).await?, 0);
+            packed.at = packed.at.saturating_add(next);
+            packed.left = packed.left.saturating_sub(next);
+            self.read = self.read.saturating_add(next);
+        }
+        Ok(())
     }
 
     /// Where the packed bytes of `entry` begin, when all of them lie in the file.
