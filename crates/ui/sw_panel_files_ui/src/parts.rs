@@ -152,20 +152,12 @@ impl Part {
     pub(crate) fn state(&self, node: &NodeOwned, from: Sources<'_>, may_set: Result<(), &str>) -> State {
         let is_control = is_control(&node.kind);
         let off = |why: &str| if is_control { State::not_now(why) } else { State::unread(why) };
-        let (state, effects) = match &self.bound {
-            Bound::None => return State::Ready,
-            Bound::Off(why) => return off(why),
-            Bound::Setting(key, _) => (from.settings.state(key), None),
-            Bound::Waiting | Bound::Item(_) => {
-                let Some((seat, path)) = item_of(node, from) else {
-                    return State::Ready;
-                };
-                let effects = match &self.bound {
-                    Bound::Item(fit) => Some((seat, fit.effects)),
-                    _ => None,
-                };
-                (seat.state(path), effects)
-            }
+        let item = item_of(node, from);
+        let state = match (&self.bound, item) {
+            (Bound::Off(why), _) => return off(why),
+            (Bound::Setting(key, _), _) => from.settings.state(key),
+            (Bound::Waiting | Bound::Item(_), Some((seat, path))) => seat.state(path),
+            (Bound::None | Bound::Waiting | Bound::Item(_), _) => return State::Ready,
         };
         if matches!(state, State::Gone(_) | State::Unread(_) | State::NotNow(_) | State::Busy { .. }) {
             return state;
@@ -179,10 +171,16 @@ impl Part {
         if !is_control {
             return self.shown(state);
         }
-        if let Some(why) = may_set.err().map(str::to_owned).or_else(|| self.hold.clone()) {
-            return State::not_now(why);
+        let held = may_set.err().map(str::to_owned).or_else(|| self.hold.clone());
+        held.or_else(|| self.unasked(item?.0)).map_or(state, State::not_now)
+    }
+
+    /// Why a call or a write of it that asks first cannot ask at `seat`, as [unasked] says.
+    fn unasked(&self, seat: &Seat) -> Option<String> {
+        match &self.bound {
+            Bound::Item(fit) => unasked(seat, fit.effects),
+            _ => None,
         }
-        effects.and_then(|(seat, effects)| unasked(seat, effects)).map_or(state, State::not_now)
     }
 
     /// `state` of a part that shows its value.

@@ -22,6 +22,7 @@ ww_panel_kdl = { workspace = true }
 # the numbers of a device with their units
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]
 workspace = true

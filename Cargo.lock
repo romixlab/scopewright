@@ -12719,6 +12719,7 @@ dependencies = [
  "ww_panel_kdl",
  "ww_quantity",
  "ww_self",
+ "ww_si",
 ]
 
 [[package]]

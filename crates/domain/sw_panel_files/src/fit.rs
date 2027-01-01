@@ -106,12 +106,7 @@ fn control(
     match kind {
         KindOwned::Button { .. } => button(path, item, fit),
         KindOwned::Field { min, max, step, .. } | KindOwned::Slider { min, max, step, .. } => {
-            let mut fit = set(path, item, fit)?;
-            if fit.measure.is_none() {
-                return Err(format!("{path} is no number, and a field sets one"));
-            }
-            fit.limits = limits(panel, &fit, [*min, *max, *step])?;
-            Ok(fit)
+            numbered(panel, path, set(path, item, fit)?, [*min, *max, *step])
         }
         KindOwned::Switch { .. } => {
             let fit = set(path, item, fit)?;
@@ -190,6 +185,15 @@ fn set(path: &str, item: &ApiItemOwned, fit: Fit) -> Result<Fit, String> {
         ApiItemKindOwned::Property { .. } => Err(format!("{path} can only be read")),
         _ => Err(format!("{path} is no property, and only a property can be set")),
     }
+}
+
+/// `fit` for a part that sets a number, within the lower end, the upper end and the step of the panel.
+fn numbered(panel: &PanelOwned, path: &str, mut fit: Fit, ends: [Option<Number>; 3]) -> Result<Fit, String> {
+    if fit.measure.is_none() {
+        return Err(format!("{path} is no number, and a field sets one"));
+    }
+    fit.limits = limits(panel, &fit, ends)?;
+    Ok(fit)
 }
 
 fn button(path: &str, item: &ApiItemOwned, fit: Fit) -> Result<Fit, String> {
