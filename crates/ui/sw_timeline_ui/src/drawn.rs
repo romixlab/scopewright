@@ -371,7 +371,7 @@ impl Drawn {
         self.tell_drawn(now.at, commands);
         let picked = crate::selected::follow(ui, commands, self, response.selection_action);
         let session = crate::marks::Session { commands, captures: &self.captures };
-        let on_lane = response.lane_action.or(clicked);
+        let on_lane = response.lane_action.or(clicked).or_else(|| self.rows.chosen_on_bank());
         #[cfg(not(target_arch = "wasm32"))]
         let on_lane = on_lane.or_else(|| crate::packets::of_lane(picked.as_deref()));
         #[cfg(not(target_arch = "wasm32"))]
@@ -415,7 +415,7 @@ impl Drawn {
     fn follow_looks(&mut self, ui: &egui::Ui, commands: &Commands) {
         let looks = commands.looks_revision();
         let orientation = self.layout.arrangement.orientation;
-        let is_renamed = self.rows.follow(ui, &self.captures, (&self.timeline, &self.view, self.lanes_area, orientation));
+        let is_renamed = self.rows.follow(ui, &self.captures, &mut self.timeline, (&self.view, self.lanes_area, orientation));
         if looks != self.looks || is_renamed {
             self.looks = looks;
             self.timeline.set_decoders(Arc::new(self.rows.decoders(commands)));

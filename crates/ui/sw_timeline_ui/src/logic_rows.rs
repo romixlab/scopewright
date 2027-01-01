@@ -6,7 +6,10 @@
 //!
 //! Captures of the same channels share a lane, and each has names of its own: the lane shows those of the capture under the
 //! pointer, else of the one under the cursor, else of the last.
+//!
+//! A capture is a series of bits or a bank of signals. eventfull draws a lane of the first, [banks] makes that of the second.
 
+mod banks;
 mod naming;
 
 use crate::marks::{Aimed, pointed_at};
@@ -19,6 +22,8 @@ use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, Time
 use eventfull_view::decode::Decoders;
 use eventfull_view::series::SeriesLook;
 use eventfull_view::{Orientation, ViewState, Viewport};
+use banks::BankLanes;
+pub(crate) use banks::view_id;
 use naming::Naming;
 pub use naming::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET};
 use std::collections::BTreeMap;
@@ -26,7 +31,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::ww_si::units::Channel;
 use sw_api_types::ww_si::{Index, Nanos};
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, TrackShape, Tracks};
-use sw_capture::{Captures, RunId, Tick, Ticks};
+use sw_capture::{Captures, ClockKey, RunId, Tick, Ticks, TrackId};
 use sw_commands::{Commands, LogicShot, RowAt, logic_shot, row_names};
 use sw_session_clock::Placement;
 use ww_tape::{Element, ElementDesc};
@@ -78,6 +83,8 @@ struct Digital {
     /// The label eventfull asks for the names by.
     label: String,
     rows: u16,
+    /// The runs of a bank of signals and their clocks, the newest first; none for a series of bits.
+    runs: Vec<(RunId, ClockKey)>,
     /// In order of their start; none on a lane that no analyzer captured.
     captures: Vec<Placed>,
 }
@@ -145,14 +152,30 @@ impl Reading {
     }
 }
 
+/// The view, where its lanes are on screen and how time runs on them.
+pub(crate) type Seen<'a> = (&'a ViewState, Rect, Orientation);
+
 /// What the rows were read at: the versions of the tracks and of the project, and the places of the clocks.
 type Read = (u64, u64, Arc<Placement>);
 
 /// The rows of each digital lane as its menu offers them, renewed as they change: the timeline asks for them on its own.
 type Offered = Arc<Mutex<BTreeMap<LaneTrack, Vec<Row>>>>;
 
-fn lock(offered: &Offered) -> MutexGuard<'_, BTreeMap<LaneTrack, Vec<Row>>> {
-    offered.lock().unwrap_or_else(PoisonError::into_inner)
+/// The entry chosen in the menu of a bank's lane, until the timeline takes it.
+type Chosen = Arc<Mutex<Option<LaneActionChosen>>>;
+
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The entries of the lanes' menus, which the timeline and the lanes of banks ask for.
+#[derive(Clone, Default)]
+struct Menu(Arc<Mutex<Option<LaneActions>>>);
+
+impl Menu {
+    fn entries(&self, lane: LaneTrack) -> Vec<LaneAction> {
+        lock(&self.0).as_ref().map_or_else(Vec::new, |entries| entries(lane))
+    }
 }
 
 /// The rows of a timeline's digital lanes, read again as its tracks or its project change.
@@ -169,6 +192,9 @@ pub(crate) struct LogicRows {
     /// The names the timeline was given, by the label of the lane.
     given: BTreeMap<String, Vec<String>>,
     offered: Offered,
+    menu: Menu,
+    chosen: Chosen,
+    banks: BankLanes,
     naming: Naming,
 }
 
@@ -176,27 +202,39 @@ impl LogicRows {
     /// The entries `rest` of a lane's menu, and on a digital lane those that rename its rows.
     pub(crate) fn on_lanes(&self, rest: LaneActions) -> LaneActions {
         let offered = Arc::clone(&self.offered);
-        Box::new(move |lane| {
+        *lock(&self.menu.0) = Some(Box::new(move |lane| {
             let mut entries = rest(lane);
             if let Some(rows) = lock(&offered).get(&lane) {
                 entries.extend(rows.iter().enumerate().map(|(at, row)| entry(lane, at, row)));
             }
             entries
-        })
+        }));
+        let menu = self.menu.clone();
+        Box::new(move |lane| menu.entries(lane))
     }
 
-    /// Before the timeline draws in `ui`: reads what changed of the captures and picks the names each lane shows; whether
-    /// the timeline is to be given other [Self::decoders].
-    pub(crate) fn follow(&mut self, ui: &Ui, captures: &Captures, aimed: Aimed<'_>) -> bool {
+    /// The names of the rows of the lane of the bank `track` as last shown; `None` for a lane that is no bank's.
+    pub(crate) fn bank_names(&self, track: TrackId) -> Option<&[String]> {
+        self.banks.names(track)
+    }
+
+    /// The entry chosen in the menu of a bank's lane since the last call.
+    pub(crate) fn chosen_on_bank(&self) -> Option<LaneActionChosen> {
+        lock(&self.chosen).take()
+    }
+
+    /// Before `timeline` draws in `ui`: reads what changed of the captures, picks the names each lane shows and gives it the
+    /// lanes of the banks; whether it is to be given other [Self::decoders].
+    pub(crate) fn follow(&mut self, ui: &Ui, captures: &Captures, timeline: &mut Timeline, (view, lanes, o): Seen<'_>) -> bool {
         self.naming.escape(ui);
-        let (timeline, view, ..) = aimed;
         self.refresh(ui.ctx(), captures, timeline.tracks());
         if !self.naming.is_open() && !egui::Popup::is_any_open(ui.ctx()) {
-            self.pointed = pointed_at(ui, aimed);
+            self.pointed = pointed_at(ui, (&*timeline, view, lanes, o));
         }
         let at = [self.pointed, view.cursor()];
         let rows: Vec<(&Digital, Vec<Row>)> = self.lanes.iter().map(|lane| (lane, rows_of(lane, at, &self.named))).collect();
         let given = by_label(&rows);
+        self.banks.follow(ui.ctx(), captures, (rows.as_slice(), &self.menu, &self.chosen), timeline);
         let offered = rows.into_iter().map(|(lane, rows)| (lane.lane, rows)).collect();
         *lock(&self.offered) = offered;
         let is_new = given != self.given;
@@ -227,10 +265,18 @@ impl LogicRows {
             left: SHOTS_READ_MAX,
             ..Reading::default()
         };
-        let digital = tracks.stored_tracks().filter_map(|facts| Some((facts, rows_in(facts)?)));
-        let lanes = digital.map(|(facts, rows)| {
+        let digital = tracks.stored_tracks().filter_map(|facts| {
+            Some(Digital {
+                lane: facts.lane(),
+                label: facts.label.clone(),
+                rows: rows_in(facts)?,
+                runs: Vec::new(),
+                captures: Vec::new(),
+            })
+        });
+        let lanes = digital.chain(banks_of(store, tracks)).map(|lane| {
             // the last first: it names the rows until the others are read
-            let layers = store.stack_in(facts.lane(), tracks.apart()).into_iter().rev();
+            let layers = store.stack_in(lane.lane, tracks.apart()).into_iter().rev();
             let mut placed: Vec<Placed> = layers
                 .filter_map(|layer| {
                     let shot = reading.shot(store, layer.run)?;
@@ -238,12 +284,7 @@ impl LogicRows {
                 })
                 .collect();
             placed.sort_by_key(Placed::start);
-            Digital {
-                lane: facts.lane(),
-                label: facts.label.clone(),
-                rows,
-                captures: placed,
-            }
+            Digital { captures: placed, ..lane }
         });
         self.lanes = lanes.collect();
         let is_whole = !reading.has_more;
@@ -280,12 +321,15 @@ impl LogicRows {
             ui.ctx().request_repaint();
         }
         for (nth, digital) in self.lanes.iter().enumerate() {
-            if let Some((body, across)) = rows_on_screen(timeline, digital.lane) {
+            if let Some((body, across)) = rows_on_screen(timeline, digital, o) {
                 let frame = Frame { rect: body, o, k: 1.0, pixels: PixelGrid::POINTS };
                 triggers(ui, theme, (nth, digital), (&frame, across, lanes), view);
             }
         }
-        let at = self.naming.lane().and_then(|(lane, channel)| row_on_screen(timeline, lane, (channel, o)));
+        let at = self.naming.lane().and_then(|(lane, channel)| {
+            let digital = self.lanes.iter().find(|digital| digital.lane == lane)?;
+            row_on_screen(timeline, digital, (channel, o))
+        });
         self.naming.show(ui, theme, at, lanes);
     }
 }
@@ -297,6 +341,30 @@ fn rows_in(facts: &TrackFacts) -> Option<u16> {
         TrackShape::Series { channels } if is_levels => Some(channels),
         _ => None,
     }
+}
+
+/// The banks of `tracks` in `store` whose signals are the rows of one lane, over the runs shown.
+fn banks_of(store: &Store, tracks: &Tracks) -> Vec<Digital> {
+    let mut banks: Vec<Digital> = Vec::new();
+    for facts in tracks.banks() {
+        let lane = LaneTrack::of(facts.id);
+        if let Some(bank) = banks.iter_mut().find(|bank| bank.lane == lane) {
+            bank.runs.push((facts.run, facts.clock));
+            continue;
+        }
+        // a run that does not open yet is in the next version of the tracks
+        let Ok(described) = store.described(facts.run) else { continue };
+        if let Some(rows) = described.track_by_id(facts.id).and_then(sw_capture::rows_of) {
+            banks.push(Digital {
+                lane,
+                label: facts.label.clone(),
+                rows: rows.get(),
+                runs: vec![(facts.run, facts.clock)],
+                captures: Vec::new(),
+            });
+        }
+    }
+    banks
 }
 
 /// The capture of `captures`, in order of their start, that names the rows: at the first of the times `at` that is on
@@ -325,10 +393,12 @@ fn rows_of(lane: &Digital, at: [Option<Tick>; 2], named: &BTreeMap<RowAt, String
     (0..lane.rows).map(row).collect()
 }
 
-/// The names of the rows by the label of their lane: where lanes of one label call a row differently, its number.
+/// The names of the rows of the series of bits by the label of their lane: where lanes of one label call a row differently, its
+/// number.
 fn by_label(lanes: &[(&Digital, Vec<Row>)]) -> BTreeMap<String, Vec<String>> {
     let mut all: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (lane, rows) in lanes {
+    let lanes: Vec<&(&Digital, Vec<Row>)> = lanes.iter().filter(|(lane, _)| !lane.is_bank()).collect();
+    for (lane, rows) in &lanes {
         let names = all.entry(lane.label.clone()).or_default();
         for (at, row) in rows.iter().enumerate() {
             match names.get_mut(at) {
@@ -339,7 +409,7 @@ fn by_label(lanes: &[(&Digital, Vec<Row>)]) -> BTreeMap<String, Vec<String>> {
         }
     }
     // eventfull numbers the rows of any other digital lane itself
-    let is_named = |(lane, rows): &(&Digital, Vec<Row>)| !lane.captures.is_empty() || rows.iter().any(|row| row.is_given);
+    let is_named = |(lane, rows): &&(&Digital, Vec<Row>)| !lane.captures.is_empty() || rows.iter().any(|row| row.is_given);
     all.retain(|label, _| lanes.iter().any(|one| one.0.label == *label && is_named(one)));
     all
 }
@@ -361,8 +431,13 @@ fn entry(lane: LaneTrack, at: usize, row: &Row) -> LaneAction {
     }
 }
 
-/// Where the body of `lane` is on screen, and from where to where its rows reach across it.
-fn rows_on_screen(timeline: &Timeline, lane: LaneTrack) -> Option<(Rect, [f32; 2])> {
+/// Where the body of `digital` is on screen where time runs as `o` says, and from where to where its rows reach across it.
+fn rows_on_screen(timeline: &Timeline, digital: &Digital, o: Orientation) -> Option<(Rect, [f32; 2])> {
+    let lane = digital.lane;
+    if digital.is_bank() {
+        let body = timeline.view_lane_rect(&view_id(lane.track))?;
+        return Some((body, [0.0, across_of(body, o)]));
+    }
     let Body::Series(body) = timeline.body(lane)? else { return None };
     let (first, last) = (body.lanes.first()?, body.lanes.last()?);
     #[expect(clippy::cast_possible_truncation, reason = "points on screen")]
@@ -370,8 +445,23 @@ fn rows_on_screen(timeline: &Timeline, lane: LaneTrack) -> Option<(Rect, [f32; 2
     Some((timeline.lane_rect(lane)?, across))
 }
 
-/// The start of the row of `channel` on `lane`, where time runs as `o` says.
-fn row_on_screen(timeline: &Timeline, lane: LaneTrack, (channel, o): (Index<Channel, u16>, Orientation)) -> Option<egui::Pos2> {
+/// How far `body` reaches across time, which runs as `o` says.
+fn across_of(body: Rect, o: Orientation) -> f32 {
+    match o {
+        Orientation::Horizontal => body.height(),
+        Orientation::Vertical => body.width(),
+    }
+}
+
+/// The start of the row of `channel` on `digital`, where time runs as `o` says.
+fn row_on_screen(timeline: &Timeline, digital: &Digital, (channel, o): (Index<Channel, u16>, Orientation)) -> Option<egui::Pos2> {
+    let lane = digital.lane;
+    if digital.is_bank() {
+        let (rect, [_, across]) = rows_on_screen(timeline, digital, o)?;
+        let frame = Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS };
+        // the rows of single wires are all of one size
+        return Some(frame.pt(0.0, across * f32::from(channel.get()) / f32::from(digital.rows.max(1))));
+    }
     let Body::Series(body) = timeline.body(lane)? else { return None };
     let row = body.lanes.get(usize::from(channel.get()))?;
     let rect = timeline.lane_rect(lane)?;
@@ -426,8 +516,7 @@ fn triggers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::TrackId;
-    use sw_capture::{ClockKey, TickSpan};
+    use sw_capture::TickSpan;
     use sw_commands::LogicRow;
 
     const TRACK: TrackId = TrackId(7);
@@ -450,7 +539,7 @@ mod tests {
 
     fn lane(track: TrackId, captures: Vec<Placed>) -> Digital {
         let lane = LaneTrack { track, project: None, run: None };
-        Digital { lane, label: "logic:4-5".to_owned(), rows: 2, captures }
+        Digital { lane, label: "logic:4-5".to_owned(), rows: 2, runs: Vec::new(), captures }
     }
 
     fn names(lane: &Digital, at: [Option<Tick>; 2], named: &BTreeMap<RowAt, String>) -> Vec<String> {

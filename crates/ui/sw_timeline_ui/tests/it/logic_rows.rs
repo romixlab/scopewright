@@ -13,14 +13,15 @@ use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{History as _, Session as _};
 use sw_api_types::TrackId;
-use sw_capture::eventfull_store::EventsWriter;
-use sw_capture::{EventsTrack, SeriesTrack, Tick, TickSpan, TrackHints};
+use sw_capture::eventfull_store::{BankOptions, EventsWriter};
+use sw_capture::{BankSignalShape, BankTrack, Capture, EventsTrack, SeriesTrack, Tick, TickSpan, Ticks, TrackHints};
 use sw_items::logic::{LOGIC_MARK_LABEL, LOGIC_MARK_PATH, LogicLineOwned, LogicMarkOwned, LogicTakeOwned, LogicWayOwned, LogicWhatOwned};
 use sw_timeline_ui::{ROW_NAME, ROW_NAME_SET, ROW_RENAME, TRIGGER_LABEL};
 use wire_weaver::CallContext;
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
 use ww_si::{Count, Hertz, Index, Magnitude, Nanos};
 use ww_tape::Element;
+use ww_tape::bank::SignalLevels;
 
 /// Samples a second of every capture here.
 const RATE: u32 = 1_000;
@@ -37,11 +38,39 @@ fn mark(writer: &mut EventsWriter, (start, end): (i64, i64), what: LogicWhatOwne
     writer.push(Tick(start), Tick(end), 0, &payload).expect("written");
 }
 
-/// Writes a capture of a second from `at`, whose channels have `names`, as an analyzer's is written; it triggered in its
-/// middle. The track of its lane.
-fn captured(commands: &TestSession, (nonce, at): (u64, i64), names: [&str; 2]) -> TrackId {
-    let captures = commands.captures();
-    let mut capture = captures.begin(nonce).expect("a run");
+/// How the levels of a capture are stored.
+#[derive(Debug, Clone, Copy)]
+enum Form {
+    Bits,
+    Bank,
+}
+
+/// The levels of the two channels at the sample `k`.
+fn levels_at(k: u32) -> [bool; 2] {
+    [k / 250 % 2 == 0, k / 50 % 2 == 1]
+}
+
+/// Adds the lane of a capture from `at` to `capture`, as a bank of signals.
+fn bank(capture: &mut Capture, at: i64) -> TrackId {
+    let wire = BankSignalShape { scope: &[], name: "", width: NonZeroU16::MIN, levels: SignalLevels::Two };
+    let shape = BankTrack { label: "logic:0-1", dimensions: &[("device", "la0")], signals: &[wire; 2], early: Ticks(1_000_000) };
+    let from = (Tick(at), BankOptions::default());
+    let (lane, mut bank) = capture.add_bank(&shape, from, TrackHints::default()).expect("a track");
+    let mut last = [None; 2];
+    for k in 0..RATE {
+        let tick = Tick(at + i64::from(k) * 1_000_000);
+        for ((signal, level), last) in (0..).zip(levels_at(k)).zip(&mut last) {
+            if last.replace(level) != Some(level) {
+                bank.push_word(signal, tick, u64::from(level)).expect("in order");
+            }
+        }
+    }
+    bank.advance(Tick(at + SECOND_NS)).expect("in order");
+    lane
+}
+
+/// Adds the lane of a capture from `at` to `capture`, as a series of bits.
+fn bits(capture: &mut Capture, at: i64) -> TrackId {
     let shape = SeriesTrack {
         label: "logic:0-1",
         dimensions: &[("device", "la0")],
@@ -51,9 +80,20 @@ fn captured(commands: &TestSession, (nonce, at): (u64, i64), names: [&str; 2]) -
         scale: Magnitude::ONE,
     };
     let (lane, mut series) = capture.add_series(&shape, Tick(at), TrackHints::default()).expect("a track");
-    let levels: Vec<bool> = (0..RATE).flat_map(|k| [k / 250 % 2 == 0, k / 50 % 2 == 1]).collect();
+    let levels: Vec<bool> = (0..RATE).flat_map(levels_at).collect();
     series.push_samples(&levels).expect("written");
-    drop(series);
+    lane
+}
+
+/// Writes a capture of a second from `at` in the form `form`, whose channels have `names`, as an analyzer's is written; it
+/// triggered in its middle. The track of its lane.
+fn captured(commands: &TestSession, form: Form, (nonce, at): (u64, i64), names: [&str; 2]) -> TrackId {
+    let captures = commands.captures();
+    let mut capture = captures.begin(nonce).expect("a run");
+    let lane = match form {
+        Form::Bits => bits(&mut capture, at),
+        Form::Bank => bank(&mut capture, at),
+    };
     let shape = EventsTrack {
         label: LOGIC_MARK_LABEL,
         dimensions: &[("analyzer", "logic"), ("device", "la0")],
@@ -87,15 +127,15 @@ fn captured(commands: &TestSession, (nonce, at): (u64, i64), names: [&str; 2]) -
     lane
 }
 
-/// A window with the captures of `names` one after the other on one lane; the session and the lane's track.
-fn window(names: &[[&str; 2]]) -> (Harness<'static, State>, TestSession, TrackId) {
+/// A window with the captures of `names`, stored as `form`, one after the other on one lane; the session and the lane's track.
+fn window(form: Form, names: &[[&str; 2]]) -> (Harness<'static, State>, TestSession, TrackId) {
     let (actors, clock) = person_at_held();
     let commands = TestSession::new(actors, clock);
     let lanes: Vec<TrackId> = (1..)
         .zip(names)
         .map(|(nonce, names)| {
             let nth = i64::try_from(nonce).expect("few captures") - 1;
-            captured(&commands, (nonce, nth * SECOND_NS), *names)
+            captured(&commands, form, (nonce, nth * SECOND_NS), *names)
         })
         .collect();
     let lane = lanes[0];
@@ -142,24 +182,34 @@ fn rename(h: &mut Harness<'_, State>, (lane, entry): (TrackId, &str), name: &str
     assert!(h.query_by_label(ROW_NAME_SET).is_none(), "set, and the editor is gone");
 }
 
-#[test]
-fn the_rows_of_a_capture_bear_the_names_of_its_channels() {
-    let (mut h, _commands, lane) = window(&[["CS", ""]]);
+/// The rows of a capture stored as `form` have their names, and the line of its trigger is across them.
+fn bears_names(form: Form) -> Harness<'static, State> {
+    let (h, _commands, lane) = window(form, &[["CS", ""]]);
     assert_eq!(rows(&h, lane), ["CS", "1"], "the number of a channel without a name");
     let at = triggers(&h);
     assert_eq!(at.len(), 1, "one line for the trigger");
     let body = h.state().panel.lane_rect(lane).expect("the lane is on screen");
     assert!(body.contains(at[0]), "across the rows of the lane: {at:?} in {body:?}");
-    h.snapshot_options("logic_rows", &sw_ui_testkit::snapshot_options());
+    h
+}
 
+#[test]
+fn the_rows_of_a_capture_bear_the_names_of_its_channels() {
+    let mut h = bears_names(Form::Bits);
+    h.snapshot_options("logic_rows", &sw_ui_testkit::snapshot_options());
+    let at = triggers(&h);
     h.hover_at(at[0]);
     h.run_steps(60);
     assert!(h.query_by_label_contains("waited for: D0 falls").is_some(), "the line tells what it is");
 }
 
 #[test]
-fn captures_on_one_lane_each_name_the_rows_under_the_pointer() {
-    let (mut h, _commands, lane) = window(&[["CS", "SCK"], ["TX", "RX"]]);
+fn the_rows_of_a_bank_bear_the_names_of_its_channels() {
+    bears_names(Form::Bank);
+}
+
+fn names_under_the_pointer(form: Form) {
+    let (mut h, _commands, lane) = window(form, &[["CS", "SCK"], ["TX", "RX"]]);
     assert_eq!(rows(&h, lane), ["TX", "RX"], "the last one, with the pointer on none");
     let at = triggers(&h);
     assert_eq!(at.len(), 2, "a line for each trigger");
@@ -171,8 +221,17 @@ fn captures_on_one_lane_each_name_the_rows_under_the_pointer() {
 }
 
 #[test]
-fn a_row_is_renamed_from_the_menu_and_an_undo_takes_it_back() {
-    let (mut h, commands, lane) = window(&[["CS", "SCK"]]);
+fn captures_on_one_lane_each_name_the_rows_under_the_pointer() {
+    names_under_the_pointer(Form::Bits);
+}
+
+#[test]
+fn banks_of_captures_share_a_lane_and_each_names_its_rows() {
+    names_under_the_pointer(Form::Bank);
+}
+
+fn renamed_and_undone(form: Form) {
+    let (mut h, commands, lane) = window(form, &[["CS", "SCK"]]);
     rename(&mut h, (lane, "SCK (channel 1)"), "flash clock");
     assert_eq!(rows(&h, lane), ["CS", "flash clock"]);
     let served = commands.clone().served();
@@ -183,4 +242,14 @@ fn a_row_is_renamed_from_the_menu_and_an_undo_takes_it_back() {
     rename(&mut h, (lane, "SCK (channel 1)"), "clock");
     rename(&mut h, (lane, "clock (channel 1)"), "");
     assert_eq!(rows(&h, lane), ["CS", "SCK"], "an empty name gives the capture's back");
+}
+
+#[test]
+fn a_row_is_renamed_from_the_menu_and_an_undo_takes_it_back() {
+    renamed_and_undone(Form::Bits);
+}
+
+#[test]
+fn a_row_of_a_bank_is_renamed_from_the_menu_and_an_undo_takes_it_back() {
+    renamed_and_undone(Form::Bank);
 }

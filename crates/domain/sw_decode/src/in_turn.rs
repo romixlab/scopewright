@@ -31,7 +31,7 @@ struct InTurn {
 /// # Errors
 ///
 /// [ReadError] when the start of a take does not read.
-pub fn in_turn(takes: &[Arc<dyn SignalRead>]) -> Result<Option<Arc<dyn SignalRead>>, ReadError> {
+pub(crate) fn in_turn(takes: &[Arc<dyn SignalRead>]) -> Result<Option<Arc<dyn SignalRead>>, ReadError> {
     let mut known = Vec::new();
     for signal in takes {
         if let Some(span) = known_over(&**signal)? {

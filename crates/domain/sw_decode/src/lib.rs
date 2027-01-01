@@ -20,11 +20,11 @@ mod rate;
 mod running;
 mod saved;
 mod scripted;
+mod take;
 mod tracks;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use apart::AppError;
-pub use in_turn::in_turn;
 pub use left::{Left, left_of};
 pub use levels::LevelsError;
 pub use lines::{Wire, WireError, check_channels, check_wires, lines_behind, ports_for};
@@ -39,6 +39,7 @@ pub use sw_decode_api::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};
+pub use take::{BankTake, signal_over};
 pub use tracks::{
     DECODER_DIMENSION, FILE_ROLE, OUTPUT_DIMENSION, Source, channels_of, decoded_by, file_source, find_inputs, items_held, source_of_track,
     sources_of,

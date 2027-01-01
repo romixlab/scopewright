@@ -14620,6 +14620,8 @@ dependencies = [
  "eventfull_headless",
  "eventfull_orientation",
  "eventfull_player",
+ "eventfull_signal",
+ "eventfull_signal_view",
  "eventfull_table",
  "eventfull_time",
  "eventfull_timeline",

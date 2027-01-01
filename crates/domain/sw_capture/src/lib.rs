@@ -53,7 +53,7 @@ pub use bank::{BANK_ROWS_MAX, BankSignalShape, BankTrack, rows_of};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, MODULE_DIMENSION, TrackShape, bundle_hash};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;
-pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
+pub use eventfull_time::{Clock, ClockKey, ClockMap, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
 pub use kept_off::{is_kept_off, is_taken_off, runs_on_timeline};
 pub use late::{RunWithLate, home_of};
