@@ -5,7 +5,7 @@ use core::fmt;
 use core::ops::Range;
 use kdl::{KdlDocument, KdlEntry, KdlError, KdlNode};
 use ww_panel::PanelOwned;
-use ww_panel_kdl::{LineError, Origin, read};
+use ww_panel_kdl::{LineError, Origin, WriteError, read, write};
 
 /// The nodes in a panel that are no parts of it: the first word of one may be the id of a part.
 const NO_PARTS: [&str; 3] = ["uses", "off-when", "option"];
@@ -19,6 +19,10 @@ pub enum EditError {
     Text(KdlError),
     /// The panel has no part with this id.
     NoPart(String),
+    /// The container with this id is full.
+    NoRoom(String),
+    /// The panel has a word that this version cannot write.
+    Newer(WriteError),
     /// The change would reach more than it is for.
     Form,
 }
@@ -29,6 +33,8 @@ impl fmt::Display for EditError {
             Self::Panel(why) => why.fmt(f),
             Self::Text(why) => why.fmt(f),
             Self::NoPart(id) => write!(f, "the panel has no part {id}"),
+            Self::NoRoom(id) => write!(f, "{id} has no free place for the part"),
+            Self::Newer(why) => why.fmt(f),
             Self::Form => f.write_str("the text has a form in which this cannot be changed alone"),
         }
     }
@@ -39,7 +45,8 @@ impl std::error::Error for EditError {
         match self {
             Self::Panel(why) => Some(why),
             Self::Text(why) => Some(why),
-            Self::NoPart(_) | Self::Form => None,
+            Self::Newer(why) => Some(why),
+            Self::NoPart(_) | Self::NoRoom(_) | Self::Form => None,
         }
     }
 }
@@ -99,4 +106,8 @@ pub(crate) fn name_of(entry: &KdlEntry) -> Option<&str> {
 /// The first byte after `entry`.
 pub(crate) fn end_of(entry: &KdlEntry) -> usize {
     entry.span().offset().saturating_add(entry.span().len())
+}
+/// Whether two panels say the same: their texts, as a program writes them, are equal.
+pub(crate) fn is_same(one: &PanelOwned, other: &PanelOwned) -> Result<bool, EditError> {
+    Ok(write(one).map_err(EditError::Newer)? == write(other).map_err(EditError::Newer)?)
 }
