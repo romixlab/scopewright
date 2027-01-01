@@ -25,6 +25,7 @@ pub use sw_items;
 pub use sw_layouts_api;
 pub use sw_library_api;
 pub use sw_net_api;
+pub use sw_panels_api;
 pub use sw_picture_api;
 pub use sw_poses_api;
 pub use sw_report_api;
@@ -88,6 +89,8 @@ pub trait ScopewrightApi {
 
     /// Projects shared by link and those of other PCs opened by one: every command is the person's alone (SHR-1).
     ww_impl!(share: sw_share_api::ShareApi);
+    /// The panel files of a project: their check, what their parts show, and a value set by one (DEV-41).
+    ww_impl!(panels: sw_panels_api::PanelsApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

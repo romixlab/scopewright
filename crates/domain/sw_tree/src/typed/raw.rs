@@ -1,7 +1,7 @@
 //! What a panel made from a text asks of a device: items it names, with values of the types the device tells. The app
 //! knows no API crate for them.
 
-use super::Device;
+use super::{Device, Value};
 use crate::device;
 use crate::value::{self, Style};
 use std::sync::Arc;
@@ -20,6 +20,15 @@ impl Device {
     /// The items a panel made from a text follows, by full name.
     pub fn wanted(&self) -> &[String] {
         &self.wanted
+    }
+
+    /// Reads the property `name`, not yet as its type: [Value::bytes] has what the device sent.
+    ///
+    /// # Errors
+    ///
+    /// The gate's or the device's refusal, or a name its API lacks.
+    pub async fn read_value(&self, name: &str) -> Result<Value, Error> {
+        self.value(name, false).await
     }
 
     /// Writes `value`, of the type the device tells, to the property `name`.

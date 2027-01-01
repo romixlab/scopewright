@@ -66,6 +66,9 @@ sw_decode_dbc = { workspace = true }
 sw_decode_uart_lines = { workspace = true }
 sw_fake_can_bus = { workspace = true }
 sw_fake_logic = { workspace = true }
+# a panel file used by an agent, and the list a person allows it (DEV-41)
+sw_fake_supply = { workspace = true }
+sw_panel_files = { workspace = true }
 ww_can_bus = { workspace = true, features = ["std"] }
 # the recordings whose answers are measured (AI-36)
 sw_sound_testkit = { workspace = true }

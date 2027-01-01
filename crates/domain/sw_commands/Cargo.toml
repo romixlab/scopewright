@@ -137,6 +137,7 @@ sw_traffic_api = { workspace = true, features = ["local"] }
 sw_camera_api = { workspace = true, features = ["local"] }
 # the cameras of this PC as inputs (CAM-4)
 sw_camera_in = { workspace = true }
+sw_panel_commands = { workspace = true }
 sw_poses = { workspace = true }
 sw_poses_api = { workspace = true, features = ["local"] }
 sw_robot = { workspace = true }

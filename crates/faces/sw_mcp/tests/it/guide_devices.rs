@@ -6,6 +6,7 @@ use crate::guide::SENT_EVERY;
 use std::sync::Arc;
 use sw_fake_can_bus::FakeCanBus;
 use sw_fake_logic::FakeProbe;
+use sw_fake_supply::FakeSupply;
 use ww_api::prelude::MaxLen;
 use ww_can_bus::{CanId, FrameKind, FrameOwned};
 use ww_si::Second;
@@ -44,6 +45,9 @@ pub(crate) fn mounted(bench: &Bench, guide: &str) {
         let probe = Arc::new(FakeProbe::new());
         probe.analyzer().set_signal(Second::milli(0_u32), signal());
         bench.commands.mount("la0", probe).expect("la0 is a role");
+    }
+    if guide.contains("sw_fake_device") {
+        bench.commands.mount("psu", Arc::new(FakeSupply::new())).expect("psu is a role");
     }
 }
 

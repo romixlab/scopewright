@@ -42,6 +42,7 @@ std = [
     "sw_charts_api/std",
     "sw_net_api/std",
     "sw_camera_api/std",
+    "sw_panels_api/std",
     "sw_poses_api/std",
     "sw_traffic_api/std",
     "sw_session_api/std",
@@ -76,6 +77,7 @@ local = [
     "sw_charts_api/local",
     "sw_net_api/local",
     "sw_camera_api/local",
+    "sw_panels_api/local",
     "sw_poses_api/local",
     "sw_traffic_api/local",
     "sw_session_api/local",
@@ -105,6 +107,7 @@ sw_report_api = { workspace = true }
 sw_charts_api = { workspace = true }
 sw_net_api = { workspace = true }
 sw_camera_api = { workspace = true }
+sw_panels_api = { workspace = true }
 sw_poses_api = { workspace = true }
 sw_traffic_api = { workspace = true }
 sw_data_api = { workspace = true }

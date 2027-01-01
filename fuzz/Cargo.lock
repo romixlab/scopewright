@@ -2526,6 +2526,7 @@ dependencies = [
  "sw_layouts_api",
  "sw_library_api",
  "sw_net_api",
+ "sw_panels_api",
  "sw_picture_api",
  "sw_poses_api",
  "sw_report_api",
@@ -3165,6 +3166,17 @@ name = "sw_packet_socket"
 version = "0.37.0-beta.2"
 dependencies = [
  "libc",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_panels_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_layouts_api",
+ "wire_weaver",
+ "ww_api",
  "ww_si",
 ]
 

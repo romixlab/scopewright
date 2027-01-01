@@ -114,6 +114,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
 | [`sw_net_api`](crates/contracts/sw_net_api) | contracts | Network commands: the packets of a capture by a display filter, one packet in full, and the fields a filter names |
 | [`sw_net_items`](crates/contracts/sw_net_items) | contracts | The frames of a network capture as items on tracks, the headers of their layers, the connections they make up and what is wrong with them |
+| [`sw_panels_api`](crates/contracts/sw_panels_api) | contracts | Panel file commands: the panels of a project, what is wrong with one, what its parts show now, and a value set or a call made by the part |
 | [`sw_picture_api`](crates/contracts/sw_picture_api) | contracts | Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and an area the person drew, each told in text; films of what the app shows and of recorded time |
 | [`sw_poses_api`](crates/contracts/sw_poses_api) | contracts | Pose set commands: which track moves which joint of a robot kept in the project, and the pose at a time |
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
@@ -203,6 +204,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told |
 | [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
 | [`sw_own_tracks`](crates/domain/sw_own_tracks) | domain | Values of a program outside the app on tracks of its own: a queue any thread fills, sent over the command API, dropped and counted or waited for while the app is away |
+| [`sw_panel_commands`](crates/domain/sw_panel_commands) | domain | The panels area of the command API: lists and checks the panel files of a project, reads what their parts show, and sets or calls by a part |
 | [`sw_panel_files`](crates/domain/sw_panel_files) | domain | Panels as KDL files of a project: the last good text, what each part is bound to, whether it fits the device, and the list of what it may set |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pictures`](crates/domain/sw_pictures) | domain | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |

@@ -14,6 +14,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - "Layout as text" shows the windows, splits, tabs and tiles as one text to edit, apply and undo (PLAT-9).
 - Commands `layouts.text.get`, `check`, `set`, `undo` and `back` read and set the layout as KDL (PLAT-9).
 - A KDL file in a project's `panels` folder draws values, controls and charts of devices as a panel (DEV-41).
+- Commands `panels.list`, `check`, `open`, `read`, `set` and `press` give agents and scripts the panel files of a project (DEV-41).
+- `panels.check` tells each faulty part of a panel with its line, and what its parts find (DEV-41).
 - "Orientation" in a lane's menu draws quaternions, angles or matrices as small turned models, kept with the project (TL-384).
 - "Show large" opens the model of such a track: at the pointer, playhead or live, with the age (TL-385).
 - A mesh file of the project can be that model, on the lane and large (TL-385).
