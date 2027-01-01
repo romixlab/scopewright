@@ -1,6 +1,7 @@
 //! The file of a panel in its tile: followed as the Data page follows an entry, drawn as the panel it writes or as its
 //! text.
 
+use crate::moves::Moves;
 use crate::seats::Opening;
 use crate::view::{Chosen, PanelView};
 use egui::Ui;
@@ -51,6 +52,8 @@ pub(crate) struct FileTile {
     unread: Option<String>,
     file: PanelFile,
     view: Option<PanelView>,
+    /// The parts that the person moved, on their way into the file.
+    moves: Moves,
     /// The file in the viewer of the Data page, once the person looked at it.
     text: Option<EntryPanel>,
 }
@@ -64,6 +67,7 @@ impl FileTile {
         Some(Self {
             followed: Followed::new(api.clone(), reader.clone(), InFront::of(cx)?, path.clone()),
             reading: Reading::new(reader),
+            moves: Moves::new(api.clone(), path.clone()),
             commands,
             api,
             path,
@@ -87,7 +91,34 @@ impl FileTile {
 
     /// Takes what is new of the file; it never blocks.
     fn poll(&mut self, ctx: &egui::Context, opening: &Opening<'_>) {
+        let is_looked = self.look(ctx);
+        let read = self.reading.poll();
+        let is_read = (is_looked || read.is_some()) && !self.reading.is_reading();
+        match read {
+            Some(Ok(bytes)) => {
+                self.unread = None;
+                if self.file.take(&bytes) {
+                    self.renew(opening);
+                }
+            }
+            Some(Err(why)) => self.unread = Some(why),
+            None => {}
+        }
+        self.moves.poll(self.file.text(), is_read);
+        let trouble = self.no_places();
+        if let Some(view) = &mut self.view {
+            view.arranging.set_trouble(trouble);
+            if self.moves.is_settled() {
+                view.settle();
+            }
+        }
+    }
+
+    /// Takes what lies at the path now and has a new file read. Whether anybody looked there since the last frame.
+    fn look(&mut self, ctx: &egui::Context) -> bool {
+        let mut is_looked = false;
         for look in self.followed.poll(ctx) {
+            is_looked = true;
             match look {
                 Look::Same => {}
                 Look::Other(Opened::File(file)) => {
@@ -98,16 +129,16 @@ impl FileTile {
                 Look::Gone => self.there = There::Gone,
             }
         }
-        match self.reading.poll() {
-            Some(Ok(bytes)) => {
-                self.unread = None;
-                if self.file.take(&bytes) {
-                    self.renew(opening);
-                }
-            }
-            Some(Err(why)) => self.unread = Some(why),
-            None => {}
+        is_looked
+    }
+
+    /// Why the file takes no new places now.
+    fn no_places(&self) -> Option<String> {
+        if let Some(why) = self.file.trouble() {
+            return Some(format!("The file has an error, so no part can be moved: {}", sw_panels::shown(why)));
         }
+        let is_lost = self.unread.is_some() || matches!(self.there, There::Gone | There::Other);
+        is_lost.then(|| "The file of the panel cannot be read, so no part can be moved".to_owned())
     }
 
     /// Shows the panel that the file writes now.
@@ -132,6 +163,9 @@ impl FileTile {
             Face::Panel => {
                 if let Some(view) = &mut self.view {
                     view.ui(ui, opening, chosen);
+                    for places in view.arranging.take_moved() {
+                        self.moves.ask(places);
+                    }
                 }
             }
             Face::Text => self.text_ui(ui, opening),
@@ -155,6 +189,7 @@ impl FileTile {
         if let Some(why) = self.file.trouble() {
             notice(ui, Tone::Crit, format!("{}, {}", sw_panels::shown(&self.path.0), sw_panels::shown(why)));
         }
+        self.moves.failed_ui(ui);
         let is_old = self.file.trouble().is_some() || self.unread.is_some() || matches!(self.there, There::Gone | There::Other);
         if is_old && self.view.is_some() {
             hint(ui, "The panel shown is the last one without an error.");

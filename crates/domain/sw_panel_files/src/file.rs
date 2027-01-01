@@ -32,6 +32,8 @@ pub fn name_of(path: &str) -> Option<&str> {
 #[derive(Debug, Default)]
 pub struct PanelFile {
     panel: Option<Arc<PanelOwned>>,
+    /// What writes it.
+    text: Option<String>,
     trouble: Option<String>,
 }
 
@@ -40,8 +42,9 @@ impl PanelFile {
     /// is another one now.
     pub fn take(&mut self, bytes: &[u8]) -> bool {
         match parsed(bytes) {
-            Ok(panel) => {
+            Ok((text, panel)) => {
                 self.trouble = None;
+                self.text = Some(text.to_owned());
                 let is_other = self.panel.as_deref() != Some(&panel);
                 if is_other {
                     self.panel = Some(Arc::new(panel));
@@ -60,20 +63,26 @@ impl PanelFile {
         self.panel.as_ref()
     }
 
+    /// The last good text.
+    pub fn text(&self) -> Option<&str> {
+        self.text.as_deref()
+    }
+
     /// What is wrong with the text the file has now, its line first: `line 2, column 33: ...`.
     pub fn trouble(&self) -> Option<&str> {
         self.trouble.as_deref()
     }
 }
 
-/// The panel that `bytes` write.
-fn parsed(bytes: &[u8]) -> Result<PanelOwned, String> {
+/// The text of `bytes` and the panel that it writes.
+fn parsed(bytes: &[u8]) -> Result<(&str, PanelOwned), String> {
     let text = std::str::from_utf8(bytes).map_err(|error| {
         let good = bytes.get(..error.valid_up_to()).unwrap_or_default();
         let line = good.iter().filter(|byte| **byte == b'\n').count() + 1;
         format!("line {line}: the file is no UTF-8 text")
     })?;
-    read(text, Origin::Program).map_err(|error| error.to_string())
+    let panel = read(text, Origin::Program).map_err(|error| error.to_string())?;
+    Ok((text, panel))
 }
 
 #[cfg(test)]

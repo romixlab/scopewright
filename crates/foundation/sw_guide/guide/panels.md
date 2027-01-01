@@ -25,7 +25,11 @@ All words with their limits stand in "The text of a panel" of `docs/ww_panel.md`
 - A number carries its unit: `(mV)10`. It converts to the unit of the item; another kind of unit keeps the part off.
 - `setting` takes a key of a setting that a project may set, with `-` for each dot.
 
-`grid` and `free` show their parts under each other. `canvas`, `settings`, `value` and `call` need a module, so they are off.
+- Groups with places: `grid columns=`, whose parts have `column= row= column-span= row-span=`, counted from 1, and
+  `free area-width= area-height=`, whose parts have `x= y= width= height=` in points. The person can move the parts by hand, which
+  changes these words in the file: read the file again before you write it.
+
+`canvas`, `settings`, `value` and `call` need a module, so they are off.
 
 ## What a panel may do
 

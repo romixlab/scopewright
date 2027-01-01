@@ -1,28 +1,36 @@
 //! The groups of a panel: its card, its sections, pages and rows, and the devices it works with.
 
+use crate::arrange::{Boards, places_of};
 use crate::ask::Ask;
 use crate::seats::Seat;
 use crate::view::PanelView;
-use egui::{Label, Ui};
+use egui::{Label, ScrollArea, Ui};
 use std::collections::BTreeMap;
 use sw_panel_files::{KindOwned, NodeIndex, NodeOwned};
 use ve_device::{Choice, Number, PanelCard, Section, State, Value, block, row, sign};
 use ve_theme::props::hint;
 
 /// Where a part stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Room {
     /// Under the part before it: it has the whole width.
     Column,
     /// Beside the part before it.
     Row,
+    /// Alone in its place on a grid or a free area, which is this high in points.
+    Cell { height: f32 },
 }
+
+/// What the button that unlocks the parts is called.
+const ARRANGE: &str = "Arrange";
 
 /// One frame of a panel, and what the person asks for in it.
 pub(crate) struct Drawing<'a> {
     pub(crate) view: &'a PanelView,
     /// The page in front of each group of tabs.
     pub(crate) pages: &'a BTreeMap<String, usize>,
+    /// The boards of the grids and free areas.
+    pub(crate) boards: &'a mut Boards,
     pub(crate) asks: Vec<Ask>,
 }
 
@@ -33,12 +41,13 @@ impl Drawing<'_> {
         view.allowance.ui(ui, &mut self.asks);
         let foot = self.foot();
         let card = PanelCard::new(&view.panel.title, &view.panel.help).state(stands(view));
+        let card = lock(card, view);
         let card = match &foot {
             Some(Ok(done)) => card.note(done),
             Some(Err(why)) => card.trouble("Not done:", why),
             None => card,
         };
-        drop(card.show(ui, |ui| {
+        let shown = card.show(ui, |ui| {
             if view.seats.iter().next().is_some() {
                 block(ui, |ui| self.devices(ui));
             }
@@ -50,7 +59,11 @@ impl Drawing<'_> {
                     block(ui, |ui| self.nodes(ui, run, Room::Column));
                 }
             }
-        }));
+        });
+        // the lock is the only button of the head
+        if shown.action.is_some() {
+            self.asks.push(Ask::Arrange);
+        }
     }
 
     /// What the last requests came to: a refusal first.
@@ -160,11 +173,46 @@ impl Drawing<'_> {
         self.nodes(ui, nodes, Room::Column);
     }
 
-    /// The nodes of a layout that gives each its place. Every other group draws through [Self::nodes], so the places
-    /// of such a layout belong here alone; its nodes stand under each other.
+    /// The nodes of a grid or a free area, each in its place. One with a place of a newer version has them under each
+    /// other.
     fn placed(&mut self, ui: &mut Ui, at: NodeIndex) {
-        self.nodes(ui, self.view.children(at), Room::Column);
+        let view = self.view;
+        let Some(mut open) = self.boards.take(view, at, ui.id()) else {
+            return self.nodes(ui, view.children(at), Room::Column);
+        };
+        // a board in a part of another one is moved with it: its own parts rest then
+        open.set_editing(view.arranging.is_on() && ui.is_enabled());
+        let shown = open.view.show(ui, &mut open.editor, |ui, part| {
+            let room = Room::Cell { height: part.rect.height() };
+            // a part higher than its place scrolls there: none of it is out of reach
+            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                self.nodes(ui, core::slice::from_ref(part.data), room);
+            });
+        });
+        self.boards.put(at, open);
+        if !shown.events.is_empty() {
+            // without a place that a file can hold it is a step of nothing: the parts go back
+            self.asks.push(Ask::Move(places_of(&shown.events).unwrap_or_default()));
+        }
     }
+}
+
+/// `card` with the lock on its head, which lets the person move the parts of the grids and free areas.
+fn lock<'a>(card: PanelCard<'a>, view: &PanelView) -> PanelCard<'a> {
+    if let Some(why) = view.arranging.why_not() {
+        return card.action_off(sign::LOCKED, ARRANGE, why);
+    }
+    let is_on = view.arranging.is_on();
+    let (sign, about) = if is_on {
+        (sign::UNLOCKED, "A click locks the parts in their places, and they act again.")
+    } else {
+        (
+            sign::LOCKED,
+            "A click unlocks the parts: drag one to move it, its edges to resize it, or use the arrow keys. \
+             The file of the panel gets each step, and an undo takes it back. The parts do not act meanwhile.",
+        )
+    };
+    card.action_switch(sign, (ARRANGE, about), is_on)
 }
 
 /// How the panel stands: the first of its devices that is not there.

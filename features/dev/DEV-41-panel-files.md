@@ -53,7 +53,6 @@ writes, and "Text" in the tile shows the file. The words, the limits and the che
 
 What stays open:
 
-- `grid` and `free` show their parts under each other.
 - `canvas`, `settings`, `value`, `table` of a module and `call` of a module are off: a panel file has no module.
 - A button calls a method without arguments only.
 - No command checks a panel or tells an agent why a part is off.

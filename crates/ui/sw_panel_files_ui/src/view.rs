@@ -1,6 +1,7 @@
 //! A panel as it works: its devices, its settings, its values, and what the person asked of it.
 
 use crate::allowed::{Allowance, NOT_ALLOWED};
+use crate::arrange::{ARRANGING, Arranging, is_same_but_places};
 use crate::ask::Ask;
 use crate::draw::Drawing;
 use crate::entries::{Entries, Revision};
@@ -38,6 +39,7 @@ pub(crate) struct PanelView {
     roots: Vec<NodeIndex>,
     children: Vec<Vec<NodeIndex>>,
     pub(crate) allowance: Allowance,
+    pub(crate) arranging: Arranging,
     now: Revision,
 }
 
@@ -50,22 +52,25 @@ impl PanelView {
         before: Option<Self>,
     ) -> Self {
         course::give_spans(&panel, before.as_ref().map(|before| &*before.panel), looks);
-        let (seats, now) = match before {
-            Some(Self { mut seats, now, .. }) => {
+        let is_moved = before.as_ref().is_some_and(|before| is_same_but_places(&before.panel, &panel));
+        let (seats, now, arranging, kept) = match before {
+            Some(Self { mut seats, now, arranging, parts, .. }) => {
                 seats.renew(&panel);
-                (seats, now)
+                // the same parts in other places keep their values and their courses
+                (seats, now, arranging, is_moved.then_some(parts))
             }
-            None => (Seats::new(api.clone(), &panel), Revision::default()),
+            None => (Seats::new(api.clone(), &panel), Revision::default(), Arranging::default(), None),
         };
         let (roots, children) = tree(&panel);
         Self {
             seats,
             settings: ProjectSettings::new(commands.clone(), api.clone()),
             entries: Entries::of(&panel),
-            parts: panel.nodes.iter().map(|_| Part::default()).collect(),
+            parts: kept.unwrap_or_else(|| panel.nodes.iter().map(|_| Part::default()).collect()),
             roots,
             children,
             allowance: Allowance::new(commands, api, (name, &panel)),
+            arranging: arranging.renewed(&panel, is_moved),
             panel,
             now,
         }
@@ -99,7 +104,13 @@ impl PanelView {
 
     /// The state of the widget of `node`, which shows `part`.
     pub(crate) fn state(&self, node: &NodeOwned, part: &Part) -> State {
-        let may_set = if self.allowance.is_allowed() { Ok(()) } else { Err(NOT_ALLOWED) };
+        let may_set = if self.arranging.is_on() {
+            Err(ARRANGING)
+        } else if self.allowance.is_allowed() {
+            Ok(())
+        } else {
+            Err(NOT_ALLOWED)
+        };
         part.state(node, self.sources(), may_set)
     }
 
@@ -123,12 +134,26 @@ impl PanelView {
         }
     }
 
+    /// Has the boards show the places of the panel, once the file has every step of the person.
+    pub(crate) fn settle(&mut self) {
+        let mut boards = core::mem::take(&mut self.arranging.boards);
+        boards.follow(self);
+        self.arranging.boards = boards;
+    }
+
     /// A frame of the panel in the room `ui` has.
     pub(crate) fn ui(&mut self, ui: &mut Ui, opening: &Opening<'_>, chosen: &mut Chosen) {
         self.refresh(ui.ctx(), opening, chosen);
-        let mut drawing = Drawing { view: self, pages: &chosen.pages, asks: Vec::new() };
+        let mut boards = core::mem::take(&mut self.arranging.boards);
+        let mut drawing = Drawing {
+            view: self,
+            pages: &chosen.pages,
+            boards: &mut boards,
+            asks: Vec::new(),
+        };
         drawing.panel(ui);
         let asks = drawing.asks;
+        self.arranging.boards = boards;
         for ask in asks {
             self.carry_out(ask, chosen);
         }
@@ -143,17 +168,11 @@ impl PanelView {
 
     fn carry_out(&mut self, ask: Ask, chosen: &mut Chosen) {
         match ask {
-            Ask::Page { tabs, page } => {
-                if let Some(node) = self.panel.nodes.get(usize::from(tabs.get())) {
-                    chosen.pages.insert(node.id.clone(), page);
-                }
-            }
-            Ask::Role { device, role } => {
-                if let Some(seat) = self.seats.of(device) {
-                    chosen.roles.insert(seat.entry.id.clone(), role);
-                }
-            }
+            Ask::Page { tabs, page } => chosen.pages.extend(self.node(tabs).map(|(node, _)| (node.id.clone(), page))),
+            Ask::Role { device, role } => chosen.roles.extend(self.seats.of(device).map(|seat| (seat.entry.id.clone(), role))),
             Ask::Allow => self.allowance.allow(),
+            Ask::Arrange => self.arranging.switch(),
+            Ask::Move(places) => self.arranging.moved(places),
             // drawn before the permission went, as the project changed: nothing is sent
             Ask::Set { .. } | Ask::Call { .. } | Ask::Setting { .. } if !self.allowance.is_allowed() => {}
             Ask::Setting { key, text } => self.settings.set(key, &text),

@@ -81,6 +81,9 @@ ve_chart_kinds = { git = "https://github.com/vhrdtech/vhrd_egui", default-featur
 ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false, features = ["view"] }
 # charts from a description, without egui: SVG, and with `plex` PDF and PNG (AI-43)
 ve_chart_doc = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# blocks on a grid or freely in points, which a person moves and resizes: the model, and its view
+ve_board = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_board_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the controls of a device panel: switches, values, limits, lanes, board pictures
 ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }

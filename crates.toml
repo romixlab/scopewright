@@ -356,6 +356,8 @@ sw_commands_tests = { layer = "tests", desc = "The integration tests of the comm
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_chart_doc = { git = "https://github.com/vhrdtech/vhrd_egui", role = "domain" }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_board = { git = "https://github.com/vhrdtech/vhrd_egui", role = "domain" }
+ve_board_ui = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_chart = { git = "https://github.com/vhrdtech/vhrd_egui", role = "domain" }
 ve_chart_kinds = { git = "https://github.com/vhrdtech/vhrd_egui", role = "domain" }
 ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }

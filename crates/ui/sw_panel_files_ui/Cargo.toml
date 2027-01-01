@@ -20,6 +20,9 @@ typetag = { workspace = true }
 ve_widget = { workspace = true }
 # the widgets of the device panels
 ve_basics = { workspace = true }
+# its grids and free areas, arranged by hand
+ve_board = { workspace = true }
+ve_board_ui = { workspace = true }
 ve_device = { workspace = true }
 ve_theme = { workspace = true }
 # the settings of a project through the command API, as an agent changes them
