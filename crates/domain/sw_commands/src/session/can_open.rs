@@ -4,7 +4,7 @@
 //! the run that records had no track of it before: a decoder the person detaches stays away until the next recording, also
 //! when the bus or another source stops and joins the same run again. Nothing here sends on a bus or changes one.
 
-use super::sources::attach_in;
+use super::decoders::attach_in;
 use super::{Reply, dbc};
 use crate::process::Process;
 use crate::state::Session;
@@ -122,7 +122,7 @@ async fn kept(session: &Arc<Session>, at: &str) -> Result<Option<BusFile>, Strin
 /// # Errors
 ///
 /// Why the file of the bus does not read, in words for the person.
-pub(super) fn dbc_of(captures: &Captures, frames: TrackRef) -> Result<Option<String>, String> {
+pub(crate) fn dbc_of(captures: &Captures, frames: TrackRef) -> Result<Option<String>, String> {
     let source = sw_decode::source_of_track(captures, frames.run, frames.track).map_err(|error| error.to_string())?;
     let Some(source) = source else { return Ok(None) };
     let at = BusFile::path_of_recorded((source.role.as_str(), source.path.as_str()));
@@ -137,7 +137,7 @@ pub(super) fn dbc_of(captures: &Captures, frames: TrackRef) -> Result<Option<Str
 }
 
 /// `error` in words for the person.
-pub(super) fn why(error: &CallError<SessionError>) -> String {
+pub(crate) fn why(error: &CallError<SessionError>) -> String {
     match error {
         CallError::Api(SessionError::NotFound) => "the project has no such file".to_owned(),
         CallError::Api(SessionError::UnknownDecoder) => "it is no DBC file by its name".to_owned(),

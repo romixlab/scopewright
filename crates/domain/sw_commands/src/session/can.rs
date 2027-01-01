@@ -1,7 +1,7 @@
 //! `session.can`: frames sent on a CAN bus (CAN-7), and the DBC files of the project that name its signals (CAN-6).
 
 use super::can_acts::{self, Acts};
-use super::sources::attach_kept;
+use super::decoders::attach_kept;
 use super::{Reply, dbc};
 use crate::can_calls;
 use crate::process::Process;

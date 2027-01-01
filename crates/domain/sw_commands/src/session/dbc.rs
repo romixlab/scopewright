@@ -22,17 +22,17 @@ use ww_si::{Bytes, Count, Index};
 const TASK: &str = "sw-can-dbc";
 
 /// Most bytes of a file read here, and what a longer one is refused with.
-pub(super) type LengthMax = (Bytes<u64>, &'static str);
+pub(crate) type LengthMax = (Bytes<u64>, &'static str);
 
 /// [LengthMax] of a DBC file.
-pub(super) const DBC_MAX: LengthMax = (Bytes::new(FILE_MAX as u64), "a DBC file has at most 16 MiB");
+pub(crate) const DBC_MAX: LengthMax = (Bytes::new(FILE_MAX as u64), "a DBC file has at most 16 MiB");
 
 /// The bytes of the DBC file `path` of the project `session` has open.
 ///
 /// # Errors
 ///
 /// As [read].
-pub(super) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<Vec<u8>> {
+pub(crate) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<Vec<u8>> {
     read(session, path, DBC_MAX).await
 }
 
@@ -41,7 +41,7 @@ pub(super) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<
 /// # Errors
 ///
 /// [SessionError::NotFound] when there is none; an invalid argument when it is longer than `max` or no file.
-pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, max: LengthMax) -> Reply<Vec<u8>> {
+pub(crate) async fn read(session: &Arc<Session>, path: &DataPathOwned, max: LengthMax) -> Reply<Vec<u8>> {
     let store = Arc::clone(session.tapes().captures().store());
     let path = path.clone();
     let work = move || bytes_of(&store, path.0.as_str(), max);
@@ -53,7 +53,7 @@ pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, max: Leng
 /// # Errors
 ///
 /// As [read].
-pub(super) fn bytes_of(store: &Store, path: &str, (max, too_long): LengthMax) -> Reply<Vec<u8>> {
+pub(crate) fn bytes_of(store: &Store, path: &str, (max, too_long): LengthMax) -> Reply<Vec<u8>> {
     let blob = sw_data::files::find(store, path).map_err(|error| match error {
         DataError::Path { why: PathError::NothingThere } => CallError::Api(SessionError::NotFound),
         other => invalid(0, &other.to_string()),
@@ -80,13 +80,13 @@ pub(super) fn bytes_of(store: &Store, path: &str, (max, too_long): LengthMax) ->
 /// # Errors
 ///
 /// As [file] and [decoder].
-pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, lanes: Vec<String>) -> Reply<Made> {
+pub(crate) async fn made(session: &Arc<Session>, path: &DataPathOwned, lanes: Vec<String>) -> Reply<Made> {
     let (held, path) = (Arc::clone(session), path.clone());
     blocking(&*Arc::clone(&session.tasks), TASK, move || made_now(&held, &path, lanes)).await?
 }
 
 /// As [made], on the caller's thread: not one that serves calls.
-pub(super) fn made_now(session: &Session, path: &DataPathOwned, mut lanes: Vec<String>) -> Reply<Made> {
+pub(crate) fn made_now(session: &Session, path: &DataPathOwned, mut lanes: Vec<String>) -> Reply<Made> {
     let bytes = bytes_of(session.tapes().captures().store(), path.0.as_str(), DBC_MAX)?;
     // the same lanes in another order make the same decoder
     lanes.sort_unstable();
@@ -119,7 +119,7 @@ fn decoder(path: &DataPathOwned, bytes: &[u8], lanes: &[&str]) -> Reply<DecoderK
 }
 
 /// What `database` says, its signals from the one numbered `from` on.
-pub(super) fn page(database: &Database, from: Index<Item, u32>) -> Reply<DbcPageOwned> {
+pub(crate) fn page(database: &Database, from: Index<Item, u32>) -> Reply<DbcPageOwned> {
     let from = usize::try_from(from.get()).unwrap_or(usize::MAX);
     let all = database
         .messages
