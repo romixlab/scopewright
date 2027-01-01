@@ -1,6 +1,7 @@
 //! `session.lane_filters`: the filters of the lanes, which dim what does not match (TL-380).
 
-use super::{Reply, can_open, dbc, edit_in};
+use super::{Reply, edit_in};
+use crate::decoders::{can_open, dbc};
 use crate::edits::Args;
 use crate::process::Process;
 use crate::state::Session;

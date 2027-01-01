@@ -7,8 +7,10 @@
 mod area;
 pub mod asks;
 pub mod calls;
+mod datasets;
 pub mod derive;
 mod desk;
+mod edited;
 mod entries;
 mod files;
 mod filled;
@@ -16,11 +18,16 @@ mod filled;
 mod goes;
 mod host;
 pub mod import;
+mod in_use;
+#[cfg(not(target_arch = "wasm32"))]
+mod jobs;
 #[cfg(not(target_arch = "wasm32"))]
 mod kept_on_pc;
+mod leaves;
 mod marks;
 pub mod places;
 pub mod recipes;
+mod ruling;
 mod running;
 pub mod settings;
 pub mod shown;
@@ -29,11 +36,10 @@ pub mod tables;
 mod tried;
 
 pub use area::DataArea;
-pub use desk::Desk;
+pub use desk::{Desk, Filled};
 #[cfg(not(target_arch = "wasm32"))]
 pub use desk::{Drives, Opener};
 pub use files::write_entry;
-pub use filled::Filled;
 #[cfg(not(target_arch = "wasm32"))]
 pub use filled::end_all;
 pub use host::{DataHost, DataSession};

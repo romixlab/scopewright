@@ -1,8 +1,9 @@
 //! `session.can`: frames sent on a CAN bus (CAN-7), and the DBC files of the project that name its signals (CAN-6).
 
+use super::Reply;
 use super::can_acts::{self, Acts};
-use super::sources::attach_kept;
-use super::{Reply, dbc};
+use crate::can_calls;
+use crate::decoders::{attach_kept, dbc};
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, OutcomeOwned, SourceRefOwned};
@@ -29,7 +30,7 @@ impl<'a> CanLevel<'a> {
 
 impl sw_session_api::can::Can for CanLevel<'_> {
     async fn send(&self, cx: &CallContext, bus: SourceRefOwned, frame: FrameOwned) -> Reply<()> {
-        let acts = Acts::of(self.process, cx, can_acts::SENDING);
+        let acts = Acts::of(self.process, cx, can_calls::SENDING);
         let sent = can_frames::send(&**self.process, cx, &bus, frame).await;
         if let Some(acts) = acts {
             acts.answered(&bus, &sent);
@@ -38,7 +39,7 @@ impl sw_session_api::can::Can for CanLevel<'_> {
     }
 
     async fn send_every(&self, cx: &CallContext, bus: SourceRefOwned, frame: FrameOwned, every: Millis<u32>) -> Reply<CanTimerId> {
-        let acts = Acts::of(self.process, cx, can_acts::SENDING_EVERY);
+        let acts = Acts::of(self.process, cx, can_calls::SENDING_EVERY);
         let of = self.process.fixed(cx)?;
         let asked = can_timers::Asked {
             bus: bus.clone(),
@@ -54,7 +55,7 @@ impl sw_session_api::can::Can for CanLevel<'_> {
     }
 
     async fn stop_sending(&self, cx: &CallContext, timer: CanTimerId) -> Reply<()> {
-        let acts = Acts::of(self.process, cx, can_acts::STOPPING);
+        let acts = Acts::of(self.process, cx, can_calls::STOPPING);
         let stopped = can_timers::stop(&**self.process, self.process.fixed(cx)?.0, timer)?;
         if let Some(acts) = acts {
             acts.ended(&stopped, OutcomeOwned::Ok);

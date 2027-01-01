@@ -2,20 +2,19 @@
 //!
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
+use crate::datasets::cells_at;
+use crate::datasets::rows_at;
 use crate::filled::{Reply, TABLE_TASK, changed, connected, writes_as};
 use crate::host::{DataHost, DataSession};
-use crate::shown::{self, CREATING, CREATING_WHOLE};
+use crate::leaves;
+use crate::leaves::{CREATING, CREATING_WHOLE};
 use crate::{files, places};
-use eventfull_dataset::OpenDataset;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SessionTime};
 use sw_calls::caller;
-use sw_capture::eventfull_store::Store;
 use sw_data::seen::Mark;
 use sw_data::tables::{Maker, Tables, WriterId};
-use sw_data_api::{
-    Added, BoxQueryOwned, CellBoxOwned, DataError, NewCellsOwned, NewDatasetOwned, PathError, RowPageOwned, RowQueryOwned, TableError,
-};
+use sw_data_api::{Added, BoxQueryOwned, CellBoxOwned, DataError, NewCellsOwned, NewDatasetOwned, PathError, RowPageOwned, RowQueryOwned};
 use sw_data_jobs::JobSession;
 use sw_scripts::ScriptedSession;
 use sw_session_api::ChangeKind;
@@ -65,7 +64,7 @@ async fn replaced(
     (command, new): (&str, &NewDatasetOwned),
 ) -> Reply<Option<Mark>> {
     if new.replace {
-        shown::held(process, cx, session, (command, new.path.0.as_str())).await
+        leaves::held(process, cx, session, (command, new.path.0.as_str())).await
     } else {
         Ok(None)
     }
@@ -165,26 +164,4 @@ pub(crate) async fn cells(process: &impl DataHost, cx: &CallContext, query: BoxQ
     let store = Arc::clone(session.tapes().captures().store());
     let read = move || cells_at(&store, query.at.path.0.as_str(), &query);
     blocking(&**session.tasks(), TABLE_TASK, read).await?.map_err(CallError::Api)
-}
-
-/// The rows of the table at `at` of `store` that `query` asks for.
-pub(crate) fn rows_at(
-    store: &Arc<Store>,
-    at: &str,
-    query: &RowQueryOwned,
-    time: sw_data::rows::TimeOf<'_>,
-) -> Result<RowPageOwned, DataError> {
-    match sw_data::tables::open(store, at)? {
-        OpenDataset::Table(table) => sw_data::rows::page(&*table, query, time),
-        OpenDataset::Grid(_) => Err(DataError::Table { why: TableError::OtherKind }),
-    }
-}
-
-/// The cells of the grid at `at` of `store` that `query` asks for.
-pub(crate) fn cells_at(store: &Arc<Store>, at: &str, query: &BoxQueryOwned) -> Result<CellBoxOwned, DataError> {
-    match sw_data::tables::open(store, at)? {
-        // a grid that callers make has one quantity; of another the first is answered
-        OpenDataset::Grid(quantities) => sw_data::boxes::answer(quantities.first().ok_or(DataError::Damaged)?, query),
-        OpenDataset::Table(_) => Err(DataError::Table { why: TableError::OtherKind }),
-    }
 }

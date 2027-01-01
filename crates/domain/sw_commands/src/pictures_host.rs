@@ -1,6 +1,6 @@
 //! What the pictures and films need of the process (AI-33, PLAT-82), and what the app gives them and asks of them.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::state::Session;
 #[cfg(not(target_arch = "wasm32"))]

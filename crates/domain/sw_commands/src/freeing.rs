@@ -5,7 +5,7 @@
 //! names a deleted file, then has the store write the project file again without them ([Captures::remove_runs]). That runs
 //! with no lock of the session held, so the window reads on.
 
-use crate::disk;
+use crate::disk_left;
 use crate::project::{self, NO_FILES};
 use crate::reaching::FREEING;
 use crate::saving;
@@ -178,7 +178,7 @@ fn causes(error: &dyn core::error::Error) -> String {
 }
 
 #[cfg(feature = "test-support")]
-impl crate::Commands {
+impl crate::commands::Commands {
     /// Closes the store of every open project as soon as a deletion took its files out, so that what comes after fails.
     pub fn close_after_freeing(&self) {
         for session in self.process.sessions() {
@@ -232,7 +232,7 @@ fn refusal(session: &Session, own: Option<JobId>) -> Option<String> {
     }
     // the new file lies beside the old one until it takes its place
     let needs = sw_project_file::bytes(&file);
-    let free = disk::beside(session)?.get();
+    let free = disk_left::beside(session)?.get();
     (free < needs).then(|| format!("the disk has {} free, this needs {}", sized(free), sized(needs)))
 }
 

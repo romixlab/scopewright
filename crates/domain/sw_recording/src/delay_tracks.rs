@@ -8,8 +8,9 @@
 //! the last seconds hide. While nothing new is measured no value is written.
 
 use crate::host::RecordHost;
-use crate::sources::Streaming;
-use std::sync::{Arc, Mutex, OnceLock};
+use crate::state::delays::DelayTracks;
+use crate::streaming::Streaming;
+use std::sync::{Arc, OnceLock};
 use sw_api_types::{SOURCE_PATH_MAX, SessionTime};
 use sw_capture::Tick;
 use sw_delay::{Delays, Reader, track_name};
@@ -55,10 +56,6 @@ const DELAY: u32 = 0;
 
 /// The time between two values of a track.
 const EVERY: Micros<u32> = Micros::new(100_000);
-
-/// The delays of the sources the sessions record, as last looked at. A clone is the same.
-#[derive(Clone, Default)]
-pub(crate) struct DelayTracks(Arc<Mutex<Vec<Delays>>>);
 
 impl DelayTracks {
     /// Takes those of the open sessions, at most as many as a process keeps open.
@@ -244,6 +241,7 @@ fn hash() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
     use sw_capture::TrackId;
     use wire_weaver::by_path::item_at;
 

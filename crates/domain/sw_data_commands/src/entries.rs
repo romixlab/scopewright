@@ -5,8 +5,9 @@
 
 use crate::filled::{TABLE_TASK, changed, writes_as};
 use crate::host::{DataHost, DataSession};
+use crate::leaves;
+use crate::leaves::GOING_BACK;
 use crate::places;
-use crate::shown::{self, GOING_BACK};
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, EntryRef};
 use sw_calls::caller;
@@ -105,7 +106,7 @@ pub(crate) async fn go_back(process: &impl DataHost, cx: &CallContext, path: Dat
     let me = caller(process.actors(), cx)?;
     let actor = writes_as(&*session, me.id, me.kind);
     let store = Arc::clone(session.tapes().captures().store());
-    let seen = shown::held(process, cx, &*session, (GOING_BACK, path.0.as_str())).await?;
+    let seen = leaves::held(process, cx, &*session, (GOING_BACK, path.0.as_str())).await?;
     let at = path.clone();
     let edit = move || {
         let at = at.0.as_str();
@@ -113,7 +114,7 @@ pub(crate) async fn go_back(process: &impl DataHost, cx: &CallContext, path: Dat
     };
     blocking(&**session.tasks(), TABLE_TASK, edit).await?.map_err(CallError::Api)?;
     changed(&*session, path.0.as_str());
-    crate::settings::follow(process, &*session);
+    crate::in_use::follow(process, &*session);
     sw_scripts::project_changed(process, &session, me.id).await;
     Ok(())
 }

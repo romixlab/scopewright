@@ -1,9 +1,11 @@
 //! What the scripts need of the process (SCR-1), and the scripts as the app reads them.
 
+use crate::commands::Commands;
 use crate::process::Process;
+use crate::process::works::Program;
+use crate::served::Served;
 use crate::state::Session;
-use crate::working::{Program, fixed_to};
-use crate::{Commands, Served};
+use crate::working::fixed_to;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard};
@@ -116,7 +118,7 @@ impl ScriptHost for Process {
     fn api(self: &Arc<Self>, caller: Connection) -> Api {
         let commands = Commands { process: self.clone(), caller, project: None };
         let cx = commands.caller();
-        let root = ScopewrightByPath::<Served>::new(commands.served()).with_api(crate::api());
+        let root = ScopewrightByPath::<Served>::new(commands.served()).with_api(crate::commands::api());
         Api::new(Arc::new(root), cx)
     }
 
@@ -160,7 +162,7 @@ impl ScriptHost for Process {
     }
 
     fn text_changed(&self, session: &Arc<Session>, actor: ActorId, script: ScriptId) {
-        self.decoders.text_changed(&crate::session::host_of(session), script);
+        self.decoders.text_changed(&crate::decoders::host_of(session), script);
         sw_jobs::scripted::text_changed(session, actor, script);
         self.looks.moved();
     }

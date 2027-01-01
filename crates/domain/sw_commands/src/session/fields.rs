@@ -1,7 +1,7 @@
 //! `session.fields`: fields of tracks put into lanes and on axes of XY views (TL-383).
 
 use super::{Reply, edit_in, looks};
-use crate::Commands;
+use crate::commands::Commands;
 use crate::edits::Args;
 use crate::process::Process;
 use crate::project;

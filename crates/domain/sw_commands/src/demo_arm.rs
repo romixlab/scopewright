@@ -4,7 +4,7 @@
 //! The robot's file and the pose set are the app's own entries, as the scripts of the other demo are: nothing to save, and an
 //! undo leaves them. So is what the numbers of the sensor on its hand mean. The playhead opens on the lost step, with the Robot view of the pose set where the process draws one.
 
-use crate::demo::{DEMO_TASK, Reply, dropped, open_view};
+use crate::demo_steps::{DEMO_TASK, Reply, dropped, open_view};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;

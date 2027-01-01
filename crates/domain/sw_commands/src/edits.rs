@@ -1,14 +1,21 @@
 //! The edits of the project's comments and markers (PLAT-8): each made by the caller and noted for the callers that
 //! follow the session's changes, and what a refused one answers.
 
+use crate::edits;
 use crate::state::Session;
+use sw_api_types::LimitError;
 use sw_api_types::{ActorId, ActorKind, EntryRef, LookupError};
 use sw_calls::Who;
+use sw_session::TakeBackError;
 use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, TapeError, Tapes, ThreadError};
 use sw_session_api::ChangeKind;
+use sw_session_api::{SessionError, TARGETS_MAX};
 use sw_session_host::calls::{connection, invalid, wrong_state};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+
+/// What a session command answers.
+type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// An entry an edit made on the project track, which a revert names.
 pub(crate) trait Made {
@@ -105,4 +112,23 @@ pub(crate) fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
 fn internal(error: &ItemError) -> Error {
     let cause = core::error::Error::source(error).map(|cause| format!(": {cause}")).unwrap_or_default();
     Error::internal(format!("{error}{cause}"))
+}
+
+/// [SessionArea::edit_at](crate::SessionArea) in `session`, which a comparison routes an edit to.
+pub(crate) fn edit_in<T: Made>(
+    session: &Session,
+    cx: &CallContext,
+    args: Args,
+    edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
+) -> Reply<T> {
+    session.edit(cx, args, edit, |error| match error {
+        ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
+        ItemError::TakeBack(TakeBackError::ChangedSince { by: Some(entry) }) => Some(SessionError::ChangedSince { entry: *entry }),
+        ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
+        ItemError::Thread(ThreadError::TooManyTargets) => {
+            let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");
+            Some(SessionError::Limit { limit: LimitError::TooMany { max } })
+        }
+        other => edits::lookup(other).map(|lookup| SessionError::Lookup { lookup }),
+    })
 }

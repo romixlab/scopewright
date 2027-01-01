@@ -1,6 +1,6 @@
 //! The live values of a session's open panels (REC-25).
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_capture::Tick;

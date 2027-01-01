@@ -1,7 +1,8 @@
 //! An app that films without a window: each film begins at once under the rules of the real one and has a known length. Its
 //! files are films without a picture. A film of recorded time waits until the test has it drawn.
 
-use crate::{Commands, FakePhotographer, FilmOf, FilmWanted, RenderWanted, Videographer};
+use crate::commands::Commands;
+use crate::fake_photographer::FakePhotographer;
 use eventfull_export_video::{Encoder, FilmSettings, Sound, Sounds};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -9,6 +10,10 @@ use std::time::Duration;
 use sw_jobs::Ended;
 use sw_picture_api::PictureError;
 use sw_picture_api::video::{ClipEnd, ClipId, ClipSound, ClipSpan, SceneSound, ShownStretch, Speed};
+use sw_pictures::FilmOf;
+use sw_pictures::FilmWanted;
+use sw_pictures::RenderWanted;
+use sw_pictures::Videographer;
 use sw_session_host::lock::locked;
 use sw_video::{Began, ClipTeller, Progress};
 use wire_weaver::call::BoxFuture;

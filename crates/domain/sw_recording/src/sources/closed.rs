@@ -5,9 +5,7 @@ use super::{away, samples, streaming_under};
 use crate::host::RecordHost;
 use crate::hub::HubArea;
 use eventfull_audio_in::EndpointOwned;
-use futures_channel::oneshot;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use sw_api_types::RoleOwned;
 use sw_devices::SOUND_KEY_PREFIX;
 use sw_devices_api::{DeviceState, Hub as _};
@@ -45,45 +43,6 @@ pub(crate) async fn closed_cards<H: RecordHost>(process: &Arc<H>, cx: &CallConte
             Some(ClosedCard { role, key, endpoint })
         })
         .collect()
-}
-
-/// The roles whose card is being opened, each with the callers that wait for it: a second open of a card would put a new
-/// connection in the place of the one the first caller reads.
-#[derive(Default)]
-pub(crate) struct Opening(Mutex<BTreeMap<String, Vec<oneshot::Sender<()>>>>);
-
-/// The one caller that may open the card under `role`, until this drops.
-struct Turn<'a> {
-    opening: &'a Opening,
-    role: &'a str,
-}
-
-impl Opening {
-    /// Waits until no other caller opens the card under `role`.
-    async fn turn<'a>(&'a self, role: &'a str) -> Turn<'a> {
-        loop {
-            let ended = {
-                let mut roles = locked(&self.0);
-                let Some(waiting) = roles.get_mut(role) else {
-                    roles.insert(role.to_owned(), Vec::new());
-                    return Turn { opening: self, role };
-                };
-                let (ends, ended) = oneshot::channel();
-                waiting.push(ends);
-                ended
-            };
-            // nothing is sent: the sender drops as the turn ends
-            ended.await.ok();
-        }
-    }
-}
-
-impl Drop for Turn<'_> {
-    fn drop(&mut self) {
-        // outside the lock: the callers woken look at it
-        let waiting = locked(&self.opening.0).remove(self.role);
-        drop(waiting);
-    }
 }
 
 /// Opens the sound card under `role` if it is found but closed; does nothing for any other device. Of callers at once

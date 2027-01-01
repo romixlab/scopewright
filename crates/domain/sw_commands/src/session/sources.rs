@@ -1,12 +1,11 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
-use super::{Reply, SessionArea, decoders};
+use super::{Reply, SessionArea};
+use crate::decoders::{self, attach_kept, host_of};
 use crate::process::Process;
-use crate::state::Session;
-use crate::working::{PROJECT_CLOSED, within};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
-use sw_attach::{Asked, At, Decoded, SessionHost, Texts};
+use sw_attach::Decoded;
 use sw_recording::sources::{SOUND_SOURCE, keep_within, listed, sound_of, streaming};
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DELAYS_MAX, DecodeRate, DecoderParamsOwned, LineWireOwned, MISSING_MAX, MissingSourcesOwned,
@@ -14,7 +13,6 @@ use sw_session_api::{
 };
 use sw_session_host::calls::invalid;
 use sw_session_host::host::blocking;
-use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -29,52 +27,6 @@ impl<'a> SourcesLevel<'a> {
     pub(super) fn new(process: &'a Arc<Process>) -> Self {
         Self { area: SessionArea::new(process) }
     }
-}
-
-/// `session` as the decoders attached in it see it.
-pub(crate) fn host_of(session: &Arc<Session>) -> Arc<dyn SessionHost> {
-    Arc::clone(session) as Arc<dyn SessionHost>
-}
-
-/// Attaches `decoder`, with its parameters, to `inputs` in the project of the caller of `cx`.
-pub(super) async fn attach_in(
-    process: &Arc<Process>,
-    cx: &CallContext,
-    (decoder, params): (Decoded, Option<DecoderParamsOwned>),
-    (inputs, lines): (Vec<SourceRefOwned>, Vec<LineWireOwned>),
-) -> Reply<Attached> {
-    let actor = SessionArea::new(process).me(cx)?;
-    let devices = streaming(&**process, cx).await;
-    let live = devices
-        .iter()
-        .flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
-    let asked = Asked { decoder, inputs, lines, params, live: live.collect() };
-    let of = process.fixed(cx)?;
-    let (key, session) = &of;
-    let texts: Arc<dyn Texts> = process.scripts.clone();
-    let at = At {
-        session: &host_of(session),
-        id: session.id,
-        texts: &texts,
-        closed: &|| (session.key() != *key).then_some(PROJECT_CLOSED),
-    };
-    within(&of, sw_attach::attach(&process.decoders, at, (actor, asked))).await
-}
-
-/// As [attach_in], and has the project keep the decoder as an edit of the caller (DEC-12). One it cannot keep is detached again.
-pub(super) async fn attach_kept(
-    process: &Arc<Process>,
-    cx: &CallContext,
-    decoder: (Decoded, Option<DecoderParamsOwned>),
-    inputs: (Vec<SourceRefOwned>, Vec<LineWireOwned>),
-) -> Reply<Attached> {
-    let attached = attach_in(process, cx, decoder, inputs).await?;
-    let session = process.session(cx)?;
-    if let Err(refused) = decoders::keep(process, cx, (&session, attached.attachment)) {
-        sw_attach::detach(&process.decoders, &host_of(&session), attached.attachment).await?;
-        return Err(refused);
-    }
-    Ok(attached)
 }
 
 /// The name of the work that reads which sources the tapes hold.

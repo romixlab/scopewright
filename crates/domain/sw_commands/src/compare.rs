@@ -10,12 +10,16 @@
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::opening;
+use crate::attaching;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::making;
 use crate::process::Process;
 use crate::project;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::session::UNTITLED;
+use crate::references;
 use crate::state::Session;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::state::UNTITLED;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -74,14 +78,14 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
     let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     let wall_zero = process.common().clock.wall_zero();
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-    let made = opening::make((process, cx), name, |record| {
+    let made = making::make((process, cx), name, |record| {
         let (mut tapes, project) = project::created(&folders, (record, wall_zero), file.clone())?;
         tapes.compare(&paths, alignment).map_err(|e| fault(&e))?;
         Ok((tapes, Some(project)))
     });
     let session = made.inspect_err(|_| remove_scratch(&file))?;
     started(process, cx, &session, &members)?;
-    opening::enter(process, cx, session.id)?;
+    attaching::enter(process, cx, session.id)?;
     Ok(session.id)
 }
 
@@ -180,7 +184,7 @@ pub(crate) fn opened(process: &Process, cx: &CallContext, folders: &Folders, ses
         let captures = tapes.captures();
         projects.into_iter().map(|project| (project, attached_path(captures, project))).collect()
     };
-    let references_in = project::references_in(process, folders, cx)?;
+    let references_in = references::references_in(process, folders, cx)?;
     let mut members = Vec::new();
     for (project, file) in files {
         let place = (folders, references_in.as_deref());
@@ -213,7 +217,7 @@ fn member_session(
     };
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
     let wall_zero = process.common().clock.wall_zero();
-    let made = opening::make((process, cx), name, |record| {
+    let made = making::make((process, cx), name, |record| {
         project::opened(folders, (record, wall_zero), (file.to_path_buf(), references_in)).map(|(tapes, project)| (tapes, Some(project)))
     })?;
     Ok(Some(made))
@@ -303,7 +307,7 @@ pub(crate) fn route(
     #[cfg(not(target_arch = "wasm32"))]
     let to = {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
-        let references_in = project::references_in(process, &folders, cx)?;
+        let references_in = references::references_in(process, &folders, cx)?;
         let place = (&folders, references_in.as_deref());
         member_session((process, cx), place, first.project, attached_path(&captures, first.project).as_deref())?
     };

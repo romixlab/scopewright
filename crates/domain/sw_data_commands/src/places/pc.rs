@@ -1,11 +1,11 @@
 //! The places of this PC, and what is read there.
 
 use super::project;
+use crate::datasets::{cells_at, rows_at};
 use crate::filled::{Reply, TABLE_TASK};
 use crate::host::DataHost;
 use crate::host::DataSession;
 use crate::kept_on_pc::{needed, of};
-use crate::tables::{cells_at, rows_at};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_actors::Access;

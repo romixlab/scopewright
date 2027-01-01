@@ -5,7 +5,7 @@
 //! [Commands::asking] joins one to the caller's actor, a person's only, bound to the caller's session; the [Asking]
 //! it gives holds it, and the connection leaves when it drops, its pending questions withdrawn.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::window::ConnectionError;
 use sw_actors::Connection;
 use sw_api::Caller;

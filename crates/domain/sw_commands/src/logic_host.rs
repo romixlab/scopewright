@@ -33,7 +33,7 @@ impl LogicSession for Session {
 
     fn free(&self) -> Option<Bytes<u64>> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::disk::free(self);
+        return crate::disk_left::free(self);
         #[cfg(target_arch = "wasm32")]
         None
     }

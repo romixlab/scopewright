@@ -1,12 +1,12 @@
 //! The commands that reach past the project of the call, or lose what it holds: they ask the person whatever the policy allows.
 
-use crate::gate::{Args, BindingKey, Leave as Bound};
 use crate::process::Process;
 use crate::state::Session;
 use crate::working::{PROJECT_CLOSED, denied};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::Effects;
+use sw_calls::{Args, BindingKey, Leave as Bound};
 use sw_data_commands::asks as data_asks;
 use sw_data_commands::shown::{IMPORTING, PUTTING, Weight};
 use sw_session_host::calls::connection;
@@ -165,7 +165,7 @@ pub(crate) fn harmless(process: &Process, cx: &CallContext, (path, args): (&str,
 fn has_room(process: &Process, cx: &CallContext) -> bool {
     process.session(cx).is_ok_and(|session| {
         let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
-        crate::disk::beside(&session).is_none_or(|free| free.get() >= keep.get())
+        crate::disk_left::beside(&session).is_none_or(|free| free.get() >= keep.get())
     })
 }
 
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn every_destructive_command_asks_each_time_or_says_why_not() {
-        let (api, mut found) = (crate::api(), BTreeSet::new());
+        let (api, mut found) = (crate::commands::api(), BTreeSet::new());
         destructive(&api.root, "", &api, &mut found);
         let granted = GRANTED.map(|(path, _)| path);
         let named: BTreeSet<String> = LOSING.iter().chain(&granted).map(|path| (*path).to_owned()).collect();

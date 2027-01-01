@@ -1,8 +1,10 @@
 //! The state of one session (PLAT-8): an open project, its tapes and their runs, its view and presence, its jobs, and
 //! what changed in it.
 
+pub(crate) mod standing;
+
+use crate::limits::Limits;
 use crate::marks;
-use crate::memory::{self, Limits};
 use crate::project::Project;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
@@ -13,7 +15,7 @@ use sw_describe::Describers;
 use sw_jobs::scripted::NoScript;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
-use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
+use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_session_host::feed::Feed;
 use sw_session_host::latest::Watchers;
 use sw_session_host::lock::locked;
@@ -28,6 +30,12 @@ use ww_si::{Index, Nanos, Secs};
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
+
+/// The name of a session that has no project yet.
+pub const UNTITLED: &str = "untitled";
+
+/// What stays in the process for as long as a session holds it, and goes as the last one lets go of it.
+pub(crate) type Stays = dyn core::any::Any + Send + Sync;
 
 /// What the process counts across its sessions.
 #[derive(Default)]
@@ -135,7 +143,7 @@ pub struct Session {
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill or a save of it runs, one of each at a time ([crate::spilling]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) moves: crate::spilling::Moves,
+    pub(crate) moves: crate::moves::Moves,
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) takes: sw_recording::sound_take::Takes,
@@ -149,15 +157,15 @@ pub struct Session {
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
     name: Mutex<MaxLen<String, SESSION_NAME_MAX>>,
-    /// Which project it has open ([crate::standing]).
-    pub(crate) standing: crate::standing::Standing,
+    /// Which project it has open ([crate::state::standing]).
+    pub(crate) standing: crate::state::standing::Standing,
     /// Who made its project with a command in this run: see [`Self::is_own_of`].
     maker: Mutex<Option<sw_actors::Arrival>>,
     /// The person gave it a name ([Self::rename_to]), which then also names its file once saved.
     named: AtomicBool,
     pub(crate) tapes: Mutex<Tapes>,
     /// The demo's pretend dongle, while this session is the demo (PLAT-10).
-    pub(crate) demo: Mutex<Option<Arc<crate::demo_dongle::Stay>>>,
+    pub(crate) demo: Mutex<Option<Arc<Stays>>>,
     /// The session shows the demo project (PLAT-60), until that one closes.
     pub(crate) is_demo: AtomicBool,
     /// Where the tour of the demo begins on the timeline, for a demo that came with one (SCR-13).
@@ -196,15 +204,6 @@ pub struct Session {
     pub(crate) full_in: Mutex<Option<Secs<u32>>>,
     /// The live values of its open panels, once one asked ([crate::live]).
     pub(crate) live: Mutex<Option<sw_live::Live>>,
-}
-
-impl Drop for Session {
-    /// Closes the project's file, unless the quit did: see [crate::quitting].
-    fn drop(&mut self) {
-        // The keeper looks again and finds the session gone.
-        self.nudge.nudge();
-        crate::quitting::dropped(self);
-    }
 }
 
 /// The view a session starts with: the person at this PC and the sounds that `tapes` chose.
@@ -275,7 +274,7 @@ impl Session {
             outside: sw_data::outside::Copies::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            moves: crate::spilling::Moves::default(),
+            moves: crate::moves::Moves::default(),
             #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
             closes_after_freeing: AtomicBool::new(false),
             #[cfg(not(target_arch = "wasm32"))]
@@ -284,7 +283,7 @@ impl Session {
             disk: crate::disk::Disk::new(free_space),
             record,
             name: Mutex::new(name),
-            standing: crate::standing::Standing::default(),
+            standing: crate::state::standing::Standing::default(),
             maker: Mutex::default(),
             named: AtomicBool::new(false),
             tapes: Mutex::new(tapes),
@@ -340,11 +339,11 @@ impl Session {
         self.named.store(true, Ordering::Release);
     }
 
-    /// Names the session [UNTITLED](crate::UNTITLED) again, as no name was given: the untitled project that takes a
+    /// Names the session [UNTITLED] again, as no name was given: the untitled project that takes a
     /// closed one's place keeps no name of the one before, and none of its colour counts as given.
     pub(crate) fn forget_name(&self) {
         self.coloured.store(false, Ordering::Release);
-        *locked(&self.name) = MaxLen::new(crate::UNTITLED.to_owned()).expect("the name is short");
+        *locked(&self.name) = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
         self.named.store(false, Ordering::Release);
     }
 
@@ -383,12 +382,6 @@ impl Session {
         self.scripts.drafts.has_unsaved(self.id)
     }
 
-    /// Where this session's data lies and how much there is (PLAT-8).
-    pub(crate) fn storage(&self) -> StorageOwned {
-        let saved = locked(&self.project).as_ref().is_some_and(|project| project.saved().is_some());
-        memory::storage(self, saved)
-    }
-
     /// This session's own colour, an index into the host's palette; `None` for one not coloured yet (PLAT-8).
     pub(crate) fn colour(&self) -> Option<Index<Entry, u8>> {
         self.tapes().colour()
@@ -400,7 +393,7 @@ impl Session {
         if self.read_only() || self.colour().is_some() {
             return;
         }
-        let colour = crate::colour::default_colour(used);
+        let colour = crate::default_colour::default_colour(used);
         if let Err(error) = self.change_tapes(|tapes| tapes.set_colour(colour)) {
             self.unrecorded(&error);
         }
@@ -462,7 +455,7 @@ impl Session {
     /// its way out, a frame being drawn.
     pub(crate) fn leave(&self, captures: &Captures) {
         sw_jobs::leave(self, captures);
-        crate::quitting::close(captures);
+        crate::project::close(captures);
     }
 
     /// Runs `change` on the view, and notes it when the view is another one then.
@@ -632,6 +625,14 @@ impl Host for Session {
     fn job_ended(session: &Arc<Self>, actor: ActorId) {
         sw_jobs::fill(session, actor);
     }
+}
+
+/// Tells the callers that follow the session that its tapes, capture state, storage and data are others now.
+pub(crate) fn moved(session: &Session) {
+    session.note(ChangeKind::Tapes);
+    session.note(ChangeKind::Capture);
+    session.note(ChangeKind::Storage);
+    session.note(ChangeKind::Data);
 }
 
 #[cfg(test)]

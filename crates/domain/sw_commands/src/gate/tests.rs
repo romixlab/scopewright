@@ -1,9 +1,10 @@
-use super::{Args, BindingKey, Gate, Leave, on_device, path_of};
-use crate::Commands;
+use super::{Args, BindingKey, Gate, on_device, path_of};
+use crate::commands::Commands;
 use serde_json::json;
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api_types::Effects;
+use sw_calls::Leave;
 use sw_data_commands::steps::TRYING;
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock as _, SystemClock, Threads};
@@ -59,7 +60,7 @@ fn a_call_into_a_slot_of_a_device_counts_as_the_worst() {
 /// Two tries of one caller at once: each finds the leave of its own module alone, also where its table is long.
 #[test]
 fn a_try_finds_no_leave_of_a_try_of_another_module() {
-    let api = crate::api();
+    let api = crate::commands::api();
     let mut path = Vec::new();
     let mut level = &api.root;
     let mut names = TRYING.split('.').peekable();

@@ -7,6 +7,8 @@ use super::missing::{told, unread};
 use super::{Filled, Streaming, api_hash};
 use crate::host::RecordHost;
 use crate::marks;
+use crate::streaming::Module;
+use crate::streaming::module_mark;
 use std::sync::Arc;
 use sw_api_types::{SOURCE_PATH_MAX, SourceRefOwned};
 use sw_devices::{DeviceStream, DeviceStreams, Feed, StreamsError, device_streams};
@@ -16,7 +18,6 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::{MountBackend as _, MountCell};
-use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_self::ApiBundleOwned;
 use ww_si::Count;
 use ww_si::units::Item;
@@ -24,31 +25,6 @@ use ww_si::units::Item;
 /// Most streams listed of the modules of one device, so that they leave room for those of others; its observable properties
 /// give way to every stream ([super::keep_within]).
 const MODULE_STREAMS_MAX: usize = 64;
-
-/// The module a source is of.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Module {
-    /// The slot's name below its device: `hub`, `ext.cast`.
-    slot: String,
-    loaded: Loaded,
-}
-
-impl Module {
-    /// Its crate and version, as its tracks name it.
-    pub(crate) fn name(&self) -> String {
-        self.loaded.to_string()
-    }
-
-    /// The slot as an entry of the devices: `box0.hub`.
-    pub(crate) fn entry(&self, role: &str) -> String {
-        format!("{role}.{}", self.slot)
-    }
-}
-
-/// What tells the module `presence` says is loaded from any other; `None` for an empty slot.
-pub(crate) fn module_mark(presence: MountPresenceOwned) -> Option<Vec<u8>> {
-    Loaded::of(&presence).map(|loaded| loaded.mark().into_bytes())
-}
 
 /// The slot that `source` is in, whatever is loaded there; `None` for a source of the device's own API.
 pub(crate) fn slot_of_source<H: RecordHost>(process: &H, source: &SourceRefOwned) -> Option<Arc<MountCell>> {
@@ -183,7 +159,7 @@ impl ByPath for OneModule {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sources::samples;
+    use crate::streaming::samples;
 
     #[test]
     fn a_module_lists_what_fits_under_its_slot() {

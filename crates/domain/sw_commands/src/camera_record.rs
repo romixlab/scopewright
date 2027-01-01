@@ -162,7 +162,7 @@ fn room(process: &Process, session: &Arc<crate::state::Session>) -> sw_camera_in
     Arc::new(move || {
         session.upgrade().is_some_and(|session| {
             let keep = sw_session_host::lock::locked(&settings).settings_of(session.id).data.keep_free;
-            crate::disk::free(&session).is_none_or(|free| free.get() >= keep.get())
+            crate::disk_left::free(&session).is_none_or(|free| free.get() >= keep.get())
         })
     })
 }

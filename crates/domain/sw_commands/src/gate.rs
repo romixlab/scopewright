@@ -1,18 +1,20 @@
 //! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
 //! hardware leaves what let it run for the act its device writes.
 
+pub(crate) mod held;
+
 pub use sw_calls::BINDINGS_MAX;
-pub(crate) use sw_calls::{Args, Binding, BindingKey, Bindings, Leave};
+use sw_calls::{Args, Binding, BindingKey};
 
 use crate::camera_leave;
-use crate::far_reads::{self, Reading};
-use crate::held;
+use crate::can_calls;
+use crate::far_reads;
 use crate::marks;
 use crate::process::Process;
+use crate::process::far_leaves::Reading;
 use crate::reaching::{self, Asks, CLOSING};
 use crate::read_only;
 use crate::sending;
-use crate::session::can_acts;
 use crate::state::Session;
 use crate::working as works;
 use serde_json::Value;
@@ -180,7 +182,7 @@ impl Gate {
 pub(crate) struct Asked {
     /// The role of the device it reaches, `None` for an app command.
     role: Option<String>,
-    /// The role of the device on whose bus an app command sends ([can_acts]); `None` for any other call.
+    /// The role of the device on whose bus an app command sends ([can_calls]); `None` for any other call.
     sends_on: Option<String>,
     /// The hub's key of that device; `None` for one not from the hub.
     device: Option<String>,
@@ -281,7 +283,7 @@ impl Asked {
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let declared = declared(resource, is_on_a_persons_run);
         let effects = counted(declared);
-        let sends_on = can_acts::sends_on(&path, args);
+        let sends_on = can_calls::sends_on(&path, args);
         let on_hardware = is_on_hardware(resource, role.is_some() || sends_on.is_some());
         let acting = on_hardware && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
@@ -420,7 +422,7 @@ fn is_on_hardware(resource: &Resource<'_>, reaches: bool) -> bool {
 fn is_bound(on_hardware: Option<Effects>, path: &str, instructions: &[String]) -> bool {
     on_hardware.is_some_and(|declared| declared != Effects::READ)
         || reaching::is_checked(path)
-        || path == can_acts::STOPPING
+        || path == can_calls::STOPPING
         || !instructions.is_empty()
 }
 

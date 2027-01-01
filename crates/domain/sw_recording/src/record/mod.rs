@@ -17,9 +17,10 @@ mod sounds;
 use crate::host::{RecordHost, RecordedSession};
 use crate::lines;
 use crate::marks;
-use crate::sources::{Module, Streaming, connect_closed, device_key, streaming};
+use crate::sources::{connect_closed, device_key, streaming};
 use crate::stop::source_ref;
 pub use crate::stop::{recorded, stop};
+use crate::streaming::{Module, Streaming};
 use refused::Refused;
 use reopen::Opener;
 use sounds::{Sounds, begin_takes, open_sounds};
@@ -480,7 +481,7 @@ mod tests {
             module: None,
             api: Arc::new(api),
             hash: Vec::new(),
-            streams: vec![DeviceStream { name: name.to_owned(), ..crate::sources::samples() }],
+            streams: vec![DeviceStream { name: name.to_owned(), ..crate::streaming::samples() }],
             clock: None,
             sound: None,
         }

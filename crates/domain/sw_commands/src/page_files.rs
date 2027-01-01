@@ -12,12 +12,18 @@
 //!
 //! The results of the analyses are not in the file: their recipes are, and an open computes them again.
 
+use crate::attaching;
+use crate::limits;
+use crate::making;
+use crate::ports::page_files::PageFile;
+use crate::ports::page_files::PageFiles;
 use crate::process::Process;
 use crate::project::{self, EXTENSION};
-use crate::session::UNTITLED;
+use crate::state;
 use crate::state::Session;
+use crate::state::UNTITLED;
 use crate::storing::{keep_layout, stored};
-use crate::{memory, opening, suggest};
+use crate::suggest;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -34,61 +40,11 @@ use sw_session_host::calls::{connection, invalid, wrong_state};
 use sw_session_host::lock::locked;
 use sw_settings::MemoryFull;
 use wire_weaver::CallContext;
-use wire_weaver::call::{BoxFuture, CallError, Error};
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// What a command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
-
-/// The files a person gave a page, and those the page gives back.
-pub trait PageFiles: Send + Sync {
-    /// The bytes of the file the person picked under `name`, which the page then lets go of; `None` for a name they
-    /// did not pick.
-    fn take(&self, name: &str) -> Option<Arc<[u8]>>;
-
-    /// Gives the person `bytes` as the file `name`, a download.
-    ///
-    /// # Errors
-    ///
-    /// Why the page refused, in words.
-    fn give(&self, name: &str, bytes: Vec<u8>) -> Result<(), String>;
-
-    /// Whether the page can write to `file`.
-    fn writes(&self, file: PageFile<'_>) -> bool;
-
-    /// Asks the browser whether the page may write to `file` now. With `ask` the browser may put the question to the
-    /// person, else it is refused what it was not allowed before.
-    ///
-    /// # Errors
-    ///
-    /// Why it may not, in words.
-    fn allow(&self, file: PageFile<'_>, ask: bool) -> BoxFuture<'static, Result<(), String>>;
-
-    /// Writes `bytes` as all of `file`, which keeps what it held when that fails.
-    ///
-    /// # Errors
-    ///
-    /// Why it is not written, in words.
-    fn write(&self, file: PageFile<'_>, bytes: Vec<u8>) -> BoxFuture<'static, Result<(), String>>;
-
-    /// The session that has the file chosen as `name` already: the same file, not one of the same name elsewhere.
-    fn holder(&self, name: &str) -> Option<SessionId>;
-
-    /// Keeps the file chosen as `name` as the one of `session`, in place of the one it had.
-    fn keep(&self, session: SessionId, name: &str);
-
-    /// Lets go of the file of `session`, if it has one.
-    fn forget(&self, session: SessionId);
-}
-
-/// A file a page may write to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PageFile<'a> {
-    /// The one the person chose last, by this name: in the save dialog, or the one [PageFiles::take] gave.
-    Chosen(&'a str),
-    /// The one kept for a session.
-    Kept(SessionId),
-}
 
 /// Where a save goes.
 enum Target {
@@ -162,14 +118,14 @@ pub(crate) fn of(process: &Process) -> Option<Arc<dyn PageFiles>> {
 pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, name: &str) -> Reply<SessionId> {
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let bytes = files.take(name).ok_or(CallError::Api(SessionError::NotFound))?;
-    let left = opening::leaving(process, cx);
+    let left = attaching::leaving(process, cx);
     if let Some(id) = files.holder(name) {
-        opening::enter(process, cx, id)?;
-        opening::replace_empty(process, left, id);
+        attaching::enter(process, cx, id)?;
+        making::replace_empty(process, left, id);
         return Ok(id);
     }
     let untitled = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-    let session = opening::make((process, cx), untitled, |record| Ok((tapes(process, &bytes, record)?, None)))?;
+    let session = making::make((process, cx), untitled, |record| Ok((tapes(process, &bytes, record)?, None)))?;
     drop(bytes);
     session.rename_to(stem(name));
     if files.writes(PageFile::Chosen(name)) {
@@ -177,12 +133,12 @@ pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, n
     }
     // As for a project on disk: the first frame that shows it has its results' jobs and its tiles.
     session.opening.store(true, Ordering::Release);
-    let left_out = crate::session::decoders::opened(process, &session, me.id);
+    let left_out = crate::decoders::opened(process, &session, me.id);
     sw_jobs::recipes::resume((&session, me.id));
     layouts::arrange_project(process, &session);
-    opening::enter(process, cx, session.id)?;
-    opening::replace_empty(process, left, session.id);
-    opening::tell_left_out(process, (me.id, session.id), left_out.as_deref());
+    attaching::enter(process, cx, session.id)?;
+    making::replace_empty(process, left, session.id);
+    making::tell_left_out(process, (me.id, session.id), left_out.as_deref());
     session.opening.store(false, Ordering::Release);
     process.note(ChangeKind::Sessions);
     Ok(session.id)
@@ -218,7 +174,7 @@ pub(crate) async fn save(process: &Process, cx: &CallContext, files: &dyn PageFi
     };
     written.map_err(Error::unavailable)?;
     done(files, &session, target);
-    project::moved(&session);
+    state::moved(&session);
     process.note(ChangeKind::Sessions);
     Ok(())
 }
@@ -292,16 +248,16 @@ fn tapes(process: &Process, bytes: &[u8], record: [u8; 16]) -> Reply<Tapes> {
     let limits = *locked(&process.limits);
     let clock = SessionClock::new(record, process.clock.wall_zero());
     let drops = limits.memory_full == MemoryFull::DropOldest;
-    let captures = Captures::from_bytes(bytes, (limits.memory_max, drops), memory::app_session(record), clock);
+    let captures = Captures::from_bytes(bytes, (limits.memory_max, drops), limits::app_session(record), clock);
     let captures = captures.map_err(|error| refused(&error, &limits))?;
-    let tapes = Tapes::stored(memory::carrying(captures), record).map_err(project::tape_error)?;
+    let tapes = Tapes::stored(limits::carrying(captures), record).map_err(project::tape_error)?;
     // what a crash in the middle of an import left
     tapes.take_back_left_over();
     Ok(tapes)
 }
 
 /// The answer to bytes that do not open as a project.
-fn refused(error: &CaptureError, limits: &memory::Limits) -> CallError<SessionError> {
+fn refused(error: &CaptureError, limits: &limits::Limits) -> CallError<SessionError> {
     if let Some(bytes) = error.above_memory() {
         return CallError::Api(SessionError::NoRoom { bytes, memory_max: limits.memory_max });
     }

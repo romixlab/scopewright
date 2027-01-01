@@ -5,8 +5,8 @@
 //! importer in use (FILE-26) but a program with the network: that one gets a file only where the person chose it in the window.
 
 use crate::host::{DataHost, DataSession};
+use crate::leaves;
 use crate::running::Taken;
-use crate::shown;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{ActorId, ActorKind};
@@ -188,7 +188,7 @@ pub(crate) fn size(process: &impl DataHost, cx: &CallContext, new: Option<&serde
     };
     // for an agent on another PC the person is asked about the file as this runs, so the command gets it only later (AI-32)
     let file = process
-        .meant_from_afar(cx, (shown::IMPORTING, path))
+        .meant_from_afar(cx, (leaves::IMPORTING, path))
         .or_else(|| process.file_to_import(cx, path).ok());
     Ok(file.and_then(|file| std::fs::metadata(file).ok()).map(|meta| meta.len()))
 }
@@ -231,7 +231,7 @@ pub(crate) async fn import(process: &Arc<impl DataHost>, cx: &CallContext, mut n
     let is_on_disk = matches!(from, ImportFromOwned::Disk(_));
     let file = source(&**process, cx, &*host, from).await?;
     let size = if is_on_disk { file.size() } else { Bytes::new(0) };
-    let leave = shown::import_leave(&**process, cx, &*host.session, (new.path.0.as_str(), new.replace, size)).await?;
+    let leave = leaves::import_leave(&**process, cx, &*host.session, (new.path.0.as_str(), new.replace, size)).await?;
     host.may_fill.store(leave.lets.fills, Ordering::Relaxed);
     let host: Arc<dyn ImportHost> = host;
     let importer = process.desk().importer();

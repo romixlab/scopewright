@@ -9,6 +9,7 @@
 
 use crate::process::Process;
 use crate::project::Project;
+use crate::project::close;
 use crate::state::Session;
 use crate::{marks, memory};
 use std::sync::MutexGuard;
@@ -32,7 +33,7 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
     let mut left = Vec::new();
     for session in process.sessions() {
         #[cfg(not(target_arch = "wasm32"))]
-        let saving = crate::saving::runs(&session);
+        let saving = crate::store_jobs::runs(&session);
         // no disk to save to
         #[cfg(target_arch = "wasm32")]
         let saving = false;
@@ -129,9 +130,11 @@ fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'
     }
 }
 
-/// Closes the store of `captures`; one that fails is logged, its file as after a crash.
-pub(crate) fn close(captures: &Captures) {
-    if let Err(error) = captures.close() {
-        marks::project_failed("closed", &error);
+impl Drop for Session {
+    /// Closes the project's file, unless the quit did: see [crate::quitting].
+    fn drop(&mut self) {
+        // The keeper looks again and finds the session gone.
+        self.nudge.nudge();
+        crate::quitting::dropped(self);
     }
 }

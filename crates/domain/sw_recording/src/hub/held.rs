@@ -2,15 +2,11 @@
 //! another port arrives as a new input. `hub.bind` of the role to it is the person's word that it is the missing one:
 //! the recording that waits goes on with it, under the same role and onto the same tracks.
 
-use super::Bench;
 use crate::host::RecordHost;
-use crate::sources::samples;
-use core::pin::Pin;
-use core::task::{Context, Poll};
-use futures_channel::mpsc;
-use futures_lite::Stream;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use crate::state::bench::Hold;
+use crate::state::bench::Kept;
+use crate::streaming::samples;
+use std::sync::Arc;
 use sw_devices::{Found, HubPort, ReadingsError, SOUND_KEY_PREFIX, SessionNow};
 use sw_session_api::{InputMode, WhenBack};
 use sw_session_host::lock::locked;
@@ -18,101 +14,6 @@ use sw_session_host::recorders::source_ref;
 
 /// Longest reason in a mark, in bytes: it shares a mark's 128 bytes of arguments with the role.
 const WHY_HEAD_MAX: usize = 80;
-
-/// The devices of the recordings that run or wait, each until its [Hold] is dropped: at most
-/// [RECORD_SOURCES_MAX](sw_capture_api::RECORD_SOURCES_MAX) of each session.
-#[derive(Default)]
-pub(super) struct Holds {
-    next: u64,
-    held: Vec<Held>,
-}
-
-/// The device a recording keeps.
-struct Held {
-    id: u64,
-    role: String,
-    device: Kept,
-    /// Tells that the person bound the role again; closed once the recording ended.
-    moved: mpsc::Sender<()>,
-}
-
-/// Which device a recording goes on with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Kept {
-    /// The hub's key of it.
-    pub(crate) key: String,
-    /// Where it was plugged in as the recording began, or as the person bound the role since.
-    pub(crate) location: Option<String>,
-}
-
-impl Kept {
-    fn of(device: &Found) -> Self {
-        Self { key: device.key.clone(), location: device.location.clone() }
-    }
-}
-
-/// Keeps the device of a recording for its role until it is dropped.
-pub(crate) struct Hold {
-    id: u64,
-    moved: Mutex<mpsc::Receiver<()>>,
-}
-
-impl Hold {
-    /// Ready each time the person bound the role to a device since the last time.
-    pub(crate) fn poll_moved(&self, cx: &mut Context<'_>) -> Poll<()> {
-        match Pin::new(&mut *locked(&self.moved)).poll_next(cx) {
-            Poll::Ready(Some(())) => Poll::Ready(()),
-            // the other end goes with the app
-            Poll::Ready(None) | Poll::Pending => Poll::Pending,
-        }
-    }
-}
-
-impl Holds {
-    fn keep(&mut self, role: &str, device: &Found) -> Hold {
-        self.held.retain(|held| !held.moved.is_closed());
-        let id = self.next;
-        self.next += 1;
-        // one word is enough: the reader looks up which device it is
-        let (moved, told) = mpsc::channel(0);
-        let (role, device) = (role.to_owned(), Kept::of(device));
-        self.held.push(Held { id, role, device, moved });
-        Hold { id, moved: Mutex::new(told) }
-    }
-
-    fn live(&self) -> impl Iterator<Item = &Held> {
-        self.held.iter().filter(|held| !held.moved.is_closed())
-    }
-
-    /// The key of the device each role keeps.
-    pub(super) fn kept(&self) -> BTreeMap<String, String> {
-        self.live().map(|held| (held.role.clone(), held.device.key.clone())).collect()
-    }
-
-    /// The role that keeps the device of `key`.
-    pub(super) fn role_of(&self, key: &str) -> Option<&str> {
-        self.live().find(|held| held.device.key == key).map(|held| held.role.as_str())
-    }
-
-    /// The person bound `role` to `device`: its recordings keep that one from now on.
-    pub(super) fn moved(&mut self, role: &str, device: &Found) {
-        for held in self.held.iter_mut().filter(|held| held.role == role) {
-            held.device = Kept::of(device);
-            // a full channel holds a word not read yet, a closed one a recording that ended
-            held.moved.try_send(()).ok();
-        }
-    }
-}
-
-impl Bench {
-    /// Gives the device of `to` the person's name of the one of `from`.
-    pub(super) fn take_label(&mut self, from: &str, to: &str) {
-        if let Some(label) = self.roles.label(from).map(str::to_owned) {
-            // past the most labels it goes by its product: the recording goes on all the same
-            self.roles.set_label(to, Some(label)).ok();
-        }
-    }
-}
 
 /// Keeps the device bound to `role` for a recording of it; `None` for a role without a device of the hub.
 pub(crate) fn hold<H: RecordHost>(process: &H, role: &str) -> Option<Hold> {

@@ -2,7 +2,7 @@
 //!
 //! Each step is an edit of the caller, so undo takes it back. Tracks, comments and scripts of the person's own stay.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::demo::{tour_entries, tour_scripts};
 use crate::edits::Args;
 use crate::process::Process;

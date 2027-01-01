@@ -1,6 +1,6 @@
 //! What the updates of the devices need of the app (DEV-4).
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api::ScopewrightDyn;

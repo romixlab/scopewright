@@ -21,23 +21,20 @@
 //! a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
+use crate::limits;
 use crate::marks;
-use crate::memory;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::open_refused::open_error;
-use crate::state::Session;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
 use sw_api_types::LimitError;
 use sw_capture::{CaptureError, Captures, Tick};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
-use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
+use sw_session_api::{PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
 use sw_session_clock::SessionClock;
 use sw_session_host::calls::{cut, invalid, wrong_state};
-use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
@@ -131,7 +128,7 @@ impl Project {
     pub(crate) fn new(folders: Folders, record: [u8; 16], wall_zero: Tick) -> Self {
         Self {
             folders,
-            session: memory::app_session(record),
+            session: limits::app_session(record),
             record,
             clock: SessionClock::new(record, wall_zero),
             saved: None,
@@ -337,25 +334,6 @@ fn not_named(refused: &sw_actors::PathRefused, arg: u8) -> CallError<SessionErro
     }
 }
 
-/// The places the projects that a project opened for the caller of `cx` refers to must lie in: the projects folder for an
-/// agent or a tool that does not read anywhere, those of [crate::far_reads] for an agent on another PC that would ask, none
-/// for anyone else.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn references_in(
-    process: &crate::process::Process,
-    folders: &Folders,
-    cx: &wire_weaver::CallContext,
-) -> Reply<Option<Vec<PathBuf>>> {
-    let actors = &process.actors;
-    let me_on = sw_session_host::calls::connection(cx);
-    let me = actors.me(me_on).map_err(|e| Error::denied(e.to_string()))?;
-    let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach().read_anywhere;
-    if confined {
-        return Ok(Some(vec![folders.projects()]));
-    }
-    Ok(crate::far_reads::references_in(process, folders, cx))
-}
-
 /// Refuses `captures` when a project it refers to, at any depth, was found in none of `places`, folders or files.
 #[cfg(not(target_arch = "wasm32"))]
 fn references_inside(captures: &Captures, places: &[PathBuf]) -> Reply<()> {
@@ -385,10 +363,10 @@ fn references_inside(captures: &Captures, places: &[PathBuf]) -> Reply<()> {
 pub(crate) fn untitled(
     folders: &Folders,
     (record, wall_zero): ([u8; 16], Tick),
-    limits: &memory::Limits,
+    limits: &limits::Limits,
 ) -> Result<(Tapes, Project), ProjectError> {
     let project = Project::new(folders.clone(), record, wall_zero);
-    let captures = memory::store(limits, record, project.clock).map_err(ProjectError::Store)?;
+    let captures = limits::store(limits, record, project.clock).map_err(ProjectError::Store)?;
     Ok((Tapes::new(captures, record), project))
 }
 
@@ -409,7 +387,7 @@ pub(crate) fn opened(
         Err(error) if error.locked() => (Captures::open_read(&saved.file, project.session, project.clock), true),
         opened => (opened, false),
     };
-    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
+    let captures = captures.map(limits::carrying).map_err(|e| open_error(&e))?;
     if let Some(places) = references_in {
         references_inside(&captures, &[places, &[sw_project_file::files_dir(&saved.file)]].concat())?;
     }
@@ -426,7 +404,7 @@ pub(crate) fn opened(
 pub(crate) fn shared(
     folders: &Folders,
     (record, wall_zero): ([u8; 16], Tick),
-    crate::share::Shown { files, project: file, title }: crate::share::Shown,
+    crate::ports::share::Shown { files, project: file, title }: crate::ports::share::Shown,
 ) -> Reply<(Tapes, Project)> {
     let saved = Saved {
         name: MaxLen::new(cut(&title, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX"),
@@ -434,7 +412,7 @@ pub(crate) fn shared(
     };
     let mut project = Project::new(folders.clone(), record, wall_zero);
     let captures = Captures::open_read_from(files, &saved.file, project.session, project.clock);
-    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
+    let captures = captures.map(limits::carrying).map_err(|e| open_error(&e))?;
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
     project.settle(Some(saved), None);
     project.read_only = true;
@@ -448,7 +426,7 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
     let saved = Saved::new(file)?;
     let mut project = Project::new(folders.clone(), record, wall_zero);
     let captures = Captures::open(&saved.file, project.session, project.clock);
-    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
+    let captures = captures.map(limits::carrying).map_err(|e| open_error(&e))?;
     project.settle(Some(saved), None);
     Ok((Tapes::new(captures, record), project))
 }
@@ -456,7 +434,7 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
 /// A copy at `to` of the project file on disk that `captures` write, its runs closed, opened to write.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
-    captures.transfer(to, app_session).map(memory::carrying).map_err(|e| copy_error(&e))
+    captures.transfer(to, app_session).map(limits::carrying).map_err(|e| copy_error(&e))
 }
 
 /// Removes the project at `to`, a copy not taken or a project left: its file, or folder of pieces, and its folder of
@@ -477,77 +455,8 @@ pub(crate) enum After {
     Ended,
 }
 
-/// Closes the project; refused while the session has unsaved changes, unless `discard`. Discarded, a recording stops
-/// and the tapes not saved are dropped: those of an untitled project with its folder. A saved project has its
-/// comments and markers as they come, so those not saved are taken back in its file.
-pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()> {
-    let mut project = locked(&session.project);
-    closable(session, project.as_ref(), discard)?;
-    let captures = match after {
-        After::Untitled => Some(fresh(session)?),
-        After::Ended => None,
-    };
-    let saved = project.as_ref().is_some_and(|project| !project.untitled_now() && !project.read_only());
-    close_tapes(session, saved, captures)?;
-    #[cfg(not(target_arch = "wasm32"))]
-    session.outside.clear();
-    if let Some(project) = project.as_mut() {
-        after_close(project, after);
-    }
-    if after == After::Untitled {
-        session.forget_name();
-    }
-    moved(session);
-    Ok(())
-}
-
-/// Refuses a close of the project of `session` as [close] does.
-pub(crate) fn may_close(session: &Session, discard: bool) -> Reply<()> {
-    closable(session, locked(&session.project).as_ref(), discard)
-}
-
-/// Refuses a close of `project` while a save of it runs, to its file or to a page's, or while it has unsaved changes,
-/// unless `discard`.
-fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Reply<()> {
-    #[cfg(not(target_arch = "wasm32"))]
-    if crate::saving::runs(session) {
-        return Err(crate::saving::busy());
-    }
-    if session.page_saving.load(Ordering::Acquire) {
-        return Err(crate::page_files::busy());
-    }
-    if discard { Ok(()) } else { unsaved_refused(session, project) }
-}
-
-/// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save, its
-/// runs too; `captures`, when given, replace the tapes. The store they lay in closes.
-fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Reply<()> {
-    // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
-    #[cfg(not(target_arch = "wasm32"))]
-    sw_recording::sound_take::stop(session);
-    let mut tapes = session.tapes();
-    let now = session.clock.now();
-    tapes.stop_recording(now);
-    session.settled(&tapes);
-    tapes.close_runs(now).map_err(tape_error)?;
-    if saved {
-        tapes.take_back().map_err(|e| io("taken back", &e))?;
-        tapes.drop_unsaved_runs().map_err(tape_error)?;
-    }
-    let left = tapes.captures().clone();
-    if let Some(captures) = captures {
-        *tapes = Tapes::new(captures, session.record);
-    }
-    session.swapped(&tapes);
-    let sounds = tapes.sounds_chosen();
-    drop(tapes);
-    session.view().set_sounds(sounds);
-    session.leave(&left);
-    Ok(())
-}
-
 /// Settles `project` after its close: an untitled project takes its place, or an ended untitled one drops its folder.
-fn after_close(project: &mut Project, after: After) {
+pub(crate) fn after_close(project: &mut Project, after: After) {
     match after {
         After::Untitled => project.settle(None, None),
         After::Ended => {
@@ -559,26 +468,6 @@ fn after_close(project: &mut Project, after: After) {
     }
 }
 
-/// The store in RAM of a new untitled project of `session`, on a clock of its own, never the one the project it
-/// held before leaves behind: the two could not be compared else (PLAT-35).
-fn fresh(session: &Session) -> Reply<Captures> {
-    let limits = *locked(&session.limits);
-    let wall_zero = session.clock.wall_zero();
-    let generation = session.stores.load(Ordering::Acquire);
-    let clock = SessionClock::new(fresh_record(session.record, generation), wall_zero);
-    memory::store(&limits, session.record, clock).map_err(|e| Error::internal(e.to_string()).into())
-}
-
-/// `record` with a salt of `generation` mixed into its last 4 bytes, so each project the session goes on untitled
-/// with gets a clock the one before it did not have.
-fn fresh_record(record: [u8; 16], generation: u64) -> [u8; 16] {
-    let salt = u32::try_from(generation).unwrap_or(u32::MAX).wrapping_add(1);
-    let last = u32::from_le_bytes(record[12..].try_into().expect("4 bytes"));
-    let mut own = record;
-    own[12..].copy_from_slice(&(last ^ salt).to_le_bytes());
-    own
-}
-
 /// Whether `a` and `b` are the same file, both resolved; two paths that do not resolve are not.
 #[cfg(not(target_arch = "wasm32"))]
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -586,26 +475,6 @@ fn same_file(a: &Path, b: &Path) -> bool {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
-}
-
-/// Refuses while the session has changes not saved.
-fn unsaved_refused(session: &Session, project: Option<&Project>) -> Reply<()> {
-    let tapes = session.tapes();
-    let changed = project.map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
-    if changed || session.has_typed() { Err(unsaved()) } else { Ok(()) }
-}
-
-/// The refusal of a session with changes not saved.
-fn unsaved() -> CallError<SessionError> {
-    wrong_state("the session has unsaved changes: save or discard them first")
-}
-
-/// Tells the callers that follow the session that its tapes, capture state, storage and data are others now.
-pub(crate) fn moved(session: &Session) {
-    session.note(ChangeKind::Tapes);
-    session.note(ChangeKind::Capture);
-    session.note(ChangeKind::Storage);
-    session.note(ChangeKind::Data);
 }
 
 /// A file of the project could not be `what`, for `error`, which the log keeps.
@@ -633,5 +502,12 @@ pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
             CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
         }
         other => sw_session_host::calls::tape_error(other),
+    }
+}
+
+/// Closes the store of `captures`; one that fails is logged, its file as after a crash.
+pub(crate) fn close(captures: &Captures) {
+    if let Err(error) = captures.close() {
+        marks::project_failed("closed", &error);
     }
 }

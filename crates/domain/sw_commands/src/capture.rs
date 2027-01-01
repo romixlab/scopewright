@@ -37,7 +37,7 @@ impl<'a> CaptureArea<'a> {
 
 impl sw_capture_api::Capture for CaptureArea<'_> {
     async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
-        crate::record_host::record(self.process, cx, spec).await
+        crate::recording::record(self.process, cx, spec).await
     }
 
     async fn stop(&self, cx: &CallContext, sources: Option<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>>) -> Reply<StoppedTapeOwned> {

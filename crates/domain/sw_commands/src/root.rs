@@ -1,9 +1,9 @@
 //! The root of the command API: its areas, and the devices mounted under their roles.
 
-use crate::Commands;
 use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
+use crate::commands::Commands;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
 use crate::share::ShareArea;

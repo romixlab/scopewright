@@ -9,9 +9,6 @@
 mod analyses;
 mod can;
 pub(crate) mod can_acts;
-mod can_open;
-mod dbc;
-pub(crate) mod decoders;
 mod delays;
 mod fields;
 mod history;
@@ -27,28 +24,30 @@ mod splits;
 mod tapes;
 mod threads;
 
+use crate::attaching;
+use crate::edits::edit_in;
+use crate::making;
 pub use analyses::KEEP_TASK;
-pub(crate) use analyses::{drop_lane, known as known_analyses};
-pub(crate) use can_open::HeldBefore;
 pub use fields::TrackFields;
 pub(crate) use fields::unit_of_number;
 pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of};
 pub(crate) use looks::lane_decoders;
-pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
 
-use crate::edits::{self, Args, Made};
+use crate::edits::{Args, Made};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::opening;
 use crate::process::Process;
 use crate::state::Session;
-use crate::{colour, compare, opening, similar, tabs};
+use crate::{colour, compare, similar, tabs};
 use std::sync::Arc;
-use sw_api_types::{LimitError, SessionId, SessionTime, SourceRefOwned, TAPE_NAME_MAX, TargetOwned, TrackRef};
+use sw_api_types::{SessionId, SessionTime, SourceRefOwned, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_capture::Tick;
 use sw_items::tape::FileDate;
-use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
+use sw_session::{Editor, ItemError, Tape, Tapes};
 use sw_session_api::{
     AlignmentOwned, COMPARED_MAX, ComparisonOwned, DemoKind, FileTimeSource, NOTICE_MAX, ProjectPathOwned, RECENT_MAX, RUNS_MAX,
-    RecentProjectOwned, RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX,
+    RecentProjectOwned, RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX,
     TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
 };
 use sw_session_host::calls::{connection, invalid, too_many};
@@ -67,8 +66,6 @@ use ww_si::units::Entry;
 pub const OPEN_TASK: &str = "sw-project-open";
 /// The name of `session.recent`'s read of the projects folder, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const RECENT_TASK: &str = "sw-projects-recent";
-/// The name of a session that has no project yet.
-pub const UNTITLED: &str = "untitled";
 
 const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes.list`");
 const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fits in its `TapeInfo`");
@@ -361,7 +358,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
-        opening::attach(self.process, cx, session)
+        attaching::attach(self.process, cx, session)
     }
 
     async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
@@ -398,7 +395,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
-        opening::new(self.process, cx, name)
+        making::new(self.process, cx, name)
     }
 
     async fn demo(&self, cx: &CallContext, which: Option<DemoKind>) -> Reply<SessionId> {
@@ -489,23 +486,4 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
-}
-
-/// [SessionArea::edit_at] in `session`, which a comparison routes an edit to.
-pub(super) fn edit_in<T: Made>(
-    session: &Session,
-    cx: &CallContext,
-    args: Args,
-    edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
-) -> Reply<T> {
-    session.edit(cx, args, edit, |error| match error {
-        ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
-        ItemError::TakeBack(TakeBackError::ChangedSince { by: Some(entry) }) => Some(SessionError::ChangedSince { entry: *entry }),
-        ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
-        ItemError::Thread(ThreadError::TooManyTargets) => {
-            let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");
-            Some(SessionError::Limit { limit: LimitError::TooMany { max } })
-        }
-        other => edits::lookup(other).map(|lookup| SessionError::Lookup { lookup }),
-    })
 }

@@ -6,13 +6,13 @@
 
 use super::Reply;
 use crate::acting::failed;
-use crate::gate::{Args, Binding, BindingKey, Leave};
 use crate::process::Process;
 use crate::state::Session;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::sync::{Arc, Weak};
 use sw_actors::ProjectKey;
 use sw_api_types::{OutcomeOwned, SourceRefOwned};
+use sw_calls::{Binding, BindingKey, Leave};
 use sw_recording::can_timers::{OnOver, Over};
 use sw_session_api::CanTimerOwned;
 use sw_session_host::Clock;
@@ -20,25 +20,8 @@ use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 
-/// The command that sends a frame once.
-pub(crate) const SENDING: &str = "session.can.send";
-/// The command that sends one again and again.
-pub(crate) const SENDING_EVERY: &str = "session.can.send_every";
-/// The command that ends a frame on a timer.
-pub(crate) const STOPPING: &str = "session.can.stop_sending";
-
 /// Why the act of a timer whose device went says that it ended.
 const DEVICE_LEFT: &str = "the device left";
-
-/// The role of the device on whose bus the call at `path` with `args` sends; `None` for any other call, and for arguments
-/// that cannot be read, as such a call never runs.
-pub(crate) fn sends_on(path: &str, args: &Args<'_>) -> Option<String> {
-    if !matches!(path, SENDING | SENDING_EVERY) {
-        return None;
-    }
-    let args: Value = serde_json::from_str(&args.full()?).ok()?;
-    Some(args.get("bus")?.get("role")?.as_str()?.to_owned())
-}
 
 /// What writes the acts of one call of `session.can`.
 #[derive(Clone)]

@@ -1,7 +1,10 @@
 //! The app without a window that arranges tiles for a test's session.
 
-use crate::{Commands, FakeTiler, Teller, TilesTold};
+use crate::commands::Commands;
 use std::sync::Arc;
+use sw_tiling::FakeTiler;
+use sw_tiling::Teller;
+use sw_tiling::TilesTold;
 
 impl Commands {
     /// Lets an app that shows `told` arrange the tiles from now on.

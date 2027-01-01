@@ -1,9 +1,11 @@
 //! The tables that callers fill, and what every command on data shares: its answer, its thread, and how a change is noted.
 
+pub use crate::desk::Filled;
 use crate::host::{DataHost, DataSession};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, EntryRef};
 use sw_capture::Actor;
+use sw_capture::eventfull_store::Store;
 use sw_data::tables::Tables;
 use sw_data_api::DataError;
 use sw_session::{Doer, Editor};
@@ -16,10 +18,6 @@ pub(crate) const TABLE_TASK: &str = "sw-data-table";
 
 /// What a command on data answers.
 pub type Reply<T> = Result<T, CallError<DataError>>;
-
-/// The tables that callers fill in the project of a session.
-#[derive(Default)]
-pub struct Filled(Mutex<Option<Arc<Tables>>>);
 
 impl Filled {
     /// Those of the store that `session` has now. Those of a store it had before end early.
@@ -84,4 +82,8 @@ pub(crate) fn changed(session: &impl DataSession, path: &str) {
         }
     });
     session.tell(ChangeKind::Data);
+}
+
+pub(crate) fn store(session: &impl DataSession) -> Arc<Store> {
+    Arc::clone(session.tapes().captures().store())
 }

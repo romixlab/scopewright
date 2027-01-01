@@ -3,71 +3,18 @@
 //! connection leaves when its session closes, or when a project opened from an empty session takes its place.
 
 use crate::process::Process;
-use sw_actors::Connection;
+use crate::process::tabs::TABS_MAX;
+use crate::process::tabs::Tab;
 use sw_api_types::{LimitError, SessionId};
-use sw_session_api::{SESSIONS_MAX, SessionError};
+use sw_session_api::SessionError;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 
-/// The first connection number of a tab: below the agents' numbers (`sw_mcp`), above the window's own.
-const TAB_FIRST: u32 = 1 << 15;
-
-/// Most tabs: one per open session.
-const TABS_MAX: usize = SESSIONS_MAX;
-
-/// One tab.
-struct Tab {
-    session: SessionId,
-    connection: Connection,
-    /// Its connection joined; until then nobody misses it.
-    is_joined: bool,
-}
-
-/// The tabs, one per session, at most [TABS_MAX].
-#[derive(Default)]
-pub(crate) struct Tabs {
-    held: Vec<Tab>,
-}
-
-impl Tabs {
-    /// The first tab connection no tab holds.
-    fn free(&self) -> Option<Connection> {
-        (TAB_FIRST..)
-            .take(TABS_MAX)
-            .map(Connection)
-            .find(|free| self.held.iter().all(|tab| tab.connection != *free))
-    }
-
-    /// The connection of the tab of session `id`.
-    fn of(&self, id: SessionId) -> Option<Connection> {
-        self.held.iter().find(|tab| tab.session == id).map(|tab| tab.connection)
-    }
-
-    /// Notes that the tab of session `id` joined on `connection`.
-    fn joined(&mut self, id: SessionId, connection: Connection) {
-        let mut held = self.held.iter_mut();
-        if let Some(tab) = held.find(|tab| (tab.session, tab.connection) == (id, connection)) {
-            tab.is_joined = true;
-        }
-    }
-
-    /// Forgets the tabs whose connection is not `connected` any more, as when the agent that kept one left.
-    pub(crate) fn follow(&mut self, connected: &[Connection]) {
-        self.held.retain(|tab| !tab.is_joined || connected.contains(&tab.connection));
-    }
-
-    /// Takes the tab of session `id` out; its connection.
-    fn take(&mut self, id: SessionId) -> Option<Connection> {
-        let at = self.held.iter().position(|tab| tab.session == id)?;
-        Some(self.held.remove(at).connection)
-    }
-}
-
 /// `session.tab`: keeps a tab of the caller on session `id`; an agent or a script only on the project of the call.
 pub(crate) fn asked(process: &Process, cx: &CallContext, id: SessionId) -> Result<(), CallError<SessionError>> {
-    crate::opening::own_alone(process, cx, id)?;
+    crate::attaching::own_alone(process, cx, id)?;
     tab(process, cx, id)
 }
 
@@ -111,31 +58,5 @@ pub(crate) fn end(process: &Process, id: SessionId) {
     let held = locked(&process.tabs).take(id);
     if let Some(connection) = held {
         process.actors.leave(connection);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{TAB_FIRST, Tab, Tabs};
-    use sw_actors::Connection;
-    use sw_api_types::SessionId;
-
-    #[test]
-    fn a_new_tab_takes_the_first_free_connection() {
-        let mut tabs = Tabs::default();
-        assert_eq!(tabs.free(), Some(Connection(TAB_FIRST)));
-        let tab = |session, at| Tab {
-            session: SessionId(session),
-            connection: Connection(TAB_FIRST + at),
-            is_joined: at == 0,
-        };
-        tabs.held.extend([tab(1, 0), tab(3, 2)]);
-        assert_eq!(tabs.free(), Some(Connection(TAB_FIRST + 1)), "a closed tab's number is taken again");
-        tabs.follow(&[]);
-        assert_eq!(
-            (tabs.of(SessionId(1)), tabs.of(SessionId(3))),
-            (None, Some(Connection(TAB_FIRST + 2))),
-            "one that joins stays"
-        );
     }
 }

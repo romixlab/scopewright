@@ -1,6 +1,8 @@
 //! A report window without a window: it keeps what it is asked for and does none of it.
 
-use crate::{ReportAnswer, ReportAsked, ReportDesk};
+use crate::ports::reports::ReportAnswer;
+use crate::ports::reports::ReportAsked;
+use crate::ports::reports::ReportDesk;
 use std::sync::{Arc, Mutex};
 use sw_report_api::ReportError;
 use sw_session_host::lock::locked;

@@ -1,7 +1,7 @@
 //! What a timeline needs of the shown session before its first frame: where its recordings lie, whether it is still
 //! being opened, and its analyses.
 
-use crate::Commands;
+use crate::commands::Commands;
 use sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_session::RunsExtent;
 use ww_si::Nanos;
@@ -54,6 +54,6 @@ impl Commands {
     /// What the analyses of the shown session are now, read without a call: the first frame of a project opened tells
     /// of its results by it.
     pub fn known_analyses(&self) -> sw_jobs::Known {
-        crate::session::known_analyses(&self.process, &self.shown())
+        crate::known_analyses::known(&self.process, &self.shown())
     }
 }

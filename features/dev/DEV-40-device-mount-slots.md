@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_devices/src/slots.rs
   - crates/domain/sw_session_host/src/mounts.rs
   - crates/domain/sw_recording/src/sources/modules.rs
-  - crates/domain/sw_recording/src/sources/connection.rs
+  - crates/domain/sw_recording/src/streaming.rs
   - crates/domain/sw_recording/src/record/reopen.rs
   - crates/domain/sw_capture/src/device.rs
   - crates/domain/sw_commands/src/acting.rs

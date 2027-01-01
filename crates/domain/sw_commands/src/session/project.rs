@@ -94,7 +94,7 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn disk_left(&self, cx: &CallContext) -> Reply<DiskLeftOwned> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::disk::left(&*self.process.session(cx)?).await;
+        return crate::disk_left::left(&*self.process.session(cx)?).await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }

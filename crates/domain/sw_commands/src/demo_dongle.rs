@@ -6,7 +6,7 @@
 
 use crate::marks;
 use crate::process::Process;
-use crate::state::Session;
+use crate::state::{Session, Stays};
 use std::sync::{Arc, Weak};
 use sw_api_types::SessionTime;
 use sw_devices::{DemoDevice, DemoPlug};
@@ -54,12 +54,12 @@ pub(crate) async fn plug_in(process: &Arc<Process>, session: &Session) -> Result
     let Some(plug) = port.plug_demo().await? else { return Ok(()) };
     let (stay, fresh) = {
         let mut staying = locked(&process.demo);
-        match staying.upgrade() {
+        match staying.as_ref().and_then(Weak::upgrade) {
             Some(stay) => (stay, None),
             None => {
                 let device = plug.device();
-                let stay = Arc::new(Stay { plug: Some(plug.clone()), process: Arc::downgrade(process) });
-                *staying = Arc::downgrade(&stay);
+                let stay: Arc<Stays> = Arc::new(Stay { plug: Some(plug.clone()), process: Arc::downgrade(process) });
+                *staying = Some(Arc::downgrade(&stay));
                 (stay, Some(device))
             }
         }

@@ -1,20 +1,28 @@
 //! The decoders a project keeps attached (DEC-12): written down as a person or an agent attaches one, attached again when the
 //! project opens, and followed when an edit is taken back or done again.
 
-use super::sources::host_of;
-use super::{Reply, dbc, edit_in};
-use crate::edits::{self, Args};
+pub(crate) mod can_open;
+pub(crate) mod dbc;
+
+use crate::edits::{self, Args, edit_in};
 use crate::process::Process;
 use crate::state::Session;
+use crate::working::{PROJECT_CLOSED, within};
 use std::sync::Arc;
-use sw_api_types::{ActorId, DataPathOwned};
-use sw_attach::{Again, Differs, Made, SessionHost, Texts};
+use sw_api_types::{ActorId, DataPathOwned, SourceRefOwned};
+use sw_attach::{Again, Asked, At, Decoded, Differs, Made, SessionHost, Texts};
 use sw_items::attached_decoder::AttachedDecoderOwned;
-use sw_session_api::{AttachmentId, ChangeKind, NOTICE_MAX};
-use sw_session_host::calls::cut;
+use sw_recording::sources::streaming;
+use sw_session_api::{Attached, AttachmentId, ChangeKind, DecoderParamsOwned, LineWireOwned, NOTICE_MAX, SessionError};
+use sw_session_host::calls::{connection, cut};
 use sw_session_host::host::blocking;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
+
+/// What a session command answers.
+type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// The name of the work that attaches decoders again.
 const TASK: &str = "sw-decoders-again";
@@ -22,9 +30,55 @@ const TASK: &str = "sw-decoders-again";
 /// Most decoders left out that a notice names; the log names them all.
 const NAMED_MAX: usize = 3;
 
+/// `session` as the decoders attached in it see it.
+pub(crate) fn host_of(session: &Arc<Session>) -> Arc<dyn SessionHost> {
+    Arc::clone(session) as Arc<dyn SessionHost>
+}
+
+/// Attaches `decoder`, with its parameters, to `inputs` in the project of the caller of `cx`.
+pub(crate) async fn attach_in(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    (decoder, params): (Decoded, Option<DecoderParamsOwned>),
+    (inputs, lines): (Vec<SourceRefOwned>, Vec<LineWireOwned>),
+) -> Reply<Attached> {
+    let actor = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?.id;
+    let devices = streaming(&**process, cx).await;
+    let live = devices
+        .iter()
+        .flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
+    let asked = Asked { decoder, inputs, lines, params, live: live.collect() };
+    let of = process.fixed(cx)?;
+    let (key, session) = &of;
+    let texts: Arc<dyn Texts> = process.scripts.clone();
+    let at = At {
+        session: &host_of(session),
+        id: session.id,
+        texts: &texts,
+        closed: &|| (session.key() != *key).then_some(PROJECT_CLOSED),
+    };
+    within(&of, sw_attach::attach(&process.decoders, at, (actor, asked))).await
+}
+
+/// As [attach_in], and has the project keep the decoder as an edit of the caller (DEC-12). One it cannot keep is detached again.
+pub(crate) async fn attach_kept(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    decoder: (Decoded, Option<DecoderParamsOwned>),
+    inputs: (Vec<SourceRefOwned>, Vec<LineWireOwned>),
+) -> Reply<Attached> {
+    let attached = attach_in(process, cx, decoder, inputs).await?;
+    let session = process.session(cx)?;
+    if let Err(refused) = keep(process, cx, (&session, attached.attachment)) {
+        sw_attach::detach(&process.decoders, &host_of(&session), attached.attachment).await?;
+        return Err(refused);
+    }
+    Ok(attached)
+}
+
 /// Has the project of `session` keep the decoder `id` that the caller of `cx` attached, with those it reads from: one edit of
 /// theirs. A project that another process writes keeps nothing.
-pub(super) fn keep(process: &Process, cx: &CallContext, (session, id): (&Arc<Session>, AttachmentId)) -> Reply<()> {
+pub(crate) fn keep(process: &Process, cx: &CallContext, (session, id): (&Arc<Session>, AttachmentId)) -> Reply<()> {
     if session.read_only() {
         return Ok(());
     }
@@ -59,7 +113,7 @@ fn numbers(of: &[AttachedDecoderOwned]) -> Vec<u32> {
 }
 
 /// Has the project of `session` keep the decoder `id` no longer, as an edit of the caller of `cx`; whether it kept it.
-pub(super) fn forget(session: &Session, cx: &CallContext, id: AttachmentId) -> Reply<bool> {
+pub(crate) fn forget(session: &Session, cx: &CallContext, id: AttachmentId) -> Reply<bool> {
     if !session.tapes().decoders_kept().decoders.contains_key(&id.0) {
         return Ok(false);
     }
@@ -81,7 +135,7 @@ pub(crate) fn opened(process: &Process, session: &Arc<Session>, actor: ActorId) 
 }
 
 /// Has the decoders attached in `session` follow an edit of `actor` that took one back or did it again.
-pub(super) async fn follow(process: &Arc<Process>, session: &Arc<Session>, actor: ActorId) {
+pub(crate) async fn follow(process: &Arc<Process>, session: &Arc<Session>, actor: ActorId) {
     let host = host_of(session);
     let kept = session.tapes().decoders_kept().decoders.into_values().map(|(_, one)| one).collect();
     let Differs { gone, missing, changed } = process.decoders.differ(&host, kept);
@@ -138,7 +192,7 @@ fn attach_again(
 /// The decoder that `file` of the project of `session` makes, each of `lanes` on a track of its own.
 fn made(session: &Arc<Session>, file: &str, lanes: Vec<String>) -> Result<Made, String> {
     let path = MaxLen::new(file.to_owned()).map_err(|_long| "its path is too long".to_owned())?;
-    dbc::made_now(session, &DataPathOwned(path), lanes).map_err(|error| super::can_open::why(&error))
+    dbc::made_now(session, &DataPathOwned(path), lanes).map_err(|error| can_open::why(&error))
 }
 
 /// `left_out` in one line for the person, the first of them by name; none when all are attached.

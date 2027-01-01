@@ -7,10 +7,10 @@
 //!
 //! A comment on a shape drawn on the lanes keeps its outline the same way ([sw_areas::outlined], TL-12).
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::edits::Args;
+use crate::edits::edit_in;
 use crate::process::Process;
-use crate::session::edit_in;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::CommentOwned;

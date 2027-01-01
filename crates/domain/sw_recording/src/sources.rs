@@ -9,88 +9,49 @@
 
 mod closed;
 
+use crate::arrivals::api_hash;
+pub use crate::arrivals::follow;
+pub use crate::state::inputs::Inputs;
+use crate::state::inputs::SharedStream;
+pub use crate::state::waits::Away;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use closed::away_sound;
 pub use closed::closed_sound;
-pub(crate) use closed::{ClosedCard, Opening, closed_cards, connect_closed};
+pub(crate) use closed::{ClosedCard, closed_cards, connect_closed};
 
-mod connection;
 mod lacking;
 mod missing;
 mod modules;
 
-pub(crate) use connection::Connection;
-pub(crate) use modules::{Module, module_mark, slot_of_source};
+pub(crate) use modules::slot_of_source;
 
-use lacking::Lacking;
 pub use lacking::listed;
 pub(crate) use lacking::opened;
 pub use missing::missing;
 
 use crate::host::RecordHost;
 use crate::marks;
-use crate::waiting::Lanes;
-use core::future::poll_fn;
-use core::task::{Context, Poll};
-use futures_channel::mpsc::Receiver;
-use futures_channel::oneshot;
-use futures_lite::StreamExt as _;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, Weak};
+use crate::streaming::samples;
+pub use crate::streaming::{SOUND_SOURCE, Streaming};
+use std::sync::Arc;
 use sw_actors::clipped;
 use sw_adc::{Converter, Timer};
-use sw_api_types::{SessionTime, SourceRefOwned};
+use sw_api_types::SessionTime;
 use sw_devices::{
     Blocked, DeviceStream, DeviceStreams, Feed, InputReadings, ReadingClock, SOUND_KEY_PREFIX, SoundInput, StreamReadings, StreamsError,
     device_streams,
 };
-use sw_session_api::{
-    ChangeKind, InputFormat, RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned, WhenBack,
-};
+use sw_session_api::{RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned};
 use sw_session_host::host::Clock;
 use sw_session_host::lock::locked;
-use sw_session_host::mounts::Presences;
 use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
-use wire_weaver::slot::{MountBackend as _, MountCell};
-use wire_weaver::ww_api::mount::MountPresenceOwned;
+use wire_weaver::slot::MountCell;
 use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
 use ww_si::{Count, Micros, Nanos};
-
-/// A device under a role with its streams, its converter with the channels, or a module in a slot of it. A role with several
-/// is there several times.
-pub struct Streaming {
-    pub role: String,
-    /// What answers at the paths of `streams` and `clock`.
-    pub device: Arc<dyn ByPath>,
-    /// The slot of the device, which tells when it leaves and comes back.
-    pub(crate) mount: Arc<MountCell>,
-    /// The hash of the API the device itself serves: for a converter another than `hash`; for a module its [module_mark].
-    pub(crate) served: Vec<u8>,
-    /// The module of the device these are the streams of; `None` for the device's own.
-    pub(crate) module: Option<Module>,
-    pub(crate) api: Arc<ApiBundleOwned>,
-    /// The hash of `api`; empty when the device tells none.
-    pub(crate) hash: Vec<u8>,
-    pub streams: Vec<DeviceStream>,
-    /// The path of the method that tells the device's time.
-    pub(crate) clock: Option<Vec<u32>>,
-    /// The endpoint of a sound card's input: its one stream is [SOUND_SOURCE].
-    pub sound: Option<Arc<dyn SoundInput>>,
-}
-
-impl Streaming {
-    /// The entry of the devices it is: the role, or for a module `<role>.<slot>`.
-    pub(crate) fn entry(&self) -> String {
-        self.module.as_ref().map_or_else(|| self.role.clone(), |module| module.entry(&self.role))
-    }
-}
-
-/// The one source of a sound card's input: its samples.
-pub const SOUND_SOURCE: &str = "samples";
 
 /// The devices under a role that tell their streams; one that does not is logged and left out, so it hides no other.
 pub async fn streaming<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<Streaming> {
@@ -267,19 +228,6 @@ pub fn sound_of<H: RecordHost>(process: &H, role: &str) -> Option<Arc<dyn SoundI
     hub.sound(&key)
 }
 
-/// The samples of a sound card's input, as its one stream.
-pub(crate) fn samples() -> DeviceStream {
-    DeviceStream {
-        name: SOUND_SOURCE.to_owned(),
-        path: Vec::new(),
-        keys: Vec::new(),
-        feed: Feed::Stream,
-        series: true,
-        blocked: None,
-        arguments: Vec::new(),
-    }
-}
-
 /// Whether `stream` is an input: it gives samples, values or items, and a recording can open it. A property that is
 /// neither a number nor taken in samples is none: a setting or a state.
 fn is_input(stream: &DeviceStream) -> bool {
@@ -332,65 +280,6 @@ pub(crate) fn stream_readings<H: RecordHost>(process: &H, device: &Streaming, st
 /// readers go on.
 const STREAMS_MAX: usize = SOURCES_MAX;
 
-/// Most devices whose [WhenBack] is kept.
-pub(crate) const WHEN_BACK_MAX: usize = 256;
-
-/// What the process keeps of its inputs beside their devices.
-#[derive(Default)]
-pub struct Inputs {
-    /// The streams read or recorded, one per source.
-    streams: Mutex<Vec<SharedStream>>,
-    /// The key of the device last seen under each role, at most one per slot.
-    keys: Mutex<BTreeMap<String, String>>,
-    /// What happens when a device comes back, by its key; one that is not here resumes.
-    back: Mutex<BTreeMap<String, WhenBack>>,
-    /// The recordings that wait for their device.
-    waits: Arc<Mutex<Waits>>,
-    /// The closed sound cards being opened.
-    opening: Opening,
-    /// The inputs that are not on their devices.
-    lacking: Lacking,
-    /// The registers read on a timer (I2C-6).
-    pub(crate) registers: crate::timers::Registers,
-    /// The CAN frames sent on a timer (CAN-7).
-    pub(crate) can_timers: crate::can_timers::CanTimers,
-    /// How far the recorded sources are behind (REC-26).
-    pub(crate) delays: crate::delay_tracks::DelayTracks,
-}
-
-/// The readings of a stream over one connection of its device.
-struct SharedStream {
-    source: SourceRefOwned,
-    connection: Connection,
-    readings: Arc<StreamReadings>,
-}
-
-/// The recordings that wait for their device, each numbered.
-#[derive(Default)]
-struct Waits {
-    next: u64,
-    waiting: Vec<Waiting>,
-}
-
-/// A source whose recording waits, as it is told while its device tells nothing.
-#[derive(Clone)]
-pub struct Away {
-    /// The source, by [away].
-    pub info: SourceInfoOwned,
-    /// What a sound card records at.
-    pub(crate) format: Option<InputFormat>,
-    /// The lanes it goes on on.
-    pub(crate) lanes: Option<Lanes>,
-}
-
-/// A recording of a source that waits.
-struct Waiting {
-    id: u64,
-    away: Away,
-    /// Ends the wait.
-    stop: oneshot::Sender<()>,
-}
-
 /// The key the choices of the device under `role` are kept by: the hub's, which follows it to another role. An empty
 /// role answers with the device last there; a device not from the hub is known by its role.
 pub(crate) fn device_key<H: RecordHost>(process: &H, role: &str) -> String {
@@ -402,139 +291,6 @@ pub(crate) fn device_key<H: RecordHost>(process: &H, role: &str) -> String {
         return key;
     }
     keys.get(role).cloned().unwrap_or_else(|| role.to_owned())
-}
-
-impl Inputs {
-    /// What happens when the device of `key` is unplugged while it records and comes back (REC-19).
-    #[must_use]
-    pub fn when_back(&self, key: &str) -> WhenBack {
-        locked(&self.back).get(key).copied().unwrap_or(WhenBack::Resume)
-    }
-
-    /// Sets [Self::when_back]; whether there was room for it, at most [WHEN_BACK_MAX] devices.
-    #[must_use]
-    pub(crate) fn set_when_back(&self, key: &str, then: WhenBack) -> bool {
-        let mut back = locked(&self.back);
-        if then == WhenBack::Resume {
-            // what a device does without an entry
-            back.remove(key);
-            return true;
-        }
-        if back.len() >= WHEN_BACK_MAX && !back.contains_key(key) {
-            return false;
-        }
-        back.insert(key.to_owned(), then);
-        true
-    }
-
-    /// Tells `away` as waiting for its device until the [Wait] is dropped or ended. There is one per source that
-    /// records, so [RECORD_SOURCES_MAX](sw_capture_api::RECORD_SOURCES_MAX) of each session bounds them.
-    pub(crate) fn wait(&self, away: Away) -> Wait {
-        let (stop, stopped) = oneshot::channel();
-        let mut waits = locked(&self.waits);
-        let id = waits.next;
-        waits.next += 1;
-        waits.waiting.push(Waiting { id, away, stop });
-        Wait { waits: Arc::clone(&self.waits), id, stopped }
-    }
-
-    /// The sources whose recording waits for their device.
-    pub(crate) fn waiting(&self) -> Vec<SourceRefOwned> {
-        locked(&self.waits).waiting.iter().map(|wait| wait.away.info.source.clone()).collect()
-    }
-
-    /// The same sources, as they are told while their device is away.
-    pub fn away(&self) -> Vec<Away> {
-        locked(&self.waits).waiting.iter().map(|wait| wait.away.clone()).collect()
-    }
-
-    /// Ends the waits of the sources `ended` names.
-    pub(crate) fn stop_waiting(&self, ended: impl Fn(&SourceRefOwned) -> bool) {
-        let stopped: Vec<_> = locked(&self.waits).waiting.extract_if(.., |wait| ended(&wait.away.info.source)).collect();
-        for wait in stopped {
-            // a recording that went on meanwhile listens no more
-            wait.stop.send(()).ok();
-        }
-    }
-}
-
-/// A recording that waits for its device, told as waiting while this lives.
-pub(crate) struct Wait {
-    waits: Arc<Mutex<Waits>>,
-    id: u64,
-    stopped: oneshot::Receiver<()>,
-}
-
-impl Wait {
-    /// Ready once a caller ended the wait: the recording does not go on by itself.
-    pub(crate) async fn stopped(&mut self) {
-        // the sender goes only by a send: it is held until then, or until this drops
-        (&mut self.stopped).await.ok();
-    }
-}
-
-impl Drop for Wait {
-    fn drop(&mut self) {
-        locked(&self.waits).waiting.retain(|wait| wait.id != self.id);
-    }
-}
-
-/// The name of the work of [follow].
-const FOLLOWER: &str = "sw-sources";
-
-/// Notes from now on when the sources are others, as the devices under the roles come and go. Once per process, and
-/// nothing before its first device.
-pub fn follow<H: RecordHost>(process: &Arc<H>) {
-    let Some(arrivals) = process.devices().arrivals() else { return };
-    let work = noted(Arc::downgrade(process), arrivals);
-    if let Err(error) = process.tasks().spawn(FOLLOWER, Box::pin(work)) {
-        marks::sources_not_followed(&error);
-    }
-}
-
-/// Notes each change of the sources until the session ends.
-async fn noted<H: RecordHost>(process: Weak<H>, mut arrivals: Receiver<Presences>) {
-    let mut roles = Vec::new();
-    while poll_fn(|cx| poll_moved(&mut arrivals, &mut roles, cx)).await.is_some() {
-        let Some(live) = process.upgrade() else { return };
-        live.note(ChangeKind::Sources);
-    }
-}
-
-/// A role whose device is followed.
-struct Followed {
-    presences: Presences,
-    /// The API that made its sources; `None` while it has none.
-    hash: Option<Vec<u8>>,
-}
-
-/// Ready once a role has another API than before, `None` when the session ended.
-fn poll_moved(arrivals: &mut Receiver<Presences>, roles: &mut Vec<Followed>, cx: &mut Context<'_>) -> Poll<Option<()>> {
-    while let Poll::Ready(arrival) = arrivals.poll_next(cx) {
-        let Some(presences) = arrival else { return Poll::Ready(None) };
-        roles.push(Followed { presences, hash: None });
-    }
-    let mut moved = false;
-    for role in roles {
-        while let Poll::Ready(Some(presence)) = role.presences.poll_next(cx) {
-            let hash = presence.ok().and_then(served);
-            moved |= hash != role.hash;
-            role.hash = hash;
-        }
-    }
-    if moved { Poll::Ready(Some(())) } else { Poll::Pending }
-}
-
-/// The hash of the API `device` serves; `None` while nothing is there, or in a state of a later wire version.
-fn api_hash(device: &MountCell) -> Option<Vec<u8>> {
-    served(device.presence())
-}
-
-fn served(presence: MountPresenceOwned) -> Option<Vec<u8>> {
-    match presence {
-        MountPresenceOwned::Up { hash, .. } => Some(hash.no_docs.hash),
-        MountPresenceOwned::Absent | MountPresenceOwned::Unknown(_) => None,
-    }
 }
 
 /// `stream` of the device under `role`, as `session.sources.list` lists it, `takes` telling how its
@@ -590,7 +346,9 @@ pub fn keep_within(devices: &mut [Streaming], max: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::inputs::WHEN_BACK_MAX;
     use futures_lite::future::block_on;
+    use sw_session_api::WhenBack;
 
     /// A device that answers a request to open a stream with the arguments it got.
     struct Echo;

@@ -1,9 +1,9 @@
 //! How the gate judges a call of a module: by the effect of the entry, on the files of the module as they are in use.
 
 use super::CALLING;
-use crate::asks::OnData;
 use crate::host::DataHost;
-use crate::shown::Shown;
+use crate::ruling::OnData;
+use crate::ruling::Shown;
 use eventfull_module_api::Effect;
 use sw_api_types::Effects;
 use sw_calls::Args;

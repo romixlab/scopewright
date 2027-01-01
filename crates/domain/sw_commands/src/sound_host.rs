@@ -59,7 +59,7 @@ impl SoundSession for Session {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn free(&self) -> Option<Bytes> {
-        crate::disk::free(self)
+        crate::disk_left::free(self)
     }
 }
 
@@ -105,14 +105,14 @@ impl SoundHost for Process {
             let texts: Arc<dyn sw_attach::Texts> = texts;
             let key = session.key();
             let at = sw_attach::At {
-                session: &crate::session::host_of(&session),
+                session: &crate::decoders::host_of(&session),
                 id: session.id,
                 texts: &texts,
                 closed: &|| (session.key() != key).then_some(crate::working::PROJECT_CLOSED),
             };
             let attached = sw_attach::attach_to_file(&decoders, at, (id, of.decoder), (of.label, &of.file)).await;
             if let Some(attached) = attached.map_err(|why| why.to_string())? {
-                crate::session::decoders::keep_by_itself(&decoders, &session, attached.attachment);
+                crate::decoders::keep_by_itself(&decoders, &session, attached.attachment);
             }
             Ok(())
         })

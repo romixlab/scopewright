@@ -3,8 +3,8 @@
 //! A pose set is a file of the project, so a change of it is an entry as any other, and an undo takes it back. Everything here may
 //! wait for the disk and runs off the caller's thread.
 
-use crate::Commands;
 use crate::asked::Asked;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::session::unit_of_number;
 use crate::state::Session;

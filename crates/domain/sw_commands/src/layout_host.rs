@@ -1,7 +1,7 @@
 //! What the `layouts` area needs of the process and its sessions (PLAT-9), and what the app's own windows tell and take of
 //! their tiles, widgets, XY views and panel lanes.
 
-use crate::Commands;
+use crate::commands::Commands;
 use crate::process::Process;
 use crate::state::Session;
 use std::path::PathBuf;

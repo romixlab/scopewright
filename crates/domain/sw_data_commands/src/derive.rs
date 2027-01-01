@@ -3,7 +3,8 @@
 //! What it makes is [sw_derived]'s. Here is who calls, on which project, and what is replaced.
 
 use crate::host::{DataHost, DataSession};
-use crate::shown::{self, DERIVING};
+use crate::leaves;
+use crate::leaves::DERIVING;
 use std::sync::Arc;
 use sw_api_types::DataPathOwned;
 use sw_capture::Captures;
@@ -28,7 +29,7 @@ pub(crate) async fn derive(process: &Arc<impl DataHost>, cx: &CallContext, new: 
     let checked = sw_derived::check(&captures, session.describers(), &new).map_err(refused)?;
     process.let_read(cx, &**session, new.track)?;
     let seen = if new.replace {
-        shown::held(&**process, cx, &**session, (DERIVING, new.path.0.as_str())).await?
+        leaves::held(&**process, cx, &**session, (DERIVING, new.path.0.as_str())).await?
     } else {
         None
     };

@@ -146,7 +146,7 @@ time or by a marker (`sw_session`).
   arrives, and the person's tabs are more connections of the person (`Actors::also_on`). `session.list`,
   `current`, `attach` and `new` act; `session.open` opens a project in a session of its own, or attaches to the
   one that has it. `close` and `discard_and_close` end the caller's session, or start an untitled project in the
-  only one. A session left empty closes unless a tab of the person is on it (`sw_commands/src/opening.rs`).
+  only one. A session left empty closes unless a tab of the person is on it (`sw_commands/src/comings.rs`).
 - Done: a change feed follows its connection: once the connection moves, it goes on with the new session's
   changes (`sw_commands/src/following.rs`). A session opened, closed or saved under another name is
   `ChangeKind::Sessions`.

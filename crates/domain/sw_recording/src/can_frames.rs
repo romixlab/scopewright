@@ -4,6 +4,7 @@
 //! Nothing here configures a bus.
 
 use crate::host::RecordHost;
+use crate::state::can_timers::Sending;
 use std::sync::{Arc, Weak};
 use sw_api_types::{LookupError, SourceRefOwned};
 use sw_can::BusItem;
@@ -12,24 +13,11 @@ use sw_session_host::calls::{invalid, wrong_state};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
 use wire_weaver::call::{CallError, Error, ErrorKind, item_source};
-use wire_weaver::slot::{BuiltFor, MountBackend, MountCell};
+use wire_weaver::slot::{BuiltFor, MountBackend};
 use ww_can_bus::FrameOwned;
 
 /// What a frame whose device is away is refused with.
 const AWAY: &str = "the device of this bus is not connected";
-
-/// Where a frame goes, and its bytes: found and checked once, sent as often as wanted.
-pub(crate) struct Sending {
-    mount: Arc<MountCell>,
-    /// The device the bus was found on. Weak, so that it closes; a frame never goes to the next one in its slot.
-    device: Weak<dyn MountBackend>,
-    /// The API the paths were found in: the device takes a frame for no other.
-    built_for: BuiltFor,
-    /// The path of the bus's `tx` sink.
-    sink: Vec<u32>,
-    /// The item of the sink.
-    item: Vec<u8>,
-}
 
 impl Sending {
     /// `frame` ready to be sent on `bus`.

@@ -1,6 +1,7 @@
 //! `session.history`: the caller's entries taken back and done again, and the feed of what changed.
 
-use super::{Reply, decoders, edit_in};
+use super::{Reply, edit_in};
+use crate::decoders;
 use crate::edits::Args;
 use crate::following;
 use crate::lane_checks::Before;

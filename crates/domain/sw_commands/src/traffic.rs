@@ -6,7 +6,7 @@ use sw_traffic::{Reply, TrafficSettings};
 use sw_traffic_api::{TrafficProgramOwned, TrafficRunOwned, TrafficSourcesOwned, TrafficSpecOwned, TrafficStartedOwned};
 use wire_weaver::CallContext;
 
-impl crate::Commands {
+impl crate::commands::Commands {
     /// The capture that runs in the shown session, in words (NET-8).
     pub fn live_traffic(&self) -> Option<TrafficRunOwned> {
         self.process.traffic.running(self.focused())
