@@ -182,8 +182,8 @@ async fn two_motors_that_moved_are_two_candidates_and_a_speed_is_none() {
     let samples = || 0..SLOT * RATE;
     let twin = samples().map(|sample| -(10_240.0 * share(0, sample)).round()).collect();
     let speed = samples().map(|sample| share(0, sample + 1) - share(0, sample)).collect();
-    record(&bench, (2, clock), ("other", RATE), &[("twin", twin), ("speed", speed)]);
     captures.place_file(clock, Tick(0)).expect("placed");
+    record(&bench, (2, clock), ("other", RATE), &[("twin", twin), ("speed", speed)]);
     let found = find(&bench, wanted("j1", 0, Some(4_096))).await;
     let mut paths: Vec<&str> = found.proposals.iter().map(|one| one.binding.source.path.as_str()).collect();
     paths.sort_unstable();
