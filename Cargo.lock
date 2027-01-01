@@ -9221,7 +9221,7 @@ dependencies = [
 [[package]]
 name = "sl_features"
 version = "0.22.2"
-source = "git+https://github.com/romixlab/spirit_level?tag=v0.22.2#3d05f204ac783cbca96b29f16962636ca9ab69d7"
+source = "git+https://github.com/romixlab/spirit_level#3d05f204ac783cbca96b29f16962636ca9ab69d7"
 dependencies = [
  "exact_units",
  "serde",
