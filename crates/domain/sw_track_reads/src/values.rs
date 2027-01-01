@@ -230,9 +230,25 @@ pub(super) fn in_effect<'a>(
     (run, found): (&'a PlacedRun, &'a Found),
     at: Tick,
 ) -> Reply<Result<(Opened<'a>, PlacedItem), Missing>> {
+    let (opened, shift) = opened(held, (run, found))?;
+    let item = effect(held, (run, found), (&opened, shift), at)?;
+    Ok(item.map(|item| (opened, item)))
+}
+
+/// The track `found` of `run` opened, with the ticks from its clock to the session's, to ask [effect] for many times.
+pub(super) fn opened<'a>(held: &Held, (run, found): (&'a PlacedRun, &'a Found)) -> Reply<(Opened<'a>, Ticks)> {
     let source = run.source(found).ok_or_else(|| unknown(LookupError::UnknownTrack))?;
     let shift = held.shift(found)?;
-    let opened = Opened::open(found, (source, shift), run.written.as_ref())?;
+    Ok((Opened::open(found, (source, shift), run.written.as_ref())?, shift))
+}
+
+/// The item of the track `found` of `run` in effect at `at`, read from that track `opened`, `shift` ticks before the session's.
+pub(super) fn effect(
+    held: &Held,
+    (run, found): (&PlacedRun, &Found),
+    (opened, shift): (&Opened<'_>, Ticks),
+    at: Tick,
+) -> Reply<Result<PlacedItem, Missing>> {
     let Some(item) = opened.reader.last_at(at).map_err(|e| unread(&e))? else {
         return Ok(Err(opened.before_first()?));
     };
@@ -244,7 +260,7 @@ pub(super) fn in_effect<'a>(
     if let Some((from, to)) = missing.or_else(|| lost(held, (found, shift), (item.start, at))) {
         return Ok(Err(Missing::Gap(from, to)));
     }
-    Ok(Ok((opened, item)))
+    Ok(Ok(item))
 }
 
 /// The gap the recorder marked on the track `found` in which `at` lies, after its item of `start`; its clock is `shift`
