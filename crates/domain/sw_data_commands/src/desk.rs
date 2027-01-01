@@ -4,6 +4,7 @@ use crate::running::Places;
 use crate::tried::AllTries;
 use std::sync::{Arc, Mutex};
 use sw_data::import::Importer;
+use sw_data::tables::Tables;
 use sw_session_host::lock::locked;
 
 /// Tells the bytes free on the drive of a folder.
@@ -92,3 +93,7 @@ impl<S> Desk<S> {
         *locked(&self.drives) = drives;
     }
 }
+
+/// The tables that callers fill in the project of a session.
+#[derive(Default)]
+pub struct Filled(pub(crate) Mutex<Option<Arc<Tables>>>);
