@@ -8,7 +8,8 @@ use sw_api::Caller;
 use sw_api::sw_api_types::{SourceRefOwned, TrackRef};
 use sw_api::sw_capture_api::{TRACKS_PAGE_MAX, TrackFilterOwned, TrackKind};
 use sw_api::sw_items::spi::{SPI_LABEL, SpiTransferOwned};
-use sw_capture::eventfull_store::{EventReads, Store, StoreError};
+use sw_capture::RunWithLate;
+use sw_capture::eventfull_store::{JoinedReads, Store, StoreError};
 use sw_commands::Commands;
 use sw_panels::Failed;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
@@ -38,26 +39,22 @@ impl Lane {
         Count::new(TRANSFERS_MAX.get().saturating_sub(self.transfers.len() as u64))
     }
 
-    /// Takes the last items of `track`, which lies in `store`, as many as fit.
+    /// Takes the last items of `track`, which lies in `store`, as many as fit, those that came late in their place.
     fn take_track(&mut self, store: &Store, track: &TrackRef) -> Result<(), StoreError> {
         // a run that is still written has its newest items in memory alone
-        let Some(live) = store.snapshot()?.runs.remove(&track.run) else {
-            let held = store.read_run(track.run)?;
-            return self.take(&held.chain_of(track.track).event_reads(track.track)?);
-        };
-        match live.tracks.get(&track.track) {
-            Some(live) => self.take(&live.reads(store.cache().clone())?),
+        match RunWithLate::open(store, track.run)?.events(track.track)? {
+            Some(reads) => self.take(&reads),
             None => Ok(()),
         }
     }
 
     /// Takes the last items of `reads`, as many as fit.
-    fn take(&mut self, reads: &EventReads<'_>) -> Result<(), StoreError> {
-        let end = reads.end_ordinal();
-        let held = reads.first_ordinal().unwrap_or(end);
+    fn take(&mut self, reads: &JoinedReads<'_>) -> Result<(), StoreError> {
+        let end = reads.end();
+        let held = reads.first().unwrap_or(end);
         let first = end.saturating_sub(self.room().get()).max(held);
         self.is_cut |= first > 0;
-        for item in reads.iter_items(first..end) {
+        for item in reads.iter_items(first..end)? {
             match SpiTransferOwned::from_ww_bytes_owned(&item?.payload) {
                 Ok(transfer) => self.transfers.push(transfer),
                 Err(_) => self.unread = self.unread.saturating_add(Count::new(1)),
@@ -107,4 +104,44 @@ fn newest(store: &Store, tracks: &[TrackRef]) -> Result<Lane, StoreError> {
     }
     lane.transfers.sort_by_key(|transfer| transfer.start.get());
     Ok(lane)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api::sw_items::spi::{SPI_TRANSFER_PATH, SpiOrigin, SpiOutcomeOwned, SpiPart};
+    use sw_late_testkit::{LateTrack, of_items};
+    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+    use ww_si::Nanos;
+
+    /// A transfer without a word at `start`.
+    fn transfer(start: i64) -> Vec<u8> {
+        let transfer = SpiTransferOwned {
+            start: Nanos::new(start),
+            end: Nanos::new(start),
+            word: Count::new(8),
+            origin: SpiOrigin::Monitor,
+            part: SpiPart::Whole,
+            outcome: SpiOutcomeOwned::Done,
+            words: MaxLen::new(Vec::new()).expect("none"),
+        };
+        transfer.to_ww_bytes_owned().expect("a transfer encodes")
+    }
+
+    #[test]
+    fn a_transfer_that_came_late_is_among_the_others() {
+        let mut made = LateTrack::new(&of_items(SPI_TRANSFER_PATH));
+        made.push(10, &transfer(10));
+        made.push(30, &transfer(30));
+        made.push_late(20, &transfer(20));
+        made.push(40, &transfer(40));
+        let track = TrackRef { run: made.run, track: made.track };
+        let starts = |store: &Store| {
+            let lane = newest(store, &[track]).expect("the lane reads");
+            assert_eq!((lane.is_cut, lane.unread.get()), (false, 0));
+            lane.transfers.iter().map(|transfer| transfer.start.get()).collect::<Vec<_>>()
+        };
+        assert_eq!(starts(made.captures.store()), [10, 20, 30, 40], "while the run is written");
+        assert_eq!(starts(made.close().captures.store()), [10, 20, 30, 40], "after it closed");
+    }
 }

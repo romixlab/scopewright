@@ -22,3 +22,4 @@ agents:
 - Missing: the configuration before this panel set the bus up, which `ww_spi` does not tell; the bus of a watch started
   elsewhere, which a job does not tell; transactions with a pause or a read of their own; a press of chip select by hand; lost
   frames as rows of the list.
+- A transfer that came late to a recorded lane stands in its place in the list.

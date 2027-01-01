@@ -739,6 +739,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The device list no longer shows an older state when two changes come at the same moment (PLAT-10, DEV-19).
 - A decoder reads items that came late in their place, or tells them as lost when past them (DEC-1).
 - The CAN panel shows frames that came late to a recording in their place (CAN-6).
+- The SPI panel lists transfers that came late to a recorded lane (SPI-4).
 - A capture told late names the channels of a decoder's lines (DEC-10).
 - Packets that came late open and select with their connection (NET-6).
 - Markers and links lead to items that came late to a lane (TL-377, AI-28).
