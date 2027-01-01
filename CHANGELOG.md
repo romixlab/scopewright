@@ -743,6 +743,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Markers and links lead to items that came late to a lane (TL-377, AI-28).
 - A lasting link to an item that came late leads to its time, not to another item (PLAT-86).
 - A comparison aligns by events that came late too (PLAT-32).
+- A script's check counts bad places that came late (SCR-13).
 
 ### Removed
 

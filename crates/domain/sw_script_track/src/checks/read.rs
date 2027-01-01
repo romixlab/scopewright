@@ -3,6 +3,8 @@
 use crate::check_said::Said;
 use crate::host::TrackHost;
 use sw_analyses_api::ScriptedInfoOwned;
+use sw_capture::eventfull_store::Store;
+use sw_capture::{RunId, TrackId};
 use sw_items::script::ScriptItemOwned;
 use sw_scripts::ScriptedSession as _;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -25,16 +27,22 @@ pub(super) fn read<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned)
 /// The items with a verdict on the tracks of `part`.
 fn read_items<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Result<Said, String> {
     let store = session.tapes().captures().store().clone();
-    let held = store.read_run(part.output.run).map_err(|error| error.to_string())?;
+    let tracks = std::iter::once(&part.output).chain(part.more.iter()).map(|track| track.track);
+    said_on(&store, part.output.run, tracks)
+}
+
+/// What the items on `tracks` of the closed run `run` say, those that came late among them.
+fn said_on(store: &Store, run: RunId, tracks: impl Iterator<Item = TrackId>) -> Result<Said, String> {
+    let held = store.read_joined(run).map_err(|error| error.to_string())?;
     let mut said = Said::default();
-    for track in std::iter::once(&part.output).chain(part.more.iter()).map(|track| track.track) {
-        let chain = held.chain_of(track);
-        if chain.series_timeline(track).is_ok() {
+    for track in tracks {
+        if held.run().chain_of(track).series_timeline(track).is_ok() {
             // values the script made hold no verdict
             continue;
         }
-        let reads = chain.event_reads(track).map_err(|error| error.to_string())?;
-        for item in reads.iter_items(0..reads.end_ordinal().min(ITEMS_READ_MAX.get())) {
+        let reads = held.events(track).map_err(|error| error.to_string())?;
+        let items = reads.iter_items(0..reads.end().min(ITEMS_READ_MAX.get()));
+        for item in items.map_err(|error| error.to_string())? {
             let item = item.map_err(|error| error.to_string())?;
             let shown = ScriptItemOwned::from_ww_bytes_owned(&item.payload).map_err(|error| format!("{error:?}"))?;
             said.take(item.start, &shown);
@@ -69,4 +77,39 @@ fn has_data<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Res
         low < last && tick(low).is_some_and(|at| at < end)
     });
     Ok(holds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::check_said::summed;
+    use sw_items::script::{SCRIPT_ITEM_PATH, Verdict};
+    use sw_late_testkit::{LateTrack, of_items};
+    use sw_script_api::CheckFoundOwned;
+    use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned as _;
+    use ww_api::prelude::MaxLen;
+
+    fn item(verdict: Verdict) -> Vec<u8> {
+        let item = ScriptItemOwned {
+            title: MaxLen::new("limit".to_owned()).expect("short"),
+            verdict,
+            values: MaxLen::new(Vec::new()).expect("none"),
+            bytes: MaxLen::new(Vec::new()).expect("none"),
+        };
+        item.to_ww_bytes_owned().expect("an item encodes")
+    }
+
+    #[test]
+    fn a_place_that_is_bad_counts_though_its_item_came_late() {
+        let mut made = LateTrack::new(&of_items(SCRIPT_ITEM_PATH));
+        made.push(10, &item(Verdict::Ok));
+        made.push(30, &item(Verdict::Bad));
+        made.push_late(20, &item(Verdict::Bad));
+        let made = made.close();
+        let said = said_on(made.captures.store(), made.run, std::iter::once(made.track)).expect("the result reads");
+        let CheckFoundOwned::Bad { count, first, .. } = summed(&[(said, 0)]) else {
+            panic!("two places are bad")
+        };
+        assert_eq!((count.get(), first.raw()), (2, 20));
+    }
 }
