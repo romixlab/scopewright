@@ -8,6 +8,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod apart;
 mod banked;
+mod in_turn;
 mod inputs;
 mod late;
 mod left;
@@ -23,6 +24,7 @@ mod tracks;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use apart::AppError;
+pub use in_turn::in_turn;
 pub use left::{Left, left_of};
 pub use levels::LevelsError;
 pub use lines::{Wire, WireError, check_channels, check_wires, lines_behind, ports_for};

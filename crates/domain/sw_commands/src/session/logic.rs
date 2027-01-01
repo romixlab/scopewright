@@ -5,7 +5,6 @@ use super::{Reply, edit_in, with_trait};
 use crate::edits::Args;
 use crate::process::Process;
 use std::sync::Arc;
-use sw_api_types::eventfull_core::{ItemsOwned, TrackKindOwned};
 use sw_api_types::{LookupError, SourceRefOwned, TrackId};
 use sw_capture::eventfull_store::Store;
 use sw_logic::port::{ANALYZER_TRAIT, LOGIC_CRATE};
@@ -17,7 +16,6 @@ use ww_api::prelude::MaxLen;
 use ww_logic_analyzer::{CaptureConfigOwned, LaCapabilitiesOwned, StreamConfigOwned};
 use ww_si::Index;
 use ww_si::units::Channel;
-use ww_tape::{Element, ElementDesc};
 
 const _: () = assert!(ROW_NAME_MAX == sw_items::row_name::ROW_NAME_MAX, "a project keeps every name the command takes");
 
@@ -40,15 +38,10 @@ fn has_row(store: &Store, track: TrackId, channel: Index<Channel, u16>) -> Reply
     let Some(def) = def else {
         return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTrack }));
     };
-    match (&def.kind, &def.items) {
-        (TrackKindOwned::Series(grid), ItemsOwned::Numbers { element, .. }) if *element == ElementDesc::of(Element::Bool) => {
-            if u32::from(channel.get()) < grid.channels.0 {
-                Ok(())
-            } else {
-                Err(invalid(1, "the track has no such channel"))
-            }
-        }
-        _ => Err(invalid(0, "the track holds no levels")),
+    match sw_capture::rows_of(&def) {
+        Some(rows) if channel.get() < rows.get() => Ok(()),
+        Some(_) => Err(invalid(1, "the track has no such channel")),
+        None => Err(invalid(0, "the track holds no levels")),
     }
 }
 

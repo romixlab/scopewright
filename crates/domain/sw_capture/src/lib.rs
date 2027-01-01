@@ -12,6 +12,7 @@
 //! sound card's.
 //! [RunWithLate] reads a run with the items that came late to it in their place.
 
+mod bank;
 mod batched;
 mod bytes;
 mod carried;
@@ -31,7 +32,7 @@ mod stamp;
 
 use eventfull_core::{InputReadOwned, ProducerOwned, RunRecordOwned, TrackIdentityOwned, TrackReadOwned, TypedItemOwned};
 use eventfull_store::{
-    CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
+    BankOptions, BankWriter, CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
     StoreOptions, StoreWriter, describe,
 };
 use eventfull_time::{At, ClockError, Rounding};
@@ -48,6 +49,7 @@ use ww_tape::TrackRepeat;
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 use carried::Carried;
+pub use bank::{BANK_ROWS_MAX, BankSignalShape, BankTrack, rows_of};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, MODULE_DIMENSION, TrackShape, bundle_hash};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;
@@ -694,6 +696,25 @@ impl Capture {
         self.writer.hint(id, hints)?;
         let series = self.writer.add_series_track(&def, first, None, SeriesChain::Own)?;
         Ok((id, series))
+    }
+
+    /// Adds a bank of signals of `shape`, which begins at `first`, placed as `hints` say, its changes written as `options` say.
+    /// Returns its id and its writer.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::add_series].
+    pub fn add_bank(
+        &mut self,
+        shape: &BankTrack<'_>,
+        (first, options): (Tick, BankOptions),
+        hints: TrackHints,
+    ) -> Result<(TrackId, BankWriter), CaptureError> {
+        let def = shape.def((self.writer.next_track_number()?, self.clock));
+        let id = describe::track_def_id(&def);
+        self.writer.hint(id, hints)?;
+        let bank = self.writer.add_bank_track(&def, first, options)?;
+        Ok((id, bank))
     }
 
     /// Ends the run complete: what it wrote stays, and the store reads it from the project from then on.
