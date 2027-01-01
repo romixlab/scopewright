@@ -1,6 +1,7 @@
 //! Where the items of a run's tracks are read from, and the items of one track before the late ones join them.
 
 use crate::ReadError;
+use crate::bank::Bank;
 use crate::series::Series;
 use core::ops::Range;
 use eventfull_core::{ItemRef, RunId, TrackId};
@@ -19,8 +20,8 @@ pub enum TrackSource {
         /// Its chunks are read through it.
         cache: Arc<ChunkCache>,
     },
-    /// A run as the project holds it, saved or not. It has every track of a run that closed, and the series of one
-    /// still written.
+    /// A run as the project holds it, saved or not. It has every track of a run that closed, and the series and the banks
+    /// of signals of one still written.
     Stored {
         /// The run.
         run: RunId,
@@ -82,6 +83,7 @@ fn stored((id, held): (RunId, &HeldRelations), track: TrackId, late_max: usize) 
     }
     let main = match def {
         Some(def) if matches!(def.kind, TrackKindOwned::Series(_)) => Some(TrackItems::Series(Series::open(chain, track, def)?)),
+        Some(def) if matches!(def.kind, TrackKindOwned::Levels(_)) => Some(TrackItems::Bank(Bank::open(run, track)?)),
         // every item of a run that closed is final
         Some(_) => Some(TrackItems::Events { reads: Box::new(chain.event_reads(track)?), ends: u64::MAX }),
         None => None,
@@ -118,6 +120,7 @@ pub(crate) enum TrackItems<'r> {
         ends: u64,
     },
     Series(Series<'r>),
+    Bank(Bank<'r>),
 }
 
 /// Items read one after the other.
@@ -128,13 +131,14 @@ impl TrackItems<'_> {
         match self {
             Self::Events { reads, .. } => reads.len(),
             Self::Series(series) => series.steps().len(),
+            Self::Bank(bank) => bank.len(),
         }
     }
 
     /// The ticks from one sample to the next; `None` for events, which lie at times of their own.
     pub(crate) fn period(&self) -> Option<Ratio64> {
         match self {
-            Self::Events { .. } => None,
+            Self::Events { .. } | Self::Bank(_) => None,
             Self::Series(series) => Some(series.steps().period()),
         }
     }
@@ -144,6 +148,7 @@ impl TrackItems<'_> {
         match self {
             Self::Events { reads, .. } => reads.lower_bound(tick),
             Self::Series(series) => Ok(series.steps().lower_bound(tick)),
+            Self::Bank(bank) => bank.lower_bound(tick),
         }
     }
 
@@ -152,6 +157,7 @@ impl TrackItems<'_> {
         match self {
             Self::Events { reads, .. } => reads.start(position),
             Self::Series(series) => Ok(series.steps().get(position).map(|step| step.start)),
+            Self::Bank(bank) => bank.start(position),
         }
     }
 
@@ -167,6 +173,7 @@ impl TrackItems<'_> {
                 let after = tick.checked_add(1).map_or(steps.len(), |after| steps.lower_bound(after));
                 Ok(after.checked_sub(1).and_then(|last| steps.get(last)).map(|step| step.start))
             }
+            Self::Bank(bank) => bank.last_start(tick),
         }
     }
 
@@ -178,7 +185,7 @@ impl TrackItems<'_> {
                 Some(ordinal) => reads.start(ordinal),
                 None => Ok(None),
             },
-            Self::Series(_) => self.last_start(i64::MAX),
+            Self::Series(_) | Self::Bank(_) => self.last_start(i64::MAX),
         }
     }
 
@@ -188,6 +195,7 @@ impl TrackItems<'_> {
             // an event's ordinal is its position
             Self::Events { .. } => Some(ordinal),
             Self::Series(series) => series.steps().position(ordinal),
+            Self::Bank(bank) => bank.position(ordinal),
         }
     }
 
@@ -195,6 +203,7 @@ impl TrackItems<'_> {
         match self {
             Self::Events { reads, .. } => reads.get(position),
             Self::Series(series) => series.iter(position..position.saturating_add(1)).next().transpose(),
+            Self::Bank(bank) => bank.get(position),
         }
     }
 
@@ -202,21 +211,22 @@ impl TrackItems<'_> {
         match self {
             Self::Events { reads, .. } => Box::new(reads.iter_items(positions)),
             Self::Series(series) => Box::new(series.iter(positions)),
+            Self::Bank(bank) => bank.iter(positions),
         }
     }
 
-    /// Whether the ordinal of `item` stays its own: a sample's number never moves.
+    /// Whether the ordinal of `item` stays its own: a sample's number never moves, nor that of a change of a signal.
     pub(crate) fn is_final(&self, item: &EventItem) -> bool {
         match self {
             Self::Events { ends, .. } => item.ordinal < *ends,
-            Self::Series(_) => true,
+            Self::Series(_) | Self::Bank(_) => true,
         }
     }
 
     /// What a stored number of `item` is worth in the unit of the track; `None` for an item that is no sample.
     pub(crate) fn scale(&self, item: &EventItem) -> Option<Magnitude> {
         match self {
-            Self::Events { .. } => None,
+            Self::Events { .. } | Self::Bank(_) => None,
             Self::Series(series) => series.scale(item.ordinal),
         }
     }

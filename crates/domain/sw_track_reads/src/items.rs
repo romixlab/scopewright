@@ -66,7 +66,21 @@ pub fn value_at(session: &impl TrackHost, track: TrackRef, at: SessionTime) -> R
     let placed = find(session, track)?;
     let opened = Opened::new(&placed)?;
     let found = opened.reader.last_at(tick(at)).map_err(|e| unread(&e))?;
-    Ok(found.map(|item| opened.view(&item, &opened.decoder.decode(&item), Detail::Fields).0))
+    let Some(item) = found else { return Ok(None) };
+    let mut view = opened.view(&item, &opened.decoder.decode(&item), Detail::Fields).0;
+    if let Some(held) = opened.held_signals(tick(at)).map_err(|e| unread(&e))? {
+        view.line = MaxLen::new(held.line).expect("clipped to ITEM_LINE_MAX");
+        view.fields = Some(MaxLen::new(held.fields).expect("at most FIELDS_MAX"));
+    }
+    Ok(Some(view))
+}
+
+/// What the signals of a bank are at a time: each signal a field, in the order of the bank.
+pub(super) struct HeldSignals {
+    /// `name=value` of each, as many as a line has room for.
+    pub(super) line: String,
+    /// At most [FIELDS_MAX].
+    fields: Vec<FieldOwned>,
 }
 
 /// The items of a page so far.
@@ -125,6 +139,26 @@ impl Page {
 }
 
 impl Opened<'_> {
+    /// What the signals of the track are at `at`; `None` for a track that is no bank. One change says the level of one signal
+    /// alone, and the others hold theirs.
+    pub(super) fn held_signals(&self, at: Tick) -> Result<Option<HeldSignals>, StoreError> {
+        if !self.reader.is_bank() {
+            return Ok(None);
+        }
+        let held = self.reader.held_signals(at, Count::new(u32::try_from(FIELDS_MAX).unwrap_or(u32::MAX)))?;
+        let (mut lines, mut fields) = (Vec::new(), Vec::new());
+        for item in &held {
+            let value = self.decoder.decode(item);
+            lines.push(value.line());
+            let text = value.fields().iter().find(|field| field.name == "value").map(ItemField::text).unwrap_or_default();
+            fields.push(FieldOwned {
+                name: name(value.type_name()),
+                value: MaxLen::new(clipped(&text, VALUE_TEXT_MAX)).expect("clipped to VALUE_TEXT_MAX"),
+            });
+        }
+        Ok(Some(HeldSignals { line: clipped(&lines.join(" "), ITEM_LINE_MAX), fields }))
+    }
+
     /// The page of the items of `range`, read from its cursor on.
     fn every_item(&self, range: &Range<Tick>, detail: Detail, mut page: Page) -> Result<ItemPageOwned, StoreError> {
         let from = page.after.map_or(range.start, |(at, _)| at.max(range.start));

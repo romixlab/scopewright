@@ -5,6 +5,7 @@
 //! source, or read as the numbers of a series; [ItemColumns] are the fields of a type as columns; [Signal]
 //! measures a series track over a range; [SampleReader] decodes its samples into buffers the caller gives.
 
+mod bank;
 mod columns;
 mod decoders;
 mod into_value;
@@ -21,6 +22,7 @@ mod stored;
 mod typed;
 mod value;
 
+pub use bank::signal_path;
 pub use columns::{ColumnKind, FIELDS_COLUMN, FieldCell, FieldColumn, ItemColumns, OTHER_FIELDS_COLUMN};
 pub use decoders::decoders;
 pub use eventfull_view::decode::Decoders;
