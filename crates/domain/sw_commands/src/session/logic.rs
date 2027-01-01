@@ -38,7 +38,7 @@ fn has_row(store: &Store, track: TrackId, channel: Index<Channel, u16>) -> Reply
     let Some(def) = def else {
         return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTrack }));
     };
-    match sw_capture::rows_of(&def) {
+    match sw_track_defs::rows_of(&def) {
         Some(rows) if channel.get() < rows.get() => Ok(()),
         Some(_) => Err(invalid(1, "the track has no such channel")),
         None => Err(invalid(0, "the track holds no levels")),

@@ -35,8 +35,9 @@ impl Tapes {
     ///
     /// [UnknownEntry](sw_api_types::LookupError::UnknownEntry) when no script is chosen for it, and whatever the store refuses
     /// the entry for.
+    // spirit-level: allow(A0008) the work is shared in one_each; each of these names its own kind of item
     pub fn clear_look(&mut self, by: Editor<'_>, track: TrackId) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _at| one_each::clear(items_of(&model.state, track)))
+        self.clear_one(by, track, items_of)
     }
 }
 

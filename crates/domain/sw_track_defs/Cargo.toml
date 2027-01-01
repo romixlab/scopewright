@@ -1,0 +1,20 @@
+[package]
+name = "sw_track_defs"
+description = "Definitions of tracks that a capture adds: the root of their keys, and banks of digital signals with names, widths and scopes"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_time = { workspace = true, features = ["std"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["counting"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

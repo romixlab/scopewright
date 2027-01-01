@@ -246,6 +246,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
 | [`sw_take`](crates/domain/sw_take) | domain | What every take on a thread of its own shares, a sound card's, a camera's or live traffic's: its stop and its end, the notices it keeps, the pauses between tries |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
+| [`sw_track_defs`](crates/domain/sw_track_defs) | domain | Definitions of tracks that a capture adds: the root of their keys, and banks of digital signals with names, widths and scopes |
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
 | [`sw_traffic`](crates/domain/sw_traffic) | domain | Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs |
 | [`sw_traffic_source`](crates/domain/sw_traffic_source) | domain | Live traffic of this PC as the source of a module: packets as the items that a capture file gives, with its settings and its filter |

@@ -12,7 +12,6 @@
 //! sound card's.
 //! [RunWithLate] reads a run with the items that came late to it in their place.
 
-mod bank;
 mod batched;
 mod bytes;
 mod carried;
@@ -49,7 +48,6 @@ use ww_tape::ClockNum;
 use ww_tape::{TrackDefOwned, TrackRepeat};
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
-pub use bank::{BANK_ROWS_MAX, BankSignalShape, BankTrack, rows_of};
 use carried::Carried;
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, MODULE_DIMENSION, TrackShape, bundle_hash};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
@@ -69,12 +67,10 @@ pub use sw_clock::{ClockFollower, DeviceClock};
 pub(crate) const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
 /// The actor of the store's own calls: the app, apart from every person and agent.
 pub(crate) const APP: ActorId = ActorId(0);
-/// The root of the keys of the session's own tracks ([Capture::add_events]).
-const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 
 /// The key of the track that `segments` name among the app's own, for a track that another crate defines.
 pub fn track_key(segments: &[ww_tape::Segment<'_>]) -> ww_tape::TrackKey {
-    ww_tape::track_key(TRACK_KEY_ROOT, segments)
+    ww_tape::track_key(sw_track_defs::TRACK_KEY_ROOT, segments)
 }
 
 /// `mutex` locked: the crate's one way to take a lock.
@@ -736,7 +732,7 @@ impl Capture {
     /// As [Self::add_series].
     pub fn add_bank(
         &mut self,
-        shape: &BankTrack<'_>,
+        shape: &sw_track_defs::BankTrack<'_>,
         (first, options): (Tick, BankOptions),
         hints: TrackHints,
     ) -> Result<(TrackId, BankWriter), CaptureError> {

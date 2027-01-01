@@ -354,7 +354,7 @@ fn banks_of(store: &Store, tracks: &Tracks) -> Vec<Digital> {
         }
         // a run that does not open yet is in the next version of the tracks
         let Ok(described) = store.described(facts.run) else { continue };
-        if let Some(rows) = described.track_by_id(facts.id).and_then(sw_capture::rows_of) {
+        if let Some(rows) = described.track_by_id(facts.id).and_then(sw_track_defs::rows_of) {
             banks.push(Digital {
                 lane,
                 label: facts.label.clone(),

@@ -69,6 +69,7 @@ ww_si = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+sw_track_defs = { workspace = true }
 # reads the Arrow files back
 arrow-array = { workspace = true }
 arrow-ipc = { workspace = true }

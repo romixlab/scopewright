@@ -17,9 +17,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lane's head tells what its keep rule holds, what went and which decoder holds data back (REC-27).
 - `session.keep_rules.list`, `set`, `clear` and `keep` read, change and use the keep rules of tracks (REC-27).
 - The edge timing and the bathtub of one signal of a bank; the channel names the signal (TL-375).
-- A clip of a span copies banks of signals, with what each signal was as the clip begins (SCR-1).
+- A clip of a span copies banks of signals, with each signal's value at the clip's start (SCR-1).
 - A program run on a part of a track takes banks of signals too (DEC-7).
-- Captures stored as banks of signals share one lane, with the names, triggers and menu a lane of bits has (LA-4).
+- Captures stored as banks of signals share one lane, with the names, triggers and menu of a lane of bits (LA-4).
 - `session.logic.name_row` names the rows of a bank of one-wire signals without scopes (LA-4).
 - `capture.*` reads a bank of signals as the changes of its signals, with each signal's name and value (AI-2).
 - A bank of signals exports as levels, one line per wire, to VCD and tables, and as items (GPIO-3).

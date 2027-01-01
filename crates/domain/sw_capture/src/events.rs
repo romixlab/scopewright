@@ -1,7 +1,7 @@
 //! The shape of an events track the app makes: its label, dimensions and item type.
 
-use crate::TRACK_KEY_ROOT;
 use eventfull_core::{Ends, EventsDef, ItemsOwned, TrackKindOwned, TypeRefOwned, WireVersion};
+use sw_track_defs::TRACK_KEY_ROOT;
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 use ww_version::FullVersion;
 

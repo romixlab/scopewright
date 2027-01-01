@@ -10205,6 +10205,7 @@ dependencies = [
  "sw_items",
  "sw_keeps",
  "sw_session_clock",
+ "sw_track_defs",
  "tempfile",
  "wire_weaver",
  "ww_self",
@@ -10292,6 +10293,7 @@ dependencies = [
  "sw_i2c",
  "sw_items",
  "sw_session_clock",
+ "sw_track_defs",
  "sw_uart",
  "tempfile",
  "ve_chart",
@@ -10528,6 +10530,7 @@ dependencies = [
  "sw_spi",
  "sw_spi_commands",
  "sw_tiling",
+ "sw_track_defs",
  "sw_track_reads",
  "sw_traffic",
  "sw_traffic_api",
@@ -10671,6 +10674,7 @@ dependencies = [
  "sw_share_api",
  "sw_sound",
  "sw_sound_testkit",
+ "sw_track_defs",
  "sw_track_reads",
  "sw_tree",
  "sw_tree_form",
@@ -11367,6 +11371,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_import_testkit",
  "sw_sound_testkit",
+ "sw_track_defs",
  "tempfile",
  "wire_weaver",
  "ww_api",
@@ -14701,6 +14706,7 @@ dependencies = [
  "sw_sound_import_testkit",
  "sw_sound_testkit",
  "sw_spectrum_ui",
+ "sw_track_defs",
  "sw_turns",
  "sw_uart",
  "sw_ui_testkit",
@@ -14722,6 +14728,17 @@ dependencies = [
  "ww_tape",
  "ww_uart",
  "ww_version",
+]
+
+[[package]]
+name = "sw_track_defs"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_time",
+ "wire_weaver",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

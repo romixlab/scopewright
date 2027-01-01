@@ -10,7 +10,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, SourceRefOwned};
 use sw_capture::eventfull_store::BankOptions;
-use sw_capture::{BankSignalShape, BankTrack, Tick, TickSpan, Ticks, TrackHints};
+use sw_capture::{Tick, TickSpan, Ticks, TrackHints};
 use sw_capture_api::TrackKind;
 use sw_decode_spi::{SPI_LINES, SpiParams};
 use sw_fake_logic::{CHANNELS, FakeProbe, Garble};
@@ -19,6 +19,7 @@ use sw_session_api::{
     Attached, DecoderParamsOwned, History as _, JobId, JobInfoOwned, JobStateOwned, Jobs as _, LineWireOwned, Logic as _, Session as _,
     SessionError, Sources as _, Spi as _,
 };
+use sw_track_defs::{BankSignalShape, BankTrack};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_logic_analyzer::{CaptureConfigOwned, ChannelCondition, Condition, TriggerOwned, TriggerStageOwned};

@@ -42,7 +42,7 @@ impl SeriesTrack<'_> {
         let period = ticks_per_second.checked_div(rate).expect("the host clock's second over a rate above 0 is a ratio");
         TrackDefOwned {
             number: TrackNum::new(number),
-            key: ww_tape::track_key(crate::TRACK_KEY_ROOT, &segments),
+            key: ww_tape::track_key(sw_track_defs::TRACK_KEY_ROOT, &segments),
             clock: ClockNum::new(clock),
             dimensions: self
                 .dimensions

@@ -1,5 +1,5 @@
-//! Banks of digital signals in a capture: one track that holds the changes of many signals, each with its width, its name and
-//! the scope it stands in.
+//! Definitions of tracks that a capture adds: the root of their keys, and a bank of digital signals, one track that holds the changes
+//! of many signals, each with its width, its name and the scope it stands in.
 
 use eventfull_core::{ItemsOwned, TrackKindOwned};
 use eventfull_time::Ticks;
@@ -10,6 +10,8 @@ use ww_si::units::Channel;
 use ww_tape::bank::{LevelsDefOwned, ScopeDefOwned, SignalDefOwned, SignalLevels, SignalNameOwned};
 use ww_tape::{ClockNum, DimensionOwned, Element, ElementDesc, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 
+/// The namespace of the keys of this app's own tracks: a lane keeps its key over every recording.
+pub const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 /// The last segment of a bank's key: a bank and a series of bits of one label are two lanes, as a lane is of one kind.
 const BANK_SEGMENT: &str = "bank";
 /// Most signals of a bank that one lane shows as its rows, a row for each.
@@ -49,7 +51,7 @@ impl BankTrack<'_> {
         segments.push(Segment::Name(BANK_SEGMENT));
         TrackDefOwned {
             number: TrackNum::new(number),
-            key: ww_tape::track_key(crate::TRACK_KEY_ROOT, &segments),
+            key: ww_tape::track_key(TRACK_KEY_ROOT, &segments),
             clock: ClockNum::new(clock),
             dimensions: self
                 .dimensions

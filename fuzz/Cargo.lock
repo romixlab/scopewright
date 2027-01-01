@@ -2641,6 +2641,7 @@ dependencies = [
  "sw_items",
  "sw_keeps",
  "sw_session_clock",
+ "sw_track_defs",
  "wire_weaver",
  "ww_self",
  "ww_si",
@@ -3623,6 +3624,17 @@ dependencies = [
  "exact_units",
  "shrink_wrap",
  "ww_api",
+]
+
+[[package]]
+name = "sw_track_defs"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_time",
+ "wire_weaver",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

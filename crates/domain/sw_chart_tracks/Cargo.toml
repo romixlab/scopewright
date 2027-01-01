@@ -43,6 +43,7 @@ ww_si = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+sw_track_defs = { workspace = true }
 tempfile = { workspace = true }
 sw_i2c = { workspace = true }
 sw_session_clock = { workspace = true }

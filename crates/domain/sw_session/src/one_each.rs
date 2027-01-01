@@ -2,9 +2,10 @@
 //! project were brought together it may hold several; the newest counts, and the next change leaves one.
 
 use crate::item::item;
-use crate::items::{ItemError, edit_call, new_item};
-use sw_api_types::LookupError;
+use crate::items::{Editor, ItemError, edit_call, new_item};
+use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::{CallOwned, DeleteItem, EntryRef, ItemEditOwned, ProjectState, TypedItemOwned};
+use sw_api_types::{LookupError, TrackId};
 
 /// The items of `state` that `read` knows by their crate, type and bytes, with what it reads, the oldest first.
 pub(crate) fn items_read<T>(state: &ProjectState, read: fn(&str, &str, &[u8]) -> Option<T>) -> impl Iterator<Item = (EntryRef, T)> {
@@ -35,6 +36,18 @@ pub(crate) fn clear(had: Vec<EntryRef>) -> Result<CallOwned, ItemError> {
         return Err(ItemError::Lookup(LookupError::UnknownEntry));
     }
     edit_call(had.into_iter().map(deleted).collect())
+}
+
+impl Tapes {
+    /// Takes the items away that `had` finds for `track`, as [clear] does.
+    pub(crate) fn clear_one(
+        &mut self,
+        by: Editor<'_>,
+        track: TrackId,
+        had: fn(&ProjectState, TrackId) -> Vec<EntryRef>,
+    ) -> Result<EntryRef, ItemError> {
+        self.edit(by, |model, _at| clear(had(&model.state, track)))
+    }
 }
 
 /// The edit that deletes the item `id`.

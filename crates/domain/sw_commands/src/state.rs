@@ -26,7 +26,7 @@ use sw_track_reads::TrackHost;
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Entry;
-use ww_si::{Index, Nanos, Secs};
+use ww_si::{Index, Nanos};
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
