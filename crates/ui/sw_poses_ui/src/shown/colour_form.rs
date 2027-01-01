@@ -40,7 +40,7 @@ impl ColourForm {
     fn new_one(&mut self, ui: &mut Ui, near: &Near<'_>) -> Option<Beside> {
         part_choice(ui, "robot.colour part", near.robot, &mut self.part);
         let part = self.part.as_ref()?;
-        let offer = list(ui, &mut self.search, near.offers)?;
+        let offer = list(ui, &mut self.search, near.offers, |_| None)?;
         let number = Taken {
             name: offer.name,
             unit: offer.unit,

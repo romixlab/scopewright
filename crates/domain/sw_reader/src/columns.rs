@@ -2,7 +2,7 @@
 //! any item is read, and the same for each of them.
 
 use crate::typed::{self, Typed};
-use crate::value::{Decoded, ItemDecoder, ItemType, ItemValue};
+use crate::value::{Decoded, ItemDecoder, ItemNumber, ItemType, ItemValue};
 use core::fmt::Display;
 use sw_describe::{Description, FieldDef, FieldKind, FieldValue, bytes_of_hex};
 
@@ -65,6 +65,28 @@ pub enum FieldCell {
     Text(String),
     /// Bytes.
     Bytes(Vec<u8>),
+}
+
+impl FieldCell {
+    /// The number it is; `None` for a yes or no, a text and bytes.
+    #[must_use]
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a number of more than 53 bits is told to the digits an f64 holds"
+            )]
+            Self::Int(whole) => Some(*whole as f64),
+            Self::F32(number) => Some(f64::from(*number)),
+            Self::F64(number) => Some(*number),
+            Self::Empty | Self::Bool(_) | Self::Text(_) | Self::Bytes(_) => None,
+        }
+    }
+
+    /// The number it is in `column`, which tells its unit.
+    pub(crate) fn number_in<'c>(&self, column: &'c FieldColumn) -> Option<ItemNumber<'c>> {
+        Some(ItemNumber { number: self.number()?, unit: column.unit.as_str().into() })
+    }
 }
 
 /// The columns of the fields of a track's items, and how each item fills them ([ItemDecoder::fields]).
@@ -131,6 +153,21 @@ impl ItemColumns {
             }
             _ => vec![FieldCell::Empty; self.columns.len()],
         }
+    }
+}
+
+impl ItemColumns {
+    /// The number `item` has in each column with the unit it counts in, in their order; `None` where the cell is none. A
+    /// quantity whose unit comes with each value is a text in its column, and a number here.
+    #[must_use]
+    pub fn numbers<'c>(&'c self, item: &ItemValue<'_>) -> Vec<Option<ItemNumber<'c>>> {
+        if let (Of::Typed(parts), Decoded::Value { api, ty, value }) = (&self.of, &item.decoded) {
+            let (_, value) = crate::value::plain(api, ty, value);
+            let of_columns = parts.iter().zip(&self.columns);
+            return of_columns.map(|(part, column)| part.number(api, column, value)).collect();
+        }
+        let cells = self.cells(item);
+        cells.iter().zip(&self.columns).map(|(cell, column)| cell.number_in(column)).collect()
     }
 }
 

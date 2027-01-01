@@ -7,15 +7,17 @@ use crate::process::Process;
 use crate::project;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{EntryRef, FieldRefOwned, LookupError, SeriesChannel, TrackId, TrackPair, TrackRef};
+use sw_api_types::{EntryRef, FieldRefOwned, LookupError, SeriesChannel, SourceRefOwned, TrackId, TrackPair, TrackRef};
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, TrackShape};
 use sw_items::field_view::{BoundChannel, FieldLaneOwned, FieldOnAxisOwned, TrackFieldOwned};
 use sw_lane_split::{Field, Fields};
+use sw_poses_api::NumberPickOwned;
 use sw_session_api::{
     FIELD_AXES_MAX, FIELD_LANES_MAX, FIELDS_OVER_MAX, FieldAxisInfoOwned, FieldLaneInfoOwned, FieldPlaceOwned, FieldShows, FieldViewsOwned,
     SessionError, TRACK_FIELDS_MAX, TrackFieldInfoOwned, XyAxis,
 };
 use sw_session_host::calls::{cut, invalid, too_many};
+use sw_track_reads::source_in_file;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -123,6 +125,14 @@ impl Commands {
         fields.map_or(TrackFields::None, |fields| TrackFields::Items(infos(&fields)))
     }
 
+    /// The unit of the samples of `track`, a series of the session shown; empty where it tells none.
+    pub fn samples_unit(&self, track: TrackId) -> String {
+        let captures = self.shown().tapes().captures().clone();
+        let tracks = captures.lanes().ok();
+        let facts = tracks.as_ref().and_then(|tracks| tracks.get(LaneTrack::of(track)));
+        facts.map(|facts| unit_of_samples(captures.store(), facts)).unwrap_or_default()
+    }
+
     /// The track that the project shown records the item at `path` of the device under `role` on, and what its lane is
     /// called; `None` where it does not. Of several, as after an update of the device, the one still written.
     pub fn recorded_from(&self, role: &str, path: &str) -> Option<(TrackId, String)> {
@@ -143,10 +153,44 @@ impl Commands {
     }
 }
 
-/// Whether a track of the project itself holds the item at `path` of the device under `role`.
+/// Whether a track of the project itself holds the item at `path` of the device under `role`, or of the file that stands for one.
 fn is_recorded_from(facts: &TrackFacts, role: &str, path: &str) -> bool {
-    let is_of = |(name, value): &(String, String)| name == sw_capture::DEVICE_DIMENSION && value == role;
-    facts.project.is_none() && facts.label == path && facts.dimensions.iter().any(is_of)
+    if facts.project.is_some() || facts.label != path {
+        return false;
+    }
+    let dimension = |name: &str| facts.dimensions.iter().find(|(own, _)| own == name).map(|(_, value)| value.as_str());
+    match dimension(sw_capture::DEVICE_DIMENSION) {
+        Some(device) => device == role,
+        None => source_in_file(dimension, path).is_some_and(|source| source.role.0.as_str() == role),
+    }
+}
+
+/// The unit that `number` of `source` counts in, as its track in `session` tells it, the one still written of several; empty where
+/// it tells none, and where the project has no such track.
+pub(crate) fn unit_of_number((process, session): (&Process, &Session), source: &SourceRefOwned, number: &NumberPickOwned) -> String {
+    let captures = session.tapes().captures().clone();
+    let Ok(tracks) = captures.lanes() else {
+        return String::new();
+    };
+    let own = tracks.facts().filter(|facts| is_recorded_from(facts, source.role.0.as_str(), source.path.as_str()));
+    let Some(facts) = own.max_by_key(|facts| facts.live) else {
+        return String::new();
+    };
+    let path = match number {
+        NumberPickOwned::Whole => "",
+        NumberPickOwned::Field(path) => path.as_str(),
+        NumberPickOwned::Channel(_) => return unit_of_samples(captures.store(), facts),
+        NumberPickOwned::Unknown(_) => return String::new(),
+    };
+    let fields = items_of((process, session), captures.store(), facts).ok();
+    fields.and_then(|fields| fields.get(path).map(|field| field.unit.clone())).unwrap_or_default()
+}
+
+/// The unit of the samples of the track of `facts`; empty where it tells none.
+fn unit_of_samples(store: &Store, facts: &TrackFacts) -> String {
+    let described = store.described(facts.run).ok();
+    let def = described.as_ref().and_then(|described| described.track_by_id(facts.id));
+    def.map(sw_reader::unit_of).unwrap_or_default()
 }
 
 /// The number of channels of the series `track` on the clock of `session`; `None` for a track of another shape.

@@ -9,6 +9,7 @@ use crate::rows::{Moves, Row, source_text};
 use crate::words;
 use egui::{DragValue, Response, ScrollArea, Ui};
 use sw_api_types::SourceRefOwned;
+use sw_poses::bound::{Sort, other_dimension};
 use sw_poses_api::{JointBindingOwned, NumberPickOwned, PoseAmount, PoseUnit, Sense};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
@@ -91,7 +92,10 @@ impl Draft {
         }
         let chosen = self.track(ui, row, offers);
         if let Some(offer) = chosen {
-            return bound_to(row, (offer.source, offer.number)).ok().map(Ask::Bind);
+            let bound = bound_to(row, (offer.source, offer.number)).ok()?;
+            // the unit that the track tells holds: one chosen for the track before would be wrong
+            let unit = if offer.unit.is_empty() { bound.unit } else { None };
+            return Some(Ask::Bind(JointBindingOwned { unit, ..bound }));
         }
         let now = self.now.as_mut()?;
         let before = now.clone();
@@ -113,28 +117,40 @@ impl Draft {
     fn track(&mut self, ui: &mut Ui, row: &Row, offers: Option<&Offers>) -> Option<Offer> {
         let Some(binding) = &row.binding else {
             ui.muted_label("Choose the number that moves this joint, or drag one here from the timeline.");
-            return list(ui, &mut self.search, offers);
+            return list(ui, &mut self.search, offers, |offer| unfit(row, offer));
         };
         let shown = source_text(&binding.source, &binding.number);
         Tip::new("Track")
             .value(shown.as_str())
             .text("The number that moves this joint")
             .show(ui.label(&shown));
-        let (head, chosen) =
-            ve_basics::fold_rest(ui, ("robot.other tracks", &row.name), "Another track", |ui| list(ui, &mut self.search, offers));
+        let (head, chosen) = ve_basics::fold_rest(ui, ("robot.other tracks", &row.name), "Another track", |ui| {
+            list(ui, &mut self.search, offers, |offer| unfit(row, offer))
+        });
         Tip::new("Another track").text("Shows the numbers this joint can be bound to instead").show(head);
         chosen.flatten()
     }
 }
 
-/// The list of the numbers to choose from, searched for `search`; the one chosen.
-pub(crate) fn list(ui: &mut Ui, search: &mut String, offers: Option<&Offers>) -> Option<Offer> {
+/// Why the number `offer` does not move the joint of `row`: its track counts in a unit of something else.
+pub(crate) fn unfit(row: &Row, offer: &Offer) -> Option<String> {
+    let takes = match row.moves {
+        Moves::Turns => Sort::Angle,
+        Moves::Slides => Sort::Length,
+        Moves::No(why) => return Some(why.to_owned()),
+    };
+    other_dimension(&offer.unit, takes)
+}
+
+/// The list of the numbers to choose from, searched for `search`; the one chosen. One that `unfit` tells a reason for is shown
+/// and cannot be chosen.
+pub(crate) fn list(ui: &mut Ui, search: &mut String, offers: Option<&Offers>, unfit: impl Fn(&Offer) -> Option<String>) -> Option<Offer> {
     let Some(offers) = offers else {
         ui.muted_label("Reading the tracks.");
         return None;
     };
     if offers.list.is_empty() {
-        ui.muted_label("No device of this project has recorded a number.");
+        ui.muted_label("No device and no file of this project has a track of numbers.");
         return None;
     }
     ve_theme::props::filter_field(ui, search, "Search the tracks");
@@ -148,8 +164,10 @@ pub(crate) fn list(ui: &mut Ui, search: &mut String, offers: Option<&Offers>) ->
     let area = ScrollArea::vertical().id_salt("robot.tracks").max_height(LIST_HEIGHT);
     area.show_rows(ui, height, found.len(), |ui, seen| {
         for offer in found.get(seen).unwrap_or_default() {
-            let entry = ui.add(egui::Button::selectable(false, offer.name.as_str()).truncate());
-            let entry = Tip::new(offer.name.as_str()).text("Takes this number. Undo takes it back.").show(entry);
+            let why = unfit(offer);
+            let entry = ui.add_enabled(why.is_none(), egui::Button::selectable(false, offer.name.as_str()).truncate());
+            let tip = Tip::new(offer.name.as_str()).text("Takes this number. Undo takes it back.");
+            let entry = tip.off_because(why.as_deref()).show(entry);
             if entry.clicked() {
                 chosen = Some((*offer).clone());
             }

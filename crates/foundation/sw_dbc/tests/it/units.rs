@@ -24,6 +24,8 @@ fn units_written_in_other_ways_are_the_same_units() {
         ("bar", "2.5 bar", &["Bar", "Unit_Bar"]),
         ("kWh", "2.5 kW·h", &["KWh"]),
         ("deg", "2.5 °", &["degrees", "Degrees", "Unit_DegreOfArc"]),
+        ("rev", "2.5 rev", &["turn", "turns", "revolutions"]),
+        ("rev/s", "2.5 rev/s", &["turn/s", "turns/s"]),
         ("%", "2.5 %", &["percent", "Unit_PerCent"]),
         ("Nm", "2.5 N·m", &["Unit_NewtoMeter"]),
         ("1", "2.5", &["unitless", "Unitless", "Unit_None"]),

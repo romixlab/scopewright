@@ -4,13 +4,12 @@
 //! looked at in even steps.
 
 use super::held::{Found, PlacedRun};
-use super::numbers::{NumberPick, number_of};
+use super::numbers::NumberPick;
 use super::{Held, Opened, Reply, TrackHost, marks, ticks, time, unread};
 use core::ops::Range;
 use std::collections::HashMap;
 use sw_api_types::{SessionTime, SourceRefOwned, TimeRange};
 use sw_capture::Tick;
-use sw_capture_api::TrackInfoOwned;
 use sw_reader::{ItemColumns, ItemDecoder, ItemValue, PlacedItem};
 use ww_si::units::Item;
 use ww_si::{Count, Index};
@@ -90,7 +89,7 @@ struct Over {
 impl Over {
     /// Takes the numbers of the track `found` of `run`.
     fn track(&mut self, held: &Held, (run, found): (&PlacedRun, &Found)) -> Reply<()> {
-        let Some((from, _)) = run.source(found).zip(found.info.source.as_ref()) else {
+        let Some((from, source)) = run.source(found).zip(found.source()) else {
             return Ok(());
         };
         let opened = Opened::open(found, (from, held.shift(found)?), run.written.as_ref())?;
@@ -103,7 +102,7 @@ impl Over {
         let reads = Reads {
             decoder: opened.decoder,
             columns: &columns,
-            info: opened.info,
+            source,
             is_series: found.series,
         };
         if let Some(item) = before {
@@ -139,13 +138,12 @@ impl Over {
 
     /// Takes the numbers of `item`, which is in effect `at` that time.
     fn item(&mut self, reads: &Reads<'_>, (at, item): (Tick, &PlacedItem)) {
-        let Some(source) = &reads.info.source else { return };
         let value = reads.decoder.decode(item);
         for (pick, number, unit) in reads.numbers(&value) {
             if !number.is_finite() {
                 continue;
             }
-            let key = (source.clone(), pick);
+            let key = (reads.source.clone(), pick);
             let place = match self.places.get(&key) {
                 Some(place) => *place,
                 None if self.all.series.len() >= SERIES_MAX => {
@@ -171,7 +169,7 @@ impl Over {
 struct Reads<'a> {
     decoder: &'a ItemDecoder,
     columns: &'a ItemColumns,
-    info: &'a TrackInfoOwned,
+    source: &'a SourceRefOwned,
     is_series: bool,
 }
 
@@ -188,11 +186,13 @@ impl Reads<'_> {
         if let Some(number) = value.whole_number() {
             return vec![(NumberPick::Whole, number.number, number.unit.into_owned())];
         }
-        let cells = self.columns.cells(value);
-        let declared = self.columns.columns().iter().zip(&cells);
-        let declared = declared.filter_map(|(column, cell)| Some((column.name.clone(), number_of(cell)?, column.unit.clone())));
+        let declared = self.columns.columns().iter().zip(self.columns.numbers(value));
+        let declared = declared.filter_map(|(column, number)| {
+            let number = number?;
+            Some((column.name.clone(), number.number, number.unit.into_owned()))
+        });
         let told = value.told_cells();
-        let told = told.iter().filter_map(|(name, cell)| Some(((*name).to_owned(), number_of(cell)?, String::new())));
+        let told = told.iter().filter_map(|(name, cell)| Some(((*name).to_owned(), cell.number()?, String::new())));
         let mut all: Vec<(NumberPick, f64, String)> = Vec::new();
         for (name, number, unit) in declared.chain(told) {
             let pick = NumberPick::Field(name);

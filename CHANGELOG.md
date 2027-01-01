@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `session.orientations.get`, `set` and `clear` tell and change what a track's numbers mean as an orientation (TL-384).
+- `session.orientations.set_model` chooses the mesh that turns as a track says (TL-385).
+- A robot's joint binds to a track of a file, such as an MCAP log, converted by its unit (FILE-31).
+- `poses.bind` refuses a track of another dimension with the reason; the Robot view shows it disabled (FILE-31).
+- Turns and turns a second are known units in MCAP and DBC files (FILE-28).
 - The owner and the guests of a link see each other's named cursor and selection on the timeline (SHR-3).
 - A click on a name over the lanes follows that person's view until an own scroll, zoom or Esc (SHR-3).
 - Switches hide the cursors of others, stop sending the own one, and keep the guests of a link apart (SHR-3).

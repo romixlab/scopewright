@@ -80,7 +80,7 @@ impl ArrowForm {
             .off_because(off)
             .show(menu.inner.response);
         let place = self.place.clone()?;
-        let offer = list(ui, &mut self.search, near.offers)?;
+        let offer = list(ui, &mut self.search, near.offers, |_| None)?;
         let shows = if self.is_torque { ArrowShows::Torque } else { ArrowShows::Force };
         let number = Taken {
             name: offer.name,

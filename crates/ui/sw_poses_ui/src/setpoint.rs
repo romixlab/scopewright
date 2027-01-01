@@ -2,7 +2,7 @@
 //!
 //! It is sent as the form of the binding is: a choice at once, a number when the person lets go of it.
 
-use crate::binding::{list, numbers, unfinished};
+use crate::binding::{list, numbers, unfinished, unfit};
 use crate::joints::Shown;
 use crate::model::Ask;
 use crate::offers;
@@ -78,7 +78,9 @@ impl Draft {
                 "The number that tells where this joint is meant to be. The view shows it as a second robot, and how far the joint is off.",
             )
             .show(ui.label(said));
-        let (head, chosen) = ve_basics::fold_rest(ui, ("robot.setpoints", &row.name), other, |ui| list(ui, &mut self.search, shown.offers));
+        let (head, chosen) = ve_basics::fold_rest(ui, ("robot.setpoints", &row.name), other, |ui| {
+            list(ui, &mut self.search, shown.offers, |offer| unfit(row, offer))
+        });
         Tip::new(other)
             .text("Shows the numbers that can be the setpoint of this joint. One can be dragged here from the timeline too.")
             .show(head);

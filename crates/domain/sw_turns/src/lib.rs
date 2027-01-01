@@ -3,6 +3,10 @@
 //! [Convention::of] finds what the numbers of a track mean, as its lane does. [Convention::at] reads the numbers in effect at a time
 //! and gives the turn they say. Where there are none it says why, and never gives an older turn.
 
+mod told;
+
+pub use told::{kept, told};
+
 use core::fmt;
 use eventfull_orientation::{
     Fault, FormOwned, OrientationOwned, PartAtOwned, Pose, SourceOwned, TrackOrientationsOwned, path_of, recognise,
@@ -10,11 +14,13 @@ use eventfull_orientation::{
 use eventfull_view::decode::Decoders;
 use eventfull_view::icons::{IconTrack, OrientationPart, orientation_parts};
 use eventfull_view::series::radians_per;
+use sw_api_types::eventfull_core::PathEditOwned;
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError, TrackFacts, TrackShape, Tracks};
 use sw_capture::{Actor, Captures};
 use sw_track_reads::{HeldNumber, NoNumbers, NumberPick, NumbersAt, Reply, TrackHost, TrackNumbersWanted, numbers_of_tracks};
-use ww_si::Index;
+use ww_si::units::Item;
+use ww_si::{Count, Index};
 
 /// The kind of the view that shows the model of a track large (TL-385).
 pub const ORIENTATION_VIEW: &str = "orientation";
@@ -28,6 +34,8 @@ pub struct Convention {
     model: String,
     /// Whether the project keeps it; else the names of the numbers say it.
     is_kept: bool,
+    /// How many more orientations the project keeps for the track.
+    others: Count<Item, u32>,
     /// Where each number is read.
     wanted: Vec<TrackNumbersWanted>,
     /// The radians in one of each number where its item tells no unit.
@@ -85,6 +93,48 @@ pub fn keep(store: &Store, by: Actor, track: TrackId, of: OrientationOwned) -> R
     let edit = edit.map_err(|why| NoConvention::Unusable(why.to_string()))?;
     store.edit_paths_as(by, vec![edit])?;
     Ok(())
+}
+
+/// The edit that has the numbers of `track` say the orientation `of` in the project of `captures`, in place of what they said.
+/// `decoders` are those of its lane.
+///
+/// # Errors
+///
+/// [NoConvention] for a track that is not there, and for an orientation that no project keeps or whose numbers are not there.
+pub fn putting(captures: &Captures, decoders: &Decoders, (track, of): (TrackId, OrientationOwned)) -> Result<PathEditOwned, NoConvention> {
+    let tracks = captures.lanes()?;
+    let facts = tracks.get(LaneTrack::of(track)).ok_or(NoConvention::NoTrack)?;
+    let store = captures.store();
+    let mut parts = parts_of(store, facts, decoders)?.1;
+    parts.extend(parts_of_others(store, &tracks, (&of, decoders))?);
+    let keeps = TrackOrientationsOwned::one(of);
+    check(&keeps, &tracks, facts)?;
+    let sources = keeps.orientations.iter().flat_map(|of| of.form.sources());
+    let missing = sources.into_iter().find(|source| !parts.iter().any(|part| part.part.source == **source));
+    if let Some(missing) = missing {
+        return Err(NoConvention::Unusable(no_number(missing)));
+    }
+    let edit = keeps.put(track, store.path_value(&path_of(track)).as_ref());
+    edit.map_err(|why| NoConvention::Unusable(why.to_string()))
+}
+
+/// What is said of `source`, a number that its track does not have.
+fn no_number(source: &SourceOwned) -> String {
+    match &source.at {
+        PartAtOwned::Channel(channel) => format!("the track has no channel {channel}"),
+        PartAtOwned::Field(path) => format!("the items have no number {path}"),
+        PartAtOwned::Unknown(_) => "a number of it is from a later version".to_owned(),
+    }
+}
+
+/// The edit that takes away what the project of `store` keeps of how `track` says an orientation; `None` where it keeps nothing.
+///
+/// # Errors
+///
+/// [NoConvention::Unusable] where a later version made it.
+pub fn clearing(store: &Store, track: TrackId) -> Result<Option<PathEditOwned>, NoConvention> {
+    let edit = TrackOrientationsOwned::remove(track, store.path_value(&path_of(track)).as_ref());
+    edit.map_err(|why| NoConvention::Unusable(why.to_string()))
 }
 
 /// The quaternion whose parts w, x, y and z are the channels of a series in this order, body to world, Z up.
@@ -145,6 +195,8 @@ impl Convention {
         let (icons, mut parts) = parts_of(store, facts, decoders)?;
         let kept = kept_of(store, &tracks, facts)?;
         let is_kept = kept.is_some();
+        let count = kept.as_ref().map_or(0, |kept| kept.orientations.len());
+        let others = Count::new(u32::try_from(count.saturating_sub(1)).unwrap_or(u32::MAX));
         let of = match kept {
             Some(kept) => kept.orientations.into_iter().next(),
             // another picture was made for such a track
@@ -158,10 +210,23 @@ impl Convention {
         Ok(Self {
             model: model_name(&facts.label, &of),
             is_kept,
+            others,
             wanted: sources.iter().map(|source| wanted(source, track)).collect(),
             radians: sources.iter().map(|source| radians(source).unwrap_or(1.0)).collect(),
             of,
         })
+    }
+
+    /// The orientation itself.
+    #[must_use]
+    pub const fn orientation(&self) -> &OrientationOwned {
+        &self.of
+    }
+
+    /// How many more orientations the project keeps for the track: its views show the first.
+    #[must_use]
+    pub const fn others(&self) -> Count<Item, u32> {
+        self.others
     }
 
     /// The convention in words: `wxyz, body to world, Z up`.
@@ -341,6 +406,7 @@ mod tests {
             of,
             model: "imu".to_owned(),
             is_kept: true,
+            others: Count::new(0),
             radians: vec![1.0; wanted.len()],
             wanted,
         }

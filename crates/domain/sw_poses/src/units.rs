@@ -6,7 +6,7 @@ use ww_si::units::Code;
 
 /// What a joint takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Sort {
+pub enum Sort {
     /// An angle, in radians.
     Angle,
     /// A length, in metres.
@@ -107,7 +107,7 @@ fn family(symbol: &str) -> Option<Family> {
     Some(match symbol {
         "rad" => Family::Radian,
         "°" | "deg" => Family::Degree,
-        "rev" | "turn" => Family::Turn,
+        "rev" | "turn" | "turns" => Family::Turn,
         "count" | "counts" | "code" => Family::Count,
         "m" => Family::Metre,
         "in" => Family::Inch,
@@ -148,9 +148,32 @@ pub(crate) fn meant(told: &str, given: Option<PoseUnit>, per_turn: Option<Count<
     Ok(Meant { sort, one: one * scale.scale })
 }
 
+/// What one of the unit that a track tells by `symbol` is in radians or metres; `None` for counts, and for what is no angle and no
+/// length.
+pub(crate) fn one_of(symbol: &str) -> Option<(Sort, f64)> {
+    let told = Scale::told(symbol)?;
+    let (sort, one) = told.family.one()?;
+    Some((sort, one * told.scale))
+}
+
 /// What `unit` measures; counts are an angle. `None` for a unit of a later version.
 pub(crate) fn sort_of(unit: PoseUnit) -> Option<Sort> {
     Some(Scale::of(unit)?.family.one().map_or(Sort::Angle, |(sort, _)| sort))
+}
+
+/// Why no number of a track that tells the unit `told` moves a joint that takes `takes`; `None` where one may, or the track tells
+/// none. An angle or a length in any unit is converted by it.
+#[must_use]
+pub fn other_dimension(told: &str, takes: Sort) -> Option<String> {
+    let own = Scale::told(told).map(|scale| scale.family.one().map_or(Sort::Angle, |(sort, _)| sort));
+    if told.is_empty() || own == Some(takes) {
+        return None;
+    }
+    let wants = match takes {
+        Sort::Angle => "this joint turns and takes an angle",
+        Sort::Length => "this joint slides and takes a length",
+    };
+    Some(format!("the track counts in {told}, and {wants}"))
 }
 
 /// `amount` in radians or metres, for a joint that takes `sort`. A 0 is the same in every unit.
@@ -194,6 +217,27 @@ mod tests {
         assert_eq!(meant("rad", Some(PoseUnit::Degree), None), Err(NoValue::OtherUnit));
         near(meant("", Some(PoseUnit::Turn), None), Sort::Angle, core::f64::consts::TAU);
         assert_eq!(meant("", None, None), Err(NoValue::NoUnit), "a number without a unit is never guessed");
+    }
+
+    #[test]
+    fn a_track_of_degrees_or_turns_is_converted_by_its_unit() {
+        near(meant("°", None, None), Sort::Angle, core::f64::consts::PI / 180.0);
+        near(meant("deg", None, None), Sort::Angle, core::f64::consts::PI / 180.0);
+        near(meant("rev", None, None), Sort::Angle, core::f64::consts::TAU);
+        for told in ["", "°", "rev", "mrad", "code"] {
+            assert_eq!(other_dimension(told, Sort::Angle), None, "{told}");
+        }
+        assert_eq!(other_dimension("mm", Sort::Length), None);
+    }
+
+    #[test]
+    fn a_track_of_another_dimension_is_refused_with_the_reason() {
+        let angle = |told: &str| other_dimension(told, Sort::Angle).expect("no angle");
+        assert_eq!(angle("V"), "the track counts in V, and this joint turns and takes an angle");
+        assert_eq!(angle("mm"), "the track counts in mm, and this joint turns and takes an angle");
+        assert_eq!(angle("rad/s"), "the track counts in rad/s, and this joint turns and takes an angle");
+        let length = other_dimension("°", Sort::Length).expect("no length");
+        assert_eq!(length, "the track counts in °, and this joint slides and takes a length");
     }
 
     #[test]

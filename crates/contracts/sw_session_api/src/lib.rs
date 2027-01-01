@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod lane_filters;
 pub mod logic;
 pub mod looks;
+pub mod orientations;
 pub mod project;
 pub mod sources;
 pub mod spi;
@@ -29,6 +30,7 @@ pub use jobs::*;
 pub use lane_filters::*;
 pub use logic::*;
 pub use looks::*;
+pub use orientations::*;
 pub use project::*;
 pub use sources::*;
 pub use spi::*;
@@ -872,6 +874,9 @@ pub trait SessionApi {
 
     /// Any field of a track in a lane, over another one, or on an axis of an XY view.
     ww_impl!(fields: FieldsApi);
+
+    /// How the numbers of a track say an orientation, and the model that turns by them.
+    ww_impl!(orientations: OrientationsApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

@@ -93,6 +93,16 @@ fn decoders_of(from: (&Store, &Decoders), track: TrackId) -> Result<BTreeMap<Run
     Ok(of_runs)
 }
 
+/// Gives each number of `list` without a unit the one that `told`, the numbers of some items, has at its path: the unit of such
+/// a number comes with each value.
+fn take_units(list: &mut [Field], told: &[Field]) {
+    for field in list.iter_mut().filter(|field| field.is_number() && field.unit.is_empty()) {
+        if let Some(known) = told.iter().find(|known| known.path == field.path) {
+            field.unit.clone_from(&known.unit);
+        }
+    }
+}
+
 impl Fields {
     /// The fields of `facts`, a track of `store` whose items `decoders` show. `None` for a track of samples.
     ///
@@ -116,6 +126,10 @@ impl Fields {
             Some(source) => source.split.parts.iter().map(Field::of_part).collect(),
             None => with_lane(store, facts, &mut RunEnds::default(), |lane| fields.told(lane))?,
         };
+        if fields.source.as_ref().is_some_and(Source::has_units_in_values) {
+            let told = with_lane(store, facts, &mut RunEnds::default(), |lane| fields.told(lane))?;
+            take_units(&mut fields.list, &told);
+        }
         Ok(Some(fields))
     }
 
@@ -182,5 +196,31 @@ impl Fields {
             numbers.known_to = lane.held_to(place, start);
         }
         Ok(numbers)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn field(path: &str, unit: &str, kind: Kind) -> Field {
+        Field { path: path.to_owned(), unit: unit.to_owned(), kind }
+    }
+
+    #[test]
+    fn a_number_takes_the_unit_that_comes_with_its_values() {
+        let mut list = [
+            field("angle", "", Kind::Graph),
+            field("state", "", Kind::State),
+            field("current", "A", Kind::Number),
+            field("plain", "", Kind::Number),
+        ];
+        let told = [
+            field("angle", "°", Kind::Graph),
+            field("state", "V", Kind::Graph),
+            field("current", "mA", Kind::Graph),
+        ];
+        take_units(&mut list, &told);
+        assert_eq!(list.map(|field| field.unit), ["°", "", "A", ""]);
     }
 }

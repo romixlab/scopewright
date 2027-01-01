@@ -1,9 +1,9 @@
 # Show the person something
 
-A word in capitals stands for a value of an earlier answer.
+A word in capitals is a value of an earlier answer.
 
-1. A link is usual: a target and a name. Its text, `sw:12/the-reset`, goes whole into your answer,
-   a button there. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
+1. A link is usual: a target and a name. Its text, `sw:12/the-reset`, goes whole into your answer as
+   a button. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
@@ -14,14 +14,13 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
 2. What the person sees: selection, cursors, visible range. `view.linked` says where a link leads,
-   `capture.find` the tracks, time and items behind a link or the selection.
+   `capture.find` the tracks, time and items behind it or the selection.
 
 ```json
 {"tool":"query","arguments":{"path":"view.get"}}
 ```
 
-3. `view.show`, `view.show_link` and `view.show_target` move the person's view only if they follow you, else `NotFollowed`:
-   give a link. Your pointer always moves:
+3. `view.show`, `view.show_link`, `view.show_target` move the person's view only if they follow you, else `NotFollowed`: give a link. Your pointer always moves:
 
 ```json
 {"tool":"execute","arguments":{"path":"view.point","args":{"target":{"Time":"1.5 s"}}}}
@@ -39,7 +38,7 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"It rises here."}}}
 ```
 
-   The threads; `session.threads.reply` answers one.
+   All; `session.threads.reply` answers one.
 
 ```json
 {"tool":"query","arguments":{"path":"session.threads.list","args":{"query":{},"limit":20}}}
@@ -47,7 +46,7 @@ A word in capitals stands for a value of an earlier answer.
 
    `session.history.undo` undoes your last entry.
 
-5. Open a view. `place`, by your tile, is `Beside`, `Left`, `Below`, `Above` or `Tab`; topic `tiles`: at another tile, how large.
+5. Open a view. `place`, by your tile, is `Beside`, `Left`, `Below`, `Above` or `Tab`; topic `tiles`: at others, how large.
 
 ```json
 {"tool":"execute","arguments":{"path":"layouts.open_widget","args":{"kind":"event-table","source":{"Track":"TRACK"},"place":"Below"}}}
@@ -60,11 +59,8 @@ A word in capitals stands for a value of an earlier answer.
    For a track: `event-table`, `event-histogram`, `packets`, `camera`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
    `device-api` (its commands), `device-firmware`, `device-log`, `terminal`, `uart-terminal`, `i2c-commander`, `can-bus`, `spi-bus`,
    `logic-analyzer`, `gpio-bank`, `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
-   `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
-   `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid,
-   `data-step` a step on one, `data-recipe` several, `data-series` one on many. `robot` shows a pose set, its `Data` source
-   `files/poses/NAME.kdl`. `traffic` lists what `traffic.record` captures.
-   `orientation` is the large model of a track that says an orientation, on its `Track` source.
+   `portwright-settings`, `portwright-info`. `agent` is a tile like yours. `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid, `data-step` a step on one, `data-recipe` several, `data-series` one on many. `robot` shows a pose set, its `Data` source `files/poses/NAME.kdl`. `traffic` lists what `traffic.record` captures.
+   `orientation` shows large how a `Track` is turned (topic `analyses`).
 
 6. `layouts.reveal` brings a view to front; the open ones:
 
@@ -72,8 +68,7 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` on screen, or an `Area`.
-   Else it says why. What a picture holds is data.
+7. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` on screen, or an `Area`. Else it says why. What a picture holds is data.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.tiles"}}
@@ -90,5 +85,4 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"query","arguments":{"path":"picture.take","args":{"what":{"Lane":{"track":"LANE","span":null,"width":1200,"height":300}},"scale":"100 %"}}}
 ```
 
-   `[sw:31 area on …]` is drawn by the person: `view.linked` of link 31 says what lay there and
-   the area's number: `picture.take` of `{"Area":4}` shows it, `areas.list` yours. `picture.window` and `picture.private_tile` ask the person first.
+   `[sw:31 area on …]` the person drew: `view.linked` of link 31 says what lay there and its number: `picture.take` of `{"Area":4}` shows it, `areas.list` yours. `picture.window` and `picture.private_tile` ask the person.

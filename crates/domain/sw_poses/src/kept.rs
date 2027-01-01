@@ -136,10 +136,11 @@ pub fn use_robot(store: &Arc<Store>, by: Actor, (name, robot): (&str, DataPathOw
 /// # Errors
 ///
 /// As [load] and [bound::bind]; [PoseErrorOwned::NotInRobot] for a joint the robot does not have, and
-/// [PoseErrorOwned::BadBinding] for a number that is not what the joint takes.
-pub fn bind(store: &Arc<Store>, by: Actor, (name, binding): (&str, JointBindingOwned)) -> Answer<EntryRef> {
+/// [PoseErrorOwned::BadBinding] for a number that is not what the joint takes. `told` is the unit that the track of the number
+/// tells, empty where nobody knows one.
+pub fn bind(store: &Arc<Store>, by: Actor, (name, binding, told): (&str, JointBindingOwned, &str)) -> Answer<EntryRef> {
     change(store, by, name, |set| {
-        moment::check_fits(&robot::read(store, set.robot.0.as_str())?.robot, &binding)?;
+        moment::check_fits(&robot::read(store, set.robot.0.as_str())?.robot, (&binding, told))?;
         bound::bind(set, binding)
     })
 }
@@ -157,11 +158,12 @@ pub fn unbind(store: &Arc<Store>, by: Actor, (name, joint): (&str, &str)) -> Ans
 ///
 /// # Errors
 ///
-/// As [load] and [bound::bind_setpoint]; [PoseErrorOwned::BadBinding] for a number that is not what the joint takes.
-pub fn bind_setpoint(store: &Arc<Store>, by: Actor, (name, setpoint): (&str, SetpointOwned)) -> Answer<EntryRef> {
+/// As [load] and [bound::bind_setpoint]; [PoseErrorOwned::BadBinding] for a number that is not what the joint takes, whose track
+/// tells the unit `told` as in [bind].
+pub fn bind_setpoint(store: &Arc<Store>, by: Actor, (name, setpoint, told): (&str, SetpointOwned, &str)) -> Answer<EntryRef> {
     change(store, by, name, |set| {
         let binding = bound::as_binding(set, &setpoint).ok_or(PoseErrorOwned::NotBound)?;
-        moment::check_fits(&robot::read(store, set.robot.0.as_str())?.robot, &binding)?;
+        moment::check_fits(&robot::read(store, set.robot.0.as_str())?.robot, (&binding, told))?;
         bound::bind_setpoint(set, setpoint)
     })
 }

@@ -3,7 +3,7 @@
 //! The numbers of all joints are read in one go. A joint without one says why, and is never taken for one at 0.
 
 use crate::convention::{numbers_of, turned};
-use crate::units::{Sort, amount, meant};
+use crate::units::{Sort, amount, meant, other_dimension};
 use crate::{Answer, arrows, colours, short, unfit};
 use sw_api_types::{RunId, SessionSpan, SessionTime, SourceRefOwned};
 use sw_poses_api::{
@@ -256,12 +256,13 @@ fn joint_of(robot: &Robot, binding: &JointBindingOwned) -> Option<(JointIndex, S
     Some((index, sort_of(robot.joints().get(usize::from(index.get()))?.kind)?))
 }
 
-/// Refuses `binding` where `robot` has no such joint, or one that takes something else.
+/// Refuses `binding` where `robot` has no such joint, or one that takes something else than its number: `told` is the unit the
+/// track of that tells, empty where it tells none.
 ///
 /// # Errors
 ///
 /// [PoseErrorOwned::NotInRobot], [PoseErrorOwned::BadBinding].
-pub(crate) fn check_fits(robot: &Robot, binding: &JointBindingOwned) -> Answer<()> {
+pub(crate) fn check_fits(robot: &Robot, (binding, told): (&JointBindingOwned, &str)) -> Answer<()> {
     robot.joint(binding.joint.as_str()).ok_or(PoseErrorOwned::NotInRobot)?;
     let (_, sort) = joint_of(robot, binding).ok_or_else(|| unfit("no single number moves this joint"))?;
     let wants = match sort {
@@ -272,7 +273,7 @@ pub(crate) fn check_fits(robot: &Robot, binding: &JointBindingOwned) -> Answer<(
     if binding.unit.is_some_and(is_other) || amount(binding.zero, sort).is_err() {
         return Err(unfit(wants));
     }
-    Ok(())
+    other_dimension(told, sort).map_or(Ok(()), |why| Err(unfit(&why)))
 }
 
 /// The one number a track says and all it says of it, or why it says none.

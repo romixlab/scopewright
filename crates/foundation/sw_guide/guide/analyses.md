@@ -62,6 +62,15 @@ count or measure once, `capture.measure` needs no analysis.
 {"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"SERIES","settings":{"Bursts":{"channel":0,"short":"250 us","long":"500 ms","level":{"on":"-70 dB","off":"-76 dB"},"ratio":{"on":"12 dB","off":"6 dB"},"gap":"5 ms","longest":"1 s","fft":"256 sample"}}}}}
 ```
 
+8. What the numbers of a track mean as an orientation, a quaternion, three angles or a matrix; `why` where they mean none.
+
+```json
+{"tool":"query","arguments":{"path":"session.orientations.get","args":{"track":"SERIES"}}}
+```
+
+   `session.orientations.set` says it: `form` with where each number is read, `direction`, the axis `up`, the `mounting` in degrees.
+   `clear` takes that away, `set_model` chooses the mesh that turns.
+
 Bursts to figures and a file: topic `sound`. `session.analyses.recompute` runs a stale result again. The decoders the app knows, for `session.sources.attach_decoder`:
 
 ```json

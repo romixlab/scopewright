@@ -6,10 +6,11 @@
 use crate::Commands;
 use crate::asked::Asked;
 use crate::process::Process;
+use crate::session::unit_of_number;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use sw_api_types::{DataPathOwned, LimitError, SessionTime};
+use sw_api_types::{DataPathOwned, LimitError, SessionTime, SourceRefOwned};
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::CaptureError;
 use sw_data::seen::Mark;
@@ -23,9 +24,9 @@ use sw_poses::worst::{self, Search};
 use sw_poses::{Answer, arrows, colours, find, import, kept, meshes, robot};
 use sw_poses_api::{
     ArrowBindingOwned, ArrowPlaceOwned, ArrowScale, ArrowShows, ArrowsAtOwned, BaseBindingOwned, ColourBindingOwned, ColoursAtOwned,
-    GhostMomentOwned, GhostOf, JointBindingOwned, MoveFoundOwned, MoveWantedOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned,
-    PoseErrorOwned, PoseMomentOwned, PoseRunsOwned, PoseSetOwned, PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned, SetpointOwned,
-    TRACE_ITEMS_MAX, TraceAtOwned, TraceBindingOwned, WORST_ITEMS_MAX, WorstMomentsOwned, WorstSearchOwned,
+    GhostMomentOwned, GhostOf, JointBindingOwned, MoveFoundOwned, MoveWantedOwned, NumberPickOwned, POSE_NAME_MAX, POSE_TEXT_MAX,
+    PartAtOwned, PoseErrorOwned, PoseMomentOwned, PoseRunsOwned, PoseSetOwned, PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned,
+    SetpointOwned, TRACE_ITEMS_MAX, TraceAtOwned, TraceBindingOwned, WORST_ITEMS_MAX, WorstMomentsOwned, WorstSearchOwned,
 };
 use sw_robot::{Folder, Robot};
 use sw_session_host::host::blocking;
@@ -88,6 +89,12 @@ impl<'a> PosesArea<'a> {
             told(&set, &moment, &reading).map_err(CallError::Api)
         };
         self.off(cx, work).await
+    }
+
+    /// What tells the unit of a number in the project of the caller of `cx`, empty for none. It may wait for the disk.
+    fn unit_told(&self, cx: &CallContext) -> Reply<impl FnOnce(&SourceRefOwned, &NumberPickOwned) -> String + Send + 'static> {
+        let (process, session) = (Arc::clone(self.process), self.process.session(cx)?);
+        Ok(move |source: &SourceRefOwned, number: &NumberPickOwned| unit_of_number((&process, &session), source, number))
     }
 
     /// What a pose set shows beside the pose at a time, the kind that `told` tells.
@@ -289,7 +296,12 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn bind(&self, cx: &CallContext, name: Name, binding: JointBindingOwned) -> Reply<()> {
-        write_entry(&**self.process, cx, (TASK, move |store, by| kept::bind(store, by, (name.as_str(), binding)))).await
+        let told = self.unit_told(cx)?;
+        let bind = move |store: &Arc<Store>, by| {
+            let unit = told(&binding.source, &binding.number);
+            kept::bind(store, by, (name.as_str(), binding, &unit))
+        };
+        write_entry(&**self.process, cx, (TASK, bind)).await
     }
 
     async fn unbind(&self, cx: &CallContext, name: Name, joint: RobotName) -> Reply<()> {
@@ -302,12 +314,12 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn bind_setpoint(&self, cx: &CallContext, name: Name, setpoint: SetpointOwned) -> Reply<()> {
-        write_entry(
-            &**self.process,
-            cx,
-            (TASK, move |store, by| kept::bind_setpoint(store, by, (name.as_str(), setpoint))),
-        )
-        .await
+        let told = self.unit_told(cx)?;
+        let bind = move |store: &Arc<Store>, by| {
+            let unit = told(&setpoint.source, &setpoint.number);
+            kept::bind_setpoint(store, by, (name.as_str(), setpoint, &unit))
+        };
+        write_entry(&**self.process, cx, (TASK, bind)).await
     }
 
     async fn unbind_setpoint(&self, cx: &CallContext, name: Name, joint: RobotName) -> Reply<()> {

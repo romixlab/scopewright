@@ -169,6 +169,8 @@ sw_chart_tracks = { workspace = true }
 sw_looks = { workspace = true }
 # which lanes the items of a track split into (TL-381)
 sw_lane_split = { workspace = true }
+# which files of a project are meshes, for the model of an orientation (TL-385)
+sw_mesh = { workspace = true }
 # the filters of lanes, judged off the drawing thread (TL-380)
 sw_filter = { workspace = true }
 sw_lane_filter = { workspace = true }

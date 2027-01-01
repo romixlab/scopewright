@@ -27,6 +27,8 @@ pub mod trace;
 mod units;
 pub mod worst;
 
+pub use sw_track_reads::source_in_file;
+
 use sw_actors::clipped;
 use sw_poses_api::{POSE_WHY_MAX, PoseErrorOwned};
 use ww_api::prelude::MaxLen;

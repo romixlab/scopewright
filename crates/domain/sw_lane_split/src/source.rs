@@ -1,5 +1,6 @@
 //! The type of a track's items, from the file of each run that shows.
 
+use crate::number::has_unit_in_value;
 use crate::part::{Kind, Part};
 use crate::walk::Split;
 use eventfull_core::{RunId, TrackId};
@@ -115,6 +116,11 @@ impl Source {
     /// The value of an item of `run`; `None` for bytes that are no value of its type.
     pub(crate) fn value(&self, run: RunId, payload: &[u8]) -> Option<ValueOwned> {
         self.typed(run).value(payload)
+    }
+
+    /// Whether the unit of a number among the parts comes with each value.
+    pub(crate) fn has_units_in_values(&self) -> bool {
+        self.split.parts.iter().any(|part| has_unit_in_value(&part.ty, &self.newest.bundle))
     }
 
     /// The parts that have words.

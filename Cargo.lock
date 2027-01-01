@@ -10452,6 +10452,7 @@ dependencies = [
  "sw_logic",
  "sw_logic_commands",
  "sw_looks",
+ "sw_mesh",
  "sw_module_entries",
  "sw_modules",
  "sw_net",
@@ -10597,6 +10598,7 @@ dependencies = [
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_mcap",
  "sw_mock_portwright",
  "sw_module_entries",
  "sw_modules",
@@ -14796,7 +14798,9 @@ dependencies = [
  "eventfull_view",
  "sw_api_types",
  "sw_capture",
+ "sw_session_api",
  "sw_track_reads",
+ "ww_api",
  "ww_si",
 ]
 
