@@ -1,6 +1,8 @@
 //! What the view says and draws at a playhead.
 
 use crate::arm::Viewed;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use sw_panel_testkit::{shows, texts};
 
 #[test]
@@ -47,6 +49,18 @@ fn a_joint_beyond_its_limits_is_marked_and_not_held_back() {
 fn without_a_playhead_the_view_says_how_to_get_one() {
     let view = Viewed::bound();
     assert!(shows(&view.h, "The playhead is nowhere"), "{:?}", texts(&view.h));
+}
+
+#[test]
+fn a_window_that_goes_waits_for_what_it_gave_the_gpu() {
+    let view = Viewed::bound();
+    let is_drawn = Arc::new(AtomicBool::new(false));
+    // held on purpose, as the context of a window holds it
+    let gpu = view.h.state().gpu().clone();
+    let drawn = Arc::clone(&is_drawn);
+    gpu.queue.on_submitted_work_done(move || drawn.store(true, Ordering::Release));
+    drop(view);
+    assert!(is_drawn.load(Ordering::Acquire), "a test may end here, and its process with it");
 }
 
 #[test]

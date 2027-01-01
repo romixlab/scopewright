@@ -12,6 +12,7 @@ use sw_export_ui::{DrawsPicture as _, PictureOf, RenderState};
 use sw_panel_testkit::{shows, until};
 use sw_poses_api::{JointStateAt, JointValue, PoseMomentOwned};
 use sw_poses_ui::RobotPortrait;
+use sw_ui_testkit::GpuRest;
 use ve_theme::Tokens;
 use ww_si::Nanos;
 
@@ -29,6 +30,7 @@ pub(crate) fn at(milliseconds: i64) -> SessionTime {
 /// What a film of the arm is drawn on.
 struct Stage {
     view: Viewed,
+    _gpu: GpuRest,
     offscreen: Offscreen,
     began: Instant,
 }
@@ -42,7 +44,7 @@ impl Stage {
         for theme in [egui::Theme::Dark, egui::Theme::Light] {
             Tokens::of(&view.h.ctx, theme).apply(offscreen.context(), theme);
         }
-        Self { view, offscreen, began: Instant::now() }
+        Self { view, _gpu: GpuRest::of(state), offscreen, began: Instant::now() }
     }
 
     /// The lane of the track that moves the shoulder.

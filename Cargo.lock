@@ -11264,6 +11264,7 @@ name = "sw_panel_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
  "egui",
+ "egui-wgpu",
  "egui_kittest",
  "eventfull_headless",
  "im_promise",
@@ -13223,6 +13224,7 @@ name = "sw_ui_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
  "egui",
+ "egui-wgpu",
  "egui_kittest",
  "im_promise",
  "sw_commands",
