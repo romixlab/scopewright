@@ -10910,6 +10910,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_logic_analyzer",
+ "ww_self",
  "ww_si",
 ]
 
