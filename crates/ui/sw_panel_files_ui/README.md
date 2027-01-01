@@ -20,10 +20,12 @@ sets. The permission is kept on this PC, never in the project, and no command gi
 | `parts` | What each part shows, and why it is off |
 | `allowed` | The list of what the panel sets, and the permission |
 | `draw` | The card, sections, pages and rows |
+| `arrange` | The lock, and a board for each grid and free area |
+| `moves` | The steps of the person on their way into the file |
 | `leaves`, `course` | The widget of each part: values and controls, charts and lists |
 
 A quiet panel costs its drawing alone: a part is worked out again only when a value, a setting or the API behind it moved.
 `tests/it/speed.rs` measures 100 quiet parts against the aim of 0.5 ms; run it by hand in a release build.
 
-`Drawing::placed` is the one place where a layout with positions draws its nodes. `grid` and `free` show their nodes under each
-other there.
+`Drawing::placed` draws a `grid` and a `free` area as boards of `ve_board_ui` (DEV-42). A part that the person moves goes into the
+text of the file and comes back as the panel that the file writes then. So the file stays the one truth, also for an undo.

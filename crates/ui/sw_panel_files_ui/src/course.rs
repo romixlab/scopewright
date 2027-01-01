@@ -1,6 +1,6 @@
 //! The parts that show more than the value now: a chart, and the last values of an item as a list.
 
-use crate::draw::Drawing;
+use crate::draw::{Drawing, Room};
 use crate::parts::{Bound, Part, item_of, model_of};
 use crate::seats::Seat;
 use egui::{ScrollArea, Ui, vec2};
@@ -102,10 +102,14 @@ fn lane_name(node: &NodeOwned) -> String {
 impl Drawing<'_> {
     /// The last seconds of an item. A property has the small lane of every device panel; a stream, whose values no
     /// property holds, its last samples.
-    pub(crate) fn chart(&mut self, ui: &mut Ui, node: &NodeOwned, part: &Part) {
+    pub(crate) fn chart(&mut self, ui: &mut Ui, (node, part): (&NodeOwned, &Part), room: Room) {
         let from = self.view.sources();
         let state = self.view.state(node, part);
-        let size = vec2(ui.available_width().max(CHART.x), CHART.y);
+        let height = match room {
+            Room::Cell { height } => height.max(CHART.y),
+            Room::Column | Room::Row => CHART.y,
+        };
+        let size = vec2(ui.available_width().max(CHART.x), height);
         let item = item_of(node, from).and_then(|(seat, path)| Some((seat.device.as_ref()?, path)));
         match (item, &part.bound) {
             (Some((device, path)), Bound::Item(fit)) if !fit.is_stream => {

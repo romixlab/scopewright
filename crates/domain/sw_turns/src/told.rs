@@ -78,18 +78,28 @@ fn form_told(form: &FormOwned) -> Result<api::OrientationFormOwned, NoConvention
         FormOwned::Quaternion { w, x, y, z } => quaternion_told([w, x, y, z])?,
         FormOwned::Angles { first, second, third, about, unit, values } => {
             let values = numbers_told(values)?;
-            let [first, second, third] = [first, second, third].map(|axis| axis_told(*axis));
-            api::OrientationFormOwned::Angles {
-                first: first?,
-                second: second?,
-                third: third?,
-                about: about_told(*about)?,
-                unit: unit.map(unit_told).transpose()?,
-                values,
-            }
+            let axes = [*first, *second, *third];
+            angles_told(axes, (*about, *unit), values)?
         }
         FormOwned::Matrix { values } => api::OrientationFormOwned::Matrix { values: numbers_told(values)? },
         FormOwned::Unknown(_) => return Err(later()),
+    })
+}
+
+/// Three angles about `axes`, of the numbers `values`.
+fn angles_told(
+    axes: [Axis; 3],
+    (about, unit): (About, Option<AngleUnit>),
+    values: MaxLen<Vec<api::OrientationNumberOwned>, { api::ORIENTATION_ANGLES }>,
+) -> Result<api::OrientationFormOwned, NoConvention> {
+    let [first, second, third] = axes.map(axis_told);
+    Ok(api::OrientationFormOwned::Angles {
+        first: first?,
+        second: second?,
+        third: third?,
+        about: about_told(about)?,
+        unit: unit.map(unit_told).transpose()?,
+        values,
     })
 }
 
@@ -104,20 +114,30 @@ fn form_kept(form: &api::OrientationFormOwned) -> Result<FormOwned, NoConvention
         api::OrientationFormOwned::Quaternion { w, x, y, z } => quaternion_kept([w, x, y, z])?,
         api::OrientationFormOwned::Angles { first, second, third, about, unit, values } => {
             let values = values.iter().map(number_kept).collect::<Result<_, _>>()?;
-            let [first, second, third] = [first, second, third].map(|axis| axis_kept(*axis));
-            FormOwned::Angles {
-                first: first?,
-                second: second?,
-                third: third?,
-                about: about_kept(*about)?,
-                unit: unit.map(unit_kept).transpose()?,
-                values,
-            }
+            let axes = [*first, *second, *third];
+            angles_kept(axes, (*about, *unit), values)?
         }
         api::OrientationFormOwned::Matrix { values } => FormOwned::Matrix {
             values: values.iter().map(number_kept).collect::<Result<_, _>>()?,
         },
         api::OrientationFormOwned::Unknown(_) => return Err(later()),
+    })
+}
+
+/// Three angles about `axes`, of the numbers `values`.
+fn angles_kept(
+    axes: [api::OrientationAxis; 3],
+    (about, unit): (api::OrientationAbout, Option<api::OrientationUnit>),
+    values: Vec<SourceOwned>,
+) -> Result<FormOwned, NoConvention> {
+    let [first, second, third] = axes.map(axis_kept);
+    Ok(FormOwned::Angles {
+        first: first?,
+        second: second?,
+        third: third?,
+        about: about_kept(about)?,
+        unit: unit.map(unit_kept).transpose()?,
+        values,
     })
 }
 

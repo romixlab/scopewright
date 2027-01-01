@@ -1,5 +1,6 @@
 //! What the person asked of a panel in one frame.
 
+use crate::arrange::Places;
 use sw_panel_files::{NodeIndex, UseIndex};
 use ww_self::ValueOwned;
 
@@ -26,4 +27,8 @@ pub(crate) enum Ask {
     Role { device: UseIndex, role: String },
     /// The panel to be allowed what its list says.
     Allow,
+    /// The parts to be unlocked for arranging, or locked again.
+    Arrange,
+    /// The parts to stand in these places.
+    Move(Places),
 }

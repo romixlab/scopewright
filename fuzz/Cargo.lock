@@ -4060,7 +4060,7 @@ dependencies = [
 [[package]]
 name = "ve_chart"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#6dd7509248fe410c44f224640658b94dff7daa98"
+source = "git+https://github.com/vhrdtech/vhrd_egui#794e2e6b9f9c6af3c0de69ebe2f790f30c3557c4"
 dependencies = [
  "exact_units",
  "libm",
@@ -4070,7 +4070,7 @@ dependencies = [
 [[package]]
 name = "ve_ruler"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#6dd7509248fe410c44f224640658b94dff7daa98"
+source = "git+https://github.com/vhrdtech/vhrd_egui#794e2e6b9f9c6af3c0de69ebe2f790f30c3557c4"
 dependencies = [
  "exact_units",
  "libm",

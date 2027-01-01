@@ -2,14 +2,12 @@
 
 use crate::ROBOT_VIEW;
 use sw_api::Caller;
-use sw_api::sw_data_api::{Data as _, NewPartOwned, PART_BYTES_MAX, PartContentOwned};
 use sw_api::sw_layouts_api::Layouts as _;
 use sw_api::sw_poses_api::Poses as _;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
 use sw_panels::Failed;
 use sw_poses::import::{Look, Put, Said};
 use ww_api::prelude::MaxLen;
-use ww_si::Bytes;
 
 /// `path` as a command takes it.
 fn data_path(path: &str) -> Result<DataPathOwned, Failed> {
@@ -39,26 +37,7 @@ pub(crate) async fn take_in(api: &Caller, look: &Look, (name, said): (&str, Said
 
 /// Puts one file into the project; a path in use is refused.
 async fn put_file(api: &Caller, put: &Put<'_>) -> Result<(), Failed> {
-    let path = data_path(&put.path)?;
-    let (mut at, mut rest) = (0_u64, &*put.bytes);
-    loop {
-        // a file without a byte is one empty part
-        let (part, after) = rest.split_at(rest.len().min(PART_BYTES_MAX));
-        rest = after;
-        let content = MaxLen::new(part.to_vec()).map_err(|why| Failed::new(why.to_string()))?;
-        let new = NewPartOwned {
-            path: path.clone(),
-            at: Bytes::new(at),
-            content: PartContentOwned::Bytes(content),
-            is_last: rest.is_empty(),
-            replace: false,
-            whole: (at == 0).then_some(Bytes::new(put.bytes.len() as u64)),
-        };
-        at = api.data().put_file(&api.cx(), new).await?.get();
-        if rest.is_empty() {
-            return Ok(());
-        }
-    }
+    sw_panels::put_file(api, &data_path(&put.path)?, &put.bytes, false).await
 }
 
 /// Brings the view on the pose set `name` to the front, else opens one.

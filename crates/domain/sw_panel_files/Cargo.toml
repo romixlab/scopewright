@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the same text with the bytes of each word, to write a place and keep the rest
+kdl = { workspace = true }
 # the settings by their keys
 serde_json = { workspace = true }
 # the settings of a project that a panel shows and sets

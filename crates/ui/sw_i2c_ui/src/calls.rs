@@ -4,7 +4,7 @@
 use crate::state::Refused;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
-use sw_api::sw_data_api::{Data as _, DataError, NewPartOwned, PART_BYTES_MAX, PartContentOwned, PartWanted, PathError};
+use sw_api::sw_data_api::{Data as _, DataError, PartContentOwned, PartWanted, PathError};
 use sw_api::sw_library_api::{Library as _, RegmapInfoOwned, RegmapPageOwned, UsualChipOwned};
 use sw_i2c::bench::{BusFile, FILE_MAX};
 use sw_i2c::control::{BusAnswer, BusRequest};
@@ -172,22 +172,8 @@ pub(crate) async fn keep(api: Caller, path: String, file: BusFile) -> Result<(),
 
 /// Keeps `text` as the file at `path` of the project; unless it may `replace` what lies there, a path in use is refused.
 pub(crate) async fn put_text(api: Caller, path: String, text: String, replace: bool) -> Result<(), String> {
-    let path = data_path(&path)?;
-    let mut at = 0_u64;
-    let mut parts = text.as_bytes().chunks(PART_BYTES_MAX).peekable();
-    while let Some(part) = parts.next() {
-        let content = MaxLen::new(part.to_vec()).map_err(|e| e.to_string())?;
-        let new = NewPartOwned {
-            path: path.clone(),
-            at: Bytes::new(at),
-            content: PartContentOwned::Bytes(content),
-            is_last: parts.peek().is_none(),
-            replace,
-            whole: (at == 0).then_some(Bytes::new(text.len() as u64)),
-        };
-        at = api.data().put_file(&api.cx(), new).await.map_err(|e| e.to_string())?.get();
-    }
-    Ok(())
+    let put = sw_panels::put_file(&api, &data_path(&path)?, text.as_bytes(), replace).await;
+    put.map_err(|why| why.to_string())
 }
 
 /// The register map `id` of the library.

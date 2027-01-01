@@ -12,13 +12,16 @@
 //! - `view`: the panel: its devices, settings and values, and what was asked for.
 //! - `parts`: what each part shows and why it is off, worked out again only when something it depends on moved.
 //! - `draw`, `leaves` and `course`: the widgets.
+//! - `arrange` and `moves`: the boards of its grids and free areas, and how a moved part gets into the text.
 
 mod allowed;
+mod arrange;
 mod ask;
 mod course;
 mod draw;
 mod entries;
 mod leaves;
+mod moves;
 mod parts;
 mod seats;
 mod settings;

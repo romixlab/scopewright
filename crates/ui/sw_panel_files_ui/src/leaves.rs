@@ -11,7 +11,7 @@ use sw_panel_files::part::{Taken, typed};
 use sw_panel_files::{KindOwned, NodeOwned, number};
 use sw_panels::Failed;
 use sw_tree::Items;
-use ve_device::{Choice, Kind, LimitBar, Live, Number, PanelButton, TextEntry, Value, WordSwitch, row, sign};
+use ve_device::{Choice, Kind, LimitBar, Live, NAME_WIDTH, Number, PanelButton, TextEntry, Value, WordSwitch, row, row_with, sign};
 use ve_theme::UiExt as _;
 use ve_theme::props::hint;
 use ww_self::{Effects, ValueOwned};
@@ -21,6 +21,9 @@ const BAR: f32 = 160.0;
 const FIELD: f32 = 96.0;
 /// The room of a switch.
 const SWITCH: f32 = 72.0;
+
+/// The room of a part's name in its place on a grid: this share of the width at most.
+const CELL_NAME: f32 = 0.4;
 
 /// A node and what it shows.
 type Shown<'a> = (&'a NodeOwned, &'a Part);
@@ -32,21 +35,24 @@ impl<'a> Drawing<'a> {
         if matches!(node.kind, KindOwned::Button { .. }) {
             self.named_button(ui, (node, part));
         } else if room == Room::Column {
-            row(ui, &node.label, |ui| self.widget(ui, (node, part)));
-        } else {
+            row(ui, &node.label, |ui| self.widget(ui, (node, part), room));
+        } else if room == Room::Row {
             ui.horizontal(|ui| {
                 ui.muted_label(node.label.as_str());
-                self.widget(ui, (node, part));
+                self.widget(ui, (node, part), room);
             });
+        } else {
+            let name = (ui.available_width() * CELL_NAME).min(NAME_WIDTH);
+            row_with(ui, &node.label, name, |ui| self.widget(ui, (node, part), room));
         }
         if let Some(why) = part.never() {
             hint(ui, format!("{}: {why}", node.label));
         }
     }
 
-    fn widget(&mut self, ui: &mut Ui, (node, part): Shown<'_>) {
+    fn widget(&mut self, ui: &mut Ui, (node, part): Shown<'_>, room: Room) {
         match &node.kind {
-            KindOwned::Chart { .. } => self.chart(ui, node, part),
+            KindOwned::Chart { .. } => self.chart(ui, (node, part), room),
             KindOwned::Table { .. } => self.table(ui, node, part),
             KindOwned::Progress { .. } => self.progress(ui, (node, part)),
             KindOwned::Field { .. } => self.field(ui, (node, part)),

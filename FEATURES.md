@@ -167,6 +167,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEV-39 Board pictures from KiCad](features/dev/DEV-39-board-pictures.md): A picture of any board from its KiCad file, each pin in the colour of what it carries.
 - 🧪 [DEV-40 Mount slots of a device](features/dev/DEV-40-device-mount-slots.md): An API the device loads in a mount slot shows under its slot and is used as the device's own.
 - 🧪 [DEV-41 Panel files](features/dev/DEV-41-panel-files.md): A panel of the project is a KDL file that draws values, controls and charts of devices and settings.
+- 🧪 [DEV-42 Panels arranged by hand](features/dev/DEV-42-arranged-panels.md): The parts of a panel file stand on a grid or freely in points, and a person moves and resizes them.
 
 ## Recording inputs (`REC`)
 
