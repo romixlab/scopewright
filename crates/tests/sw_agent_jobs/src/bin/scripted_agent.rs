@@ -10,16 +10,27 @@ use serde_json::{Value, json};
 use std::io::{BufRead as _, BufReader, Error, Write as _};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 
+/// The exit code of a call with wrong arguments, as clap gives it.
+const WRONG_CALL: u8 = 2;
+
 fn main() -> ExitCode {
     let is_waiting = argument("--model").is_ok_and(|model| model == "waits");
-    match if is_waiting { wait() } else { work() } {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            // nothing hears of a closed terminal
-            let _printed = writeln!(std::io::stderr(), "scripted_agent: {error}");
-            ExitCode::FAILURE
+    let done = if is_waiting {
+        wait()
+    } else {
+        match argument("--mcp-config") {
+            Ok(config) => work(&config),
+            Err(error) => return failed(&error, ExitCode::from(WRONG_CALL)),
         }
-    }
+    };
+    done.map_or_else(|error| failed(&error, ExitCode::FAILURE), |()| ExitCode::SUCCESS)
+}
+
+/// Prints `error` and gives `code`.
+fn failed(error: &Error, code: ExitCode) -> ExitCode {
+    // nothing hears of a closed terminal
+    let _printed = writeln!(std::io::stderr(), "scripted_agent: {error}");
+    code
 }
 
 /// The value after the argument `name`.
@@ -36,8 +47,9 @@ fn wait() -> Result<(), Error> {
     }
 }
 
-fn work() -> Result<(), Error> {
-    let servers: Value = serde_json::from_str(&argument("--mcp-config")?)?;
+/// Does the job with the server that `config` names.
+fn work(config: &str) -> Result<(), Error> {
+    let servers: Value = serde_json::from_str(config)?;
     let mut server = Server::start(&servers["mcpServers"]["scopewright"])?;
     log(&json!({ "type": "system", "subtype": "init", "model": "scripted", "mcp_servers": [{ "name": "scopewright" }] }))?;
     let start = begun(&mut server)?;
