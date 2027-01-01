@@ -99,7 +99,13 @@ impl Gzip {
 
     /// Takes the next `piece`.
     pub(super) fn feed(&mut self, piece: &[u8]) -> Result<(), Packed> {
-        match hand(piece, &mut self.0) {
+        let handed = hand(piece, &mut self.0);
+        self.said(&handed)
+    }
+
+    /// What a step of the unpacking came to.
+    fn said(&self, step: &io::Result<()>) -> Result<(), Packed> {
+        match step {
             Ok(()) => Ok(()),
             Err(_) if self.0.get_ref().is_over => Err(Packed::TooLarge),
             Err(_) => Err(Packed::Damaged),
@@ -107,7 +113,10 @@ impl Gzip {
     }
 
     /// All that was unpacked, whose sum is checked.
-    pub(super) fn finish(self) -> Result<Vec<u8>, Packed> {
+    pub(super) fn finish(mut self) -> Result<Vec<u8>, Packed> {
+        // the last bytes are only written now, and there may be no room for them
+        let finished = self.0.try_finish();
+        self.said(&finished)?;
         self.0.finish().map(|room| room.bytes).ok().ok_or(Packed::Damaged)
     }
 }
@@ -239,13 +248,22 @@ mod tests {
     }
 
     #[test]
+    fn gzip_without_room_for_all_is_too_large() {
+        let text = vec![7; 100_000];
+        let packed = gzip_of(&text);
+        for room in [10, text.len() - 1] {
+            let mut short = Gzip::new(room);
+            assert_eq!(short.feed(&packed).and_then(|()| short.finish()), Err(Packed::TooLarge), "{room}");
+        }
+    }
+
+    #[test]
     fn gzip_is_unpacked_piece_by_piece_up_to_its_room() {
         let text = vec![7; 100_000];
         let packed = gzip_of(&text);
         let mut whole = Gzip::new(text.len());
         packed.chunks(3).for_each(|piece| assert_eq!(whole.feed(piece), Ok(())));
         assert_eq!(whole.finish(), Ok(text.clone()));
-        assert_eq!(Gzip::new(text.len() - 1).feed(&packed), Err(Packed::TooLarge));
         assert_eq!(Gzip::new(10).feed(b"no gzip at all"), Err(Packed::Damaged));
     }
 
