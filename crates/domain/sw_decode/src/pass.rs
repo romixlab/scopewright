@@ -1,6 +1,7 @@
 //! One decoder over one run: what its inputs hold is fed in batches, what it makes is written.
 
 use crate::inputs::{Inputs, Progress};
+use crate::keeping::{Keeper, Keeping};
 use crate::levels::LevelsError;
 use crate::lines::{Lines, Wire, WireError, check_wires};
 use crate::outputs::{Break, Outputs};
@@ -11,6 +12,7 @@ use std::sync::Arc;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, RunId, TrackId};
 use sw_decode_api::DecoderKind;
+use sw_describe::Describers;
 use sw_link::{EngineError, StepOwned, WorkOwned};
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Nanos, Permille};
@@ -248,6 +250,8 @@ pub struct Pass {
     pay: Option<Pay>,
     /// Past the last tick of the items fed.
     fed_to: Option<i64>,
+    /// What it tells the keep rules of the tracks it was made from.
+    keeping: Option<Keeping>,
 }
 
 impl fmt::Debug for Pass {
@@ -284,6 +288,7 @@ impl Pass {
             counts: None,
             pay: None,
             fed_to: None,
+            keeping: None,
         })
     }
 
@@ -297,6 +302,19 @@ impl Pass {
     /// with [DecodeError::Full], and what was written before stays.
     pub fn pay_with(&mut self, pay: impl FnMut(Count<Byte, u64>) -> Result<(), String> + Send + 'static) {
         self.pay = Some(Box::new(pay));
+    }
+
+    /// Tells the keep rules of `tracks` of `run`, which it reads, what it finds and how far it is from now on, as the decoder of
+    /// `recipe` called `keeper` (REC-27); `describers` tell which of its items are errors.
+    pub fn keep_for(&mut self, keeper: Keeper<'_>, (recipe, describers): (&Recipe, &Describers), read: (RunId, &[TrackId])) {
+        self.keeping = Keeping::begin(&self.captures, (recipe, describers), read, (keeper, &self.outputs.tracks()));
+    }
+
+    /// Has the data it did not read wait for its decoder once it ended, for one that failed or begins again.
+    pub fn hold_unread(&mut self) {
+        if let Some(keeping) = &mut self.keeping {
+            keeping.hold();
+        }
     }
 
     /// The run its outputs are on.
@@ -327,6 +345,9 @@ impl Pass {
                 counting.decoded(feeds, self.inputs.taken());
             }
             self.running = Some(running);
+            if let Some(keeping) = &mut self.keeping {
+                keeping.read_to(self.inputs.taken());
+            }
         }
         // its end counts the time of the whole step
         drop(counting);
@@ -350,7 +371,12 @@ impl Pass {
             let step = running.finish().map_err(|error| self.keep(error))?;
             self.write(&step)
         });
-        self.outputs.close(&self.captures)?;
+        let keeping = self.keeping.take();
+        let ended = self.outputs.close(&self.captures).and(ended);
+        // one that fails at its end read all the same, and is not begun on the run again
+        if let Some(keeping) = keeping {
+            keeping.end();
+        }
         ended
     }
 
@@ -392,6 +418,10 @@ impl Pass {
             let sizes = step.puts.iter().map(|put| (put.item.len() as u64).saturating_add(ITEM_HEAD_BYTES));
             pay(Count::new(sizes.fold(0, u64::saturating_add))).map_err(DecodeError::Full)?;
         }
-        self.outputs.write(&self.captures, &step.puts)
+        self.outputs.write(&self.captures, &step.puts)?;
+        if let Some(keeping) = &mut self.keeping {
+            keeping.look(&step.puts);
+        }
+        Ok(())
     }
 }

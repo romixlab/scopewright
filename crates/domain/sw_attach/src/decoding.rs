@@ -11,11 +11,13 @@
 mod added;
 mod changed;
 mod inputs;
+mod keeping;
 mod shared;
 mod taken_over;
 
 use self::added::counting;
 use self::changed::{Next, take_text};
+use self::keeping::waits_on;
 pub(super) use self::shared::Shared;
 use crate::attached::{Decoders, Made, role};
 use crate::chain::Origin;
@@ -215,10 +217,12 @@ impl Following {
         let (captures, recipe) = (turn.captures.clone(), self.plan.recipe.clone());
         let (run, tracks) = (turn.run, turn.tracks.clone());
         let counts = Arc::clone(&self.plan.shared.counts);
+        let keeps = self.keeps(&*session);
         let pay = self.plan.script.is_some().then(|| counting(self.session.clone()));
         let begun = blocking(&**session.tasks(), TASK, move || {
             let mut pass = Pass::begin(&captures, &recipe, (run, &tracks), nonce)?;
             pass.count_into(counts);
+            keeps.tell(&mut pass, (run, &tracks));
             if let Some(pay) = pay {
                 pass.pay_with(pay);
             }
@@ -359,7 +363,10 @@ impl Following {
     async fn end(&self, (turn, how): (&Turn, How), pass: Option<Pass>, decoded: &mut Decoded, stopped: &mut oneshot::Receiver<()>) -> How {
         let Some(session) = self.session.upgrade() else { return How::Over };
         let finished = match pass {
-            Some(pass) => {
+            Some(mut pass) => {
+                if waits_on(&how) {
+                    pass.hold_unread();
+                }
                 // a script's `finish` may not end by itself either
                 let finish = blocking(&**session.tasks(), TASK, move || pass.finish().map_err(|error| error.to_string()));
                 self.watched(finish, (&session, turn), stopped).await
@@ -419,6 +426,9 @@ pub(super) async fn follow(
 async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &mut oneshot::Receiver<()>) -> Result<Following, String> {
     // a job cancelled ends the decoding: what is made stays until the decoder is detached, or its text changes
     let mut rests = false;
+    if let Some(session) = following.session.upgrade() {
+        following.wait_for_it(&*session, rests);
+    }
     while !is_over(stopped) {
         if let Some(turn) = turn.take() {
             let how = following.decode(turn, stopped).await;
@@ -444,6 +454,7 @@ async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &
         following.tell(&*session);
         // a job cancelled keeps what it made, but not what was made of items that are gone
         rests &= !following.is_outdated(&*session);
+        following.wait_for_it(&*session, rests);
         if !rests {
             (following, turn) = look(following, &session).await?;
         }
@@ -459,6 +470,7 @@ async fn close(following: Following) -> Result<(), String> {
     let Some(session) = following.session.upgrade() else {
         return Ok(());
     };
+    following.wait_for_it(&*session, true);
     let held = Arc::clone(&session);
     let dropped = blocking(&**session.tasks(), TASK, move || following.drop_all(&*held)).await;
     session.note(ChangeKind::Sources);

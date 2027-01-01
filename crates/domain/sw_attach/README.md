@@ -10,3 +10,6 @@ decoder that is attached, or what a project kept of one.
 
 A project keeps its attached decoders (DEC-12). `kept` writes one down, `again` attaches them when the project opens, and
 `absent` stands for one that does not run here.
+
+Data under a keep rule goes only once every decoder attached has read it (REC-27): `decoding/keeping.rs` registers each
+decoder with the session's captures, and a pass names what it found before it says how far it is.

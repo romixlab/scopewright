@@ -115,6 +115,11 @@ fn is_held_output(def: &TrackDefOwned) -> bool {
     decoded_by(def).is_some() && def.repeat.state().is_some()
 }
 
+/// Whether `def` is one of `sources`.
+pub fn is_source(def: &TrackDefOwned, sources: &[Source]) -> bool {
+    source_of(def).is_some_and(|source| sources.contains(&source))
+}
+
 /// The source of a track: by the device, the stream or the bus that `def` names, by the file it was read from, or by the
 /// decoder that wrote it; `None` for one of none of them, and for the sound of a file.
 fn source_of(def: &TrackDefOwned) -> Option<Source> {

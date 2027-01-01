@@ -543,6 +543,10 @@ impl sw_attach::SessionHost for Session {
         &self.tasks
     }
 
+    fn describers(&self) -> &Arc<Describers> {
+        &self.describers
+    }
+
     fn has_left(&self) -> bool {
         self.left.load(Ordering::Acquire)
     }

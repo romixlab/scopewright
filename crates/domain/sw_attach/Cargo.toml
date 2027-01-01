@@ -16,6 +16,7 @@ logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_decode = { workspace = true }
+sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 sw_script = { workspace = true }

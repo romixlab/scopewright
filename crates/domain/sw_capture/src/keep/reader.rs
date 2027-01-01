@@ -101,8 +101,8 @@ impl KeepReader {
             let margins = asks.map(|around| (around.before.get().max(0), around.after.get().max(0)));
             let Some((before, after)) = margins.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1))) else { continue };
             let from = found.start.get().saturating_sub(before);
-            // past the last tick, also of an instant
-            let to = found.end.max(found.start).get().saturating_add(after).saturating_add(1);
+            // as much after a long item as it is long; past the last tick, also of an instant
+            let to = found.end.max(found.start).get().saturating_add(after.max(length)).saturating_add(1);
             if let Some(stretch) = kept.add((from, to), found.line) {
                 self.name(at, &stretch);
             }
