@@ -12,6 +12,9 @@ publish = false
 [dependencies]
 # what a track says of its items
 eventfull_core = { workspace = true, features = ["std"] }
+# the signals of a bank, and the lines picked of them
+eventfull_signal = { workspace = true }
+eventfull_signal_store = { workspace = true }
 # the decoders the app links
 inventory = { workspace = true }
 sw_capture = { workspace = true }

@@ -28,7 +28,7 @@ const QUIET: usize = 300;
 const BEFORE: u32 = 50;
 
 /// The levels of both channels while `bytes` are sent, a word for each sample.
-fn sent(bytes: &[u8]) -> Vec<u32> {
+pub(crate) fn sent(bytes: &[u8]) -> Vec<u32> {
     let mut line = vec![1_u32; QUIET];
     for byte in bytes {
         line.extend([0; BIT]);

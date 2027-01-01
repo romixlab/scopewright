@@ -8,7 +8,7 @@ use sw_decode::{
     ANSWER_MAX, DecodeError, Host, Pass, Place, Recipe, Source, Wire, WireError, check_wires, find_inputs, lines_behind, ports_for,
 };
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, ItemType, Line, Output, Port, no_params};
-use sw_lines::{Clean, Filter, LINES, LinesDecoder, OverLines, PaceOf, Reading, Setup};
+use sw_lines::{Clean, Filter, LINES, Levels, LinesDecoder, OverLines, PaceOf, Reading, Setup};
 use sw_session_clock::SessionClock;
 use ww_si::{Count, Index, Magnitude, Nanos};
 use ww_tape::Element;
@@ -19,8 +19,8 @@ struct Teller;
 impl LinesDecoder for Teller {
     fn step(&mut self, reading: &Reading, step: Clean, out: &mut dyn Output) {
         let (at, text) = match step {
-            Clean::Level { at, levels } => (at, format!("{at} is {:02b}", levels.value())),
-            Clean::Change { at, levels } => (at, format!("{at} {:02b}", levels.value())),
+            Clean::Level { at, levels } => (at, format!("{at} is {}", shown(levels))),
+            Clean::Change { at, levels } => (at, format!("{at} {}", shown(levels))),
             Clean::Gap { from, to } => (from, format!("{from} to {to} unknown")),
             Clean::TakenOut { .. } | Clean::Held { .. } => return,
         };
@@ -28,6 +28,14 @@ impl LinesDecoder for Teller {
     }
 
     fn finish(&mut self, _reading: &Reading, _out: &mut dyn Output) {}
+}
+
+/// The levels of both lines, and which of them are not known.
+fn shown(levels: Levels) -> String {
+    match levels.unknown() {
+        0 => format!("{:02b}", levels.value()),
+        unknown => format!("{:02b} unknown {unknown:02b}", levels.value()),
+    }
 }
 
 static TWO: [Line; 2] = [
@@ -43,7 +51,7 @@ fn make(_params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     Ok(Box::new(OverLines::new(&TWO, setup, Teller)))
 }
 
-fn recipe(wires: Vec<Wire>) -> Recipe {
+pub(crate) fn recipe(wires: Vec<Wire>) -> Recipe {
     static INPUTS: [Port; 1] = [LINES];
     static OUTPUTS: [Port; 2] = [Port::linked("text", ItemType::of(&sw_items::ITEMS, "Text")), sw_lines::NOTES];
     let about = About::linked(("teller", "Teller"), "Tells its lines.", (&INPUTS, &OUTPUTS)).reading_lines(&TWO);
@@ -56,7 +64,7 @@ fn recipe(wires: Vec<Wire>) -> Recipe {
     }
 }
 
-const fn wire(line: u8, source: u8, channel: u16) -> Wire {
+pub(crate) const fn wire(line: u8, source: u8, channel: u16) -> Wire {
     Wire {
         line: Index::new(line),
         source: Index::new(source),
@@ -65,7 +73,7 @@ const fn wire(line: u8, source: u8, channel: u16) -> Wire {
 }
 
 /// A run with digital lanes at 100 MHz.
-struct Lanes {
+pub(crate) struct Lanes {
     captures: Captures,
     capture: Capture,
     tracks: Vec<TrackId>,
@@ -74,7 +82,7 @@ struct Lanes {
 
 impl Lanes {
     /// Lanes of two channels, one that begins at each of `begins`.
-    fn new(begins: &[i64]) -> Self {
+    pub(crate) fn new(begins: &[i64]) -> Self {
         let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
         let (mut tracks, mut writers) = (Vec::new(), Vec::new());
@@ -95,12 +103,12 @@ impl Lanes {
     }
 
     /// Writes samples of both channels, channel 0 in bit 0.
-    fn push(&mut self, lane: usize, samples: &[u8]) {
+    pub(crate) fn push(&mut self, lane: usize, samples: &[u8]) {
         let bits: Vec<bool> = samples.iter().flat_map(|sample| [sample & 1 != 0, sample & 2 != 0]).collect();
         self.writers[lane].push_samples(&bits).expect("written");
     }
 
-    fn close(self) -> (Captures, RunId, Vec<TrackId>) {
+    pub(crate) fn close(self) -> (Captures, RunId, Vec<TrackId>) {
         let run = self.capture.id();
         drop(self.writers);
         self.capture.close().expect("the run closes");
@@ -109,7 +117,7 @@ impl Lanes {
 }
 
 /// What the teller says of `tracks`.
-fn told((captures, run, tracks): &(Captures, RunId, Vec<TrackId>), wires: Vec<Wire>, nonce: u64) -> Vec<String> {
+pub(crate) fn told((captures, run, tracks): &(Captures, RunId, Vec<TrackId>), wires: Vec<Wire>, nonce: u64) -> Vec<String> {
     let mut pass = Pass::begin(captures, &recipe(wires), (*run, tracks), nonce).expect("it begins");
     let output = pass.run();
     let stepped = read_all(&mut pass, None);

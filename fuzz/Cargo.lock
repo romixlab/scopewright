@@ -1027,6 +1027,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_signal"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#b0822a803d24c81a5766d3ba90de508628a294a7"
+dependencies = [
+ "eventfull_time",
+ "exact_units",
+]
+
+[[package]]
+name = "eventfull_signal_store"
+version = "0.133.0"
+source = "git+https://github.com/vhrdtech/eventfull#b0822a803d24c81a5766d3ba90de508628a294a7"
+dependencies = [
+ "eventfull_core",
+ "eventfull_signal",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_sound"
 version = "0.133.0"
 source = "git+https://github.com/vhrdtech/eventfull#b0822a803d24c81a5766d3ba90de508628a294a7"
@@ -2733,6 +2755,8 @@ name = "sw_decode"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_core",
+ "eventfull_signal",
+ "eventfull_signal_store",
  "inventory",
  "sw_can_items",
  "sw_capture",
