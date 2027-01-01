@@ -19,6 +19,7 @@ mod app_reads;
 mod areas;
 mod asked;
 mod asking;
+mod attaching;
 mod blocks;
 mod bus_calls;
 mod camera;
@@ -84,6 +85,7 @@ mod live;
 mod logic_host;
 mod logic_takes;
 mod made;
+mod making;
 mod marks;
 mod memory;
 #[cfg(not(target_arch = "wasm32"))]

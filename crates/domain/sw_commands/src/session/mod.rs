@@ -27,7 +27,9 @@ mod splits;
 mod tapes;
 mod threads;
 
+use crate::attaching;
 use crate::edits::edit_in;
+use crate::making;
 pub use analyses::KEEP_TASK;
 pub(crate) use can_open::HeldBefore;
 pub use fields::TrackFields;
@@ -38,9 +40,11 @@ pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
 
 use crate::edits::{Args, Made};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::opening;
 use crate::process::Process;
 use crate::state::Session;
-use crate::{colour, compare, opening, similar, tabs};
+use crate::{colour, compare, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{SessionId, SessionTime, SourceRefOwned, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_capture::Tick;
@@ -359,7 +363,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
-        opening::attach(self.process, cx, session)
+        attaching::attach(self.process, cx, session)
     }
 
     async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
@@ -396,7 +400,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
-        opening::new(self.process, cx, name)
+        making::new(self.process, cx, name)
     }
 
     async fn demo(&self, cx: &CallContext, which: Option<DemoKind>) -> Reply<SessionId> {

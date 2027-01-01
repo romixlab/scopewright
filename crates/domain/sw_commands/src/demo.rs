@@ -14,7 +14,8 @@
 //! scenes then lie at the loop's times, so each is recorded while its script shows it, and the XY view opens in its stretch.
 //! A script writes them then ([crate::demo_fill]), which comes along too; without a language for scripts [write] does.
 
-use crate::opening;
+use crate::attaching;
+use crate::making;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -55,10 +56,10 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext, which: DemoKi
     if matches!(which, DemoKind::Unknown(_)) {
         return Err(invalid(0, "a demo of a newer version: this one has Scenes and RobotArm"));
     }
-    let left = opening::leaving(process, cx);
+    let left = attaching::leaving(process, cx);
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let name = MaxLen::new(sw_demo::NAME.to_owned()).expect("the name is short");
-    let session = opening::make((process, cx), name, |record| opening::untitled(process, record))?;
+    let session = making::make((process, cx), name, |record| making::untitled(process, record))?;
     // Before a window shows the session: the window lays the demo out apart from the person's tiles.
     session.is_demo.store(true, Ordering::Release);
     session.set_maker(process.actors.arrival(connection(cx)));
@@ -71,8 +72,8 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext, which: DemoKi
         drop(process.remove(session.id));
         return Err(error);
     }
-    opening::enter(process, cx, session.id)?;
-    opening::replace_empty(process, left, session.id);
+    attaching::enter(process, cx, session.id)?;
+    making::replace_empty(process, left, session.id);
     if me.kind == ActorKind::Person && which == DemoKind::Scenes {
         crate::demo_dongle::plug_in(process, &session).await?;
     }

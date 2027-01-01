@@ -1,9 +1,9 @@
 //! A project's own colour (PLAT-8): the default a session takes when it opens with none of its own, and
 //! `session.set_colour`, which a tab's menu calls on the project it belongs to.
 
+use crate::attaching;
 use crate::commands::Commands;
 use crate::compare;
-use crate::opening;
 use crate::process::Process;
 use sw_api_types::{ProjectId, SessionId};
 use sw_session_api::{ChangeKind, PROJECT_COLOURS_MAX, SessionError};
@@ -27,7 +27,7 @@ impl Commands {
 /// Gives session `id` colour `index`, refused past [`PROJECT_COLOURS_MAX`] or for no such session. An agent or a
 /// script colours the project of the call alone.
 pub(crate) fn set_colour(process: &Process, cx: &CallContext, (id, index): (SessionId, Index<Entry, u8>)) -> Reply<()> {
-    opening::own_alone(process, cx, id)?;
+    attaching::own_alone(process, cx, id)?;
     if index.get() >= PROJECT_COLOURS_MAX.get() {
         return Err(invalid(1, "no such colour in the host's palette"));
     }

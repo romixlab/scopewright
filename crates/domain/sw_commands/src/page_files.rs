@@ -12,7 +12,9 @@
 //!
 //! The results of the analyses are not in the file: their recipes are, and an open computes them again.
 
+use crate::attaching;
 use crate::limits;
+use crate::making;
 use crate::ports::page_files::PageFile;
 use crate::ports::page_files::PageFiles;
 use crate::process::Process;
@@ -21,7 +23,7 @@ use crate::state;
 use crate::state::Session;
 use crate::state::UNTITLED;
 use crate::storing::{keep_layout, stored};
-use crate::{opening, suggest};
+use crate::suggest;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -116,14 +118,14 @@ pub(crate) fn of(process: &Process) -> Option<Arc<dyn PageFiles>> {
 pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, name: &str) -> Reply<SessionId> {
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let bytes = files.take(name).ok_or(CallError::Api(SessionError::NotFound))?;
-    let left = opening::leaving(process, cx);
+    let left = attaching::leaving(process, cx);
     if let Some(id) = files.holder(name) {
-        opening::enter(process, cx, id)?;
-        opening::replace_empty(process, left, id);
+        attaching::enter(process, cx, id)?;
+        making::replace_empty(process, left, id);
         return Ok(id);
     }
     let untitled = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-    let session = opening::make((process, cx), untitled, |record| Ok((tapes(process, &bytes, record)?, None)))?;
+    let session = making::make((process, cx), untitled, |record| Ok((tapes(process, &bytes, record)?, None)))?;
     drop(bytes);
     session.rename_to(stem(name));
     if files.writes(PageFile::Chosen(name)) {
@@ -134,9 +136,9 @@ pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, n
     let left_out = crate::session::decoders::opened(process, &session, me.id);
     sw_jobs::recipes::resume((&session, me.id));
     layouts::arrange_project(process, &session);
-    opening::enter(process, cx, session.id)?;
-    opening::replace_empty(process, left, session.id);
-    opening::tell_left_out(process, (me.id, session.id), left_out.as_deref());
+    attaching::enter(process, cx, session.id)?;
+    making::replace_empty(process, left, session.id);
+    making::tell_left_out(process, (me.id, session.id), left_out.as_deref());
     session.opening.store(false, Ordering::Release);
     process.note(ChangeKind::Sessions);
     Ok(session.id)

@@ -14,7 +14,7 @@ use wire_weaver::call::{CallError, Error};
 
 /// `session.tab`: keeps a tab of the caller on session `id`; an agent or a script only on the project of the call.
 pub(crate) fn asked(process: &Process, cx: &CallContext, id: SessionId) -> Result<(), CallError<SessionError>> {
-    crate::opening::own_alone(process, cx, id)?;
+    crate::attaching::own_alone(process, cx, id)?;
     tab(process, cx, id)
 }
 

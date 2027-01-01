@@ -10,7 +10,9 @@
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::opening;
+use crate::attaching;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::making;
 use crate::process::Process;
 use crate::project;
 #[cfg(not(target_arch = "wasm32"))]
@@ -76,14 +78,14 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
     let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     let wall_zero = process.common().clock.wall_zero();
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-    let made = opening::make((process, cx), name, |record| {
+    let made = making::make((process, cx), name, |record| {
         let (mut tapes, project) = project::created(&folders, (record, wall_zero), file.clone())?;
         tapes.compare(&paths, alignment).map_err(|e| fault(&e))?;
         Ok((tapes, Some(project)))
     });
     let session = made.inspect_err(|_| remove_scratch(&file))?;
     started(process, cx, &session, &members)?;
-    opening::enter(process, cx, session.id)?;
+    attaching::enter(process, cx, session.id)?;
     Ok(session.id)
 }
 
@@ -215,7 +217,7 @@ fn member_session(
     };
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
     let wall_zero = process.common().clock.wall_zero();
-    let made = opening::make((process, cx), name, |record| {
+    let made = making::make((process, cx), name, |record| {
         project::opened(folders, (record, wall_zero), (file.to_path_buf(), references_in)).map(|(tapes, project)| (tapes, Some(project)))
     })?;
     Ok(Some(made))
