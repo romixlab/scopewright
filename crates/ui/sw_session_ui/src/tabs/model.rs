@@ -187,14 +187,21 @@ async fn open_own(api: &Caller, path: &str) -> Result<SessionId, String> {
     }
 }
 
+/// What a person reads for the demo `kind`.
+fn demo_name(kind: &DemoKind) -> &'static str {
+    match kind {
+        DemoKind::RobotArm => "The robot demo",
+        _ => "The demo project",
+    }
+}
+
 impl What for Command {
     fn what(&self) -> String {
         match self {
             Self::Tab(id) => format!("Keeping a tab on {id}"),
             Self::Attach(id) => format!("Focusing {id}"),
             Self::New => "A new project".to_owned(),
-            Self::Demo(DemoKind::RobotArm) => "The robot demo".to_owned(),
-            Self::Demo(_) => "The demo project".to_owned(),
+            Self::Demo(kind) => demo_name(kind).to_owned(),
             Self::ResetDemo(id) => format!("Resetting the demo in {id}"),
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing {opened} with the open ones"),

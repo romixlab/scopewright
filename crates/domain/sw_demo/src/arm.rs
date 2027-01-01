@@ -98,14 +98,14 @@ pub fn write(capture: &mut Capture) -> Result<(), DemoError> {
             scale: Magnitude::ONE,
         };
         let (_, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).map_err(DemoError::Capture)?;
-        writer.push_samples(&frames(joint, swing)).map_err(DemoError::Store)?;
+        writer.push_samples(&angles(joint, swing)).map_err(DemoError::Store)?;
         writer.seal().map_err(DemoError::Store)?;
     }
     Ok(())
 }
 
 /// The samples of `joint`, which moves as `swing`: measured and setpoint in turn, in degrees.
-fn frames(joint: &str, swing: Swing) -> Vec<f32> {
+fn angles(joint: &str, swing: Swing) -> Vec<f32> {
     let lost_from = samples_in(LOST_AT).get();
     let all = samples_in(RECORDING).get();
     let frame = |at: u32| {
@@ -147,7 +147,7 @@ mod tests {
 
     /// The measured angle less the setpoint, sample by sample.
     fn errors(joint: &str, swing: Swing) -> Vec<f32> {
-        let frames = frames(joint, swing);
+        let frames = angles(joint, swing);
         assert_eq!(frames.len(), 1_600, "8 s at 100 samples a second, two channels");
         frames.chunks_exact(2).map(|frame| frame[0] - frame[1]).collect()
     }
@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn the_lost_step_is_the_only_jump() {
         for (joint, swing) in JOINTS.into_iter().zip(SWINGS) {
-            let measured: Vec<f32> = frames(joint, swing).into_iter().step_by(2).collect();
+            let measured: Vec<f32> = angles(joint, swing).into_iter().step_by(2).collect();
             let jumps = measured.windows(2).enumerate().filter(|(_, pair)| (pair[1] - pair[0]).abs() > 2.0);
             let jumps: Vec<usize> = jumps.map(|(before, _)| before + 1).collect();
             let expected: &[usize] = if joint == LOST_JOINT { &[500] } else { &[] };
@@ -184,7 +184,7 @@ mod tests {
         let samples: usize = JOINTS
             .into_iter()
             .zip(SWINGS)
-            .map(|(joint, swing)| size_of_val(frames(joint, swing).as_slice()))
+            .map(|(joint, swing)| size_of_val(angles(joint, swing).as_slice()))
             .sum();
         let texts = ROBOT.len() + POSES.len();
         assert!(samples + texts < 32 * 1_024, "{samples} bytes of samples, {texts} bytes of text");
