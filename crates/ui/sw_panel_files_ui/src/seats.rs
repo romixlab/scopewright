@@ -83,6 +83,12 @@ pub(crate) struct Seats {
     api: Api,
     feed: Feed<Vec<Connected>, Failed, Changes>,
     connected: Option<Vec<Connected>>,
+    /// When [Self::connected] was read last.
+    read: Revision,
+    /// Why it could not be read.
+    unread: Option<String>,
+    /// The list of parts shows the connected devices, also for a panel that names none.
+    pub(crate) is_list_wanted: bool,
 }
 
 /// What a device panel is opened with: the widgets' context, the window of the tile and the looks of its lanes.
@@ -100,6 +106,9 @@ impl Seats {
             feed: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles)),
             api,
             connected: None,
+            read: Revision::default(),
+            unread: None,
+            is_list_wanted: false,
         }
     }
 
@@ -125,6 +134,30 @@ impl Seats {
         self.seats.iter_mut()
     }
 
+    /// The command API that they are asked through.
+    pub(crate) const fn api(&self) -> &Api {
+        &self.api
+    }
+
+    /// The devices connected now, or why they are not known.
+    pub(crate) fn connected(&self) -> Result<&[Connected], &str> {
+        let unread = self.unread.as_deref().unwrap_or("The connected devices are not read yet");
+        self.connected.as_deref().ok_or(unread)
+    }
+
+    /// When the connected devices were read last: one of the same name may be another one since.
+    pub(crate) const fn read(&self) -> Revision {
+        self.read
+    }
+
+    /// The panel's name for the device `role` with the API `api`: that of the entry that stands for it, else of one that
+    /// stands for none yet.
+    pub(crate) fn id_of(&self, role: &str, api: &str) -> Option<&str> {
+        let same = || self.seats.iter().filter(|seat| seat.entry.api == api);
+        let found = same().find(|seat| seat.role() == Some(role)).or_else(|| same().find(|seat| seat.role().is_none()));
+        found.map(|seat| seat.entry.id.as_str())
+    }
+
     /// The device of the entry `of`.
     pub(crate) fn of(&self, of: UseIndex) -> Option<&Seat> {
         self.seats.iter().find(|seat| seat.entry.entry == of)
@@ -137,7 +170,7 @@ impl Seats {
     /// Takes what the devices and the session sent since the last frame; it never blocks. `picked` holds the roles the
     /// person chose, by the panel's names.
     pub(crate) fn poll(&mut self, ctx: &Context, now: Revision, opening: &Opening<'_>, picked: &BTreeMap<String, String>) {
-        if self.seats.is_empty() {
+        if self.seats.is_empty() && !self.is_list_wanted {
             return;
         }
         let api = &self.api;
@@ -146,14 +179,16 @@ impl Seats {
         });
         if let Some(read) = read.into_iter().filter_map(Result::ok).next_back() {
             self.connected = Some(read);
+            self.read = now;
         }
         let failed = sw_panels::failed_read(&mut self.feed, ctx, RETRY);
+        self.unread = failed.map(|why| format!("The connected devices could not be read: {why}"));
         for seat in &mut self.seats {
             match &self.connected {
                 Some(connected) => sit(seat, connected, opening, picked),
                 None => {
-                    if let Some(why) = &failed {
-                        seat.why = format!("The connected devices could not be read: {why}");
+                    if let Some(why) = &self.unread {
+                        seat.why.clone_from(why);
                     }
                 }
             }

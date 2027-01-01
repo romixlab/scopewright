@@ -7,12 +7,12 @@
 
 use super::clocks::Clocks;
 use super::held::{Found, HeldRun, PlacedRun, Precedence};
-use super::values::{Missing, in_effect};
-use super::{Held, Reply, TrackHost, marks, tick, time, too_many};
+use super::values::{Missing, effect, opened};
+use super::{Held, Opened, Reply, TrackHost, marks, tick, time, too_many};
 use core::cell::OnceCell;
 use std::collections::HashMap;
 use sw_api_types::{RunId, SessionTime, SourceRefOwned, TrackId};
-use sw_capture::Tick;
+use sw_capture::{Tick, Ticks};
 use sw_reader::{ItemColumns, ItemDecoder, ItemNumber, ItemValue};
 use wire_weaver::call::CallError;
 use ww_si::units::Channel;
@@ -20,6 +20,8 @@ use ww_si::{Index, Nanos};
 
 /// Most sources one read names.
 pub const WANTED_MAX: usize = 256;
+/// Most times one read names.
+pub const TIMES_MAX: usize = 2_048;
 
 /// Some numbers of the items of one source.
 #[derive(Clone, Debug, PartialEq)]
@@ -123,7 +125,7 @@ impl HeldNumbers {
 /// More than [WANTED_MAX] sources; an internal error when the store does not read. A track that does not read says so in its
 /// place.
 pub fn numbers_at(session: &impl TrackHost, at: SessionTime, wanted: &[NumbersWanted]) -> Reply<Vec<NumbersAt>> {
-    read(session, at, (Wanted::of_sources(wanted), None))
+    read_one(session, at, (Wanted::of_sources(wanted), None))
 }
 
 /// As [numbers_at], read from the recording `run` alone.
@@ -132,7 +134,7 @@ pub fn numbers_at(session: &impl TrackHost, at: SessionTime, wanted: &[NumbersWa
 ///
 /// As [numbers_at].
 pub fn numbers_in(session: &impl TrackHost, run: RunId, (at, wanted): (SessionTime, &[NumbersWanted])) -> Reply<Vec<NumbersAt>> {
-    read(session, at, (Wanted::of_sources(wanted), Some(run)))
+    read_one(session, at, (Wanted::of_sources(wanted), Some(run)))
 }
 
 /// As [numbers_at], of tracks named by themselves, each with when its next item is due.
@@ -141,7 +143,19 @@ pub fn numbers_in(session: &impl TrackHost, run: RunId, (at, wanted): (SessionTi
 ///
 /// As [numbers_at].
 pub fn numbers_of_tracks(session: &impl TrackHost, at: SessionTime, wanted: &[TrackNumbersWanted]) -> Reply<Vec<NumbersAt>> {
-    read(session, at, (Wanted::of_tracks(wanted), None))
+    read_one(session, at, (Wanted::of_tracks(wanted), None))
+}
+
+/// As [numbers_of_tracks], at each of `times`: the recordings are listed once, and each track is opened once.
+///
+/// # Errors
+///
+/// As [numbers_at], and for more than [TIMES_MAX] times.
+pub fn numbers_of_tracks_at(session: &impl TrackHost, times: &[SessionTime], wanted: &[TrackNumbersWanted]) -> Reply<Vec<Vec<NumbersAt>>> {
+    if times.len() > TIMES_MAX {
+        return Err(CallError::Api(too_many(TIMES_MAX)));
+    }
+    read(session, times, (&Wanted::of_tracks(wanted), None))
 }
 
 /// What one read asks for.
@@ -182,30 +196,105 @@ impl<'w> Wanted<'w> {
 }
 
 /// What the sources `wanted` say at `at`, of the recording `of` alone where there is one.
-fn read(session: &impl TrackHost, at: SessionTime, (wanted, of): (Wanted<'_>, Option<RunId>)) -> Reply<Vec<NumbersAt>> {
+fn read_one(session: &impl TrackHost, at: SessionTime, (wanted, of): (Wanted<'_>, Option<RunId>)) -> Reply<Vec<NumbersAt>> {
+    Ok(read(session, &[at], (&wanted, of))?.pop().unwrap_or_default())
+}
+
+/// As [read_one], at each of `times`.
+fn read(session: &impl TrackHost, times: &[SessionTime], (wanted, of): (&Wanted<'_>, Option<RunId>)) -> Reply<Vec<Vec<NumbersAt>>> {
     if wanted.picks.len() > WANTED_MAX {
         return Err(CallError::Api(too_many(WANTED_MAX)));
     }
     let mut held = Held::of(session)?;
-    let mut read = Read {
-        clocks: held.clocks(session)?,
-        at: tick(at),
+    let clocks = held.clocks(session)?;
+    let read = |at: &SessionTime| Read {
+        clocks: &clocks,
+        at: tick(*at),
         said: vec![NumbersAt::Missing(NoNumbers::NoTrack); wanted.picks.len()],
         precedences: vec![None; wanted.picks.len()],
         wanted,
     };
+    let mut reads: Vec<Read<'_>> = times.iter().map(read).collect();
     let runs = held.runs_from(None)?;
     for run in runs.into_iter().enumerate().filter(|(_, run)| of.is_none_or(|of| run.id == of)) {
-        read.run(session, &held, run);
+        take_run(session, &held, run, &mut reads);
     }
-    Ok(read.said)
+    Ok(reads.into_iter().map(|read| read.said).collect())
+}
+
+/// Takes into `reads` what the tracks of `run`, at `place` in the list of the session, say. One that does not read is logged, and the
+/// others still answer.
+fn take_run(session: &impl TrackHost, held: &Held, (place, mut run): (usize, HeldRun), reads: &mut [Read<'_>]) {
+    let (mut inside, mut outside) = (Vec::new(), Vec::new());
+    for read in reads {
+        match run.outside(read.at) {
+            Some(why) => outside.push((read, why)),
+            None => inside.push(read),
+        }
+    }
+    // no item of it is in effect there: which sources it has is all there is to know
+    if outside.iter().any(|(read, why)| read.learns_from(*why)) {
+        match held.tracks(&mut run, session.describers()) {
+            Ok(found) => {
+                for (read, why) in &mut outside {
+                    found.iter().for_each(|found| read.miss(found, *why));
+                }
+            }
+            Err(error) => marks::not_read(&error),
+        }
+    }
+    if inside.is_empty() {
+        return;
+    }
+    match held.place(session, run) {
+        Ok(placed) => placed.found.iter().for_each(|found| take_track(held, (&placed, found), place, &mut inside)),
+        Err(error) => marks::not_read(&error),
+    }
+}
+
+/// Takes into `reads` what the track `found` of `run` says, the run at `place` in the list of the session.
+fn take_track(held: &Held, (run, found): (&PlacedRun, &Found), place: usize, reads: &mut [&mut Read<'_>]) {
+    let wants = reads.first().map(|read| read.wanted.by(found)).unwrap_or_default();
+    if wants.is_empty() {
+        return;
+    }
+    // what does not read is logged where it fails
+    let Ok((opened, shift)) = opened(held, (run, found)) else {
+        reads.iter_mut().for_each(|read| read.miss(found, NoNumbers::Unreadable));
+        return;
+    };
+    let track = OpenTrack {
+        run,
+        found,
+        opened,
+        shift,
+        place,
+        wants,
+        columns: OnceCell::new(),
+    };
+    reads.iter_mut().for_each(|read| read.track(held, &track));
+}
+
+/// A track opened for the reads of several times.
+struct OpenTrack<'t> {
+    run: &'t PlacedRun,
+    found: &'t Found,
+    opened: Opened<'t>,
+    /// The ticks from its clock to the session's.
+    shift: Ticks,
+    /// The place of its run in the list of the session.
+    place: usize,
+    /// The places of the wanted it answers.
+    wants: Vec<usize>,
+    /// What its fields are, once one was asked for.
+    columns: OnceCell<ItemColumns>,
 }
 
 /// One read of many sources.
 struct Read<'w> {
-    clocks: Clocks,
+    clocks: &'w Clocks,
     at: Tick,
-    wanted: Wanted<'w>,
+    wanted: &'w Wanted<'w>,
     /// What each of `wanted` says so far.
     said: Vec<NumbersAt>,
     /// That of the recording whose item says it.
@@ -213,22 +302,9 @@ struct Read<'w> {
 }
 
 impl Read<'_> {
-    /// Takes what the tracks of `run` say. One that does not read is logged, and the others still answer.
-    fn run(&mut self, session: &impl TrackHost, held: &Held, (place, mut run): (usize, HeldRun)) {
-        if let Some(why) = run.outside(self.at) {
-            // no item of it is in effect: which sources it has is all there is to know
-            if self.said.iter().any(|said| NumbersAt::Missing(why).is_better_than(said)) {
-                match held.tracks(&mut run, session.describers()) {
-                    Ok(found) => found.iter().for_each(|found| self.miss(found, why)),
-                    Err(error) => marks::not_read(&error),
-                }
-            }
-            return;
-        }
-        match held.place(session, run) {
-            Ok(placed) => placed.found.iter().for_each(|found| self.track(held, (&placed, found), place)),
-            Err(error) => marks::not_read(&error),
-        }
+    /// Whether a recording with nothing at the time, for `why`, says more than what is known of one of the wanted.
+    fn learns_from(&self, why: NoNumbers) -> bool {
+        self.said.iter().any(|said| NumbersAt::Missing(why).is_better_than(said))
     }
 
     /// Notes that the track `found` has nothing at the time, for `why`.
@@ -238,32 +314,28 @@ impl Read<'_> {
         }
     }
 
-    /// Takes what the track `found` of `run` says, the run at `place` in the list of the session.
-    fn track(&mut self, held: &Held, (run, found): (&PlacedRun, &Found), place: usize) {
-        let wants = self.wanted.by(found);
-        if wants.is_empty() {
-            return;
-        }
+    /// Takes what `track` says.
+    fn track(&mut self, held: &Held, track: &OpenTrack<'_>) {
+        let OpenTrack { found, opened, .. } = track;
         // what does not read is logged where it fails
-        let (opened, item) = match in_effect(held, (run, found), self.at) {
-            Ok(Ok(effect)) => effect,
+        let item = match effect(held, (track.run, found), (opened, track.shift), self.at) {
+            Ok(Ok(item)) => item,
             Ok(Err(missing)) => return self.miss(found, missing.into()),
             Err(_) => return self.miss(found, NoNumbers::Unreadable),
         };
-        let own = held.shift(found).map(|shift| Tick(item.start.0.saturating_sub(shift.0)));
-        let clock_error = own.ok().and_then(|own| self.clocks.error(found, (own, item.start)));
+        let own = Tick(item.start.0.saturating_sub(track.shift.0));
+        let clock_error = self.clocks.error(found, (own, item.start));
         let is_due_asked = found.paced && self.wanted.by_track.contains_key(&found.info.track.track);
         // a pace that does not read is one nobody knows
         let due = is_due_asked.then(|| opened.reader.due(&item).ok().flatten()).flatten().map(time);
         let value = opened.decoder.decode(&item);
-        let columns = OnceCell::new();
-        let mut fields = Fields::of(opened.decoder, &columns, &value);
-        let precedence = Some(held.precedence(found, place));
-        for index in wants {
-            let Some(picks) = self.wanted.picks.get(index) else { continue };
+        let mut fields = Fields::of(opened.decoder, &track.columns, &value);
+        let precedence = Some(held.precedence(found, track.place));
+        for index in &track.wants {
+            let Some(picks) = self.wanted.picks.get(*index) else { continue };
             let numbers = picks.iter().map(|pick| fields.number(pick)).collect();
             let held = HeldNumbers { numbers, since: time(item.start), clock_error, due };
-            self.say((index, precedence), NumbersAt::Held(held));
+            self.say((*index, precedence), NumbersAt::Held(held));
         }
     }
 

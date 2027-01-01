@@ -27,6 +27,8 @@ eventfull_camera_in = { workspace = true, features = ["fakes"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_camera = { workspace = true }
 sw_session_clock = { workspace = true }
+# the project file whose closed runs are read
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

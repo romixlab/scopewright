@@ -289,7 +289,8 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     assert!(open.iter().any(|(_, title)| *title == "Script"), "{open:?}");
     assert!(open.contains(&("View/Open widget", "Start page")), "{open:?}");
     assert!(open.contains(&("View/Open widget", "Terminal")), "{open:?}");
-    assert_eq!(open.len(), 12, "{open:?}");
+    assert!(open.contains(&("View/Open widget", "Layout as text")), "{open:?}");
+    assert_eq!(open.len(), 13, "{open:?}");
 }
 
 #[test]

@@ -7,7 +7,7 @@
 use crate::host::{RecordHost, RecordedSession};
 use crate::marks;
 use crate::placed::Place;
-use crate::record::{joins, running, start};
+use crate::record::{joins, start};
 use crate::state::lanes::Lanes;
 use crate::state::takes::Outside;
 pub use crate::state::takes::OutsideTake;
@@ -194,23 +194,23 @@ pub fn outside_source(source: SourceRefOwned, name: &str, live: bool) -> SourceI
 }
 
 /// Records `source` in the project and the session of `of`: starts a recording on the tape that `onto` names, or joins the one
-/// that runs, which only [RecordOntoOwned::Gathering] does. `begins` starts the take, whose run is called `name` on its tape; it runs until a stop.
+/// that runs, which only [RecordOntoOwned::Gathering] does. `joined` is the run that recorded when it was asked for. `begins` starts the take, whose run is called `name` on its tape; it runs until a stop.
 ///
 /// # Errors
 ///
-/// It records already, another recording runs and `onto` names a tape, the project closed, or the take did not begin: nothing is
+/// It records already, another recording runs and `onto` names a tape, `joined` records no more, as a Stop meant this one as well, the project closed, or the take did not begin: nothing is
 /// recorded of it then.
 pub fn begin<H: RecordHost>(
     process: &Arc<H>,
     of: &(ProjectKey, Arc<H::Session>),
-    (source, name, onto): (SourceRefOwned, &str, RecordOntoOwned),
+    (source, name, (onto, joined)): (SourceRefOwned, &str, (RecordOntoOwned, Option<TapeRun>)),
     begins: impl FnOnce(OutsidePlace<H>) -> Result<Box<dyn OutsideTake>, Error>,
 ) -> Result<TapeRun, CallError<CaptureError>> {
     let session = &of.1;
     if crate::stop::recorded(&**session).contains(&source) {
         return Err(CallError::Api(CaptureError::Recording));
     }
-    let (at, started) = start(of, (joins(onto)?, running(&**session)), Vec::new())?;
+    let (at, started) = start(of, (joins(onto)?, joined), Vec::new())?;
     let (nonce, captures) = {
         let mut tapes = session.tapes();
         (tapes.take_nonce(), tapes.captures().clone())

@@ -6,6 +6,7 @@
 //! The tapes are locked only to find a track and take a snapshot of its run; the reading itself holds no lock.
 
 mod clocks;
+mod extents;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod held;
@@ -38,14 +39,15 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+pub use extents::extents_of;
 use held::Found;
 pub use held::{Held, Placed, Precedence};
 pub use in_file::source_in_file;
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
 pub use numbers::{
-    HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, TrackNumbersWanted, WANTED_MAX, numbers_at, numbers_in,
-    numbers_of_tracks,
+    HeldNumber, HeldNumbers, NoNumbers, NumberPick, NumbersAt, NumbersWanted, TIMES_MAX, TrackNumbersWanted, WANTED_MAX, numbers_at,
+    numbers_in, numbers_of_tracks, numbers_of_tracks_at,
 };
 pub use over::{NumberSeries, NumbersOver, SAMPLES_MAX, SERIES_MAX, numbers_over};
 pub use runs::{SourceRun, runs_of};

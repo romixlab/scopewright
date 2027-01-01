@@ -140,8 +140,13 @@ fn a_sound_has_its_level_and_no_lane() {
     bench.set_card_format(AT_48K);
     let mut h = panel(&bench, TALL.x);
     let input = name(&bench, &source(SOUND, "samples"));
-    fed(&mut h, "the button that shows the level", || {}, |h| h.query_by_label("Preview").is_some());
-    h.get_by_label("Preview").click_accesskit();
+    fed(
+        &mut h,
+        "the button that shows the level",
+        || {},
+        |h| h.query_by_label(&crate::preview_of(&bench)).is_some(),
+    );
+    h.get_by_label(&crate::preview_of(&bench)).click_accesskit();
     click_set_up(&mut h, &input);
     fed(
         &mut h,

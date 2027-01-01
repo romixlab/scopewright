@@ -24,8 +24,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `panels.check` tells each faulty part of a panel with its line, and what its parts find (DEV-41).
 - The parts of a panel file can stand on a `grid` or in a `free` area in points (DEV-42).
 - "Arrange" on a panel moves and resizes its parts by hand or keyboard, and writes the file (DEV-42).
+- An unlocked panel lists the parts that fit each item of a device; a click adds one (DEV-43).
+- An item dragged from the tree of a device onto an unlocked panel becomes a part there (DEV-43).
+- Delete, a part's menu or a button removes a part of a panel; one undo brings it back (DEV-43).
+- "Arrange inside" arranges a grid, free area or section inside a part of another by hand (DEV-43).
+- "Make a panel" in a device's view makes a panel file from the ticked items and opens it unlocked (DEV-43).
 - "Orientation" in a lane's menu draws quaternions, angles or matrices as small turned models, kept with the project (TL-384).
 - "Show large" opens the model of such a track: at the pointer, playhead or live, with the age (TL-385).
+- "Find from the data" ranks what an orientation's numbers mean by the accelerometer and gyroscope, each with its error (TL-386).
+- Three motions, held level, tilted forward and turned left, say how a sensor sits on its thing (TL-386).
+- `session.orientations.find` and `find_mounting` give agents the same answers, and set nothing (TL-386).
 - A mesh file of the project can be that model, on the lane and large (TL-385).
 - The robot demo records a tumbling orientation sensor on the arm's hand, with a gap (PLAT-87).
 - A project opened by a link asks for exactly the bytes a view needs, many parts in one request (SHR-2).
@@ -594,6 +602,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A picked choice stays readable under the pointer, and shows its icon while it is disabled (PLAT-1).
+- A screen reader tells the cursors and selections of others over a link (SHR-3).
+- Advice on the three motions of a sensor reaches an agent whole; the answer scrolls into view (TL-386).
 - `session.project.suggest_path` gives agents and scripts a path that `save_as` takes from them as it is (PLAT-8).
 - An analysis of a recording with late events shows how far it got, and a filter lane counts them (TL-300).
 - Bytes an agent, a script or the device tree sends to a UART no longer end with their length (AI-45).
@@ -622,6 +633,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Of two recordings of a robot over one time, the top one on the timeline gives the pose (FILE-31).
 - `poses.find` counts no recording that ended before the move as looked at (FILE-33).
 - A joint of a robot can be bound to a track on a clock of its own (FILE-32).
+- Stop also stops an input that is still opening; it began a new recording (REC-1).
+- The buttons of the Camera view keep their place over a gap, so repeated clicks hit them (CAM-2).
+- A screen reader tells the Preview buttons apart: each says the name of its input (REC-13).
+- A camera's recording keeps its time where the PC's clock was set forward since Scopewright started (CAM-4).
+- The Record panel offers the recording of a camera again that a crash left on no tape (REC-24).
+- The Record panel lists a camera that is plugged in while the panel is open (CAM-4).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).
 - `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).

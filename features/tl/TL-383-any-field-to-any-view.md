@@ -3,7 +3,7 @@ id: TL-383
 title: Any field to any view, by drag
 status: wip
 summary: A field is dragged by its name onto a lane, past the last lane or onto an axis; menus and commands do the same.
-related: [TL-262, TL-381, TL-382, AI-1]
+related: [TL-262, TL-381, TL-382, AI-1, DEV-43]
 code:
   - crates/contracts/sw_api_types/src/field.rs
   - crates/contracts/sw_session_api/src/fields.rs
@@ -12,6 +12,7 @@ code:
   - crates/domain/sw_commands/src/session/fields.rs
   - crates/domain/sw_lane_split/src/field.rs
   - crates/ui/sw_fields_ui/src/lib.rs
+  - crates/ui/sw_fields_ui/src/item.rs
   - crates/ui/sw_fields_ui/src/recorded.rs
   - crates/ui/sw_field_views_ui/src/split/fields
   - crates/ui/sw_timeline_ui/src/table_heads.rs
@@ -41,7 +42,7 @@ Dragged from, each with the same in a menu unless said otherwise:
   moves the column.
 - The head of a column of a data table: onto an axis of the plot of its table, as before.
 - The label of a stream or an observed property in the tree of a device, and a small lane of a panel, which has no such menu.
-  Both stand for the track the value is recorded on; before it is recorded, a notice says so.
+  Both stand for the track the value is recorded on. Before it is recorded, the lanes and axes say so under the pointer.
 
 Dropped on:
 
@@ -51,6 +52,8 @@ Dropped on:
   bands.
 - An axis of an XY view: the left edge is Y, the lower edge X. A button over the view names the field and gives the axis
   its channel back.
+
+- A panel of the project whose parts are unlocked takes an item of a device, recorded or not, as a new part (DEV-43).
 
 While a field is dragged, the places that take it light up. Over one that does not, a tooltip says why.
 

@@ -168,6 +168,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [DEV-40 Mount slots of a device](features/dev/DEV-40-device-mount-slots.md): An API the device loads in a mount slot shows under its slot and is used as the device's own.
 - 🧪 [DEV-41 Panel files](features/dev/DEV-41-panel-files.md): A panel of the project is a KDL file that draws values, controls and charts of devices and settings.
 - 🧪 [DEV-42 Panels arranged by hand](features/dev/DEV-42-arranged-panels.md): The parts of a panel file stand on a grid or freely in points, and a person moves and resizes them.
+- 🧪 [DEV-43 Panels made in the window](features/dev/DEV-43-panels-made-in-the-window.md): A person makes a panel file from the items of a device, and adds and removes its parts, without writing a text.
 
 ## Recording inputs (`REC`)
 
@@ -327,6 +328,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-383 Any field to any view, by drag](features/tl/TL-383-any-field-to-any-view.md): A field is dragged by its name onto a lane, past the last lane or onto an axis; menus and commands do the same.
 - 🚧 [TL-384 A track as an orientation](features/tl/TL-384-orientation-icons.md): A lane draws a track of quaternions, angles or matrices as small turned models; how the numbers say it is kept with the project.
 - 🚧 [TL-385 Orientation view](features/tl/TL-385-orientation-view.md): A large model turns as a track says, under the pointer, at the playhead or live, with its convention, its numbers and their age.
+- 🧪 [TL-386 Find the orientation from the data](features/tl/TL-386-find-orientation.md): The accelerometer and gyroscope of a device rank what its orientation numbers mean; three motions say how the sensor sits.
 
 ## Decoding (`DEC`)
 

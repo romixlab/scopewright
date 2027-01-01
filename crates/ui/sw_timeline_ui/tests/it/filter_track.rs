@@ -12,6 +12,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
+use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, FilterInfoOwned};
 use sw_api::sw_session_api::Session as _;
@@ -41,6 +42,8 @@ fn a_field_and_its_range_typed_in_the_menu_s_field_make_a_filter_track() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, commands, _, bursts) = with_bursts(dir.path());
     commands.set_snapshots(&SNAPSHOTS);
+    // it reads a filter with more than one field
+    commands.use_scripts(Arc::new(sw_script_rhai::Rhai), sw_settings::ScriptsSettings::default());
     open_entry(&mut h, bursts.output.track);
     choose_far(&mut h, ENTRY);
     until(&mut h, "the field", |h| h.query_by_label(FIELD).is_some());

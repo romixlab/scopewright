@@ -4,7 +4,10 @@
 //! Wherever a field has a name on screen, its widget calls [pick_up] and [menu]. Whatever takes one calls [offer] each
 //! frame with the room it takes it in: that is the one place where a new target joins. A drop and an entry both come to a
 //! [Put], which [Puts] sends as a command of `session.fields`.
+//!
+//! What is picked up at a device is also its [DeviceItem]: a panel whose parts are unlocked takes that by [offer_item] (DEV-43).
 
+mod item;
 mod recorded;
 
 use egui::{Context, CursorIcon, DragAndDrop, Id, Popup, PopupAnchor, Rect, RectAlign, Response, StrokeKind, Tooltip, Ui};
@@ -17,6 +20,7 @@ use sw_panels::{Api, Failed, Started, notice};
 use ve_theme::{Tip, Tokens};
 use ww_api::prelude::MaxLen;
 
+pub use item::{DeviceItem, dragged_item, offer_item, refuse_item};
 pub use recorded::{DeviceFields, of_recorded, pick_up_item};
 
 /// What a notice of a refusal is headed.
@@ -54,6 +58,8 @@ pub struct DraggedField {
     pub name: String,
     /// What its values are.
     pub kind: FieldKind,
+    /// The item of a device it was picked up as; `None` for one picked up as a field.
+    pub item: Option<DeviceItem>,
 }
 
 impl DraggedField {
@@ -72,6 +78,7 @@ impl DraggedField {
             } else {
                 FieldKind::Words
             },
+            item: None,
         }
     }
 
@@ -88,6 +95,7 @@ impl DraggedField {
                 None => lane.to_owned(),
             },
             kind: FieldKind::Samples,
+            item: None,
         }
     }
 
@@ -98,6 +106,7 @@ impl DraggedField {
             field: FieldRefOwned::Column { data: table.clone(), column: named },
             name: column.to_owned(),
             kind: FieldKind::Column,
+            item: None,
         })
     }
 
@@ -160,8 +169,18 @@ pub fn dragged(ctx: &Context) -> Option<Arc<DraggedField>> {
 /// Where it is not, the pointer over it reads why. Gives the field once it is dropped there.
 ///
 /// A new target joins the others by this call alone, with a [Put] of its own.
-pub fn offer(ui: &Ui, id: Id, rect: Rect, (does, takes): (&str, Result<(), &str>)) -> Option<DraggedField> {
+pub fn offer(ui: &Ui, id: Id, rect: Rect, to: (&str, Result<(), &str>)) -> Option<DraggedField> {
     let field = dragged(ui.ctx())?;
+    if !released_on(ui, id, rect, to) {
+        return None;
+    }
+    DragAndDrop::clear_payload(ui.ctx());
+    Some(field.as_ref().clone())
+}
+
+/// Draws `rect` as a target of what is dragged: lit where `takes` is good, and with what a drop `does` there, or why not,
+/// under the pointer. Whether it is let go there.
+fn released_on(ui: &Ui, id: Id, rect: Rect, (does, takes): (&str, Result<(), &str>)) -> bool {
     let tokens = Tokens::of_ui(ui);
     if takes.is_ok() {
         ui.painter().rect_filled(rect, tokens.radius.s, tokens.colors.accent.gamma_multiply(0.12));
@@ -169,20 +188,25 @@ pub fn offer(ui: &Ui, id: Id, rect: Rect, (does, takes): (&str, Result<(), &str>
         ui.painter().rect_stroke(rect, tokens.radius.s, stroke, StrokeKind::Inside);
     }
     if !ui.rect_contains_pointer(rect) {
-        return None;
+        return false;
     }
-    let text = takes.err().map_or_else(|| does.to_owned(), |why| format!("Not here: {why}"));
-    Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id, PopupAnchor::Pointer).show(|ui| ui.label(text));
-    if takes.is_err() {
-        ui.ctx().set_cursor_icon(CursorIcon::NoDrop);
-        return None;
+    if let Err(why) = takes {
+        refused(ui, id, why);
+        return false;
     }
+    at_pointer(ui, id, does);
     ui.ctx().set_cursor_icon(CursorIcon::Copy);
-    if !ui.input(|input| input.pointer.any_released()) {
-        return None;
-    }
-    DragAndDrop::clear_payload(ui.ctx());
-    Some(field.as_ref().clone())
+    ui.input(|input| input.pointer.any_released())
+}
+
+/// Says at the pointer why it is over no target.
+fn refused(ui: &Ui, id: Id, why: &str) {
+    at_pointer(ui, id, &format!("Not here: {why}"));
+    ui.ctx().set_cursor_icon(CursorIcon::NoDrop);
+}
+
+fn at_pointer(ui: &Ui, id: Id, text: &str) {
+    Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id, PopupAnchor::Pointer).show(|ui| ui.label(text));
 }
 
 /// Where a field goes: a command of `session.fields`.
@@ -385,6 +409,7 @@ mod tests {
             field: FieldRefOwned::Track { track: TrackId(1), path: MaxLen::default() },
             name: "Volts".to_owned(),
             kind,
+            item: None,
         }
     }
 
@@ -392,8 +417,9 @@ mod tests {
         field(FieldKind::Number("V".to_owned()))
     }
 
-    /// Offers a rect with the pointer in it and its button let go; what was dropped.
-    fn dropped(carried: Option<DraggedField>, takes: Result<(), &str>) -> Option<DraggedField> {
+    /// Offers a rect with the pointer in it and its button let go, while `carry` puts something in the hand; what `target`
+    /// gave.
+    fn let_go<T>(carry: impl Fn(&Context), target: impl Fn(&Ui, Rect) -> Option<T>) -> Option<T> {
         let ctx = Context::default();
         let at = egui::pos2(10.0, 10.0);
         let button = |pressed| egui::Event::PointerButton {
@@ -405,12 +431,10 @@ mod tests {
         let mut out = None;
         for events in [vec![egui::Event::PointerMoved(at), button(true)], vec![button(false)]] {
             let mut drawn = ctx.run_ui(RawInput { events, ..RawInput::default() }, |ui| {
-                if let Some(field) = &carried {
-                    DragAndDrop::set_payload(ui.ctx(), field.clone());
-                }
+                carry(ui.ctx());
                 let (rect, _) = ui.allocate_exact_size(vec2(100.0, 100.0), Sense::hover());
-                if let Some(field) = offer(ui, Id::unique("target"), rect, ("Shows it", takes)) {
-                    out = Some(field);
+                if let Some(taken) = target(ui, rect) {
+                    out = Some(taken);
                 }
             });
             drawn.textures_delta.clear();
@@ -418,11 +442,37 @@ mod tests {
         out
     }
 
+    fn carry(field: Option<DraggedField>) -> impl Fn(&Context) {
+        move |ctx| {
+            if let Some(field) = &field {
+                DragAndDrop::set_payload(ctx, field.clone());
+            }
+        }
+    }
+
+    fn dropped(carried: Option<DraggedField>, takes: Result<(), &str>) -> Option<DraggedField> {
+        let_go(carry(carried), |ui, rect| offer(ui, Id::unique("target"), rect, ("Shows it", takes)))
+    }
+
     #[test]
     fn a_target_gets_the_field_only_where_it_takes_it() {
         assert_eq!(dropped(Some(volts()), Ok(())), Some(volts()));
         assert_eq!(dropped(Some(volts()), Err("another unit")), None);
         assert_eq!(dropped(None, Ok(())), None);
+    }
+
+    #[test]
+    fn a_panel_gets_the_item_of_a_device_recorded_or_not() {
+        let item = DeviceItem { role: "psu0".to_owned(), path: "output.voltage".to_owned() };
+        let take = |ui: &Ui, rect: Rect| offer_item(ui, Id::unique("panel"), rect, ("Adds it", Ok(())));
+        let recorded = DraggedField { item: Some(item.clone()), ..volts() };
+        assert_eq!(let_go(carry(Some(recorded)), take), Some(item.clone()));
+        assert_eq!(let_go(carry(Some(volts())), take), None, "a field of no device");
+        let lone = item::LoneItem { item: item.clone(), why: "not recorded" };
+        let carry_lone = move |ctx: &Context| DragAndDrop::set_payload(ctx, lone.clone());
+        assert_eq!(let_go(&carry_lone, take), Some(item));
+        let lane = |ui: &Ui, rect: Rect| offer(ui, Id::unique("lane"), rect, ("Shows it", Ok(())));
+        assert_eq!(let_go(&carry_lone, lane), None, "a lane takes fields alone");
     }
 
     #[test]

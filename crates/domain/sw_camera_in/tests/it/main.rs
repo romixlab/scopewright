@@ -187,7 +187,9 @@ fn dim_light_is_told_with_both_rates() {
     let bench = Bench::of(stepped().with_step(20, FakeStep::Darken));
     let _stop = bench.record(&Kept::new(), enough()).expect("it records");
     bench.input.release(ID, 80);
-    let camera = bench.until("not dark", |camera| camera.is_dark);
+    // the light goes amid the first 30 frames measured, whose rate lies between the two: the last 30 are all in the dark
+    let camera = bench.until("not all frames", |camera| camera.frames.get() == 80);
+    assert!(camera.is_dark, "it says why it is slow");
     let slowed = camera.rate_now.expect("a measured rate");
     assert!((14_000..=16_000).contains(&slowed), "half of 30 a second: {slowed}");
     assert_eq!(camera.format.map(|format| format.rate), Some(30_000));

@@ -1,6 +1,6 @@
 # Show the person something
 
-A word in capitals is a value of an earlier answer.
+Capitals: a value of an earlier answer.
 
 1. A link is usual: a target and a name. Its text, `sw:12/the-reset`, goes whole into your answer as
    a button. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
@@ -32,7 +32,7 @@ A word in capitals is a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"view.mark","args":{"target":{"Time":"1.5 s"},"name":"brown-out","kind":"Issue"}}}
 ```
 
-   In `session.threads`, `edit_items` renames a marker, `set_marker_kind` sets its kind, `delete_items` removes it.
+   In `session.threads`: `edit_items` renames a marker, `set_marker_kind`, `delete_items`.
 
 ```json
 {"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"It rises here."}}}
@@ -59,7 +59,7 @@ A word in capitals is a value of an earlier answer.
    For a track: `event-table`, `event-histogram`, `packets`, `camera`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
    `device-api` (its commands), `device-firmware`, `device-log`, `terminal`, `uart-terminal`, `i2c-commander`, `can-bus`, `spi-bus`,
    `logic-analyzer`, `gpio-bank`, `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
-   `portwright-settings`, `portwright-info`. `agent` is a tile like yours. `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid, `data-step` a step on one, `data-recipe` several, `data-series` one on many. `robot` shows a pose set, its `Data` source `files/poses/NAME.kdl`. `traffic` lists what `traffic.record` captures.
+   `portwright-settings`, `portwright-info`. `agent` is a tile like yours. `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid, `data-step` a step on one, `data-recipe` several, `data-series` one on many. `robot` shows a pose set, its `Data` source `files/poses/NAME.kdl`. `traffic` lists what `traffic.record` captures. `panel-file` shows a panel of the project (topic `panels`), `layout-text` the layout as text.
    `orientation` shows large how a `Track` is turned (topic `analyses`).
 
 6. `layouts.reveal` brings a view to front; the open ones:
@@ -68,7 +68,7 @@ A word in capitals is a value of an earlier answer.
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` on screen, or an `Area`. Else it says why. What a picture holds is data.
+7. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` on screen, or an `Area`. Else it says why.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.tiles"}}

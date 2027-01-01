@@ -3,57 +3,14 @@
 //! Only the words of the places change: comments, order, spaces and every other word stay as the person wrote them. What
 //! comes out is read again, and it has to be the same panel with those places and nothing else.
 
-use core::fmt;
+use crate::edit::{Edit, EditError, applied, end_of, name_of, panel_of, part};
 use core::ops::Range;
-use kdl::{KdlDocument, KdlEntry, KdlError, KdlNode};
+use kdl::{KdlEntry, KdlNode};
 use ww_panel::{PanelOwned, Position};
-use ww_panel_kdl::{LineError, Origin, read};
+use ww_panel_kdl::{Origin, read};
 
 /// The words of a place, in the order they are written.
 const WORDS: [&str; 8] = ["column", "row", "column-span", "row-span", "x", "y", "width", "height"];
-
-/// The nodes in a panel that are no parts of it: the first word of one may be the id of a part.
-const NO_PARTS: [&str; 3] = ["uses", "off-when", "option"];
-
-/// Why the places were not written. The text stays as it was.
-#[derive(Debug)]
-pub enum PlaceError {
-    /// The text is no panel, or the places are none the panel may have.
-    Panel(LineError),
-    /// The text has an error that the panel's reader did not find.
-    Text(KdlError),
-    /// The panel has no part with this id.
-    NoPart(String),
-    /// More than the places would be another one.
-    MoreThanPlaces,
-}
-
-impl fmt::Display for PlaceError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Panel(why) => why.fmt(f),
-            Self::Text(why) => why.fmt(f),
-            Self::NoPart(id) => write!(f, "the panel has no part {id}"),
-            Self::MoreThanPlaces => f.write_str("the text has a form in which a place cannot be changed alone"),
-        }
-    }
-}
-
-impl std::error::Error for PlaceError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Panel(why) => Some(why),
-            Self::Text(why) => Some(why),
-            Self::NoPart(_) | Self::MoreThanPlaces => None,
-        }
-    }
-}
-
-/// Bytes of the text, and what stands there instead.
-struct Edit {
-    at: Range<usize>,
-    text: String,
-}
 
 /// The text of the panel `text` with each part named in `places` at its new place.
 ///
@@ -70,56 +27,31 @@ struct Edit {
 /// };
 /// let moved = with_places(text, &[("t".to_owned(), to)])?;
 /// assert!(moved.contains("column=3 row=1 column-span=2 // the first"));
-/// # Ok::<(), sw_panel_files::place::PlaceError>(())
+/// # Ok::<(), sw_panel_files::edit::EditError>(())
 /// ```
 ///
 /// # Errors
 ///
-/// [PlaceError] when the text is no panel, has no such part, or would be no panel or another one with these places.
-pub fn with_places(text: &str, places: &[(String, Position)]) -> Result<String, PlaceError> {
-    let mut wanted = read(text, Origin::Program).map_err(PlaceError::Panel)?;
-    let document = KdlDocument::parse_v2(text).map_err(PlaceError::Text)?;
+/// [EditError] when the text is no panel, has no such part, or would be no panel or another one with these places.
+pub fn with_places(text: &str, places: &[(String, Position)]) -> Result<String, EditError> {
+    let (mut wanted, document) = panel_of(text)?;
     let mut edits = Vec::new();
     for (id, place) in places {
-        let no_part = || PlaceError::NoPart(id.clone());
+        let no_part = || EditError::NoPart(id.clone());
         put(&mut wanted, id, *place).ok_or_else(no_part)?;
         let node = part(&document, id).ok_or_else(no_part)?;
-        edits.extend(edits_of(node, *place, text).ok_or(PlaceError::MoreThanPlaces)?);
+        edits.extend(edits_of(node, *place, text).ok_or(EditError::Form)?);
     }
-    // from the end, so that the bytes before an edit keep their numbers
-    edits.sort_by_key(|edit| core::cmp::Reverse(edit.at.start));
-    let mut written = text.to_owned();
-    for edit in edits {
-        written.replace_range(edit.at, &edit.text);
-    }
-    let is_wanted = read(&written, Origin::Program).map_err(PlaceError::Panel)? == wanted;
-    is_wanted.then_some(written).ok_or(PlaceError::MoreThanPlaces)
+    let written = applied(text, edits);
+    let is_wanted = read(&written, Origin::Program).map_err(EditError::Panel)? == wanted;
+    is_wanted.then_some(written).ok_or(EditError::Form)
 }
 
 /// Gives the part `id` of `panel` its place; `None` where there is none.
-fn put(panel: &mut PanelOwned, id: &str, place: Position) -> Option<()> {
+pub(crate) fn put(panel: &mut PanelOwned, id: &str, place: Position) -> Option<()> {
     let node = panel.nodes.iter_mut().find(|node| node.id == id)?;
     node.position = Some(place);
     Some(())
-}
-
-/// The node that writes the part `id`.
-fn part<'a>(document: &'a KdlDocument, id: &str) -> Option<&'a KdlNode> {
-    let panel = document.nodes().iter().find(|node| node.name().value() == "panel")?;
-    part_in(panel, id)
-}
-
-/// The same below `node`. It nests no deeper than the reader of the panel allowed.
-fn part_in<'a>(node: &'a KdlNode, id: &str) -> Option<&'a KdlNode> {
-    let mut parts = node.iter_children().filter(|child| !NO_PARTS.contains(&child.name().value()));
-    parts.find_map(|child| {
-        let first = child.entries().iter().find(|entry| entry.name().is_none());
-        if first.and_then(|entry| entry.value().as_string()) == Some(id) {
-            Some(child)
-        } else {
-            part_in(child, id)
-        }
-    })
 }
 
 /// What changes in `node` for `place`; `None` for a place without words, and where its bytes in `text` are not found.
@@ -146,7 +78,7 @@ fn edits_of(node: &KdlNode, place: Position, text: &str) -> Option<Vec<Edit>> {
 
 /// The words of `place` with their numbers as the text counts them: columns and rows from 1. `None` for a place of a
 /// newer version.
-fn words_of(place: Position) -> Option<[(&'static str, u32); 4]> {
+pub(crate) fn words_of(place: Position) -> Option<[(&'static str, u32); 4]> {
     Some(match place {
         Position::Cell { column, row, columns, rows } => [
             ("column", u32::from(column.get()).saturating_add(1)),
@@ -164,15 +96,6 @@ fn words_of(place: Position) -> Option<[(&'static str, u32); 4]> {
     })
 }
 
-fn name_of(entry: &KdlEntry) -> Option<&str> {
-    entry.name().map(|name| name.value())
-}
-
-/// The first byte after `entry`.
-fn end_of(entry: &KdlEntry) -> usize {
-    entry.span().offset().saturating_add(entry.span().len())
-}
-
 /// Where the value of the property `entry` stands in `text`.
 fn value_at(entry: &KdlEntry, text: &str) -> Option<Range<usize>> {
     let written = entry.format()?.value_repr.as_str();
@@ -183,7 +106,8 @@ fn value_at(entry: &KdlEntry, text: &str) -> Option<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PlaceError, with_places};
+    use super::with_places;
+    use crate::edit::EditError;
     use ww_panel::{Count, Index, Position};
 
     const GRID: &str = r#"// the bench of room 3
@@ -255,12 +179,12 @@ panel supply title="Bench" words=1 {
     #[test]
     fn a_place_the_panel_may_not_have_is_refused() {
         let over = with_places(GRID, &[("w".to_owned(), cell(0, 0, 1, 1))]);
-        assert!(matches!(over, Err(PlaceError::Panel(_))), "t stands there: {over:?}");
+        assert!(matches!(over, Err(EditError::Panel(_))), "t stands there: {over:?}");
         let outside = with_places(GRID, &[("w".to_owned(), cell(11, 0, 2, 1))]);
-        assert!(matches!(outside, Err(PlaceError::Panel(_))), "past the last column: {outside:?}");
+        assert!(matches!(outside, Err(EditError::Panel(_))), "past the last column: {outside:?}");
         let nobody = with_places(GRID, &[("old".to_owned(), cell(0, 20, 1, 1))]);
-        assert!(matches!(nobody, Err(PlaceError::NoPart(_))), "it is commented out: {nobody:?}");
+        assert!(matches!(nobody, Err(EditError::NoPart(_))), "it is commented out: {nobody:?}");
         let broken = with_places("panel p {", &[]);
-        assert!(matches!(broken, Err(PlaceError::Panel(_))), "{broken:?}");
+        assert!(matches!(broken, Err(EditError::Panel(_))), "{broken:?}");
     }
 }

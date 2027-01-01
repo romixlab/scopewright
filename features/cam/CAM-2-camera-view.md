@@ -21,6 +21,7 @@ The widget kind `camera`, opened on a camera's track by its lane's menu or by `c
 
 - Done: it follows the playhead, also while the timeline plays, and tells the number and the time of the frame.
 - Done: "Frame back", "Frame forward" and "Start of frame", and the keys `,` and `.`. A button that cannot be used says why.
+- Done: the buttons keep their place from a frame to a gap and back, so repeated clicks hit them.
 - Done: "No frame here" where the camera has none, so the last frame before a gap never passes for one in it.
 - Done: the place of the picture. A decoder hands pictures in through the trait `Pictures`; until one does, the view says
   that this version decodes none.

@@ -63,6 +63,44 @@ fn is_recorded(kind: &ApiItemKindOwned) -> bool {
     }
 }
 
+/// Whether a panel can show, set or call an item of this kind.
+fn is_for_panels(kind: &ApiItemKindOwned) -> bool {
+    matches!(
+        kind,
+        ApiItemKindOwned::Method { .. } | ApiItemKindOwned::Property { .. } | ApiItemKindOwned::Stream { is_up: true, .. }
+    )
+}
+
+/// How an item is dragged, as its tooltip tells; a recorded one also goes on the timeline.
+fn drag_told(is_recorded: bool) -> &'static str {
+    if is_recorded {
+        "Once recorded, drag it onto a lane, past the last lane, or onto an axis of an XY view. A click offers the same in a \
+         menu. Recorded or not, a panel of the project takes it while its parts are unlocked."
+    } else {
+        "Drag it onto a panel of the project whose parts are unlocked to add it there."
+    }
+}
+
+/// What the tooltip tells of `item` at `path` beside its kind: where it is, since when, and its docs.
+fn told(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path) {
+    let tokens = ui.tokens();
+    ui.label(format!("Resource id: {}", item.id.0));
+    ui.label(format!("Full path: {path}"));
+    if let Ok(named) = path.named(draw.model) {
+        ui.label(format!("By name: {named}"));
+    }
+    if let Some(since) = item.since {
+        let version = format!("Since wire version {since}");
+        ui.colored_label(tokens.colors.warn, version);
+    }
+    if !item.docs.is_empty() {
+        ui.separator();
+    }
+    for doc in &item.docs {
+        ui.colored_label(tokens.colors.good, doc);
+    }
+}
+
 /// The label of `item` at `path`; for an array's element, its brackets and `selector`.
 pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selector: Option<Selector<'_>>) {
     let tokens = ui.tokens();
@@ -80,40 +118,29 @@ pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
             ..TextFormat::default()
         },
     );
-    let recorded = draw.fields.filter(|_| is_recorded(&item.kind));
-    let sense = if recorded.is_some() {
-        Sense::click_and_drag()
-    } else {
-        Sense::hover()
+    let carried = draw.fields.filter(|_| is_for_panels(&item.kind));
+    let has_track = is_recorded(&item.kind);
+    let sense = match carried {
+        Some(_) if has_track => Sense::click_and_drag(),
+        Some(_) => Sense::drag(),
+        None => Sense::hover(),
     };
     let shown = ui.add(Label::new(job).selectable(false).sense(sense)).on_hover_ui(|ui| {
         ui.label(about);
-        if recorded.is_some() {
-            ui.label(
-                "Once recorded, drag it onto a lane, past the last lane, or onto an axis of an XY view. A click offers the \
-                 same in a menu.",
-            );
+        if carried.is_some() {
+            ui.label(drag_told(has_track));
         }
-        ui.label(format!("Resource id: {}", item.id.0));
-        ui.label(format!("Full path: {path}"));
-        if let Ok(named) = path.named(draw.model) {
-            ui.label(format!("By name: {named}"));
-        }
-        if let Some(since) = item.since {
-            let version = format!("Since wire version {since}");
-            ui.colored_label(tokens.colors.warn, version);
-        }
-        if !item.docs.is_empty() {
-            ui.separator();
-        }
-        for doc in &item.docs {
-            ui.colored_label(tokens.colors.good, doc);
-        }
+        told(draw, ui, item, path);
     });
-    if let Some((fields, role)) = recorded
+    if let Some((fields, role)) = carried
         && let Ok(name) = path.named(draw.model)
     {
-        fields.label(&shown, (role, name.as_str()));
+        let of = (role, name.as_str());
+        if has_track {
+            fields.label(&shown, of);
+        } else {
+            fields.plain_label(&shown, of);
+        }
     }
     brackets(draw, ui, item, path, selector);
 }

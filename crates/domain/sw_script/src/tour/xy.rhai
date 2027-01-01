@@ -4,7 +4,7 @@
 // What to change: the names of the two tracks, and the share of the width that the view gets.
 let x = "X out";
 let y = "Y out";
-let share = q("45 %");
+let width = q("45 %");
 
 // The first channel of the track called `name`.
 fn channel_of(name) {
@@ -19,7 +19,7 @@ let is_open = false;
 for widget in layouts.widgets() { if widget.kind == "xy-view" { is_open = true; } }
 if !is_open {
     // without a tile to open at, it goes beside all tiles of the project whose tracks it shows
-    let opened = layouts.open_widget("xy-view", #{ Pair: #{ x: channel_of(x), y: channel_of(y) } }, "Beside", (), share);
+    let opened = layouts.open_widget("xy-view", #{ Pair: #{ x: channel_of(x), y: channel_of(y) } }, "Beside", (), width);
     // refused when you closed it meanwhile
     on_end(|| { try { layouts.close_widget(opened.widget); } catch { } });
 }

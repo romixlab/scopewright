@@ -14,6 +14,7 @@ use sw_os_traffic::{Ask, OPENER, Reach};
 use sw_pipelines::{LiveSource, live_sources};
 use sw_recording::RecordHost;
 use sw_recording::outside::{OutsideTake, begin};
+use sw_recording::record::running;
 use sw_traffic_api::{TrafficErrorOwned, TrafficProgramOwned, TrafficRunOwned, TrafficSpecOwned, TrafficStartedOwned};
 use wire_weaver::call::{CallError, Error};
 use ww_si::Count;
@@ -110,7 +111,8 @@ impl Traffic {
             }
         };
         let name = checked.name.clone();
-        let begun = begin(of.process, &of.project, (source.clone(), &name, RecordOntoOwned::Gathering), |place| {
+        let onto = (RecordOntoOwned::Gathering, running(&*of.project.1));
+        let begun = begin(of.process, &of.project, (source.clone(), &name, onto), |place| {
             held(&self.now).begin(session, run(place.at()));
             let Checked { source, opener, settings, agreed, .. } = &checked;
             let what = crate::take::What {

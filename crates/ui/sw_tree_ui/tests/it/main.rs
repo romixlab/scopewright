@@ -8,6 +8,7 @@ mod dedicated;
 mod effects;
 mod fields;
 mod folding;
+mod making;
 mod questions;
 mod requests;
 mod slots;
@@ -39,6 +40,9 @@ const NUMBERS: &str = "numbers0";
 
 /// The role the fake hub names the metering device by.
 const METER: &str = "meter0";
+
+/// The kind of the tile of a panel file.
+const PANEL_FILE: &str = "panel-file";
 
 /// The kind of the test's dedicated view of a bank.
 const BANK_VIEW: &str = "bank-view";
@@ -91,7 +95,7 @@ impl Bench {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
-        commands.set_widget_kinds([BANK_VIEW.to_owned(), sw_panels::DEVICE_API.to_owned()]);
+        commands.set_widget_kinds([BANK_VIEW.to_owned(), sw_panels::DEVICE_API.to_owned(), PANEL_FILE.to_owned()]);
         let hub = Arc::new(FakeHub::new());
         let device = Arc::new(device);
         hub.plug("portwright", "0A1B", device.clone());

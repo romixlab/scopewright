@@ -21,7 +21,7 @@ agents:
 
 - A project saves its tapes with each save. When the app is killed after that, the file holds what was recorded since, but no tape lists it. A full disk can refuse the tape of a sound card's take too.
 - The Record panel ends with one line, "3 recordings on no tape". It unfolds to a row for each, with its source, when it was recorded, its length and the button "Put on a tape".
-- The new tape is named after the source: the sound card, or the roles of the devices. The recording stands where it was recorded. A sound card's take without a known time starts now and can be moved.
+- The new tape is named after the source: the sound card, the camera, or the roles of the devices. The recording stands where it was recorded. A sound card's take without a known time starts now and can be moved.
 - A recording that is left there stays in the project, and the line shows it at each opening.
 - Commands: `session.tapes.on_no_tape` lists at most 64, the earliest first. `session.tapes.adopt` puts one on a tape.
-- Not listed are runs that are on no tape by design: the results of analyses, decoders and scripts, tables, and what was removed or discarded. A recording names a device or a sound card and was computed from no other run.
+- Not listed are runs that are on no tape by design: the results of analyses, decoders and scripts, tables, and what was removed or discarded. A recording names a device, a sound card or a camera and was computed from no other run.

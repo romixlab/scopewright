@@ -2,6 +2,7 @@
 
 use crate::dedicated;
 use crate::draw::Draw;
+use crate::maker::Maker;
 use crate::request::Ask;
 use crate::state::{Arrays, Values};
 use egui::{RichText, Ui};
@@ -9,8 +10,9 @@ use sw_tree::Path;
 use ve_theme::segments::{Segment, Segments, picture};
 use ve_theme::{Tip, UiExt as _};
 
-/// Draws the header of the API `named` "crate x.y.z"; `walking` while "open all" reads the arrays on its way.
-pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: bool) {
+/// Draws the header of the API `named` "crate x.y.z", with the control of the `maker` of panels; `walking` while "open all" reads
+/// the arrays on its way.
+pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, (named, walking): (&str, bool), maker: &mut Maker) {
     // It wraps at the view's width, so the controls never lie over the name.
     ui.horizontal_wrapped(|ui| {
         let root = RichText::new(&draw.model.root.trait_name).strong();
@@ -33,6 +35,8 @@ pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: boo
         crate::level::fold_buttons(draw, ui, ("", &Path::root()), Some(open_all(draw, walking)));
         ui.separator();
         crate::question::switch(draw, ui);
+        ui.separator();
+        maker.switch(ui);
     });
 }
 

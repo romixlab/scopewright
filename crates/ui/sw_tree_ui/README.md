@@ -12,6 +12,7 @@ Layer `ui`. `DeviceApiWidget` is the view as a tab of kind `device-api`, opened 
 - `outcome`: an answer as JSON or in Rust's debug form, an error of the API apart from a failure.
 - `dedicated`: the dedicated views a `_ui` crate has for a trait, for one place or every place.
 - `header`: the root trait, the settings and "open all".
+- `maker`: "Make a panel", the ticked items as a panel file of the project (DEV-43).
 - `state`, `request`, `panel`: what the view knows of each place, and the requests it sends through the gate.
   `panel/renewal` reads the API anew when the device changed, `panel/in_slot` holds what a slot's part keeps.
 

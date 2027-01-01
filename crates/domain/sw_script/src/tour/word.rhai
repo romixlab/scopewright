@@ -27,9 +27,9 @@ fn crept(part, seconds) {
     [part[0] - more / 2.0, part[1] + more]
 }
 
-// The view on its way from `a` to `b`, `share` of the way from 0 to 1: slow at both ends, zooming evenly.
-fn between(a, b, share) {
-    let eased = share * share * (3.0 - 2.0 * share);
+// The view on its way from `a` to `b`, `part` of the way from 0 to 1: slow at both ends, zooming evenly.
+fn between(a, b, part) {
+    let eased = part * part * (3.0 - 2.0 * part);
     let length = a[1] * (b[1] / a[1]) ** eased;
     let across = (b[0] - a[0]) / (a[1] - b[1]);
     [a[0] + across * (a[1] - length), length]

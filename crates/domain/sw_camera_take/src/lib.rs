@@ -17,12 +17,12 @@ pub use coded::Codec;
 pub use error::CameraTakeError;
 
 use eventfull_camera_in::{CRATE, EventOwned, FrameMark, SNAPSHOT_API_HASH, SNAPSHOT_BUNDLE, SourceOwned, VERSION};
-use eventfull_core::{ShownHint, StreamParamsOwned, TypeRefOwned, TypedItemOwned};
+use eventfull_core::{RunRecordOwned, ShownHint, StreamParamsOwned, TypeRefOwned, TypedItemOwned};
 use eventfull_packets::{KEYS, PACKETS, PacketIn, PacketTrackDefs, PacketTrackSpec, PacketWriter};
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{Capture, CaptureError, Captures, Clock, ClockKey, EventsTrack, RunId, Tick, TickSpan, TrackHints};
 use sw_items::ItemCrate;
-use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 use ww_tape::Segment;
@@ -280,6 +280,15 @@ fn packet_track(capture: &mut Capture, onto: Onto<'_>) -> Result<PacketWriter, C
         _ => None,
     };
     Ok(PacketWriter::new(run, packets, keys))
+}
+
+/// What the camera is called that the run of `record` was recorded from; `None` for a run that is no recording of one.
+pub fn camera_of(record: &RunRecordOwned) -> Option<String> {
+    let kept = record.application.as_ref()?;
+    if kept.ty.krate.crate_id != CRATE.crate_id || kept.ty.path != SOURCE_PATH {
+        return None;
+    }
+    Some(SourceOwned::from_ww_bytes_owned(&kept.value).ok()?.camera.name)
 }
 
 /// A track of instants beside the packets, its items of the type at `path`: it serves a reader of the run, not a person at the

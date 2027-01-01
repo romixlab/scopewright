@@ -98,6 +98,7 @@ impl Axes {
     pub(crate) fn drops(&mut self, ui: &Ui, (api, project): (Option<&Api>, SessionId), (room, name): (Option<Rect>, &str)) {
         let (Some(room), Some((bound, ..))) = (room, self.of) else { return };
         field::tell_xy(ui.ctx(), project, (bound, name));
+        field::refuse_item(ui, ui.scope_id().with("sw-xy-item"), room);
         let Some(dragged) = field::dragged(ui.ctx()) else { return };
         let takes = dragged.off_axis().map_or(Ok(()), Err);
         for (axis, does) in ON_AXES {

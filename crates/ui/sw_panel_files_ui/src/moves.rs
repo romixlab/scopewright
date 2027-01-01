@@ -1,15 +1,14 @@
-//! The places of moved parts on their way into the file of the panel.
+//! The steps of arranging on their way into the file of the panel.
 //!
 //! One step of the person is one write of the file, so one undo takes it back. Each write reads the file first: an edit
 //! that somebody else made in the meantime stays.
 
-use crate::arrange::Places;
 use egui::Ui;
 use std::collections::VecDeque;
 use sw_api::Caller;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_panel_files::file::READ_MAX;
-use sw_panel_files::place::with_places;
+use sw_panel_files::step::Step;
 use sw_panels::{Api, Failed, Started};
 use ve_theme::Tone;
 use ve_theme::props::notice;
@@ -28,7 +27,7 @@ struct Written {
 pub(crate) struct Moves {
     api: Api,
     path: DataPathOwned,
-    waiting: VecDeque<Places>,
+    waiting: VecDeque<Step>,
     /// One at a time, so that the steps keep their order.
     sent: Started<Option<Written>>,
     /// The texts from before the writes that the tile has not seen yet, and the last text written.
@@ -49,14 +48,14 @@ impl Moves {
         }
     }
 
-    /// Writes `places` into the file after those asked before.
-    pub(crate) fn ask(&mut self, places: Places) {
+    /// Writes `step` into the file after those asked before.
+    pub(crate) fn ask(&mut self, step: Step) {
         self.failed = None;
         if self.waiting.len() >= WAITING_MAX {
             self.fail("the steps before it are not written yet");
             return;
         }
-        self.waiting.push_back(places);
+        self.waiting.push_back(step);
         self.go_on();
     }
 
@@ -90,7 +89,7 @@ impl Moves {
     /// Says why the last step is not in the file, if so.
     pub(crate) fn failed_ui(&self, ui: &mut Ui) {
         if let Some(why) = &self.failed {
-            notice(ui, Tone::Crit, format!("The parts are back in their places: {}", sw_panels::shown(why)));
+            notice(ui, Tone::Crit, format!("The panel is as it was before the step: {}", sw_panels::shown(why)));
         }
     }
 
@@ -104,21 +103,21 @@ impl Moves {
         if !self.sent.is_empty() {
             return;
         }
-        let Some(places) = self.waiting.pop_front() else { return };
+        let Some(step) = self.waiting.pop_front() else { return };
         let (api, path) = (&self.api, self.path.clone());
-        let started = self.sent.start(|| sw_panels::spawn(api, "panel.arrange", move |api| write(api, path, places)));
+        let started = self.sent.start(|| sw_panels::spawn(api, "panel.arrange", move |api| write(api, path, step)));
         if let Err(full) = started {
             self.fail(&full.to_string());
         }
     }
 }
 
-/// Writes `places` into the file at `path`; `None` when they stand there already.
-async fn write(api: Caller, path: DataPathOwned, places: Places) -> Result<Option<Written>, Failed> {
+/// Writes `step` into the file at `path`; `None` when it changes nothing.
+async fn write(api: Caller, path: DataPathOwned, step: Step) -> Result<Option<Written>, Failed> {
     let bytes = sw_panels::read_file(&api, &path, Bytes::new(u64::from(READ_MAX.get()))).await?;
     let bytes = bytes.ok_or_else(|| Failed::new("the file is gone"))?;
     let before = String::from_utf8(bytes).map_err(|why| Failed::new(why.to_string()))?;
-    let after = with_places(&before, &places).map_err(|why| Failed::new(why.to_string()))?;
+    let after = step.on(&before).map_err(|why| Failed::new(why.to_string()))?;
     if after == before {
         return Ok(None);
     }

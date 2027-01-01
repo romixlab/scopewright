@@ -128,6 +128,7 @@ impl FieldLanes {
         (area, o): (Rect, Orientation),
     ) {
         self.send(ui.ctx(), api);
+        field::refuse_item(ui, ui.scope_id().with("sw-item-drop"), area);
         let Some(dragged) = field::dragged(ui.ctx()) else { return };
         let lanes = self.on_screen((timeline, split), area);
         let rects: Vec<Rect> = lanes.iter().map(|lane| lane.rect).collect();
@@ -226,6 +227,7 @@ mod tests {
             field: FieldRefOwned::Track { track: TRACK, path: MaxLen::new(path.to_owned()).expect("short") },
             name: path.to_owned(),
             kind: FieldKind::Number(unit.to_owned()),
+            item: None,
         }
     }
 

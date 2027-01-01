@@ -238,6 +238,11 @@ fn zoom(h: &mut App) {
 
 /// Points on both timelines and waits until each shows the cursor of the other.
 fn until_they_meet(two: &mut Two) {
+    // the strip of names takes room over the lanes, which move from under a pointer put there before
+    until("each names the other", (&mut two.owner, &mut two.guest), |owner, guest| {
+        let names = |h: &App, name: &str| h.query_by_role_and_label(Role::Button, name).is_some();
+        names(owner, "Ada") && names(guest, "Owner")
+    });
     points(&mut two.owner, 0.5);
     points(&mut two.guest, 0.7);
     until("each sees the other's cursor", (&mut two.owner, &mut two.guest), |owner, guest| {
@@ -319,6 +324,7 @@ fn each_follows_the_other_until_their_own_scroll() {
     until("and on with the guest", (&mut two.owner, &mut two.guest), |owner, guest| same_length(owner, guest));
 
     // the owner's own zoom ends it
+    points(&mut two.owner, 0.5);
     zoom(&mut two.owner);
     two.owner.run_steps(2);
     assert!(two.owner.query_by_role_and_label(Role::Button, "Stop following Ada").is_none(), "it ended");

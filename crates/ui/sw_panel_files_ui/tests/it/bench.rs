@@ -71,6 +71,18 @@ pub(crate) fn open(bench: &Bench) -> Window {
     bench.show(Box::new(PanelFileWidget::of(&path)), vec2(480.0, 900.0))
 }
 
+/// The tile of the panel, high enough to show a small one under the list of parts.
+pub(crate) fn open_high(bench: &Bench) -> Window {
+    let path = DataPathOwned(MaxLen::new(PATH.to_owned()).expect("a short path"));
+    bench.show(Box::new(PanelFileWidget::of(&path)), vec2(520.0, 1_500.0))
+}
+
+/// `text` without its one line that holds `what`.
+pub(crate) fn without_line(text: &str, what: &str) -> String {
+    assert_eq!(text.matches(what).count(), 1, "one line holds {what}: {text}");
+    text.split_inclusive('\n').filter(|line| !line.contains(what)).collect()
+}
+
 /// The tile of the panel, allowed what it sets, with the values of the supply.
 pub(crate) fn open_allowed(bench: &Bench) -> Window {
     let mut h = open(bench);

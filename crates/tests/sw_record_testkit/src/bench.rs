@@ -99,7 +99,7 @@ impl Bench {
     }
 
     /// [Self::new] with `cards` as the sound cards, each with an id of its own: the first under [SOUND], the next ones
-    /// under `audio1`, `audio2` and so on. The first alone is connected.
+    /// under `audio1`, `audio2` and so on. The first alone is connected. Without any, the other devices are there alone.
     ///
     /// # Panics
     ///
@@ -146,7 +146,9 @@ impl Bench {
             block_on(api.hub().bind(&api.cx(), role(&format!("audio{at}")), key)).expect("the card is found");
         }
         let bench = Self { api, commands, tasks, sound, port, power, bus, root };
-        bench.connect(SOUND);
+        if !ids.is_empty() {
+            bench.connect(SOUND);
+        }
         bench
     }
 

@@ -12,10 +12,10 @@ use sw_api::sw_camera_api::{CameraCodec, CameraInputOwned, CameraInputsOwned, Ca
 use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned, WhenBack};
 use sw_commands::Commands;
 use sw_panels::{Api, Changes, Failed};
-use sw_record_ui::{Ask, Input, InputParts, LevelControl, PicturePlace, Trouble};
+use sw_record_ui::{Ask, Input, InputParts, LevelControl, PicturePlace, Trouble, preview_chip};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
-use ve_theme::props::{ToggleChip, notice};
+use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Millis;
 
@@ -154,7 +154,7 @@ impl CameraParts {
             } else {
                 "Opens the camera and shows what it sees. Nothing is saved. The bottom bar names the camera while it is open."
             };
-            ui.add(ToggleChip::new(&mut on, "Preview").tooltip(tip).disabled_because(why));
+            preview_chip(ui, (&mut on, camera.name.as_str()), (tip, why));
             if on != camera.previews {
                 self.send(source, if on { Act::Preview } else { Act::EndPreview });
             }
@@ -219,7 +219,7 @@ impl InputParts for CameraParts {
         is_camera(source.source.role.0.as_str(), source.source.path.as_str())
     }
 
-    fn poll(&mut self, ctx: &Context, _inputs: &[&SourceInfoOwned]) {
+    fn poll(&mut self, ctx: &Context, inputs: &[&SourceInfoOwned]) {
         let api = &self.api;
         let read = || {
             sw_panels::run(api, Spec::read("camera.inputs"), |api| async move {
@@ -239,8 +239,8 @@ impl InputParts for CameraParts {
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.unread = Some(error);
         }
-        if self.cameras.is_empty() {
-            // a camera that is plugged in changes the session's sources, which reads again
+        if self.cameras.is_empty() && !inputs.iter().any(|input| self.claims(input)) {
+            // the panel lists a camera that is plugged in, which reads again
             return;
         }
         let is_open = |camera: &CameraInputOwned| matches!(camera.state, CameraState::Open | CameraState::Recording | CameraState::Waiting);

@@ -16,12 +16,14 @@ pub(crate) async fn record(
     spec: RecordSpecOwned,
 ) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
     let of = process.fixed(cx)?;
+    // noted before anything is waited for: a Stop meanwhile means these sources too
+    let joined = sw_recording::record::running(&*of.1);
     let (spec, cameras) = crate::camera_record::split(spec);
     let cameras = crate::camera_record::Wanted::of(process, cx, cameras)?;
     let held = crate::decoders::can_open::HeldBefore::of(&of.1).await;
     let started = match (cameras, spec) {
-        (None, Some(spec)) => within(&of, record_devices(process, cx, &of, spec)).await?,
-        (Some(cameras), spec) => within(&of, cameras.record(cx, &of, spec)).await?,
+        (None, Some(spec)) => within(&of, record_devices(process, cx, &of, (spec, joined))).await?,
+        (Some(cameras), spec) => within(&of, cameras.record(cx, &of, (spec, joined))).await?,
         (None, None) => return Err(CallError::Api(CaptureError::NoSources.into())),
     };
     sw_script_track::recording(process, &of.1, connection(cx), true);

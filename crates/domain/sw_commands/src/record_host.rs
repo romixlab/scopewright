@@ -8,7 +8,7 @@ use crate::working::{Fixed, PROJECT_CLOSED, denied};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};
-use sw_api_types::SessionId;
+use sw_api_types::{SessionId, TapeRun};
 use sw_capture_api::{RecordErrorOwned, RecordSpecOwned, RecordStartedOwned};
 use sw_devices::{HubPort, KeptInput};
 use sw_recording::hub::Bench;
@@ -141,15 +141,15 @@ impl RecordHost for Process {
     }
 }
 
-/// Records what `spec` names of the devices in `of`, the caller's project.
+/// Records what `spec` names of the devices in `of`, the caller's project, in which `joined` recorded as the caller asked.
 pub(crate) async fn record_devices(
     process: &Arc<Process>,
     cx: &CallContext,
     of: &Fixed,
-    spec: RecordSpecOwned,
+    (spec, joined): (RecordSpecOwned, Option<TapeRun>),
 ) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
     // a sound card listed but not open yet is opened for its recording
-    let asked = sw_recording::record::Asked::of(&*of.1, spec);
+    let asked = sw_recording::record::Asked::joining(spec, joined);
     let asked = sw_recording::record::connect(process, cx, asked).await;
     sw_recording::record::record(process, cx, of, asked).await
 }

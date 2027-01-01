@@ -3,7 +3,7 @@ id: TL-385
 title: Orientation view
 status: wip
 summary: A large model turns as a track says, under the pointer, at the playhead or live, with its convention, its numbers and their age.
-related: [TL-384, FILE-29, FILE-32, PLAT-87, AI-1]
+related: [TL-384, TL-386, FILE-29, FILE-32, PLAT-87, AI-1]
 code:
   - crates/contracts/sw_session_api/src/orientations.rs
   - crates/domain/sw_turns/src
@@ -19,7 +19,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/demo_arm.rs
   - crates/tests/sw_commands_tests/tests/it/orientations.rs
 agents:
-  area: views
+  area: analyse
   can: Say how a track's numbers are an orientation, show its model large, choose a mesh file for it.
   reach: [session.orientations.get, session.orientations.set, session.orientations.clear, session.orientations.set_model, layouts.open_widget#orientation]
   lacks: On lanes, two tracks with one label share a model.

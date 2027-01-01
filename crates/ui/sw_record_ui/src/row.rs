@@ -364,7 +364,7 @@ fn second_line(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) {
             set_up_button(ui, drawn, source);
         }
         if let Some(info) = drawn.shown.input(&source.source) {
-            preview::preview(ui, drawn, info);
+            preview::preview(ui, drawn, (source, info));
         }
     });
 }
