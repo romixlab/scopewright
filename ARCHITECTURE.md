@@ -203,6 +203,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told |
 | [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
 | [`sw_own_tracks`](crates/domain/sw_own_tracks) | domain | Values of a program outside the app on tracks of its own: a queue any thread fills, sent over the command API, dropped and counted or waited for while the app is away |
+| [`sw_panel_files`](crates/domain/sw_panel_files) | domain | Panels as KDL files of a project: the last good text, what each part is bound to, whether it fits the device, and the list of what it may set |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pictures`](crates/domain/sw_pictures) | domain | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
 | [`sw_pipelines`](crates/domain/sw_pipelines) | domain | A decoder or an analysis of a program run on one track of a session: what it takes, its settings, the job that runs it and the run it writes |
@@ -211,7 +212,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_portwright_farm`](crates/domain/sw_portwright_farm) | domain | Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several |
 | [`sw_portwright_update`](crates/domain/sw_portwright_update) | domain | Updates the firmware of a Portwright over USB with Portwright's own update code; empty on the web |
 | [`sw_poses`](crates/domain/sw_poses) | domain | Pose sets: the joints of a robot of the project bound to tracks, their text, and the pose at a time |
-| [`sw_panel_files`](crates/domain/sw_panel_files) | domain | Panels as KDL files of a project: the last good text, what each part is bound to, whether it fits the device, and the list of what it may set |
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_programs`](crates/domain/sw_programs) | domain | The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one |
 | [`sw_project_file`](crates/domain/sw_project_file) | domain | A project on disk: its file and its folder of files, found, measured and removed together |
@@ -247,11 +247,8 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_traffic`](crates/domain/sw_traffic) | domain | Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs |
 | [`sw_traffic_source`](crates/domain/sw_traffic_source) | domain | Live traffic of this PC as the source of a module: packets as the items that a capture file gives, with its settings and its filter |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
-<<<<<<< HEAD
 | [`sw_tree_form`](crates/domain/sw_tree_form) | domain | What a person fills in for a value of a model: its fields, shaped by their types, with names, units and ranges |
-=======
 | [`sw_turns`](crates/domain/sw_turns) | domain | How a track says an orientation, and how its thing stands at a time |
->>>>>>> refs/remotes/origin/s/01jan2027-orient-tile
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
 | [`sw_waves`](crates/domain/sw_waves) | domain | The waveforms of simulations and logic analyzers: VCD files read into a track for each signal, and how its items are told |
@@ -292,13 +289,13 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_module_menus`](crates/ui/sw_module_menus) | ui | The entries of modules as the menus of the app show them: on a lane, a selection, a table and a device, and in the menu of modules |
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | The Packets panel: a capture's packets by a filter, one of them as a tree and as bytes |
 | [`sw_orient_ui`](crates/ui/sw_orient_ui) | ui | The Orientation view: the model of a track that says an orientation, large, with its convention, its numbers and their age |
+| [`sw_panel_files_ui`](crates/ui/sw_panel_files_ui) | ui | A panel file of a project drawn with the widgets of the device panels, beside its text |
 | [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, and the window a widget is in |
 | [`sw_pcb_ui`](crates/ui/sw_pcb_ui) | ui | A board's picture as a panel draws it: its parts with outline, line work and pins, each pin in the colour of what it carries |
 | [`sw_plot_curves`](crates/ui/sw_plot_curves) | ui | The curves of other tables in a plot, the scale and the shift of each curve, and the plot as a layout keeps it |
 | [`sw_plot_ui`](crates/ui/sw_plot_ui) | ui | The plots of a project's tables: columns over each other, families, maps and the charts of the sciences |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
 | [`sw_poses_ui`](crates/ui/sw_poses_ui) | ui | The Robot view: a robot in the pose of the playhead, its joints and the tracks that move them, and the import of a robot or a mesh |
-| [`sw_panel_files_ui`](crates/ui/sw_panel_files_ui) | ui | A panel file of a project drawn with the widgets of the device panels, beside its text |
 | [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
