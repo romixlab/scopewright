@@ -1,9 +1,9 @@
 //! The changes of a file: what follows its definitions.
 
-use super::signals::{Kind, Signals, count};
-use super::time::{Moment, Step};
 use super::words::{Word, Words};
 use crate::keep::{Keep, Value};
+use crate::signals::{Kind, Signals, count};
+use crate::time::{Moment, Step};
 use crate::{Level, Levels};
 use sw_items::wave::WAVE_TEXT_MAX;
 use ww_si::units::Item;

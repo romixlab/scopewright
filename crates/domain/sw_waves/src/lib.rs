@@ -12,6 +12,9 @@ mod describe;
 mod import;
 pub mod keep;
 mod levels;
+mod scopes;
+mod signals;
+mod time;
 pub mod vcd;
 
 pub use describe::{LevelsDescriber, TextDescriber};

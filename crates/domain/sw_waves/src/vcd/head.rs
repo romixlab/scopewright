@@ -1,9 +1,9 @@
 //! The definitions of a file: from its start to `$enddefinitions`.
 
-use super::scopes::{NAME_MAX, Scopes};
-use super::signals::{Defined, Signals, count};
-use super::time::Step;
 use super::words::{Word, Words};
+use crate::scopes::{NAME_MAX, Scopes};
+use crate::signals::{Defined, Signals, count};
+use crate::time::Step;
 use core::fmt;
 use std::collections::BTreeSet;
 use ww_si::units::Item;

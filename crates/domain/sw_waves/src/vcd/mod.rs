@@ -8,13 +8,10 @@
 
 mod changes;
 mod head;
-mod scopes;
-mod signals;
-mod time;
 mod words;
 
+pub use crate::scopes::Scopes;
+pub use crate::signals::{Kind, SIGNALS_MAX, Signal, Signals, Told};
+pub use crate::time::{Moment, Step};
 pub use changes::{Changes, Counts, Pause};
 pub use head::{Head, HeadError};
-pub use scopes::Scopes;
-pub use signals::{Kind, SIGNALS_MAX, Signal, Signals, Told};
-pub use time::{Moment, Step};
