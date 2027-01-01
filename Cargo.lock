@@ -10070,6 +10070,7 @@ dependencies = [
  "sw_capture",
  "sw_items",
  "sw_session_clock",
+ "tempfile",
  "ww_api",
  "ww_si",
  "ww_tape",
