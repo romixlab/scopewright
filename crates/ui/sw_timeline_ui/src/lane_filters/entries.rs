@@ -1,13 +1,15 @@
 //! The filter in a lane's menu (TL-380): the entry that opens its field, the matches before and after the cursor, a track of the
-//! matches, and the way to take it off. Every entry shows; one that cannot be used says why.
+//! matches, and the way to take it off. Analyse ▸ Filter, an entry of the analyses, opens the same field for a new track (TL-265).
+//! Every entry shows; one that cannot be used says why.
 
 use super::given::NoMatches;
-use super::known::Known;
+use super::known::{Goal, Known};
 use super::{Lane, Lanes};
 use eventfull_timeline::widget::{LaneAction, LaneActions};
 use eventfull_view::Direction;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::Commands;
+use sw_jobs::filter::FILTER;
 use sw_lane_filter::NotFilterable;
 
 /// The entry that opens the field.
@@ -27,7 +29,8 @@ const READING: &str = "What the lane can be filtered by is still being read";
 /// What an entry asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Asked {
-    Edit,
+    /// The field, for this.
+    Edit(Goal),
     Jump(Direction),
     Keep,
     Off,
@@ -36,7 +39,8 @@ pub(super) enum Asked {
 /// What the entry `id` asks for; `None` for an entry of something else.
 pub(super) fn read_id(id: &str) -> Option<Asked> {
     Some(match id {
-        EDIT => Asked::Edit,
+        EDIT => Asked::Edit(Goal::Dim),
+        FILTER => Asked::Edit(Goal::Track),
         NEXT => Asked::Jump(Direction::Forward),
         PREVIOUS => Asked::Jump(Direction::Backward),
         KEEP => Asked::Keep,
@@ -45,14 +49,33 @@ pub(super) fn read_id(id: &str) -> Option<Asked> {
     })
 }
 
-/// The entries of `rest` in a lane's menu and after them those of its filter, one of `lanes`.
+/// The entries of `rest` in a lane's menu and after them those of its filter, one of `lanes`. Analyse ▸ Filter of `rest` is off
+/// where the events have no field for it.
 pub(super) fn on_lanes((known, lanes): (Known, Lanes), commands: Commands, rest: Option<LaneActions>) -> LaneActions {
     Box::new(move |lane| {
         let mut entries = rest.as_ref().map(|rest| rest(lane)).unwrap_or_default();
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.id == FILTER && entry.off.is_none()) {
+            entry.off = no_track((&known, &lanes), lane);
+        }
         let filter = lanes.of(lane);
         entries.extend(offered(filter.as_ref(), &Offs::of((&known, &lanes, &commands), lane, filter.as_ref())));
         entries
     })
+}
+
+/// Why no filter track is made of `lane`, whose items are events.
+fn no_track((known, lanes): (&Known, &Lanes), lane: LaneTrack) -> Option<String> {
+    if lane.project.is_some() {
+        return Some(COMPARED.to_owned());
+    }
+    // as [Offs::of_fields]: only an open menu is worth a read
+    if !lanes.is_menu_open() {
+        return Some(READING.to_owned());
+    }
+    match known.of(lane.track, Goal::Track) {
+        None => Some(READING.to_owned()),
+        Some(offered) => offered.err().map(|why| why.to_string()),
+    }
 }
 
 /// Why entries of a lane are off.
@@ -85,7 +108,7 @@ impl Offs {
         if !lanes.is_menu_open() {
             return (None, Some(READING.to_owned()));
         }
-        match (known.of(lane.track), filter) {
+        match (known.of(lane.track, Goal::Dim), filter) {
             // the field opens at once and waits there
             (None, _) => (None, Some(READING.to_owned())),
             (Some(Err(why)), _) => (Some(why.to_string()), None),
@@ -180,6 +203,7 @@ mod tests {
     fn each_entry_is_read_back_and_no_other() {
         let entries = offered(None, &Offs::default());
         assert!(entries.iter().all(|entry| read_id(&entry.id).is_some()), "{entries:?}");
+        assert_eq!(read_id(FILTER), Some(Asked::Edit(Goal::Track)), "the analyses' entry opens the field");
         for id in ["filter.compute", "lane_filter.", "look.plain", ""] {
             assert_eq!(read_id(id), None, "{id}");
         }
