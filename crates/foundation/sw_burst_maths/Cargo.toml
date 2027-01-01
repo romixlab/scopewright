@@ -1,0 +1,20 @@
+[package]
+name = "sw_burst_maths"
+description = "The mathematics of bursts: how one decays, whether it rings, its shape, and the groups of bursts that are alike, with the same bits on every PC"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the spectrum a ring is found in
+eventfull_dsp = { workspace = true }
+exact_units = { workspace = true, features = ["counting"] }
+# exponentials and roots with the same bits on every PC and in the browser
+libm = { workspace = true }
+
+[lints]
+workspace = true

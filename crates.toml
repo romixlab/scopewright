@@ -103,6 +103,7 @@ sw_report_api = { layer = "contracts", no_std = true, wasm = true, desc = "Repor
 sw_data_api = { layer = "contracts", no_std = true, wasm = true, desc = "Data commands: what a project keeps beside its recordings, tables, grids, files, scripts and settings, listed, read, made and taken out", deps = ["sw_api_types", "sw_items", "sw_layouts_api", "sw_script_api", "sw_exports_api", "sw_analyses_api", "sw_session_api"] }
 
 # --- foundation
+sw_burst_maths = { layer = "foundation", no_std = true, wasm = true, desc = "The mathematics of bursts: how one decays, whether it rings, its shape, and the groups of bursts that are alike, with the same bits on every PC", deps = [] }
 sw_dbc = { layer = "foundation", no_std = true, wasm = true, desc = "DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units", deps = ["sw_can_items"] }
 sw_describe = { layer = "foundation", wasm = true, desc = "What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type", deps = [] }
 sw_dissect = { layer = "foundation", no_std = true, wasm = true, desc = "Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree", deps = ["sw_decode_api", "sw_net_items", "sw_usb_items"] }
