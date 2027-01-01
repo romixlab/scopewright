@@ -98,8 +98,8 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
 
 /// A run of `track` in `store` that holds bursts found in a series; `None` for a track of something else.
 pub fn bursts_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    let mut runs = analysis::runs_over(store, track).into_iter();
-    runs.map(|run| TrackRef { run, track }).find(|input| (KIND.reads)(store, *input))
+    let inputs = analysis::runs_over(store, track).into_iter().map(|run| TrackRef { run, track });
+    { inputs }.find(|input| (KIND.reads)(store, *input))
 }
 
 /// The entry Analyse ▸ Groups of bursts of a bursts lane.

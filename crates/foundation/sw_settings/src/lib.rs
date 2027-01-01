@@ -174,6 +174,7 @@ mod tests {
             "calls.retry_wait_max",
             "calls.slow_frame",
             "projects.similar_opens",
+            "analysis.threads",
             "analysis.spectrogram.save",
             "analysis.spectrogram.added",
             "analysis.bursts.save",

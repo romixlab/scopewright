@@ -34,7 +34,7 @@ Each area: what it does, its topic of `guide` with worked calls, and its command
 - Comments, markers and links on any place, undo of your own. Topic `views`; `session.threads`, `session.history`.
 - Sharing a project by a link: the person alone, by File, Share by a link…; who opens one only looks.
 - Who may do what: `actors.policy`, `actors.approvals`; `actors.stop` stops an agent, `actors.revoke` ends a grant. The app's
-  own release: `updates.status`.
+  release: `updates.status`.
 
 ## Can it do this?
 
@@ -44,7 +44,7 @@ Each area: what it does, its topic of `guide` with worked calls, and its command
 {"tool":"list","arguments":{"prefix":"session.analyses"}}
 ```
 
-2. `describe` tells the choices a command takes, such as the kinds of an analysis.
+2. `describe` tells the choices a command takes, as kinds of analysis.
 
 ```json
 {"tool":"describe","arguments":{"path":"session.analyses.start"}}
@@ -56,17 +56,17 @@ Each area: what it does, its topic of `guide` with worked calls, and its command
 {"tool":"query","arguments":{"path":"library.decoders"}}
 ```
 
-Some things are done by hand in the window alone. Say that no command does it and that you know of none in the
-window. Never tell of a button or a menu you have not seen; `picture.take` shows what is there.
+Some things are done by hand in the window only. Say no command does it.
+Never tell of a button or a menu you have not seen; `picture.take` shows what is there.
 
 ## Settings
 
-A project may bring settings of its own: `data.settings`, topic `project`. No command changes the person's: they are in
-the Settings window. A shell on the app's computer prints each with its value and origin; a name
+A project may bring settings of its own: `data.settings`, topic `project`. No command changes the person's, in
+the Settings window. A shell on the app's computer prints each with value and origin; a name
 after `show` narrows it:
 
 ```sh
 scopewright config show --origin
 ```
 
-With `--project`, and a project's file or the name of an open one, it prints what holds in that project.
+With `--project` and a project's file or open name, it prints what holds there.

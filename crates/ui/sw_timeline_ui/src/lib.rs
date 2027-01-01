@@ -37,6 +37,7 @@ mod app_bar;
 mod ask;
 #[cfg(not(target_arch = "wasm32"))]
 mod burst_groups;
+#[cfg(not(target_arch = "wasm32"))]
 mod bursts;
 #[cfg(not(target_arch = "wasm32"))]
 mod calling;

@@ -56,6 +56,8 @@ fn connect_a_device_leads_to_the_device_list() {
     crate::keep::until(&mut h, "the inputs listened to", |h| {
         h.query_all_by_label("live").count() == 10 && h.query_all_by_label("not listening").count() == 5
     });
+    // a rate is told once it was measured over a while
+    crate::keep::until(&mut h, "the rates measured", |h| h.query_all_by_label("0 /s").count() == 9);
     crate::picture::picture(&mut h, "devices_connected");
 }
 

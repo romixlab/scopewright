@@ -1080,7 +1080,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends. - A packet lane holds the frames of a capture that pass a display filter (NET-7): the packets of one connection. A filter that is none is refused with the place and the reason. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here. - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track reaches it. Over a run still recorded it starts once that ends. One the person gave the network is sent the track's data, so its start counts as a call that sends data out, and nothing else starts it again.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends. - A packet lane holds the frames of a capture that pass a display filter (NET-7): the packets of one connection. A filter that is none is refused with the place and the reason. - Groups of bursts read a bursts track and the series it was found in (TL-388): a span per burst with its decay time, ring frequency and group. It shows once every burst is measured. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here. - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track reaches it. Over a run still recorded it starts once that ends. One the person gave the network is sent the track's data, so its start counts as a call that sends data out, and nothing else starts it again.",
       "effects": [
         "edit",
         "job"
@@ -1267,7 +1267,7 @@
                 "items": {
                   "$ref": "#/$defs/AnalysisInfo"
                 },
-                "maxItems": 768
+                "maxItems": 832
               }
             },
             "required": [
@@ -14699,6 +14699,87 @@
         ]
       }
     },
+    "scripts.far_texts": {
+      "description": "How full this PC's list of the script texts is that an agent on another PC wrote any of. Persons alone may call it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FarTextsInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.clear_far_texts": {
+      "description": "Empties that list. Each text written so far then counts as the person's own: a run of it no longer asks before it reads a file outside the app's folders. Undo does not take that back. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "picture.tiles": {
       "description": "The open tiles of every project, with the numbers `take` and `private_tile` name them by.",
       "effects": [
@@ -23132,6 +23213,19 @@
           "description": "A part of a packet lane."
         },
         {
+          "type": "object",
+          "properties": {
+            "BurstGroups": {
+              "$ref": "#/$defs/BurstGroupsInfo"
+            }
+          },
+          "required": [
+            "BurstGroups"
+          ],
+          "additionalProperties": false,
+          "description": "A part of a lane of grouped bursts."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -23177,6 +23271,10 @@
         {
           "const": "Packets",
           "description": "The packets of a capture that pass a display filter (NET-7): a lane of frames."
+        },
+        {
+          "const": "BurstGroups",
+          "description": "The bursts of a bursts lane, each with its decay and its group (TL-388): an events lane, a span per burst."
         },
         {
           "type": "string",
@@ -23389,6 +23487,19 @@
           ],
           "additionalProperties": false,
           "description": "A packet lane of a frames track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "BurstGroups": {
+              "$ref": "#/$defs/BurstGroupsSettings"
+            }
+          },
+          "required": [
+            "BurstGroups"
+          ],
+          "additionalProperties": false,
+          "description": "The decay and the groups of a bursts track."
         },
         {
           "type": "string",
@@ -25559,6 +25670,198 @@
       "additionalProperties": false,
       "description": "Which cells `data.cells` answers.",
       "title": "BoxQuery"
+    },
+    "BurstGroupsInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The bursts track it reads."
+        },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the results over `input`'s track it is a part of (TL-249)."
+        },
+        "settings": {
+          "$ref": "#/$defs/BurstGroupsSettings",
+          "description": "How its bursts are fitted and grouped."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that fills it: `session.jobs.one` tells how far it got. `None` for a result found again in an opened project."
+        },
+        "bursts": {
+          "type": "string",
+          "description": "Bursts written. They are written once all are measured, so it is 0 until then. A quantity of Event, written as text with its unit: `5 event`, in whole event (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as event.",
+          "x-quantity": "fixed",
+          "x-unit": "event",
+          "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255). `None` for one over every run whole."
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes.list` does not list."
+        }
+      },
+      "required": [
+        "input",
+        "lane",
+        "settings",
+        "bursts",
+        "output"
+      ],
+      "additionalProperties": false,
+      "description": "A part of a lane of grouped bursts the session made: its input, its settings and the job that fills it.",
+      "title": "BurstGroupsInfo"
+    },
+    "BurstGroupsSettings": {
+      "type": "object",
+      "properties": {
+        "second": {
+          "type": "boolean",
+          "description": "Looks for a second exponential in the decay of a burst; it stays only where the envelope clearly has it."
+        },
+        "by": {
+          "$ref": "#/$defs/BurstsAlike",
+          "description": "What bursts are compared by."
+        },
+        "sizes": {
+          "$ref": "#/$defs/BurstSizes",
+          "description": "The sizes that count, where sizes are compared."
+        },
+        "groups": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "x-min": "1 item",
+              "x-max": "32 item",
+              "description": "A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u8), from 1 item to 32 item. Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+              "x-quantity": "fixed",
+              "x-unit": "item",
+              "x-storage": "u8"
+            }
+          ],
+          "description": "How many groups. `None`: as many as lie clearly apart."
+        },
+        "least": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "x-min": "2 item",
+              "x-max": "1000 item",
+              "description": "A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u16), from 2 item to 1000 item. Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+              "x-quantity": "fixed",
+              "x-unit": "item",
+              "x-storage": "u16"
+            }
+          ],
+          "description": "The fewest bursts that make a group. `None`: 3, or one in 50 where that is more."
+        },
+        "reach": {
+          "type": "string",
+          "x-min": "10 e-1",
+          "x-max": "1000 e-1",
+          "description": "The greatest distance of a burst to its group; one farther from every group is in none. A quantity of Ratio, written as text with its unit: `5 e-1`, in whole e-1 (stored as u16), from 10 e-1 to 1000 e-1. Any unit and prefix that converts exactly is accepted too. A plain number is taken as e-1.",
+          "x-quantity": "fixed",
+          "x-unit": "e-1",
+          "x-storage": "u16"
+        }
+      },
+      "required": [
+        "second",
+        "by",
+        "sizes",
+        "reach"
+      ],
+      "additionalProperties": false,
+      "description": "How the decay of bursts is fitted and how bursts are put into groups.",
+      "title": "BurstGroupsSettings"
+    },
+    "BurstSizes": {
+      "type": "object",
+      "properties": {
+        "length": {
+          "type": "boolean",
+          "description": "Its length."
+        },
+        "peak": {
+          "type": "boolean",
+          "description": "Its peak."
+        },
+        "energy": {
+          "type": "boolean",
+          "description": "Its energy."
+        },
+        "decay": {
+          "type": "boolean",
+          "description": "Its decay time. A burst that does not decay is in no group then."
+        },
+        "frequency": {
+          "type": "boolean",
+          "description": "Its ring frequency. A burst that does not ring is in no group then."
+        },
+        "spacing": {
+          "type": "boolean",
+          "description": "The time since the burst before."
+        }
+      },
+      "required": [
+        "length",
+        "peak",
+        "energy",
+        "decay",
+        "frequency",
+        "spacing"
+      ],
+      "additionalProperties": false,
+      "description": "The sizes of a burst that count, each by its ratio: twice as long is as far off as half.",
+      "title": "BurstSizes"
+    },
+    "BurstsAlike": {
+      "oneOf": [
+        {
+          "const": "Sizes",
+          "description": "The sizes that are turned on."
+        },
+        {
+          "const": "Shape",
+          "description": "The shape: the height in eight equal parts of each burst, whatever its length and its peak."
+        },
+        {
+          "const": "Both",
+          "description": "The shape and the sizes that are turned on. The shape counts as much as one size."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What bursts are compared by.",
+      "title": "BurstsAlike"
     },
     "BurstsInfo": {
       "type": "object",
@@ -31918,7 +32221,7 @@
         },
         {
           "const": "Once",
-          "description": "Once, until play starts anew."
+          "description": "Once, until play starts anew, or in a recording."
         },
         {
           "type": "string",
@@ -32096,6 +32399,10 @@
         {
           "const": "AsCheck",
           "description": "A check of the recording, without playing."
+        },
+        {
+          "const": "OnItem",
+          "description": "An item of a recording that matches (SCR-15). The entry's settings name the track and the condition as JSON, such as `{\"track\": 7, \"filter\": \"id == 0x80\"}`: the filter is one that `session.lane_filters.set` takes. The item's time is the place that `here` tells the script. With [EntryPasses::Once] it starts once in a recording, with [EntryPasses::Each] at most `per_minute` times a minute, 10 where the settings do not say."
         },
         {
           "type": "string",
@@ -33381,6 +33688,42 @@
       "additionalProperties": false,
       "description": "One entry of a run's facts track: its place among the run's [Entry] records in track order, from 0.",
       "title": "FactRef"
+    },
+    "FarTextsInfo": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "string",
+          "description": "The texts it names. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "count_max": {
+          "type": "string",
+          "description": "The most it names. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "is_full": {
+          "type": "boolean",
+          "description": "Whether a text found no room: each script it does not name asks before it reads a file outside the app's folders."
+        },
+        "is_unread": {
+          "type": "boolean",
+          "description": "Whether it did not read whole, which makes the same scripts ask."
+        }
+      },
+      "required": [
+        "count",
+        "count_max",
+        "is_full",
+        "is_unread"
+      ],
+      "additionalProperties": false,
+      "description": "How full the list is. Each revision of a script is a text of its own.",
+      "title": "FarTextsInfo"
     },
     "Fate": {
       "oneOf": [
@@ -41326,7 +41669,7 @@
         "settings": {
           "type": "string",
           "maxLength": 512,
-          "description": "What a check is set to, as JSON; empty for none. At most 512 bytes of UTF-8."
+          "description": "What a check is set to, or what an entry waits for, as JSON; empty for none. At most 512 bytes of UTF-8."
         }
       },
       "required": [
@@ -50996,6 +51339,74 @@
           ],
           "additionalProperties": false,
           "description": "A recording started its script, which waits for what it looks for."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Watching": {
+              "type": "object",
+              "properties": {
+                "is_on": {
+                  "type": "boolean",
+                  "description": "Whether that recording goes on. Else this is how it went."
+                },
+                "fired": {
+                  "type": "string",
+                  "description": "How often it started its script. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u32"
+                },
+                "left_out": {
+                  "type": "string",
+                  "description": "How many matches did not start it: past its limit, or while too many waited for its script to end. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u32"
+                },
+                "behind": {
+                  "type": "string",
+                  "description": "How far what it judged last lies behind the newest. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "ms",
+                  "x-storage": "u32"
+                },
+                "missed": {
+                  "type": "string",
+                  "description": "How many items memory dropped before they were judged. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "trouble": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 512,
+                      "description": "At most 512 bytes of UTF-8."
+                    }
+                  ],
+                  "description": "Why it judges nothing now, or not all."
+                }
+              },
+              "required": [
+                "is_on",
+                "fired",
+                "left_out",
+                "behind",
+                "missed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Watching"
+          ],
+          "additionalProperties": false,
+          "description": "The last recording had it wait for an item that matches, and start its script then."
         },
         {
           "type": "string",
