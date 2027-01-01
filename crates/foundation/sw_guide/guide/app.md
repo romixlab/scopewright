@@ -25,8 +25,8 @@ Each area: what it does, its topic of `guide` with worked calls, and its command
   their date or by hand. Topic `sound`; `session.tapes.open_file`.
 - Network captures (pcap, pcapng): packets by a filter, one packet as a tree, headers and connections as tracks. Topic
   `network`; `net`. Live packets of this PC: `traffic`. Cameras: `cameras`; `camera`.
-- MCAP files of ROS 2 or Foxglove: numbers, states, logs and CAN frames as tracks. VCD files of a simulation or a logic
-  analyzer: a track per signal. Both by `session.tapes.open_file`, topic `record`.
+- MCAP files of ROS 2 or Foxglove: numbers, states, logs and CAN frames as tracks. VCD, FST and GHW files of a simulation
+  or a logic analyzer: a track per signal. Both by `session.tapes.open_file`, topic `record`.
 - Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV, MCAP, raw IQ and more). Topic `sound`;
   `session.exports`.
 - Sound inputs with level, rate and bits: `session.inputs`.

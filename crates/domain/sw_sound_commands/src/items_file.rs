@@ -70,6 +70,10 @@ pub(crate) enum ItemsFile {
     Mcap,
     /// The waveforms of a VCD file (FILE-38).
     Vcd,
+    /// The waveforms of an FST file (FILE-40).
+    Fst,
+    /// The waveforms of a GHW file (FILE-40).
+    Ghw,
 }
 
 impl ItemsFile {
@@ -84,12 +88,18 @@ impl ItemsFile {
         if sw_imports::VCD_EXTENSIONS.contains(&extension) {
             return Some(Self::Vcd);
         }
+        if sw_imports::FST_EXTENSIONS.contains(&extension) {
+            return Some(Self::Fst);
+        }
+        if sw_imports::GHW_EXTENSIONS.contains(&extension) {
+            return Some(Self::Ghw);
+        }
         sw_imports::PACKETS_EXTENSIONS.contains(&extension).then_some(Self::Packets)
     }
 
     /// The kind of `source`, whose extension says it is `self`: a capture may hold CAN frames instead of packets.
     fn by_head(self, source: &SourceFile) -> Reply<Self> {
-        if matches!(self, Self::Mcap | Self::Vcd) {
+        if matches!(self, Self::Mcap | Self::Vcd | Self::Fst | Self::Ghw) {
             return Ok(self);
         }
         let head = source.head(HEAD).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
@@ -98,7 +108,7 @@ impl ItemsFile {
 
     /// The kind of file that `reader` reads; `None` for one that reads no items.
     fn read_by(reader: &ReaderId) -> Option<Self> {
-        let kinds = [Self::Packets, Self::CanLog, Self::Mcap, Self::Vcd];
+        let kinds = [Self::Packets, Self::CanLog, Self::Mcap, Self::Vcd, Self::Fst, Self::Ghw];
         kinds.into_iter().find(|kind| kind.reader() == *reader)
     }
 
@@ -109,6 +119,8 @@ impl ItemsFile {
             Self::CanLog => sw_imports::can_log_reader(),
             Self::Mcap => sw_imports::mcap_reader(),
             Self::Vcd => sw_imports::vcd_reader(),
+            Self::Fst => sw_imports::fst_reader(),
+            Self::Ghw => sw_imports::ghw_reader(),
         }
     }
 
@@ -118,7 +130,7 @@ impl ItemsFile {
             Self::Packets => Some(FileDate::Packets),
             Self::CanLog => Some(FileDate::CanLog),
             Self::Mcap => Some(FileDate::Mcap),
-            Self::Vcd => None,
+            Self::Vcd | Self::Fst | Self::Ghw => None,
         }
     }
 
@@ -127,7 +139,7 @@ impl ItemsFile {
     fn decoder(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Packets => Some(("net", FRAMES_LABEL)),
-            Self::CanLog | Self::Mcap | Self::Vcd => None,
+            Self::CanLog | Self::Mcap | Self::Vcd | Self::Fst | Self::Ghw => None,
         }
     }
 }

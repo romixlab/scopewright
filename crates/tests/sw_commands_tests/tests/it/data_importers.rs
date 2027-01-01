@@ -91,6 +91,9 @@ async fn a_sound_a_capture_a_can_log_and_files_of_values_come_onto_the_timeline(
     std::fs::write(&mcap, include_bytes!("../../../../../fuzz/corpus/mcap/by_hand")).expect("written");
     let vcd = folder.join("adder.vcd");
     std::fs::write(&vcd, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
+    let (fst, ghw) = (folder.join("adder.fst"), folder.join("adder.ghw"));
+    std::fs::write(&fst, include_bytes!("../../../../../fuzz/corpus/fst/all")).expect("written");
+    std::fs::write(&ghw, include_bytes!("../../../../../fuzz/corpus/ghw/all")).expect("written");
     let mut tracks = 0;
     for (name, at) in [
         ("Audio", &wav),
@@ -98,6 +101,8 @@ async fn a_sound_a_capture_a_can_log_and_files_of_values_come_onto_the_timeline(
         ("CAN log", &capture),
         ("MCAP", &mcap),
         ("VCD", &vcd),
+        ("FST", &fst),
+        ("GHW", &ghw),
     ] {
         let importer = named(&bench, name).await;
         let job = import(&bench, &Bench::person(), new(disk(at), importer, "")).await;

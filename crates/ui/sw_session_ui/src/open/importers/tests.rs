@@ -3,7 +3,7 @@ use crate::open::{Filter, PickKind};
 use std::path::Path;
 use sw_api::sw_data_api::{ImporterEntryOwned, ImporterMakes, ImporterState, StepModuleInfoOwned, StepRefOwned};
 use sw_modules::VIEWERS;
-use sw_readers::{CAN_LOG, CSV, IMPORTERS, LABSPEC, MCAP, MODULE, Makes, PACKETS, SOUND, SOUND_RAW, VCD};
+use sw_readers::{CAN_LOG, CSV, FST, GHW, IMPORTERS, LABSPEC, MCAP, MODULE, Makes, PACKETS, SOUND, SOUND_RAW, VCD};
 use ve_basics::actions::Actions;
 use ww_api::prelude::MaxLen;
 
@@ -80,7 +80,7 @@ fn names(filters: &[Filter]) -> Vec<&str> {
 fn the_menu_has_every_importer_without_an_action_by_what_it_makes() {
     let mut actions = Actions::from_list([]);
     with([of_module("spectra", "Spectra", "spx")]).show_in(&mut actions, None);
-    assert_eq!(labels(&actions, TRACKS_MENU.0), ["CAN log…", "MCAP…", "VCD…", "Raw samples…"]);
+    assert_eq!(labels(&actions, TRACKS_MENU.0), ["CAN log…", "MCAP…", "VCD…", "FST…", "GHW…", "Raw samples…"]);
     assert_eq!(labels(&actions, TABLES_MENU.0), ["LabSpec spectrum…", "Spectra, from Lab…"]);
     assert_eq!(labels(&actions, KEPT_MENU.0), ["Picture…", "Note…", "Text…"]);
     let entries = actions.dynamic(TABLES_MENU.0).expect("it is there").entry_list().to_vec();
@@ -162,6 +162,8 @@ fn import_a_file_shows_every_kind_first_and_can_show_all() {
             "DBC files",
             "MCAP",
             "VCD",
+            "FST",
+            "GHW",
             "Raw samples",
             "Picture",
             "Note",
@@ -174,7 +176,7 @@ fn import_a_file_shows_every_kind_first_and_can_show_all() {
     let every = &filters[0].endings;
     assert!(
         [
-            "wav", "csv", "ngs", "pcapng", "log", "mcap", "vcd", "raw", "spx", "png", "md", "dbc", "urdf", "stl"
+            "wav", "csv", "ngs", "pcapng", "log", "mcap", "vcd", "fst", "ghw", "raw", "spx", "png", "md", "dbc", "urdf", "stl"
         ]
         .iter()
         .all(|ending| every.iter().any(|known| known == ending))
@@ -199,7 +201,9 @@ fn an_importer_asks_for_its_own_files_first() {
     let own = |id: &str| importers.chosen(&format!("{MODULE}/{id}")).expect("it is there").expect("it can be used");
     assert!(own(CAN_LOG).opens_at_once && own(PACKETS).opens_at_once);
     assert!(own(MCAP).opens_at_once);
-    assert!(!own(VCD).opens_at_once, "the window asks which scopes");
+    for waves in [VCD, FST, GHW] {
+        assert!(!own(waves).opens_at_once, "the window asks which scopes of {waves}");
+    }
     assert_eq!(own(MCAP).ask.filters, [Filter::new("MCAP", ["mcap"]), Filter::new("All files", ["*"])]);
     let log = own(CAN_LOG).ask;
     assert_eq!(log.kind, PickKind::Packets, "several, with DBC files");

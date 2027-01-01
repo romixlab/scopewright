@@ -141,6 +141,7 @@ mod session;
 mod sessions;
 mod share;
 mod similar;
+mod simulation_files;
 mod slot_sources;
 mod slots;
 mod sound;

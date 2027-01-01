@@ -16,12 +16,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/data_importers.rs
   - crates/product/scopewright/tests/it/import_menu.rs
   - fuzz/fuzz_targets/vcd.rs
-related: [FILE-3, FILE-26, FILE-28, DATA-15, LA-1, GPIO-3]
+related: [FILE-3, FILE-26, FILE-28, FILE-40, DATA-15, LA-1, GPIO-3]
 agents:
   area: files
   can: Open a VCD file of a simulation or logic analyzer, a track for each signal, and pick its scopes.
   reach: [session.tapes.open_file, data.import]
-  lacks: FST and GHW files are not read.
   words: [waveform, simulation, Verilog, VHDL, GTKWave]
 ---
 
@@ -41,8 +40,5 @@ in all of it, and `data.import` the scopes named in the setting `scopes` of the 
   timeline. A second name of a signal makes no track of its own and is told.
 - Limits: 1,000 signals at once, 4,096 bits a signal, 1,024 scopes in the list, scopes 64 deep. A longer list has the outer
   scopes alone.
-- Left: FST and GHW. The `wellen` crate reads both without C, but it panics on damaged files, sizes memory by numbers in
-  them and holds a GHW file whole. It also reads by itself, where a reader here is handed the bytes. Both need a reader
-  of their own, FST with its LZ4 and zlib blocks, GHW with its table of types.
 - Left: a lane that draws levels as a waveform. The store has banks, one track for the level changes of many signals, but no
   lane draws them and a reader cannot hand them over. So a signal is a track of items with their values as text.
