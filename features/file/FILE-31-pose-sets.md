@@ -41,9 +41,9 @@ pose-set model="files/models/crane/crane.urdf" {
 - Done: a joint names a track by the role of its device and its path there, then a field or a channel. Its value is
   sign x number x unit / ratio + zero. A sliding joint takes lengths, a turning one takes angles.
 - Done: the unit of the track holds. A unit in the binding has to be of the same kind; without either there is no value.
-- Written, not yet compiled: a track of a file, such as a robot log in MCAP, is named by its file without the ending in place of
+- Done: a track of a file, such as a robot log in MCAP, is named by its file without the ending in place of
   a device: `track="arm_log/arm.shoulder" field="value"`. Another log needs another binding, and two files of one name count as one.
-- Written, not yet compiled: a number that carries its unit in each item is read by it. Radians, degrees, turns, metres and
+- Done: a number that carries its unit in each item is read by it. Radians, degrees, turns, metres and
   millimetres convert, and arrows and colours convert their rates too. `poses.bind` refuses a track of another dimension and says why.
 - Done: the base takes a quaternion or three angles. The order, the direction and which way Z points have to be said.
 - Done: `poses.pose` gives each joint its own last sample at or before the time, with its age. Where there is none it says
