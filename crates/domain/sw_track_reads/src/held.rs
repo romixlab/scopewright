@@ -7,6 +7,7 @@ use super::clocks::Clocks;
 use super::in_file::source_in_file;
 use super::numbers::NoNumbers;
 use super::{TrackHost, marks, name, tick, unknown, unread};
+use core::cmp::Reverse;
 use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -36,8 +37,8 @@ pub struct Held {
     placement: Arc<Placement>,
     /// The timeline's lanes, which name the tracks.
     lanes: Arc<Tracks>,
-    /// Which runs show each track on the timeline.
-    shown: BTreeMap<TrackId, BTreeSet<RunId>>,
+    /// Which runs show each track on the timeline, the lowest layer first.
+    shown: BTreeMap<TrackId, Vec<RunId>>,
     /// The runs of the tapes, oldest tape first, then those on no tape.
     runs: Vec<HeldRun>,
 }
@@ -59,6 +60,22 @@ pub struct HeldRun {
 
 /// APIs decoded, by hash; `None` for one that does not decode.
 type Apis = BTreeMap<Vec<u8>, Option<Arc<ApiBundleOwned>>>;
+
+/// Which of two recordings of a source counts where both say a number of the same time, the greater one: that on the higher layer
+/// of the timeline, then one that shows there at all, then the first in the list of the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Precedence {
+    /// The lowest layer is 0; `None` for a recording that does not show.
+    layer: Option<usize>,
+    place: Reverse<usize>,
+}
+
+impl Precedence {
+    /// That of the recording at `place` in the list of the session, which does not show on the timeline.
+    pub const fn of_place(place: usize) -> Self {
+        Self { layer: None, place: Reverse(place) }
+    }
+}
 
 /// One track of a run.
 pub struct Found {
@@ -122,6 +139,15 @@ impl HeldRun {
 }
 
 impl Held {
+    /// Which the track `found` is of two that say a number of the same time; its run is at `place` in the list of the session.
+    pub(super) fn precedence(&self, found: &Found, place: usize) -> Precedence {
+        let track = found.info.track;
+        let layers = self.shown.get(&track.track);
+        // a run put there more than once counts where it lies highest
+        let layer = layers.and_then(|runs| runs.iter().rposition(|run| *run == track.run));
+        Precedence { layer, place: Reverse(place) }
+    }
+
     /// The runs `session` holds now.
     ///
     /// # Errors

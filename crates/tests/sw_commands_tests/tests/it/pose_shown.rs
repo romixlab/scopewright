@@ -52,8 +52,8 @@ async fn crane(bench: &Bench, lines: &[&str]) {
 fn recorded(bench: &Bench, (nonce, start, rate): (u64, i64, u32), tracks: &[(&str, Vec<f64>)]) {
     let captures = bench.commands.captures();
     let clock = captures.file_clock(nonce);
-    record(bench, (nonce, clock), ("arm", rate), tracks);
     captures.place_file(clock, Tick(start * MILLISECOND)).expect("placed");
+    record(bench, (nonce, clock), ("arm", rate), tracks);
 }
 
 /// The arm a quarter turn to the left and lifted by 100 mm, with 3 N ahead of its hand, 4 N below it, 2 kN at its lift and -2 Nm

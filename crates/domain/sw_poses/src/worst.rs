@@ -7,7 +7,6 @@ use crate::bound::as_binding;
 use crate::ghost::{between, kind_of, moved, off, size};
 use crate::moment::{Mover, pick_of};
 use crate::{Answer, short};
-use core::cmp::Reverse;
 use core::iter::Peekable;
 use std::collections::BinaryHeap;
 use std::sync::atomic::AtomicBool;
@@ -18,7 +17,7 @@ use sw_poses_api::{
     WorstMomentOwned, WorstMomentsOwned,
 };
 use sw_robot::{Kind, Robot};
-use sw_track_reads::{Reply, TrackHost, Within, steps_of, tick, time, unknown};
+use sw_track_reads::{Precedence, Reply, TrackHost, Within, steps_of, tick, time, unknown};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
@@ -141,8 +140,8 @@ pub(crate) struct Held {
     pub(crate) until: Tick,
     /// When its sample was taken.
     pub(crate) since: Tick,
-    /// The place of its recording.
-    pub(crate) recording: usize,
+    /// Which of two samples of one time counts: that of the recording with the greater one.
+    pub(crate) precedence: Precedence,
     /// Radians or metres; `None` for a number that is no value of the joint.
     pub(crate) value: Option<f64>,
 }
@@ -177,7 +176,7 @@ pub(crate) fn lines(
             from: tick(step.from),
             until: tick(step.until),
             since: tick(step.since),
-            recording: step.recording,
+            precedence: step.precedence,
             value,
         };
         if let Some(line) = lines.get_mut(*line) {
@@ -191,7 +190,7 @@ pub(crate) fn lines(
 }
 
 /// `held` of several recordings as one line. Where two hold a value, that of the later sample counts, and of two as late the one of
-/// the first recording: as the pose at one time has it.
+/// the recording with the greater precedence: as the pose at one time has it.
 fn one_line(mut held: Vec<Held>) -> Vec<Held> {
     held.sort_by_key(|held| (held.from, held.until));
     let is_apart = held.windows(2).all(|pair| matches!(pair, [one, next] if one.until <= next.from));
@@ -207,7 +206,7 @@ fn one_line(mut held: Vec<Held>) -> Vec<Held> {
     for pair in edges.windows(2) {
         let [from, until] = *pair else { continue };
         while let Some((place, next)) = coming.next_if(|(_, next)| next.from <= from) {
-            holding.push((next.since, Reverse(next.recording), place));
+            holding.push((next.since, next.precedence, place));
         }
         let has_ended = |place: usize| held.get(place).is_none_or(|held| held.until <= from);
         while holding.peek().is_some_and(|(_, _, place)| has_ended(*place)) {
@@ -280,7 +279,7 @@ mod tests {
             from: Tick(from),
             until: Tick(until),
             since: Tick(from),
-            recording,
+            precedence: Precedence::of_place(recording),
             value: Some(value),
         }
     }

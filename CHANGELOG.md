@@ -608,6 +608,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A link to a track without a lane, such as acts of a closed run, finds it by name (PLAT-86).
 - The button that takes a field off an axis of an XY view draws its cross (TL-383).
 - An error of a call tells its whole text, such as where to switch following on; 17 were cut (AI-5).
+- Each example of a packet filter works, and an error points at where its expression begins (TL-380).
+- Of two recordings of a robot over one time, the top one on the timeline gives the pose (FILE-31).
+- `poses.find` counts no recording that ended before the move as looked at (FILE-33).
+- A joint of a robot can be bound to a track on a clock of its own (FILE-32).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).
 - `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).

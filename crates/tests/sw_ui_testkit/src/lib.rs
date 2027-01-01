@@ -10,6 +10,10 @@ use im_promise::Manual;
 use std::sync::Arc;
 use sw_commands::SettledTasks;
 
+mod gpu;
+
+pub use gpu::GpuRest;
+
 /// How many times a frame waits for the session's work and runs the calls that work answered, at most: each round may
 /// start more work.
 const SETTLE_ROUNDS_MAX: usize = 100;

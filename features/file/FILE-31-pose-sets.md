@@ -48,6 +48,7 @@ pose-set model="files/models/crane/crane.urdf" {
 - Done: the base takes a quaternion or three angles. The order, the direction and which way Z points have to be said.
 - Done: `poses.pose` gives each joint its own last sample at or before the time, with its age. Where there is none it says
   why; that is never told as 0. A value beyond a limit stays as it is, and by how much it is beyond is told.
+- Done: where two recordings of a track have a value at the same time, the one on top of the timeline counts.
 - Done: tracks on several clocks are read through the clock maps. The largest known error is told, and how many values
   have an error nobody knows.
 - Done: `poses.part` tells where a part of the robot is.

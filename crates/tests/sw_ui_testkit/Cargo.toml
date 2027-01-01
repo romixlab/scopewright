@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 egui = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+egui-wgpu = { workspace = true }
 # "fixed-version": every UI test binary that depends on this crate reports a fixed api version for the fakes, so a
 # release changes no snapshot that shows it (feature unification turns it on workspace-wide for that binary).
 sw_fake_device = { workspace = true, features = ["fixed-version"] }

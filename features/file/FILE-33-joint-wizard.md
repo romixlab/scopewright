@@ -32,6 +32,7 @@ joint by hand, there and back.
   answers the bindings that fit, as `poses.bind` takes them, the surest first.
 - Done: each number is judged against its own noise. One that went to one side and came back is a candidate. Noise alone gives
   none, and the wizard says "Nothing moved". Two numbers that moved are two candidates.
+- Done: a recording that ended before the time of the move is not looked at, and not counted.
 - Done: a speed, a counter and a number in another unit are named with the reason, and never proposed.
 - Done: a move by eye counts within 15 % and gives the common gear that fits best; other gears that fit are named. A measured
   move counts within 2 % and gives an uncommon ratio too.

@@ -222,7 +222,7 @@ impl Fields {
     #[must_use]
     pub fn examples(&self) -> Vec<String> {
         match &self.of {
-            Of::Packets => ["tcp.port == 443", "dns or icmp", "ip.addr == 192.0.2.0/24"].map(str::to_owned).into(),
+            Of::Packets => ["tcp.port == 443", "arp or icmp", "ip.addr == 192.0.2.0/24"].map(str::to_owned).into(),
             Of::Can(database) => {
                 let mut texts = vec!["id == 0x123".to_owned(), "id in 0x100..=0x1FF && length == 8".to_owned()];
                 let signal = database.as_ref().and_then(|database| signal_names(database).next());
