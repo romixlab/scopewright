@@ -12,6 +12,7 @@
 mod actors;
 mod always;
 mod approvals;
+mod far_texts;
 mod grants;
 mod model;
 mod policy;
@@ -30,6 +31,7 @@ use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
 pub use always::AlwaysPanel;
+pub use far_texts::FarTextsPanel;
 pub use model::Now;
 pub use sw_panels::Api;
 pub use waiting::Waiting;

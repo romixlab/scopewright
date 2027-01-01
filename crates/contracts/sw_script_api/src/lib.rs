@@ -9,12 +9,14 @@
 
 mod check;
 pub mod entries;
+mod far;
 mod run;
 pub mod start;
 mod text;
 
 pub use check::*;
 pub use entries::*;
+pub use far::*;
 pub use run::*;
 pub use start::*;
 pub use text::*;
@@ -102,6 +104,15 @@ pub trait ScriptsApi {
 
     /// The script this PC plays on its start page.
     ww_impl!(start: StartApi);
+
+    /// How full this PC's list of the script texts is that an agent on another PC wrote any of. Persons alone may call it.
+    #[effect(read)]
+    fn far_texts() -> Result<FarTextsInfo, ScriptsError>;
+
+    /// Empties that list. Each text written so far then counts as the person's own: a run of it no longer asks before it
+    /// reads a file outside the app's folders. Undo does not take that back. Persons alone may call it.
+    #[effect(persist)]
+    fn clear_far_texts() -> Result<(), ScriptsError>;
 }
 
 /// Why a script command was refused.

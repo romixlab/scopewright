@@ -6,6 +6,6 @@ mod lanes;
 mod mesh;
 mod read;
 
-pub use lanes::{ModelLanes, Named, named};
+pub use lanes::{ModelLanes, OfTracks, of_tracks};
 pub use mesh::{MESH_TRIANGLES_MAX, drawn};
 pub use read::{Loaded, Shape, of_file};

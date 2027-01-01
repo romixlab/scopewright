@@ -27,7 +27,7 @@ use sw_linked_ui::exporting::fact;
 use sw_linked_ui::exporting::{range, ticks};
 use sw_linked_ui::linked::lane_theme;
 use sw_linked_ui::names::lane_name;
-use sw_models_ui::{ModelLanes, Named};
+use sw_models_ui::{ModelLanes, OfTracks};
 
 /// The passes after which the lanes of a running recording are taken as they are: its store never comes to rest.
 const LIVE_PASSES: u32 = 300;
@@ -59,7 +59,7 @@ pub(crate) struct Lanes {
     /// The lights the host gave the lanes on screen.
     states: Vec<(LaneTrack, LaneState)>,
     /// The models of the tracks with one of their own.
-    models: Named,
+    models: OfTracks,
     /// Whether the session recorded.
     live: bool,
     /// The lane whose menu asked for it.
@@ -115,7 +115,7 @@ impl Lanes {
             levels: crate::levels::given(ctx),
             texts: heads.texts.clone(),
             states: drawn.marked.iter().filter_map(state).collect(),
-            models: sw_models_ui::named(ctx, (commands, commands.focused())),
+            models: sw_models_ui::of_tracks(ctx, (commands, commands.focused())),
             live: now.records,
             lane,
             of: PictureOf { view: LANE, span: None, at: None, beside: None },
@@ -165,7 +165,7 @@ impl Lanes {
             levels: crate::levels::given(ctx),
             texts: sw_jobs::heads::of(&known, folds::Folds::of(commands).wall_zero()),
             states: Vec::new(),
-            models: sw_models_ui::named(ctx, (commands, commands.focused())),
+            models: sw_models_ui::of_tracks(ctx, (commands, commands.focused())),
             live: now.records,
             lane: LaneTrack::of(track),
             of: PictureOf { view: LANE, span, at: None, beside: None },

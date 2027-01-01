@@ -227,6 +227,12 @@ impl Store {
         new
     }
 
+    /// Takes the mark of [Self::note_far] off every script, also off one that an undo may bring back.
+    pub fn forget_far(&mut self) {
+        self.scripts.values_mut().for_each(|kept| kept.far = FarText::Absent);
+        self.gone.values_mut().for_each(|(_, far)| *far = FarText::Absent);
+    }
+
     /// The agent on another PC that wrote any of `script`.
     ///
     /// # Errors

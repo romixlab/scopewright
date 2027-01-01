@@ -16,6 +16,7 @@ mod agreed;
 mod drafts;
 mod ending;
 mod entering;
+mod far;
 mod host;
 mod listing;
 mod marks;
@@ -46,9 +47,9 @@ use sw_actors::FarText;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
 use sw_script::{Checked, Follow, Language, Named, Runs, Store, Table, check, store};
 use sw_script_api::{
-    CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
-    ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
-    TextChangeOwned,
+    CheckReportOwned, FarTextsInfo, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId,
+    ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned,
+    ScriptUse, ScriptsError, TextChangeOwned,
 };
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
@@ -248,6 +249,15 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         self.caller(cx).map(|caller| caller.id)
     }
 
+    /// Refuses a caller that is no person, with `why`. The gate refuses it before; this holds without one too.
+    fn for_person(&self, cx: &CallContext, why: &'static str) -> Result<(), Error> {
+        if self.caller(cx)?.kind == ActorKind::Person {
+            Ok(())
+        } else {
+            Err(Error::denied(why))
+        }
+    }
+
     /// `run`, when it is one of the caller's session that the caller sees.
     fn run_of(&self, cx: &CallContext, run: ScriptRunId) -> Reply<ScriptRunId> {
         let session = self.session(cx)?;
@@ -424,9 +434,7 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
     }
 
     async fn leave_unguarded(&self, cx: &CallContext, run: ScriptRunId) -> Reply<()> {
-        if self.caller(cx)?.kind != ActorKind::Person {
-            return Err(Error::denied("only the person says that outputs may go on without a host").into());
-        }
+        self.for_person(cx, "only the person says that outputs may go on without a host")?;
         let run = self.run_of(cx, run)?;
         match self.host.scripting().runs.leave_unguarded(run).await {
             None => Err(CallError::Api(ScriptsError::UnknownRun)),
@@ -434,6 +442,16 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
             // the run's output has the reason
             Some(Err(_)) => Err(CallError::Api(ScriptsError::NotLeft)),
         }
+    }
+
+    async fn far_texts(&self, cx: &CallContext) -> Reply<FarTextsInfo> {
+        self.for_person(cx, "only the person sees which scripts hold text of an agent on another PC")?;
+        Ok(far::info(&**self.host).await?)
+    }
+
+    async fn clear_far_texts(&self, cx: &CallContext) -> Reply<()> {
+        self.for_person(cx, "only the person takes the mark off the scripts of agents on other PCs")?;
+        Ok(far::clear(&**self.host).await?)
     }
 }
 

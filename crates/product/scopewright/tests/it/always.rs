@@ -1,6 +1,7 @@
 //! What is always allowed on this PC, on the Agents page of the Settings window (AI-42).
 
 use crate::keep::until;
+use crate::project_layout::on_files;
 use crate::settled::TestSession;
 use crate::ui::app_on;
 use egui_kittest::kittest::Queryable as _;
@@ -63,4 +64,38 @@ fn the_agents_page_lists_what_is_always_allowed_and_takes_it_back() {
     h.get_by_label("Codex on ann@build-1");
     let text = std::fs::read_to_string(folder.path().join("grants.json")).expect("the file");
     assert!(!text.contains("Claude"), "{text}");
+}
+
+/// A full list of the scripts of agents on other PCs is cleared after a question that says what that means (AI-32).
+#[test]
+fn the_agents_page_clears_a_full_list_of_scripts_of_other_pcs() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let list = folder.path().join("library").join("far-scripts.txt");
+    std::fs::create_dir_all(list.parent().expect("a folder")).expect("made");
+    std::fs::write(&list, format!("{}\nfull\n", "ab".repeat(32))).expect("written");
+    let kept = || std::fs::read_to_string(&list).expect("the file");
+
+    let mut h = app_on(on_files(folder.path()));
+    h.set_size(egui::vec2(1100.0, 1400.0));
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().open_settings("mcp");
+    until(&mut h, "how full the list is", |h| h.query_by_label("1 of 32768 texts").is_some());
+    h.get_by_label_contains("The list is full");
+    h.get_by_label("Clear the list…").scroll_to_me();
+    h.run_steps(8);
+    h.get_by_label("Clear the list…").click();
+    until(&mut h, "the question", |h| {
+        h.query_by_label_contains("loses its mark and counts as yours").is_some()
+    });
+    h.get_by_label("Cancel").click();
+    until(&mut h, "no question", |h| h.query_by_label("Clear the list…").is_some());
+    assert!(kept().contains("full"), "nothing was cleared");
+
+    h.get_by_label("Clear the list…").click();
+    until(&mut h, "the question", |h| h.query_by_label("Clear the list").is_some());
+    h.get_by_label("Clear the list").click();
+    until(&mut h, "an empty list", |h| h.query_by_label("0 of 32768 texts").is_some());
+    assert_eq!(kept(), "");
+    assert!(h.query_by_label_contains("The list is full").is_none());
+    assert!(h.get_by_label("Clear the list…").accesskit_node().is_disabled(), "there is nothing to clear");
 }

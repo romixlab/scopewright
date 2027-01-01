@@ -25,6 +25,8 @@ const UNTOLD: &[(&str, &str)] = &[
     ("reports.open", PERSON),
     ("reports.save", PERSON),
     ("reports.set", PERSON),
+    ("scripts.clear_far_texts", PERSON),
+    ("scripts.far_texts", PERSON),
     ("scripts.leave_on", PERSON),
     ("scripts.leave_unguarded", PERSON),
     ("scripts.start.set", PERSON),

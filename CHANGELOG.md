@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
+- Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).
 - A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
 - `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
 - `average(input, from, to)` in an analysis script adds a mean with the spread of its samples (TL-387).
@@ -583,6 +584,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
 - The README shows the demo, how to install, what works with and without a Portwright, and what is unfinished (PLAT-60).
 - Captures and streams of a logic analyzer store only where the channels change, so quiet lines take little room (LA-1).
 - A filter track of `id >= 256` is named "id from 256", not by the number just below it (TL-263).
@@ -626,6 +628,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Two orientation tracks with the same label no longer share a model on their lanes (TL-385).
 - The items and tables of a bank of signals begin with the level each signal has at its start (LA-4).
 - Edge timing counts the first edge of a signal of a bank (TL-375).
 - A new area of commands no longer stops a saved script with a variable or function of that name (SCR-1).

@@ -72,6 +72,36 @@ pub(crate) fn recorded() -> (Bench, TrackRef) {
     (bench, TrackRef { run, track })
 }
 
+/// A session with two sensors of one label on two devices, both of which turn alike.
+pub(crate) fn twins() -> (Bench, [TrackRef; 2]) {
+    let bench = Bench::start_on_clock(Arc::new(HeldClock::at(Nanos::new(NOW * MILLISECOND))));
+    let captures = bench.commands.captures();
+    let mut capture = captures.begin(1).expect("a run");
+    let tick = |milliseconds: i64| Tick(milliseconds * MILLISECOND);
+    let samples: Vec<f32> = (STARTS..ENDS).step_by((1_000 / RATE) as usize).flat_map(turn_at).collect();
+    let tracks = ["left", "right"].map(|device| {
+        let shape = SeriesTrack {
+            label: "imu",
+            dimensions: &[("device", device)],
+            channels: NonZeroU16::new(4).expect("not 0"),
+            element: Element::F32,
+            rate: NonZeroU32::new(RATE as u32).expect("not 0"),
+            scale: Magnitude::ONE,
+        };
+        let (track, mut series) = capture.add_series(&shape, tick(STARTS), TrackHints::default()).expect("a track");
+        series.push_samples(&samples).expect("written");
+        track
+    });
+    let run = capture.id();
+    capture.close().expect("closed");
+    let span = TickSpan::new(tick(STARTS), tick(ENDS)).expect("in order");
+    captures.show_over(run, &tracks, (captures.clock().key(), span)).expect("shown");
+    for track in tracks {
+        sw_turns::keep(captures.store(), captures.actor(), track, sw_turns::wxyz()).expect("kept");
+    }
+    (bench, tracks.map(|track| TrackRef { run, track }))
+}
+
 /// A session with a tumbling sensor whose numbers nobody gave a meaning, `imu`, and the accelerometer beside it.
 pub(crate) fn sensed() -> (Bench, TrackRef) {
     let bench = Bench::start_on_clock(Arc::new(HeldClock::at(Nanos::new(NOW * MILLISECOND))));

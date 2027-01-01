@@ -24,6 +24,14 @@ pub struct Refused {
     pub failed: bool,
 }
 
+impl Refused {
+    /// The backend's name, as the person reads it.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        name(self.backend)
+    }
+}
+
 /// What the page draws with, and what keeps another choice for its next start.
 pub struct Drawing {
     /// What this start draws with, such as `WebGL2`.

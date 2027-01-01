@@ -4,6 +4,8 @@
 use crate::known::TextHash;
 use std::collections::BTreeMap;
 use sw_actors::FarText;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most texts remembered. Each revision is one, as an older one may lie in a copy of the project or in the library.
 pub const FAR_MAX: usize = 32_768;
@@ -31,6 +33,18 @@ impl FarTexts {
     #[must_use]
     pub fn is_unread(&self) -> bool {
         self.is_unread
+    }
+
+    /// Whether a text found no room.
+    #[must_use]
+    pub fn is_full(&self) -> bool {
+        self.is_full
+    }
+
+    /// How many texts it names, at most [FAR_MAX].
+    #[must_use]
+    pub fn count(&self) -> Count<Item, u32> {
+        Count::new(u32::try_from(self.texts.len()).unwrap_or(u32::MAX))
     }
 
     /// Whether it holds nothing: no text, and none that found no room.
@@ -189,7 +203,10 @@ mod tests {
         assert_eq!(texts.of(TextHash::of("own")), FarText::Absent, "each found room");
         texts.add(numbered(0), claude("ann@build"));
         assert_eq!(texts.of(TextHash::of("own")), FarText::Absent, "one it names takes no room");
+        assert!(!texts.is_full());
         texts.add(numbered(FAR_MAX), claude("ann@build"));
+        assert!(texts.is_full());
+        assert_eq!(texts.count().get(), 32_768);
         let mut joined = FarTexts::default();
         joined.join(texts.clone());
         for full in [&texts, &FarTexts::parse(&texts.to_text()), &joined] {
