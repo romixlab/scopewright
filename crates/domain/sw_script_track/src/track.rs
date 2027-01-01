@@ -260,6 +260,11 @@ impl Track {
         }
     }
 
+    /// Forgets how `entry` went last: a new recording has it wait anew.
+    pub(crate) fn forget_last(&self, entry: EntryRef) {
+        locked(&self.state).last.remove(&entry);
+    }
+
     /// How each entry went last, and how late it started. `status` tells of a run, `None` once it is forgotten.
     pub fn states(
         &self,

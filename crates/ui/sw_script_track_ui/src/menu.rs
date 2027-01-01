@@ -4,6 +4,7 @@ use crate::calls::{Call, Put, SpanCall};
 use crate::flags;
 use crate::left::{Ask, Shared, change, lock};
 use crate::needs::Missing;
+use crate::on_item;
 use crate::play::when;
 use crate::when::{self, WHEN_MENU};
 use egui::{Response, ScrollArea, Ui};
@@ -87,11 +88,13 @@ pub(crate) fn chosen_of(id: &str, (new, put): (&str, &str)) -> Option<Put> {
     id.strip_prefix(put)?.parse().ok().map(ScriptId).map(Put::Script)
 }
 
-/// The entries `rest` of a lane's menu and those that put a script.
+/// The entries `rest` of a lane's menu and those that put a script, at a time or for an item.
 pub(crate) fn on_lanes(shared: Shared, rest: Option<LaneActions>) -> LaneActions {
     Box::new(move |lane| {
         let mut entries = rest.as_ref().map(|rest| rest(lane)).unwrap_or_default();
-        entries.extend(lock(&shared).offered.iter().cloned());
+        let left = lock(&shared);
+        entries.extend(left.offered.iter().cloned());
+        entries.push(on_item::offered(&left, lane));
         entries
     })
 }
@@ -129,7 +132,7 @@ pub(crate) fn of_flag(response: &Response, entries: &[&ScriptEntryInfoOwned], no
 }
 
 /// The entries for the script `entry`; the one chosen.
-fn of_one(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: NoRun<'_>) -> Option<Ask> {
+pub(crate) fn of_one(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: NoRun<'_>) -> Option<Ask> {
     let gone = entry.name.is_none().then_some("Its script is gone from the project");
     let asked = run(ui, entry, no_run(entry).or(gone));
     let mut asked = asked.or(switch(ui, entry));
@@ -142,7 +145,7 @@ fn of_one(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: NoRun<'_>) -> Optio
     let does = "Whether play starts it, a recording, or a check of its track";
     Tip::new(WHEN_MENU).text(does).show(runs.response);
     asked = asked.or(runs.inner.flatten());
-    if entry.when.runs == EntryRuns::WhileRecording {
+    if matches!(entry.when.runs, EntryRuns::WhileRecording | EntryRuns::OnItem) {
         let show = ui.button("Show what it does");
         let does = "Lists what the scripts of the timeline do. None starts with a recording before you agreed there";
         if Tip::new("Show what it does").text(does).show(show).clicked() {
@@ -180,6 +183,8 @@ fn switch(ui: &mut Ui, entry: &ScriptEntryInfoOwned) -> Option<Ask> {
         (false, EntryRuns::AsCheck) => ("Switch on", "Check all runs it again"),
         (true, EntryRuns::WhileRecording) => ("Switch off", "A recording does not start it. It stays on the timeline"),
         (false, EntryRuns::WhileRecording) => ("Switch on", "The next recording starts it again"),
+        (true, EntryRuns::OnItem) => ("Switch off", "It waits for no item. It stays on the timeline"),
+        (false, EntryRuns::OnItem) => ("Switch on", "The next recording has it wait for an item that matches"),
         (true, _) => ("Switch off", "Play goes past it. It stays on the timeline"),
         (false, _) => ("Switch on", "Play starts it again"),
     };

@@ -10,7 +10,7 @@ use crate::process::Process;
 use crate::state::Session;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sw_api_types::{LookupError, TimeRange, TrackId, TrackRef};
+use sw_api_types::{LookupError, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::eventfull_store::describe::track_def_id;
@@ -26,6 +26,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
+use ww_tape::TrackDefOwned;
 
 /// The `keep_rules` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct KeepRulesLevel<'a> {
@@ -92,6 +93,16 @@ fn is_computed(captures: &Captures, lane: TrackRef) -> bool {
 
 /// The tracks of `captures` that decoders made, each with its decoder and name.
 pub(crate) fn decoded_tracks(captures: &Captures) -> Vec<(TrackId, String)> {
+    tracks_named(captures, |_, def| sw_decode::decoded_by(def).map(|(role, output)| format!("{role} {output}")))
+}
+
+/// Every track of the recordings of `tapes`, with its name.
+pub(crate) fn recorded_tracks(tapes: &Tapes) -> Vec<(TrackId, String)> {
+    tracks_named(tapes.captures(), |run, def| tapes.run(run).map(|_| def.label.clone()))
+}
+
+/// The tracks on the timeline and in the recording that runs to which `name` gives one.
+fn tracks_named(captures: &Captures, name: impl Fn(RunId, &TrackDefOwned) -> Option<String>) -> Vec<(TrackId, String)> {
     let store = captures.store();
     let state = store.project().state();
     let written = store.snapshot().map(|shown| shown.runs.keys().copied().collect::<Vec<_>>()).unwrap_or_default();
@@ -99,8 +110,8 @@ pub(crate) fn decoded_tracks(captures: &Captures) -> Vec<(TrackId, String)> {
     for run in sw_capture::runs_on_timeline(store, &state).chain(written) {
         let Ok(described) = store.described(run) else { continue };
         for def in described.tracks.values() {
-            if let Some((role, output)) = sw_decode::decoded_by(def) {
-                found.insert(track_def_id(def), format!("{role} {output}"));
+            if let Some(name) = name(run, def) {
+                found.insert(track_def_id(def), name);
             }
         }
     }

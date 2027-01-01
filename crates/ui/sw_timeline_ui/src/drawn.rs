@@ -101,6 +101,8 @@ pub(crate) struct Drawn {
     /// The filters of the lanes (TL-380).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) filters: crate::lane_filters::LaneFilters,
+    /// The signs of the scripts that wait for an item of a lane (SCR-15).
+    pub(crate) waits: sw_script_track_ui::OnHeads,
     /// The keep rules of its tracks (REC-27).
     pub(crate) keep: crate::keep_rules::KeepRules,
     /// The connection the menu of its lane is about (NET-6).
@@ -253,6 +255,7 @@ impl Drawn {
             rows,
             #[cfg(not(target_arch = "wasm32"))]
             filters,
+            waits: sw_script_track_ui::OnHeads::default(),
             keep,
             #[cfg(not(target_arch = "wasm32"))]
             connection,
@@ -355,6 +358,7 @@ impl Drawn {
             heads,
             #[cfg(not(target_arch = "wasm32"))]
             filters: &self.filters,
+            waits: &self.waits,
             keep: &self.keep,
             clicked: None,
         };

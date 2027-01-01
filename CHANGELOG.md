@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- "When an item matches…" in a lane's menu marks the item, tells you, stops the recording or runs a script (SCR-15).
+- A lane's head shows whether its scripts for an item are armed and how often they fired, with their switch (SCR-15).
+- `scripts.entries.put` takes `OnItem`: a recording's items that match a filter start the script, within a limit (SCR-15).
 - A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
 - `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
 - `average(input, from, to)` in an analysis script adds a mean with the spread of its samples (TL-387).

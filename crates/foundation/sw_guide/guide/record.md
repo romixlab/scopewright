@@ -62,6 +62,10 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"query","arguments":{"path":"capture.items","args":{"query":{"track":"TRACK","range":{"start":"0 s","end":"3600 s"},"filter":{"types":[],"text":"ready"},"limit":1,"detail":"Line"}}}}
 ```
 
+   To act at an item, `scripts.entries.put` with `"runs":"OnItem"` and the settings `{"track":TRACK,"filter":"id == 0x80"}`, a
+   filter as a lane takes it. `"Once"` starts the script at the first match of a recording, `"Each"` up to `per_minute`. The
+   entry's `state` counts what fired and was left out.
+
 6. Stop. With `sources` only those stop and the others go on. The answer has the run's name and range.
 
 ```json

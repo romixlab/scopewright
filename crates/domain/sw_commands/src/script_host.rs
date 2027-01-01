@@ -4,6 +4,7 @@ use crate::commands::Commands;
 use crate::process::Process;
 use crate::process::works::Program;
 use crate::served::Served;
+use crate::session::{filter_fields_of, filter_source_of};
 use crate::state::Session;
 use crate::working::fixed_to;
 use std::path::PathBuf;
@@ -11,7 +12,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard};
 use sw_actors::{Actors, Connection, ProjectKey};
 use sw_api::{Caller, ScopewrightByPath};
-use sw_api_types::{ActorId, EntryRef, SessionId, SessionTime, TrackRef};
+use sw_api_types::{ActorId, EntryRef, SessionId, SessionTime, TrackId, TrackRef};
+use sw_lane_filter::{Fields, Source};
 use sw_script::{Api, Guards};
 use sw_script_api::{
     BenchReportOwned, ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse,
@@ -237,6 +239,14 @@ impl TrackHost for Process {
     fn newest(&self, session: &Session, track: TrackRef) -> Option<SessionTime> {
         let end = SessionTime::new(Nanos::new(i64::MAX));
         sw_track_reads::value_at(session, track, end).ok()?.map(|item| item.at)
+    }
+
+    fn filter_source(&self, session: &Arc<Session>) -> Arc<dyn Source> {
+        filter_source_of(self, session)
+    }
+
+    fn filter_fields(&self, session: &Arc<Session>, track: TrackId) -> Result<Fields, String> {
+        filter_fields_of(self, session, track).map_err(|error| error.to_string())
     }
 
     fn edit_entries(

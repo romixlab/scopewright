@@ -471,6 +471,12 @@ impl Commands {
         crate::session::decoded_tracks(self.shown().tapes().captures())
     }
 
+    /// The recorded tracks of the session shown, each with its name: a script can wait for an item of one (SCR-15). It reads
+    /// what every run holds, so a window asks it once, not with every frame.
+    pub fn recorded_tracks(&self) -> Vec<(TrackId, String)> {
+        crate::session::recorded_tracks(&self.shown().tapes())
+    }
+
     /// Has the filters of the session shown judge what lies in `range` first: the window shows it.
     pub fn filters_look_first(&self, range: &Range<Tick>) {
         self.process.lane_filters.look_first(self.shown().id, range);

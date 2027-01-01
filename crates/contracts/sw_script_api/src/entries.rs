@@ -107,6 +107,11 @@ pub enum EntryRuns {
     WhileRecording,
     /// A check of the recording, without playing.
     AsCheck,
+    /// An item of a recording that matches (SCR-15). The entry's settings name the track and the condition as JSON, such as
+    /// `{"track": 7, "filter": "id == 0x80"}`: the filter is one that `session.lane_filters.set` takes. The item's time is the
+    /// place that `here` tells the script. With [EntryPasses::Once] it starts once in a recording, with [EntryPasses::Each] at
+    /// most `per_minute` times a minute, 10 where the settings do not say.
+    OnItem,
 }
 
 /// Which ways play may meet an entry.
@@ -123,7 +128,7 @@ pub enum EntryWays {
 pub enum EntryPasses {
     /// Each time it meets the entry, as at each pass of a loop.
     Each,
-    /// Once, until play starts anew.
+    /// Once, until play starts anew, or in a recording.
     Once,
 }
 
@@ -163,7 +168,7 @@ pub struct NewEntry<'i> {
     pub script: ScriptId,
     /// When it runs.
     pub when: EntryWhen,
-    /// What a check is set to, as JSON; empty for none.
+    /// What a check is set to, or what an entry waits for, as JSON; empty for none.
     pub settings: MaxLen<&'i str, ENTRY_SETTINGS_MAX>,
 }
 
@@ -271,6 +276,21 @@ pub enum ScriptEntryState<'i> {
         left_out: Count<Item, u32>,
         /// How far what it read last lies behind the newest.
         behind: Millis<u32>,
+    },
+    /// The last recording had it wait for an item that matches, and start its script then.
+    Watching {
+        /// Whether that recording goes on. Else this is how it went.
+        is_on: bool,
+        /// How often it started its script.
+        fired: Count<Item, u32>,
+        /// How many matches did not start it: past its limit, or while too many waited for its script to end.
+        left_out: Count<Item, u32>,
+        /// How far what it judged last lies behind the newest.
+        behind: Millis<u32>,
+        /// How many items memory dropped before they were judged.
+        missed: Count<Item, u64>,
+        /// Why it judges nothing now, or not all.
+        trouble: Option<MaxLen<&'i str, MESSAGE_MAX>>,
     },
 }
 

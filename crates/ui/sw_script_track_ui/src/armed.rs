@@ -10,13 +10,17 @@ pub(crate) const WAITS_FOR_YES: &str = "waits for your yes";
 
 /// Whether a recording starts the script of `entry`, or started it.
 fn is_armed(entry: &ScriptEntryInfoOwned) -> bool {
-    entry.when.runs == EntryRuns::WhileRecording || matches!(entry.state, ScriptEntryStateOwned::Armed { .. })
+    use ScriptEntryStateOwned::{Armed, Watching};
+    matches!(entry.when.runs, EntryRuns::WhileRecording | EntryRuns::OnItem) || matches!(entry.state, Armed { .. } | Watching { .. })
 }
 
 /// Whether the script of `entry` waits for the person to agree, as `told` says.
 pub(crate) fn waits_for_yes(entry: &ScriptEntryInfoOwned, told: Told<'_>) -> bool {
-    use ScriptEntryStateOwned::{Idle, Ran, Skipped, Stopped};
-    let is_at_rest = matches!(entry.state, Idle | Ran(_) | Stopped(_) | Skipped(EntrySkipped::Changed));
+    use ScriptEntryStateOwned::{Idle, Ran, Skipped, Stopped, Watching};
+    let is_at_rest = matches!(
+        entry.state,
+        Idle | Ran(_) | Stopped(_) | Skipped(EntrySkipped::Changed) | Watching { is_on: false, .. }
+    );
     let is_asked = match told.switch {
         EntriesSwitch::On => told.is_agreed == Some(false),
         EntriesSwitch::Foreign => true,
@@ -39,6 +43,17 @@ pub(crate) fn word(entry: &ScriptEntryInfoOwned, told: Told<'_>) -> Option<(Stri
         ScriptEntryStateOwned::Failed { .. } => ("failed", Look::Fails),
         ScriptEntryStateOwned::Refused { .. } => ("failed to start", Look::Fails),
         ScriptEntryStateOwned::Armed { fired, .. } => return Some((format!("waiting, fired {}", times(*fired)), Look::Live)),
+        ScriptEntryStateOwned::Watching { is_on: true, fired, missed, trouble, .. } => {
+            let look = if trouble.is_some() || missed.get() > 0 {
+                Look::Warns
+            } else {
+                Look::Live
+            };
+            return Some((format!("armed, fired {}", times(*fired)), look));
+        }
+        ScriptEntryStateOwned::Watching { is_on: false, fired, .. } if !is_off(entry, told) && !waits_for_yes(entry, told) => {
+            return Some((format!("waits for a recording, fired {} in the last", times(*fired)), Look::Quiet));
+        }
         ScriptEntryStateOwned::Running(_) => ("runs", Look::Runs),
         ScriptEntryStateOwned::Ending(_) => ("ending", Look::Runs),
         ScriptEntryStateOwned::Waiting => ("waits for a free place", Look::Warns),
@@ -88,15 +103,65 @@ pub(crate) fn why(entry: &ScriptEntryInfoOwned, told: Told<'_>) -> Option<String
             }
             Some(why)
         }
+        ScriptEntryStateOwned::Watching { .. } => Some(watched(&entry.state)),
         ScriptEntryStateOwned::Idle
         | ScriptEntryStateOwned::Ran(_)
         | ScriptEntryStateOwned::Stopped(_)
         | ScriptEntryStateOwned::Skipped(EntrySkipped::Changed)
             if !is_off(entry, told) =>
         {
-            Some("The next recording starts it, and ends it".to_owned())
+            Some(next(entry.when.runs).to_owned())
         }
         _ => None,
+    }
+}
+
+/// What the next recording does with an entry that `runs` so.
+const fn next(runs: EntryRuns) -> &'static str {
+    match runs {
+        EntryRuns::OnItem => "The next recording has it wait for an item that matches",
+        _ => "The next recording starts it, and ends it",
+    }
+}
+
+/// How a wait for items goes or went, all that is known of it; empty for another `state`.
+fn watched(state: &ScriptEntryStateOwned) -> String {
+    let ScriptEntryStateOwned::Watching { is_on, left_out, behind, missed, trouble, .. } = state else {
+        return String::new();
+    };
+    let mut why = if *is_on {
+        "It looks at each item as it is recorded".to_owned()
+    } else {
+        "So it went in the last recording".to_owned()
+    };
+    if left_out.get() > 0 {
+        why += &format!(". Left out {}: it may not act more often", matches(u64::from(left_out.get())));
+    }
+    if behind.get() > 0 {
+        why += &format!(". It is {behind:#} behind the recording");
+    }
+    if missed.get() > 0 {
+        why += &format!(". {} went from memory before it looked at them", items(missed.get()));
+    }
+    if let Some(trouble) = trouble {
+        why += &format!(". {}", trouble.as_str());
+    }
+    why
+}
+
+fn matches(count: u64) -> String {
+    if count == 1 {
+        "1 match".to_owned()
+    } else {
+        format!("{count} matches")
+    }
+}
+
+fn items(count: u64) -> String {
+    if count == 1 {
+        "1 item".to_owned()
+    } else {
+        format!("{count} items")
     }
 }
 
@@ -137,6 +202,39 @@ mod tests {
             fired: Count::new(fired),
             left_out: Count::new(left_out),
             behind: Millis::new(behind),
+        }
+    }
+
+    fn watching(is_on: bool, (fired, left_out, behind, missed): (u32, u32, u32, u64)) -> ScriptEntryInfoOwned {
+        let mut entry = armed(ScriptEntryStateOwned::Watching {
+            is_on,
+            fired: Count::new(fired),
+            left_out: Count::new(left_out),
+            behind: Millis::new(behind),
+            missed: Count::new(missed),
+            trouble: None,
+        });
+        entry.when.runs = EntryRuns::OnItem;
+        entry
+    }
+
+    #[test]
+    fn a_flag_says_that_its_entry_is_armed_and_how_often_it_fired() {
+        let said = |entry, told| word(&entry, told).expect("a recording arms it");
+        assert_eq!(said(watching(true, (0, 0, 0, 0)), AGREED), ("armed, fired 0 times".to_owned(), Look::Live));
+        assert_eq!(said(watching(true, (1, 0, 0, 7)), AGREED), ("armed, fired 1 time".to_owned(), Look::Warns));
+        assert_eq!(said(watching(false, (2, 0, 0, 0)), AGREED).0, "waits for a recording, fired 2 times in the last");
+        let unseen = Told { is_agreed: Some(false), ..AGREED };
+        assert_eq!(said(watching(false, (2, 0, 0, 0)), unseen).0, "waits for your yes");
+        let off = Told { switch: EntriesSwitch::Off, ..AGREED };
+        assert_eq!(said(watching(false, (2, 0, 0, 0)), off).0, "off");
+    }
+
+    #[test]
+    fn the_card_of_a_wait_hides_nothing_it_left_out() {
+        let why = why(&watching(true, (1, 3, 1_500, 20)), AGREED).expect("it says");
+        for part in ["Left out 3 matches", "behind the recording", "20 items went from memory"] {
+            assert!(why.contains(part), "{part}: {why}");
         }
     }
 

@@ -28,7 +28,7 @@ pub struct ScriptEntry<'i> {
     pub passes: EntryPasses,
     /// Whether it starts at all.
     pub is_on: bool,
-    /// What a check is set to, as JSON; empty for an entry without settings.
+    /// What a check is set to, or what an entry waits for, as JSON; empty for an entry without settings.
     pub settings: MaxLen<&'i str, ENTRY_SETTINGS_MAX>,
 }
 
@@ -41,6 +41,9 @@ pub enum EntryRuns {
     WhileRecording,
     /// A check of the recording, without playing.
     AsCheck,
+    /// An item of a recording that passes the condition in the settings (SCR-15).
+    #[since = "w1.27"]
+    OnItem,
 }
 
 /// Which ways play may meet an entry.

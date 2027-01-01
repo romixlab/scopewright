@@ -10,6 +10,8 @@ use ve_theme::Tip;
 pub const WHEN_MENU: &str = "When it runs";
 /// The choice for a script that a recording starts.
 pub const WHILE_RECORDING: &str = "While recording";
+/// The choice for a script that an item of a recording starts.
+pub(crate) const ON_ITEM: &str = "When an item matches";
 /// The choice for a script that play starts.
 const IN_PLAY: &str = "In play";
 /// The choice for a script that checks a track.
@@ -23,12 +25,17 @@ const ONLY_CHECK: &str = "it sits on a track, and only a check does. Put the scr
 const NOT_IN_PLAY: &str = "play does not start it. Choose \"In play\" first";
 
 /// What each choice is called, and what it does.
-const CHOICES: [(EntryRuns, &str, &str); 3] = [
+const CHOICES: [(EntryRuns, &str, &str); 4] = [
     (EntryRuns::InPlay, IN_PLAY, "Play starts it as it meets its place"),
     (
         EntryRuns::WhileRecording,
         WHILE_RECORDING,
         "Each recording starts it, wherever it stands on the timeline, and stops it at its end",
+    ),
+    (
+        EntryRuns::OnItem,
+        ON_ITEM,
+        "Opens a form for the track and the condition. While you record, each item that matches starts it",
     ),
     (EntryRuns::AsCheck, AS_CHECK, "Check all runs it over its stretch, without playing"),
 ];
@@ -54,6 +61,7 @@ pub(crate) fn said(when: EntryWhen) -> String {
         EntryRuns::InPlay => "runs in play",
         EntryRuns::WhileRecording => return "runs while recording".to_owned(),
         EntryRuns::AsCheck => return "runs as a check".to_owned(),
+        EntryRuns::OnItem => return "runs when an item of a recording matches".to_owned(),
         EntryRuns::Unknown(_) => return "runs at a time this version does not know".to_owned(),
     };
     let ways = if when.ways == EntryWays::Both { ", also backwards" } else { "" };
@@ -70,7 +78,10 @@ pub(crate) fn menu(ui: &mut Ui, entry: &ScriptEntryInfoOwned) -> Option<Ask> {
         let off = off(entry, runs);
         let choice = ui.add_enabled(off.is_none(), RadioButton::new(when.runs == runs, label));
         let choice = Tip::new(label).text(does).off_because(off).show(choice);
-        if choice.clicked() && when.runs != runs {
+        if choice.clicked() && runs == EntryRuns::OnItem {
+            // chosen already or not: its form says what it waits for
+            asked = Some(Ask::Wait(entry.entry));
+        } else if choice.clicked() && when.runs != runs {
             asked = Some(to(EntryWhen { runs, ..when }));
         }
     }
@@ -114,16 +125,16 @@ mod tests {
     use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
     use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen};
 
-    const ALL: [EntryRuns; 3] = [EntryRuns::InPlay, EntryRuns::WhileRecording, EntryRuns::AsCheck];
+    const ALL: [EntryRuns; 4] = [EntryRuns::InPlay, EntryRuns::WhileRecording, EntryRuns::OnItem, EntryRuns::AsCheck];
 
     #[test]
     fn only_an_entry_on_a_track_is_a_check() {
         let track = TrackRef { run: RunId { record: [1; 16], nonce: 0 }, track: TrackId(1) };
         let range = TimeRange { start: at(0), end: at(10) };
         let on_track = entry(EntryPlace::OnTrack { track, range });
-        assert_eq!(ALL.map(|runs| off(&on_track, runs)), [Some(ONLY_CHECK), Some(ONLY_CHECK), None]);
+        assert_eq!(ALL.map(|runs| off(&on_track, runs)), [Some(ONLY_CHECK), Some(ONLY_CHECK), Some(ONLY_CHECK), None]);
         for free in [entry(EntryPlace::Moment(at(0))), over(0, 10)] {
-            assert_eq!(ALL.map(|runs| off(&free, runs)), [None, None, Some(NEEDS_TRACK)]);
+            assert_eq!(ALL.map(|runs| off(&free, runs)), [None, None, None, Some(NEEDS_TRACK)]);
         }
     }
 
@@ -133,7 +144,7 @@ mod tests {
         gone.place = None;
         assert_eq!(off(&gone, EntryRuns::AsCheck), Some(NEEDS_TRACK));
         gone.when.runs = EntryRuns::AsCheck;
-        assert_eq!(ALL.map(|runs| off(&gone, runs)), [Some(ONLY_CHECK), Some(ONLY_CHECK), None]);
+        assert_eq!(ALL.map(|runs| off(&gone, runs)), [Some(ONLY_CHECK), Some(ONLY_CHECK), Some(ONLY_CHECK), None]);
     }
 
     #[test]

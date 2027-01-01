@@ -4,8 +4,9 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TrackRef};
-use sw_script_api::{ScriptEntryStateOwned, ScriptRunId};
+use sw_script_api::{MESSAGE_MAX, ScriptEntryStateOwned, ScriptRunId};
 use sw_session_host::lock::locked;
+use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Count, Millis, Nanos};
 
@@ -24,6 +25,8 @@ struct State {
     recording: Option<RunId>,
     /// Whether the scripts of that recording are over: it ended, somebody stopped them, or it starts none.
     is_over: bool,
+    /// Whether somebody stopped them: nothing starts for an item that is judged later.
+    is_stopped: bool,
     /// Those of the last recording: one that was stopped still runs its `on_end`.
     scripts: Vec<Script>,
 }
@@ -43,6 +46,12 @@ pub(crate) struct Script {
     pub(crate) read: Option<(TrackRef, SessionTime)>,
     /// How far that lies behind the newest item of the track, as the task found it last.
     pub(crate) behind: Millis<u32>,
+    /// It starts its script once at most in the recording.
+    pub(crate) is_once: bool,
+    /// How many items were gone before it judged them.
+    pub(crate) missed: Count<Item, u64>,
+    /// Why it judges nothing now, or not all.
+    pub(crate) trouble: Option<String>,
 }
 
 /// Where a script is on its way to a place among the runs.
@@ -52,6 +61,8 @@ pub(crate) enum Place {
     Waits,
     Starts,
     Runs(ScriptRunId, ActorId),
+    /// It starts once an item matches, and runs to its end then.
+    Watches,
 }
 
 impl Script {
@@ -65,7 +76,25 @@ impl Script {
             lately: VecDeque::new(),
             read: None,
             behind: Millis::new(0),
+            is_once: false,
+            missed: Count::new(0),
+            trouble: None,
         }
+    }
+
+    /// The script of `entry` that an item starts: once in the recording when it `is_once`.
+    pub(crate) fn on_item(entry: EntryRef, per_minute: Count<Item, u64>, is_once: bool) -> Self {
+        Self { place: Place::Watches, is_once, ..Self::new(entry, per_minute) }
+    }
+
+    /// Whether it may start for the item at `at` that matches, while it `has_room` for one more; counts it either way.
+    pub(crate) fn matched(&mut self, at: SessionTime, has_room: bool) -> bool {
+        let is_spent = self.is_once && self.fired.get() > 0;
+        if has_room && !is_spent {
+            return self.fire(at);
+        }
+        self.left_out = Count::new(self.left_out.get().saturating_add(1));
+        false
     }
 
     /// Whether it may act at `now`; counts it either way.
@@ -85,6 +114,19 @@ impl Script {
         may
     }
 
+    /// How it goes, or went, while `is_on` says whether the recording goes on.
+    fn watching(&self, is_on: bool) -> ScriptEntryStateOwned {
+        let cut = |why: &String| why[..why.floor_char_boundary(MESSAGE_MAX)].to_owned();
+        ScriptEntryStateOwned::Watching {
+            is_on,
+            fired: self.fired,
+            left_out: self.left_out,
+            behind: self.behind,
+            missed: self.missed,
+            trouble: self.trouble.as_ref().map(|why| MaxLen::new(cut(why)).expect("cut at the limit")),
+        }
+    }
+
     /// Notes that it looked at everything of `tracks` up to `at`.
     pub(crate) fn has_read(&mut self, tracks: &[TrackRef], at: SessionTime) {
         let same = self.read.filter(|(track, _)| tracks.contains(track));
@@ -99,7 +141,8 @@ impl State {
     fn runs(&self) -> Vec<ScriptRunId> {
         let run = |script: &Script| match script.place {
             Place::Runs(run, _) => Some(run),
-            Place::Waits | Place::Starts => None,
+            // what an item started ends by itself
+            Place::Waits | Place::Starts | Place::Watches => None,
         };
         self.scripts.iter().filter_map(run).collect()
     }
@@ -129,6 +172,17 @@ impl Armed {
 
     /// Starts no more of them, and forgets those that wait: the runs were stopped, or are by who calls it.
     pub(crate) fn stop(&self) {
+        self.end();
+        self.stop_watching();
+    }
+
+    /// Has none of them start for an item any more; the others go on.
+    pub(crate) fn stop_watching(&self) {
+        locked(&self.0).is_stopped = true;
+    }
+
+    /// As [Self::stop], as the recording ended: those that wait for an item judge what it still holds.
+    pub(crate) fn end(&self) {
         let mut state = locked(&self.0);
         state.is_over = true;
         state.scripts.retain(|script| script.place != Place::Waits);
@@ -138,6 +192,12 @@ impl Armed {
     pub(crate) fn goes_on(&self, run: RunId) -> bool {
         let state = locked(&self.0);
         state.recording == Some(run) && !state.is_over
+    }
+
+    /// Whether those that wait for an item of the recording `run` may still start their scripts.
+    pub(crate) fn watches(&self, run: RunId) -> bool {
+        let state = locked(&self.0);
+        state.recording == Some(run) && !state.is_stopped
     }
 
     /// Takes the entries that the recording `run` arms.
@@ -174,9 +234,16 @@ impl Armed {
         let is_its = |script: &&mut Script| match script.place {
             Place::Runs(_, runs) => runs == actor,
             Place::Starts => of == Some(script.entry),
-            Place::Waits => false,
+            Place::Waits | Place::Watches => false,
         };
         locked(&self.0).scripts.iter_mut().find(is_its).map(with)
+    }
+
+    /// Runs `with` on the script of `entry` in the recording `run`; `None` once another one began, or it is forgotten.
+    pub(crate) fn of_entry<T>(&self, run: RunId, entry: EntryRef, with: impl FnOnce(&mut Script) -> T) -> Option<T> {
+        let mut state = locked(&self.0);
+        let scripts = (state.recording == Some(run)).then_some(&mut state.scripts)?;
+        scripts.iter_mut().find(|script| script.entry == entry).map(with)
     }
 
     /// Up to where the script of each entry read which track last.
@@ -202,6 +269,12 @@ impl Armed {
         };
         match (script.place, &state) {
             (Place::Waits, _) => ScriptEntryStateOwned::Waiting,
+            // what its script failed with comes first
+            (
+                Place::Watches,
+                ScriptEntryStateOwned::Failed { .. } | ScriptEntryStateOwned::Refused { .. } | ScriptEntryStateOwned::Skipped(_),
+            ) => state,
+            (Place::Watches, _) => script.watching(!armed.is_over && !armed.is_stopped),
             (Place::Runs(run, _), ScriptEntryStateOwned::Running(now)) if run == *now => ScriptEntryStateOwned::Armed {
                 fired: script.fired,
                 left_out: script.left_out,
@@ -244,6 +317,41 @@ mod tests {
         let acts: Vec<bool> = [0, 30, 59, 60, 61, 90].into_iter().map(|at| script.fire(time(at))).collect();
         assert_eq!(acts, [true, true, false, true, false, true], "a no does not count as acting");
         assert_eq!((script.fired.get(), script.left_out.get()), (4, 2));
+    }
+
+    #[test]
+    fn an_entry_that_acts_once_counts_what_matches_later() {
+        let mut script = Script::on_item(id(1), Count::new(600), true);
+        let acts: Vec<bool> = [0, 1, 200].into_iter().map(|at| script.matched(time(at), true)).collect();
+        assert_eq!(acts, [true, false, false]);
+        assert_eq!((script.fired.get(), script.left_out.get()), (1, 2));
+    }
+
+    #[test]
+    fn an_entry_acts_at_most_so_often_in_a_minute_and_never_without_room() {
+        let mut script = Script::on_item(id(1), Count::new(2), false);
+        assert!(!script.matched(time(0), false), "too many wait");
+        let acts: Vec<bool> = [1, 2, 3, 61].into_iter().map(|at| script.matched(time(at), true)).collect();
+        assert_eq!(acts, [true, true, false, true], "counted by the time of the items");
+        assert_eq!((script.fired.get(), script.left_out.get()), (3, 2));
+    }
+
+    #[test]
+    fn the_end_of_a_recording_leaves_what_it_holds_to_judge_and_a_stop_does_not() {
+        let armed = Armed::default();
+        armed.begin(recording(1));
+        armed.arm(recording(1), vec![Script::on_item(id(1), Count::new(1), true)]);
+        armed.end();
+        assert!(armed.watches(recording(1)) && !armed.goes_on(recording(1)));
+        assert_eq!(armed.of_entry(recording(1), id(1), |script| script.matched(time(1), true)), Some(true));
+        assert!(matches!(
+            armed.shown(id(1), ScriptEntryStateOwned::Idle),
+            ScriptEntryStateOwned::Watching { is_on: false, fired, .. } if fired.get() == 1
+        ));
+        armed.stop();
+        assert!(!armed.watches(recording(1)));
+        armed.begin(recording(2));
+        assert_eq!(armed.of_entry(recording(1), id(1), |_| ()), None, "the next recording counts for itself");
     }
 
     #[test]

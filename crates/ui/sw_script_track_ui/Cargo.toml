@@ -14,6 +14,8 @@ egui = { workspace = true }
 eventfull_time = { workspace = true }
 eventfull_timeline = { workspace = true }
 eventfull_view = { workspace = true }
+# what an entry waits for, in its settings
+serde_json = { workspace = true }
 # a script's tile is opened by the window, whichever it is
 sw_across = { workspace = true }
 sw_api = { workspace = true }
@@ -22,6 +24,9 @@ sw_capture = { workspace = true }
 sw_commands = { workspace = true }
 # where the report of the checks goes
 sw_export_ui = { workspace = true }
+# the condition of a script that waits for an item, typed as the filter of a lane is
+sw_filter_ui = { workspace = true }
+sw_lane_filter = { workspace = true }
 sw_panels = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
 # where the playhead is by what was told last, as the session reckons it

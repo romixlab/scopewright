@@ -1,7 +1,7 @@
 //! Play over the entries of an open project of the app: what the task that follows it reads there, and how it starts a
 //! script.
 
-use crate::agreed::part;
+use crate::agreed::{part, waits_for_item};
 use crate::engine::{Entry, Left, Met};
 use crate::entries::EntriesArea;
 use crate::follow::{Stage, follow};
@@ -295,7 +295,7 @@ pub(crate) fn allowed<H: TrackHost>(
     if met.speed != 1 && look.drives_a_device() {
         return Err(NotStarted::Skipped(EntrySkipped::DrivesADevice));
     }
-    let is_free = by.is_agents || look.is_shipped || area.scripts().never_confirms();
+    let is_free = by.is_agents || (!waits_for_item(entry) && (look.is_shipped || area.scripts().never_confirms()));
     let is_agreed = is_free || area.scripts().has_agreed(session, &part(entry, look));
     is_agreed.then_some(()).ok_or(NotStarted::Skipped(EntrySkipped::Changed))
 }

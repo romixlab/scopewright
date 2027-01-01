@@ -154,6 +154,22 @@ changes this limit, up to 600.
 A slow script never holds the recording up. It reads the data from the recording later, and the lane shows how far it is
 behind.
 
+### Waiting for an item without writing a script
+
+To mark the first error frame, or to stop the recording at it, you do not need a script of your own:
+
+1. Open the menu of the lane and choose **When an item matches…**.
+2. Write the condition, for example `id == 0x80`. It is the same text that the filter of a lane takes, and the form offers
+   the names of the fields.
+3. Choose what happens: **Mark the item**, **Tell me**, **Stop the recording**, or **Run a script**.
+4. Choose how often: at the first match of a recording, or at each match up to a number of times a minute.
+5. Choose **Wait for it**, and then **Run them** on the card that lists what the script does.
+
+The next recording arms it. The head of the lane shows "armed" and then how often it fired. A click there opens the menu with
+the switch. Matches beyond the limit do nothing, and the card over the flag counts them.
+
+An item cannot start a recording, because the app looks only at items that a recording writes.
+
 ## What the app asks before it runs a script
 
 A script can switch real hardware, and a project can come from somebody else. The app therefore shows you what the scripts
@@ -223,3 +239,6 @@ The folder `crates/domain/sw_script/examples` has complete scripts to start from
 | `entry_supply.rhai` | A stretch that holds a supply on, and switches it off at every kind of end |
 | `entry_bench_step.rhai` | A step of a bench run that sets a voltage and fails when the voltage does not come |
 | `entry_trigger.rhai` | A trigger that marks each dip of a current and shows a notice |
+| `entry_item_mark.rhai` | A mark at the item that the entry waited for |
+| `entry_item_tell.rhai` | A notice with the condition and the time of the item |
+| `entry_item_stop.rhai` | A stop of the recording at the item |

@@ -6,7 +6,8 @@ use crate::engine::{Entry, Met};
 use crate::entries::{EntriesArea, Reply, of_script};
 use crate::host::TrackHost;
 use crate::list::{Held, held, listed};
-use crate::{armed, bench, checks};
+use crate::{armed, bench, checks, on_item};
+use std::sync::Arc;
 use sw_api_types::{ActorKind, EntryRef, LimitError, LookupError, TargetOwned, TimeRange};
 use sw_items::check_source::CheckSourceOwned;
 use sw_items::script_entry::{self, ScriptEntryOwned};
@@ -61,24 +62,39 @@ impl<H: TrackHost> EntriesArea<'_, H> {
         look.error().map_or(Ok(()), |error| Err(faulty(error.at)))
     }
 
+    /// Refuses `settings` without a condition that the track it names can be asked, where `runs` waits for an item.
+    async fn can_wait(&self, session: &Arc<H::Session>, runs: EntryRuns, (at, settings): (u8, &str)) -> Reply<()> {
+        if runs != EntryRuns::OnItem {
+            return Ok(());
+        }
+        on_item::checked(self.host, session, settings).await.map_err(|why| invalid(at, &why))
+    }
+
     /// What `change` makes of the entry `was`; refuses what this version cannot start.
-    async fn edit_of(&self, cx: &CallContext, (session, was): (&H::Session, &Held), change: ScriptEntryChangeOwned) -> Reply<EntryEdit> {
+    async fn edit_of(
+        &self,
+        cx: &CallContext,
+        (session, was): (&Arc<H::Session>, &Held),
+        change: ScriptEntryChangeOwned,
+    ) -> Reply<EntryEdit> {
         let mut stored = was.shown.entry.clone();
         // whoever sets the check anew takes its lane as it is now
         let takes_lane = matches!(change, ScriptEntryChangeOwned::Script(_) | ScriptEntryChangeOwned::Settings(_));
         match change {
-            ScriptEntryChangeOwned::Move(place) => return self.move_of((session, was), place),
+            ScriptEntryChangeOwned::Move(place) => return self.move_of((&**session, was), place),
             ScriptEntryChangeOwned::Script(script) => {
                 self.runnable(cx, (script, was.when.runs)).await?;
                 stored.script = script.0;
             }
             ScriptEntryChangeOwned::When(when) => {
                 startable(was.place, when)?;
+                self.can_wait(session, when.runs, (2, &stored.settings)).await?;
                 set_when(&mut stored, when);
             }
             ScriptEntryChangeOwned::Switch(on) => stored.is_on = on,
             ScriptEntryChangeOwned::Settings(settings) => {
                 json(&settings)?;
+                self.can_wait(session, was.when.runs, (2, &settings)).await?;
                 stored.settings = settings;
             }
             ScriptEntryChangeOwned::Unknown(_) => return Err(invalid(2, "this version does not know this change")),
@@ -175,6 +191,7 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
         target(entry.place)?;
         startable(Some(entry.place), entry.when)?;
         json(&entry.settings)?;
+        self.can_wait(&session, entry.when.runs, (0, &entry.settings)).await?;
         self.runnable(cx, (entry.script, entry.when.runs)).await?;
         if held::<H>(&session).len() >= ENTRIES_MAX {
             let max = u32::try_from(ENTRIES_MAX).expect("a small number");
@@ -367,6 +384,7 @@ fn set_when(stored: &mut ScriptEntryOwned, when: EntryWhen) {
     stored.runs = match when.runs {
         EntryRuns::WhileRecording => script_entry::EntryRuns::WhileRecording,
         EntryRuns::AsCheck => script_entry::EntryRuns::AsCheck,
+        EntryRuns::OnItem => script_entry::EntryRuns::OnItem,
         EntryRuns::InPlay | EntryRuns::Unknown(_) => script_entry::EntryRuns::InPlay,
     };
     stored.ways = if when.ways == EntryWays::Both {
@@ -411,7 +429,7 @@ mod tests {
     fn a_check_sits_on_a_track_and_nothing_else_does() {
         let span = range(10, 20);
         let (moment, stretch, track) = (EntryPlace::Moment(span.start), EntryPlace::Stretch(span), on_track(span));
-        for runs in [EntryRuns::InPlay, EntryRuns::WhileRecording] {
+        for runs in [EntryRuns::InPlay, EntryRuns::WhileRecording, EntryRuns::OnItem] {
             assert!(fits(Some(moment), when(runs)).is_ok() && fits(Some(stretch), when(runs)).is_ok(), "{runs:?}");
             assert!(fits(Some(track), when(runs)).is_err(), "{runs:?}");
         }

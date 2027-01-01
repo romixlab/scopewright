@@ -110,6 +110,11 @@ pub(crate) fn followed<'p>(process: &'p Process, session: &Arc<Session>) -> &'p 
     &process.lane_filters
 }
 
+/// Where the filters of `session` read.
+pub(crate) fn source(process: &Process, session: &Arc<Session>) -> Arc<dyn Source> {
+    source_of(process, session)
+}
+
 fn source_of(process: &Process, session: &Arc<Session>) -> Arc<SessionSource> {
     Arc::new(SessionSource {
         session: Arc::downgrade(session),

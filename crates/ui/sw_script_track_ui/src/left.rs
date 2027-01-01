@@ -4,7 +4,7 @@ use crate::calls::Call;
 use crate::needs::Missing;
 use eventfull_timeline::widget::LaneAction;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_api_types::{EntryRef, SessionTime};
+use sw_api_types::{EntryRef, SessionTime, TrackId};
 use sw_script_api::{ChecksOwned, EntriesReportOwned, EntryListOwned, ScriptEntryChangeOwned, ScriptEntryInfoOwned, ScriptId, ScriptRunId};
 
 /// What the person asks of a script on the timeline, in the lane or a menu.
@@ -20,6 +20,8 @@ pub(crate) enum Ask {
     StopAll,
     /// Show the card.
     Show,
+    /// Open the form of what this one waits for.
+    Wait(EntryRef),
     /// Send this, chosen in the menu of a selected span or on what a piece draws.
     Send(Call),
     /// Bring this time into view, with the cursor on it.
@@ -38,6 +40,10 @@ pub(crate) struct Left {
     pub(crate) report: Option<Arc<EntriesReportOwned>>,
     /// Whether the person agreed to that, as it was read last.
     pub(crate) is_agreed: Option<bool>,
+    /// The entries that wait for an item, each with the track it is of.
+    pub(crate) waiting: Vec<(TrackId, EntryRef)>,
+    /// The recorded tracks, as of when a menu opened last.
+    pub(crate) recorded: Vec<(TrackId, String)>,
     /// A recording goes on.
     pub(crate) records: bool,
     pub(crate) ask: Option<Ask>,

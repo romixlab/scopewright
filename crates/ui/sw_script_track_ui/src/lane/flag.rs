@@ -5,6 +5,7 @@ use crate::flags::{self, Spot, name, nth, start};
 use crate::left::{Ask, lock};
 use crate::look::{Look, Told};
 use crate::menu::of_flag;
+use crate::on_item::Waits;
 use crate::play::when;
 use crate::stretch;
 use crate::{armed, when as runs_when};
@@ -252,6 +253,9 @@ fn tip(ui: &mut Ui, theme: &Theme, (entries, told): (&[&ScriptEntryInfoOwned], T
             None => format!("at {}", at(entry)),
         });
         card.line(&runs_when::said(entry.when));
+        if let Some(waits) = Waits::of(entry) {
+            card.line(&format!("waits for {}, {}", waits.filter, waits.how_often()));
+        }
         if let Some(why) = told.why(entry) {
             card.text(&why);
         }
