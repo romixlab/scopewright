@@ -73,7 +73,7 @@ impl TrackCopy {
         match &self.def.kind {
             TrackKindOwned::Series(_) => numbers && !is_grid(&self.def),
             TrackKindOwned::Events(_) => !matches!(self.def.repeat, TrackRepeat::Keyed(_)),
-            TrackKindOwned::Bytes | TrackKindOwned::Unknown(_) => false,
+            TrackKindOwned::Bytes | TrackKindOwned::Levels(_) | TrackKindOwned::Unknown(_) => false,
         }
     }
 
@@ -81,7 +81,7 @@ impl TrackCopy {
     pub fn item_head(&self) -> Count<Byte, u64> {
         match self.def.kind {
             TrackKindOwned::Series(_) => Count::new(0),
-            TrackKindOwned::Events(_) | TrackKindOwned::Bytes | TrackKindOwned::Unknown(_) => EVENT_HEAD,
+            TrackKindOwned::Events(_) | TrackKindOwned::Bytes | TrackKindOwned::Levels(_) | TrackKindOwned::Unknown(_) => EVENT_HEAD,
         }
     }
 

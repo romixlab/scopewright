@@ -1,7 +1,7 @@
 //! The simulated bench supply of wire_weaver behind a hub: two channels, each a level a program can arm (SCR-10).
 
 use crate::{ANSWER_MAX, Running};
-use bench_supply::{BenchSupply, ChannelArms, ChannelHolds, api_impl, link_config};
+use bench_supply::{BenchSupply, ChannelArms, api_impl, link_config};
 pub use bench_supply_api::Voltage;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -30,10 +30,8 @@ const UPDATE_LEN_MAX: usize = 64;
 pub enum SupplyKind {
     /// As its API says: 2 s from the last ping, then the output goes off.
     Arms,
-    /// It serves the holds of before, and refuses every arming.
-    HoldsOnly,
-    /// It serves neither.
-    Neither,
+    /// As older firmware: it refuses every arming.
+    Older,
 }
 
 /// Says of each request to the supply whether it gets lost on its way.
@@ -152,13 +150,7 @@ async fn serve(kind: SupplyKind, tx: DeviceTx, rx: FromLine) {
             server.on_device_start(start, &mut supply).await;
             run(server, supply).await;
         }
-        SupplyKind::HoldsOnly => {
-            let holds: &'static ChannelHolds = Box::leak(Box::new(ChannelHolds::new()));
-            let (mut server, mut supply) = (server.with_lifecycle(holds), bench_supply::Server::with_holds(holds));
-            server.on_device_start(start, &mut supply).await;
-            run(server, supply).await;
-        }
-        SupplyKind::Neither => run(server, bench_supply::Server::new()).await,
+        SupplyKind::Older => run(server, bench_supply::Server::new()).await,
     }
 }
 

@@ -383,17 +383,15 @@ async fn a_closing_value_the_device_refuses_is_told_and_the_device_sets_its_own(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn on_a_device_that_arms_nothing_the_script_runs_and_says_that_nothing_guards_it() {
-    for (name, kind) in [("arm-holds-only", SupplyKind::HoldsOnly), ("arm-older", SupplyKind::Neither)] {
-        let hub = SupplyHub::start(name, kind);
-        let app = App::start(hub.socket(), hub.key()).await;
-        let mut run = app.runs(&switches("")).await;
-        let ended = run.ended().await;
-        assert_eq!(ended.state, ScriptRunStateOwned::Done, "{name}: {:?}", run.lines);
-        let told = run.lines.iter().filter(|line| line.contains("does not guard its outputs itself")).count();
-        assert_eq!(told, 1, "{name}, once: {:?}", run.lines);
-        assert_eq!(millivolts(hub.output(0).await), SAFE, "{name}: the app sets them");
-        hub.stop().await;
-    }
+    let hub = SupplyHub::start("arm-older", SupplyKind::Older);
+    let app = App::start(hub.socket(), hub.key()).await;
+    let mut run = app.runs(&switches("")).await;
+    let ended = run.ended().await;
+    assert_eq!(ended.state, ScriptRunStateOwned::Done, "{:?}", run.lines);
+    let told = run.lines.iter().filter(|line| line.contains("does not guard its outputs itself")).count();
+    assert_eq!(told, 1, "once: {:?}", run.lines);
+    assert_eq!(millivolts(hub.output(0).await), SAFE, "the app sets them");
+    hub.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

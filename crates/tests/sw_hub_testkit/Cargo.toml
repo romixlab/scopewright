@@ -23,7 +23,7 @@ tokio-tungstenite = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 wire_weaver_client = { workspace = true, features = ["clock_sync", "hub", "in_process", "ws"] }
 ww_date_time = { workspace = true }
-ww_device = { workspace = true, features = ["arming", "lifecycle"] }
+ww_device = { workspace = true, features = ["arming"] }
 # the trait a program arms a level through, answered by the generated server
 ww_arming = { workspace = true, features = ["std"] }
 ww_board_info = { workspace = true, features = ["std"] }
