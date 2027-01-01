@@ -737,6 +737,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A saved state file that was cut short no longer resets everything (PLAT-81).
 - A device connected without a hub, as in the browser, has its clock steered, so `clock.time_map` has points (PLAT-6).
 - The device list no longer shows an older state when two changes come at the same moment (PLAT-10, DEV-19).
+- Packets that came late open and select with their connection (NET-6).
 
 ### Removed
 

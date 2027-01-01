@@ -10,7 +10,7 @@ use crate::places::LANES_DEEP_MAX;
 use eventfull_time::{At, Rounding};
 use sw_api_types::TrackRef;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::eventfull_store::{EventItem, EventReads, HeldRun, Store, StoreError};
+use sw_capture::eventfull_store::{EventItem, JoinedReads, JoinedRun, Store, StoreError};
 use sw_capture::{RunId, Tick, TrackId};
 use sw_net_items::ITEMS_CRATE;
 use sw_net_items::{CONNECTION_PATH, FRAME_PATH, FlowProtocol, Frame, FrameNumber, StreamNumber, TCP_PATH, Tcp, UDP_PATH, Udp};
@@ -67,8 +67,8 @@ impl From<StoreError> for NoStreams {
 
 /// The connections of the packets of one frames track.
 pub struct Streams {
-    /// The decoder's run, held open while it is read.
-    run: HeldRun,
+    /// The decoder's run, held open while it is read, with the headers that came late to it.
+    run: JoinedRun,
     /// Its tracks of headers that name a connection.
     headers: Vec<(FlowProtocol, TrackId)>,
     /// What to add to a tick of the frames track for the tick of a header.
@@ -93,7 +93,7 @@ impl Streams {
         for _ in 0..LANES_DEEP_MAX {
             if let Some((run, headers)) = decoded(store, read)? {
                 let shift = shift(store, frames, (run, headers.first().map(|(_, track)| *track)))?;
-                return Ok(Self { run: store.read_run(run)?, headers, shift });
+                return Ok(Self { run: store.read_joined(run)?, headers, shift });
             }
             read = frames_of(store, read.run)?.ok_or(NoStreams::NotDecoded)?;
         }
@@ -106,10 +106,7 @@ impl Streams {
     ///
     /// The store's.
     pub fn headers(&self) -> Result<Headers<'_>, StoreError> {
-        let reads = self
-            .headers
-            .iter()
-            .map(|(protocol, track)| Ok((*protocol, self.run.chain_of(*track).event_reads(*track)?)));
+        let reads = self.headers.iter().map(|(protocol, track)| Ok((*protocol, self.run.events(*track)?)));
         Ok(Headers {
             reads: reads.collect::<Result<_, StoreError>>()?,
             shift: self.shift,
@@ -119,7 +116,7 @@ impl Streams {
 
 /// The headers of a capture, by protocol.
 pub struct Headers<'s> {
-    reads: Vec<(FlowProtocol, EventReads<'s>)>,
+    reads: Vec<(FlowProtocol, JoinedReads<'s>)>,
     shift: i64,
 }
 
@@ -133,7 +130,7 @@ impl Headers<'_> {
         let mut lanes = Vec::with_capacity(self.reads.len());
         for (protocol, reads) in &self.reads {
             let first = reads.lower_bound(from.0.saturating_add(self.shift))?;
-            let items: Items<'_> = Box::new(reads.iter_items(first..reads.end_ordinal()));
+            let items: Items<'_> = Box::new(reads.iter_items(first..reads.end())?);
             lanes.push(Lane { protocol: *protocol, items, next: None });
         }
         Ok(Walk {
@@ -347,4 +344,52 @@ fn shift(store: &Store, frames: TrackRef, (run, track): (RunId, Option<TrackId>)
         .convert(At::new(from, Tick(0)), to, Rounding::NearestEven)
         .map_err(|_no_route| NoStreams::Unplaced)?;
     Ok(zero.mapped.at.tick.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_capture::EventsTrack;
+    use sw_late_testkit::LateTrack;
+    use ww_api::prelude::SerializeShrinkWrap as _;
+    use ww_si::{Bytes, Index};
+
+    /// The header of packet `frame`, of the connection `stream`.
+    fn header(frame: u64, stream: u32) -> Vec<u8> {
+        let header = Udp {
+            frame: FrameNumber::try_new(frame).expect("from 1"),
+            stream: Some(Index::new(stream)),
+            source_port: 5000,
+            destination_port: 53,
+            length: Bytes::new(12),
+        };
+        header.to_ww_bytes_owned().expect("a header encodes")
+    }
+
+    #[test]
+    fn a_header_that_came_late_names_the_connection_of_its_packet() {
+        let shape = EventsTrack {
+            label: "udp",
+            dimensions: &[],
+            item_crate: sw_net_items::ITEMS_VERSION,
+            item_path: UDP_PATH,
+            item_wire: sw_net_items::WIRE,
+            spans: false,
+        };
+        let mut made = LateTrack::new(&shape);
+        made.push(10, &header(1, 7));
+        made.push(30, &header(3, 7));
+        made.push_late(20, &header(2, 8));
+        let made = made.close();
+        let run = made.captures.store().read_joined(made.run).expect("the run reads");
+        let reads = run.events(made.track).expect("the track reads");
+        let headers = Headers { reads: vec![(FlowProtocol::Udp, reads)], shift: 0 };
+        let mut walk = headers.walk(Tick(0)).expect("it reads");
+        let streams = [(10, 1), (20, 2), (30, 3)].map(|(at, number)| {
+            let number = FrameNumber::try_new(number).expect("from 1");
+            let found = walk.of(Tick(at), number).expect("it reads");
+            found.iter().map(|stream| stream.number.get()).collect::<Vec<_>>()
+        });
+        assert_eq!(streams, [vec![7], vec![8], vec![7]]);
+    }
 }
