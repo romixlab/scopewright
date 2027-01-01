@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the settings by their keys
+serde_json = { workspace = true }
 # the settings of a project that a panel shows and sets
 sw_settings = { workspace = true }
 # the values of a device by the type it tells

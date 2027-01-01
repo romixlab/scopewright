@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api::sw_data_api::{Data as _, SETTING_KEY_MAX, SETTING_VALUE_MAX};
 use sw_commands::Commands;
+use sw_panel_files::setting;
 use sw_panels::{Api, Failed, Started};
 use sw_settings::project_keys;
 use ve_basics::calls::im_promise::Spec;
@@ -58,7 +59,7 @@ impl ProjectSettings {
         if self.read.as_ref().is_some_and(|(known, _)| Arc::ptr_eq(known, &settings)) {
             return;
         }
-        let by_key = serde_json::to_value(&*settings).unwrap_or_default();
+        let by_key = setting::by_key(&settings);
         self.read = Some((settings, by_key));
         self.changed = now;
     }
@@ -66,7 +67,7 @@ impl ProjectSettings {
     /// The value of `key` as a field shows it; `None` where none is set.
     pub(crate) fn text(&self, key: &str) -> Option<String> {
         let (_, all) = self.read.as_ref()?;
-        text_at(all, key)
+        setting::text_at(all, key)
     }
 
     /// The state of the control that sets `key`.
@@ -131,30 +132,9 @@ fn asked(key: &str, text: &str) -> Result<(Key, Value), String> {
     Ok((name, Value::new(value).map_err(|error| error.to_string())?))
 }
 
-/// The value at the dotted `key` of `all`, as a field shows it.
-fn text_at(all: &serde_json::Value, key: &str) -> Option<String> {
-    let at = key.split('.').try_fold(all, |level, name| level.get(name))?;
-    match at {
-        serde_json::Value::Null => None,
-        serde_json::Value::String(text) => Some(text.clone()),
-        other => Some(other.to_string()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{asked, text_at};
-    use serde_json::json;
-
-    #[test]
-    fn a_setting_is_found_by_its_key() {
-        let all = json!({"timeline": {"fold_lanes": true, "name": "one", "none": null}});
-        assert_eq!(text_at(&all, "timeline.fold_lanes").as_deref(), Some("true"));
-        assert_eq!(text_at(&all, "timeline.name").as_deref(), Some("one"));
-        for missing in ["timeline.none", "timeline.other", "other.name"] {
-            assert_eq!(text_at(&all, missing), None, "{missing}");
-        }
-    }
+    use super::asked;
 
     #[test]
     fn a_wrong_value_is_not_sent() {

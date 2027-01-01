@@ -12712,6 +12712,7 @@ dependencies = [
 name = "sw_panel_files"
 version = "0.37.0-beta.2"
 dependencies = [
+ "serde_json",
  "sw_settings",
  "sw_tree",
  "wire_weaver",

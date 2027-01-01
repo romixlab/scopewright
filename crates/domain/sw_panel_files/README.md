@@ -11,6 +11,9 @@ check are those of `ww_panel` in ww_stdlib, and `ww_panel_kdl` reads the text. T
 - `fit` tells whether an item of a device's API can be shown or set the way a part wants, or why not as a sentence.
 - `number` converts the numbers of a panel to the unit of the item, and reads what a person typed.
 - `condition` works out the `off-when` lines.
+- `places` tells which connected device an entry stands for.
+- `part` judges one part: what it is bound to, what it shows and why it is off. The tile and the commands both ask it.
+- `setting` reads the settings in use by their keys.
 - `allow` lists what a panel sets and calls. The person allows that list once, and a changed list asks again.
 
 Nothing here asks a device or draws: `sw_panel_files_ui` does, with the widgets of the device panels.

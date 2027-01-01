@@ -3,7 +3,8 @@
 //! A panel is a file of the project, `panels/NAME.kdl` ([file]). Its words, limits and check are those of `ww_panel`, and
 //! `ww_panel_kdl` reads the text. This crate says what each part of it stands for: [bind] finds what an entry names, [fit]
 //! whether an item of a device's API can be shown or set that way, [number] what its numbers are in the unit of the
-//! item, [condition] whether a part is off, and [places] which connected device is meant. [allow] lists what a panel may set, for the person to allow.
+//! item, [condition] whether a part is off, and [places] which connected device is meant.
+//! [part] judges one part with all of these, and [setting] reads the settings by their keys. [allow] lists what a panel may set, for the person to allow.
 //!
 //! Nothing here asks a device or draws.
 
@@ -13,7 +14,9 @@ pub mod condition;
 pub mod file;
 pub mod fit;
 pub mod number;
+pub mod part;
 pub mod places;
+pub mod setting;
 
 pub use ww_panel::{
     ComparisonOwned, ConditionOwned, KindOwned, NodeIndex, NodeOwned, PanelOwned, UseIndex, UseKindOwned, ValueOwned, WORDS,
