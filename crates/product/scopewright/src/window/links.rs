@@ -1,6 +1,7 @@
 //! The links the window opens (PLAT-86).
 
 use super::{Asked, Window};
+use crate::sharing;
 use eframe::egui;
 use sw_session_ui::PickKind;
 
@@ -11,6 +12,11 @@ impl Window {
         if self.links.ui(ctx, blocked) {
             self.files.ask_project();
         }
+        if let Some(link) = self.links.take_shared() {
+            self.sharing.panel.ask_to_join(&link);
+            sharing::open(ctx, &mut self.shell);
+        }
+        self.sharing.panel.dialog_ui(ctx);
         for file in self.links.take_fetched() {
             self.files.open(file, None);
         }

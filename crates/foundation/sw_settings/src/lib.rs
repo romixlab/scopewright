@@ -20,6 +20,7 @@ mod projects;
 mod record;
 mod scripts;
 mod session;
+mod share;
 mod start;
 mod timeline;
 mod undo;
@@ -40,6 +41,7 @@ pub use projects::{ProjectsSettings, SimilarOpens};
 pub use record::{RecordRate, RecordSettings};
 pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
+pub use share::{ShareLife, ShareRelay, ShareSettings, ShareUpload};
 pub use start::{StartPlays, StartSettings};
 pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth, XySamplesMax};
 pub use undo::{EditKind, UndoSettings};
@@ -94,6 +96,8 @@ pub struct Settings {
     pub live: LiveSettings,
     /// What the film tool starts with (PLAT-82).
     pub video: VideoSettings,
+    /// How a project is shared by link, and how much its guests may take (SHR-1).
+    pub share: MustUnderstand<ShareSettings>,
 }
 
 impl Settings {
@@ -111,6 +115,11 @@ impl Settings {
             Ok(scripts) => *scripts,
             Err(_held) => ScriptsSettings::HELD,
         }
+    }
+
+    /// How projects are shared by link; `None` while the section is held, and nothing is shared then.
+    pub fn share(&self) -> Option<&ShareSettings> {
+        self.share.get().ok()
     }
 }
 
@@ -219,6 +228,19 @@ mod tests {
             "video.pointer",
             "video.sound",
             "video.card",
+            "share.relay",
+            "share.life",
+            "share.keep",
+            "share.guests_max",
+            "share.asking_max",
+            "share.unproven_max",
+            "share.proof_wait",
+            "share.requests_max",
+            "share.ranges_max",
+            "share.answer_max",
+            "share.upload",
+            "share.name_max",
+            "share.cache_max",
         ];
         assert_eq!(names, expected);
         for key in &keys {
@@ -274,6 +296,26 @@ mod tests {
         assert_eq!(loaded.settings.analysis.rate.save, SaveData::Never);
         assert_eq!(loaded.settings.analysis.bursts.save, SaveData::Always, "the default stays");
         assert_eq!(loaded.settings.analysis.rate.added, super::AddedRun::Wait);
+    }
+
+    #[test]
+    fn a_file_sets_the_relay_and_the_limits_of_sharing() {
+        use super::{Bytes, ShareLife, ShareRelay, ShareUpload};
+        let file = "[share]\nrelay = { url = \"https://relay.example\" }\nlife = \"until_ended\"\nupload = { bytes_per_second = 1000 }\n";
+        let loaded = tool("0.0.0").layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        let share = loaded.settings.share().expect("the section is understood");
+        assert_eq!(share.relay, ShareRelay::Url("https://relay.example".to_owned()));
+        assert_eq!(share.life, ShareLife::UntilEnded);
+        assert_eq!(share.upload, ShareUpload::BytesPerSecond(Bytes::new(1000)));
+        assert_eq!(share.guests_max.get(), 8, "the default stays");
+    }
+
+    #[test]
+    fn a_share_section_with_an_unknown_value_shares_nothing() {
+        let file = "[share]\nrelay = \"of\"\n";
+        let loaded = tool("0.0.0").layers().text(Layer::User, "/u/scopewright.toml", file).resolve();
+        assert!(loaded.settings.share().is_none(), "a relay the person turned off is not used by a slip");
     }
 
     #[test]

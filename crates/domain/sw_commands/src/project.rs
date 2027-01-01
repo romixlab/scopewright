@@ -420,6 +420,27 @@ pub(crate) fn opened(
     Ok((tapes, project))
 }
 
+/// The project of another PC that `shown` reads, for a new session with `record` whose time 0 is `wall_zero` in UTC. It is
+/// opened to read and followed as it grows; it waits for the other PC (SHR-2).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn shared(
+    folders: &Folders,
+    (record, wall_zero): ([u8; 16], Tick),
+    crate::share::Shown { files, project: file, title }: crate::share::Shown,
+) -> Reply<(Tapes, Project)> {
+    let saved = Saved {
+        name: MaxLen::new(cut(&title, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX"),
+        ..Saved::new(file)?
+    };
+    let mut project = Project::new(folders.clone(), record, wall_zero);
+    let captures = Captures::open_read_from(files, &saved.file, project.session, project.clock);
+    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
+    let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
+    project.settle(Some(saved), None);
+    project.read_only = true;
+    Ok((tapes, project))
+}
+
 /// A new project at `file`, with no tapes, for a new session with `record` whose time 0 is `wall_zero` in UTC: a
 /// comparison's (PLAT-32).
 #[cfg(not(target_arch = "wasm32"))]

@@ -47,8 +47,19 @@ const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 /// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
 /// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), takes what every project uses for good
 /// (DATA-8), takes the guard off a device (SCR-10), says how the window plays, whom
-/// the view follows (AI-5) or what this PC plays by itself (SCR-13).
-const PERSON_ONLY: [(&str, &str); 16] = [
+/// the view follows (AI-5), what this PC plays by itself (SCR-13), or who looks at a project from another PC (SHR-1). The reads
+/// of `share` are among them: a link is its secret, and what guests call themselves is for no agent to follow.
+const PERSON_ONLY: [(&str, &str); 26] = [
+    ("share", "list"),
+    ("share", "start"),
+    ("share", "link"),
+    ("share", "answer"),
+    ("share", "end_guest"),
+    ("share", "end"),
+    ("share", "end_all"),
+    ("share", "join"),
+    ("share", "show"),
+    ("share", "leave"),
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),

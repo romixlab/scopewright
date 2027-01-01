@@ -565,6 +565,19 @@ mod tests {
             "video.pointer",
             "video.sound",
             "video.card",
+            "share.relay",
+            "share.life",
+            "share.keep",
+            "share.guests_max",
+            "share.asking_max",
+            "share.unproven_max",
+            "share.proof_wait",
+            "share.requests_max",
+            "share.ranges_max",
+            "share.answer_max",
+            "share.upload",
+            "share.name_max",
+            "share.cache_max",
         ];
         let sections = [
             "mcp",
@@ -591,6 +604,7 @@ mod tests {
             "undo",
             "live",
             "video",
+            "share",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

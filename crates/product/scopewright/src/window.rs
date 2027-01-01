@@ -41,6 +41,7 @@ use crate::project_settings::ProjectSettingsPage;
 use crate::record;
 use crate::record_panel::RecordTool;
 use crate::settings;
+use crate::sharing::{SHARE_TOOL, Sharing};
 use crate::starts::Starts;
 use crate::storage_page::StoragePage;
 use crate::terminals::{TERMINALS_GROUP, Terminals};
@@ -95,6 +96,8 @@ pub(crate) struct Window {
     pub(crate) files: Files,
     /// The links to places that the window opens (PLAT-86).
     pub(crate) links: Links,
+    /// The Share panel, and in the main window the links it is about (SHR-1).
+    pub(crate) sharing: Sharing,
     /// The DBC files dropped or picked, and the logs they came with (CAN-6).
     pub(crate) dbc: DbcFiles,
     /// Save as…, Open projects folder and the recent projects.
@@ -186,6 +189,7 @@ impl Window {
             undo: UndoMenu::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
             links: Links::new(commands, caller.clone()),
+            sharing: Sharing::new(commands, caller.clone()),
             dbc: DbcFiles::new(caller.clone()),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
@@ -250,6 +254,7 @@ impl Window {
             self.warn(why);
         }
         self.terminals.poll(ctx);
+        self.sharing.panel.poll(ctx);
         let tabbed = self.tabs.poll(ctx);
         let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
             recoverer.poll(ctx);
@@ -464,6 +469,8 @@ impl Window {
         let (panel, commands) = (&mut self.record, &self.commands);
         let recording = settings.values().record;
         let (starter, inspector) = (&mut self.starter, &mut self.inspector);
+        let guests = self.sharing.item();
+        let share = &mut self.sharing.panel;
         let (project_settings, storage_page) = (&mut self.project_settings, &mut self.storage_page);
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
@@ -480,6 +487,9 @@ impl Window {
                 }
                 if tool == AGENT_TOOL {
                     starter.ui(ui);
+                }
+                if tool == SHARE_TOOL {
+                    share.ui(ui, settings.values().share());
                 }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, |ui| inspector.ui(ui, details.as_ref()))
@@ -507,6 +517,7 @@ impl Window {
             .into_iter()
             .chain(record::traffic_item(commands))
             .chain(edit::waiting_item(waits))
+            .chain(guests)
             .chain(edit::writing_item(&commands.track_writers()))
             .chain(crate::drawing::item(&ctx))
             .fold(slots, Slots::bottom_right);

@@ -33,6 +33,7 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
 - Sound: inputs with their level, rate and bits, under `session.inputs`; recorded and played in time with the rest.
 - Devices: finding, naming, connecting them; every command a device has. Topic `devices`; `hub`, `devices`.
 - Comments, markers and links on any place, undo of your own. Topic `views`; `session.threads`, `session.history`.
+- Sharing a project with another PC by a link: the person alone, by File, Share by a link…; a project opened by one is only looked at.
 - Who may do what: `actors.policy`, `actors.approvals`; `actors.stop` stops an agent, `actors.revoke` ends a grant. The app's
   own release: `updates.status`.
 

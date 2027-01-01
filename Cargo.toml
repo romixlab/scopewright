@@ -31,6 +31,12 @@ rayon = { version = "1", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 # a picture in an MCP answer (AI-33)
 base64 = { version = "0.23", default-features = false, features = ["alloc"] }
+# the streams between two PCs that share a project by link, with their bounds and gate (SHR-1)
+# spirit-level: allow(git-dependency-pins) it decides who is let in, so a new commit of it is taken by hand
+ww_iroh = { git = "https://github.com/romixlab/ww_iroh", rev = "1192ed7", default-features = false }
+# the files of a project on another PC as a store reads them, and their cache (SHR-2)
+eventfull_remote_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+ww_tape_remote = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The command line of scopewright: clap, and vhrd_cli's completion with live values, colour and error line
 clap = { version = "4.6", default-features = false, features = [
     "std",
@@ -314,6 +320,8 @@ ww_numeric = { git = "https://github.com/vhrdtech/ww_base", default-features = f
 if-addrs = { version = "0.15", default-features = false }
 # The system's random bytes: the token of an agent's tile (AI-27)
 getrandom = { version = "0.4", default-features = false }
+# wipes the secret of a shared link from memory (SHR-1)
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 # A held approval's answer: a oneshot future, on any executor and on wasm32
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
 # The browser in the web build (PLAT-6): its clock, its timers and its event loop
@@ -542,6 +550,10 @@ sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = fa
 sw_pictures = { path = "crates/domain/sw_pictures" }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features = false }
+sw_share_api = { path = "crates/contracts/sw_share_api", default-features = false }
+sw_share_guest_api = { path = "crates/contracts/sw_share_guest_api", default-features = false }
+sw_share = { path = "crates/faces/sw_share" }
+sw_share_ui = { path = "crates/ui/sw_share_ui" }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }

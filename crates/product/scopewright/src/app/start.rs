@@ -80,6 +80,17 @@ pub(super) fn give_scripts(commands: &Commands, settings: &sw_settings::Settings
 
 #[cfg(not(target_arch = "wasm32"))]
 impl super::App {
+    /// Uses the app's data `folder` for the start page of this PC and for the links to its projects.
+    pub(super) fn use_folder(&mut self, ctx: &egui::Context, folder: std::path::PathBuf) {
+        self.keep_start_page(ctx, folder.clone());
+        self.share_by_links(ctx, folder);
+    }
+
+    /// The sharing of the main window, which holds the app's links.
+    pub(crate) fn main_sharing(&mut self) -> &mut crate::sharing::Sharing {
+        &mut self.main.sharing
+    }
+
     /// Keeps the start page of this PC in `folder` and the person's settings (SCR-13). Without it the app plays the shipped
     /// one, or none.
     pub fn keep_start_page(&mut self, ctx: &egui::Context, folder: std::path::PathBuf) {

@@ -1,0 +1,56 @@
+[package]
+name = "sw_share"
+description = "Sharing by link: the share with its gate, guests and limits, the files it serves, and the project of another PC read through a link"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# Links between two apps on the loopback of this PC, without a relay, and a time moved by hand
+test-support = []
+
+[dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
+sw_commands = { workspace = true }
+sw_paths = { workspace = true }
+sw_settings = { workspace = true }
+sw_share_api = { workspace = true, features = ["std"] }
+sw_share_guest_api = { workspace = true, features = ["local"] }
+# a link is text
+base64 = { workspace = true }
+eventfull_remote_store = { workspace = true }
+eventfull_store = { workspace = true }
+exact_units = { workspace = true, features = ["information", "time", "counting"] }
+# the secret of a link
+getrandom = { workspace = true }
+logweaver_marks = { workspace = true }
+# the links that outlive the app, in a private file
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+wire_weaver = { workspace = true, features = ["std"] }
+wire_weaver_client = { workspace = true, features = ["byte_stream", "in_process"] }
+wire_weaver_server = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_client_server = { workspace = true, features = ["std"] }
+ww_device = { workspace = true }
+ww_iroh = { workspace = true, features = ["accept"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
+ww_tape_fs = { workspace = true }
+ww_tape_remote = { workspace = true }
+# wipes the secret of a link that ended
+zeroize = { workspace = true }
+
+[dev-dependencies]
+futures-util = { workspace = true }
+sw_share = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

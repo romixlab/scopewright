@@ -125,6 +125,19 @@ const KEYS: &[(&str, Side)] = &[
     ("video.pointer", Out),
     ("video.sound", Out),
     ("video.card", Out),
+    ("share.relay", Out),
+    ("share.life", Out),
+    ("share.keep", Out),
+    ("share.guests_max", Out),
+    ("share.asking_max", Out),
+    ("share.unproven_max", Out),
+    ("share.proof_wait", Out),
+    ("share.requests_max", Out),
+    ("share.ranges_max", Out),
+    ("share.answer_max", Out),
+    ("share.upload", Out),
+    ("share.name_max", Out),
+    ("share.cache_max", Out),
 ];
 
 /// Lays the fields of each group of `from` over those of `to`, as a later settings file does.

@@ -107,6 +107,7 @@ mod session;
 mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
+mod share;
 mod show_target;
 mod similar;
 mod slot_acts;
@@ -163,6 +164,7 @@ pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, TrackFields, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 pub use settled_tasks::SettledTasks;
+pub use share::{NewShare, ShareArea, ShareReply, Sharer, Shown};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageDesk, StageShown, StageState, StageStop, StartStage};

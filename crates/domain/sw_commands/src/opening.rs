@@ -252,11 +252,40 @@ fn open_new(
     Ok(id)
 }
 
+/// Opens the project of another PC that `shown` reads in a session of its own, and shows it to the person of `cx` (SHR-2).
+/// Nothing that the project keeps starts here: no script, recipe, setting or layout of it.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn open_shared(process: &Process, cx: &CallContext, shown: crate::share::Shown) -> Reply<SessionId> {
+    let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
+    let left = leaving(process, cx);
+    let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
+    let session = make((process, cx), name, |record| {
+        project::shared(&folders, (record, process.common().clock.wall_zero()), shown).map(|(tapes, project)| (tapes, Some(project)))
+    })?;
+    enter(process, cx, session.id)?;
+    replace_empty(process, left, session.id);
+    Ok(session.id)
+}
+
+/// Ends session `id`, which shows the project of another PC and holds nothing of this one.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) async fn end_shared(process: &Process, id: SessionId) -> Reply<()> {
+    let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) else {
+        return Ok(());
+    };
+    end(process, &CallContext::local(), session, true).await
+}
+
 /// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module. Its scripts end
 /// first, while they are still bound to it, then what was allowed or asked for it; a refused close changes nothing.
 pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
     let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
     let session = reaching::checked(process, cx, path)?;
+    end(process, cx, session, discard).await
+}
+
+/// Ends `session` as [close] does for the caller of `cx`.
+async fn end(process: &Process, cx: &CallContext, session: Arc<Session>, discard: bool) -> Reply<()> {
     project::may_close(&session, discard)?;
     let key = session.key();
     let _nothing_binds = session.closes();
@@ -275,6 +304,7 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
         layouts::close_widgets(process, &widgets);
         sw_scripts::closed(process, &session, left);
         crate::page_files::forget(process, &session);
+        process.unshare(session.id);
         session.set_maker(None);
         session.is_demo.store(false, Ordering::Release);
         crate::demo_dongle::let_go(&session);

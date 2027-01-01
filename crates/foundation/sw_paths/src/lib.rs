@@ -162,6 +162,18 @@ impl Folders {
         self.root.join("allowed_agents")
     }
 
+    /// The links to projects of this PC that the person keeps past the app (SHR-1): a folder only they open, as each file holds
+    /// the secret of its link.
+    pub fn shares(&self) -> PathBuf {
+        self.root.join("shares")
+    }
+
+    /// What was read of the projects of other PCs opened by a link (SHR-2): a folder only the person opens, one in it per
+    /// link until it is left.
+    pub fn opened_links(&self) -> PathBuf {
+        self.root.join("opened_links")
+    }
+
     /// The output of running scripts that is too long to keep in memory (SCR-1); a file goes with its run.
     pub fn script_output(&self) -> PathBuf {
         self.root.join("script_output")

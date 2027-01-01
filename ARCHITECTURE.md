@@ -119,6 +119,8 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
+| [`sw_share_api`](crates/contracts/sw_share_api) | contracts | Share commands: a link to a saved project started, answered and ended, and the link of another PC opened |
+| [`sw_share_guest_api`](crates/contracts/sw_share_guest_api) | contracts | All that a guest of a shared project may call at the other end of a link: say its name, list the files, read ranges |
 | [`sw_traffic_api`](crates/contracts/sw_traffic_api) | contracts | Live traffic commands: the network cards and USB buses of this PC, what a capture of them needs, and its start |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, pause, switch, follow and restart |
 | [`sw_usb_items`](crates/contracts/sw_usb_items) | contracts | The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended |
@@ -294,6 +296,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_script_track_ui`](crates/ui/sw_script_track_ui) | ui | The scripts tied to places of the timeline: their lane, their menus, and the card that asks before their first play |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |
+| [`sw_share_ui`](crates/ui/sw_share_ui) | ui | The Share panel: start a link, answer who asks to look, end it, and open the link of another PC |
 | [`sw_spectrum_ui`](crates/ui/sw_spectrum_ui) | ui | The Spectrum view: the level of a series against frequency over the selection or live, with its tones, cursors, limits and export |
 | [`sw_spi_ui`](crates/ui/sw_spi_ui) | ui | The panel of an SPI bus: its transfers, and one to send |
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
@@ -306,6 +309,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_mcp`](crates/faces/sw_mcp) | faces | The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge |
 | [`sw_py`](crates/faces/sw_py) | faces | The Python package scopewright: a project read without the app, as numpy arrays and Arrow columns, and values of a program on the timeline of the running app |
 | [`sw_serve`](crates/faces/sw_serve) | faces | The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window |
+| [`sw_share`](crates/faces/sw_share) | faces | Sharing by link: the share with its gate, guests and limits, the files it serves, and the project of another PC read through a link |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_capture_helper`](crates/product/sw_capture_helper) | product | The one program with a right to capture: opens network cards and USB buses, gives the right up and writes their packets one way as pcapng |
 | [`sw_capture_module`](crates/product/sw_capture_module) | product | Live traffic of this PC as a module program: the source of sw_traffic_source, started by the app |

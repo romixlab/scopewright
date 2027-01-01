@@ -89,6 +89,7 @@ mod scripts_run;
 mod self_skill;
 mod settings;
 mod settled;
+mod sharing;
 mod skill_cli;
 #[cfg(windows)]
 mod sound_card;

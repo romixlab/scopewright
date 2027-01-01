@@ -86,3 +86,7 @@ title = "SPI"
 [[area]]
 id = "CAM"
 title = "Cameras"
+
+[[area]]
+id = "SHR"
+title = "Sharing"
