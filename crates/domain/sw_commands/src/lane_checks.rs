@@ -5,8 +5,8 @@
 //! edit of whoever removed the lane. So an undo of that brings the lane back, computed again, and a redo removes it again.
 
 use crate::edits::Args;
+use crate::known_analyses::known as known_analyses;
 use crate::process::Process;
-use crate::session::known_analyses;
 use crate::state::Session;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -144,7 +144,7 @@ fn remove_again(process: &Arc<Process>, session: &Session, (lane, source, step):
     let Some((input, kind, at)) = lineage::named(&known_analyses(process, session), track) else {
         return;
     };
-    if let Err(error) = crate::session::drop_lane(session, (input, kind, at)) {
+    if let Err(error) = crate::known_analyses::drop_lane(session, (input, kind, at)) {
         not_done(&error);
     }
 }

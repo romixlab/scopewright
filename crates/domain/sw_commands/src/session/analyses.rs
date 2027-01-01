@@ -4,6 +4,11 @@
 //! commands for every kind.
 
 use super::{Reply, SessionArea};
+use crate::known_analyses::NO_KIND;
+use crate::known_analyses::drop_lane;
+use crate::known_analyses::known;
+use crate::known_analyses::presets_of;
+use crate::known_analyses::spectrograms;
 use crate::lane_checks::{self, Anew};
 use crate::process::Process;
 use crate::program_starts::{self, START, START_SPAN};
@@ -11,14 +16,13 @@ use crate::state::Session;
 use std::sync::Arc;
 use sw_analyses_api::{
     ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, OFFERS_MAX, PRESETS_MAX,
-    ResultLane, SPLIT_CHANNELS_MAX, SpectrogramInfo,
+    ResultLane, SPLIT_CHANNELS_MAX,
 };
-use sw_api_types::{SessionId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_jobs::Offer;
+use sw_session_api::JobId;
 #[cfg(target_arch = "wasm32")]
 use sw_session_api::SessionError;
-use sw_session_api::{JobId, JobStateOwned};
-use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::CallError;
@@ -31,9 +35,6 @@ pub const KEEP_TASK: &str = "sw-analysis-keep";
 /// The name of the work that asks a script for its settings before its job begins, which runs the script, and that checks
 /// those of a program.
 const SETTINGS_TASK: &str = "sw-analysis-settings";
-
-/// Why an analysis of a kind this build does not know is refused.
-const NO_KIND: &str = "a kind of analysis this build does not run";
 
 /// Why the browser computes no spectrogram.
 #[cfg(target_arch = "wasm32")]
@@ -145,55 +146,6 @@ impl sw_analyses_api::Analyses for AnalysesLevel<'_> {
     }
 }
 
-/// Drops the result lane `lane` of an analysis of `kind` over `track`, with every part of it.
-pub(crate) fn drop_lane(session: &Session, (track, kind, lane): (TrackRef, AnalysisKind, ResultLane)) -> Reply<()> {
-    match kind {
-        AnalysisKind::Spectrogram => drop_spectrogram(session, (track, lane)),
-        AnalysisKind::Bursts => sw_jobs::bursts::drop_one(session, (track, lane)),
-        AnalysisKind::Rate => sw_jobs::rate::drop_one(session, (track, lane)),
-        AnalysisKind::Filter => sw_jobs::filter::drop_one(session, (track, lane)),
-        AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(session, (track, lane)),
-        AnalysisKind::Packets => sw_jobs::packets::drop_one(session, (track, lane)),
-        AnalysisKind::Operator => sw_jobs::operator::drop_one(session, (track, lane)),
-        AnalysisKind::Script => sw_jobs::scripted::drop_lane(session, (track, lane)),
-        AnalysisKind::Program => sw_jobs::programmed::drop_lane(session, (track, lane)),
-        AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
-    }
-}
-
-/// The presets of the bursts lanes in `session`: those its project sets, else the app's.
-fn presets_of(process: &Process, session: SessionId) -> Vec<AnalysisPresetOwned> {
-    let own = locked(&process.settings).own(session, "bursts");
-    own.map_or_else(
-        || locked(&process.analysis_presets).clone(),
-        |settings| sw_jobs::bursts::presets(&settings.bursts).0,
-    )
-}
-
-/// What the analyses of `session`, one of `process`, are now, with its presets and the jobs that run.
-pub(crate) fn known(process: &Process, session: &Session) -> sw_jobs::Known {
-    let jobs = session.work.jobs();
-    let running = jobs.list().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
-    drop(jobs);
-    let recording = session.tapes().recording().map(|(at, _)| at.run);
-    sw_jobs::Known {
-        spectrograms: spectrograms(session),
-        bursts: sw_jobs::bursts::list(session),
-        presets: presets_of(process, session.id),
-        rates: sw_jobs::rate::list(session),
-        filters: sw_jobs::filter::list(session),
-        heat_maps: sw_jobs::heat_map::list(session),
-        packets: sw_jobs::packets::list(session),
-        operators: sw_jobs::operator::list(session),
-        scripted: sw_jobs::scripted::list(session),
-        analysis_scripts: process.scripts.of_use(session.id, sw_script_api::ScriptUse::Analysis),
-        programmed: sw_jobs::programmed::list(session),
-        programs: sw_jobs::Host::programs(session),
-        running,
-        recording,
-    }
-}
-
 impl AnalysesLevel<'_> {
     /// Starts, for the command at `path`, the analysis `settings` names over lane `lane` of `track`; a new lane covers `span`
     /// alone (TL-255). The checks that read the lane follow it (SCR-13).
@@ -277,30 +229,6 @@ fn spectrogram(
     _: sw_analyses_api::SpectrogramSettings,
 ) -> Reply<JobId> {
     Err(Error::unavailable(NO_SPECTROGRAMS).into())
-}
-
-/// The session's spectrograms, of its store now; none in the browser, which computes none.
-#[cfg(not(target_arch = "wasm32"))]
-fn spectrograms(session: &Session) -> Vec<SpectrogramInfo> {
-    sw_jobs::spectrogram::list(session)
-}
-
-/// The session's spectrograms, of its store now; none in the browser, which computes none.
-#[cfg(target_arch = "wasm32")]
-fn spectrograms(_session: &Session) -> Vec<SpectrogramInfo> {
-    Vec::new()
-}
-
-/// Drops result lane `lane` of the spectrograms of `track`; the browser holds none.
-#[cfg(not(target_arch = "wasm32"))]
-fn drop_spectrogram(session: &Session, on: (TrackRef, ResultLane)) -> Reply<()> {
-    sw_jobs::spectrogram::drop_one(session, on)
-}
-
-/// Drops result lane `lane` of the spectrograms of `track`; the browser holds none.
-#[cfg(target_arch = "wasm32")]
-fn drop_spectrogram(_session: &Session, _on: (TrackRef, ResultLane)) -> Reply<()> {
-    Err(CallError::Api(SessionError::NotFound))
 }
 
 /// `offer` as the wire says it.

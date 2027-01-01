@@ -54,6 +54,6 @@ impl Commands {
     /// What the analyses of the shown session are now, read without a call: the first frame of a project opened tells
     /// of its results by it.
     pub fn known_analyses(&self) -> sw_jobs::Known {
-        crate::session::known_analyses(&self.process, &self.shown())
+        crate::known_analyses::known(&self.process, &self.shown())
     }
 }
