@@ -37,8 +37,9 @@ fn set(commands: &TestSession, track: TrackId, text: &str) {
     futures_lite::future::block_on(served.session().lane_filters().set(&CallContext::local(), track, text)).expect("set");
 }
 
+/// Steps the window until `is_there`.
 #[track_caller]
-fn until(h: &mut Harness<'_, State>, what: &str, is_there: impl Fn(&Harness<'_, State>) -> bool) {
+pub(crate) fn until(h: &mut Harness<'_, State>, what: &str, is_there: impl Fn(&Harness<'_, State>) -> bool) {
     let since = Instant::now();
     while !is_there(h) {
         let labels = || {

@@ -1,5 +1,6 @@
 //! `session.project.suggest_path`: a free path in the projects folder to save a session under (PLAT-8). The folder
-//! is made, so a save dialog opens in it.
+//! is made, so a save dialog opens in it. A person gets the whole path. Who is no person gets the path within that folder, as
+//! that is how `session.project.save_as` takes one from them ([crate::project]).
 //!
 //! The name is the first opened file's, else the first device role's, with the date in UTC: `pw0-2026-12-17.wwt`.
 //! A name the person gave the session ([Session::rename_to]) is used as it is. A name taken already gets a number: `pw0-2026-12-17-2.wwt`.
@@ -21,7 +22,9 @@ use ww_si::{Days, Secs};
 use {
     crate::project::{self, NO_FILES},
     std::path::{Path, PathBuf},
+    sw_api_types::ActorKind,
     sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, SessionError},
+    sw_session_host::calls::connection,
     wire_weaver::CallContext,
     wire_weaver::call::{CallError, Error},
     ww_api::prelude::MaxLen,
@@ -43,17 +46,23 @@ fn stem(process: &Process, session: &Session) -> String {
     session.given_name().unwrap_or_else(|| format!("{}-{}", first_name(process, session), today()))
 }
 
-/// A free path in the projects folder for the project of the call of `cx`: see the module.
+/// A free path in the projects folder for the project of the call of `cx`, as its caller saves under it: see the module.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn path(process: &Process, cx: &CallContext) -> Result<ProjectPathOwned, CallError<SessionError>> {
     let session = process.session(cx)?;
+    let me = process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(NO_FILES))?;
     let folder = folders.projects();
     // A save dialog opens in the folder only once it is there: elsewhere Windows opens the last folder it used.
     std::fs::create_dir_all(&folder).map_err(|error| project::io("made", &error))?;
     let free = free(&folder, &stem(process, &session))
         .ok_or_else(|| project::io("named", &std::io::Error::other("every numbered name is taken")))?;
-    let text = free.to_str().ok_or_else(|| Error::internal("the projects folder's path is not text"))?;
+    let told = if me.kind == ActorKind::Person {
+        free.as_path()
+    } else {
+        free.strip_prefix(&folder).expect("the free path is made in the folder")
+    };
+    let text = told.to_str().ok_or_else(|| Error::internal("the projects folder's path is not text"))?;
     let text = MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned())
         .map_err(|_too_long| Error::internal(format!("the path {text} is longer than {PROJECT_PATH_MAX} bytes")))?;
     Ok(ProjectPathOwned(text))

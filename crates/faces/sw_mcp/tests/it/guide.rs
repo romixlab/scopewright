@@ -113,9 +113,7 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("JOB", ok.clone());
         }
         "session.project.suggest_path" => {
-            // an agent writes by a path relative to the projects folder
-            let whole = std::path::Path::new(ok.as_str().expect("a path"));
-            known.insert("PATH", json!(whole.file_name().and_then(|name| name.to_str()).expect("a file")));
+            known.insert("PATH", ok.clone());
         }
         "session.new" => {
             known.insert("SESSION", ok.clone());

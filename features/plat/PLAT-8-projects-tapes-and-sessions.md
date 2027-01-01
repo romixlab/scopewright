@@ -123,7 +123,8 @@ time or by a marker (`sw_session`).
 - Done: the start's look into the untitled files closes them too and keeps their modified times
   (`sw_commands/src/recovery.rs`).
 - Done: `session.project.suggest_path` names a free file in the projects folder after the first opened file, else the
-  first role, and the date (`sw_commands/src/suggest.rs`).
+  first role, and the date (`sw_commands/src/suggest.rs`). A person is told the whole path, an agent or a script the one
+  within the folder, as `save_as` takes it from them (`sw_mcp/tests/it/projects.rs`).
 - Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once
   spilled, a quiet item says where and offers Save as to a path filled with the suggested one. A spill says when on
   the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a

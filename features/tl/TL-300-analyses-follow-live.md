@@ -41,6 +41,8 @@ A spectrogram, the bursts, a rate, a filter and a heat map grow with the recordi
   A burst shows once it ended.
 - Done: a result being computed says how far it is complete after each step (`edge.rs`), so its lane shows the share
   of the input done. A rate is complete a window before the last event read, bursts the longest burst before it.
+- Done: events that came late count in that edge where the input was closed before the analysis began, and in the events
+  a filter lane found again holds. Bursts have none: the samples they are read from only go forward.
 - A rate, a filter and a heat map read events, and see those their writer has sealed.
 - Tests: `sw_timeline_ui/tests/it/sound_card.rs` (a spectrogram followed over a change of its FFT size to the stop; a
   span's ends while the card records), `rate.rs` (a UART's rate begun live counts what comes after and ends at Stop).

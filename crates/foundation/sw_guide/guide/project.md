@@ -11,7 +11,7 @@ beside `path` names another.
 ```
 
 2. Save a new project under a name. This asks the person. You write inside the projects folder, by a path relative to it:
-   PATH is the last part of the free path the app proposes, such as `pw0-2026-12-17.wwt`. A file that is there is never written over. After that `session.project.save` is enough.
+   PATH is the free path the app proposes, such as `pw0-2026-12-17.wwt`. A file that is there is never written over. After that `session.project.save` is enough.
 
 ```json
 {"tool":"query","arguments":{"path":"session.project.suggest_path"}}

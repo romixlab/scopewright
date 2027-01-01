@@ -14,7 +14,7 @@ use eventfull_timeline::widget::{LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::ViewState;
 use field::{Field, Place};
 use given::{Given, NoMatches, Shown};
-use known::{Known, Reads};
+use known::{Goal, Known, Reads};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::TrackId;
@@ -25,6 +25,8 @@ use sw_panels::{Api, Started};
 
 /// What a notice of a change not made is headed.
 const NOT_CHANGED: &str = "The filter of the lane did not change";
+/// What a notice of a track not made is headed.
+const NO_TRACK: &str = "No track was made";
 /// Why nothing is sent.
 const NO_SESSION: &str = "No session answers here";
 
@@ -86,6 +88,8 @@ pub(crate) struct LaneFilters {
     /// What waits to be sent.
     changes: Vec<Change>,
     sent: Started<()>,
+    /// What a notice is headed if the change on its way is refused.
+    sent_title: &'static str,
     /// What the lane of the change on its way shows until it is made.
     sent_tried: Option<TriedFilter>,
     /// What the matches told to the open menu were looked for by; `None` while none is open.
@@ -105,6 +109,7 @@ impl LaneFilters {
             field: None,
             changes: Vec::new(),
             sent: Started::new(),
+            sent_title: NOT_CHANGED,
             sent_tried: None,
             looked_for: None,
             _news: commands.on_filters(wake),
@@ -163,6 +168,9 @@ impl LaneFilters {
             BTreeMap::new()
         };
         self.looked_for = by;
+        if is_open && !self.lanes.is_menu_open() {
+            self.known.retry();
+        }
         let mut told = self.lanes.told();
         told.is_menu_open = is_open;
         told.no_matches = no_matches;
@@ -195,8 +203,8 @@ impl LaneFilters {
         };
         let lane = chosen?.track;
         let refused = match asked {
-            Asked::Edit => {
-                self.edit(lane);
+            Asked::Edit(goal) => {
+                self.edit(lane, goal);
                 Ok(())
             }
             Asked::Jump(to) => given::jump((timeline, view), lane, to),
@@ -207,11 +215,7 @@ impl LaneFilters {
             }
         };
         if let Err(why) = refused {
-            let title = if asked == Asked::Keep {
-                "No track was made"
-            } else {
-                "No match to go to"
-            };
+            let title = if asked == Asked::Keep { NO_TRACK } else { "No match to go to" };
             sw_panels::notice::raise(ctx, title, why);
         }
         ctx.request_repaint();
@@ -227,22 +231,33 @@ impl LaneFilters {
         self.changes.push(change);
     }
 
-    fn edit(&mut self, lane: LaneTrack) {
+    fn edit(&mut self, lane: LaneTrack, goal: Goal) {
         self.close();
         self.known.again(lane.track);
-        let text = self.lanes.of(lane).map(|filter| filter.state.text.to_string()).unwrap_or_default();
-        self.field = Some(Field::new(lane, text));
+        let filter = self.lanes.of(lane).filter(|_| goal == Goal::Dim);
+        let text = filter.map(|filter| filter.state.text.to_string()).unwrap_or_default();
+        self.field = Some(Field::new((lane, goal), text));
     }
 
     /// Has the matches of `lane` kept on a track of their own.
     fn keep(&mut self, commands: &Commands, lane: LaneTrack) -> Result<(), String> {
         let gone = || "the lane has no filter any more".to_owned();
         let filter = self.lanes.of(lane).ok_or_else(gone)?;
-        let Some(Ok(offered)) = self.known.of(lane.track) else {
+        self.make_track(commands, (lane, Goal::Dim), &filter.state.text)
+    }
+
+    /// Has a track made of what `text` matches on `lane`, by the fields the lane offers for `goal`.
+    fn make_track(&mut self, commands: &Commands, (lane, goal): (LaneTrack, Goal), text: &str) -> Result<(), String> {
+        let Some(Ok(offered)) = self.known.of(lane.track, goal) else {
             return Err("the fields of the lane are not read".to_owned());
         };
-        let keep = commands.filter_as_track(&offered.fields, &filter.state.text)?;
-        let input = sw_chart_tracks::lane_of(commands.captures().store(), lane.track).ok_or_else(gone)?;
+        let keep = commands.filter_as_track(&offered.fields, text)?;
+        let store = commands.captures().store().clone();
+        let input = match goal {
+            Goal::Dim => sw_chart_tracks::lane_of(&store, lane.track),
+            Goal::Track => sw_jobs::rate::events_of(&store, lane.track),
+        };
+        let input = input.ok_or("the lane is there no more")?;
         let settings = calls::settings(keep).ok_or("the filter is longer than a track of matches takes")?;
         self.changes.push(Call::Keep(input, settings).into());
         Ok(())
@@ -251,7 +266,7 @@ impl LaneFilters {
     /// Draws the open field under the head of its lane on `timeline`, within the lanes' area `lanes`.
     pub(crate) fn show(&mut self, ui: &egui::Ui, commands: &Commands, (timeline, lanes): (&Timeline, egui::Rect)) {
         let Some(field) = &mut self.field else { return };
-        let answer = self.known.of(field.lane.track);
+        let answer = self.known.of(field.lane.track, field.goal);
         let head = timeline.head_rect(field.lane);
         let within = head.map_or(lanes, |head| lanes.union(head));
         let place = Place {
@@ -259,9 +274,13 @@ impl LaneFilters {
             within,
         };
         let asks = field.show(ui, (commands, answer.as_ref()), &place);
+        let of = (field.lane, field.goal);
         self.changes.extend(asks.change);
         if asks.is_over {
             self.field = None;
+        }
+        if let Some(Err(why)) = asks.track.map(|text| self.make_track(commands, of, &text)) {
+            sw_panels::notice::raise(ui.ctx(), NO_TRACK, why);
         }
     }
 
@@ -269,7 +288,7 @@ impl LaneFilters {
     pub(crate) fn send(&mut self, ctx: &egui::Context, api: Option<&Api>, commands: &Commands) {
         let Some(api) = api else {
             if !std::mem::take(&mut self.changes).is_empty() {
-                self.refuse(ctx, NO_SESSION.to_owned());
+                self.refuse(ctx, (NOT_CHANGED, NO_SESSION.to_owned()));
             }
             return;
         };
@@ -282,13 +301,14 @@ impl LaneFilters {
                 ctx.request_repaint();
                 return;
             }
+            self.sent_title = if matches!(call, Call::Keep(..)) { NO_TRACK } else { NOT_CHANGED };
             self.sent_tried = tried;
             let started = self
                 .sent
                 .start(|| sw_panels::spawn(api, "timeline.lane_filter", |caller| calls::send(caller, call)));
             if let Err(full) = started {
                 self.sent_tried = None;
-                self.refuse(ctx, full.to_string());
+                self.refuse(ctx, (self.sent_title, full.to_string()));
             }
         }
         let answers = self.sent.poll();
@@ -296,18 +316,18 @@ impl LaneFilters {
             self.sent_tried = None;
         }
         for why in answers.into_iter().filter_map(Result::err) {
-            self.refuse(ctx, why.to_string());
+            self.refuse(ctx, (self.sent_title, why.to_string()));
         }
         if !self.changes.is_empty() {
             ctx.request_repaint();
         }
     }
 
-    /// Says `why` a change was not made: in the field, or in a notice where none is open.
-    fn refuse(&mut self, ctx: &egui::Context, why: String) {
-        match &mut self.field {
+    /// Says `why` a change was not made: in the field of the filter, or in a notice headed `title` where none is open.
+    fn refuse(&mut self, ctx: &egui::Context, (title, why): (&'static str, String)) {
+        match self.field.as_mut().filter(|field| title == NOT_CHANGED && field.goal == Goal::Dim) {
             Some(field) => field.refuse(why),
-            None => sw_panels::notice::raise(ctx, NOT_CHANGED, why),
+            None => sw_panels::notice::raise(ctx, title, why),
         }
         ctx.request_repaint();
     }

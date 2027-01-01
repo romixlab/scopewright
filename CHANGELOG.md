@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Analyse ▸ Filter in an events lane's menu asks for a field and its range, then makes the filter track (TL-265).
 - `session.orientations.get`, `set` and `clear` tell and change what a track's numbers mean as an orientation (TL-384).
 - `session.orientations.set_model` chooses the mesh that turns as a track says (TL-385).
 - A robot's joint binds to a track of a file, such as an MCAP log, converted by its unit (FILE-31).
@@ -552,6 +553,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- A filter track of `id >= 256` is named "id from 256", not by the number just below it (TL-263).
 - The start text of agents tells what each tool does, how to ask `guide`, and the areas (AI-31).
 - Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
 - An agent or program refused for moving the view is told where the person switches "Follow" on (AI-5).
@@ -592,6 +594,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `session.project.suggest_path` gives agents and scripts a path that `save_as` takes from them as it is (PLAT-8).
+- An analysis of a recording with late events shows how far it got, and a filter lane counts them (TL-300).
 - Bytes an agent, a script or the device tree sends to a UART no longer end with their length (AI-45).
 - A layout's window that is off every monitor comes back to the nearest one (PLAT-9).
 - How a track says an orientation is no damaged entry and no unreadable setting of its project (TL-384).

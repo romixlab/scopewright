@@ -55,6 +55,25 @@ pub struct Offered {
     pub named: Named,
 }
 
+impl Offered {
+    /// A field that reads as a number in `unit`, which has no prefix; empty for a plain number.
+    #[must_use]
+    pub fn number(name: &str, unit: &str) -> Self {
+        let about = if unit.is_empty() {
+            "A number".to_owned()
+        } else {
+            format!("A number, in {unit}")
+        };
+        field(name, &about, Kind::Real)
+    }
+
+    /// A field that is a yes or no.
+    #[must_use]
+    pub fn flag(name: &str) -> Self {
+        field(name, "true or false", Kind::Flag)
+    }
+}
+
 /// What the items of a track offer a filter.
 #[derive(Clone, Debug)]
 pub struct Fields {
@@ -89,6 +108,8 @@ pub(crate) enum Of {
     Columns(ItemColumns),
     /// As the describer tells each item: the type declares nothing.
     Told,
+    /// By their paths, as the analysis that makes a filter track reads them: no item is judged here.
+    Numbers,
 }
 
 /// A filter as the items of a track are asked it.
@@ -191,6 +212,13 @@ impl Fields {
         Self { of: Of::Can(database), offered }
     }
 
+    /// What a filter track is made by: `offered`, the fields of the events that read as numbers, under the names the analysis
+    /// takes. [Self::as_track] gives the range of one of them.
+    #[must_use]
+    pub const fn numbers(offered: Vec<Offered>) -> Self {
+        Self { of: Of::Numbers, offered }
+    }
+
     fn columns(columns: ItemColumns) -> Self {
         // the last column of a described type is a text of what it does not declare
         let is_field = |name: &str| name != sw_reader::FIELDS_COLUMN && name != sw_reader::OTHER_FIELDS_COLUMN;
@@ -230,6 +258,7 @@ impl Fields {
                 texts
             }
             Of::Columns(_) | Of::Told => self.offered.iter().filter_map(example).take(EXAMPLES_MAX).collect(),
+            Of::Numbers => self.offered.iter().take(EXAMPLES_MAX).map(range_example).collect(),
         }
     }
 
@@ -240,6 +269,17 @@ impl Fields {
     /// Where it is wrong and why.
     pub fn check(&self, text: &str, language: Option<&dyn Language>) -> Result<(), FilterError> {
         self.rule(text, language, &Known { fields: self, takes_others: false }).map(drop)
+    }
+
+    /// Reads `text` as [Self::check] does, for a track of what it matches: one that no analysis takes is wrong too.
+    ///
+    /// # Errors
+    ///
+    /// Where it is wrong and why.
+    pub fn check_track(&self, text: &str, language: Option<&dyn Language>) -> Result<(), FilterError> {
+        self.check(text, language)?;
+        let kept = self.as_track(text, language);
+        kept.map(drop).map_err(|why| FilterError::wrong(Bytes::new(0), why))
     }
 
     /// What analysis makes a track of the items that `text` matches.
@@ -340,6 +380,15 @@ fn example(offered: &Offered) -> Option<String> {
     }
 }
 
+/// A range of `offered` as a filter track takes it: a flag alone is no range.
+fn range_example(offered: &Offered) -> String {
+    let asks = match offered.named {
+        Named::Field(Kind::Flag) => "== true",
+        _ => "> 0",
+    };
+    format!("{} {asks}", offered.name)
+}
+
 /// The signals of `database` as names: each alone, and those that several messages have with their message.
 fn signal_names(database: &Database) -> impl Iterator<Item = Offered> + '_ {
     let mut times: BTreeMap<&str, usize> = BTreeMap::new();
@@ -393,7 +442,10 @@ fn told_names(opened: &Opened<'_>) -> Result<Vec<Offered>, StoreError> {
 
 /// Whether items of this decoder are told by the parts of a type of an API, so that others read a field by the same path.
 pub(crate) fn has_same_paths(fields: &Fields, name: &str) -> bool {
-    let Of::Columns(columns) = &fields.of else { return false };
-    // a quantity is written here in the unit with its prefix, elsewhere in the one without
-    columns.is_typed() && columns.columns().iter().any(|column| column.name == name && column.unit.is_empty())
+    match &fields.of {
+        // a quantity is written here in the unit with its prefix, elsewhere in the one without
+        Of::Columns(columns) => columns.is_typed() && columns.columns().iter().any(|column| column.name == name && column.unit.is_empty()),
+        Of::Numbers => fields.offered.iter().any(|offered| offered.name == name),
+        Of::Packets | Of::Can(_) | Of::Told => false,
+    }
 }
