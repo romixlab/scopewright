@@ -1,9 +1,11 @@
 //! Any bytes as a file with waveforms, for the fuzz target of each format, the replay of its corpus and the other tests.
 
+use core::pin::pin;
+use core::task::{Context, Poll, Waker};
 use std::collections::BTreeSet;
 use sw_waves::keep::{Keep, Tracks, Value, WAITING_MAX};
 use sw_waves::vcd::{Counts, Kind, Moment, Pause, SIGNALS_MAX, Signals, Step};
-use sw_waves::{GHW, VCD, ghw, vcd};
+use sw_waves::{FST, GHW, VCD, fst, ghw, vcd};
 use ww_si::Bytes;
 
 /// More than the items that are made at once: two for every signal, its last change and its end with the file.
@@ -112,6 +114,7 @@ pub fn read(format: &str, file: &[u8], size: usize) -> Result<(u64, Counts), Str
             let keep = Checked::new(head.signals(), step);
             Ok(values((file, size, at), Changes::Ghw(ghw::Changes::new(head)), keep))
         }
+        FST => blocks(file),
         _ => panic!("no reader {format}"),
     }
 }
@@ -146,6 +149,50 @@ fn values((file, size, at): (&[u8], usize, Bytes<u64>), mut changes: Changes, mu
     }
     take(&mut keep.tracks);
     (keep.changes, changes.counts())
+}
+
+/// A file in memory.
+struct InMemory<'f>(&'f [u8]);
+
+impl fst::File for InMemory<'_> {
+    type Error = String;
+
+    async fn bytes(&mut self, at: Bytes<u64>, length: Bytes<u64>) -> Result<Vec<u8>, String> {
+        let end = at.get().checked_add(length.get()).expect("the reader compares the lengths");
+        let range = usize::try_from(at.get()).expect("it fits")..usize::try_from(end).expect("it fits");
+        Ok(self.0.get(range).expect("the reader asks for bytes within the file").to_vec())
+    }
+}
+
+/// What `work` comes to, which never waits: the bytes it asks for are in memory.
+fn done<T>(work: impl Future<Output = T>) -> T {
+    match pin!(work).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(done) => done,
+        Poll::Pending => panic!("it waits for bytes that are there"),
+    }
+}
+
+/// Reads an FST `file`, which is asked for by place and not in pieces.
+fn blocks(file: &[u8]) -> Result<(u64, Counts), String> {
+    let sentence = |failure: fst::Failure<String>| match failure {
+        fst::Failure::File(why) => why,
+        fst::Failure::Format(error) => error.to_string(),
+    };
+    let mut memory = InMemory(file);
+    let size = Bytes::new(file.len() as u64);
+    let head = done(fst::open(&mut memory, size, BTreeSet::new())).map_err(sentence)?;
+    let mut keep = Checked::new(head.signals(), head.step());
+    let mut changes = fst::Changes::new(head);
+    loop {
+        match changes.read(&mut keep) {
+            Pause::End => break,
+            Pause::Piece => done(changes.load(&mut memory)).map_err(sentence)?,
+            Pause::Full => {}
+        }
+        take(&mut keep.tracks);
+    }
+    take(&mut keep.tracks);
+    Ok((keep.changes, changes.counts().clone()))
 }
 
 /// Takes all items and checks them.

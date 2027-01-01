@@ -1,13 +1,14 @@
 //! The corpus of the fuzz target of each format, replayed, and made anew where [WRITE_ENV] says so.
 
+use crate::fst_files::{self, CHANGES_ALIASED, CHANGES_SIGNED, NAMES_GZIP, NAMES_LZ4, NAMES_LZ4_TWICE, Pack};
 use crate::fuzzed::read;
 use crate::ghw_files::{self, Order};
 use std::path::PathBuf;
 use sw_waves::vcd::Counts;
-use sw_waves::{GHW, VCD};
+use sw_waves::{FST, GHW, VCD};
 
 /// The formats, by the ids of their readers.
-const FORMATS: [&str; 2] = [VCD, GHW];
+const FORMATS: [&str; 3] = [VCD, FST, GHW];
 
 /// Set to 1, the seeds are written to the corpus.
 const WRITE_ENV: &str = "UPDATE_SNAPSHOTS";
@@ -34,6 +35,13 @@ fn seeds(format: &str) -> Vec<(&'static str, Vec<u8>)> {
             ("odd", ODD.as_bytes().to_vec()),
             ("no_changes", b"$var wire 1 ! a $end $upscope $end $enddefinitions $end".to_vec()),
         ],
+        FST => vec![
+            ("all", fst_all()),
+            ("cut", cut(&fst_all())),
+            ("fastlz", fst_files::all((CHANGES_SIGNED, Pack::FastLz), NAMES_LZ4_TWICE, true)),
+            ("zlib", fst_files::all((CHANGES_ALIASED, Pack::Zlib), NAMES_GZIP, false)),
+            ("whole", fst_files::whole(&fst_all())),
+        ],
         GHW => vec![
             ("all", ghw_files::all(Order::Little)),
             ("big_endian", ghw_files::all(Order::Big)),
@@ -42,6 +50,11 @@ fn seeds(format: &str) -> Vec<(&'static str, Vec<u8>)> {
         ],
         _ => panic!("no reader {format}"),
     }
+}
+
+/// An FST file as most programs write it.
+fn fst_all() -> Vec<u8> {
+    fst_files::all((CHANGES_SIGNED, Pack::Lz4), NAMES_LZ4, false)
 }
 
 fn folder(format: &str) -> PathBuf {
@@ -85,6 +98,11 @@ fn the_corpus_of_vcd_is_read_in_pieces_of_any_size() {
 }
 
 #[test]
+fn the_corpus_of_fst_is_read_again_with_the_same_outcome() {
+    replay(FST);
+}
+
+#[test]
 fn the_corpus_of_ghw_is_read_in_pieces_of_any_size() {
     replay(GHW);
 }
@@ -102,19 +120,28 @@ fn a_file_cut_at_any_byte_is_read_or_refused() {
     }
 }
 
-/// A file with one bit turned reads, or is refused, and never more than that.
-#[test]
-fn a_ghw_file_that_is_cut_or_damaged_anywhere_is_read_or_refused() {
-    let file = ghw_files::all(Order::Little);
-    let (whole, counts) = read(GHW, &file, 64).expect("it reads");
+/// Cuts the file `whole` of `format` at every byte and turns every bit of it: it reads or is refused, and nothing else.
+fn damage(format: &str, whole: &[u8]) {
+    let (most, counts) = read(format, whole, 64).expect("it reads");
     assert_eq!(counts, Counts::default(), "nothing is wrong with the whole file");
-    for end in 0..file.len() {
-        let read = read(GHW, &file[..end], 64);
-        assert!(read.is_err() || read.is_ok_and(|(changes, _)| changes <= whole), "cut at {end}");
+    for end in 0..whole.len() {
+        let cut = read(format, &whole[..end], 64);
+        assert!(cut.is_err() || cut.is_ok_and(|(changes, _)| changes <= most), "cut at {end}");
         for bit in 0..8 {
-            let mut damaged = file.clone();
+            let mut damaged = whole.to_vec();
             damaged[end] ^= 1 << bit;
-            let _ = crate::fuzzed::read(GHW, &damaged, 64);
+            // what it checks by itself is enough: it may read or not
+            let _ = read(format, &damaged, 64);
         }
     }
+}
+
+#[test]
+fn a_ghw_file_that_is_cut_or_damaged_anywhere_is_read_or_refused() {
+    damage(GHW, &ghw_files::all(Order::Little));
+}
+
+#[test]
+fn an_fst_file_that_is_cut_or_damaged_anywhere_is_read_or_refused() {
+    damage(FST, &fst_all());
 }

@@ -4,14 +4,15 @@
 //! scopes: `top.cpu.clk`, so the scopes are groups.
 //!
 //! The definitions are read first, and what they hold is told with the list of scopes. Only once the recording is wanted are
-//! the changes read.
+//! the changes read: of VCD and GHW in one go to the end of the file, of FST block by block.
 
 mod found;
+mod fst;
 mod rest;
 mod settings;
 mod stream;
 
-use crate::{GHW_EXTENSIONS, VCD_EXTENSIONS, ghw, vcd};
+use crate::{FST_EXTENSIONS, GHW_EXTENSIONS, VCD_EXTENSIONS, ghw, vcd};
 use core::fmt;
 use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned, RestOwned, Sure};
 use eventfull_reader_module::tables::{JobErrorOwned, Place, sentence};
@@ -21,6 +22,8 @@ use std::collections::BTreeSet;
 
 /// The id of the reader of VCD files.
 pub const VCD: &str = "vcd";
+/// The id of the reader of FST files.
+pub const FST: &str = "fst";
 /// The id of the reader of GHW files.
 pub const GHW: &str = "ghw";
 
@@ -39,7 +42,7 @@ const PACKED: [&[u8]; 2] = [b"\x1f\x8b", b"BZh"];
 
 /// `module` with the readers of waveforms.
 pub fn add(module: Module) -> Module {
-    module.reader(Vcd).reader(Ghw).group::<WaveSettingsOwned>()
+    module.reader(Vcd).reader(Fst).reader(Ghw).group::<WaveSettingsOwned>()
 }
 
 /// What the app is told of a reader.
@@ -85,6 +88,26 @@ impl Reader for Vcd {
 
     fn read(&self, request: RequestOwned, desk: Desk) -> Work<ReadResult<RestOwned>> {
         Box::pin(async move { stream::read(vcd::Head::new(picks(&request)?), request, desk).await })
+    }
+}
+
+/// Reads FST files.
+struct Fst;
+
+impl Reader for Fst {
+    fn info(&self) -> ReaderInfoOwned {
+        let about =
+            "Reads the signals of a simulation from an FST file of GTKWave, Verilator, Icarus or NVC, each as a lane named by its scopes.";
+        info((FST, "FST waveforms"), about, FST_EXTENSIONS)
+    }
+
+    fn recognise(&self, file: &FileHeadOwned) -> Option<(Sure, String)> {
+        let is_known = crate::fst::is_known(&file.head, file.file.size);
+        is_known.then(|| (Sure::Sure, "The file begins with a block as FST files do.".to_owned()))
+    }
+
+    fn read(&self, request: RequestOwned, desk: Desk) -> Work<ReadResult<RestOwned>> {
+        Box::pin(async move { fst::read(picks(&request)?, request, desk).await })
     }
 }
 
