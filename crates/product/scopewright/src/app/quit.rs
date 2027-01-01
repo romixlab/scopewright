@@ -159,7 +159,7 @@ impl App {
     }
 
     /// Says in the main window that the app stays open, as a discard failed with `error`.
-    fn not_discarded(&self, error: &str) {
+    fn not_discarded(&mut self, error: &str) {
         let text = format!("The app stays open: {error}");
         self.main.tell([Notice::new(Tone::Crit, text)]);
     }

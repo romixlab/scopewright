@@ -18,8 +18,10 @@ use model::Done;
 pub(crate) use model::opened;
 use name::NameAsk;
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::Caller;
+use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::RecentKind;
 use sw_api::sw_session_api::RecentProjectOwned;
 use sw_panels::{Api, Failed};
@@ -56,6 +58,8 @@ pub struct Projects {
     recent: Vec<RecentProjectOwned>,
     read_error: Option<String>,
     notices: Vec<Notice>,
+    /// The sessions saved since the app took them.
+    saved: Vec<SessionId>,
     /// The window that asks for a download's name, while it is open.
     name: Option<NameAsk>,
 }
@@ -70,6 +74,7 @@ impl Projects {
             recent: Vec::new(),
             read_error: None,
             notices: Vec::new(),
+            saved: Vec::new(),
             name: None,
         }
     }
@@ -119,6 +124,11 @@ impl Projects {
     /// The notices since the last call: a save, an open, or a failed command.
     pub fn take_notices(&mut self) -> Vec<Notice> {
         std::mem::take(&mut self.notices)
+    }
+
+    /// The sessions this window saved since the last call.
+    pub fn take_saved(&mut self) -> Vec<SessionId> {
+        std::mem::take(&mut self.saved)
     }
 
     /// Runs the action `id` of [actions]; returns whether it was one of them.
@@ -185,12 +195,23 @@ impl Projects {
     /// A notice that `what` happened when `result` is a failure.
     fn unless_done(&mut self, what: &str, result: Result<(), String>) {
         if let Err(error) = result {
-            self.failed(what, &error);
+            self.notice(Tone::Crit, format!("{what}: {error}"));
         }
     }
 
-    fn failed(&mut self, what: &str, error: &str) {
-        self.notice(Tone::Crit, format!("{what}: {error}"));
+    /// Save as of session `of` ended with `result`: the file, `None` when the person closed the dialog.
+    fn ended_save(&mut self, of: Option<SessionId>, result: Result<Option<PathBuf>, String>) {
+        match result {
+            Ok(Some(file)) => {
+                self.saved.extend(of);
+                self.notice(Tone::Good, self.saves().told(&file.to_string_lossy()));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                let notice = Notice::new(Tone::Crit, format!("Save as failed: {error}"));
+                self.notices.push(notice.of_save(of));
+            }
+        }
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
@@ -225,9 +246,7 @@ impl Reads for Projects {
                     self.name = Some(NameAsk::new(&file, why));
                 }
             }
-            Done::Saved(Ok(Some(file))) => self.notice(Tone::Good, self.saves().told(&file.to_string_lossy())),
-            Done::Saved(Ok(None)) => {}
-            Done::Saved(Err(error)) => self.failed("Save as failed", &error),
+            Done::Saved { of, result } => self.ended_save(of, result),
             Done::Opened { path, result } => self.unless_done(&format!("{path} was not opened"), result),
             Done::Shown(result) => self.unless_done("The projects folder was not shown", result),
         }

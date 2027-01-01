@@ -617,6 +617,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- "Save failed" in the list of messages ends, with its "Save as…", once a later save works (PLAT-8).
+- "The page's device did not open" ends once the device is connected on the Devices page (PLAT-6).
 - A check that did not run says why: switched off, stopped, without a result, or not asked for yet (SCR-13).
 - MCP `follow` answers as soon as `limit` items came, instead of waiting for one more or for `wait_ms` (AI-11).
 - A picked choice stays readable under the pointer, and shows its icon while it is disabled (PLAT-1).

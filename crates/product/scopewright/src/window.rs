@@ -10,6 +10,7 @@ mod films;
 mod follow;
 mod inspecting;
 mod links;
+mod messages;
 mod module_calls;
 mod recording;
 
@@ -102,6 +103,8 @@ pub(crate) struct Window {
     pub(crate) dbc: DbcFiles,
     /// Save as…, Open projects folder and the recent projects.
     pub(crate) projects: Projects,
+    /// The messages of the saves that failed.
+    failed_saves: messages::FailedSaves,
     /// The window's project tabs.
     pub(crate) tabs: ProjectTabs,
     /// The Record panel the record button opens (REC-21).
@@ -191,6 +194,7 @@ impl Window {
             links: Links::new(commands, caller.clone()),
             sharing: Sharing::new(commands, caller.clone()),
             dbc: DbcFiles::new(caller.clone()),
+            failed_saves: messages::FailedSaves::default(),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
             open_cameras: OpenCameras::new(caller.clone(), commands.clone()),
@@ -241,6 +245,7 @@ impl Window {
         self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
+        self.end_failed_saves();
         self.poll_record(ctx);
         self.project_settings.poll(ctx);
         self.storage_page.poll(ctx);
@@ -271,18 +276,6 @@ impl Window {
             .chain(self.projects.take_notices())
             .chain(self.last_run.take_notices());
         notices.chain(tabbed).chain(recovered).chain(linked).chain(self.tiler.poll()).collect()
-    }
-
-    /// Shows `notices` in the window's messages.
-    pub(crate) fn tell(&self, notices: impl IntoIterator<Item = Notice>) {
-        for notice in notices {
-            let message = Message::new(notice.tone, notice.text);
-            let message = match notice.offer {
-                Some((label, id)) => message.action(label, id),
-                None => message,
-            };
-            self.shell.messages().push(message);
-        }
     }
 
     /// The page shown; the first until one is picked.

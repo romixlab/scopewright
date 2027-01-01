@@ -82,6 +82,11 @@ impl Saves {
     }
 }
 
+/// The session a save of `api` is about, asked before it starts; `None` when it does not tell.
+pub(crate) async fn session_of(api: &sw_api::Caller) -> Option<sw_api::sw_api_types::SessionId> {
+    api.session().current(&api.cx()).await.ok().map(|info| info.id)
+}
+
 /// The extension of a project file, with its dot.
 pub(crate) const EXTENSION: &str = ".wwt";
 

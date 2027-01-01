@@ -75,6 +75,11 @@ pub fn show_problem(ctx: &egui::Context, why: String) {
     Across::of(ctx).give(Problem(Some(why)));
 }
 
+/// Whether the Devices panels show the reason of [show_problem] now.
+pub fn shows_problem(ctx: &egui::Context) -> bool {
+    Across::of(ctx).show(ctx, |Problem(why)| why.is_some())
+}
+
 /// The busy-set key of the start of the LAN search.
 pub(crate) const DISCOVER_KEY: &str = "discover";
 
