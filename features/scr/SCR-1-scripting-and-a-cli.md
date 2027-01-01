@@ -8,6 +8,7 @@ code:
   - crates/domain/sw_script/src/run.rs
   - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
+  - crates/domain/sw_script_rhai/src/walk/names.rs
   - crates/foundation/sw_script_engine/src/lib.rs
   - crates/foundation/sw_script_engine/src/work.rs
   - crates/domain/sw_link/src/script/mod.rs
@@ -27,6 +28,7 @@ tests:
   - crates/product/sw_worker/tests/it/scripts.rs
   - crates/foundation/sw_script_engine/tests/it/main.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
+  - crates/domain/sw_script_rhai/tests/it/names.rs
   - crates/domain/sw_script_rhai/tests/it/files.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_script_rhai/tests/it/ends.rs
@@ -115,6 +117,10 @@ network, no import and no `eval`.
   still waited for the person's yes does not.
 - An agent asks before it stops or holds a run of a person, or closes the project where one goes on.
 - A script writes the unit of a quantity; a plain number is refused. A wrong argument says what it takes and what came.
+- A name the script binds itself (`let`, `const`, a parameter, a loop's variable, a caught error, a function) wins over an
+  area or a device of that name within its scope, in the check as in the run. So a new area stops no saved script.
+- The check gives one warning for each such name. Where a place may see the variable or the area, the list has the calls of
+  both. The permission check goes by the path of a command, never by the name a script uses.
 - The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
   shows that list, marked where the list grew. The person's yes counts for the list shown: when it changed meanwhile,
   the card asks again. It says which commands write a file, and in which folder.

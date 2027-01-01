@@ -5,6 +5,7 @@
 
 use super::chain::Write;
 use super::held::Held;
+use super::names::{Meaning, Names};
 use super::text::{Function, FunctionIndex, Head, Lines};
 use crate::engine::place;
 use crate::node::root;
@@ -59,6 +60,8 @@ struct Notes {
     calls: BTreeMap<(TextPlace, Option<String>), Effects>,
     findings: Vec<Noted>,
     has_on_end: bool,
+    /// The names of the app that the text gives to something of its own, as far as that was told.
+    hinted: BTreeSet<String>,
 }
 
 /// A look at a text.
@@ -83,6 +86,8 @@ pub struct Scan<'a> {
     pub makes_next: bool,
     /// The scope that is looked at: 0 for the text outside functions, then one for each function.
     pub scope: usize,
+    /// What each name stands for.
+    names: Names<'a>,
     own: BTreeMap<(&'a str, usize), FunctionIndex>,
     variables: BTreeMap<String, Variable>,
     methods: BTreeSet<&'a str>,
@@ -99,8 +104,8 @@ pub struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    /// A look at a text with `functions` and `lines`, against `table`.
-    pub fn new(table: &'a Table, functions: &'a [Function], lines: &'a Lines<'a>, is_program: bool) -> Self {
+    /// A look at a text with `functions`, `lines` and `body` outside the functions, against `table`.
+    pub fn new(table: &'a Table, body: &[Stmt], functions: &'a [Function], lines: &'a Lines<'a>, is_program: bool) -> Self {
         let names = |is_property: bool| {
             let of_kind = table.iter().filter(move |command| (command.kind == CommandKind::Property) == is_property);
             of_kind.map(|command| command.item.ident.as_str()).collect()
@@ -122,6 +127,7 @@ impl<'a> Scan<'a> {
             called: BTreeSet::new(),
             makes_next: false,
             scope: 0,
+            names: Names::new(body, functions, |name| root(name, |path| table.is_area(path)).is_some()),
             own: own.collect(),
             steps: Steps::new(0),
             variables: BTreeMap::new(),
@@ -146,7 +152,7 @@ impl<'a> Scan<'a> {
         }
         self.notes = Some(Notes::default());
         self.look(body);
-        self.closures_with_taken_names();
+        self.hint_functions();
         if self.is_spent() {
             checked.findings.push(crate::walk::error_at(None, TOO_LONG.to_owned()));
             let anything = Named {
@@ -266,32 +272,45 @@ impl<'a> Scan<'a> {
         self.has_news |= is_new;
     }
 
-    /// Whether the variable `name` is one of the text here; `is_found` says whether the parser found where it is made.
-    pub fn is_made(&self, name: &str, is_found: bool) -> bool {
-        let function = self.scope.checked_sub(1).map(|index| &self.functions[index]);
-        // a closure has the variables it captured as parameters, which the parser adds later
-        let is_param = || function.is_some_and(|function| function.names.contains(name));
-        is_found || is_param() || (self.is_open && self.variables.contains_key(name))
+    /// What `name` stands for here; `is_found` says whether the parser found where it is made.
+    pub fn meaning(&self, name: &str, is_found: bool) -> Meaning {
+        self.names.meaning(self.scope, name, is_found)
     }
 
-    /// The path that `name` stands for here. The app's name wins over a variable, but only a program has the app's names.
-    pub fn app(&self, name: &str, is_found: bool) -> Option<String> {
-        root(name, |path| self.table.is_area(path)).filter(|_| self.is_program || !self.is_made(name, is_found))
+    /// Whether `name` may be a variable of the text here.
+    pub fn is_made(&self, name: &str, is_found: bool) -> bool {
+        self.meaning(name, is_found).is_own
+    }
+
+    /// The path of the area or the device that the app has as `name`.
+    pub fn app(&self, name: &str) -> Option<String> {
+        root(name, |path| self.table.is_area(path))
     }
 
     /// What `name` at `at` may be. When nothing has that name, a device that connects before the run may: it is noted as
     /// a read when it `is_read` at most.
     pub fn variable(&mut self, name: &str, is_found: bool, at: Position, is_read: bool) -> Held {
-        if let Some(path) = self.app(name, is_found) {
-            return Held::node(path);
+        let meaning = self.meaning(name, is_found);
+        let mut held = Held::default();
+        if meaning.is_own {
+            held.add(&self.variable_of(self.scope, name));
         }
-        if self.is_made(name, is_found) {
-            return self.variable_of(self.scope, name);
-        }
-        if !self.with_name(name).is_empty() {
+        if meaning.is_function {
             self.point(name);
-            return Held::function();
+            held.add(&Held::function());
         }
+        if !meaning.is_free {
+            return held;
+        }
+        match self.app(name) {
+            Some(path) => held.or(&Held::node(path)),
+            None if meaning.is_only_free() => self.nobody(name, at, is_read),
+            None => held,
+        }
+    }
+
+    /// What the name `name` at `at` may be, which nothing has.
+    fn nobody(&mut self, name: &str, at: Position, is_read: bool) -> Held {
         if !self.is_settled {
             return Held::default();
         }
@@ -310,10 +329,10 @@ impl<'a> Scan<'a> {
         self.news(is_new);
     }
 
-    /// Adds `held` to what the variable `name` of `scope` may hold. A name of the app is no variable of a program.
+    /// Adds `held` to what the variable `name` of `scope` may hold.
     pub fn bind(&mut self, scope: usize, name: &str, held: &Held) {
         self.spend(1);
-        if self.is_spent() || (self.is_program && root(name, |path| self.table.is_area(path)).is_some()) {
+        if self.is_spent() {
             return;
         }
         // a function called with `f!()` sees the variables of its caller, so a name is one variable then
@@ -473,9 +492,9 @@ impl<'a> Scan<'a> {
         arrays.fold(list.elements(), |held, path| held.or(&Held::node(format!("{path}{ANY_INDEX}"))))
     }
 
-    /// A variable the text makes. The app's name wins over it, so the value would be lost.
+    /// A variable the text makes.
     fn name_made(&mut self, name: &str, at: Position, held: &Held) {
-        self.taken(name, at);
+        self.hint(name, at, "variable");
         self.bind(self.scope, name, held);
     }
 
@@ -486,9 +505,11 @@ impl<'a> Scan<'a> {
         }
         match target {
             Expr::Variable(name, _, at) => {
-                self.taken(&name.1, *at);
-                if self.is_made(&name.1, name.0.is_some()) {
+                let meaning = self.meaning(&name.1, name.0.is_some());
+                if meaning.is_own {
                     self.assign(&name.1, &held);
+                } else if meaning.is_free {
+                    self.no_variable(&name.1, *at);
                 }
                 if is_op {
                     self.change(&name.1);
@@ -649,21 +670,44 @@ impl<'a> Scan<'a> {
         }
     }
 
-    fn taken(&mut self, name: &str, at: Position) {
-        if self.is_program && self.is_noting() && root(name, |path| self.table.is_area(path)).is_some() {
-            self.error(at, super::taken(name));
+    /// Notes that the text gives a value to `name`, an area or a device: neither takes one.
+    fn no_variable(&mut self, name: &str, at: Position) {
+        if let Some(path) = self.app(name).filter(|_| self.is_program) {
+            let what = if path == name { "an area of the app" } else { "a device" };
+            self.error(
+                at,
+                format!("`{name}` is {what} and takes no value: `let {name} = ..` makes a variable of that name"),
+            );
         }
     }
 
-    /// Notes each parameter with a name of the app. A closure has the names it captured as its first parameters, the
-    /// app's own among them.
-    fn closures_with_taken_names(&mut self) {
+    /// Warns once that the text has a `what` named `name`, when the app has something of that name as well.
+    fn hint(&mut self, name: &str, at: Position, what: &str) {
+        let Some(path) = self.app(name).filter(|_| self.is_program) else {
+            return;
+        };
+        let is_new = self.notes.as_mut().is_some_and(|notes| notes.hinted.insert(name.to_owned()));
+        if !is_new {
+            return;
+        }
+        let other = if path == name {
+            format!("not the area `{name}` of the app")
+        } else {
+            format!("not the device, which is `{path}` as well")
+        };
+        self.warning(at, format!("`{name}` is a {what} of this script here, {other}"));
+    }
+
+    /// Warns of each function and each parameter with a name of the app. A closure has the names it captured as its first
+    /// parameters, the app's own among them.
+    fn hint_functions(&mut self) {
         let functions = self.functions;
         for (index, function) in functions.iter().enumerate() {
             let captured = self.known[index].captured;
             for head in &function.heads {
+                self.hint(&function.name, head.at, "function");
                 for name in head.params.iter().skip(captured) {
-                    self.taken(name, head.at);
+                    self.hint(name, head.at, "variable");
                 }
             }
         }

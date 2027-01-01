@@ -3,6 +3,7 @@
 use super::chain::data;
 use super::data::is_making;
 use super::held::Held;
+use super::names::CURRY;
 use super::scan::{Scan, THIS};
 use super::text::FunctionIndex;
 use super::waits::is_wait;
@@ -12,8 +13,6 @@ use std::collections::BTreeSet;
 
 /// The function that makes a value of another one, by its name.
 const POINTER: &str = "Fn";
-/// The function that ties captured variables to a closure.
-const CURRY: &str = "curry";
 /// How deep a constant is looked into.
 const CONSTANT_DEPTH_MAX: usize = 16;
 

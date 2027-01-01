@@ -87,7 +87,8 @@ impl Names {
     fn is_text(&self, expr: &Expr, texts: &BTreeSet<&str>) -> bool {
         match expr {
             Expr::StringConstant(..) | Expr::InterpolatedString(..) => true,
-            Expr::Variable(name, ..) => texts.contains(name.1.as_str()),
+            // where the parser found no variable, the name may be one of the app
+            Expr::Variable(name, ..) => name.0.is_some() && texts.contains(name.1.as_str()),
             Expr::FnCall(call, _) => gives_text(call, self.own.contains(call.name.as_str())),
             Expr::Dot(both, ..) => match &both.rhs {
                 Expr::MethodCall(call, _) => gives_text(call, self.own.contains(call.name.as_str())) && self.is_text(&both.lhs, texts),
@@ -194,6 +195,7 @@ mod tests {
             "fn cut(line) { line.remove(0) } let line = \"a\"; cut([1]);",
             "for line in [[1]] { line.remove(0); }",
             "fn push(x) { x } let line = \"a\"; line.push(1);",
+            "{ let line = \"a\"; } line.push(1);",
         ] {
             assert!(found(text).is_empty(), "{text}");
         }

@@ -92,9 +92,7 @@ impl Scan<'_> {
     pub fn chain(&mut self, expr: &Expr, write: Option<Write<'_>>) -> Held {
         let (start, links) = links(expr);
         let (owner, is_certain) = match start {
-            Expr::Variable(name, ..) if self.app(&name.1, name.0.is_some()).is_some() => (None, true),
-            // a name nothing has holds nothing the text gives it
-            Expr::Variable(name, ..) => (Some(name.1.as_str()).filter(|_| self.is_made(&name.1, name.0.is_some())), false),
+            Expr::Variable(name, _, at) => self.start(&name.1, name.0.is_some(), *at),
             Expr::ThisPtr(_) => (Some(THIS), false),
             _ => (None, false),
         };
@@ -121,6 +119,17 @@ impl Scan<'_> {
             self.end_set(links.last(), write, owner);
         }
         held
+    }
+
+    /// The variable `name` at the start of a chain, when it may be one, and whether the name is the app's for sure.
+    fn start<'e>(&mut self, name: &'e str, is_found: bool, at: Position) -> (Option<&'e str>, bool) {
+        let meaning = self.meaning(name, is_found);
+        let is_app = self.app(name).is_some();
+        if is_app && self.is_program && meaning.is_function && !meaning.is_own {
+            self.warning(at, format!("`{name}` is a function of this script, so `{name}.` does not reach the app"));
+        }
+        // a name nothing has holds nothing the text gives it
+        (Some(name).filter(|_| meaning.is_own), is_app && meaning.is_only_free())
     }
 
     /// The end of a chain, its link `last`, is set to `write`. The chain starts at the variable `owner`.

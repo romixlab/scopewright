@@ -3,6 +3,7 @@
 use crate::bytes;
 use crate::data;
 use crate::engine::{Failed, compile, engine, fail, fault, meter};
+use crate::functions;
 use crate::node::{self, Reach};
 use crate::signals;
 use crate::value::span;
@@ -26,9 +27,9 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
     let meter = meter(&mut engine, limits.steps_max, move |steps| looking.step(steps));
     bytes::register(&mut engine, &meter);
     signals::register(&mut engine, &meter);
-    let (_, program) = compile(&engine, text)?;
+    let (ast, program) = compile(&engine, text)?;
     let reach = Reach::new(host.clone(), meter.clone());
-    node::register(&mut engine, &reach, text);
+    node::register(&mut engine, &reach, text, functions::names(&ast));
     waits::register(&mut engine, &reach);
     let kept = data::register(&mut engine, &reach);
     let at_end = AtEnd::default();

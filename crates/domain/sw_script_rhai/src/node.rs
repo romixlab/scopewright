@@ -282,8 +282,8 @@ fn called(text: &str) -> BTreeSet<&str> {
     after_dots.take(NAMES_MAX).collect()
 }
 
-/// Gives `engine` the commands `reach` reaches, for the program `text`.
-pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
+/// Gives `engine` the commands `reach` reaches, for the program `text`, whose own functions are `functions`.
+pub fn register(engine: &mut Engine, reach: &Reach, text: &str, functions: Vec<String>) {
     engine.register_type_with_name::<Node>("command").register_type_with_name::<Stream>("stream");
     engine.register_fn("to_string", |node: &mut Node| node.path.clone());
     engine.register_fn("to_debug", |node: &mut Node| node.path.clone());
@@ -307,12 +307,13 @@ pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
     }
     register_reads(engine);
     let naming = reach.clone();
+    let functions: BTreeSet<String> = functions.into_iter().collect();
     // shared, because Rhai holds a plain value of this hook for a constant and refuses `pw0.led = true`;
     // the volatile hook is the only way to a name inside a function, which sees no variable of the text around it
     #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
     engine.on_var(move |name, _, context| {
-        // a variable stays what it is, also when a device of its name connects during the run
-        if context.scope().contains(name) {
+        // a name of the script stays what it is, also when a device of that name connects during the run
+        if context.scope().contains(name) || functions.contains(name) {
             return Ok(None);
         }
         let within = |names: Arc<Names>| root(name, |path| names.is_area(path));
