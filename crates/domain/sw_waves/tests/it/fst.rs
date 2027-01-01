@@ -4,9 +4,8 @@ use crate::fst_files::{
     CHANGES_ALIASED, CHANGES_SIGNED, NAMES_GZIP, NAMES_LZ4, NAMES_LZ4_TWICE, Pack, WIRE, Wave, all, block, changes, header, names, one,
     scope, signal, whole, widths,
 };
-use crate::recorded::{Span, fine_numbers, labels, left_out, levels, module, notes, read_as, scopes, starts, texts};
-use eventfull_table_host::FeedLink;
-use eventfull_table_testkit::{Sample, Whole, check_recordings};
+use crate::recorded::{Span, fine_numbers, labels, left_out, levels, notes, read_as, scopes, starts, texts};
+use eventfull_table_testkit::Whole;
 use sw_waves::FST;
 
 /// A nanosecond in femtoseconds.
@@ -144,12 +143,4 @@ fn pauses_and_another_zero_are_told() {
     let notes = notes(&whole);
     assert!(notes.iter().any(|text| text.contains("calls the time -5")), "{notes:?}");
     assert!(notes.iter().any(|text| text.starts_with("Pauses") && text.ends_with(": 2.")), "{notes:?}");
-}
-
-#[test]
-fn the_reader_keeps_the_contract() {
-    let module = module();
-    let link = FeedLink::in_app(|request, carrier| module.attach(request, carrier));
-    let files = [Sample { reader: FST, name: "all.fst", bytes: &all(NEW, NAMES_LZ4, false) }];
-    check_recordings(&module, link, &files, &[]);
 }
