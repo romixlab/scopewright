@@ -21,7 +21,7 @@ tests:
   - crates/ui/sw_poses_ui/tests/it/shown.rs
 related: [FILE-31, FILE-32, FILE-34, FILE-35, FILE-36]
 agents:
-  area: data
+  area: robots
   can: Show forces and torques as arrows on a robot, one quantity as the colour of its parts, and the path of a point.
   reach: [poses.bind_arrow, poses.unbind_arrow, poses.scale_arrows, poses.bind_colour, poses.bind_trace, poses.arrows, poses.colours, poses.trace]
   lacks: A path goes back at most an hour and has at most 1,000 points.

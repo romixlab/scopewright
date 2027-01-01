@@ -17,7 +17,7 @@ tests:
   - crates/ui/sw_poses_ui/tests/it/wizard.rs
 related: [FILE-31, FILE-32]
 agents:
-  area: data
+  area: robots
   can: Find which track moves a joint of a robot, with sign, ratio and zero, from a move there and back.
   reach: [poses.find, window]
   lacks: It moves no motor, so somebody moves the joint by hand.

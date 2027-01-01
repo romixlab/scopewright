@@ -21,7 +21,7 @@ does it. Nothing found: say that you found nothing, never guess a button or a co
 
 Areas: `record`, `buses` (UART, I2C, SPI, GPIO), `can`, `power`, `network`, `sound`, `read` (search, measure, compare),
 `analyse` (rate, filter, spectrogram, decoders), `views` (tiles, links, comments, films), `charts`, `data` (tables,
-steps), `scripts`, `modules`, `devices`, `files` (formats), `project` (undo, settings), `agents` (what asks the person).
+steps), `robots`, `scripts`, `modules`, `devices`, `files` (formats), `project` (undo, settings), `agents` (what asks the person).
 
 The app itself misbehaves: offer to open a filled-in bug report, topic `report`.
 
