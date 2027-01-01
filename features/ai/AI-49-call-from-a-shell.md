@@ -27,7 +27,8 @@ agents:
   a property, `--project` names the project by its number.
 - Done: the result goes to standard output, a refusal to standard error. The exit codes are in `--help`.
 - Done: a call that waits for the person says so once on standard error. The app tells of it after 5 s. `--timeout` and Ctrl-C end the
-  call and take the question back.
+  call and take the question back. A command refused or taken back is not asked about again for 10 s or more, for any program in
+  a shell: the app refuses it at once and says how long.
 - Done: `--list [FILTER]` and `--help COMMAND` show what the running app's tools `list` and `describe` answer.
 - Done: with several apps running and no `--app`, the error names each window with its process and projects. `--app` takes the
   number of a window, a PID or the name of an open project. macOS does not tell the PID.
