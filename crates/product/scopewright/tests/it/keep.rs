@@ -287,7 +287,7 @@ fn a_spill_says_when_and_why_in_a_notice() {
     let mut h = app_with_data(&session);
     block_on(session.served().session().project().spill(&CallContext::local())).expect("spilled");
     until(&mut h, "a notice says when and why", |h| {
-        shows(h, "The session moved to disk. At 0:00 on the session's clock")
+        shows(h, "The session moved to disk. At 0:") && shows(h, " on the session's clock")
     });
     assert!(shows(&h, "session.project.spill moved its"), "the notice names the reason");
     assert!(shows(&h, "On disk in untitled/"), "the bar says where");

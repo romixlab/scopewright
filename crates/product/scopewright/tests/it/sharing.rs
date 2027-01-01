@@ -3,7 +3,7 @@
 
 use crate::keep::step_on;
 use crate::settled::TestSession;
-use crate::ui::{Settled, app_on};
+use crate::ui::{Settled, app_started, layered_at};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -37,7 +37,7 @@ const WAIT_MAX: Duration = Duration::from_secs(60);
 /// An app that keeps its files in `root` and shares on the loopback alone.
 fn started(root: &Path, record: [u8; 16]) -> (App, TestSession) {
     let session = TestSession::on_files("roman", record, root.to_owned(), Limits::default()).expect("an untitled project");
-    let h = app_on(session.clone());
+    let h = app_started(session.clone(), layered_at(root.join("settings.toml")));
     let across = h.ctx.clone();
     let folders = Folders::under(root.to_owned());
     let shares = Shares::on_loopback(Arc::new(SystemTime::new()), folders, ShareSettings::default(), move || across.request_repaint());

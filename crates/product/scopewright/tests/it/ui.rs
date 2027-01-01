@@ -189,8 +189,17 @@ pub const NO_DEMO: (&str, &str) = ("start.page", "plain");
 
 /// The settings of an app test: the defaults with the flags `sets`, the demo loop off.
 pub fn layered(sets: &[(&str, &str)]) -> Layered {
+    layered_in(vc_settings::Files::default(), sets)
+}
+
+/// [layered] with a user's file at `file`, which keeps what the person switches.
+pub fn layered_at(file: std::path::PathBuf) -> Layered {
+    layered_in(vc_settings::Files { user: Some(file), ..vc_settings::Files::default() }, &[])
+}
+
+fn layered_in(files: vc_settings::Files, sets: &[(&str, &str)]) -> Layered {
     let sets = sets.iter().chain([&NO_DEMO]).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
-    let sources = Sources::new(&sw_settings::tool("0.0.0"), vc_settings::Files::default(), |_| None, sets);
+    let sources = Sources::new(&sw_settings::tool("0.0.0"), files, |_| None, sets);
     Layered::load(sw_settings::tool("0.0.0"), sources)
 }
 
