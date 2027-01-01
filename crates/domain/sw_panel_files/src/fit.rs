@@ -90,6 +90,7 @@ pub fn fit(panel: &PanelOwned, kind: &KindOwned, path: &str, model: &ApiBundleOw
         KindOwned::Status { .. } => shown(path, fit),
         KindOwned::Progress { min, max, .. } => progress(panel, path, shown(path, fit)?, [*min, *max]),
         KindOwned::Chart { .. } => shown(path, fit).and_then(|fit| charted(path, fit, model)),
+        KindOwned::Table { .. } => shown(path, fit),
         _ => control(panel, kind, path, (item, fit), model),
     }
 }
@@ -134,6 +135,20 @@ fn control(
 pub fn item<'m>(path: &str, model: &'m ApiBundleOwned) -> Result<&'m ApiItemOwned, String> {
     let ids = Path::parse(path, model).map_err(|why| format!("The device has no {path}: {why}"))?;
     item_at(model, &ids.wire()).ok_or_else(|| format!("The device has no {path}"))
+}
+
+/// The type of the value of the item `path`; `None` for an item without one, or none of this path.
+pub fn value_type(path: &str, model: &ApiBundleOwned) -> Option<TypeOwned> {
+    described(item(path, model).ok()?, model).ty
+}
+
+/// The value that the `bytes` of an item of type `ty` are.
+///
+/// # Errors
+///
+/// That they are none, in words.
+pub fn decoded(bytes: &[u8], ty: &TypeOwned, model: &ApiBundleOwned) -> Result<ValueOwned, String> {
+    ValueOwned::des_shrink_wrap_dyn(bytes, ty, model).map_err(|error| format!("The device sent no value of its type: {error}"))
 }
 
 /// What the API says of `item`.

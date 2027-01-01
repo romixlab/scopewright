@@ -108,6 +108,12 @@ pub fn with_unit(panel: &PanelOwned, number: &Number) -> String {
     format!("{} {}", written(number), symbol_of(panel, number)).trim_end().to_owned()
 }
 
+/// The time `number` of `panel`, in seconds; `None` for one that is no time.
+pub fn seconds(panel: &PanelOwned, number: &Number) -> Option<f64> {
+    let unit = parse_quantity("1 s", None).ok()?.unit;
+    Measure::Unit(unit).constant(panel, number).ok()
+}
+
 /// The number that `value`, of type `ty`, is in the unit of its [Measure]; `None` for a value that is none.
 pub fn number(value: &ValueOwned, ty: &TypeOwned, model: &ApiBundleOwned) -> Option<f64> {
     match (value, ty) {

@@ -152,6 +152,36 @@ pub async fn reach(api: Api, role: String) -> Result<Reached, DeviceError> {
     Ok(Reached::Up { api: named, model: slot.api_with_tag(&cx).await? })
 }
 
+/// A device that is connected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Connected {
+    /// Its role in the session: `portwright0`.
+    pub role: String,
+    /// The crate of its API: `portwright_api`.
+    pub api: String,
+}
+
+/// The devices connected now, in the order of their slots; what a slot of a device holds is none of them.
+///
+/// # Errors
+///
+/// The gate's refusal to show them.
+pub async fn connected(api: &Api) -> Result<Vec<Connected>, Error> {
+    let cx = api.cx();
+    let mut found = Vec::new();
+    for index in api.devices_valid_indices(&cx).await?.iter() {
+        let slot = api.devices(&cx, index).await?;
+        let MountPresenceOwned::Up { api: version, .. } = slot.presence(&cx).await? else {
+            continue;
+        };
+        let role = api.devices_key(&cx, index).await?.0.to_string();
+        if !role.contains('.') {
+            found.push(Connected { role, api: version.crate_id.to_string() });
+        }
+    }
+    Ok(found)
+}
+
 /// Follows the slot of a device at `role`, `<role>.<slot>`: what it holds now, then each change.
 ///
 /// # Errors
