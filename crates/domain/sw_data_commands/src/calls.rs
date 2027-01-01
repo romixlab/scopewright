@@ -3,7 +3,7 @@
 //! What the module says of its effect can only make the app ask more. An outbound, a destructive or an unknown one asks the person
 //! each time, whoever calls: no rule, no grant and no earlier yes covers it. For anyone but a person a module that has the network
 //! counts as outbound, whatever it says. The command looks at all of that again as it runs, on the files of the module that the
-//! gate judged, and makes the person's yes in [agreed] alone.
+//! gate judged, and makes the person's yes in `run::agreed` alone.
 
 #![cfg_attr(
     target_arch = "wasm32",

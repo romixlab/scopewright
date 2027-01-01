@@ -35,7 +35,7 @@ impl core::fmt::Debug for GivenLane {
 struct Given(Vec<Weak<GivenLane>>);
 
 /// Gives the timelines of `project` the lane that `makes` makes for each of them, under the `id` that their layouts keep it by.
-/// `None` where [GIVEN_MAX] lanes are given already.
+/// `None` where `GIVEN_MAX` lanes are given already.
 #[must_use = "the lane goes when it is dropped"]
 pub fn give_lane(
     ctx: &egui::Context,

@@ -1,7 +1,7 @@
 //! `panels`: the panel files of a project for agents and scripts (DEV-41).
 //!
-//! [PanelsArea] serves the area of [sw_panels_api] over a [PanelHost]. The files are read in [files], the devices a panel
-//! names are found in [seats], and [open] has what each part shows now. [check] tells what the parts find, and [acts] sets
+//! [PanelsArea] serves the area of [sw_panels_api] over a [PanelHost]. The files are read in `files`, the devices a panel
+//! names are found in `seats`, and `open` has what each part shows now. `check` tells what the parts find, and `acts` sets
 //! and calls.
 //!
 //! Nothing here writes to a device by itself: a write is a command of the caller, sent through the gate of the host.

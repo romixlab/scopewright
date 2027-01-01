@@ -1,7 +1,7 @@
 //! How far each recorded source is behind, as a track that can be recorded beside it (REC-26).
 //!
 //! While a source records, `session.sources.list` has a second one beside it, named after it
-//! ([track_name](sw_delay::track_name)). `capture.record` of that one writes the delay every [EVERY] onto a track
+//! ([sw_delay::track_name]). `capture.record` of that one writes the delay every `EVERY` onto a track
 //! of its own, kept with the recording; `capture.stop` ends it alone, and a stop of the source ends both.
 //!
 //! The delay is the middle one of the samples since the last value, so a track shows a short stall that the numbers over
