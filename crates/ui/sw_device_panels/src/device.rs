@@ -6,12 +6,15 @@
 //! when the device has answered. A dangerous request waits for the person's yes: [ViewPanel](crate::ViewPanel) draws its
 //! question under every panel (DEV-34).
 
+mod items;
+
 use crate::question::{self, PanelApi, Questions};
 use crate::{DeviceCard, LiveFeed, Place};
 use egui::{Color32, Context, Ui};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::MutexGuard;
+use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
 use sw_api::sw_session_api::ChangeKind;
@@ -36,9 +39,15 @@ const LOOK_AGAIN: Millis<u32> = Millis::new(1_000);
 /// goes at once is a flicker.
 const WAIT_SHOWN: Millis<u32> = Millis::new(300);
 
+/// The name of a request: of a panel the app knows, or of an item that the text of a panel names.
+type Request = Cow<'static, str>;
+
+/// The name of a call whose request has a name of its text.
+const NAMED_IN_TEXT: &str = "panel.request";
+
 /// A request on its way.
 struct Waiting {
-    request: &'static str,
+    request: Request,
     /// When it was sent, on the window's clock.
     since: Millis<u64>,
 }
@@ -51,7 +60,7 @@ enum Told {
     /// The device of the role, if one is connected, and the person's open questions.
     Reached(Option<Connected>, Result<Vec<ApprovalOwned>, Failed>),
     /// The answer to a request, and what is read once, read again; `None` when another device or firmware is there now.
-    Answered(&'static str, Result<String, Failed>, Option<Vec<Change>>),
+    Answered(Request, Result<String, Failed>, Option<Vec<Change>>),
     /// What is read once, read again.
     Read(Vec<Change>),
     /// Whether an answer to a question was given.
@@ -64,6 +73,8 @@ pub struct DevicePanel<M> {
     place: Place,
     feed: Feed<Told, Failed, Changes>,
     device: Option<Device>,
+    /// The items that a panel made from a text follows; none for a panel of the app.
+    wanted: Arc<[String]>,
     /// What the device is, "Portwright B153 rev B": the last one known, empty before the first.
     kind: String,
     follow: Option<Follow<Change>>,
@@ -76,8 +87,8 @@ pub struct DevicePanel<M> {
     now: Millis<u64>,
     waiting: Vec<Waiting>,
     /// Those of `waiting` that need no device under the role.
-    apart: Vec<&'static str>,
-    refused: BTreeMap<&'static str, String>,
+    apart: Vec<Request>,
+    refused: BTreeMap<Request, String>,
     last: Option<Result<String, String>>,
     questions: Questions,
     /// What the device sends, on its way to the live values.
@@ -98,6 +109,7 @@ impl<M: Model> DevicePanel<M> {
             api,
             place,
             device: None,
+            wanted: Arc::default(),
             kind: String::new(),
             follow: None,
             live: Live::default(),
@@ -115,8 +127,8 @@ impl<M: Model> DevicePanel<M> {
     /// Takes what the device and the session sent since the last frame. First in each frame; it never blocks.
     pub fn poll(&mut self, ctx: &Context) {
         self.now = window_time(ctx);
-        let (api, place) = (&self.api, &self.place);
-        for told in self.feed.poll(ctx, || reach(api, place.clone())) {
+        let (api, place, wanted) = (&self.api, &self.place, &self.wanted);
+        for told in self.feed.poll(ctx, || reach(api, place.clone(), Arc::clone(wanted))) {
             self.told(told.map_err(|failure| failure.to_string()), ctx);
         }
         if self.device.is_none()
@@ -270,12 +282,12 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
-    fn answered(&mut self, request: &'static str, result: Result<String, Failed>) {
+    fn answered(&mut self, request: Request, result: Result<String, Failed>) {
         self.waiting.retain(|waiting| waiting.request != request);
         self.apart.retain(|apart| *apart != request);
         let result = result.or_else(|failed| question::not_sent(&failed).ok_or_else(|| failed.to_string()));
         match &result {
-            Ok(_) => drop(self.refused.remove(request)),
+            Ok(_) => drop(self.refused.remove(&request)),
             Err(why) => drop(self.refused.insert(request, why.clone())),
         }
         self.last = Some(result);
@@ -284,26 +296,28 @@ impl<M: Model> DevicePanel<M> {
     /// Sends the request `request` that `make` makes for the device; its answer is what was done, in words. While one
     /// of the same name is on its way, nothing is sent. A call in it that the policy asks the person about waits for
     /// their answer; a no ends the request with nothing sent.
-    pub fn send<F>(&mut self, request: &'static str, make: impl FnOnce(Device) -> F)
+    pub fn send<F>(&mut self, request: impl Into<Cow<'static, str>>, make: impl FnOnce(Device) -> F)
     where
         F: Future<Output = Result<String, Failed>> + Send + 'static,
     {
-        if self.is_waiting(request) {
+        let request = request.into();
+        if self.is_waiting(&request) {
             return;
         }
         let Some(device) = self.device.clone() else {
             return self.answered(request, Err(Failed::new(format!("No device is connected as {}", self.place.role))));
         };
         let asked = make(device.clone());
+        let named = request.clone();
         let call = async move {
             let result = asked.await;
             let changes = match result.is_ok() || device.is_current().await {
                 true => Some(live::read_again::<M>(&device).await),
                 false => None,
             };
-            Ok(Told::Answered(request, result, changes))
+            Ok(Told::Answered(named, result, changes))
         };
-        match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
+        match self.feed.send(|| spawn(&self.api, call_name(&request), move |_| call)) {
             Ok(()) => self.waiting.push(Waiting { request, since: self.now }),
             Err(full) => self.answered(request, Err(Failed::new(full.to_string()))),
         }
@@ -311,8 +325,9 @@ impl<M: Model> DevicePanel<M> {
 
     /// Refuses the request `request` before it is sent: `why` shows at its control and in the foot, as a refusal of the
     /// device does. While one of the same name is on its way, that one's answer is waited for.
-    pub fn refuse(&mut self, request: &'static str, why: &impl std::fmt::Display) {
-        if self.is_waiting(request) {
+    pub fn refuse(&mut self, request: impl Into<Cow<'static, str>>, why: &impl std::fmt::Display) {
+        let request = request.into();
+        if self.is_waiting(&request) {
             return;
         }
         self.answered(request, Err(Failed::new(why.to_string())));
@@ -321,14 +336,20 @@ impl<M: Model> DevicePanel<M> {
     /// Sends the request `request` that needs no device under the role, as the update of one that waits in its
     /// bootloader: `asked` runs at once, and what it did shows as after [Self::send]. While one of the same name is on
     /// its way, nothing is sent.
-    pub fn send_apart(&mut self, request: &'static str, asked: impl Future<Output = Result<String, Failed>> + Send + 'static) {
-        if self.is_waiting(request) {
+    pub fn send_apart(
+        &mut self,
+        request: impl Into<Cow<'static, str>>,
+        asked: impl Future<Output = Result<String, Failed>> + Send + 'static,
+    ) {
+        let request = request.into();
+        if self.is_waiting(&request) {
             return;
         }
-        let call = async move { Ok(Told::Answered(request, asked.await, Some(Vec::new()))) };
-        match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
+        let named = request.clone();
+        let call = async move { Ok(Told::Answered(named, asked.await, Some(Vec::new()))) };
+        match self.feed.send(|| spawn(&self.api, call_name(&request), move |_| call)) {
             Ok(()) => {
-                self.waiting.push(Waiting { request, since: self.now });
+                self.waiting.push(Waiting { request: request.clone(), since: self.now });
                 self.apart.push(request);
             }
             Err(full) => self.answered(request, Err(Failed::new(full.to_string()))),
@@ -472,15 +493,25 @@ impl<M: Model> DevicePanel<M> {
     }
 }
 
-/// The device at `place`, looked for through the gate of `api`, and the person's open questions.
-fn reach(api: &Api, place: Place) -> Promise<Told, Failed> {
+/// What the call that sends `request` is named.
+fn call_name(request: &Request) -> &'static str {
+    match request {
+        Cow::Borrowed(name) => name,
+        Cow::Owned(_) => NAMED_IN_TEXT,
+    }
+}
+
+/// The device at `place`, looked for through the gate of `api`, and the person's open questions. A panel made from a
+/// text follows its items `wanted`.
+fn reach(api: &Api, place: Place, wanted: Arc<[String]>) -> Promise<Told, Failed> {
     run(api, Spec::read("device.reach"), move |caller| {
         let Place { role, path } = place.clone();
+        let wanted = Arc::clone(&wanted);
         async move {
             let connected = match Device::reach(caller.clone(), role).await? {
                 Some(device) => {
                     let kind = device.kind().await;
-                    Some((device.at(path), kind))
+                    Some((device.at(path).wanting(wanted), kind))
                 }
                 None => None,
             };
@@ -537,7 +568,6 @@ pub fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_commands::Commands;
     use sw_panels::{Home, LaneLooks};
@@ -601,7 +631,7 @@ mod tests {
     fn a_request_shows_as_on_its_way_after_a_while() {
         let mut device = live();
         device.now = Millis::new(1_000);
-        device.waiting.push(Waiting { request: "meter.window", since: device.now });
+        device.waiting.push(Waiting { request: "meter.window".into(), since: device.now });
         assert_eq!(device.state_of("meter.window"), State::Ready, "as it was sent");
         device.now = Millis::new(1_299);
         assert_eq!(device.state_of("meter.window"), State::Ready);
@@ -618,9 +648,19 @@ mod tests {
         assert_eq!(device.state_of("vio.level"), State::refused("the voltage is not a number"));
         assert!(!device.is_waiting("vio.level"), "nothing is sent");
 
-        device.waiting.push(Waiting { request: "meter.window", since: Millis::new(0) });
+        device.waiting.push(Waiting { request: "meter.window".into(), since: Millis::new(0) });
         device.refuse("meter.window", &"the time is infinite");
         assert!(device.is_waiting("meter.window"), "the one on its way is waited for");
+    }
+
+    #[test]
+    fn two_requests_named_in_a_text_are_told_apart() {
+        let mut device = live();
+        device.refuse("output.voltage".to_owned(), &"it is too high");
+        assert_eq!(device.state_of("output.voltage"), State::refused("it is too high"));
+        assert_eq!(device.state_of("output.enabled"), State::Ready);
+        assert_eq!(call_name(&"output.voltage".to_owned().into()), NAMED_IN_TEXT);
+        assert_eq!(call_name(&"meter.window".into()), "meter.window");
     }
 
     #[test]
@@ -637,10 +677,10 @@ mod tests {
     #[test]
     fn a_request_to_another_firmware_is_not_sent_again_and_the_device_is_looked_for() {
         let (mut device, ctx) = (live(), Context::default());
-        device.waiting.push(Waiting { request: "meter.window", since: Millis::new(0) });
+        device.waiting.push(Waiting { request: "meter.window".into(), since: Millis::new(0) });
         device.read_due = Some(Millis::new(5));
         let refused = Err(Failed::new("the device or its firmware changed since this was read: read it again"));
-        device.told(Ok(Told::Answered("meter.window", refused, None)), &ctx);
+        device.told(Ok(Told::Answered("meter.window".into(), refused, None)), &ctx);
         assert!(!device.is_waiting("meter.window"), "it is not on its way a second time");
         assert_eq!(device.live.link, Link::Reading, "the device is read anew");
         assert_eq!(device.read_due, None, "nothing is read of the old one");

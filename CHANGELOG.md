@@ -13,6 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Switches hide the cursors of others, stop sending the own one, and keep the guests of a link apart (SHR-3).
 - "Layout as text" shows the windows, splits, tabs and tiles as one text to edit, apply and undo (PLAT-9).
 - Commands `layouts.text.get`, `check`, `set`, `undo` and `back` read and set the layout as KDL (PLAT-9).
+- A KDL file in a project's `panels` folder draws values, controls and charts of devices as a panel (DEV-41).
 - A project opened by a link asks for exactly the bytes a view needs, many parts in one request (SHR-2).
 - "Try the robot demo" opens a made arm whose elbow encoder loses a step, seen in lanes and model (PLAT-87).
 - `session.demo` takes which demo to open, and the web page's address `?demo=arm` opens the robot demo (PLAT-87).

@@ -26,3 +26,6 @@ sink that actuates and keeps the numbers it gets.
 what it did last and who has a level (`FakeBench::acts`, `FakeBench::is_held`); it takes and refuses choices as the
 device side of the trait does. `FakeBench::without_groups` is firmware that tells its last action alone,
 and `FakeBench::choosing_at_once` older firmware that has `set_level` alone for a choice.
+
+`FakeSupply`, a fifth, is a bench supply for panels: a voltage, a current limit and a switch to set, what it measures
+(`FakeSupply::measure`), `output.clear_log`, which destroys, and `restart`, which resets. It counts both.

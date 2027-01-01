@@ -3,6 +3,8 @@
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_script_api::ScriptId;
 use sw_data_ui::{EntryWidget, StepName};
+use sw_panel_files::file::name_of;
+use sw_panel_files_ui::PanelFileWidget;
 use sw_script_ui::ScriptWidget;
 use sw_step_ui::{RecipeWidget, SeriesWidget, StepWidget};
 use ve_app::prelude::Widget;
@@ -16,9 +18,13 @@ pub(crate) fn open_script(shell: &mut Shell, script: Option<ScriptId>) {
     open(shell, Box::new(script.map_or_else(ScriptWidget::default, ScriptWidget::of)));
 }
 
-/// Opens the tile of the entry at `path` of the project beside the list.
+/// Opens the tile of the entry at `path` of the project beside the list: a file of `panels/` as the panel it writes.
 pub(crate) fn open_entry(shell: &mut Shell, path: &DataPathOwned) {
-    open(shell, Box::new(EntryWidget::of(path)));
+    let tile: Box<dyn Widget> = match name_of(&path.0) {
+        Some(_) => Box::new(PanelFileWidget::of(path)),
+        None => Box::new(EntryWidget::of(path)),
+    };
+    open(shell, tile);
 }
 
 /// Opens the tile that runs a step on the tables at `paths` of the project beside the list: `step` where one was chosen.

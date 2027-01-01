@@ -211,6 +211,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_portwright_farm`](crates/domain/sw_portwright_farm) | domain | Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several |
 | [`sw_portwright_update`](crates/domain/sw_portwright_update) | domain | Updates the firmware of a Portwright over USB with Portwright's own update code; empty on the web |
 | [`sw_poses`](crates/domain/sw_poses) | domain | Pose sets: the joints of a robot of the project bound to tracks, their text, and the pose at a time |
+| [`sw_panel_files`](crates/domain/sw_panel_files) | domain | Panels as KDL files of a project: the last good text, what each part is bound to, whether it fits the device, and the list of what it may set |
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_programs`](crates/domain/sw_programs) | domain | The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one |
 | [`sw_project_file`](crates/domain/sw_project_file) | domain | A project on disk: its file and its folder of files, found, measured and removed together |
@@ -291,6 +292,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_plot_ui`](crates/ui/sw_plot_ui) | ui | The plots of a project's tables: columns over each other, families, maps and the charts of the sciences |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
 | [`sw_poses_ui`](crates/ui/sw_poses_ui) | ui | The Robot view: a robot in the pose of the playhead, its joints and the tracks that move them, and the import of a robot or a mesh |
+| [`sw_panel_files_ui`](crates/ui/sw_panel_files_ui) | ui | A panel file of a project drawn with the widgets of the device panels, beside its text |
 | [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |

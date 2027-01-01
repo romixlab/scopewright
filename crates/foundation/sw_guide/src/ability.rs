@@ -141,7 +141,7 @@ pub const AREAS: &[Area] = &[
     Area {
         name: "devices",
         about: "find, name, connect, update, command",
-        topics: &["devices", "streams"],
+        topics: &["devices", "panels", "streams"],
     },
     Area {
         name: "files",

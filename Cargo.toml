@@ -290,6 +290,9 @@ ww_gpio = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fa
 # what a device did to protect itself, who holds its levels, and what a person chose for them
 ww_lifecycle = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_log = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# The words of a panel, their limits and their check, and the same as KDL text (DEV-41)
+ww_panel = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_panel_kdl = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_user_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # the text form of a layout: KDL 2.0 read strictly, its errors with their line (PLAT-9)
 ww_kdl = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
@@ -574,6 +577,8 @@ sw_traffic_ui = { path = "crates/ui/sw_traffic_ui" }
 sw_camera = { path = "crates/domain/sw_camera" }
 sw_poses = { path = "crates/domain/sw_poses" }
 sw_poses_ui = { path = "crates/ui/sw_poses_ui" }
+sw_panel_files = { path = "crates/domain/sw_panel_files" }
+sw_panel_files_ui = { path = "crates/ui/sw_panel_files_ui" }
 sw_robot = { path = "crates/foundation/sw_robot" }
 sw_mesh = { path = "crates/foundation/sw_mesh" }
 sw_camera_ui = { path = "crates/ui/sw_camera_ui" }

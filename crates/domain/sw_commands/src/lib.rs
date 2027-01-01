@@ -80,6 +80,7 @@ mod open_refused;
 mod opened_elsewhere;
 mod opening;
 mod page_files;
+mod panel_files;
 mod pictures_host;
 mod poses;
 mod process;

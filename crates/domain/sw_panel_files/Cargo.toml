@@ -1,0 +1,27 @@
+[package]
+name = "sw_panel_files"
+description = "Panels as KDL files of a project: the last good text, what each part is bound to, whether it fits the device, and the list of what it may set"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the settings of a project that a panel shows and sets
+sw_settings = { workspace = true }
+# the values of a device by the type it tells
+sw_tree = { workspace = true }
+# the item of a path in the API of a device
+wire_weaver = { workspace = true, features = ["std"] }
+# the words of a panel, and their text
+ww_panel = { workspace = true, features = ["std"] }
+ww_panel_kdl = { workspace = true }
+# the numbers of a device with their units
+ww_quantity = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
