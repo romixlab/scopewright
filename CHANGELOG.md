@@ -592,6 +592,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `session.project.suggest_path` gives agents and scripts a path that `save_as` takes from them as it is (PLAT-8).
 - An analysis of a recording with late events shows how far it got, and a filter lane counts them (TL-300).
 - Bytes an agent, a script or the device tree sends to a UART no longer end with their length (AI-45).
 - A layout's window that is off every monitor comes back to the nearest one (PLAT-9).

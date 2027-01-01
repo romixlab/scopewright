@@ -1,5 +1,6 @@
 //! Each call names the open project it is for, or goes to its caller's default; the answer says which it was (AI-25, AI-27).
 
+use crate::guide::{SoundFolder, example_bench};
 use crate::{Agent, Bench, NOTES_MAX, PIPE_BYTES, params, text, texts};
 use rmcp::ServiceExt as _;
 use serde_json::{Value, json};
@@ -173,4 +174,18 @@ async fn two_agents_work_in_two_projects_at_once() {
     }
     other.cancel().await.expect("it leaves");
     face.await.expect("no panic").expect("a good end");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_saves_under_the_path_it_is_told_as_it_is() {
+    let folder = SoundFolder::new("projects-suggested");
+    let bench = example_bench(&folder).await;
+    let suggested = bench.ok("query", json!({ "path": "session.project.suggest_path" })).await;
+    let path = &suggested["Ok"];
+    assert!(path.as_str().is_some_and(|path| path.ends_with(".wwt")), "{suggested}");
+    let save = json!({ "path": "session.project.save_as", "args": { "path": path } });
+    let saved = bench.ok("execute", save).await;
+    assert!(saved["Err"].is_null(), "{saved}");
+    let file = folder.0.join("app").join("projects").join(path.as_str().expect("a path"));
+    assert!(file.is_file(), "in the projects folder: {}", file.display());
 }

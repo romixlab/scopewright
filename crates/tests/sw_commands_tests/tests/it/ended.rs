@@ -335,7 +335,7 @@ async fn an_agent_whose_program_ended_reaches_no_project() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_on_another_pc_is_told_whole_paths() {
+async fn an_agent_on_another_pc_is_told_whole_paths_and_a_free_one_as_it_saves() {
     let bench = Bench::on_files();
     let far = far(&bench);
     let session = bench.served.session();
@@ -343,8 +343,13 @@ async fn an_agent_on_another_pc_is_told_whole_paths() {
 
     let suggested = session.project().suggest_path(&far).await.expect("a path");
     let persons = session.project().suggest_path(&Bench::person()).await.expect("a path");
-    assert_eq!(suggested, persons);
-    assert!(Path::new(&*suggested.0).starts_with(bench.root.path().join("projects")), "{suggested:?}");
+    let projects = bench.root.path().join("projects");
+    assert!(Path::new(&*suggested.0).is_relative(), "as an agent saves: {suggested:?}");
+    assert_eq!(projects.join(&*suggested.0), Path::new(&*persons.0), "the same file");
+
+    session.project().save_as(&Bench::person(), persons.clone()).await.expect("saved");
+    let told = session.current(&far).await.expect("its project").path;
+    assert_eq!(told, Some(persons), "where the project lies is told whole");
 }
 
 #[tokio::test]
