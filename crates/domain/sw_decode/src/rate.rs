@@ -7,8 +7,8 @@ use crate::pass::DecodeError;
 use core::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use sw_capture::eventfull_store::{EventItem, EventReads};
-use sw_capture::{Captures, RunId, TrackId};
+use sw_capture::eventfull_store::{EventItem, JoinedReads};
+use sw_capture::{Captures, RunId, RunWithLate, TrackId};
 use sw_link::WorkOwned;
 use ww_si::units::Byte;
 use ww_si::{Count, Nanos, Permille};
@@ -294,9 +294,10 @@ pub fn arrived(
         return closed(captures, (run, tracks), done);
     };
     let since = now.saturating_sub(SLOT.get().saturating_mul(WINDOW));
+    let live = RunWithLate::written(store, live);
     let mut arrived = Arrived::default();
-    for track in tracks.iter().filter_map(|track| live.tracks.get(track)) {
-        let reads = track.reads(store.cache().clone())?;
+    for track in tracks {
+        let Some(reads) = live.events(*track)? else { continue };
         // an item arrives at its end
         let waits = oldest_after(&reads, done)?.map_or(0, |item| between(item.end, now));
         arrived.behind = arrived.behind.max(Nanos::new(waits));
@@ -308,11 +309,10 @@ pub fn arrived(
 /// How far a pass that is `done` up to that tick is from the newest item on `tracks` of `run`, a run that closed:
 /// nothing arrives there.
 fn closed(captures: &Captures, (run, tracks): (RunId, &[TrackId]), done: Option<i64>) -> Result<Arrived, DecodeError> {
-    let held = captures.store().read_run(run)?;
+    let held = captures.store().read_joined(run)?;
     let mut waiting: Option<(i64, i64)> = None;
     for track in tracks {
-        let chain = held.chain_of(*track);
-        let reads = chain.event_reads(*track)?;
+        let reads = held.events(*track)?;
         let Some((oldest, (_, newest))) = oldest_after(&reads, done)?.zip(reads.extent()) else {
             continue;
         };
@@ -325,23 +325,23 @@ fn closed(captures: &Captures, (run, tracks): (RunId, &[TrackId]), done: Option<
 }
 
 /// The first item of `reads` that starts after the tick `done`, the first of all with none.
-fn oldest_after(reads: &EventReads<'_>, done: Option<i64>) -> Result<Option<EventItem>, DecodeError> {
-    let end = reads.end_ordinal();
-    let first = reads.first_ordinal().unwrap_or(end);
+fn oldest_after(reads: &JoinedReads<'_>, done: Option<i64>) -> Result<Option<EventItem>, DecodeError> {
+    let end = reads.end();
+    let first = reads.first().unwrap_or(end);
     let at = done.map_or(Ok(first), |done| reads.lower_bound(done.saturating_add(1)))?.max(first);
     if at >= end {
         return Ok(None);
     }
-    Ok(reads.iter_items(at..at.saturating_add(1)).next().transpose()?)
+    Ok(reads.iter_items(at..at.saturating_add(1))?.next().transpose()?)
 }
 
 /// The bytes of the items of `reads` from the tick `since` on.
-fn bytes_since(reads: &EventReads<'_>, since: i64) -> Result<Count<Byte, u64>, DecodeError> {
-    let end = reads.end_ordinal();
+fn bytes_since(reads: &JoinedReads<'_>, since: i64) -> Result<Count<Byte, u64>, DecodeError> {
+    let end = reads.end();
     let from = reads.lower_bound(since)?.min(end);
     let read_from = from.max(end.saturating_sub(ARRIVED_MAX));
     let mut held: Count<Byte, u64> = Count::new(0);
-    for item in reads.iter_items(read_from..end) {
+    for item in reads.iter_items(read_from..end)? {
         held = held.saturating_add(Count::new(u64::try_from(item?.payload.len()).unwrap_or(u64::MAX)));
     }
     let (all, read) = (u128::from(end - from), u128::from(end - read_from));

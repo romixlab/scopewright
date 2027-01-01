@@ -12,6 +12,7 @@ use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, RunId, Tick, TrackHints, TrackId};
 use sw_decode::{ANSWER_MAX, AppError, DecodeError, Host, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
+use sw_late_testkit::LateTrack;
 use sw_session_clock::SessionClock;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -284,6 +285,29 @@ fn an_item_too_late_for_its_track_is_told_as_lost() {
     let texts = texts(&written.captures, output);
     let told = |what: &str| texts.iter().filter(|text| *text == what).count();
     assert_eq!((told("a"), told("gap"), told("late"), told("end")), (500, 1, 0, 1));
+}
+
+#[test]
+fn an_item_that_came_late_is_read_in_its_place_where_the_pass_is_not_past_it() {
+    let mut written = LateTrack::of_texts();
+    let mut pass = Pass::begin(&written.captures, &recipe(), (written.run, &[written.track]), 2).expect("it begins");
+    let live = pass.run();
+    read_all(&mut pass, Some(LATER));
+    written.push_late(15, b"behind");
+    written.push(50, b"e");
+    let stepped = read_all(&mut pass, Some(LATER));
+    assert_eq!(stepped.read.get(), 6, "the one behind is passed over");
+    pass.finish().expect("it ends");
+    let closed = written.close();
+    let mut told = texts(&closed.captures, live);
+    told.sort();
+    assert_eq!(told, ["a", "b", "c", "d", "e", "gap"]);
+
+    let mut pass = Pass::begin(&closed.captures, &recipe(), (closed.run, &[closed.track]), 3).expect("it begins");
+    let again = pass.run();
+    read_all(&mut pass, None);
+    pass.finish().expect("it ends");
+    assert_eq!(texts(&closed.captures, again), ["a", "behind", "b", "c", "d", "e"]);
 }
 
 /// How many items the output `run`, still written, holds.

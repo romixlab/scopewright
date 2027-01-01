@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use sw_decode::{ANSWER_MAX, Arrived, Counts, DecoderKind, Host, MakeDecoder, Pass, Place, Recipe, arrived};
 use sw_decode_api::{About, BadParams, Decoder, Input, NotAnItem, Output, Params, Port, no_params};
+use sw_late_testkit::LateTrack;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
@@ -119,4 +120,16 @@ fn over_a_run_that_closed_it_is_behind_by_what_is_left() {
     assert_eq!(behind(None), 12_000_000_000, "nothing is decoded: all of it");
     assert_eq!(behind(Some(SECOND)), 9_000_000_000, "two items are left");
     assert_eq!(behind(Some(13 * SECOND)), 0, "all is decoded");
+}
+
+#[test]
+fn an_item_that_came_late_counts_as_one_that_waits() {
+    let mut made = LateTrack::of_texts();
+    made.push_late(5, b"first");
+    let reach = (Nanos::new(100), None);
+    let live = arrived(&made.captures, (made.run, &[made.track]), reach).expect("it reads");
+    assert_eq!((live.behind.get(), live.bytes.get()), (95, 9), "since the late one, and its bytes too");
+    let closed = made.close();
+    let left = arrived(&closed.captures, (closed.run, &[closed.track]), reach).expect("it reads");
+    assert_eq!(left.behind.get(), 35, "from the late one to the last");
 }
