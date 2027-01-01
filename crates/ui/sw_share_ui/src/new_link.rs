@@ -41,7 +41,8 @@ impl NewLink {
         notice(
             ui,
             Tone::Warn,
-            "A guest sees the whole project file, with everything in it, also what you record and write while the link lives. A guest \
+            "A guest sees the whole project file, with everything in it, also what you record and write while the link lives, and \
+             what you removed as long as the file still holds it. A guest \
              changes nothing. What a guest has seen, a guest can keep.",
         );
         let settings = settings?;

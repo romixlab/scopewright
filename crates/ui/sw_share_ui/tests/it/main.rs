@@ -54,6 +54,7 @@ fn it_says_what_a_guest_sees_and_why_an_unsaved_project_is_not_shared() {
     let h = panel(Some(&Arc::default()));
     for text in [
         "the whole project file, with everything in it",
+        "what you removed as long as the file still holds it",
         "a guest can keep",
         "sees the IP addresses of both PCs",
     ] {
