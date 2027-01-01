@@ -7,7 +7,7 @@ use crate::nest::name_of;
 use crate::seats::Seats;
 use crate::stock::Stock;
 use crate::view::PanelView;
-use egui::{Button, DragValue, Role, Ui, WidgetInfo};
+use egui::{Button, DragValue, Role, ScrollArea, Ui, UiBuilder, WidgetInfo};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_fields_ui::DeviceItem;
@@ -31,6 +31,9 @@ const OF_MODULES: [(&str, &str); 2] = [
 ];
 /// Why not.
 const NO_MODULE: &str = "It shows what a module sends, and no module stands behind a panel file";
+/// The height of the list in points, whatever is in it. The parts stand under it: a list that grew as the API of a device
+/// came, or as a part was picked, would move them away from the pointer.
+const LIST_HEIGHT: f32 = 240.0;
 /// Why nothing is done to a part while none is picked.
 const NONE_PICKED: &str = "No part is picked: click one first";
 
@@ -107,26 +110,33 @@ pub(crate) fn addition(
 
 /// A frame of the list.
 pub(crate) fn ui(ui: &mut Ui, palette: &mut Palette, view: &PanelView, asks: &mut Vec<Ask>) {
-    ui.push_id("parts to add", |ui| {
-        in_hand(ui, view, asks);
-        let into = view.container();
-        hint(
-            ui,
-            match into {
-                Some(node) => format!("A click adds a part to {}, at the next free place.", name_of(node)),
-                None => "A click adds a part at the end of the panel. In a grid or a free area it can be moved by hand.".to_owned(),
-            },
-        );
-        let into = into.map(|node| node.id.clone());
-        plain(ui, into.as_deref(), asks);
-        let devices = match view.seats.connected() {
-            Ok(devices) => devices,
-            Err(why) => return drop(hint(ui, why)),
-        };
-        if let Some(device) = chosen(ui, palette, view, devices) {
-            items(ui, palette, view, (device, into.as_deref()), asks);
-        }
+    // an id that does not count what stands above: a line that comes there would take a click from the button it is on
+    let builder = UiBuilder::new().scope_id(ui.scope_id().with("parts to add"));
+    ui.scope_builder(builder, |ui| {
+        let area = ScrollArea::vertical().max_height(LIST_HEIGHT).min_scrolled_height(LIST_HEIGHT);
+        area.auto_shrink(false).show(ui, |ui| list(ui, palette, view, asks));
     });
+}
+
+fn list(ui: &mut Ui, palette: &mut Palette, view: &PanelView, asks: &mut Vec<Ask>) {
+    in_hand(ui, view, asks);
+    let into = view.container();
+    hint(
+        ui,
+        match into {
+            Some(node) => format!("A click adds a part to {}, at the next free place.", name_of(node)),
+            None => "A click adds a part at the end of the panel. In a grid or a free area it can be moved by hand.".to_owned(),
+        },
+    );
+    let into = into.map(|node| node.id.clone());
+    plain(ui, into.as_deref(), asks);
+    let devices = match view.seats.connected() {
+        Ok(devices) => devices,
+        Err(why) => return drop(hint(ui, why)),
+    };
+    if let Some(device) = chosen(ui, palette, view, devices) {
+        items(ui, palette, view, (device, into.as_deref()), asks);
+    }
 }
 
 /// What can be done to the part that is picked, and the way back from a board inside a part.

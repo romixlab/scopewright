@@ -34,7 +34,9 @@ impl Drawing<'_> {
         let is_group = is_group(&node.kind);
         // a group lies under its parts, so that each of them is picked by itself
         let sense = if is_group { Sense::click() } else { Sense::hover() };
-        let scope = ui.scope_builder(UiBuilder::new().sense(sense), |ui| {
+        // an id that does not count what stands above, so that a line that comes there does not take the keyboard away
+        let builder = UiBuilder::new().sense(sense).scope_id(ui.scope_id().with("part in order"));
+        let scope = ui.scope_builder(builder, |ui| {
             if !is_group {
                 rest(ui);
             }
@@ -154,7 +156,8 @@ pub(crate) fn rest(ui: &mut Ui) {
     ui.disable(); // spirit-level: allow(U0005) the part around it answers, and the lock on the head says why it rests
 }
 
-/// The cell of a grid drawn in `rect` under the `pointer`. `None` while a narrow tile shows fewer columns than the file has.
+/// The cell of a grid drawn in `rect` under the `pointer`. `None` in a tile so narrow that it shows fewer columns than
+/// the file has.
 fn cell(rect: Rect, pointer: Pos2, (columns, row, style): (u32, ve_board::Pt, Style)) -> Option<Position> {
     if shown_columns(columns, rect.width(), style.cell_min) != columns {
         return None;

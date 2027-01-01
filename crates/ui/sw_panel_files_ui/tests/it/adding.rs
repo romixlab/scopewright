@@ -3,7 +3,7 @@
 use crate::arranging::{FREE, GRID, arranging, block, press, text, undo};
 use crate::bench::{Window, is_off, without_line};
 use egui::{Event, Key, Modifiers, PointerButton};
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_panel_testkit::{Bench, shows, until};
 
 /// The header of the supply's output in the list.
@@ -57,6 +57,25 @@ fn an_item_offers_each_part_that_fits_it() {
         undo(&bench);
     }
     assert_eq!(text(&bench), GRID, "a step for each part");
+}
+
+#[test]
+fn the_list_neither_moves_the_parts_nor_changes_its_buttons() {
+    let (bench, mut h) = arranging(GRID);
+    let before = block(&h, "Output on");
+    until(&mut h, "the items of the supply", |h| shows(h, OUTPUT));
+    assert_eq!(block(&h, "Output on"), before, "the items came");
+    click(&mut h, OUTPUT);
+    until(&mut h, "the output unfolded", |h| shows(h, "Add output.enabled"));
+    h.get_by_label_contains("Current, ").focus();
+    until(&mut h, "the part picked", |h| shows(h, "Picked: Current"));
+    assert_eq!(block(&h, "Output on"), before, "a group is unfolded and a part is picked");
+    let button = |h: &Window| h.get_by_label("Add output.enabled").accesskit_node().id();
+    let id = button(&h);
+    click(&mut h, "Add a slider of output.voltage");
+    until(&mut h, "the slider in the file", |_| text(&bench).contains("slider voltage "));
+    until(&mut h, "its line in what the panel may set", |h| shows(h, "Voltage, column 7, row 3"));
+    assert_eq!(button(&h), id, "a click under way still finds its button");
 }
 
 #[test]
