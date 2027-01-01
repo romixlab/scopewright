@@ -602,6 +602,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A picked choice stays readable under the pointer, and shows its icon while it is disabled (PLAT-1).
 - A screen reader tells the cursors and selections of others over a link (SHR-3).
 - Advice on the three motions of a sensor reaches an agent whole; the answer scrolls into view (TL-386).
 - `session.project.suggest_path` gives agents and scripts a path that `save_as` takes from them as it is (PLAT-8).
