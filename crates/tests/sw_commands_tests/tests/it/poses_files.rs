@@ -80,5 +80,5 @@ async fn joints_follow_the_tracks_of_a_log_by_their_units() {
         other => panic!("{} has no angle: {other:?}", moment.joints[nth].joint.as_str()),
     };
     assert!((degrees(0) - 20.5).abs() < 1e-6, "the shoulder in degrees: {}", degrees(0));
-    assert!((degrees(2) - 81.0).abs() < 1e-6, "2.25 turns of the motor through a gear of 10: {}", degrees(2));
+    assert!((degrees(1) - 81.0).abs() < 1e-6, "2.25 turns of the motor through a gear of 10: {}", degrees(1));
 }
