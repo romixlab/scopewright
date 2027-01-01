@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_data/src/tables
   - crates/domain/sw_data_commands/src/tables.rs
   - crates/ui/sw_data_ui/src/table
-  - crates/ui/sw_data_ui/src/picked.rs
+  - crates/ui/sw_plot_ui/src/picked.rs
   - crates/ui/sw_data_ui/src/entry/exporting.rs
   - crates/domain/sw_export/src/datasets.rs
 tests:

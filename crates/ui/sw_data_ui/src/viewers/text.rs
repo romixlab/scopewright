@@ -3,11 +3,11 @@
 use super::lines::{PART, Part, other_encoding, range_of};
 use super::strip::{Beyond, Rows, Strip};
 use super::words::{failed, mono, read_part, sized};
-use crate::open::OpenFile;
-use crate::reading::{Reader, Reading};
+use crate::file::OpenFile;
 use egui::text::LayoutJob;
 use egui::{Label, Ui};
 use std::sync::Arc;
+use sw_plot_ui::{Reader, Reading};
 use ve_theme::props::{hint, notice};
 use ve_theme::{ActionButton, Tokens, Tone};
 use ww_si::units::{Chunk, Line};

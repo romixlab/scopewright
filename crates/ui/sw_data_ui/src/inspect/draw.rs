@@ -1,6 +1,5 @@
 //! The headings of the details and what stands under them.
 
-use crate::map::number;
 use crate::reads::Detail;
 use egui::Ui;
 use sw_api::sw_api_types::{EntryRef, SessionTime, TimeRange};
@@ -9,6 +8,7 @@ use sw_api::sw_data_api::{
     LimitOwned, OriginOwned, VersionInfoOwned, VersionWhatOwned, WallTime,
 };
 use sw_panels::{shown, shown_name};
+use sw_plot_ui::number_text;
 use ve_basics::trim::bytes_text;
 use ve_theme::props::Facts;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
@@ -130,7 +130,7 @@ fn conditions(ui: &mut Ui, entry: &EntryDetailOwned) {
     Facts::new("data.conditions").show(ui, |facts| {
         for condition in entry.conditions.iter() {
             let says = match &condition.says {
-                ConditionSaysOwned::Number { value, unit } => with_unit(&number(*value), unit),
+                ConditionSaysOwned::Number { value, unit } => with_unit(&number_text(*value), unit),
                 ConditionSaysOwned::Text(text) => shown(text),
                 ConditionSaysOwned::Unknown(_) => "written by a later version".to_owned(),
             };
@@ -168,8 +168,8 @@ fn columns(ui: &mut Ui, detail: &Detail) -> Option<Did> {
 fn range(column: &ColumnInfoOwned) -> String {
     let unit = &column.column.unit;
     match (column.least, column.most) {
-        (Some(least), Some(most)) if least == most => with_unit(&number(least), unit),
-        (Some(least), Some(most)) => with_unit(&format!("{} to {}", number(least), number(most)), unit),
+        (Some(least), Some(most)) if least == most => with_unit(&number_text(least), unit),
+        (Some(least), Some(most)) => with_unit(&format!("{} to {}", number_text(least), number_text(most)), unit),
         _ => match &column.column.kind {
             CellKindOwned::Number => with_unit("no number", unit),
             CellKindOwned::Date => "dates".to_owned(),
@@ -199,18 +199,19 @@ fn about(column: &ColumnInfoOwned, limit: Option<&LimitOwned>) -> String {
     }
     let unit = &column.column.unit;
     match limit.map(|limit| (limit.lower, limit.upper)) {
-        Some((Some(lower), Some(upper))) => {
-            says.push_str(&format!(". Allowed: {}", with_unit(&format!("{} to {}", number(lower), number(upper)), unit)))
-        }
-        Some((Some(lower), None)) => says.push_str(&format!(". Allowed: {} or more", with_unit(&number(lower), unit))),
-        Some((None, Some(upper))) => says.push_str(&format!(". Allowed: {} or less", with_unit(&number(upper), unit))),
+        Some((Some(lower), Some(upper))) => says.push_str(&format!(
+            ". Allowed: {}",
+            with_unit(&format!("{} to {}", number_text(lower), number_text(upper)), unit)
+        )),
+        Some((Some(lower), None)) => says.push_str(&format!(". Allowed: {} or more", with_unit(&number_text(lower), unit))),
+        Some((None, Some(upper))) => says.push_str(&format!(". Allowed: {} or less", with_unit(&number_text(upper), unit))),
         Some((None, None)) | None => {}
     }
     says
 }
 
 fn along(axis: &AxisInfoOwned) -> String {
-    let ends = with_unit(&format!("{} to {}", number(axis.first), number(axis.last)), &axis.unit);
+    let ends = with_unit(&format!("{} to {}", number_text(axis.first), number_text(axis.last)), &axis.unit);
     let steps = if axis.is_regular { "" } else { ", uneven" };
     format!("{ends}, {} places{steps}", axis.count.get())
 }

@@ -9,7 +9,7 @@ use eventfull_dataset::{Column, ColumnIndex, Columns};
 use eventfull_step_api::{InputInfoOwned, NeedOwned};
 use std::sync::Arc;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_data_ui::OpenTable;
+use sw_plot_ui::OpenTable;
 use sw_recipe_ui::{TableMenu, add_table, listed};
 use ve_theme::icons::ph;
 use ve_theme::props::notice;

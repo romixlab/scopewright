@@ -7,8 +7,8 @@ use egui::{Button, Ui};
 use eventfull_dataset::{Column, Columns};
 use eventfull_dataset_view::Across;
 use eventfull_step_api::StepInfoOwned;
-use sw_data_ui::{Drawn, DrawnOn, PlotView};
 use sw_module_form::ModuleForm;
+use sw_plot_ui::{Drawn, DrawnOn, PlotView};
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone};
 

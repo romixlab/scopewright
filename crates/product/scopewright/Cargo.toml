@@ -91,6 +91,8 @@ sw_decode_uart_lines = { workspace = true }
 sw_decode_i2c_lines = { workspace = true }
 sw_decode_usb_pd = { workspace = true }
 sw_data_ui = { workspace = true }
+# whether a drawing in a plot takes undo and redo
+sw_plot_ui = { workspace = true }
 # the menu of modules in the menu bar
 sw_module_menus = { workspace = true }
 sw_step_ui = { workspace = true }

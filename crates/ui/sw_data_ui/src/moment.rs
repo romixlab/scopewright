@@ -1,11 +1,9 @@
 //! The moment of a row on the timeline (DATA-7): rows picked in a table with a time column move the timeline there.
 
-use crate::open::OpenTable;
-use crate::picked::Picked;
-use crate::reading::{Reader, Reading};
 use egui::Context;
 use eventfull_core::{ClockKey, Tick};
 use eventfull_dataset::{Cell, ColumnIndex, ColumnKind, RowIndex, TableSource};
+use sw_plot_ui::{OpenTable, Picked, Reader, Reading};
 
 /// When the rows picked in a table are, on the clock of its time column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

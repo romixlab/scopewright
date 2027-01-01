@@ -164,7 +164,7 @@ impl UndoMenu {
         let steps_over = self.read.as_ref().is_some_and(|read| !read.step_over.is_empty());
         let mut entries = Vec::with_capacity(2);
         let actions = shell.actions_mut();
-        let scopes: &[&str] = if sw_data_ui::drawing_has_keys(ctx) { &[] } else { &[SCOPE] };
+        let scopes: &[&str] = if sw_plot_ui::drawing_has_keys(ctx) { &[] } else { &[SCOPE] };
         actions.set_scopes(scopes);
         for (id, way, step) in [(UNDO, UndoWay::Undo, steps.undo), (REDO, UndoWay::Redo, steps.redo)] {
             let key = actions.get(id).and_then(|action| action.keys.first().map(|key| key.label(ctx)));

@@ -10,7 +10,7 @@ use eventfull_dataset_view::Across;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
-use sw_data_ui::OpenTable;
+use sw_plot_ui::OpenTable;
 use ww_api::prelude::MaxLen;
 
 /// The room kept in a name for what tells it from another of the same name.

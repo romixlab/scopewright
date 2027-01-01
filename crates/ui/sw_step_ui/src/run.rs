@@ -12,8 +12,8 @@ use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
 use eventfull_table_api::{JobErrorOwned, NoteOwned, Place};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use sw_data_ui::{Reader, Reading};
 use sw_modules::{StartedBy, StepModule, Stopping};
+use sw_plot_ui::{Reader, Reading};
 use sw_step_run::{GoesIn, Made, Progress, RunError, StepError};
 
 /// The progress of a run that said none.

@@ -3,9 +3,9 @@
 use super::RowsView;
 use super::columns::Heads;
 use super::form::whole_shown;
-use crate::picked::Picked;
 use egui::{Popup, PopupCloseBehavior, ScrollArea, Ui};
 use eventfull_dataset::{Cell, RowCount, TableState};
+use sw_plot_ui::Picked;
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 

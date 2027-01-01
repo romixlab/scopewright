@@ -3,12 +3,11 @@
 use super::columns::{OUTSIDE, ROW, index};
 use super::form::whole_shown;
 use super::pages::Pages;
-use crate::limits::Checked;
-use crate::picked::Picked;
 use egui::{CornerRadius, Label, Rect, RichText, Role, Ui, WidgetInfo, vec2};
 use egui_tabular::{Capabilities, CellLevel, CellUi, ColumnInfo, ColumnUid, Revision, RowCells, RowUid, TableModel};
 use eventfull_dataset::{Cell, ColumnIndex, RowIndex};
 use std::ops::Range;
+use sw_plot_ui::{Checked, Picked};
 use ve_theme::Tokens;
 
 /// The rows in view. The table widget goes through every row it is given whenever one is added, so it is never given

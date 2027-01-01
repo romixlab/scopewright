@@ -2,12 +2,10 @@
 
 use super::form::{full_title, whole, whole_shown};
 use super::pick;
-use crate::open::OpenTable;
-use crate::picked::Picked;
-use crate::reading::{Reader, Reading};
 use egui::Context;
 use eventfull_dataset::{Cell, CellCount, ColumnIndex, RowCount, RowSet, TableSource};
 use std::sync::Arc;
+use sw_plot_ui::{OpenTable, Picked, Reader, Reading};
 
 /// The most cells one copy takes.
 const COPY_CELLS_MAX: CellCount = CellCount::new(1 << 20);

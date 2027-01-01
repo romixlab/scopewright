@@ -13,8 +13,9 @@ use eventfull_dataset_view::{ColumnLimit, Limits};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use sw_data_ui::{OpenTable, Picked, RowsView, TableTile};
+use sw_data_ui::{RowsView, TableTile};
 use sw_fields_ui::DraggedField;
+use sw_plot_ui::{OpenTable, Picked};
 
 const CTRL: Modifiers = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
 
@@ -453,7 +454,7 @@ fn dates_choices_and_texts_of_a_stranger_are_readable() {
     assert_eq!(h.query_all_by_label("missing").count(), 3);
 }
 
-/// Needs the check of the limits ([Checked](sw_data_ui::Checked)).
+/// Needs the check of the limits ([Checked](sw_plot_ui::Checked)).
 #[test]
 fn a_row_outside_a_limit_is_marked_with_a_word() {
     let limit = ColumnLimit::new("efficiency", Some(95.0), None).expect("a limit");

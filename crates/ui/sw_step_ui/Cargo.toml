@@ -29,8 +29,10 @@ typetag = { workspace = true }
 ve_widget = { workspace = true }
 # the area data.recipes, called through the gate as an agent would
 sw_api = { workspace = true, features = ["local"] }
-# the plot of a table, and what lies at a path of the project
+# what lies at a path of the project
 sw_data_ui = { workspace = true }
+# the plot of a table
+sw_plot_ui = { workspace = true }
 # the settings of a step, and the modules in use
 sw_module_form = { workspace = true }
 sw_modules = { workspace = true }

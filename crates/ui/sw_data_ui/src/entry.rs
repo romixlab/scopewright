@@ -9,11 +9,8 @@ mod exporting;
 
 use crate::finder::Place;
 use crate::followed::{FindElsewhere, Followed, InFront, Look, Opened};
-use crate::map::MapView;
 use crate::module_menu::{self, ModuleMenu};
 use crate::moment::{Moments, RowTimes};
-use crate::open::{OpenGrid, OpenTable, name_of};
-use crate::reading::Reader;
 use crate::steps_menu::StepsMenu;
 use crate::table::TableTile;
 use crate::viewers::FileView;
@@ -30,6 +27,7 @@ use sw_chart_tables::TableChart;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_export_ui::First;
 use sw_panels::{Api, WidgetKind};
+use sw_plot_ui::{MapView, OpenGrid, OpenTable, Reader, name_of};
 use ve_theme::props::hint;
 use ve_theme::{ActionButton, Tip, UiExt as _};
 use ve_widget::context::Context;

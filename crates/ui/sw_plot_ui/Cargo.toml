@@ -1,0 +1,60 @@
+[package]
+name = "sw_plot_ui"
+description = "The plots of a project's tables: columns over each other, families, maps and the charts of the sciences"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# a table or a grid to read, and what it looks like as a plot, a map, a family
+eventfull_dataset = { workspace = true }
+eventfull_dataset_view = { workspace = true }
+# the project's store, which holds the other tables a plot takes columns of
+eventfull_store = { workspace = true }
+# what a person draws in a plot for a step
+eventfull_table_api = { workspace = true, features = ["std"] }
+# the value card, the wheel's preset and the look of the charts beside the timeline
+eventfull_timeline = { workspace = true }
+# the palettes of a map, the texts of numbers
+eventfull_view = { workspace = true }
+serde_json = { workspace = true }
+# what the app's windows share: the rows picked in a table
+sw_across = { workspace = true }
+# where a table lies
+sw_api = { workspace = true, features = ["local"] }
+# the charts of the sciences a table has (DATA-21)
+sw_chart_tables = { workspace = true }
+# a column dragged by its name
+sw_fields_ui = { workspace = true }
+sw_panels = { workspace = true }
+# the curves of other tables in a plot, and the plot a tile saves (DATA-5)
+sw_plot_curves = { workspace = true }
+# the search in a long menu
+sw_recipe_ui = { workspace = true }
+# reads of tables on threads of their own
+sw_session_host = { workspace = true }
+# the feed of the reads
+ve_basics = { workspace = true }
+# the plot and the map: the chart core, and its view in egui
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
+ve_theme = { workspace = true, features = ["phosphor"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+eventfull_dataset = { workspace = true, features = ["fakes"] }
+futures-lite = { workspace = true }
+# the background work a tile's harness waits for
+sw_commands = { workspace = true, features = ["test-support"] }
+sw_session_host = { workspace = true, features = ["test-support"] }
+sw_ui_testkit = { workspace = true }
+
+[lints]
+workspace = true

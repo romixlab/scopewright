@@ -5,7 +5,8 @@ status: wip
 summary: A table shows as a fit, a spectrum, a voltammogram or another chart of the sciences that also reads its values.
 code:
   - crates/domain/sw_chart_tables
-  - crates/ui/sw_data_ui/src/kind
+  - crates/ui/sw_plot_ui/src/kind
+  - crates/ui/sw_plot_ui/src/others.rs
   - crates/ui/sw_data_ui/src/table/tile.rs
   - crates/ui/sw_data_ui/src/entry.rs
   - crates/domain/sw_charts/src/table_tiles.rs
