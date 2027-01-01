@@ -61,15 +61,15 @@ pub(crate) fn write(capture: &mut Capture) -> Result<TrackId, DemoError> {
         scale: Magnitude::ONE,
     };
     let (track, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).map_err(DemoError::Capture)?;
-    writer.push_samples(&samples(Micros::new(0), LOST_FROM)).map_err(DemoError::Store)?;
+    writer.push_samples(&turns(Micros::new(0), LOST_FROM)).map_err(DemoError::Store)?;
     writer.gap(crate::project::end_of(LOST_UNTIL)).map_err(DemoError::Store)?;
-    writer.push_samples(&samples(LOST_UNTIL, RECORDING)).map_err(DemoError::Store)?;
+    writer.push_samples(&turns(LOST_UNTIL, RECORDING)).map_err(DemoError::Store)?;
     writer.seal().map_err(DemoError::Store)?;
     Ok(track)
 }
 
-/// The samples from `from` until before `until`.
-fn samples(from: Micros<u32>, until: Micros<u32>) -> Vec<f32> {
+/// The turn at each sample from `from` until before `until`, four parts each.
+fn turns(from: Micros<u32>, until: Micros<u32>) -> Vec<f32> {
     let times = (from.get()..until.get()).step_by(PERIOD.get() as usize);
     times.flat_map(|at| turn(Micros::new(at))).collect()
 }
@@ -84,7 +84,7 @@ fn single(part: f64) -> f32 {
 pub(crate) fn sample_bytes() -> usize {
     [(Micros::new(0), LOST_FROM), (LOST_UNTIL, RECORDING)]
         .into_iter()
-        .map(|(from, until)| size_of_val(samples(from, until).as_slice()))
+        .map(|(from, until)| size_of_val(turns(from, until).as_slice()))
         .sum()
 }
 
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn every_sample_is_a_turn_and_the_lost_ones_are_left_out() {
-        let (before, after) = (samples(Micros::new(0), LOST_FROM), samples(LOST_UNTIL, RECORDING));
+        let (before, after) = (turns(Micros::new(0), LOST_FROM), turns(LOST_UNTIL, RECORDING));
         assert_eq!((before.len(), after.len()), (4 * 75, 4 * 115), "3 s and 4.6 s at 25 samples a second");
         for turn in before.chunks_exact(4).chain(after.chunks_exact(4)) {
             let length: f32 = turn.iter().map(|part| part * part).sum();
@@ -105,7 +105,7 @@ mod tests {
     /// The model is seen to turn, and never jumps.
     #[test]
     fn it_turns_by_a_few_degrees_from_sample_to_sample() {
-        let all = samples(Micros::new(0), RECORDING);
+        let all = turns(Micros::new(0), RECORDING);
         let turns: Vec<&[f32]> = all.chunks_exact(4).collect();
         for pair in turns.windows(2) {
             let along: f32 = pair[0].iter().zip(pair[1]).map(|(one, other)| one * other).sum();
