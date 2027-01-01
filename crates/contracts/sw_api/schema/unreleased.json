@@ -10780,6 +10780,223 @@
         ]
       }
     },
+    "layouts.text.get": {
+      "description": "The layout of now as KDL: `page` holds `row`, `column`, `tabs` and `tile`, and a track is named by the role of its device and its path. The person is asked first while a tile is open that the caller does not see.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "maxLength": 262144,
+                "description": "At most 262144 bytes of UTF-8."
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutTextError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.text.check": {
+      "description": "Whether `text` is a layout, without a change: [LayoutTextError::Wrong] says the line of the first error.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 262144,
+            "description": "At most 262144 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutTextError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.text.set": {
+      "description": "Arranges the windows as `text` says, as one change; a wrong text changes nothing. A tile whose number, state and frame are those of an open one stays that tile, and the playhead stays where it is. A terminal that does not run comes stopped, and the window of a project that is not open is left out. `widget` lines are only told, not read. The person is asked first while a tile is open that the caller does not see.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 262144,
+            "description": "At most 262144 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/LayoutTextSet"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutTextError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.text.undo": {
+      "description": "Goes to the layout before the last [LayoutTextApi::set] or [LayoutTextApi::back], once.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutTextError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.text.back": {
+      "description": "Goes to the layout as it was before the first [LayoutTextApi::set] since a layout was loaded.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutTextError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "library.decoders": {
       "description": "The decoders, at most [DECODERS_MAX].",
       "effects": [
@@ -37462,6 +37679,92 @@
       "additionalProperties": false,
       "description": "A layout.",
       "title": "LayoutInfo"
+    },
+    "LayoutTextError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Wrong": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The line of the error, from 1."
+                },
+                "column": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The character in the line, from 1."
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "What is wrong there. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "line",
+                "column",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Wrong"
+          ],
+          "additionalProperties": false,
+          "description": "The text is no layout."
+        },
+        {
+          "const": "TooLong",
+          "description": "The layout of now is longer than a text may be."
+        },
+        {
+          "const": "Nothing",
+          "description": "There is no change by a text to take back."
+        },
+        {
+          "const": "Roles",
+          "description": "The roles of the text are not taken: too many, or one that is no role."
+        },
+        {
+          "const": "NoWindow",
+          "description": "This session shows no window."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why the layout stays as it is.",
+      "title": "LayoutTextError"
+    },
+    "LayoutTextSet": {
+      "type": "object",
+      "properties": {
+        "left_out": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          },
+          "maxItems": 64,
+          "description": "The projects whose windows were left out, as they are not open; at most [LAYOUT_TEXT_LEFT_OUT_MAX]."
+        }
+      },
+      "required": [
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "What became of a text.",
+      "title": "LayoutTextSet"
     },
     "LeftOn": {
       "type": "object",
