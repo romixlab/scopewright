@@ -317,7 +317,7 @@ impl PicturePart {
     /// Draws the preview where what is chosen changed.
     fn thumb_due(&mut self, ctx: &Context, state: Option<&RenderState>, shown: &Shown<'_>, view: &mut dyn DrawsPicture) {
         let Some(state) = state else { return };
-        let of = shown.span.clone().ok().map(|span| PictureOf { view: self.view, span, at: None });
+        let of = shown.span.clone().ok().map(|span| PictureOf { view: self.view, span, at: None, beside: None });
         let of = of.filter(|_| self.size(Some(state)).is_ok());
         let caption = shown.view(self.view).map(|view| caption(&facts(view, shown))).unwrap_or_default();
         self.thumb.frame((ctx, state), of.map(|of| (of, self.points, self.theme())), caption, view);
@@ -337,7 +337,7 @@ impl PicturePart {
         let next = self.size(state).and_then(|(size, state)| {
             let span = shown.span.clone()?;
             let drawn = shown.view(self.view).ok_or_else(|| "The view offers no picture".to_owned())?;
-            view.begin(PictureOf { view: self.view, span, at: None })?;
+            view.begin(PictureOf { view: self.view, span, at: None, beside: None })?;
             let offscreen = offscreen(ctx, (state, size), self.theme(), caption(&facts(drawn, shown)))?;
             Ok(Stage::Layout(Box::new(offscreen)))
         });

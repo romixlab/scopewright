@@ -1,14 +1,11 @@
 //! The timeline as a picture (TL-61): one lane alone or every lane, over a span, drawn from a copy of the view.
 
 use crate::drawn::{CLOCK_NAME, Drawn, Now, WINDOW_SPAN, project_colours, run_of, view_on};
-use crate::exporting::{range, ticks};
 use crate::facts::Facts;
 use crate::head::Heads;
 use crate::lane_folds::LaneFolds;
-use crate::linked::lane_theme;
-use crate::names::lane_name;
 use crate::notes::lane_notes;
-use crate::pictures::{fact, gpu};
+use crate::pictures::gpu;
 use crate::{compared, folds};
 use core::time::Duration;
 use eventfull_gpu::GpuLanes;
@@ -27,6 +24,10 @@ use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
 use sw_jobs::heads::Head;
+use sw_linked_ui::exporting::fact;
+use sw_linked_ui::exporting::{range, ticks};
+use sw_linked_ui::linked::lane_theme;
+use sw_linked_ui::names::lane_name;
 
 /// The passes after which the lanes of a running recording are taken as they are: its store never comes to rest.
 const LIVE_PASSES: u32 = 300;
@@ -114,7 +115,7 @@ impl Lanes {
             states: drawn.marked.iter().filter_map(state).collect(),
             live: now.records,
             lane,
-            of: PictureOf { view: LANE, span: None, at: None },
+            of: PictureOf { view: LANE, span: None, at: None, beside: None },
             is_film: false,
             built: None,
         })
@@ -147,7 +148,7 @@ impl Lanes {
             folds: folds::Folds::of(commands),
             demo: false,
         };
-        let hull = || crate::exporting::source(commands, &captures, track).hull();
+        let hull = || sw_linked_ui::exporting::source(commands, &captures, track).hull();
         let span = span.or_else(hull);
         Ok(Self {
             commands: commands.clone(),
@@ -163,7 +164,7 @@ impl Lanes {
             states: Vec::new(),
             live: now.records,
             lane: LaneTrack::of(track),
-            of: PictureOf { view: LANE, span, at: None },
+            of: PictureOf { view: LANE, span, at: None, beside: None },
             is_film: false,
             built: None,
             captures,

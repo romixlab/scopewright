@@ -1,10 +1,7 @@
 //! The XY view as a picture (TL-61) and its menu's entry "Export…", which offers that and the data of its two series.
 
 use super::{Look, Reading, XyWidget};
-use crate::exporting::{other_project, range, source, spans};
-use crate::linked::{lane_theme, view_context};
-use crate::names::times_words;
-use crate::pictures::{fact, gpu};
+use crate::pictures::gpu;
 use eventfull_gpu::GpuLanes;
 use eventfull_time::Clock;
 use eventfull_timeline::phosphor::BeamProvider;
@@ -19,6 +16,10 @@ use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, ExportRequest, FilmView, First, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
 use sw_field_views_ui::{on_axes, samples_max};
+use sw_linked_ui::exporting::fact;
+use sw_linked_ui::exporting::{other_project, range, source, spans};
+use sw_linked_ui::linked::{lane_theme, view_context};
+use sw_linked_ui::names::times_words;
 use sw_settings::XySamplesMax;
 use ve_theme::menu::LinkButton;
 

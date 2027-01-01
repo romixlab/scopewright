@@ -2,7 +2,8 @@
 
 use super::{clipped, format};
 use eventfull_audio_in::{EndpointOwned, EngineLevels, Mode};
-use sw_api::sw_session_api::{Db, InputSharingOwned, SOURCE_NAME_MAX};
+use sw_api::sw_analyses_api::Db;
+use sw_api::sw_session_api::{InputSharingOwned, SOURCE_NAME_MAX};
 use wire_weaver::shrink_wrap::MaxLen;
 
 /// How the system shares `endpoint`, with the `levels` its sound settings apply; `None` where it does not.

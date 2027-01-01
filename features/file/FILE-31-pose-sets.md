@@ -14,7 +14,7 @@ tests:
   - crates/domain/sw_poses/src/moment.rs
   - crates/tests/sw_commands_tests/tests/it/poses.rs
   - fuzz/fuzz_targets/pose_text.rs
-related: [FILE-30, FILE-29, FILE-32, DATA-2]
+related: [FILE-30, FILE-29, FILE-32, FILE-33, FILE-35, DATA-2]
 agents:
   area: data
   can: Bind the joints of a robot file to tracks and tell the pose of the robot at a time.
@@ -49,5 +49,4 @@ pose-set model="files/models/crane/crane.urdf" {
 - Done: `poses.text` and `poses.write` give and take the text. A text is at most 64 KiB, 128 joints and 32 levels deep; an
   error tells its line and column. A text put in stays as it is until a binding is changed, which writes it anew without
   its comments.
-- Left: an angle of a motor that moves a sliding joint over a lead screw; matrices and a second
-  robot for the wanted pose.
+- Left: an angle of a motor that moves a sliding joint over a lead screw; matrices.

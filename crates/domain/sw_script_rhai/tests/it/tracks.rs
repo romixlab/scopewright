@@ -4,9 +4,10 @@
 use crate::gate::{Bench, person};
 use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
+use sw_api::sw_analyses_api::{Analyses as _, AnalysisInfoOwned};
 use sw_api::sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_api::sw_layouts_api::Layouts as _;
-use sw_api::sw_session_api::{Analyses as _, AnalysisInfoOwned, JobStateOwned, Jobs as _, Session as _};
+use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use sw_script_api::ScriptRunStateOwned;
 
 /// Two tones on one run, half a second at 8 kHz, with an XY view, a spectrum and a spectrogram over them.

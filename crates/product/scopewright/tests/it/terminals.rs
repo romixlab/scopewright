@@ -38,7 +38,7 @@ fn bench(root: &tempfile::TempDir) -> (App, Arc<FakePortwright>) {
 
 /// The ports the terminals of the app are on.
 fn terminals(h: &App) -> Vec<(String, String)> {
-    h.state().app().shell().widgets().filter_map(sw_panels::on_port).collect()
+    h.state().app().shell().widgets().filter_map(sw_terminal_ask::on_port).collect()
 }
 
 fn on(port: &str) -> (String, String) {

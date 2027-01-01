@@ -6,14 +6,15 @@
 //! what they had ([Handed]), those that open claim a seat, each in the order of the desk. As the [KeptPlay] goes, each
 //! gets the seat of its number; the new timeline takes it at its first frame. What nobody takes over pauses.
 
+use crate::TimelinePanel;
 use crate::drawn::Held;
 use crate::place::{self, Put};
 use crate::play::Playback;
 use crate::transport::Seen;
-use crate::{TimelinePanel, linked};
 use eventfull_timeline::active::TimelineId;
 use sw_across::{Across, WindowId};
 use sw_commands::Commands;
+use sw_linked_ui::linked;
 use sw_panels::{Api, Home};
 use sw_script_track_ui::ScriptTrack;
 

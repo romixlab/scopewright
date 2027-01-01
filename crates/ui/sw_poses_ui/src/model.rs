@@ -10,11 +10,14 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_poses_api::Poses as _;
 use sw_api::sw_session_api::ChangeKind;
-use sw_api_types::{SessionId, SessionTime, TrackId};
+use sw_api_types::{SessionId, SessionTime, SourceRefOwned, TrackRef};
 use sw_commands::{Commands, Posed};
 use sw_panels::{Api, Changes, Failed, Started};
 use sw_poses::moment::Moment;
-use sw_poses_api::{JointBindingOwned, PoseMomentOwned};
+use sw_poses_api::{
+    ArrowBindingOwned, ArrowPlaceOwned, ArrowScale, ArrowShows, ColourBindingOwned, JointBindingOwned, POSE_NAME_MAX, PoseMomentOwned,
+    SetpointOwned, TraceBindingOwned,
+};
 use ve_basics::calls::Trigger as _;
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ww_api::prelude::MaxLen;
@@ -49,6 +52,50 @@ pub(crate) enum Ask {
     Bind(JointBindingOwned),
     /// The joint of this name loses its track.
     Unbind(String),
+    Setpoint(SetpointOwned),
+    /// The joint of this name loses its setpoint.
+    NoSetpoint(String),
+    /// Something beside the pose.
+    Beside(Beside),
+}
+
+/// A change of what is shown beside the pose.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Beside {
+    Arrow(ArrowBindingOwned),
+    /// The arrow at this place that shows this goes away.
+    NoArrow(ArrowPlaceOwned, ArrowShows),
+    ArrowScale(ArrowScale),
+    /// What colours the parts; `None` for the colours of the robot file.
+    Colour(Option<ColourBindingOwned>),
+    /// The point whose path is drawn; `None` for no path.
+    Trace(Option<TraceBindingOwned>),
+}
+
+/// Has the pose set `name` changed as `change` says.
+async fn send(caller: Caller, name: String, change: Ask) -> Result<(), Failed> {
+    let name = MaxLen::new(name).map_err(|why| Failed::new(why.to_string()))?;
+    let joint = |joint: String| MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()));
+    let done = match change {
+        Ask::Bind(binding) => caller.poses().bind(&caller.cx(), name, binding).await,
+        Ask::Unbind(of) => caller.poses().unbind(&caller.cx(), name, joint(of)?).await,
+        Ask::Setpoint(setpoint) => caller.poses().bind_setpoint(&caller.cx(), name, setpoint).await,
+        Ask::NoSetpoint(of) => caller.poses().unbind_setpoint(&caller.cx(), name, joint(of)?).await,
+        Ask::Beside(change) => return send_beside(caller, name, change).await,
+    };
+    done.map_err(Failed::from)
+}
+
+/// The same for what is shown beside the pose.
+async fn send_beside(caller: Caller, name: MaxLen<String, POSE_NAME_MAX>, change: Beside) -> Result<(), Failed> {
+    let done = match change {
+        Beside::Arrow(arrow) => caller.poses().bind_arrow(&caller.cx(), name, arrow).await,
+        Beside::NoArrow(place, shows) => caller.poses().unbind_arrow(&caller.cx(), name, place, shows).await,
+        Beside::ArrowScale(scale) => caller.poses().scale_arrows(&caller.cx(), name, scale).await,
+        Beside::Colour(colour) => caller.poses().bind_colour(&caller.cx(), name, colour).await,
+        Beside::Trace(trace) => caller.poses().bind_trace(&caller.cx(), name, trace).await,
+    };
+    done.map_err(Failed::from)
 }
 
 /// One pose set as the view knows it.
@@ -76,10 +123,13 @@ pub(crate) struct Model {
     reading: Option<Reading>,
     /// The tracks changed since the last read of a pose started.
     is_pose_stale: bool,
+    /// How often the files of the project and its tracks changed since the view opened.
+    changes: (u64, u64),
     /// Why the last read of a pose failed, and the time it was of.
     unread: Option<(SessionTime, String)>,
-    /// The tracks of the bindings of the set, in their order; `None` until they are looked up anew.
-    bound: Option<Vec<Option<TrackId>>>,
+    /// The tracks of the bindings of the set, then those of its setpoints, in their order, each with all its takes; `None` until
+    /// they are looked up anew.
+    bound: Option<(Vec<Vec<TrackRef>>, Vec<Vec<TrackRef>>)>,
     rows: Vec<Row>,
     foot: Foot,
     offers: Option<Offers>,
@@ -93,7 +143,7 @@ pub(crate) struct Model {
 }
 
 /// Whether a change of `kind` can change what a track holds at a time.
-const fn moves(kind: &ChangeKind) -> bool {
+pub(crate) const fn moves(kind: &ChangeKind) -> bool {
     matches!(kind, ChangeKind::Items { .. } | ChangeKind::Tapes | ChangeKind::Capture | ChangeKind::Gap)
 }
 
@@ -103,7 +153,7 @@ const fn writes(kind: &ChangeKind) -> bool {
 }
 
 /// The answer of `call` once it is there; the call is gone then.
-fn answer<T>(call: &mut Option<Promise<T, Failed>>) -> Option<Result<T, String>> {
+pub(crate) fn answer<T>(call: &mut Option<Promise<T, Failed>>) -> Option<Result<T, String>> {
     if call.as_mut()?.is_waiting() {
         return None;
     }
@@ -131,6 +181,7 @@ impl Model {
             read: None,
             reading: None,
             is_pose_stale: true,
+            changes: (0, 0),
             unread: None,
             bound: None,
             rows: Vec::new(),
@@ -153,11 +204,13 @@ impl Model {
             // the read below is no part of the feed: a change that came meanwhile makes the next one due
             self.files.done(ctx);
             self.is_set_stale = true;
+            self.changes.0 += 1;
         }
         if self.tracks.start(ctx) {
             self.tracks.done(ctx);
             (self.is_pose_stale, self.are_offers_stale) = (true, true);
             self.bound = None;
+            self.changes.1 += 1;
         }
         for done in self.asked.poll() {
             self.refused = done.err().map(|why| why.to_string());
@@ -289,17 +342,19 @@ impl Model {
             return;
         };
         if self.bound.is_none() {
-            let track = |binding: &JointBindingOwned| {
-                let source = &binding.source;
-                let found = self.commands.recorded_from(source.role.0.as_str(), source.path.as_str());
-                found.map(|(track, _)| track)
-            };
-            self.bound = Some(posed.set.joints.iter().map(track).collect());
+            let tracks = |source: &SourceRefOwned| self.commands.recordings_of(source.role.0.as_str(), source.path.as_str());
+            let measured = posed.set.joints.iter().map(|bound| tracks(&bound.source)).collect();
+            let told = posed.set.setpoints.iter().map(|setpoint| tracks(&setpoint.source)).collect();
+            self.bound = Some((measured, told));
             self.rows.clear();
         }
         if self.rows.is_empty() {
             let read = self.read.as_ref().filter(|read| read.of.reading.robot == posed.reading.robot);
-            self.rows = rows::rows(posed, self.bound.as_deref().unwrap_or_default(), read.map(|read| (&read.moment, &read.told)));
+            let (measured, told) = self
+                .bound
+                .as_ref()
+                .map_or((&[][..], &[][..]), |(measured, told)| (measured.as_slice(), told.as_slice()));
+            self.rows = rows::rows(posed, (measured, told), read.map(|read| (&read.moment, &read.told)));
             self.foot = rows::foot(&self.rows, read.map(|read| &read.told));
         }
     }
@@ -307,19 +362,7 @@ impl Model {
     /// Asks for `change`.
     pub(crate) fn ask(&mut self, change: Ask) {
         let (api, name) = (&self.api, self.name.clone());
-        let started = self.asked.start(|| {
-            sw_panels::spawn(api, "poses.bind", move |caller| async move {
-                let name = MaxLen::new(name).map_err(|why| Failed::new(why.to_string()))?;
-                let done = match change {
-                    Ask::Bind(binding) => caller.poses().bind(&caller.cx(), name, binding).await,
-                    Ask::Unbind(joint) => {
-                        let joint = MaxLen::new(joint).map_err(|why| Failed::new(why.to_string()))?;
-                        caller.poses().unbind(&caller.cx(), name, joint).await
-                    }
-                };
-                done.map_err(Failed::from)
-            })
-        });
+        let started = self.asked.start(|| sw_panels::spawn(api, "poses.bind", move |caller| send(caller, name, change)));
         if let Err(why) = started {
             self.refused = Some(why.to_string());
         }
@@ -367,6 +410,11 @@ impl Model {
         lasted >= SAID_AFTER
     }
 
+    /// How often the files of the project changed, and its tracks.
+    pub(crate) const fn changes(&self) -> (u64, u64) {
+        self.changes
+    }
+
     pub(crate) fn posed(&self) -> Option<&Arc<Posed>> {
         self.posed.as_ref()
     }
@@ -382,12 +430,22 @@ impl Model {
         Some(&read.moment)
     }
 
+    /// The same with the pose set it was read of, which may be an earlier one than [Self::posed] for a moment.
+    pub(crate) fn stood(&self) -> Option<(&Posed, &Moment)> {
+        let moment = self.moment()?;
+        Some((&*self.read.as_ref()?.of, moment))
+    }
+
     pub(crate) fn rows(&self) -> &[Row] {
         &self.rows
     }
 
     pub(crate) fn foot(&self) -> &Foot {
         &self.foot
+    }
+
+    pub(crate) const fn api(&self) -> &Api {
+        &self.api
     }
 
     pub(crate) const fn project(&self) -> SessionId {

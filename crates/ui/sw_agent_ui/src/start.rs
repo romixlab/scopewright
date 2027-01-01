@@ -282,6 +282,8 @@ impl StartPage {
         if ui.add(again.disabled_because(self.build.0.or(why))).clicked() {
             asked = Some(Asked::Look);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::SkillPanel::on_start_page(ui);
         asked
     }
 

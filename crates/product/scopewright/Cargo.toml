@@ -76,6 +76,7 @@ serde_json = { workspace = true }
 # the answer to the session's ask for an arrangement, sent at the next frame (PLAT-9)
 futures-channel = { workspace = true }
 sw_panels = { workspace = true }
+sw_terminal_ask = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
 # the links to places, read from their text (PLAT-86)
@@ -116,6 +117,8 @@ sw_video_ui = { workspace = true }
 # the Record panel, with what a sound card adds to it and the toasts of its takes
 sw_record_ui = { workspace = true }
 sw_audio_in_ui = { workspace = true }
+# what a camera adds to it, and the bottom bar's entry of an open one (CAM-4)
+sw_camera_in_ui = { workspace = true }
 exact_units = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
@@ -140,6 +143,10 @@ eventfull_audio_in = { workspace = true }
 sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the web build computes no spectrum (TL-291)
+sw_spectrum_ui = { workspace = true }
+# `scopewright self skill`, and what the app made kept at its release (AI-47)
+sw_agent_skill = { workspace = true }
 # the checks of a project, for `scopewright check` (SCR-13)
 sw_script_track = { workspace = true }
 sw_serve = { workspace = true }
@@ -275,6 +282,9 @@ tokio = { workspace = true, features = ["macros", "sync"] }
 sw_panel_testkit = { workspace = true }
 # a camera made up in memory, whose pictures an agent may not see (CAM-3)
 sw_camera = { workspace = true, features = ["test-support"] }
+# a made-up camera of the PC, whose preview no agent gets a picture of (CAM-4)
+eventfull_camera_in = { workspace = true, features = ["fakes"] }
+sw_camera_in = { workspace = true, features = ["test-support"] }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }

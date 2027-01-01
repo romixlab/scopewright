@@ -13,16 +13,17 @@ use crate::{Bench, TokioTasks};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use sw_analyses_api::{
+    Analyses as _, AnalysisOfferOwned, BurstsSettings, Operator, OperatorInfoOwned, OperatorSettingsOwned, RateInfoOwned,
+    RateSettingsOwned, ResultLane,
+};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{EventsTrack, Tick, TrackHints};
 use sw_capture_api::Capture as _;
 use sw_jobs::recompute::Off;
-use sw_session_api::{
-    Analyses as _, AnalysisOfferOwned, BurstsSettings, JobStateOwned, Jobs as _, Operator, OperatorInfoOwned, OperatorSettingsOwned,
-    RateInfoOwned, RateSettingsOwned, ResultLane, Session as _,
-};
+use sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use sw_session_host::Tasks;
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;

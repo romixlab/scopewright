@@ -16,7 +16,8 @@ use sw_api::sw_session_api::{History as _, Session as _, Tapes as _};
 use sw_api_types::{SeriesChannel, SessionTime, TrackPair, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_capture_api::{Capture as _, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, SampledOwned, TrackKind};
-use sw_timeline_ui::{EventTableWidget, HistogramWidget, SpectrumWidget, XY_VIEW, XyWidget};
+use sw_spectrum_ui::SpectrumWidget;
+use sw_timeline_ui::{EventTableWidget, HistogramWidget, XY_VIEW, XyWidget};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::exact_units::Unit as _;
@@ -143,7 +144,7 @@ fn says_removed(h: &Harness<'_, State>, gone: bool) {
 fn follows(made: &Made, side: Side, all: usize) {
     let mut h = made.window();
     let selected = TickSpan::new(Tick(100_000_000), Tick(900_000_000)).expect("in order");
-    let context = sw_timeline_ui::view_context(&h.ctx, made.commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, made.commands.captures().clock().key());
     context
         .update(|shared| shared.selection = Selection::range_on(selected, [made.x.track, made.y.track]))
         .expect("selected");

@@ -20,8 +20,9 @@ use sw_api::sw_layouts_api::{PanelLaneLook, PanelLaneScale};
 use sw_capture::eventfull_store::LaneTrack;
 use sw_capture::{Captures, Tick, TickSpan, TrackId};
 use sw_delay::Frame;
+use sw_fields_ui as field;
 use sw_live::{Live, LiveError, LiveItem};
-use sw_panels::{Failed, LaneHost, field, notice, tile};
+use sw_panels::{Failed, LaneHost, notice, tile};
 use ww_si::{Millis, Nanos};
 
 use panel::{Kept, Lane};

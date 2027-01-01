@@ -5,7 +5,6 @@
 use crate::ask::{OwnLane, grabbed, hand, handed, own_lanes, shown_of, tell};
 use crate::copy_link::{can_lead_to, copy, link_for, linked_to};
 use crate::drawn::Drawn;
-use crate::place::session_span;
 use egui::{Pos2, Rect, Ui};
 use eventfull_timeline::widget::{LaneAction, PathOver, Timeline};
 use eventfull_view::shape::{Shape, ShapeKind};
@@ -18,6 +17,7 @@ use sw_areas_ui::menu::{self, Choice, MenuEnd, Offer};
 use sw_areas_ui::tools;
 use sw_capture::{ClockKey, Tick};
 use sw_commands::{Commands, HandOver, LinkFor};
+use sw_linked_ui::linked::session_span;
 use ve_picture::{DRAG_MIN, Outline, Tool};
 
 /// What a notice is headed when another entry did nothing.

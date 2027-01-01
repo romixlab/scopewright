@@ -8,16 +8,14 @@ use crate::packets::{capture, datagram, ethernet, ipv4, opened, segment, track};
 use crate::project::at;
 use crate::reads::{page, query};
 use std::path::Path;
+use sw_analyses_api::{Analyses as _, AnalysisKind, PacketsInfoOwned, PacketsSettingsOwned, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackRef, WidgetSourceOwned};
 use sw_capture_api::ItemPlace;
 use sw_layouts_api::Layouts as _;
 use sw_net::Asked;
 use sw_net_api::{Net as _, NetErrorOwned};
-use sw_session_api::{
-    Analyses as _, AnalysisKind, JobStateOwned, Jobs as _, PacketsInfoOwned, PacketsSettingsOwned, Project as _, ResultLane, Session as _,
-    SessionError,
-};
+use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use sw_settings::SaveData;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;

@@ -1,0 +1,46 @@
+---
+id: FILE-38
+title: Waveform files read
+status: testing
+summary: A VCD file of a simulation or a logic analyzer opens on the timeline, a track for each signal under its scopes.
+code:
+  - crates/domain/sw_waves/src
+  - crates/contracts/sw_items/src/wave.rs
+  - crates/domain/sw_readers/src/importers.rs
+  - crates/domain/sw_sound_commands/src/items_file.rs
+  - crates/ui/sw_import_ui/src/window/file/waves.rs
+tests:
+  - crates/domain/sw_waves/tests/it
+  - crates/ui/sw_import_ui/tests/it/waves.rs
+  - crates/tests/sw_commands_tests/tests/it/vcd_files.rs
+  - crates/tests/sw_commands_tests/tests/it/data_importers.rs
+  - crates/product/scopewright/tests/it/import_menu.rs
+  - fuzz/fuzz_targets/vcd.rs
+related: [FILE-3, FILE-26, FILE-28, DATA-15, LA-1, GPIO-3]
+agents:
+  area: files
+  can: Open a VCD file of a simulation or logic analyzer, a track for each signal, and pick its scopes.
+  reach: [session.tapes.open_file, data.import]
+  lacks: FST and GHW files are not read.
+  words: [waveform, simulation, Verilog, VHDL, GTKWave]
+---
+
+File, Import, VCD… and a drop open the import window, which lists the scopes of the file. `session.tapes.open_file` takes
+in all of it, and `data.import` the scopes named in the setting `scopes` of the group `tech.vhrd.scopewright-readers.vcd`.
+
+- Done: a signal is a track under its scopes. A signal of several bits is one track with its value. Each bit has one of
+  nine levels: 0, 1, X, Z, U, W, L, H and `-`.
+- Done: a real number is a curve, a string a state, an event an instant. A glitch without a length is kept.
+- Done: times are exact. The timeline counts nanoseconds, and what a time has below one stands in its item, in femtoseconds.
+- Done: the window lists the scopes with their counts of signals, finds one by name, and looks at the file anew after a pick.
+- Done: a cut file gives its good part and says so. One that is cut exactly after a line cannot be told from a whole one.
+- Done: the memory does not grow with the changes of a file.
+- Done: what is not read is listed with the reason: ports with strengths, infinite numbers, times past the end of the
+  timeline. A second name of a signal makes no track of its own and is told.
+- Limits: 1,000 signals at once, 4,096 bits a signal, 1,024 scopes in the list, scopes 64 deep. A longer list has the outer
+  scopes alone.
+- Left: FST and GHW. The `wellen` crate reads both without C, but it panics on damaged files, sizes memory by numbers in
+  them and holds a GHW file whole. It also reads by itself, where a reader here is handed the bytes. Both need a reader
+  of their own, FST with its LZ4 and zlib blocks, GHW with its table of types.
+- Left: a lane that draws levels as a waveform. The store has no track of level changes with four or nine levels, so a
+  signal is a track of items with their values as text.

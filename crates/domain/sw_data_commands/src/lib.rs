@@ -1,11 +1,12 @@
 //! The `data` area of the command API: the entries, tables, files, imports, steps, recipes, settings and places of a
 //! project, and which of its calls ask the person.
 //!
-//! [DataArea] serves the area over a [DataHost], the app that serves it. Every call comes through the gate of that app, which
+//! [calls] are the calls of modules from the app's menus. [DataArea] serves the area over a [DataHost], the app that serves it. Every call comes through the gate of that app, which
 //! asks [asks::ruled] how a call on data is ruled and shows the person what [shown::Shown] tells.
 
 mod area;
 pub mod asks;
+pub mod calls;
 pub mod derive;
 mod desk;
 mod entries;

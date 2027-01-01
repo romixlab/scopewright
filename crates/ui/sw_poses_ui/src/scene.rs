@@ -3,7 +3,9 @@
 //! The part of the view with the number of a robot's part is that part, also where it has no shape. The ground and the axes come
 //! after them.
 
+use crate::guides::Guides;
 use crate::rows::{Row, State};
+use crate::wizard::Ghost;
 use egui::Color32;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -11,6 +13,7 @@ use sw_mesh::{Limits, Triangle, Unit, UpAxis};
 use sw_poses::meshes::{drawn, file_of, read};
 use sw_poses::moment::Moment;
 use sw_robot::{FilePath, Folder, Form, Metres, Place, Placed, Position, Robot, Turn};
+use ve_theme::Tokens;
 use ve_view3d::glam::{Affine3A, Quat, Vec3};
 use ve_view3d::{Bounds, Mark, Mesh, Model, Part, Scene, shapes};
 use ww_si::Count;
@@ -40,13 +43,18 @@ pub(crate) struct Colours {
 pub(crate) struct Built {
     pub(crate) model: Model,
     /// The mesh of each part of the robot; `None` for one without a shape.
-    meshes: Vec<Option<usize>>,
+    pub(crate) meshes: Vec<Option<usize>>,
     /// The mesh of the axes.
     axes: usize,
+    /// The meshes of the arrows and of the path.
+    pub(crate) guides: Guides,
     /// What is drawn other than its file has it, a line each.
     pub(crate) said: Vec<String>,
     /// How large a square of the ground is, in words.
     pub(crate) square: String,
+    /// The radius of a ball around the root that holds the robot as its file draws it, in metres.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) reach: f32,
 }
 
 /// How a part looks beside its own colours.
@@ -134,17 +142,22 @@ pub(crate) fn build(robot: &Robot, folder: &dyn Folder, colours: Colours) -> Bui
     if too_many > 0 {
         said.push(format!("{too_many} shapes are not drawn: the robot has too many triangles for this view"));
     }
-    let size = size_of(robot, &scene, &meshes);
+    let bounds = bounds_of(robot, &scene, &meshes);
+    let size = size_of(&bounds);
     let step = step_for(size);
     scene.lines.push(shapes::grid(step * SQUARES, step, colours.ground));
     let axes = scene.meshes.len();
     scene.meshes.push(shapes::axes(Vec3::splat(step), step * 0.04));
+    let guides = Guides::add(&mut scene, step);
     Built {
         model: Model::new(scene),
         meshes,
         axes,
+        guides,
         said,
         square: square(step),
+        #[cfg(not(target_arch = "wasm32"))]
+        reach: reach_of(&bounds),
     }
 }
 
@@ -222,13 +235,13 @@ fn of_file(mesh: &sw_mesh::Mesh, colour: Color32, is_mirrored: bool) -> Mesh {
 }
 
 /// Where `place` is, and how it is turned.
-fn placed(place: Place) -> (Vec3, Quat) {
+pub(crate) fn placed(place: Place) -> (Vec3, Quat) {
     let [w, x, y, z] = place.turn.wxyz().map(|part| part as f32);
     (Vec3::new(short(place.at.x), short(place.at.y), short(place.at.z)), Quat::from_xyzw(x, y, z, w))
 }
 
-/// How far the robot reaches from its root as its file draws it, in metres.
-fn size_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> f32 {
+/// The box around the robot as its file draws it.
+fn bounds_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> Bounds {
     let pose = robot.pose(&[]).expect("no value is none that does not fit");
     let mut all = Bounds::EMPTY;
     for (mesh, place) in meshes.iter().zip(pose.parts()) {
@@ -238,6 +251,11 @@ fn size_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> f32 {
         let (at, turn) = placed(drawn_at(*place).0);
         own.corners().into_iter().for_each(|corner| all.add(at + turn * corner));
     }
+    all
+}
+
+/// How far a robot in the box `all` reaches from its root along an axis, in metres.
+fn size_of(all: &Bounds) -> f32 {
     if all.is_empty() {
         BARE_REACH
     } else {
@@ -245,8 +263,17 @@ fn size_of(robot: &Robot, scene: &Scene, meshes: &[Option<usize>]) -> f32 {
     }
 }
 
+/// The radius of the ball around the root that holds the box `all`, in metres.
+#[cfg(not(target_arch = "wasm32"))]
+fn reach_of(all: &Bounds) -> f32 {
+    if all.is_empty() {
+        return BARE_REACH;
+    }
+    all.corners().into_iter().map(Vec3::length).fold(0.0, f32::max)
+}
+
 /// Where a part is drawn, and whether that is known.
-fn drawn_at(place: Placed) -> (Place, bool) {
+pub(crate) fn drawn_at(place: Placed) -> (Place, bool) {
     match place {
         Placed::Known(place) => (place, true),
         Placed::Unknown { drawn, .. } => (drawn, false),
@@ -265,7 +292,7 @@ fn step_for(size: f32) -> f32 {
 }
 
 /// How large a square with a side of `step` metres is, in words.
-fn square(step: f32) -> String {
+pub(crate) fn square(step: f32) -> String {
     let step = f64::from(step);
     // the steps are 1, 2 or 5 of a power of ten, so three digits write each
     let told = |number: f64| {
@@ -320,18 +347,77 @@ impl Built {
         let axes = Part::mesh(self.axes).as_guide();
         own.chain([ground, axes]).collect()
     }
+
+    /// The parts of `robot` that the joint `name` moves, as `ghost` has them: see-through, in `colour`, and never picked. They come
+    /// after those of [Self::parts].
+    pub(crate) fn ghost(&self, robot: &Robot, (ghost, name): (&Ghost, &str), colour: Color32) -> Vec<Part> {
+        let base = Place { at: Position::default(), turn: ghost.turn.unwrap_or(Turn::NONE) };
+        let moved = moved_by(robot, name);
+        let places = self.meshes.iter().zip(ghost.pose.parts()).zip(moved);
+        let shown = places.filter_map(|((mesh, place), is_moved)| Some((mesh.filter(|_| is_moved)?, *place)));
+        let part = |(mesh, place)| {
+            let (at, turn) = placed(base.then(drawn_at(place).0));
+            Part::mesh(mesh).at(at).turned(turn).tinted(colour, 0.8).see_through(0.45).as_guide()
+        };
+        shown.map(part).collect()
+    }
 }
 
-/// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the name of the one `lit`.
-pub(crate) fn marks(parts: &[Part], (rows, lit): (&[Row], Option<usize>), tints: Tints) -> Vec<Mark> {
+/// Of each part of `robot`, whether the joint `name` moves it.
+fn moved_by(robot: &Robot, name: &str) -> Vec<bool> {
+    let at = |part: sw_robot::PartIndex| usize::from(part.get());
+    let mut moved = vec![false; robot.parts().len()];
+    // a joint may stand before the one it hangs on: once more until nothing is new, at most once for each joint
+    for _ in robot.joints() {
+        let mut is_new = false;
+        for joint in robot.joints() {
+            let is_moved = joint.name.as_deref() == Some(name) || moved.get(at(joint.parent)).copied().unwrap_or_default();
+            if let Some(child) = moved.get_mut(at(joint.child)).filter(|child| is_moved && !**child) {
+                *child = true;
+                is_new = true;
+            }
+        }
+        if !is_new {
+            break;
+        }
+    }
+    moved
+}
+
+/// The colours a robot is built with under `tokens`.
+pub(crate) fn colours_of(tokens: &Tokens) -> Colours {
+    Colours {
+        part: tokens.colors.text_muted,
+        ground: tokens.colors.line_strong,
+    }
+}
+
+/// The tints of its parts under `tokens`.
+pub(crate) fn tints_of(tokens: &Tokens) -> Tints {
+    Tints {
+        unknown: tokens.colors.off,
+        beyond: tokens.colors.crit,
+        lit: tokens.colors.accent,
+    }
+}
+
+/// The words at the parts `parts` of the robot: how far each joint of `rows` is beyond its limits, and the names of the one `lit` and of
+/// those `selected`.
+pub(crate) fn marks(parts: &[Part], (rows, lit): (&[Row], Option<usize>), selected: &[usize], tints: Tints) -> Vec<Mark> {
     let told = rows.iter().enumerate().filter_map(|(nth, row)| {
         let at = parts.get(row.part?)?.position;
+        let is_selected = selected.contains(&nth);
+        let name = if is_selected {
+            format!("{} (selected)", row.name)
+        } else {
+            row.name.clone()
+        };
         match &row.state {
             State::Held { beyond: Some(beyond), .. } => {
-                let text = format!("{} {}", row.name, crate::rows::beyond_text(*beyond));
+                let text = format!("{name} {}", crate::rows::beyond_text(*beyond));
                 Some(Mark::point(at, text).color(tints.beyond))
             }
-            _ if Some(nth) == lit => Some(Mark::point(at, row.name.clone()).color(tints.lit)),
+            _ if is_selected || Some(nth) == lit => Some(Mark::point(at, name).color(tints.lit)),
             _ => None,
         }
     });
@@ -384,6 +470,23 @@ mod tests {
             parts.iter().take(robot.parts().len()).all(|part| part.opacity < 1.0),
             "no place is known without a playhead"
         );
+    }
+
+    #[test]
+    fn the_ghost_is_what_hangs_on_the_joint() {
+        let (robot, folder) = arm(&[("arm.urdf", SHOWN_ARM_FILE), ("parts/bracket.stl", BRACKET_FILE)]);
+        let built = build(&robot, &folder, COLOURS);
+        let names = |joint: &str| {
+            let moved = moved_by(&robot, joint);
+            let names = robot.parts().iter().zip(moved).filter(|(_, is_moved)| *is_moved);
+            names.filter_map(|(part, _)| part.name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names("elbow"), ["lower", "hand", "finger"]);
+        assert_eq!(names("shoulder").len(), 5, "all but the foot");
+        let pose = robot.pose(&[]).expect("no value is none that does not fit");
+        let ghost = built.ghost(&robot, (&Ghost { pose, turn: None }, "elbow"), Color32::GREEN);
+        assert_eq!(ghost.len(), 3);
+        assert!(ghost.iter().all(|part| part.guide), "none is picked");
     }
 
     #[test]

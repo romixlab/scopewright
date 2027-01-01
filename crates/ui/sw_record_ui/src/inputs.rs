@@ -1,11 +1,17 @@
 //! Which of a session's sources are inputs, and what a row calls them.
 
 use crate::model::Shown;
+use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{SourceInfoOwned, SourceKind};
 
 /// Whether `source` is an input: it gives samples, values or items. The others are settings and states of a device.
 pub(crate) fn is_input(shown: &Shown, source: &SourceInfoOwned) -> bool {
     shown.input(&source.source).is_some() || source.kind != SourceKind::Property
+}
+
+/// Whether `source` is a camera (CAM-4): it has no level, so its part draws its row, and the panel never listens to it.
+pub(crate) fn is_camera(source: &SourceRefOwned) -> bool {
+    sw_api::sw_camera_api::is_camera(source.role.0.as_str(), source.path.as_str())
 }
 
 /// The input of a session with one alone: it has no tick, no round button and no heading.

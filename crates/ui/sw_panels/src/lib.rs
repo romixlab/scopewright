@@ -7,19 +7,20 @@
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
 //! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
-//! opens on a source, such as a device's view. [ask_for_terminal] asks the app for the terminal of a port. [Opener] hands
-//! the app each widget the layout gained. What a widget gives the window's Inspector to show goes through [inspected]. What
-//! the panels of
-//! a device share on top of this is in `sw_device_panels`.
+//! opens on a source, such as a device's view. [Opener] hands
+//! the app each widget the layout gained. What a widget gives the window's Inspector to show goes through [inspected]. A
+//! panel that shows what a camera sees tells where through [preview]. What the panels of
+//! a device share on top of this is in `sw_device_panels`, a field dragged by its name in `sw_fields_ui`, and the way to a
+//! terminal in `sw_terminal_ask`.
 
 pub mod carry;
 pub mod clock;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dialog;
 pub mod every;
-pub mod field;
 pub mod inspected;
 pub mod notice;
+pub mod preview;
 pub mod puck;
 pub mod tile;
 
@@ -33,8 +34,8 @@ mod lanes;
 mod opener;
 mod panel;
 mod started;
+mod still;
 mod take_layout;
-mod terminals;
 mod typing;
 mod unknown;
 mod whole;
@@ -58,11 +59,8 @@ pub use lanes::{LaneHost, LaneLooks};
 pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show, work};
 pub use started::Started;
+pub use still::image_of;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
-pub use terminals::{
-    ShellTile, TERMINAL, TERMINAL_WIDGET, TerminalAsk, ask_for_terminal, has_shell, is_serial_port, new_shell, on_port, take_terminal,
-    tell_terminal, was_asked, why_no_terminal,
-};
 pub use typing::put_cursor;
 pub use unknown::unknown_parts;
 pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};

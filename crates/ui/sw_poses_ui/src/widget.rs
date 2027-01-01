@@ -1,6 +1,6 @@
 //! The view in a tile: its kind, and what a layout saves of it.
 
-use crate::panel::RobotPanel;
+use crate::panel::{RobotPanel, Saved};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api_types::{DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
@@ -41,6 +41,10 @@ pub struct RobotWidget {
     bound: Option<String>,
     /// Visual: the list of the joints is folded away.
     is_list_shut: bool,
+    /// Visual: the robot is shown beside its setpoints.
+    is_setpoint_shown: bool,
+    /// Visual: the timelines show the robot as a row of small pictures.
+    is_row_shown: bool,
     #[serde(skip)]
     panel: Option<RobotPanel>,
     #[serde(skip)]
@@ -80,15 +84,19 @@ impl Widget for RobotWidget {
             ve_theme::props::notice(ui, Tone::Crit, text);
             return;
         }
-        let is_list_shut = &mut self.is_list_shut;
-        sw_panels::show(self.panel.as_mut(), ui, |panel, ui| panel.ui(ui, is_list_shut));
+        let saved = Saved {
+            is_list_shut: &mut self.is_list_shut,
+            is_setpoint_shown: &mut self.is_setpoint_shown,
+            is_row_shown: &mut self.is_row_shown,
+        };
+        sw_panels::show(self.panel.as_mut(), ui, |panel, ui| panel.ui(ui, saved));
     }
 
     fn frame_spec(&self) -> FrameSpec {
         let stats = self.panel.as_ref().map(RobotPanel::stats).unwrap_or_default();
         FrameSpec {
             about: "A robot in the pose of the playhead. Each joint holds the last value its track had. Drag to turn the view, with \
-                    the middle button to move it; the wheel zooms. A part drawn grey has no known place."
+                    the middle button to move it; the wheel zooms. A part drawn grey has no known place. A see-through robot shows its setpoints or another recording."
                 .to_owned(),
             stats,
             ..FrameSpec::default()

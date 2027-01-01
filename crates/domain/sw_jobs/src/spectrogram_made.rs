@@ -1,10 +1,11 @@
 //! What a stored spectrogram was computed from and with, read from its run. The browser computes none, but reads those of a
 //! project it opens (FILE-15).
 
+use sw_analyses_api::{ResultLane, SpectrogramSettings, SpectrumEngine};
 use sw_api_types::{RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_producers::recorded;
-use sw_session_api::{ResultLane, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+use sw_session_api::SpectrumWindow;
 use sw_sound::{EngineKind, WindowKind};
 use ww_si::Count;
 

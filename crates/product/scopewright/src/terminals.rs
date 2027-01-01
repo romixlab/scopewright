@@ -2,7 +2,7 @@
 //! or a terminal asks for. A port with a terminal open brings that tile to the front, in whichever window it is.
 
 use eframe::egui::Context;
-use sw_panels::TerminalAsk;
+use sw_terminal_ask::TerminalAsk;
 use sw_uart_ui::{PortList, PortRow, Ports};
 use ve_app::ve_shell::PaletteItem;
 use ve_theme::icons::ph;
@@ -89,7 +89,7 @@ impl Window {
     /// Takes the terminal picked in the palette as `id`, or asked for by a tile of the window, to open it in the next frame.
     pub(crate) fn note_terminal(&mut self, ctx: &Context, id: Option<&str>) {
         let picked = id.and_then(|id| self.terminals.picked(id));
-        let asked = picked.or_else(|| sw_panels::take_terminal(ctx, |id| id == self.commands.focused()));
+        let asked = picked.or_else(|| sw_terminal_ask::take_terminal(ctx, |id| id == self.commands.focused()));
         if let Some(ask) = asked {
             self.terminals.ask(ctx, ask);
         }
@@ -103,7 +103,7 @@ impl Window {
             // a device not connected tells no ports: a terminal it had is the one meant
             let open = || {
                 let is_waiting = self.terminals.is_unopened(&ask.role);
-                let mut open = self.shell.widgets().filter_map(sw_panels::on_port);
+                let mut open = self.shell.widgets().filter_map(sw_terminal_ask::on_port);
                 open.find(|(role, port)| is_waiting && *role == ask.role && !port.is_empty()).map(|(_, port)| port)
             };
             if let Some(port) = known.or_else(open) {

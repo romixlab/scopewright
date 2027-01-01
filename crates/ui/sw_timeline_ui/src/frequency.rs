@@ -1,48 +1,18 @@
-//! One frequency shown everywhere (TL-291): the pointer over a spectrum marks its frequency on the spectrogram lanes of
-//! the timeline, and the pointer over a spectrogram lane marks its own on the spectra.
+//! The one frequency shown everywhere (`sw_linked_ui::frequency`, TL-291) on the spectrogram lanes of the timeline: marked
+//! while the pointer is over a spectrum, and said while it is over a lane.
 
 use eventfull_timeline::surface::Body;
 use eventfull_timeline::widget::Timeline;
 use eventfull_view::Orientation;
 use eventfull_view::heatmap::HeatmapLane;
-use sw_across::Across;
 use sw_api::sw_api_types::eventfull_core::TrackKindOwned;
 use sw_api_types::TrackId;
 use sw_capture::eventfull_store::Store;
+use sw_linked_ui::frequency::{On, point, pointed};
 use ve_theme::Tokens;
 
 /// The unit a heat map's axis must have to show a frequency.
 const HERTZ: &str = "Hz";
-
-/// Where a frequency is pointed at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum On {
-    /// On a spectrum, the view of this id.
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the web computes no spectrum"))]
-    Spectrum(egui::Id),
-    /// On the lanes of a timeline.
-    Lanes(egui::Id),
-}
-
-/// The frequency under the pointer, in hertz, and where the pointer is.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Pointed(Option<(f64, On)>);
-
-/// Says that the pointer `on` a view is at frequency `at`, or at none; only the view that said one takes it back.
-pub(crate) fn point(ctx: &egui::Context, on: On, at: Option<f64>) {
-    let across = Across::of(ctx);
-    match at {
-        Some(at) => across.give(Pointed(Some((at, on)))),
-        None if across.with(|held: &mut Pointed| held.0.is_some_and(|(_, by)| by == on)) => across.give(Pointed(None)),
-        None => {}
-    }
-}
-
-/// The frequency pointed at in another view than `on`, in hertz.
-pub(crate) fn pointed(ctx: &egui::Context, on: On) -> Option<f64> {
-    let held = Across::of(ctx).show(ctx, |held: &mut Pointed| *held);
-    held.0.filter(|(_, by)| *by != on).map(|(at, _)| at)
-}
 
 /// The ends of the frequency axis of heat map `track` of `store`, in hertz: the low edge of its lowest cell and the high
 /// edge of its highest. `None` for a track without one, or whose cells are not evenly spaced.

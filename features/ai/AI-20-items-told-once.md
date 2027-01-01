@@ -7,6 +7,7 @@ code:
   - crates/foundation/sw_describe/src/lib.rs
   - crates/foundation/sw_describe/src/number.rs
   - crates/foundation/sw_describe/src/row.rs
+  - crates/foundation/sw_item_text/src/lib.rs
   - crates/domain/sw_reader/src/decoders.rs
   - crates/domain/sw_reader/src/value.rs
   - crates/domain/sw_session/src/describe.rs

@@ -1,0 +1,40 @@
+[package]
+name = "sw_camera_in_ui"
+description = "What a camera adds to the Record panel: its set-up, preview, size an hour and trouble, and the bottom bar's entry that closes it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the newest frame of a preview, a JPEG, as pixels
+eventfull_image = { workspace = true }
+# the cameras through the command API, as an agent reads them
+sw_api = { workspace = true, features = ["local"] }
+# the picture of a preview, which no command carries, and the cameras that are open
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+# the panel whose part this is
+sw_record_ui = { workspace = true }
+# the threads a picture is decoded on
+sw_session_host = { workspace = true }
+# the panel's requests, run from its frames
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+eventfull_camera_in = { workspace = true, features = ["fakes"] }
+sw_camera_in = { workspace = true, features = ["test-support"] }
+sw_commands = { workspace = true, features = ["test-support"] }
+# a session with devices, and the harness the panel is drawn in
+sw_record_testkit = { workspace = true }
+sw_ui_testkit = { workspace = true }
+
+[lints]
+workspace = true

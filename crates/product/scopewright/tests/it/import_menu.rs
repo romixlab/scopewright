@@ -81,6 +81,7 @@ fn the_import_menu_lists_the_apps_own_importers_by_what_they_make() {
         "pcap…",
         "CAN log…",
         "MCAP…",
+        "VCD…",
         "Raw samples…",
         "Data file…",
         "LabSpec spectrum…",
@@ -169,6 +170,21 @@ fn a_file_of_a_module_dropped_on_the_timeline_opens_its_import_window() {
     let pos = over_lanes(&h);
     drop_at(&mut h, pos, file);
     until(&mut h, "its window", |h| h.query_by_label("Import run.cnt").is_some());
+}
+
+/// A simulation may have thousands of signals, so a drop asks which scopes are taken in (FILE-38).
+#[test]
+fn a_simulation_dropped_on_the_timeline_lists_its_scopes() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("adder.vcd");
+    std::fs::write(&file, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
+    let (_session, mut h, _picker) = app_with(InUse::own(), PathBuf::new());
+    h.run_steps(4);
+    let pos = over_lanes(&h);
+    drop_at(&mut h, pos, file);
+    until(&mut h, "its scopes", |h| h.query_by_label("Take in top.cpu").is_some());
+    h.get_by_label("Add the signals").click();
+    until(&mut h, "its window closed", |h| h.query_by_label("Take in top.cpu").is_none());
 }
 
 /// A picture is no recording, so it goes to the import window, which says what becomes of it.

@@ -46,6 +46,7 @@ pub mod runtime;
 pub mod session;
 pub mod settings;
 mod shells;
+mod skill_page;
 mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 mod start_keeper;
@@ -86,6 +87,8 @@ use sw_logic_ui as _;
 use sw_net_ui as _;
 use sw_portwright_ui as _;
 use sw_regmap_ui as _;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_spectrum_ui as _;
 use sw_spi_ui as _;
 use sw_timeline_ui as _;
 use sw_traffic_ui as _;

@@ -7,6 +7,7 @@
 mod reel;
 mod room;
 
+use crate::offstage::Offstage;
 use egui::{Theme, Vec2, ViewportId};
 use egui_wgpu::RenderState;
 use eventfull_export_picture::{FrameRing, Offscreen, Painted, PictureSize};
@@ -19,12 +20,13 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{Builder, park_timeout};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{SessionId, TrackId};
-use sw_api::sw_picture_api::video::{ClipEnd, ClipSound, ClipSpan, RENDERS_WAITING_MAX, Rendering, Scene, SceneSound, ShownStretch, Speed};
+use sw_api::sw_picture_api::video::{
+    ClipEnd, ClipSound, ClipSpan, RENDERS_WAITING_MAX, Rendering, SceneOwned, SceneSound, ShownStretch, Speed,
+};
 use sw_api::sw_session_api::JobId;
 use sw_commands::{Commands, Ended, RenderWanted};
 use sw_export_ui::DrawsPicture as _;
 use sw_session_host::lock::locked;
-use sw_timeline_ui::Portrait;
 use sw_video::{
     Began, ClipTeller, Disk as _, Film, FilmError, Heard, LaneSounds, Progress, Room, RoomSaid, Sounds, SystemDisk, discard, free_name,
     heard,
@@ -303,7 +305,7 @@ fn drawn(shared: &Shared, wanted: &RenderWanted, told: &Told) -> Result<(), Halt
     let mut portrait = portrait(shared, &commands, wanted)?;
     let reel = reel(&portrait, &wanted.how)?;
     let canvas = Canvas::new(points(&wanted.scene)?, wanted.how.scale);
-    let of = portrait.of();
+    let of = portrait.picture();
     portrait.begin(of)?;
     let track = lane_heard(&portrait, wanted.how.sound).map(|lane| Track { lane, lanes: commands.lane_sounds(), until: ClipSpan::new(0) });
     let offscreen = offscreen(&shared.ctx, state, &canvas)?;
@@ -343,7 +345,7 @@ fn drawn(shared: &Shared, wanted: &RenderWanted, told: &Told) -> Result<(), Halt
 }
 
 /// The frames of a film of `portrait` made `how`.
-fn reel(portrait: &Portrait, how: &Rendering) -> Result<Reel, Halt> {
+fn reel(portrait: &Offstage, how: &Rendering) -> Result<Reel, Halt> {
     let span = portrait.film_span().ok_or("The film has no span")?;
     Ok(Reel::new(span, how)?)
 }
@@ -359,28 +361,31 @@ fn await_fonts(shared: &Shared, wanted: &RenderWanted) -> Result<(), Halt> {
 }
 
 /// The view that is `wanted`, its data read.
-fn portrait(shared: &Shared, commands: &Commands, wanted: &RenderWanted) -> Result<Portrait, Halt> {
-    let mut portrait = Portrait::of_scene(&shared.ctx, commands, &wanted.scene)?;
+fn portrait(shared: &Shared, commands: &Commands, wanted: &RenderWanted) -> Result<Offstage, Halt> {
+    let mut portrait = Offstage::of_scene(&shared.ctx, commands, &wanted.scene)?;
     if !wanted.cameras.sees(Some(wanted.session)) {
         portrait = portrait.without_cameras();
     }
     while !portrait.read_on()? {
         shared.goes_on(wanted)?;
+        if portrait.waits() {
+            park_timeout(PASS_PAUSE);
+        }
     }
     Ok(portrait)
 }
 
 /// The size of `scene` in points.
-fn points(scene: &Scene) -> Result<[u16; 2], Halt> {
+fn points(scene: &SceneOwned) -> Result<[u16; 2], Halt> {
     match scene {
-        Scene::Lane { picture, .. } => Ok([picture.width, picture.height]),
-        Scene::Xy { width, height, .. } => Ok([*width, *height]),
-        Scene::Unknown(_) => Err("A kind of scene this version does not know".into()),
+        SceneOwned::Lane { picture, .. } => Ok([picture.width, picture.height]),
+        SceneOwned::Xy { width, height, .. } | SceneOwned::Robot { width, height, .. } => Ok([*width, *height]),
+        SceneOwned::Unknown(_) => Err("A kind of scene this version does not know".into()),
     }
 }
 
 /// The lane heard in a film of `portrait`, where that is a sound.
-fn lane_heard(portrait: &Portrait, sound: SceneSound) -> Option<TrackId> {
+fn lane_heard(portrait: &Offstage, sound: SceneSound) -> Option<TrackId> {
     match sound {
         SceneSound::Own => portrait.sound(None),
         SceneSound::Of(track) => portrait.sound(Some(track)),
@@ -465,7 +470,7 @@ struct Studio<'a> {
     wanted: &'a RenderWanted,
     told: &'a Told,
     reel: Reel,
-    portrait: Portrait,
+    portrait: Offstage,
     offscreen: Offscreen,
     ring: FrameRing,
     file: FilmFile,

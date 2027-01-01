@@ -29,6 +29,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 # the frames sent on a CAN bus (CAN-7)
 sw_can = { workspace = true }
+# which source is a camera, which no command of the inputs opens (CAM-4)
+sw_camera_api = { workspace = true }
 sw_capture = { workspace = true }
 sw_delay = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
@@ -65,6 +67,8 @@ ww_uart = { workspace = true, features = ["std"] }
 # a sound card's takes, recorded onto runs of their own (DEV-19)
 eventfull_audio_record = { workspace = true }
 sw_sound_take = { workspace = true }
+# the pauses between two tries of a device that went (REC-19)
+sw_take = { workspace = true }
 
 [lints]
 workspace = true

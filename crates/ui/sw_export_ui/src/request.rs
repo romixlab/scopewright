@@ -23,17 +23,26 @@ pub struct ExportRequest {
 }
 
 /// The film a view offers: its playhead moves over the span chosen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilmView {
     /// A lane with its head and the time axis.
     Lane(TrackId),
     /// Two series against each other.
     Xy(TrackPair),
+    /// A robot in its pose at the playhead (FILE-36).
+    Robot {
+        /// Its pose set.
+        set: String,
+        /// The lane drawn below it at first; `None`: the robot alone.
+        beside: Option<TrackId>,
+        /// The lanes that can be drawn below it, with their names.
+        lanes: Vec<(TrackId, String)>,
+    },
 }
 
 impl FilmView {
     /// Why a table, a chart and a spectrum have no film.
-    pub const ONLY: &'static str = "Only a lane or an XY view can be a video";
+    pub const ONLY: &'static str = "Only a lane, an XY view or a robot can be a video";
 }
 
 /// What a window has chosen at first.
@@ -150,4 +159,6 @@ pub struct PictureOf {
     pub span: Option<TimeRange>,
     /// Where the playhead stands, for a frame of a film; `None`: as the view stood.
     pub at: Option<SessionTime>,
+    /// The lane drawn below a robot, over the span (FILE-36); `None`: none.
+    pub beside: Option<TrackId>,
 }

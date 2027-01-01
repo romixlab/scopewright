@@ -9,13 +9,13 @@ use crate::project::at;
 use crate::session::refused;
 use std::path::Path;
 use std::sync::LazyLock;
+use sw_analyses_api::{
+    Analyses as _, AnalysisKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, RateInfoOwned, RateSettingsOwned, ResultLane,
+};
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{
-    Analyses as _, AnalysisKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, JobStateOwned, Jobs as _, Project as _, RateInfoOwned,
-    RateSettingsOwned, ResultLane, Session as _, SessionError,
-};
+use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;

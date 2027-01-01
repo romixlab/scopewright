@@ -191,16 +191,19 @@ pub(super) fn develop_area(
     Ok(AreaPictures {
         for_agents,
         no_cameras,
-        for_report: Some(Arc::new(pngs_for_report(shot, cut)?)),
+        for_report: Some(Arc::new(pngs_for_report(shot, cut, cameras.previews())?)),
         shown: Arc::new(shown),
     })
 }
 
-/// The pictures of `cut` a bug report chooses from: with and without the terminals and what is recorded.
-fn pngs_for_report(shot: &Shot, cut: &Cut) -> Result<ReportPngs, PictureError> {
+/// The pictures of `cut` a bug report chooses from: with and without the terminals and what is recorded. The `previews` of
+/// cameras are blank on each: they are not recorded, and an agent may have put the area in.
+fn pngs_for_report(shot: &Shot, cut: &Cut, previews: &[Rect]) -> Result<ReportPngs, PictureError> {
     let without = |blank: Blank| {
         let picture = shot.picture_without(blank, cut.what(), 1.0, PICTURE_PIXELS_MAX);
-        let (_, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
+        let mut picture = picture.ok_or(PictureError::Hidden)?;
+        self::blank(previews, CAMERA, &mut picture);
+        let (_, png) = picture.png(PICTURE_BYTES_MAX).map_err(why)?;
         Ok::<_, PictureError>(png)
     };
     let (no_terminals, no_recorded) = (Blank::NOTHING.with(Holds::Terminal), Blank::NOTHING.with(Holds::Recorded));

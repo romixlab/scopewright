@@ -35,19 +35,12 @@ fn says(sound: &FoundSound) -> String {
 }
 
 /// Draws the `sound`.
-pub(super) fn show(ui: &mut Ui, sound: &Result<FoundSound, String>) {
-    match sound {
-        Ok(sound) => {
-            let about = "What the reader finds with these settings: its length, samples a second, channels, and how the project \
-                         stores a sample";
-            Tip::new("The sound").text(about).show(ui.strong("The file is a sound"));
-            ui.label(says(sound));
-            hint(ui, "It goes on a track of its own on the timeline, from now on.");
-        }
-        Err(why) => {
-            notice(ui, Tone::Warn, format!("Its recordings can't be taken in: {why}."));
-        }
-    }
+pub(super) fn show(ui: &mut Ui, sound: &FoundSound) {
+    let about = "What the reader finds with these settings: its length, samples a second, channels, and how the project \
+                 stores a sample";
+    Tip::new("The sound").text(about).show(ui.strong("The file is a sound"));
+    ui.label(says(sound));
+    hint(ui, "It goes on a track of its own on the timeline, from now on.");
 }
 
 /// Says that the recordings of `found` stay out, where tables are taken in.

@@ -11,14 +11,13 @@ use crate::record::{of_pw0, record, recorded};
 use crate::scripts::{person, text};
 use crate::split::a_round;
 use std::time::Duration;
+use sw_analyses_api::{Analyses as _, AnalysisKind, BurstsSettings, RateSettingsOwned, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{EntryRef, TimeRange, TrackRef};
 use sw_capture_api::Capture as _;
 use sw_script_api::entries::Entries as _;
 use sw_script_api::{CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, EntryPlace, ScriptEntryChangeOwned, Scripts as _};
-use sw_session_api::{
-    Analyses as _, AnalysisKind, BurstsSettings, History as _, JobStateOwned, Project as _, RateSettingsOwned, ResultLane, Session as _,
-};
+use sw_session_api::{History as _, JobStateOwned, Project as _, Session as _};
 use ww_si::Nanos;
 
 /// Settings of a check that takes one click in a window and no more: what 1.5 is, in the unit of the limit.

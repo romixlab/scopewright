@@ -26,6 +26,7 @@ sw_actors_ui = { workspace = true }
 sw_commands = { workspace = true }
 # the session's commands, taken from the widgets' context
 sw_panels = { workspace = true }
+sw_terminal_ask = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
 # a link and its target in the timeline light up together
@@ -43,6 +44,8 @@ ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the skill for coding agents, installed by a click (AI-47); a browser page has no folders of agents
+sw_agent_skill = { workspace = true }
 # the agent's program in a pseudo terminal; a browser starts none
 ve_pty = { workspace = true }
 # the symbols of prompts and file lists: 3.2 MB of fonts that the web bundle does without

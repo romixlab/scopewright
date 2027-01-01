@@ -13,7 +13,8 @@ use egui::OutputCommand;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::path::Path;
-use sw_timeline_ui::{SpectrumWidget, TimelinePanel};
+use sw_spectrum_ui::SpectrumWidget;
+use sw_timeline_ui::TimelinePanel;
 
 /// Against a hang only: a call answers within a few frames.
 const FRAMES_MAX: usize = 200;

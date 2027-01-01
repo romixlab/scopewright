@@ -62,9 +62,9 @@ mod tests {
     use super::*;
     use crate::analysis::added::held;
     use crate::scripted::write::{SettingsOwned, Target, write};
+    use sw_analyses_api::ResultLane;
     use sw_items::script::Verdict;
     use sw_script_api::{ScriptId, ScriptRevision};
-    use sw_session_api::ResultLane;
     use ww_api::prelude::MaxLen;
     use ww_si::Nanos;
 

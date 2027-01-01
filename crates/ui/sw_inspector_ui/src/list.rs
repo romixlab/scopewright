@@ -17,7 +17,7 @@ use sw_api::sw_api_types::{RunId, SelectionOwned, SessionId, SessionTime, TrackI
 use sw_api::sw_capture_api::ValueAtOwned;
 use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
-use sw_panels::field::{DraggedField, Put};
+use sw_fields_ui::{DraggedField, Put};
 use sw_panels::{Api, Changes, Failed, Started, clock, notice};
 use sw_timeline_ui::{LanePointer, ListedLane};
 use ve_basics::calls::Feed;

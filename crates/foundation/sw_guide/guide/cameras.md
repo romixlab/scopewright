@@ -22,6 +22,29 @@ What they show is private: the person says yes once for each project.
 4. `camera.open` shows the person the Camera view on the track: the frame at the playhead, its number and time. The time of a frame
    is when it came. The light was seen a little earlier, by a delay that is not measured.
 
+## Record a camera
+
+The cameras of the PC, how each stands and why one is off. This opens none:
+
+```json
+{"tool":"query","arguments":{"path":"camera.inputs"}}
+```
+
+`capture.record` with the source of a camera records it beside the other sources you name. Name it: a recording of
+everything takes no camera. ROLE is from `camera.inputs`.
+
+```text
+{"path":"capture.record","args":{"spec":{"sources":[{"role":"ROLE","path":"camera"},{"role":"pw0","path":"plug.current"}],"onto":"Gathering"}}}
+```
+
+- The person is asked each time you open a camera, with `camera.ask_offers`, `camera.preview` or `capture.record`. No
+  earlier yes counts, so ask once for the whole job.
+- `camera.ask_offers` tells the sizes and rates; `camera.set_up` chooses them, a fixed exposure too, for the next opening.
+- `camera.preview` shows the picture to the person. It is blank in all you take, also after `camera.see_frames`. `camera.close` ends preview and recording.
+- `is_dark` means that the camera takes fewer frames as the light is dim. `lost` counts the frames that did not come.
+- An hour takes `second` × 3600 bytes, measured while the camera was open. At the space the disk is to keep free the
+  camera stops, and the signals go on.
+
 ## See the frames
 
 Whether your pictures and films show what a camera saw:

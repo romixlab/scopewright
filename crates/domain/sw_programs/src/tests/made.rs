@@ -2,6 +2,7 @@
 
 use crate::Work;
 use crate::judge::One;
+use eventfull_call_module::api::CallInfoOwned;
 use eventfull_module_api::{SettingsGroupOwned, ShapeOwned};
 use eventfull_module_host::{AllowList, Found, Grants, ModuleFile, PersonsAct, Place, read_module};
 use eventfull_pipeline::{Info, NoSettings, Pipeline, Tracks, samples_of};
@@ -105,6 +106,14 @@ impl Pipeline for Level {
     }
 }
 
+/// What the module `id` with one call says about itself. No menu entry of it makes the call.
+fn called(id: &str) -> ShapeOwned {
+    let info = CallInfoOwned { name: "go".to_owned(), settings: vec![] };
+    let module = eventfull_call_module::Module::new(id, "Made", "1.0.0", "MIT");
+    let module = module.call(info, |_called, _desk| async { eventfull_call_module::done("") });
+    module.shape().expect("a module describes itself")
+}
+
 /// What the module `id` that does all of `works` says about itself.
 pub(crate) fn shape(id: &str, works: &[Work]) -> ShapeOwned {
     let one = |work: &Work| {
@@ -113,6 +122,7 @@ pub(crate) fn shape(id: &str, works: &[Work]) -> ShapeOwned {
             Work::Read => eventfull_reader_module::Module::new(id, "Made", "1.0.0", "MIT").reader(Counts).shape(),
             Work::Step => eventfull_step_module::Module::new(id, "Made", "1.0.0", "MIT").step(Keep).shape(),
             Work::Pipeline => eventfull_pipeline::Module::new(id, "Made", "1.0.0", "MIT").pipeline::<Level>().shape(),
+            Work::Call => Ok(called(id)),
         };
         said.expect("a module describes itself")
     };

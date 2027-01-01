@@ -26,12 +26,12 @@ use ww_si::{Bytes, Index, Ppm, Second};
 pub(super) const GROUP: &str = "test.lines";
 
 /// The window and what it wished for, the oldest first.
-struct State {
+pub(super) struct State {
     window: FileImportWindow,
     wishes: Vec<FileImportWish>,
 }
 
-type Open = Harness<'static, State>;
+pub(super) type Open = Harness<'static, State>;
 
 fn source(name: &str) -> ImportSource {
     ImportSource {
@@ -176,7 +176,7 @@ fn note(level: NoteLevel, place: Place, text: &str) -> NoteOwned {
     NoteOwned { level, place, text: text.to_owned() }
 }
 
-fn open_named(name: &str, offered: Offered) -> Open {
+pub(super) fn open_named(name: &str, offered: Offered) -> Open {
     let state = State {
         window: FileImportWindow::new(source(name), offered),
         wishes: Vec::new(),
@@ -205,13 +205,13 @@ fn open(offered: Offered, found: Looked) -> Open {
     h
 }
 
-fn answer(h: &mut Open, found: Result<Looked, &str>) {
+pub(super) fn answer(h: &mut Open, found: Result<Looked, &str>) {
     h.state_mut().window.looked(found.map_err(str::to_owned));
     h.run_steps(4);
 }
 
 /// Clicks the one control named `label`; the pointer goes then, so that no tooltip shows the name a second time.
-fn click(h: &mut Open, label: &str) {
+pub(super) fn click(h: &mut Open, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(1);
     h.remove_cursor();
@@ -226,7 +226,7 @@ fn unfold(h: &mut Open, label: &str) {
     h.run_steps(30);
 }
 
-fn type_in(h: &mut Open, label: &str, text: &str) {
+pub(super) fn type_in(h: &mut Open, label: &str, text: &str) {
     h.get_by_role_and_label(Role::TextInput, label).focus();
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -235,19 +235,19 @@ fn type_in(h: &mut Open, label: &str, text: &str) {
     h.run_steps(2);
 }
 
-fn is_off(h: &Open, label: &str) -> bool {
+pub(super) fn is_off(h: &Open, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }
 
-fn is_on(h: &Open, label: &str) -> bool {
+pub(super) fn is_on(h: &Open, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().toggled() == Some(Toggled::True)
 }
 
-fn value(h: &Open, label: &str) -> String {
+pub(super) fn value(h: &Open, label: &str) -> String {
     h.get_by_label(label).value().unwrap_or_default()
 }
 
-fn says(h: &Open, part: &str) -> bool {
+pub(super) fn says(h: &Open, part: &str) -> bool {
     h.query_all_by_label_contains(part).next().is_some()
 }
 
@@ -256,14 +256,14 @@ fn wishes(h: &mut Open) -> Vec<FileImportWish> {
 }
 
 /// The one wish since the last look.
-fn wish(h: &mut Open) -> FileImportWish {
+pub(super) fn wish(h: &mut Open) -> FileImportWish {
     let mut wishes = wishes(h);
     assert_eq!(wishes.len(), 1, "one wish: {wishes:?}");
     wishes.remove(0)
 }
 
 /// The one look wished for since the last.
-fn asked(h: &mut Open) -> ReadAs {
+pub(super) fn asked(h: &mut Open) -> ReadAs {
     match wish(h) {
         FileImportWish::Look(read_as) => read_as,
         other => panic!("no look: {other:?}"),
@@ -835,16 +835,16 @@ fn hostile_names_are_written_out_and_never_offered() {
     assert_eq!(value(&h, "Name of table 2 in the project"), "down");
 }
 
-/// A file held as its bytes.
-struct Held(Vec<u8>);
+/// A file held as its bytes, with its name.
+pub(super) struct Held(pub(super) &'static str, pub(super) Vec<u8>);
 
 impl FileBytes for Held {
     fn name(&self) -> &'static str {
-        "take.wav"
+        self.0
     }
 
     fn size(&self) -> Bytes<u64> {
-        Bytes::new(u64::try_from(self.0.len()).expect("a short file"))
+        Bytes::new(u64::try_from(self.1.len()).expect("a short file"))
     }
 
     fn mark(&self) -> String {
@@ -853,7 +853,7 @@ impl FileBytes for Held {
 
     fn bytes(&mut self, at: Bytes<u64>, len: Bytes<u32>) -> std::io::Result<Vec<u8>> {
         let from = usize::try_from(at.get()).expect("within the file");
-        Ok(self.0[from..from + len.get() as usize].to_vec())
+        Ok(self.1[from..from + len.get() as usize].to_vec())
     }
 
     fn unchanged(&mut self) -> std::io::Result<()> {
@@ -875,7 +875,7 @@ fn recorded() -> Looked {
         },
         settings: Vec::new(),
     };
-    let mut held = Held(std::fs::read(&file).expect("read"));
+    let mut held = Held("take.wav", std::fs::read(&file).expect("read"));
     Importer::in_place().look(&sw_modules::InUse::own().readers, &mut held, &read_as).expect("a sound")
 }
 

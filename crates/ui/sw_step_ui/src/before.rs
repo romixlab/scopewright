@@ -165,8 +165,10 @@ fn made(store: &Store, question: &Question, modules: Vec<StepModule>, stopping: 
         steps: modules,
         readers: Vec::new(),
         pipelines: Vec::new(),
+        calls: Vec::new(),
         waiting: Count::new(0),
         waiting_pipelines: Count::new(0),
+        waiting_calls: Count::new(0),
         waiting_readers: Vec::new(),
     };
     let ready = Ready::new(&in_use, question.before.clone(), None);

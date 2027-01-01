@@ -15,7 +15,7 @@ use sw_api::sw_api_types::{
 };
 use sw_api::sw_layouts_api::{Layouts as _, TileShare, TileStepOwned, Tiles as _, WidgetPlace};
 use sw_api::sw_picture_api::video::{ClipEnd, ClipId, ClipInfoOwned, ClipSpan, ClipStateOwned, Filming, VideoError, Videos as _};
-use sw_api::sw_picture_api::{PictureError, PictureOwned, PictureSize, Pictures as _, Subject};
+use sw_api::sw_picture_api::{PictureError, PictureOwned, PictureSize, Pictures as _, SubjectOwned};
 use sw_video::Looks;
 use ve_widget::Widget;
 use ve_widget::context::Context;
@@ -178,16 +178,16 @@ pub(crate) fn arrange(h: &mut App, session: &TestSession, step: TileStepOwned) {
 }
 
 /// The caller of `cx` begins a film of `what`.
-pub(crate) fn film_as(h: &mut App, session: &TestSession, cx: &CallContext, (what, how): (Subject, Filming)) -> ClipId {
+pub(crate) fn film_as(h: &mut App, session: &TestSession, cx: &CallContext, (what, how): (SubjectOwned, Filming)) -> ClipId {
     let served = session.served();
     let picture = served.picture();
-    let begun = while_drawn(h, picture.video().start(cx, what, how));
+    let begun = while_drawn(h, picture.video().start(cx, what.clone(), how));
     begun.unwrap_or_else(|why| panic!("{what:?}: {why:?}"))
 }
 
 /// The person begins a film of `tile`.
 fn film(h: &mut App, session: &TestSession, tile: TileNumber) -> ClipId {
-    film_as(h, session, &CallContext::local(), (Subject::Tile(tile), HOW))
+    film_as(h, session, &CallContext::local(), (SubjectOwned::Tile(tile), HOW))
 }
 
 /// The person stops `clip`; how it stands then.
@@ -417,7 +417,7 @@ fn a_film_ends_at_the_length_it_was_given() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h, [red, _]) = app(folder.path());
     let how = Filming { longest: Some(Millis::new(1_000)), ..HOW };
-    let clip = film_as(&mut h, &session, &CallContext::local(), (Subject::Tile(red), how));
+    let clip = film_as(&mut h, &session, &CallContext::local(), (SubjectOwned::Tile(red), how));
     let ended = ClipStateOwned::Ready(ClipEnd::Longest);
     let film = film_until(&mut h, &session, clip, ("it ends by itself", |film| film.state == ended));
     assert_eq!(film.length, ClipSpan::new(1_000_000_000));
@@ -465,8 +465,8 @@ fn a_terminal_opened_over_a_filmed_area_is_grey_for_an_agent() {
     // the tile of an agent that gets an area may come to the front
     arrange(&mut h, &session, TileStepOwned::Front(red));
 
-    let seen = film_as(&mut h, &session, &CallContext::local(), (Subject::Area(id), HOW));
-    let blanked = film_as(&mut h, &session, &agent, (Subject::Area(id), HOW));
+    let seen = film_as(&mut h, &session, &CallContext::local(), (SubjectOwned::Area(id), HOW));
+    let blanked = film_as(&mut h, &session, &agent, (SubjectOwned::Area(id), HOW));
     go_on(&mut h, &session, blanked, 3);
     // the start page of an agent, in a tab over the red tile
     let terminal = open(&mut h, &session, Box::new(AgentWidget::default()));
@@ -496,7 +496,7 @@ fn a_lane_that_stands_still_makes_a_film_of_few_pictures() {
     let captures = session.commands().captures();
     let layers = captures.store().all_layers();
     let (track, _) = layers.into_iter().find(|(_, layers)| !layers.is_empty()).expect("the hum's track");
-    let clip = film_as(&mut h, &session, &CallContext::local(), (Subject::Track(track), HOW));
+    let clip = film_as(&mut h, &session, &CallContext::local(), (SubjectOwned::Track(track), HOW));
     let long = ClipSpan::new(2_000_000_000);
     film_until(&mut h, &session, clip, ("two seconds", |film| film.length >= long));
     let done = stop(&mut h, &session, clip);
@@ -544,7 +544,7 @@ fn a_tile_that_is_not_on_screen_gives_no_film_and_leaves_no_clip() {
     let cx = CallContext::local();
     let served = session.served();
     let picture = served.picture();
-    let refused = while_drawn(&mut h, picture.video().start(&cx, Subject::Tile(red), HOW));
+    let refused = while_drawn(&mut h, picture.video().start(&cx, SubjectOwned::Tile(red), HOW));
     let hidden = PictureError::Hidden.into();
     match refused.expect_err("it is behind another tab") {
         CallError::Api(why) => assert_eq!(why, hidden),

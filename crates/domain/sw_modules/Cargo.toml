@@ -10,9 +10,14 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# a call of a module, checked and agreed to (DATA-26)
+eventfull_call_api = { workspace = true, features = ["std"] }
+eventfull_call_host = { workspace = true }
 # what a module of any contract says about itself
 eventfull_module_api = { workspace = true, features = ["std"] }
 # the contracts whose modules are listed, and the app's own of each
+# the files of a module that is called
+eventfull_module_host = { workspace = true }
 # what a pipeline says of its inputs and outputs
 eventfull_pipeline_api = { workspace = true, features = ["std"] }
 eventfull_reader_api = { workspace = true, features = ["local"] }

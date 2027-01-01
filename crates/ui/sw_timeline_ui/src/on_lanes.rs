@@ -22,7 +22,7 @@ pub(crate) fn pointed(ui: &mut egui::Ui, (commands, api): (&Commands, Option<&Ap
     let orientation = drawn.layout.arrangement.orientation;
     let what = (commands, &**drawn.captures.store(), api);
     drawn.splits.drops(ui, what, &drawn.timeline, (drawn.lanes_area, orientation));
-    lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads()));
+    lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads(), drawn.view.selection().is_empty()));
     frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), orientation);
 }
 
@@ -32,7 +32,7 @@ impl TimelinePanel {
     pub(crate) fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = analyse::Analyses::span_actions(commands.clone());
-        let spans = sw_module_menus::offered_on_selection(commands.clone(), spans, crate::names::lane_name);
+        let spans = sw_module_menus::offered_on_selection(commands.clone(), spans, sw_linked_ui::names::lane_name);
         let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
         let lanes = sw_module_menus::offered_on_lane(commands.clone(), lanes);
         let lanes = lane_looks::offered_on_lane(commands.clone(), lanes);
@@ -71,7 +71,7 @@ impl TimelinePanel {
     /// The states of the lanes the store does not tell of: a result that failed, and why (TL-315), or computes
     /// (TL-361), and a recording that waits for its device (REC-19).
     pub(crate) fn lane_states(&self, commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
-        let waiting = crate::live::waiting(commands);
+        let waiting = sw_linked_ui::live::waiting(commands);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &self.analyses {
             let results = analyses.lane_states(commands.captures().store());

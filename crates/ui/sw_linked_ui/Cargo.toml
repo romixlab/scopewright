@@ -1,0 +1,40 @@
+[package]
+name = "sw_linked_ui"
+description = "What the views of a project's tracks share: one view context, the project each follows, the names of lanes, and what a view offers the export window"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+eventfull_time = { workspace = true }
+# the theme of the lanes, which a view beside them takes
+eventfull_timeline = { workspace = true }
+eventfull_view = { workspace = true }
+serde = { workspace = true }
+# what all OS windows show alike
+sw_across = { workspace = true }
+sw_api = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+# where the clock of a run stands on the session's
+sw_field_views_ui = { workspace = true }
+sw_jobs = { workspace = true }
+sw_panels = { workspace = true }
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+ve_widget = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# what a view offers the export window (FILE-15)
+sw_export_ui = { workspace = true }
+sw_sound = { workspace = true }
+
+[lints]
+workspace = true

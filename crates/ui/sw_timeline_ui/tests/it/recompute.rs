@@ -11,10 +11,10 @@ use eventfull_view::status::LaneState;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, JobStateOwned, Jobs as _, Operator, OperatorInfoOwned, OperatorSettingsOwned, RateInfoOwned,
-    RateSettingsOwned, Session as _,
+use sw_api::sw_analyses_api::{
+    Analyses as _, AnalysesByKind, Operator, OperatorInfoOwned, OperatorSettingsOwned, RateInfoOwned, RateSettingsOwned,
 };
+use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{EventsTrack, Tick, TrackHints};

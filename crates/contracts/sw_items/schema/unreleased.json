@@ -209,6 +209,42 @@
         "$ref": "#/$defs/AttachedDecoder"
       }
     },
+    "sw_items::wave::WaveLevels": {
+      "description": "The levels of a signal of a simulation, one track per signal.",
+      "ends": "spans",
+      "dimensions": [
+        "file"
+      ],
+      "value": {
+        "$ref": "#/$defs/WaveLevels"
+      }
+    },
+    "sw_items::wave::WaveFineNumber": {
+      "description": "A real number of a simulation that counts in steps finer than a nanosecond, one track per signal.",
+      "ends": "instants",
+      "dimensions": [
+        "file"
+      ],
+      "value": {
+        "$ref": "#/$defs/WaveFineNumber"
+      }
+    },
+    "sw_items::wave::WaveText": {
+      "description": "A text or an event of a simulation, one track per signal.",
+      "ends": "spans",
+      "dimensions": [
+        "file"
+      ],
+      "value": {
+        "$ref": "#/$defs/WaveText"
+      }
+    },
+    "sw_items::wave::WaveScopes": {
+      "description": "The scopes of a file of a simulation: what its reader says of it, on no track.",
+      "value": {
+        "$ref": "#/$defs/WaveScopes"
+      }
+    },
     "sw_items::field_view::FieldLane": {
       "description": "A lane of the timeline that draws fields of tracks. A user item of the project without anchors, one per lane.",
       "value": {
@@ -5356,6 +5392,211 @@
       "additionalProperties": false,
       "description": "An output of an attached decoder. Since w1.26.",
       "title": "KeptOutput"
+    },
+    "WaveTime": {
+      "oneOf": [
+        {
+          "const": "Whole",
+          "description": "Nothing: it is a whole nanosecond."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "After": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "After"
+          ],
+          "additionalProperties": false,
+          "description": "It lies this many femtoseconds later, less than a nanosecond."
+        }
+      ],
+      "description": "What the time of an item has beyond the nanosecond it stands at. Since w1.26.",
+      "title": "WaveTime"
+    },
+    "WaveLevels": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many bits it has, at least one."
+        },
+        "value": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "The value of each bit, bit 0 the lowest of the first byte. Empty where no bit is set. At most 512."
+        },
+        "other": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "Which bits are neither 0 nor 1. Empty where no bit is set. At most 512."
+        },
+        "weak": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "Which bits are driven weakly. Empty where no bit is set. At most 512."
+        },
+        "special": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "Which bits were never set, or do not matter. Empty where no bit is set. At most 512."
+        },
+        "time": {
+          "$ref": "#/$defs/WaveTime",
+          "description": "What its start has beyond the nanosecond."
+        }
+      },
+      "required": [
+        "width",
+        "value",
+        "other",
+        "weak",
+        "special",
+        "time"
+      ],
+      "additionalProperties": false,
+      "description": "The levels of a signal, from the item's start until its end: nine levels in four planes. Since w1.26.",
+      "title": "WaveLevels"
+    },
+    "WaveFineNumber": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "number",
+          "description": "The number."
+        },
+        "time": {
+          "$ref": "#/$defs/WaveTime",
+          "description": "What its time has beyond the nanosecond."
+        }
+      },
+      "required": [
+        "value",
+        "time"
+      ],
+      "additionalProperties": false,
+      "description": "A real number, until the next. Since w1.26.",
+      "title": "WaveFineNumber"
+    },
+    "WaveText": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024
+            }
+          ],
+          "description": "The text; none for an event, which has only its time. At most 1024 bytes of UTF-8."
+        },
+        "time": {
+          "$ref": "#/$defs/WaveTime",
+          "description": "What its start has beyond the nanosecond."
+        }
+      },
+      "required": [
+        "text",
+        "time"
+      ],
+      "additionalProperties": false,
+      "description": "The text a signal has until it changes, or an event. Since w1.26.",
+      "title": "WaveText"
+    },
+    "WaveScopes": {
+      "type": "object",
+      "properties": {
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WaveScope"
+          },
+          "maxItems": 1024,
+          "description": "The scopes, each behind the one around it. At most 1024."
+        },
+        "signals": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The signals of the whole file."
+        },
+        "signals_max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The most signals that are taken in at once."
+        },
+        "is_folded": {
+          "type": "boolean",
+          "description": "Whether scopes deep in others are left out of the list. The signals in them count for the scope around them."
+        }
+      },
+      "required": [
+        "scopes",
+        "signals",
+        "signals_max",
+        "is_folded"
+      ],
+      "additionalProperties": false,
+      "description": "The scopes of a file, for a person to pick from. Since w1.26.",
+      "title": "WaveScopes"
+    },
+    "WaveScope": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its name with those of the scopes around it: top.cpu.alu. At most 1024 bytes of UTF-8."
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "How many scopes are around it."
+        },
+        "signals": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The signals in it and in the scopes inside it."
+        }
+      },
+      "required": [
+        "path",
+        "depth",
+        "signals"
+      ],
+      "additionalProperties": false,
+      "description": "A scope of a file: a module, an entity, a process. Since w1.26.",
+      "title": "WaveScope"
     },
     "TrackField": {
       "type": "object",

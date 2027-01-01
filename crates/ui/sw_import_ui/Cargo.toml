@@ -16,10 +16,13 @@ eventfull_dataset = { workspace = true }
 # what a reader says of itself and of a file
 eventfull_reader_api = { workspace = true, features = ["std"] }
 eventfull_table_api = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
 sw_api = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # which name an entry may have
 sw_data = { workspace = true }
+# the scopes that a reader of waveforms lists
+sw_items = { workspace = true, features = ["std"] }
 # the choices and the preview the window shows
 sw_data_api = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }
@@ -31,6 +34,8 @@ sw_panels = { workspace = true }
 sw_pcap = { workspace = true }
 # what a reader found in a sound file
 sw_sound = { workspace = true }
+# the setting with the scopes that are picked
+sw_waves = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 ww_api = { workspace = true, features = ["std"] }

@@ -5,8 +5,8 @@ use crate::analysis_calls::{Call, Done};
 use crate::lane_entries::plain;
 use eventfull_timeline::widget::LaneAction;
 use sw_api::Caller;
+use sw_api::sw_analyses_api::SpectrogramSettings;
 use sw_api::sw_data_api::{Data as _, DeriveWhatOwned, NewDerivedOwned};
-use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::{TimeRange, TrackId, TrackRef};
@@ -125,7 +125,7 @@ pub(crate) fn chosen(commands: &Commands, api: Caller, (id, span): (&str, Option
     let (track, kind) = read_id(id)?;
     let captures = commands.captures();
     let new = || {
-        let name = format!("{} {}", crate::names::lane_name(&captures, track), kind.key());
+        let name = format!("{} {}", sw_linked_ui::names::lane_name(&captures, track), kind.key());
         Some(NewDerivedOwned {
             path: commands.free_table_path(&name)?,
             track: kind.input(captures.store(), track)?,

@@ -259,7 +259,7 @@ fn lost(held: &Held, (found, shift): (&Found, Ticks), (start, at): (Tick, Tick))
 impl Opened<'_> {
     /// When its recording ended; `None` while it is written, and for the events of a run on no tape: nobody says how long the
     /// last of them holds.
-    fn ended(&self, run: &PlacedRun, found: &Found) -> Option<Tick> {
+    pub(super) fn ended(&self, run: &PlacedRun, found: &Found) -> Option<Tick> {
         let has_end = run.written.is_some() || self.reader.period().is_some();
         (has_end && !found.info.open).then_some(self.written.end)
     }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_across::{Across, WindowId};
 use sw_api::sw_api_types::{PictureRect, TimelineSeenOwned, TrackSeenOwned};
-use sw_api::sw_picture_api::Subject;
+use sw_api::sw_picture_api::SubjectOwned;
 use sw_api::sw_picture_api::video::{ClipId, ClipInfoOwned, ClipStateOwned};
 use sw_areas_ui::tools::{self, WindowTool};
 use sw_commands::{AreaHold, Commands};
@@ -39,7 +39,7 @@ pub struct Dragged {
 
 /// What the person films.
 enum Wanted {
-    Of(Subject),
+    Of(SubjectOwned),
     Window,
     Area(Outline),
 }
@@ -169,12 +169,12 @@ pub fn take_dragged(ctx: &Context) -> Option<Dragged> {
 
 /// Films the place of `area`, which is held until the film began, with the `voice` of the card the person picked.
 pub fn film_area(ctx: &Context, app: (&Commands, &Runtime), area: AreaHold, voice: Option<Chosen>) -> Starting {
-    let of = Subject::Area(area.id());
+    let of = SubjectOwned::Area(area.id());
     start(ctx, app, of, (voice, Some(area)))
 }
 
 /// Films `of` as the tool's menu says.
-fn start(ctx: &Context, (commands, calls): (&Commands, &Runtime), of: Subject, with: (Option<Chosen>, Option<AreaHold>)) -> Starting {
+fn start(ctx: &Context, (commands, calls): (&Commands, &Runtime), of: SubjectOwned, with: (Option<Chosen>, Option<AreaHold>)) -> Starting {
     let (caller, how) = (commands.caller(), how(ctx));
     let (voice, area) = with;
     let (starting, has_voice) = (Arc::new(()), voice.is_some());
@@ -295,7 +295,7 @@ fn targets(ctx: &Context, commands: &Commands) -> Vec<Target> {
             targets.extend(heads.iter().filter(|head| place.rect.contains(head.hit.center())).cloned());
         }
         targets.push(Target {
-            of: Subject::Tile(tile.seen.tile),
+            of: SubjectOwned::Tile(tile.seen.tile),
             hit: place.rect,
             lit: place.rect,
             name: tile.seen.title.clone(),
@@ -325,7 +325,7 @@ fn heads(timeline: TimelineSeenOwned) -> Vec<Target> {
         let hit = lit.with_max_x(end.min(lit.max.x));
         hit.is_positive().then_some(())?;
         Some(Target {
-            of: Subject::Track(track.track.first()?.track),
+            of: SubjectOwned::Track(track.track.first()?.track),
             hit,
             lit,
             name: track.name.to_string(),
@@ -376,8 +376,8 @@ mod tests {
     fn a_lane_is_taken_at_its_head_and_lights_up_whole() {
         let targets = heads(timeline(rect(110, 100, 400, 80)));
         assert_eq!(
-            targets.iter().map(|target| target.of).collect::<Vec<_>>(),
-            [TrackId(1), TrackId(2)].map(Subject::Track)
+            targets.iter().map(|target| target.of.clone()).collect::<Vec<_>>(),
+            [TrackId(1), TrackId(2)].map(SubjectOwned::Track)
         );
         let first = targets.first().expect("two lanes");
         assert_eq!(first.hit, Rect::from_min_max(egui::pos2(10.0, 100.0), egui::pos2(110.0, 140.0)));

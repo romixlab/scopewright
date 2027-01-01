@@ -125,6 +125,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-44 Job runs for agents](features/ai/AI-44-job-runs.md): A program gives an agent 20 jobs on a bench of made-up devices, checks each, and writes the counts into a table.
 - 🐛 [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART ends with one byte too many, its length.
 - 🚧 [AI-46 Skill for agents](features/ai/AI-46-skill-for-agents.md): An agent that has no connection to the app learns from a short skill which command, script or package does a job.
+- 🚧 [AI-47 Install the skill for agents](features/ai/AI-47-skill-install.md): A click or `scopewright self skill install` puts the skill into the folders of the person's agents and keeps it at the release in use.
 
 ## Devices (`DEV`)
 
@@ -384,6 +385,12 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 - 🚧 [FILE-31 Joints bound to tracks](features/file/FILE-31-pose-sets.md): A pose set says which track moves which joint of a robot, and commands tell how the robot stands at any time.
 - 🚧 [FILE-32 Robot view](features/file/FILE-32-robot-view.md): A robot in the pose of the playhead, its joints bound to tracks in a list, and the import of a robot or a mesh.
+- 🚧 [FILE-33 Joint found by a move](features/file/FILE-33-joint-wizard.md): A move of one joint by hand tells which track moves it, with sign, ratio, zero and how sure that is.
+- ✅ [FILE-34 Pick between a robot and its lanes](features/file/FILE-34-pick-parts-and-lanes.md): A part of a robot and the lanes that move its joint light up together, and a click on one selects the other, in all windows.
+- ✅ [FILE-35 Setpoint and second recording as a ghost](features/file/FILE-35-ghosts-and-worst-moment.md): A robot shows see-through beside its setpoints or another recording, and a button goes to the largest error.
+- 🚧 [FILE-36 Robot in pictures, films and a row on the timeline](features/file/FILE-36-robot-in-pictures.md): Pictures and films show a robot in the pose of each frame's time; a lane shows it as a row of small pictures.
+- ✅ [FILE-37 Forces, colours and a path on a robot](features/file/FILE-37-forces-colours-path.md): A robot shows forces and torques as arrows, one quantity as the colour of its parts, and the path of a point.
+- 🧪 [FILE-38 Waveform files read](features/file/FILE-38-waveform-files.md): A VCD file of a simulation or a logic analyzer opens on the timeline, a track for each signal under its scopes.
 
 ## Data of a project (`DATA`)
 
@@ -412,6 +419,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off or Scopewright withdraws it.
 - 🚧 [DATA-24 Modules on PATH](features/data/DATA-24-modules-on-path.md): Programs named scopewright-NAME in the folders of PATH are listed as modules, and none is started by being found.
 - 🚧 [DATA-25 Menu entries of modules](features/data/DATA-25-module-menu-entries.md): Entries that a module in use names stand in the app's menus of lanes, selections, tables, devices and modules.
+- 🚧 [DATA-26 Menu entries that call their module](features/data/DATA-26-menu-entries-that-call-their-module.md): A menu entry can call its module about what was clicked. A call that may send or lose something asks each time.
 
 ## Network (`NET`)
 
@@ -459,6 +467,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [CAM-1 Camera lane](features/cam/CAM-1-camera-lane.md): A track of compressed video packets is a camera; its frames, key frames and gaps show, and commands go frame by frame.
 - 🚧 [CAM-2 Camera view](features/cam/CAM-2-camera-view.md): The frame at the playhead with its number and time, and buttons and keys that go frame by frame.
 - 🚧 [CAM-3 An agent's leave to see frames](features/cam/CAM-3-agents-see-frames.md): An agent gets no frame of a camera, in a picture, a film or data, until the person lets it see those of a project.
+- 🚧 [CAM-4 Record a camera beside the signals](features/cam/CAM-4-record-a-camera.md): A camera of the PC is an input of the Record panel; its frames record untouched beside the signals, each with its time and number.
 
 ## Dropped and superseded
 

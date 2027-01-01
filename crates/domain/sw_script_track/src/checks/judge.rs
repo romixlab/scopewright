@@ -6,10 +6,11 @@ use super::{Check, NO_SCRIPT, WAITS, ticks};
 use crate::check_runs::{CheckRuns, Why};
 use crate::check_said::{Said, error, summed};
 use crate::host::{Analysed, TrackHost};
+use sw_analyses_api::ScriptedInfoOwned;
 use sw_api_types::RunId;
 use sw_script_api::{CheckFoundOwned, ScriptInfoOwned, ScriptRevision};
 use sw_scripts::ScriptedSession as _;
-use sw_session_api::{JobId, JobStateOwned, ScriptedInfoOwned};
+use sw_session_api::{JobId, JobStateOwned};
 
 /// A check with what is known of it.
 pub(super) struct Seen<'a> {

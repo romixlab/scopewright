@@ -9,7 +9,7 @@ use crate::lead::Stand;
 use crate::logic_rows::LogicRows;
 use crate::place::Put;
 use crate::play::Playback;
-use crate::{compared, folds, glide, hints, linked, notes, place, transport};
+use crate::{compared, folds, glide, hints, notes, place, transport};
 use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, FloatSecs};
 use eventfull_timeline::active::TimelineId;
@@ -28,6 +28,7 @@ use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::{Commands, RunsExtent};
 use sw_delay::Frame as DrawnFrame;
+use sw_linked_ui::linked;
 use ve_theme::Tokens;
 
 /// The session time a fresh panel shows.
@@ -83,6 +84,8 @@ pub(crate) struct Drawn {
     looks: u64,
     /// The lanes that a value of any type splits into (TL-381).
     pub(crate) splits: sw_field_views_ui::Splits,
+    /// The lanes that other views give it (FILE-36).
+    given: crate::given_lanes::GivenLanes,
     /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
@@ -220,6 +223,7 @@ impl Drawn {
             drawn: false,
             looks,
             splits,
+            given: crate::given_lanes::GivenLanes::default(),
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
             lead: crate::lead::Lead::default(),
@@ -378,6 +382,7 @@ impl Drawn {
         self.marks.follow(&self.captures, &mut self.timeline);
         self.follow_looks(ui, commands);
         self.splits.take(commands, &mut self.layout);
+        self.given.follow(ui.ctx(), commands.focused(), &mut self.timeline);
         #[cfg(not(target_arch = "wasm32"))]
         self.filters.follow(ui.ctx(), commands, (&mut self.timeline, &self.view));
     }

@@ -11,6 +11,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub use sw_actors_api;
+pub use sw_analyses_api;
 pub use sw_api_types;
 pub use sw_areas_api;
 pub use sw_camera_api;

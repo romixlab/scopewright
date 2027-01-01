@@ -34,8 +34,23 @@ path = "tests/it/export_modules/programs/tracks.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "sw_test_calls"
+path = "tests/it/export_modules/programs/calls.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "sw_test_hostile_calls"
+path = "tests/it/export_modules/programs/hostile_calls.rs"
+test = false
+doc = false
+
 # the programs' alone; a browser starts no programs
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the modules that menu entries call, an honest and a hostile one (DATA-26)
+eventfull_call_program = { workspace = true }
+eventfull_call_trial = { workspace = true }
 eventfull_export_module = { workspace = true }
 eventfull_export_program = { workspace = true }
 eventfull_module_host = { workspace = true }
@@ -112,6 +127,11 @@ sw_devices_api = { workspace = true, features = ["local"] }
 sw_dfu = { workspace = true, features = ["test-support"] }
 sw_export_programs = { workspace = true }
 sw_fake_box = { workspace = true }
+# a made-up camera of the PC, recorded beside a device (CAM-4)
+eventfull_camera_in = { workspace = true, features = ["fakes"] }
+eventfull_packets = { workspace = true }
+sw_camera_in = { workspace = true, features = ["test-support"] }
+sw_camera_take = { workspace = true }
 # a camera made up in memory (CAM-1)
 sw_camera = { workspace = true, features = ["test-support"] }
 sw_camera_api = { workspace = true, features = ["local"] }
@@ -161,6 +181,7 @@ sw_script_api = { workspace = true, features = ["local"] }
 sw_script_rhai = { workspace = true }
 sw_session = { workspace = true }
 sw_exports_api = { workspace = true, features = ["local"] }
+sw_analyses_api = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
 sw_session_clock = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }

@@ -80,7 +80,7 @@ async fn an_agent_takes_a_table_in_with_an_importer_of_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_sound_a_capture_a_can_log_and_an_mcap_file_come_onto_the_timeline() {
+async fn a_sound_a_capture_a_can_log_and_files_of_values_come_onto_the_timeline() {
     let bench = bench();
     let folder = bench.root.path();
     let (wav, log, capture) = (folder.join("ice.wav"), folder.join("drive.txt"), folder.join("drive.pcapng"));
@@ -89,8 +89,16 @@ async fn a_sound_a_capture_a_can_log_and_an_mcap_file_come_onto_the_timeline() {
     std::fs::write(&capture, include_bytes!("../../../../../fuzz/corpus/can_log/export_pcapng")).expect("written");
     let mcap = folder.join("run.mcap");
     std::fs::write(&mcap, include_bytes!("../../../../../fuzz/corpus/mcap/by_hand")).expect("written");
+    let vcd = folder.join("adder.vcd");
+    std::fs::write(&vcd, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
     let mut tracks = 0;
-    for (name, at) in [("Audio", &wav), ("CAN log", &log), ("CAN log", &capture), ("MCAP", &mcap)] {
+    for (name, at) in [
+        ("Audio", &wav),
+        ("CAN log", &log),
+        ("CAN log", &capture),
+        ("MCAP", &mcap),
+        ("VCD", &vcd),
+    ] {
         let importer = named(&bench, name).await;
         let job = import(&bench, &Bench::person(), new(disk(at), importer, "")).await;
         let job = job.unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -99,6 +107,20 @@ async fn a_sound_a_capture_a_can_log_and_an_mcap_file_come_onto_the_timeline() {
         assert!(now > tracks, "{name} adds a track");
         tracks = now;
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_scopes_of_a_simulation_are_picked_with_the_settings() {
+    let bench = bench();
+    let vcd = bench.root.path().join("adder.vcd");
+    std::fs::write(&vcd, include_bytes!("../../../../../fuzz/corpus/vcd/all")).expect("written");
+    let importer = named(&bench, "VCD").await;
+    let picked = r#"{"tech.vhrd.scopewright-readers.vcd": {"scopes": ["top.cpu"]}}"#;
+    let job = import(&bench, &Bench::person(), new(disk(&vcd), importer, picked)).await;
+    assert_eq!(bench.ended(job.expect("begun")).await, JobStateOwned::Done);
+    let tracks = listed(&bench, everything()).await;
+    assert_eq!(tracks.len(), 4, "the clock, the number, the state and the event of the CPU");
+    assert!(tracks.iter().all(|track| track.name.as_str().contains("top.cpu.")));
 }
 
 #[tokio::test(start_paused = true)]
@@ -111,7 +133,10 @@ async fn what_an_importer_does_not_take_is_said() {
     assert_eq!(refused(&bench, new(disk(&at), audio.clone(), "")).await, ImporterError::Unread);
     assert_eq!(refused(&bench, new(text("a"), audio.clone(), "")).await, ImporterError::NeedsFile);
     assert_eq!(refused(&bench, new(text("a"), table, r#"{"no.group": {}}"#)).await, ImporterError::Settings);
-    let gone = StepRefOwned { id: MaxLen::new("vcd".to_owned()).expect("short"), ..audio };
+    let gone = StepRefOwned {
+        id: MaxLen::new("punched-cards".to_owned()).expect("short"),
+        ..audio
+    };
     assert_eq!(refused(&bench, new(text("a"), gone, "")).await, ImporterError::NoSuchImporter);
 }
 

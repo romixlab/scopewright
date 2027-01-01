@@ -11,7 +11,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::sw_api_types::{ActorKind, AnswerOwned, BlankedWhy, CursorId, Face, SessionTime, TileNumber, TrackRef, WidgetSourceOwned};
 use sw_api::sw_camera_api::{Camera as _, CameraFrame};
-use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, Subject};
+use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, SubjectOwned};
 use sw_api::sw_view_api::View as _;
 use sw_camera::fixtures::{Camera, FRAME};
 use sw_camera::{FramePicture, Pictures};
@@ -27,7 +27,7 @@ use crate::video_live::{App, HOW, film_as, go_on, open, part, part_of, pictures,
 use crate::ways_in::open_lane_menu;
 
 /// What the camera sees: a colour of its own.
-const PINK: Color32 = Color32::from_rgb(230, 20, 200);
+pub(crate) const PINK: Color32 = Color32::from_rgb(230, 20, 200);
 /// The least of a picture that it fills where it shows.
 const SEEN: f64 = 0.05;
 /// The entry of the menu of a camera's lane.
@@ -35,7 +35,7 @@ const ENTRY: &str = "Camera view\u{2026}";
 /// What the view calls the picture of the frame that [viewed] goes to.
 const PICTURE: &str = "Picture of frame 4";
 /// The connection of the agent.
-const AGENT: u32 = 1;
+pub(crate) const AGENT: u32 = 1;
 
 /// A decoder whose every picture is [PINK].
 struct Pink;
@@ -47,7 +47,7 @@ impl Pictures for Pink {
 }
 
 /// A camera in the project in front of `session`, its pictures decoded.
-fn recorded(session: &TestSession) -> TrackRef {
+pub(crate) fn recorded(session: &TestSession) -> TrackRef {
     session.commands().camera_pictures().set(Arc::new(Pink));
     Camera::of_frames(30).record(&session.commands().captures(), 1)
 }
@@ -66,7 +66,7 @@ fn viewed(h: &mut App, session: &TestSession, track: TrackRef) -> TileNumber {
 }
 
 /// An agent joins `session`; its calls.
-fn agent(session: &TestSession) -> CallContext {
+pub(crate) fn agent(session: &TestSession) -> CallContext {
     let commands = session.commands();
     let joining = Joining {
         name: "claude-code",
@@ -79,7 +79,7 @@ fn agent(session: &TestSession) -> CallContext {
 }
 
 /// The agent `cx` asks to see frames, and the person says yes.
-fn allowed(session: &TestSession, cx: &CallContext) {
+pub(crate) fn allowed(session: &TestSession, cx: &CallContext) {
     let served = session.served();
     let answers = async {
         loop {
@@ -98,16 +98,17 @@ fn allowed(session: &TestSession, cx: &CallContext) {
 }
 
 /// The picture of `what` for the caller of `cx`, and the part of it that shows the camera.
-fn taken(h: &mut App, session: &TestSession, (cx, what): (&CallContext, Subject)) -> (PictureOwned, f64) {
+pub(crate) fn taken(h: &mut App, session: &TestSession, (cx, what): (&CallContext, SubjectOwned)) -> (PictureOwned, f64) {
     let served = session.served();
-    let picture = while_drawn(h, served.picture().take(cx, what, Percent::new(100))).unwrap_or_else(|why| panic!("{what:?}: {why:?}"));
+    let picture =
+        while_drawn(h, served.picture().take(cx, what.clone(), Percent::new(100))).unwrap_or_else(|why| panic!("{what:?}: {why:?}"));
     let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
     let pink = part_of(&image.rgba, PINK);
     (picture, pink)
 }
 
 /// Whether `picture` says that a camera is blank on it.
-fn is_blanked(picture: &PictureOwned) -> bool {
+pub(crate) fn is_blanked(picture: &PictureOwned) -> bool {
     picture.about.blanked.iter().any(|blanked| blanked.why == BlankedWhy::Camera)
 }
 
@@ -128,11 +129,11 @@ fn a_picture_of_an_agent_has_no_pixel_of_a_camera_until_it_is_allowed() {
     let mut h = app_on(session.clone());
     let tile = viewed(&mut h, &session, track);
     let (person, agent) = (CallContext::local(), agent(&session));
-    let what = Subject::Tile(tile);
-    let (_, pink) = taken(&mut h, &session, (&person, what));
+    let what = SubjectOwned::Tile(tile);
+    let (_, pink) = taken(&mut h, &session, (&person, what.clone()));
     assert!(pink > SEEN, "the person sees the camera: {pink}");
 
-    let (picture, pink) = taken(&mut h, &session, (&agent, what));
+    let (picture, pink) = taken(&mut h, &session, (&agent, what.clone()));
     assert_eq!(pink, 0.0, "no pixel of it");
     assert!(is_blanked(&picture), "and the agent is told why: {:?}", picture.about.blanked);
 
@@ -148,8 +149,8 @@ fn the_lane_of_a_camera_is_blank_for_an_agent_too() {
     let track = recorded(&session);
     let mut h = crate::ui::app_drawn(session.clone());
     let agent = agent(&session);
-    let lane = Subject::Lane(LanePicture { track: track.track, span: None, width: 800, height: 240 });
-    let (picture, _) = taken(&mut h, &session, (&agent, lane));
+    let lane = SubjectOwned::Lane(LanePicture { track: track.track, span: None, width: 800, height: 240 });
+    let (picture, _) = taken(&mut h, &session, (&agent, lane.clone()));
     assert!(is_blanked(&picture), "{:?}", picture.about.blanked);
     allowed(&session, &agent);
     let (picture, _) = taken(&mut h, &session, (&agent, lane));
@@ -165,7 +166,7 @@ fn a_film_of_an_agent_has_no_picture_of_a_camera_until_it_is_allowed() {
     let tile = viewed(&mut h, &session, track);
     let agent = agent(&session);
     let mut most = || {
-        let clip = film_as(&mut h, &session, &agent, (Subject::Tile(tile), HOW));
+        let clip = film_as(&mut h, &session, &agent, (SubjectOwned::Tile(tile), HOW));
         go_on(&mut h, &session, clip, 3);
         stop(&mut h, &session, clip);
         let frames = pictures(&session, clip);

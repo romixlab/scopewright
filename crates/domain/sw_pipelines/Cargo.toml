@@ -32,7 +32,7 @@ futures-lite = { workspace = true }
 # a part of a track, copied for a program that is given no more
 sw_reader = { workspace = true }
 sw_session = { workspace = true }
-sw_session_api = { workspace = true, features = ["std"] }
+sw_analyses_api = { workspace = true }
 # the runtime a job of a program needs, on a thread of its own
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 ww_si = { workspace = true, features = ["std"] }

@@ -75,7 +75,7 @@ impl Mark {
             None => ("author unknown".to_owned(), ph::QUESTION),
         };
         let on = match spots.iter().find_map(|(_, track)| *track) {
-            Some(track) => format!("on {}", crate::names::lane_name(captures, track)),
+            Some(track) => format!("on {}", sw_linked_ui::names::lane_name(captures, track)),
             None => "on the time".to_owned(),
         };
         Some(Self {

@@ -16,7 +16,8 @@ use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use sw_timeline_ui::{SPECTRUM_VIEW, SpectrumWidget, TimelinePanel};
+use sw_spectrum_ui::{SPECTRUM_VIEW, SpectrumWidget};
+use sw_timeline_ui::TimelinePanel;
 
 /// The tone of the clip, in hertz: a whole bin of a 4096-point FFT at [RATE].
 const TONE_HZ: f64 = 1_000.0;
@@ -108,7 +109,7 @@ fn read(h: &Harness<'_, State>) -> (TickSpan, String) {
 
 /// Sets the timeline's selection.
 fn set_selection(h: &mut Harness<'_, State>, commands: &Commands, to: Selection) {
-    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key());
     context.update(|shared| shared.selection = to).expect("selected");
     h.run_steps(3);
 }

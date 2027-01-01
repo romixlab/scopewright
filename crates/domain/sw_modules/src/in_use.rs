@@ -1,6 +1,6 @@
 //! The modules in use: the app's own, then the programs the person allowed.
 
-use crate::{Listed, PipelineModule};
+use crate::{CallModule, Listed, PipelineModule};
 use eventfull_reader_api::{ReaderInfoOwned, ReaderModuleDyn};
 use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
 use ww_si::Count;
@@ -24,7 +24,7 @@ pub struct WaitingReaders {
     pub offers: Vec<ReaderInfoOwned>,
 }
 
-/// The modules of steps, readers and pipelines in use.
+/// The modules of steps, readers, pipelines and calls in use.
 #[derive(Clone)]
 pub struct InUse {
     /// Those of steps, the app's own first.
@@ -33,10 +33,14 @@ pub struct InUse {
     pub readers: Vec<ReaderModule>,
     /// Those of pipelines, all of them programs.
     pub pipelines: Vec<PipelineModule>,
+    /// Those that a menu entry calls, all of them programs (DATA-26).
+    pub calls: Vec<CallModule>,
     /// The programs of steps or readers that wait for the person to allow them.
     pub waiting: Count<Item, u32>,
     /// The programs of pipelines that do.
     pub waiting_pipelines: Count<Item, u32>,
+    /// The programs with menu entries that call them that do.
+    pub waiting_calls: Count<Item, u32>,
     /// The readers of those of [waiting](Self::waiting) that have some, for the list of importers.
     pub waiting_readers: Vec<WaitingReaders>,
 }
@@ -66,8 +70,10 @@ impl InUse {
             steps: vec![steps],
             readers: vec![readers],
             pipelines: Vec::new(),
+            calls: Vec::new(),
             waiting: Count::new(0),
             waiting_pipelines: Count::new(0),
+            waiting_calls: Count::new(0),
             waiting_readers: Vec::new(),
         }
     }

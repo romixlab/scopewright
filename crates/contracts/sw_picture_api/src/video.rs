@@ -3,10 +3,11 @@
 //! A clip is an MP4 file with H.264 and AAC. An agent looks at one with `frame` and `sheet`; `file` tells the path, for
 //! the caller who does something with the film itself.
 
+use crate::{LanePicture, PICTURE_PATH_MAX, Picture, PictureError, Subject};
 #[cfg(feature = "std")]
-use crate::PictureOwned;
-use crate::{LanePicture, PICTURE_PATH_MAX, PICTURE_SIDE_MAX, PICTURE_SIDE_MIN, Picture, PictureError, Subject};
+use crate::{PictureOwned, side_fault};
 use sw_api_types::{ActorId, BlankedWhy, PC_MAX, PictureRect, SessionTime, TILE_TITLE_MAX, TileNumber, TimeRange, TrackId, TrackPair};
+use sw_poses_api::POSE_NAME_MAX;
 use sw_session_api::JobId;
 use ww_api::prelude::*;
 use ww_si::units::Frame;
@@ -56,12 +57,12 @@ pub trait VideoApi {
     /// Films `what` as it shows from now on: a lane on screen, a tile, or the place of an area. It runs until `stop`, or
     /// until `how.longest`. To see recorded time, `render` draws it without moving a view.
     #[effect(read)]
-    fn start(what: Subject, how: Filming) -> Result<ClipId, VideoError>;
+    fn start(what: Subject<'i>, how: Filming) -> Result<ClipId, VideoError>;
 
     /// As `start`, with the person's voice from a microphone, once the person allows it and picks the device. The person can
     /// answer to film without the voice: [ClipInfo::sounds] tells.
     #[effect(outbound)]
-    fn start_with_voice(what: Subject, how: Filming) -> Result<ClipId, VideoError>;
+    fn start_with_voice(what: Subject<'i>, how: Filming) -> Result<ClipId, VideoError>;
 
     /// Films the whole window that shows the caller's project, once the person allows it.
     #[effect(outbound)]
@@ -79,7 +80,7 @@ pub trait VideoApi {
     /// Draws a stretch of the caller's project frame by frame, off screen: no view moves. `session.jobs` tells how far it is
     /// and cancels it.
     #[effect(read)]
-    fn render(what: Scene, how: Rendering) -> Result<Rendered, VideoError>;
+    fn render(what: Scene<'i>, how: Rendering) -> Result<Rendered, VideoError>;
 
     /// Waits until a clip is ready or failed, at most `longest` and at most [WAIT_MAX], and answers how it stands then.
     #[effect(read)]
@@ -134,8 +135,8 @@ pub struct Filming {
 }
 
 /// What a film of recorded time shows. The playhead moves over the span.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32)]
-pub enum Scene {
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
+pub enum Scene<'i> {
     /// A lane of the caller's project with its head and the time axis.
     Lane {
         /// The lane, the span the playhead moves over and the size in points.
@@ -149,9 +150,24 @@ pub enum Scene {
         pair: TrackPair,
         /// What the playhead moves over.
         span: TimeRange,
-        /// Its width in points: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX].
+        /// Its width in points: [crate::PICTURE_SIDE_MIN] to [crate::PICTURE_SIDE_MAX].
         width: u16,
         /// Its height in points, as `width`.
+        height: u16,
+    },
+    /// A robot of the caller's project, on each frame in its pose at the playhead (FILE-36).
+    Robot {
+        /// Its pose set, as `poses.sets` names it.
+        set: MaxLen<&'i str, POSE_NAME_MAX>,
+        /// A lane of the project drawn below it with the time axis, its playhead at the time of the pose; `None`: the robot alone.
+        beside: Option<TrackId>,
+        /// What the playhead moves over.
+        span: TimeRange,
+        /// The time the lane shows at once, which moves along with the playhead; `None`: the whole span stands still.
+        follows: Option<Nanos<u64>>,
+        /// The width of the film in points: [crate::PICTURE_SIDE_MIN] to [crate::PICTURE_SIDE_MAX].
+        width: u16,
+        /// Its height in points, as `width`, the lane included.
         height: u16,
     },
 }
@@ -440,21 +456,27 @@ impl Rendering {
     }
 }
 
-impl Scene {
+/// Why nothing is drawn of a film of these sides, in points, over `span`.
+#[cfg(feature = "std")]
+fn film_fault(sides: [u16; 2], span: TimeRange) -> Option<&'static str> {
+    side_fault(sides).or((span.start >= span.end).then_some("the span of a film ends after it starts"))
+}
+
+/// Why no view follows the playhead with this much time shown at once.
+#[cfg(feature = "std")]
+fn follows_fault(follows: Option<Nanos<u64>>) -> Option<&'static str> {
+    let is_empty = follows.is_some_and(|follows| follows.get() == 0);
+    is_empty.then_some("the view shows more than nothing")
+}
+
+#[cfg(feature = "std")]
+impl SceneOwned {
     /// Why nothing is drawn of it: a side no axis has room in, or a span without a length.
     pub fn fault(&self) -> Option<&'static str> {
         match self {
-            Self::Lane { picture, follows } => {
-                let empty = follows.is_some_and(|follows| follows.get() == 0);
-                picture.fault().or(empty.then_some("the view shows more than nothing"))
-            }
-            Self::Xy { span, width, height, .. } => {
-                let fits = |side: &u16| (PICTURE_SIDE_MIN..=PICTURE_SIDE_MAX).contains(side);
-                let sides = [width, height].into_iter().all(fits);
-                (!sides)
-                    .then_some("a side of a picture is 100 to 4096 points")
-                    .or((span.start >= span.end).then_some("the span of a film ends after it starts"))
-            }
+            Self::Lane { picture, follows } => picture.fault().or(follows_fault(*follows)),
+            Self::Xy { span, width, height, .. } => film_fault([*width, *height], *span),
+            Self::Robot { span, follows, width, height, .. } => film_fault([*width, *height], *span).or(follows_fault(*follows)),
             Self::Unknown(_) => Some("a kind of scene this version does not know"),
         }
     }

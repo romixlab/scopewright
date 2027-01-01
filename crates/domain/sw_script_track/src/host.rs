@@ -3,12 +3,13 @@
 use crate::track::Tracks;
 use std::sync::Arc;
 use sw_actors::{Connection, ProjectKey};
+use sw_analyses_api::ScriptedInfoOwned;
 use sw_api_types::{ActorId, EntryRef, SessionTime, TrackRef};
 use sw_items::check_source::CheckSourceOwned;
 use sw_script_api::EntriesError;
 use sw_scripts::ScriptHost;
 use sw_session::{Editor, ItemError, Tapes};
-use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, ScriptedInfoOwned};
+use sw_session_api::{JobId, JobInfoOwned, JobStateOwned};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 

@@ -6,7 +6,7 @@ use egui::{Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo};
 use eventfull_dataset::Columns;
 use eventfull_dataset_view::{Across, PlotSpec};
 use sw_api::sw_api_types::DataRefOwned;
-use sw_panels::field::{self, DraggedField};
+use sw_fields_ui::{self as field, DraggedField};
 use ve_theme::{Tip, Tokens};
 
 /// The rooms of the axes, which take a column.

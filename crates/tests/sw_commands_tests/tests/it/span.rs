@@ -10,9 +10,10 @@ use crate::session::refused;
 use crate::spectrogram::SMALL;
 use crate::{Bench, TokioTasks};
 use std::sync::Arc;
+use sw_analyses_api::{Analyses as _, ResultLane, SpectrogramSettings};
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SelectionOwned, SessionTime, TimeRange, TrackId, TrackRef};
-use sw_session_api::{Analyses as _, JobStateOwned, Jobs as _, Project as _, ResultLane, Session as _, SessionError, SpectrogramSettings};
+use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use sw_session_host::HeldTasks;
 use sw_settings::{AnalysisKind, AnalysisSettings, SaveData};
 use sw_view_api::View as _;
@@ -123,7 +124,7 @@ async fn a_saved_span_spectrogram_opens_over_its_span() {
     let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(
         listed,
-        vec![sw_session_api::SpectrogramInfo { job: None, ..saved }],
+        vec![sw_analyses_api::SpectrogramInfo { job: None, ..saved }],
         "the same span, without its job"
     );
 }

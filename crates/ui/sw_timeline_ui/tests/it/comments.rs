@@ -142,7 +142,7 @@ fn line(track: TrackId, points: usize) -> ShapePiece {
 /// Selects the shape of `pieces`, and writes `text` in the composer on it.
 fn comment_on(h: &mut Harness<'_, State>, commands: &Commands, (pieces, text): (Vec<ShapePiece>, &str)) {
     let shape = Shape::new(ShapeKind::Stroke, pieces).expect("a line");
-    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key());
     context.update(|shared| shared.selection = Selection::shaped(shape, [])).expect("selected");
     h.hover_at(pos2(crate::SIZE[0] / 2.0, crate::SIZE[1] - 2.0));
     h.run_steps(2);

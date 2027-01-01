@@ -1,11 +1,11 @@
 //! A result of an analysis read back from a store: what a run of its producer says of its input and settings.
 
 use super::span;
+use sw_analyses_api::ResultLane;
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_producers::Recorded;
-use sw_session_api::ResultLane;
 
 /// A result of an analysis found in a store: its input, its settings and its track.
 pub(crate) struct Found<S> {

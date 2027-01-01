@@ -19,6 +19,7 @@ pub fn check(data: &[u8]) -> bool {
         Err(other) => panic!("an error without a place: {other}"),
     };
     assert!(set.joints.len() <= POSE_JOINTS_MAX, "more joints than a set binds");
+    assert!(set.setpoints.len() <= set.joints.len(), "a setpoint without a joint");
     // escapes may make a text longer than it was, and then too long
     if let Ok(written) = write(&set) {
         assert_eq!(read(&written).as_ref(), Ok(&set), "it reads back as another set:\n{written}");

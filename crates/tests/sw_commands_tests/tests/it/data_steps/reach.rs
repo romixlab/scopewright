@@ -87,6 +87,19 @@ fn no_command_can_allow_a_module() {
     assert!(letting.is_empty(), "these sound as if they let a module in: {letting:?}");
 }
 
+/// The skill goes into folders that steer the person's other agents, so the person alone installs it (AI-47): no command
+/// speaks of it, by its name or by what it takes.
+#[test]
+fn no_command_can_install_the_skill_for_agents() {
+    let model = sw_commands::api();
+    let mut all = Vec::new();
+    commands(&model, &model.root, "", &mut all);
+    let speaks = |text: &str| text.contains("skill");
+    let found = all.iter().filter(|(path, args, _)| speaks(&path.to_lowercase()) || speaks(args));
+    let found: Vec<&str> = found.map(|(path, ..)| path.as_str()).collect();
+    assert!(found.is_empty(), "a click or an answer at a terminal installs the skill, no command: {found:?}");
+}
+
 /// A program that waits cannot be named: the answer is that of a module that does not exist.
 #[tokio::test(start_paused = true)]
 async fn a_module_that_is_not_in_use_cannot_be_reached() {

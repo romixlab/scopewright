@@ -12,7 +12,7 @@ use ve_theme::props::hint;
 /// What stands in the menu while some entries wait for the columns.
 const NOT_READ: &str = "Some modules have entries for certain columns: they show once this table alone is picked and read";
 
-/// The entries of modules that fit a table. A choice opens what the app's own menu opens, and starts nothing by itself.
+/// The entries of modules that fit a table. A choice opens what the app's own menu opens, or has the window call the module.
 #[derive(Clone)]
 pub struct ModuleMenu {
     entries: Arc<dyn Fn() -> Vec<Entry> + Send + Sync>,
@@ -68,6 +68,7 @@ impl ModuleMenu {
                 step: step.id.as_str().to_owned(),
             })),
             Runs::Export(format) => Some(StepsWish::Export(format)),
+            Runs::Call(entry) => Some(StepsWish::Call(entry)),
             // they are off in the menu of a table
             Runs::Reader(_) | Runs::Pipeline(_) => None,
         }
@@ -91,5 +92,6 @@ pub(crate) fn wish(path: DataPathOwned, chosen: StepsWish) -> DataWish {
         StepsWish::Step(step) => DataWish::StepOf(path, step),
         StepsWish::Recipe => DataWish::Recipe(path),
         StepsWish::Export(format) => DataWish::ExportAs(path, format),
+        StepsWish::Call(entry) => DataWish::CallModule(path, entry),
     }
 }

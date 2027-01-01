@@ -12,8 +12,10 @@ use std::sync::Arc;
 use sw_actors::ProjectKey;
 use sw_api_types::{ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TrackId};
 use sw_areas::Seen;
+use sw_capture::eventfull_store::Store;
 use sw_picture_api::{
-    LanePicture, PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILES_MAX, TileInfoOwned, XyPicture,
+    LanePicture, PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, RobotPictureOwned, SubjectOwned, TILES_MAX, TileInfoOwned,
+    XyPicture,
 };
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
@@ -85,6 +87,8 @@ pub enum Framed {
     Lane(LanePicture),
     /// Two series of the project against each other, drawn for the picture alone.
     Xy(XyPicture),
+    /// A robot of the project at a time, drawn for the picture alone (FILE-36).
+    Robot(RobotPictureOwned),
 }
 
 /// The caller of `cx`, as one who asked nobody.
@@ -117,6 +121,12 @@ pub fn cameras<H: PictureHost>(process: &H, cx: &CallContext) -> Result<CameraLe
     } else {
         CameraLeave::None
     })
+}
+
+/// Refuses a robot whose pose set the project in `store` does not have: an agent draws those of its own project alone.
+pub(crate) fn check_set(store: &Store, set: &str) -> Result<(), PictureError> {
+    // the call tells of no set why it is none: `poses.get` does
+    sw_poses::kept::check(store, set).map_err(|_told_by_poses| PictureError::NotDrawn)
 }
 
 /// What `given` answers, `None` past [PICTURE_WAIT_MAX].
@@ -178,23 +188,29 @@ impl<'a, H: PictureHost> PictureArea<'a, H> {
     }
 
     /// The picture of `what` for the caller, without asking anyone.
-    async fn taken(&self, cx: &CallContext, what: Subject, scale: Percent<u8>) -> Reply<PictureOwned> {
-        let view = match what {
-            Subject::Area(area) => return self.area(cx, area),
-            Subject::Track(track) => Framed::Track(track),
-            Subject::Tile(tile) => Framed::Tile { tile, title: None },
-            Subject::Lane(lane) => {
-                self.check_drawn(cx, lane.fault(), &[lane.track])?;
-                Framed::Lane(lane)
-            }
-            Subject::Xy(xy) => {
-                self.check_drawn(cx, xy.fault(), &[xy.pair.x.track, xy.pair.y.track])?;
-                Framed::Xy(xy)
-            }
-            Subject::Unknown(_) => return Err(invalid(0, "a kind of subject this version does not know")),
-        };
+    async fn taken(&self, cx: &CallContext, what: SubjectOwned, scale: Percent<u8>) -> Reply<PictureOwned> {
+        if let SubjectOwned::Area(area) = what {
+            return self.area(cx, area);
+        }
+        self.check_subject(cx, &what)?;
+        let view = framed(what).ok_or_else(|| invalid(0, "a kind of subject this version does not know"))?;
         check_scale(1, scale)?;
         self.photograph(cx, (view, self.viewer(cx)?), scale).await
+    }
+
+    /// Refuses a subject drawn for the picture alone that is asked for wrongly or that the caller's project does not hold.
+    fn check_subject(&self, cx: &CallContext, what: &SubjectOwned) -> Reply<()> {
+        match what {
+            SubjectOwned::Lane(lane) => self.check_drawn(cx, lane.fault(), &[lane.track]),
+            SubjectOwned::Xy(xy) => self.check_drawn(cx, xy.fault(), &[xy.pair.x.track, xy.pair.y.track]),
+            SubjectOwned::Robot(robot) => {
+                self.check_drawn(cx, robot.fault(), &[])?;
+                let session = self.process.session_of(cx)?;
+                check_set(session.tapes().captures().store(), &robot.set).map_err(CallError::Api)
+            }
+            // the app looks for these on the screen, and answers when they are not there
+            SubjectOwned::Area(_) | SubjectOwned::Track(_) | SubjectOwned::Tile(_) | SubjectOwned::Unknown(_) => Ok(()),
+        }
     }
 
     /// Refuses what has a `fault`, and `tracks` with one the caller's project does not hold: an agent draws its own alone.
@@ -260,6 +276,18 @@ impl<'a, H: PictureHost> PictureArea<'a, H> {
     }
 }
 
+/// What the app is asked to draw for `what`; `None` for an area, whose picture is kept, and for a kind of a later version.
+fn framed(what: SubjectOwned) -> Option<Framed> {
+    match what {
+        SubjectOwned::Track(track) => Some(Framed::Track(track)),
+        SubjectOwned::Tile(tile) => Some(Framed::Tile { tile, title: None }),
+        SubjectOwned::Lane(lane) => Some(Framed::Lane(lane)),
+        SubjectOwned::Xy(xy) => Some(Framed::Xy(xy)),
+        SubjectOwned::Robot(robot) => Some(Framed::Robot(robot)),
+        SubjectOwned::Area(_) | SubjectOwned::Unknown(_) => None,
+    }
+}
+
 /// Refuses a `scale` that is none, argument `arg` of the call.
 fn check_scale(arg: u8, scale: Percent<u8>) -> Reply<()> {
     match scale.get() {
@@ -294,7 +322,7 @@ impl<H: PictureHost> sw_picture_api::Pictures for PictureArea<'_, H> {
         Ok(MaxLen::new(tiles).expect("cut to TILES_MAX"))
     }
 
-    async fn take(&self, cx: &CallContext, what: Subject, scale: Percent<u8>) -> Reply<PictureOwned> {
+    async fn take(&self, cx: &CallContext, what: SubjectOwned, scale: Percent<u8>) -> Reply<PictureOwned> {
         self.taken(cx, what, scale).await
     }
 
@@ -319,7 +347,7 @@ impl<H: PictureHost> sw_picture_api::Pictures for PictureArea<'_, H> {
     async fn save(
         &self,
         cx: &CallContext,
-        what: Subject,
+        what: SubjectOwned,
         scale: Percent<u8>,
         path: MaxLen<String, PICTURE_PATH_MAX>,
     ) -> Reply<PictureSize> {
@@ -342,7 +370,7 @@ impl<H: PictureHost> sw_picture_api::Pictures for PictureArea<'_, H> {
     async fn save(
         &self,
         _cx: &CallContext,
-        _what: Subject,
+        _what: SubjectOwned,
         _scale: Percent<u8>,
         _path: MaxLen<String, PICTURE_PATH_MAX>,
     ) -> Reply<PictureSize> {

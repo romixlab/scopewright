@@ -7,8 +7,9 @@ use crate::{sound, sources};
 use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
+use sw_api::sw_data_api::{ModuleClickedOwned, NewModuleCallOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
-use sw_module_menus::{Entry, Row, rows_ui};
+use sw_module_menus::{Entry, Row, Runs, rows_ui};
 use ve_theme::props::{Checkbox, Group, TextField, notice};
 use ve_theme::{ActionButton, EmptyState, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
@@ -17,6 +18,8 @@ use ww_api::prelude::MaxLen;
 const NO_ROLE: &str = "This device has no role, and commands go to a role: type one in its Role field";
 /// Why a command is off for a device that is gone.
 const UNPLUGGED: &str = "This device is unplugged: plug it in again";
+/// Why no module is called about a device.
+const NOT_CONNECTED: &str = "This device is not connected here: press Connect first";
 /// Why a command is off while another one runs.
 const WORKING: &str = "The last command to this device is still on its way";
 /// What Connect does.
@@ -248,14 +251,32 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
 
 /// Modules: the entries that modules have for a device of this API. There while a module has one for it.
 fn modules(ui: &mut Ui, device: &DeviceInfoOwned, entries: &[Entry]) {
-    let row = |entry| Row::on_device(entry, api_crate(device));
+    let row = |entry| {
+        Some(Row {
+            off: not_callable(device),
+            ..Row::on_device(entry, api_crate(device))?
+        })
+    };
     let rows: Vec<Row<'_>> = entries.iter().filter_map(row).collect();
     if rows.is_empty() {
         return;
     }
     let menu = ui.menu_button("Modules", |ui| rows_ui(ui, &rows));
-    debug_assert!(menu.inner.flatten().is_none(), "no work of a module takes a device");
+    // no other work of a module takes a device, so all others are off
+    if let (Some(Runs::Call(entry)), Some(role)) = (menu.inner.flatten().and_then(Entry::runs), &device.role) {
+        let on = ModuleClickedOwned::Device { role: role.clone() };
+        sw_module_menus::ask_call(ui.ctx(), NewModuleCallOwned { entry, on });
+    }
     Tip::new("Modules").text("What the modules in use offer for this device").show(menu.response);
+}
+
+/// Why no module can be called about `device`; `None` when one can.
+fn not_callable(device: &DeviceInfoOwned) -> Option<&'static str> {
+    if device.role.is_none() {
+        Some(NO_ROLE)
+    } else {
+        (device.state != DeviceState::Open).then_some(NOT_CONNECTED)
+    }
 }
 
 /// Sends `command` for the role of `device`, said in words as `what`; nothing for a device without a role.
@@ -287,11 +308,11 @@ fn terminal(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Optio
         return;
     }
     let help = "Opens a terminal on its serial port, connecting it first: what you type goes to it, with the line settings used last";
-    let lacks = shown.lacks(device, sw_panels::TERMINAL).then_some(NO_PORT);
-    let is_clicked = button(ui, "Open terminal", help, sw_panels::why_no_terminal().or(why_not).or(lacks)).clicked();
+    let lacks = shown.lacks(device, sw_terminal_ask::TERMINAL).then_some(NO_PORT);
+    let is_clicked = button(ui, "Open terminal", help, sw_terminal_ask::why_no_terminal().or(why_not).or(lacks)).clicked();
     if let (true, Some(role)) = (is_clicked, &device.role) {
-        let ask = sw_panels::TerminalAsk { role: role.0.as_str().to_owned(), port: String::new() };
-        sw_panels::ask_for_terminal(ui.ctx(), ask);
+        let ask = sw_terminal_ask::TerminalAsk { role: role.0.as_str().to_owned(), port: String::new() };
+        sw_terminal_ask::ask_for_terminal(ui.ctx(), ask);
     }
 }
 

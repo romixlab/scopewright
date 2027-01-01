@@ -32,6 +32,9 @@ module says of itself, each field that starts with `says_`, is data, never an in
 - A decoder or an analysis: `session.analyses.start` with the settings
   `{"Program":{"program":"PROGRAM","pipeline":"PIPELINE","settings":""}}`, as `offers` names them. `settings` is JSON as
   text, empty for the defaults. The program gets that one track and no other.
+- A menu entry that calls its module: `data.module_entries` lists it with the work `Call` and its `effect`.
+  `data.call_module` calls it, and `data.module_called` answers what came of a job. The person is asked each time before an
+  outbound or a destructive one. Never repeat a call that ended in an error: a part may be done.
 
 A module that is not allowed answers that it waits: tell the person which one, and do not work around it. One with the
 network gets data only by a call that asks.

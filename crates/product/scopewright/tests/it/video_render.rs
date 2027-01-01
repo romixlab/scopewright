@@ -11,9 +11,9 @@ use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{ActorKind, Face, RunId, SeriesChannel, SessionTime, TimeRange, TrackId, TrackPair};
 use sw_api::sw_picture_api::video::{
-    ClipEnd, ClipInfoOwned, ClipSound, ClipStateOwned, Rendered, Rendering, Scene, SceneSound, Speed, Videos as _,
+    ClipEnd, ClipInfoOwned, ClipSound, ClipStateOwned, Rendered, Rendering, SceneOwned, SceneSound, Speed, Videos as _,
 };
-use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, Subject, XyPicture};
+use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, SubjectOwned, XyPicture};
 use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use sw_commands::Limits;
 use wire_weaver::{CallContext, ConnectionId};
@@ -111,7 +111,7 @@ fn brightness(rgba: &[u8]) -> Vec<f64> {
 }
 
 /// How far the brightness of `frame` is from that of `picture`, on average.
-fn loss(frame: &MovieFrame, picture: &PictureOwned) -> f64 {
+pub(crate) fn loss(frame: &MovieFrame, picture: &PictureOwned) -> f64 {
     let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
     assert_eq!(frame.size, [image.width, image.height], "as large as its picture");
     let (film, still) = (brightness(&frame.rgba), brightness(&image.rgba));
@@ -162,7 +162,7 @@ impl Bench {
     }
 
     /// The agent's picture of `what`.
-    fn taken(&mut self, what: Subject) -> PictureOwned {
+    fn taken(&mut self, what: SubjectOwned) -> PictureOwned {
         let (cx, served) = (agent(), self.session.served());
         while_drawn(&mut self.h, served.picture().take(&cx, what, Percent::new(100))).expect("a picture")
     }
@@ -170,7 +170,7 @@ impl Bench {
     /// All the time the lane of `track` holds.
     fn whole(&mut self, track: TrackId) -> TimeRange {
         let lane = LanePicture { track, span: None, width: LANE.0, height: LANE.1 };
-        self.taken(Subject::Lane(lane)).about.timelines[0].range.expect("a span")
+        self.taken(SubjectOwned::Lane(lane)).about.timelines[0].range.expect("a span")
     }
 
     /// The middle of what the lane of `track` holds.
@@ -180,7 +180,7 @@ impl Bench {
     }
 
     /// The agent asks for a film.
-    fn render(&mut self, scene: Scene, how: Rendering) -> Rendered {
+    fn render(&mut self, scene: SceneOwned, how: Rendering) -> Rendered {
         let (cx, served) = (agent(), self.session.served());
         while_drawn(&mut self.h, served.picture().video().render(&cx, scene, how)).expect("it is drawn")
     }
@@ -229,12 +229,12 @@ impl Bench {
         let (track, _) = self.lane("X out");
         let whole = self.whole(track);
         let picture = LanePicture { track, span: Some(whole), width: LANE.0, height: LANE.1 };
-        self.render(Scene::Lane { picture, follows: None }, LONG)
+        self.render(SceneOwned::Lane { picture, follows: None }, LONG)
     }
 }
 
 /// The middle of `frame` of a film at 30 frames a second.
-fn within(frame: u64) -> Duration {
+pub(crate) fn within(frame: u64) -> Duration {
     Duration::from_nanos((2 * frame + 1) * 1_000_000_000 / 60)
 }
 
@@ -248,7 +248,7 @@ fn each_frame_of_an_xy_film_is_the_picture_of_its_time() {
     let mut bench = bench(&[]);
     let pair = bench.pair();
     let start = bench.middle(pair.x.track);
-    let scene = Scene::Xy { pair, span: range(start, SHOWN), width: SIDE, height: SIDE };
+    let scene = SceneOwned::Xy { pair, span: range(start, SHOWN), width: SIDE, height: SIDE };
     let rendered = bench.render(scene, SLOW);
     let info = bench.settled(rendered);
     assert_eq!(info.state, ClipStateOwned::Ready(ClipEnd::Done));
@@ -261,7 +261,7 @@ fn each_frame_of_an_xy_film_is_the_picture_of_its_time() {
     let frames = [0u8, 4, 8];
     let stills = frames.map(|frame| {
         let at = Some(at(start + passed(frame.into())));
-        bench.taken(Subject::Xy(XyPicture { pair, at, width: SIDE, height: SIDE }))
+        bench.taken(SubjectOwned::Xy(XyPicture { pair, at, width: SIDE, height: SIDE }))
     });
     for (place, frame) in frames.into_iter().enumerate() {
         let shown = movie.frame(within(frame.into())).expect("a frame");
@@ -286,15 +286,15 @@ fn a_lane_that_follows_shows_the_time_around_the_playhead() {
     let shown = SHOWN / 5;
     let lane = |span| LanePicture { track, span: Some(span), width: LANE.0, height: LANE.1 };
     let follows = Some(Nanos::new(shown.unsigned_abs()));
-    let rendered = bench.render(Scene::Lane { picture: lane(range(start, SHOWN)), follows }, SLOW);
+    let rendered = bench.render(SceneOwned::Lane { picture: lane(range(start, SHOWN)), follows }, SLOW);
     let info = bench.settled(rendered);
     assert_eq!(info.state, ClipStateOwned::Ready(ClipEnd::Done));
     assert_eq!(info.sounds.len(), 0, "a film without a sound");
 
     let frame = bench.movie(rendered).frame(within(4)).expect("the middle one");
     let middle = start + passed(4);
-    let own = bench.taken(Subject::Lane(lane(range(middle - shown / 2, shown))));
-    let first = bench.taken(Subject::Lane(lane(range(start, shown))));
+    let own = bench.taken(SubjectOwned::Lane(lane(range(middle - shown / 2, shown))));
+    let first = bench.taken(SubjectOwned::Lane(lane(range(start, shown))));
     let (own, first) = (loss(&frame, &own), loss(&frame, &first));
     assert!(own < PLAYHEAD_LOSS_MAX, "the time around the playhead: {own}");
     assert!(own < first, "not the start of the span: {own} and {first}");
@@ -318,7 +318,7 @@ fn a_film_at_the_speed_of_the_recording_has_the_sound_of_its_lane() {
             width: LANE.0,
             height: LANE.1,
         };
-        let rendered = bench.render(Scene::Lane { picture, follows: None }, how);
+        let rendered = bench.render(SceneOwned::Lane { picture, follows: None }, how);
         let info = bench.settled(rendered);
         assert_eq!(info.state, ClipStateOwned::Ready(ClipEnd::Done), "{name}");
         assert_eq!(&info.sounds[..], sounds, "{name}");
@@ -355,9 +355,9 @@ fn a_second_film_waits_for_the_first_and_one_cancelled_as_it_waits_is_never_draw
         width: LANE.0,
         height: LANE.1,
     };
-    let short = Scene::Lane { picture, follows: None };
+    let short = SceneOwned::Lane { picture, follows: None };
     let first = bench.long();
-    let [given_up, second] = [(); 2].map(|()| bench.render(short, SLOW));
+    let [given_up, second] = [(); 2].map(|()| bench.render(short.clone(), SLOW));
     bench.draws(first);
     bench.cancel(given_up);
     assert_eq!(why(&bench.settled(given_up)), "It was cancelled", "while the first is drawn");
@@ -375,7 +375,7 @@ fn a_span_with_more_samples_than_a_view_draws_is_refused_before_a_frame() {
     let mut bench = bench(&[("timeline.xy_samples_max", "1000")]);
     let pair = bench.pair();
     let span = bench.whole(pair.x.track);
-    let rendered = bench.render(Scene::Xy { pair, span, width: SIDE, height: SIDE }, SLOW);
+    let rendered = bench.render(SceneOwned::Xy { pair, span, width: SIDE, height: SIDE }, SLOW);
     let info = bench.settled(rendered);
     assert!(why(&info).starts_with("This view draws the first 1000 of"), "{}", why(&info));
     assert_eq!(info.frames.get(), 0);
@@ -397,7 +397,7 @@ fn a_film_the_disk_is_short_for_waits_for_the_person() {
     };
     let clips = bench.session.commands().clips();
     for goes_on in [false, true] {
-        let rendered = bench.render(Scene::Lane { picture, follows: None }, SLOW);
+        let rendered = bench.render(SceneOwned::Lane { picture, follows: None }, SLOW);
         let asks = |_: &ClipInfoOwned| clips.asking().contains(&rendered.clip);
         film_until(&mut bench.h, &bench.session, rendered.clip, ("the question", asks));
         assert_eq!(bench.info(rendered).frames.get(), 0, "no frame before the answer");

@@ -7,13 +7,12 @@ use crate::analyses::analysed;
 use crate::bursts::ended;
 use crate::project::at;
 use std::time::Duration;
+use sw_analyses_api::{Analyses as _, RateInfoOwned, RateSettingsOwned, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::TrackRef;
 use sw_capture_api::{Capture as _, TrackFilterOwned, TrackKind};
 use sw_commands::RunsExtent;
-use sw_session_api::{
-    Analyses as _, History as _, JobId, JobStateOwned, Project as _, RateInfoOwned, RateSettingsOwned, ResultLane, Session as _,
-};
+use sw_session_api::{History as _, JobId, JobStateOwned, Project as _, Session as _};
 use ww_si::Nanos;
 
 /// Nanoseconds in a millisecond.

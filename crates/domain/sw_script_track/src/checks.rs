@@ -23,10 +23,11 @@ use lane::LaneRead;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 use sw_actors::{Connection, ProjectKey};
+use sw_analyses_api::{ScriptedInfoOwned, ScriptedSettingsOwned};
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_script_api::{CheckFoundOwned, CheckResultOwned, ChecksOwned, ENTRIES_MAX, EntryPlace, EntryRuns, ScriptUse};
 use sw_scripts::ScriptedSession as _;
-use sw_session_api::{ChangeKind, JobId, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
+use sw_session_api::{ChangeKind, JobId, SessionError};
 use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
@@ -354,10 +355,10 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_analyses_api::ResultLane;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_api_types::{RunId, TrackId};
     use sw_script_api::{ScriptId, ScriptRevision};
-    use sw_session_api::ResultLane;
 
     fn time(at: i64) -> SessionTime {
         SessionTime::new(Nanos::new(at))

@@ -266,8 +266,8 @@ fn resolution(reader: &Reader) -> Nanos<u64> {
     Nanos::new(u64::try_from(1_000_000_000 / steps.max(1)).unwrap_or(1).max(1))
 }
 
-/// A clock that counts nanoseconds from the first packet.
-fn clock() -> ClockDefOwned {
+/// A clock that counts nanoseconds from the start of a file, such as its first packet.
+pub fn clock() -> ClockDefOwned {
     const PER_SECOND: u64 = 1_000_000_000;
     ClockDefOwned {
         key: ClockKey(1),

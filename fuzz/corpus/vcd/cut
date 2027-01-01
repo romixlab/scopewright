@@ -1,0 +1,33 @@
+$date a day $end
+$version by hand $end
+$timescale 100 fs $end
+$scope module top $end
+$var wire 1 ! clk $end
+$var reg 9 " bus [8:0] $end
+$scope module cpu $end
+$var wire 1 ! clk $end
+$var real 64 # u $end
+$var string 1 $ state $end
+$var event 1 % go $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+0!
+bx "
+r1.5 #
+sIDLE $
+x%
+$end
+#10005
+1!
+b01ZXLHWU- "
+1%
+#20000
+0!
+1!
+$comment nothing 1! $end
+r-2e3 #
+sRUN $
+#30

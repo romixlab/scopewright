@@ -22,6 +22,8 @@ typetag = { workspace = true }
 ve_widget = { workspace = true }
 # the session's commands, the runner of the view's requests, and the dedicated views of each trait
 sw_panels = { workspace = true }
+sw_terminal_ask = { workspace = true }
+sw_fields_ui = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
 # the command API's local traits: hub, layouts and devices through the gate

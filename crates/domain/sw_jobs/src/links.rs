@@ -75,8 +75,8 @@ pub fn computing_unshown(store: &Store, known: &Known) -> Vec<TrackId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_analyses_api::{ProgrammedInfoOwned, ProgrammedSettingsOwned, ResultLane};
     use sw_api_types::RunId;
-    use sw_session_api::{ProgrammedInfoOwned, ProgrammedSettingsOwned, ResultLane};
     use ww_api::prelude::MaxLen;
     use ww_si::Count;
 

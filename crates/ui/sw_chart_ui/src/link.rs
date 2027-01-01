@@ -8,7 +8,7 @@ use std::sync::Arc;
 use sw_api_types::TrackId;
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_chart_tracks::{Figure, Marked, Spec, start_of};
-use sw_timeline_ui::view_context;
+use sw_linked_ui::view_context;
 use ve_chart::Hit;
 use ve_chart_ui::Card;
 

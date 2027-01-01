@@ -170,6 +170,15 @@ pub fn mcap_reader() -> ReaderId {
     }
 }
 
+/// The app's own reader of VCD files (FILE-38).
+#[must_use]
+pub fn vcd_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::VCD.to_owned(),
+    }
+}
+
 /// The app's own reader of sound files without a header, whose settings say what they hold (FILE-23).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn raw_sound_reader() -> ReaderId {

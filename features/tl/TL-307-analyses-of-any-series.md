@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_jobs/src/series.rs
   - crates/domain/sw_jobs/src/xy.rs
   - crates/domain/sw_sound/src/spectrum.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/mod.rs
+  - crates/ui/sw_spectrum_ui/src/lib.rs
   - crates/ui/sw_timeline_ui/src/xy.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/any_series.rs

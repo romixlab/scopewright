@@ -5,7 +5,7 @@
 
 use crate::analysis_calls::{Analysis, Call, Done, compute_or_remove};
 use sw_api::Caller;
-use sw_api::sw_session_api::{Analyses as _, OperatorInfoOwned};
+use sw_api::sw_analyses_api::{Analyses as _, OperatorInfoOwned};
 use sw_api_types::TrackRef;
 
 /// The call that splits series track `input` into a track per channel, said in words, as a call to send.

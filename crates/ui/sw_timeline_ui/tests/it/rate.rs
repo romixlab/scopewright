@@ -11,9 +11,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, JobId, JobInfoOwned, JobStateOwned, Jobs as _, RateInfoOwned, RateSettingsOwned, Session as _,
-};
+use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, RateInfoOwned, RateSettingsOwned};
+use sw_api::sw_session_api::{JobId, JobInfoOwned, JobStateOwned, Jobs as _, Session as _};
 use sw_api_types::TrackRef;
 use sw_capture_api::Capture as _;
 use sw_commands::Commands;

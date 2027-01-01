@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, SessionSpan};
 use sw_devices::VoiceSource;
-use sw_picture_api::Subject;
+use sw_picture_api::SubjectOwned;
 use sw_picture_api::video::VideoError;
 use sw_session_host::lock::locked;
 use wire_weaver::ConnectionId;
@@ -39,7 +39,7 @@ pub struct VoiceWanted {
     /// The caller's connection: a window answers its own call at once.
     pub connection: ConnectionId,
     /// What is filmed.
-    pub what: Subject,
+    pub what: SubjectOwned,
     /// When the film ends by itself; `None`: once it is stopped.
     pub longest: Option<Millis<u64>>,
 }
@@ -122,7 +122,7 @@ fn wake<H: PictureHost>(process: &H) {
 pub(crate) struct Film {
     pub(crate) by: ActorId,
     pub(crate) connection: ConnectionId,
-    pub(crate) what: Subject,
+    pub(crate) what: SubjectOwned,
     pub(crate) longest: Option<Millis<u64>>,
 }
 

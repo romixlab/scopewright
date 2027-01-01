@@ -96,10 +96,11 @@ Scopewright builds on sibling projects, taken by git:
 | Crate | Layer | Description |
 |---|---|---|
 | [`sw_actors_api`](crates/contracts/sw_actors_api) | contracts | Actors, policies by effect, grants and approvals: who may do what without asking |
+| [`sw_analyses_api`](crates/contracts/sw_analyses_api) | contracts | Analysis commands: spectrograms, bursts, rates, filters, heat maps, operators, scripts, programs and packet lanes over the tracks of a session |
 | [`sw_api`](crates/contracts/sw_api) | contracts | The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect |
 | [`sw_api_types`](crates/contracts/sw_api_types) | contracts | Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors |
 | [`sw_areas_api`](crates/contracts/sw_areas_api) | contracts | Area commands: what the person drew around in a window, listed, looked at, given to an agent and let go |
-| [`sw_camera_api`](crates/contracts/sw_camera_api) | contracts | Camera commands: the frame of a recorded camera at a time, the steps from frame to frame, the Camera view, and an agent's leave to see frames |
+| [`sw_camera_api`](crates/contracts/sw_camera_api) | contracts | Camera commands: the frame of a recorded camera at a time, the steps from frame to frame, the Camera view, an agent's leave to see frames, and the cameras of this PC as inputs |
 | [`sw_can_items`](crates/contracts/sw_can_items) | contracts | What a signal file makes of the frames of a CAN bus as items on tracks: messages with their signals, and the value of one signal |
 | [`sw_capture_api`](crates/contracts/sw_capture_api) | contracts | Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements |
 | [`sw_charts_api`](crates/contracts/sw_charts_api) | contracts | Chart commands: a chart of numbers from its description as JSON, read or written to an SVG, PDF or PNG file |
@@ -129,6 +130,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_dissect`](crates/foundation/sw_dissect) | foundation | Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree |
 | [`sw_filter`](crates/foundation/sw_filter) | foundation | The core of every filter of items: tests of the named fields of an item, joined by and, or, not, answered in one walk over it |
 | [`sw_guide`](crates/foundation/sw_guide) | foundation | What an agent is told of Scopewright: the start text, worked calls by topic, what the app can do and the search over it |
+| [`sw_item_text`](crates/foundation/sw_item_text) | foundation | The items of tracks told as text, the same wherever a person or an agent reads them: acts of the Who track, I2C transactions, USB PD messages |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_lines`](crates/foundation/sw_lines) | foundation | Logic lines as a decoder reads them: levels as changes in time, the filter of short pulses before every decoder of lines, and what says how good the input was |
 | [`sw_mesh`](crates/foundation/sw_mesh) | foundation | Meshes out of files: STL, glTF, OBJ, 3MF and COLLADA read in plain Rust within limits, with parts, colours, unit and up axis, and a coarse copy for small pictures |
@@ -144,11 +146,14 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
 | [`sw_agent`](crates/domain/sw_agent) | domain | Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life |
+| [`sw_agent_skill`](crates/domain/sw_agent_skill) | domain | Puts the skill for coding agents of an installed release into the folders those agents read, renews it and takes it away, and leaves what it did not make |
 | [`sw_areas`](crates/domain/sw_areas) | domain | The areas a person drew around in a window: their pictures, who holds and who may see one, and what a comment on one keeps of it |
 | [`sw_attach`](crates/domain/sw_attach) | domain | Decoders attached to the sources of a session: attaching, detaching, how fast they decode, and their tracks as sources |
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
 | [`sw_calls`](crates/domain/sw_calls) | domain | What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run |
 | [`sw_camera`](crates/domain/sw_camera) | domain | Recorded cameras: which track is one, the frame at a time and the ones beside it, where frames are missing, how its packets are told |
+| [`sw_camera_in`](crates/domain/sw_camera_in) | domain | The cameras of this PC as inputs: listed without opening one, opened by a leave alone, previewed, set up and recorded beside the signals |
+| [`sw_camera_take`](crates/domain/sw_camera_take) | domain | A camera's frames recorded onto a run as the camera sent them: a packet track, with each frame's time, number and flags beside it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
 | [`sw_chart_board`](crates/domain/sw_chart_board) | domain | The open chart tiles of the app: what each shows, and what a command wants it to show |
@@ -233,6 +238,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
 | [`sw_step_tries`](crates/domain/sw_step_tries) | domain | A step tried on a table given with a call: the steps there are, the checks of what was given, the run and its answer |
 | [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
+| [`sw_take`](crates/domain/sw_take) | domain | What every take on a thread of its own shares, a sound card's, a camera's or live traffic's: its stop and its end, the notices it keeps, the pauses between tries |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
 | [`sw_traffic`](crates/domain/sw_traffic) | domain | Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs |
@@ -240,6 +246,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
+| [`sw_waves`](crates/domain/sw_waves) | domain | The waveforms of simulations and logic analyzers: VCD files read into a track for each signal, and how its items are told |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_i2c_lines`](crates/decoders/sw_decode_i2c_lines) | decoders | I2C transactions decoded from logic lines: starts and stops, addresses, bytes and who acknowledged |
@@ -252,6 +259,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_agent_ui`](crates/ui/sw_agent_ui) | ui | The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for |
 | [`sw_areas_ui`](crates/ui/sw_areas_ui) | ui | Select anything: the drawing tools of a window, the menu beside a drawing, the comment on an area |
 | [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | What a sound card adds to the Record panel: its gain, set-up, technical details and trouble, and the toasts of its takes |
+| [`sw_camera_in_ui`](crates/ui/sw_camera_in_ui) | ui | What a camera adds to the Record panel: its set-up, preview, size an hour and trouble, and the bottom bar's entry that closes it |
 | [`sw_camera_ui`](crates/ui/sw_camera_ui) | ui | The Camera view: the frame at the playhead, its number and time, and the steps from frame to frame |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_chart_ui`](crates/ui/sw_chart_ui) | ui | The chart tile: one tile for every kind of chart of recorded tracks, linked to the timeline |
@@ -261,12 +269,14 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
 | [`sw_export_ui`](crates/ui/sw_export_ui) | ui | The export window: what is exported, the format, its settings, a preview, and the file it goes to |
 | [`sw_field_views_ui`](crates/ui/sw_field_views_ui) | ui | Fields of tracks in the views of the timeline: the lanes a track's parts split into, lanes of dragged fields, and the paths of an XY view |
+| [`sw_fields_ui`](crates/ui/sw_fields_ui) | ui | A field dragged by its name: picked up from any widget, its menu, the views it can be dropped on, and the command a drop sends |
 | [`sw_filter_ui`](crates/ui/sw_filter_ui) | ui | The line a filter is typed in: what is wrong marked, the names that fit at the cursor offered |
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The tile of an I2C bus: its power, chips, registers and transactions |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection, driven by the shared view, and the value of every track at the playhead |
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |
+| [`sw_linked_ui`](crates/ui/sw_linked_ui) | ui | What the views of a project's tracks share: one view context, the project each follows, the names of lanes, and what a view offers the export window |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_logic_ui`](crates/ui/sw_logic_ui) | ui | The logic analyzer panel: channels, rate, depth, trigger, and the state of the capture |
 | [`sw_module_form`](crates/ui/sw_module_form) | ui | The settings of a module as a form, made from the model the module gives: a module the app has never seen gets the same rows as one of its own |
@@ -283,8 +293,10 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_script_track_ui`](crates/ui/sw_script_track_ui) | ui | The scripts tied to places of the timeline: their lane, their menus, and the card that asks before their first play |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |
+| [`sw_spectrum_ui`](crates/ui/sw_spectrum_ui) | ui | The Spectrum view: the level of a series against frequency over the selection or live, with its tones, cursors, limits and export |
 | [`sw_spi_ui`](crates/ui/sw_spi_ui) | ui | The panel of an SPI bus: its transfers, and one to send |
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
+| [`sw_terminal_ask`](crates/ui/sw_terminal_ask) | ui | The way to a terminal from any panel: what a control asks for, the tile that takes it up, and the tile of a shell on this PC |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
 | [`sw_traffic_ui`](crates/ui/sw_traffic_ui) | ui | The Live traffic panel: the network cards and USB buses of this PC, what a capture of them sees and where it goes, and its start |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |

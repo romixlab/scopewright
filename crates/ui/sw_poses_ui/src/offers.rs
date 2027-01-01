@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use sw_api_types::{FieldRefOwned, RoleOwned, SourceRefOwned, TrackId};
 use sw_capture::eventfull_store::{LaneTrack, TrackFacts};
 use sw_commands::{Commands, TrackFields};
-use sw_panels::field::{COLUMN_HAS_NO_TIME, DraggedField, FieldKind};
+use sw_fields_ui::{COLUMN_HAS_NO_TIME, DraggedField, FieldKind};
 use sw_poses_api::NumberPickOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
@@ -21,6 +21,9 @@ const LONG_NAME: &str = "The name of this track is longer than a binding holds."
 /// Why a field of a track that is gone is not taken.
 const GONE: &str = "The project does not have this track any more.";
 
+/// A number of a track, by the track's device and path.
+pub(crate) type Named = (SourceRefOwned, NumberPickOwned);
+
 /// A number of a track.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Offer {
@@ -28,6 +31,8 @@ pub(crate) struct Offer {
     pub(crate) name: String,
     pub(crate) source: SourceRefOwned,
     pub(crate) number: NumberPickOwned,
+    /// The symbol of its unit; empty where the track tells none beforehand, as a series of samples.
+    pub(crate) unit: String,
 }
 
 /// The numbers a joint can be bound to.
@@ -50,14 +55,19 @@ pub(crate) fn read(commands: &Commands) -> Result<Offers, String> {
     let mut seen = HashSet::new();
     for facts in tracks.facts().filter(|facts| facts.project.is_none()) {
         let Ok(source) = source_of(facts) else { continue };
-        for number in numbers(commands.held_fields(facts.id)) {
-            let offer = Offer { name: name(&source, &number), source: source.clone(), number };
+        for (number, unit) in numbers(commands.held_fields(facts.id)) {
+            let offer = Offer {
+                name: name(&source, &number),
+                source: source.clone(),
+                number,
+                unit,
+            };
             if offers.list.len() >= OFFERS_MAX.get() as usize {
                 offers.is_cut = true;
                 break;
             }
             // each take of a device has a track of its own, and a binding takes them all
-            if seen.insert(offer.clone()) {
+            if seen.insert((offer.source.clone(), offer.number.clone())) {
                 offers.list.push(offer);
             }
         }
@@ -79,14 +89,18 @@ fn source_of(facts: &TrackFacts) -> Result<SourceRefOwned, &'static str> {
     Ok(SourceRefOwned { role: RoleOwned(role), path })
 }
 
-/// The numbers among `fields`.
-fn numbers(fields: TrackFields) -> Vec<NumberPickOwned> {
+/// The numbers among `fields`, each with its unit.
+fn numbers(fields: TrackFields) -> Vec<(NumberPickOwned, String)> {
     match fields {
         TrackFields::Items(fields) => {
             let numbers = fields.iter().filter(|field| field.shows == sw_api::sw_session_api::FieldShows::Number);
-            numbers.filter_map(|field| field_number(field.path.as_str())).collect()
+            numbers
+                .filter_map(|field| Some((field_number(field.path.as_str())?, field.unit.as_str().to_owned())))
+                .collect()
         }
-        TrackFields::Samples(channels) => (0..channels).map(|channel| NumberPickOwned::Channel(Index::new(channel))).collect(),
+        TrackFields::Samples(channels) => (0..channels)
+            .map(|channel| (NumberPickOwned::Channel(Index::new(channel)), String::new()))
+            .collect(),
         TrackFields::None => Vec::new(),
     }
 }
@@ -104,7 +118,7 @@ fn field_number(path: &str) -> Option<NumberPickOwned> {
 /// # Errors
 ///
 /// Why it is bound to nothing by it.
-pub(crate) fn of_field(commands: &Commands, field: &DraggedField) -> Result<(SourceRefOwned, NumberPickOwned), &'static str> {
+pub(crate) fn of_field(commands: &Commands, field: &DraggedField) -> Result<Named, &'static str> {
     match field.kind {
         FieldKind::Column => return Err(COLUMN_HAS_NO_TIME),
         FieldKind::Words => return Err(WORDS),

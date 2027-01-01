@@ -4,7 +4,7 @@ title: A closed project's tiles, an untouched untitled project
 status: done
 summary: Closing a project closes its tiles; a project opened or made replaces an untitled one nobody touched.
 code:
-  - crates/ui/sw_timeline_ui/src/linked.rs
+  - crates/ui/sw_linked_ui/src/linked.rs
   - crates/product/scopewright/src/window.rs
   - crates/domain/sw_commands/src/window.rs
   - crates/domain/sw_commands/src/opening.rs

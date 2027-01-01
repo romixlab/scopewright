@@ -5,7 +5,7 @@ status: done
 summary: An event table lists any events track's events, a row each with its decoder's fields, linked to the timeline.
 code:
   - crates/ui/sw_timeline_ui/src/table.rs
-  - crates/ui/sw_timeline_ui/src/live.rs
+  - crates/ui/sw_linked_ui/src/live.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/views.rs
   - crates/ui/sw_timeline_ui/tests/it/live.rs

@@ -4,9 +4,9 @@
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
 use crate::sending::{SENDS_NOW, carried};
+use sw_analyses_api::{AnalysisSettingsOwned, PROGRAM_ID_MAX};
 use sw_api_types::Effects;
 use sw_modules::InUse;
-use sw_session_api::{AnalysisSettingsOwned, PROGRAM_ID_MAX};
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;

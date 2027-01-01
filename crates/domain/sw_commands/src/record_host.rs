@@ -2,13 +2,13 @@
 
 use crate::process::Process;
 use crate::state::Session;
-use crate::working::{PROJECT_CLOSED, denied, within};
+use crate::working::{Fixed, PROJECT_CLOSED, denied, within};
 use crate::{Commands, acting};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};
 use sw_api_types::SessionId;
-use sw_capture_api::{RecordErrorOwned, RecordSpecOwned, RecordStartedOwned};
+use sw_capture_api::{CaptureError, RecordErrorOwned, RecordSpecOwned, RecordStartedOwned};
 use sw_devices::{HubPort, KeptInput};
 use sw_recording::hub::Bench;
 use sw_recording::keeper::Keeper;
@@ -19,7 +19,7 @@ use sw_recording::sources::Inputs;
 use sw_recording::waiting::WaitingLane;
 use sw_recording::{RecordHost, RecordedSession};
 use sw_session::Tapes;
-use sw_session_api::ChangeKind;
+use sw_session_api::{ChangeKind, InputInfoOwned};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use sw_session_host::mounts::{Devices, Seated};
@@ -132,6 +132,10 @@ impl RecordHost for Process {
         Self::note(self, what);
     }
 
+    async fn outside_inputs(self: &Arc<Self>) -> Vec<(InputInfoOwned, String)> {
+        crate::camera_inputs::as_inputs(self).await
+    }
+
     fn mounted(self: &Arc<Self>, backend: Arc<dyn MountBackend>, seated: Seated<'_>) -> Arc<dyn MountBackend> {
         acting::around(backend, self, seated)
     }
@@ -144,14 +148,30 @@ pub(crate) async fn record(
     spec: RecordSpecOwned,
 ) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
     let of = process.fixed(cx)?;
-    // a sound card listed but not open yet is opened for its recording
-    let asked = sw_recording::record::Asked::of(&*of.1, spec);
-    let asked = sw_recording::record::connect(process, cx, asked).await;
+    let (spec, cameras) = crate::camera_record::split(spec);
+    let cameras = crate::camera_record::Wanted::of(process, cx, cameras)?;
     let held = crate::session::HeldBefore::of(&of.1).await;
-    let started = within(&of, sw_recording::record::record(process, cx, &of, asked)).await?;
+    let started = match (cameras, spec) {
+        (None, Some(spec)) => within(&of, record_devices(process, cx, &of, spec)).await?,
+        (Some(cameras), spec) => within(&of, cameras.record(cx, &of, spec)).await?,
+        (None, None) => return Err(CallError::Api(CaptureError::NoSources.into())),
+    };
     sw_script_track::recording(process, &of.1, connection(cx), true);
     held.attach_new(process, cx, &of.1).await;
     Ok(started)
+}
+
+/// Records what `spec` names of the devices in `of`, the caller's project.
+pub(crate) async fn record_devices(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    of: &Fixed,
+    spec: RecordSpecOwned,
+) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
+    // a sound card listed but not open yet is opened for its recording
+    let asked = sw_recording::record::Asked::of(&*of.1, spec);
+    let asked = sw_recording::record::connect(process, cx, asked).await;
+    sw_recording::record::record(process, cx, of, asked).await
 }
 
 impl Commands {

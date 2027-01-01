@@ -64,7 +64,8 @@ fn line(tone: Tone, text: String) -> Line {
 mod tests {
     use super::super::tests::told;
     use super::*;
-    use sw_api::sw_session_api::{Db, InputRate};
+    use sw_api::sw_analyses_api::Db;
+    use sw_api::sw_session_api::InputRate;
     use ww_api::prelude::MaxLen;
 
     /// An input in `state` that PipeWire shares.

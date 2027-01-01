@@ -4,7 +4,7 @@ use eventfull_module_api::{PlaceOwned, RunsOwned, ShapeOwned};
 use eventfull_module_host::EntryOff;
 use sw_data_api::{ModuleWork, StepModuleInfoOwned};
 use sw_export::Modules;
-use sw_modules::{InUse, Listed};
+use sw_modules::{CallModule, InUse, Listed};
 use sw_step_tries::{module_info, reference, said};
 
 /// Why an entry that asks for a command of the app is off.
@@ -44,7 +44,25 @@ pub(crate) fn modules<'m>(modules: &'m InUse, exports: &'m Modules) -> Vec<Modul
         let formats = program.formats.iter().map(|info| info.id.as_str());
         add(&mut all, (program.shape, info), (ModuleWork::Export, formats));
     }
+    for module in &modules.calls {
+        let shape = &module.file.shape;
+        let info = StepModuleInfoOwned {
+            says_label: said(&shape.label),
+            says_version: said(&shape.version),
+            is_program: true,
+            has_network: module.has_network,
+        };
+        add(&mut all, (shape, info), (ModuleWork::Call, called(module)));
+    }
     all
+}
+
+/// The calls that the entries of `module` make.
+fn called(module: &CallModule) -> impl Iterator<Item = &str> {
+    module.file.shape.entries.iter().filter_map(|entry| match &entry.runs {
+        RunsOwned::Call { name, .. } => Some(name.as_str()),
+        _ => None,
+    })
 }
 
 fn of<M: ?Sized, I>(module: &Listed<M, I>) -> (&ShapeOwned, StepModuleInfoOwned) {
@@ -70,6 +88,7 @@ fn add<'m>(
 /// The kind of work the contract `id` is for; `None` for one the app has no use for yet.
 fn work_of(contract: &str) -> Option<ModuleWork> {
     let known = [
+        (eventfull_call_api::CONTRACT.id, ModuleWork::Call),
         (eventfull_step_api::CONTRACT.id, ModuleWork::Step),
         (eventfull_reader_api::CONTRACT.id, ModuleWork::Reader),
         (eventfull_pipeline_api::CONTRACT.id, ModuleWork::Pipeline),
@@ -82,7 +101,8 @@ fn work_of(contract: &str) -> Option<ModuleWork> {
 pub(crate) fn named(runs: &RunsOwned) -> Option<(ModuleWork, &str)> {
     match runs {
         RunsOwned::Work { contract, name } => Some((work_of(contract)?, name)),
-        RunsOwned::Panel { .. } | RunsOwned::Host { .. } | RunsOwned::Call { .. } | RunsOwned::Newer(_) => None,
+        RunsOwned::Call { name, .. } => Some((ModuleWork::Call, name)),
+        RunsOwned::Panel { .. } | RunsOwned::Host { .. } | RunsOwned::Newer(_) => None,
     }
 }
 
@@ -92,14 +112,16 @@ impl Module<'_> {
         if let Some(off) = off {
             return Some(off.to_string());
         }
-        let RunsOwned::Work { contract, .. } = runs else {
-            return Some(NO_COMMANDS.to_owned());
+        let contract = match runs {
+            RunsOwned::Work { contract, .. } => contract.as_str(),
+            RunsOwned::Call { .. } => eventfull_call_api::CONTRACT.id,
+            _ => return Some(NO_COMMANDS.to_owned()),
         };
         let Some((work, id)) = named(runs) else {
             return Some(format!("the app runs no work of the contract {contract} yet"));
         };
         let Some((_, offered)) = self.works.iter().find(|(known, _)| *known == work) else {
-            let is_served = self.shape.serves.iter().any(|served| served.contract.crate_id == *contract);
+            let is_served = self.shape.serves.iter().any(|served| served.contract.crate_id == contract);
             let why = if is_served {
                 "its module is not allowed to do this: allow it in the Settings window, on the page Module programs"
             } else {
@@ -115,6 +137,8 @@ impl Module<'_> {
 /// Why `work` does not start from `place`, whatever was clicked there; `None`: it does.
 pub(crate) const fn off_at(work: ModuleWork, place: &PlaceOwned) -> Option<&'static str> {
     match (place, work) {
+        // the entry stands where its module takes what is clicked
+        (_, ModuleWork::Call) => None,
         (PlaceOwned::Device { .. }, _) => Some(NOT_ON_DEVICE),
         (PlaceOwned::Table { .. }, ModuleWork::Step | ModuleWork::Export)
         | (PlaceOwned::Lane { .. } | PlaceOwned::Selection { .. }, ModuleWork::Pipeline | ModuleWork::Export)

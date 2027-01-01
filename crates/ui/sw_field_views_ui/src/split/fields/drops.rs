@@ -10,8 +10,8 @@ use std::sync::Arc;
 use sw_api_types::{EntryRef, FieldRefOwned, TrackId};
 use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_commands::Commands;
+use sw_fields_ui::{self as field, DraggedField, FieldKind, Put, offer};
 use sw_panels::Api;
-use sw_panels::field::{self, DraggedField, FieldKind, Put, offer};
 use ww_api::prelude::MaxLen;
 
 /// The least room across the lanes in which a field is dropped for a new lane, in points.

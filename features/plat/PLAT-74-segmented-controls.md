@@ -5,7 +5,7 @@ status: done
 summary: Every group of buttons is one piece, vhrd_egui's segmented control, and the bottom bar's transport is its transport widget.
 code:
   - crates/ui/sw_timeline_ui/src/transport/bar.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/plot.rs
+  - crates/ui/sw_spectrum_ui/src/plot.rs
   - crates/ui/sw_tree_ui/src/header.rs
   - crates/ui/sw_tree_ui/src/label.rs
   - crates/ui/sw_tree_ui/src/stream.rs

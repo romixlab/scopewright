@@ -4,13 +4,13 @@
 use super::chart::{Drawn, Shows, Spread, chart};
 use super::toolbar::{self, Tool};
 use super::trace::{Trace, value};
-use crate::linked::Reading;
 use eventfull_timeline::input::input_map;
 use eventfull_view::histogram::{Bins, PowerLaw, Range, Scale, Settings, TrackValues, raised, span_text};
 use eventfull_view::{Highlight, Shared, ViewContext, ViewLink, group_digits};
 use serde::{Deserialize, Serialize};
 use sw_api_types::eventfull_core::ItemRef;
 use sw_capture::eventfull_store::{EventReads, StoreError};
+use sw_linked_ui::linked::Reading;
 use ve_chart::{Hit, Side};
 use ve_chart_ui::{Card, ChartResponse, ChartView, Drag};
 

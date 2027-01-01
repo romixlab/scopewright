@@ -4,28 +4,37 @@
 //! wait for the disk and runs off the caller's thread.
 
 use crate::Commands;
+use crate::asked::Asked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{DataPathOwned, SessionTime};
+use std::sync::atomic::AtomicBool;
+use sw_api_types::{DataPathOwned, LimitError, SessionTime};
 use sw_capture::eventfull_store::Store;
+use sw_capture_api::CaptureError;
 use sw_data::seen::Mark;
 use sw_data_commands::write_entry;
+use sw_poses::ghost::{self, Ghost, ghost_at};
 use sw_poses::kept::Kept;
 use sw_poses::moment::{Moment, moment_at};
 use sw_poses::robot::Reading;
-use sw_poses::{Answer, import, kept, meshes, robot};
+use sw_poses::trace::{Most, Way};
+use sw_poses::worst::{self, Search};
+use sw_poses::{Answer, arrows, colours, find, import, kept, meshes, robot};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned, PoseErrorOwned, PoseMomentOwned, PoseSetOwned,
-    PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned,
+    ArrowBindingOwned, ArrowPlaceOwned, ArrowScale, ArrowShows, ArrowsAtOwned, BaseBindingOwned, ColourBindingOwned, ColoursAtOwned,
+    GhostMomentOwned, GhostOf, JointBindingOwned, MoveFoundOwned, MoveWantedOwned, POSE_NAME_MAX, POSE_TEXT_MAX, PartAtOwned,
+    PoseErrorOwned, PoseMomentOwned, PoseRunsOwned, PoseSetOwned, PoseSetsOwned, ROBOT_NAME_MAX, RobotPageOwned, SetpointOwned,
+    TRACE_ITEMS_MAX, TraceAtOwned, TraceBindingOwned, WORST_ITEMS_MAX, WorstMomentsOwned, WorstSearchOwned,
 };
 use sw_robot::{Folder, Robot};
 use sw_session_host::host::blocking;
+use sw_track_reads::{NumbersOver, numbers_over, told_by};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::IndexFrom1;
 use ww_si::units::Item;
+use ww_si::{Count, IndexFrom1};
 
 /// What a call of the area answers.
 type Reply<T> = Result<T, CallError<PoseErrorOwned>>;
@@ -36,6 +45,12 @@ type RobotName = MaxLen<String, ROBOT_NAME_MAX>;
 
 /// The name of the work on pose sets, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-poses";
+
+/// Most searches for the largest error one session runs at once: each holds the samples it compares.
+const WORST_SEARCHES_MAX: u8 = 2;
+
+/// Most paths one session reads at once, those of its views among them.
+const TRACES_MAX: u8 = 4;
 
 /// The `poses` area, as [Commands](crate::Commands) serves it.
 pub struct PosesArea<'a> {
@@ -64,16 +79,25 @@ impl<'a> PosesArea<'a> {
         &self,
         cx: &CallContext,
         (name, at): (Name, Option<SessionTime>),
-        told: impl FnOnce(&Moment, &Reading) -> Answer<T> + Send + 'static,
+        told: impl FnOnce(&PoseSetOwned, &Moment, &Reading) -> Answer<T> + Send + 'static,
     ) -> Reply<T> {
         let work = move |session: &Session| {
-            let playhead = || session.view().get().cursors.playhead.ok_or(CallError::Api(PoseErrorOwned::NoPlayhead));
-            let at = at.map_or_else(playhead, Ok)?;
+            let at = at_or_playhead(session, at)?;
             let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
             let moment = moment_at(session, (&set, &reading.robot), at).map_err(not_read)?;
-            told(&moment, &reading).map_err(CallError::Api)
+            told(&set, &moment, &reading).map_err(CallError::Api)
         };
         self.off(cx, work).await
+    }
+
+    /// What a pose set shows beside the pose at a time, the kind that `told` tells.
+    async fn beside<T: Send + 'static>(
+        &self,
+        cx: &CallContext,
+        asked: (Name, Option<SessionTime>),
+        told: fn(&PoseSetOwned, &Moment) -> T,
+    ) -> Reply<T> {
+        self.at(cx, asked, move |set, moment, _| Ok(told(set, moment))).await
     }
 }
 
@@ -118,6 +142,40 @@ impl Commands {
         let tasks = Arc::clone(&session.tasks);
         let work = move || moment_at(&*session, (&posed.set, &posed.reading.robot), at).map_err(not_read);
         blocking(&*tasks, TASK, work).await?
+    }
+
+    /// Reads the pose `of` compares the robot of `posed` with `at` a time, off this thread. It is what `poses.ghost` tells, with
+    /// the place of every part.
+    ///
+    /// # Errors
+    ///
+    /// The project does not read, or a recording it names holds nothing of the pose set.
+    pub async fn ghosted(&self, posed: Arc<Posed>, of: GhostOf, at: SessionTime) -> Reply<Ghost> {
+        let session = self.shown();
+        let tasks = Arc::clone(&session.tasks);
+        let work = move || ghost_at(&*session, (&posed.set, &posed.reading.robot), (of, at)).map_err(not_compared);
+        blocking(&*tasks, TASK, work).await?
+    }
+
+    /// Reads the path of the traced point of `posed` up to `at` a time, off this thread. It is what `poses.trace` tells. A view
+    /// that no longer waits for it stops it.
+    ///
+    /// # Errors
+    ///
+    /// The pose set traces no point, the path has more samples than one read takes, or the project does not read.
+    pub async fn traced(&self, posed: Arc<Posed>, at: SessionTime) -> Reply<TraceAtOwned> {
+        let session = self.shown();
+        let asked = Asked::default();
+        let stop = Arc::clone(&asked.stop);
+        let place = session.pose_searches.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
+        let tasks = Arc::clone(&session.tasks);
+        let work = move || {
+            let _place = place;
+            trace_of(&session, (&posed.set, &posed.reading.robot), (at, &stop))
+        };
+        let path = blocking(&*tasks, TASK, work).await?;
+        drop(asked);
+        path
     }
 
     /// Runs `work` on the robot of `posed` and the folder of the shown project that its files lie in, off this thread: to read
@@ -171,6 +229,40 @@ fn not_read<E: core::fmt::Display>(error: CallError<E>) -> CallError<PoseErrorOw
     }
 }
 
+/// `at`, or the time of the playhead of `session`.
+fn at_or_playhead(session: &Session, at: Option<SessionTime>) -> Reply<SessionTime> {
+    let playhead = || session.view().get().cursors.playhead.ok_or(CallError::Api(PoseErrorOwned::NoPlayhead));
+    at.map_or_else(playhead, Ok)
+}
+
+fn too_many_traces() -> CallError<PoseErrorOwned> {
+    Error::unavailable(format!("{TRACES_MAX} paths are read already: wait for one of them")).into()
+}
+
+/// The path of the point `set` traces on `robot`, up to `at` a time.
+fn trace_of(session: &Session, (set, robot): (&PoseSetOwned, &Robot), (at, stop): (SessionTime, &AtomicBool)) -> Reply<TraceAtOwned> {
+    let way = Way::of(set, robot).map_err(CallError::Api)?;
+    way.read(session, at, Most { items_max: TRACE_ITEMS_MAX, stop })
+        .map_err(|error| past(error, TRACE_ITEMS_MAX))
+}
+
+/// Why two poses were not compared: more samples than a search reads, a recording that is not there, or a project that does not
+/// read.
+fn not_compared(error: CallError<CaptureError>) -> CallError<PoseErrorOwned> {
+    past(error, WORST_ITEMS_MAX)
+}
+
+/// Why a read of at most `items_max` samples gave nothing.
+fn past(error: CallError<CaptureError>, items_max: Count<Item, u32>) -> CallError<PoseErrorOwned> {
+    match error {
+        CallError::Api(CaptureError::Limit { .. }) => {
+            let limit = LimitError::TooMany { max: items_max.get() };
+            CallError::Api(PoseErrorOwned::Limit { limit })
+        }
+        other => told_by(other, |lookup| PoseErrorOwned::Lookup { lookup }),
+    }
+}
+
 impl sw_poses_api::Poses for PosesArea<'_> {
     async fn list(&self, cx: &CallContext) -> Reply<PoseSetsOwned> {
         self.read(cx, |store| Ok(kept::list(store))).await
@@ -209,8 +301,43 @@ impl sw_poses_api::Poses for PosesArea<'_> {
         .await
     }
 
+    async fn bind_setpoint(&self, cx: &CallContext, name: Name, setpoint: SetpointOwned) -> Reply<()> {
+        write_entry(
+            &**self.process,
+            cx,
+            (TASK, move |store, by| kept::bind_setpoint(store, by, (name.as_str(), setpoint))),
+        )
+        .await
+    }
+
+    async fn unbind_setpoint(&self, cx: &CallContext, name: Name, joint: RobotName) -> Reply<()> {
+        let unbind = move |store: &Arc<Store>, by| kept::unbind_setpoint(store, by, (name.as_str(), joint.as_str()));
+        write_entry(&**self.process, cx, (TASK, unbind)).await
+    }
+
     async fn bind_base(&self, cx: &CallContext, name: Name, base: Option<BaseBindingOwned>) -> Reply<()> {
         write_entry(&**self.process, cx, (TASK, move |store, by| kept::bind_base(store, by, (name.as_str(), base)))).await
+    }
+
+    async fn bind_arrow(&self, cx: &CallContext, name: Name, arrow: ArrowBindingOwned) -> Reply<()> {
+        write_entry(&**self.process, cx, (TASK, move |store, by| kept::bind_arrow(store, by, (name.as_str(), arrow)))).await
+    }
+
+    async fn unbind_arrow(&self, cx: &CallContext, name: Name, place: ArrowPlaceOwned, shows: ArrowShows) -> Reply<()> {
+        let unbind = move |store: &Arc<Store>, by| kept::unbind_arrow(store, by, (name.as_str(), (&place, shows)));
+        write_entry(&**self.process, cx, (TASK, unbind)).await
+    }
+
+    async fn scale_arrows(&self, cx: &CallContext, name: Name, scale: ArrowScale) -> Reply<()> {
+        write_entry(&**self.process, cx, (TASK, move |store, by| kept::scale_arrows(store, by, (name.as_str(), scale)))).await
+    }
+
+    async fn bind_colour(&self, cx: &CallContext, name: Name, colour: Option<ColourBindingOwned>) -> Reply<()> {
+        write_entry(&**self.process, cx, (TASK, move |store, by| kept::bind_colour(store, by, (name.as_str(), colour)))).await
+    }
+
+    async fn bind_trace(&self, cx: &CallContext, name: Name, trace: Option<TraceBindingOwned>) -> Reply<()> {
+        write_entry(&**self.process, cx, (TASK, move |store, by| kept::bind_trace(store, by, (name.as_str(), trace)))).await
     }
 
     async fn remove(&self, cx: &CallContext, name: Name) -> Reply<()> {
@@ -228,10 +355,86 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn pose(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<PoseMomentOwned> {
-        self.at(cx, (name, at), |moment, _| Ok(moment.told())).await
+        self.at(cx, (name, at), |_, moment, _| Ok(moment.told())).await
     }
 
     async fn part(&self, cx: &CallContext, name: Name, part: RobotName, at: Option<SessionTime>) -> Reply<PartAtOwned> {
-        self.at(cx, (name, at), move |moment, reading| moment.part(&reading.robot, part.as_str())).await
+        self.at(cx, (name, at), move |_, moment, reading| moment.part(&reading.robot, part.as_str())).await
+    }
+
+    async fn find(&self, cx: &CallContext, name: Name, wanted: MoveWantedOwned) -> Reply<MoveFoundOwned> {
+        let work = move |session: &Session| {
+            let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
+            let still = wanted.still.map(|still| numbers_over(session, still)).transpose().map_err(not_read)?;
+            let moved = numbers_over(session, wanted.moved).map_err(not_read)?;
+            let still = still.unwrap_or_else(NumbersOver::default);
+            find::find((&set, &reading.robot), &wanted, (&moved, &still)).map_err(CallError::Api)
+        };
+        self.off(cx, work).await
+    }
+    async fn runs(&self, cx: &CallContext, name: Name) -> Reply<PoseRunsOwned> {
+        let work = move |session: &Session| {
+            let Kept { set, .. } = kept::load(&store_of(session), name.as_str()).map_err(CallError::Api)?;
+            ghost::runs(session, &set).map_err(not_compared)
+        };
+        self.off(cx, work).await
+    }
+
+    async fn ghost(&self, cx: &CallContext, name: Name, of: GhostOf, at: Option<SessionTime>) -> Reply<GhostMomentOwned> {
+        let work = move |session: &Session| {
+            let at = at_or_playhead(session, at)?;
+            let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
+            let ghost = ghost_at(session, (&set, &reading.robot), (of, at)).map_err(not_compared)?;
+            Ok(ghost.told())
+        };
+        self.off(cx, work).await
+    }
+
+    async fn worst(&self, cx: &CallContext, search: WorstSearchOwned) -> Reply<WorstMomentsOwned> {
+        let place = self.process.session(cx)?.pose_searches.worst.place(WORST_SEARCHES_MAX);
+        let place = place.ok_or_else(|| Error::unavailable("2 such searches run already: wait for one of them".to_owned()))?;
+        // dropped with this call: a caller that leaves stops the search
+        let asked = Asked::default();
+        let stop = Arc::clone(&asked.stop);
+        let work = move |session: &Session| {
+            let _place = place;
+            let (Kept { set, .. }, reading) = with_robot(&store_of(session), search.name.as_str()).map_err(CallError::Api)?;
+            worst::check_joints(&set, &search.joints).map_err(CallError::Api)?;
+            let what = Search {
+                against: search.against,
+                range: search.range,
+                joints: &search.joints,
+                items_max: WORST_ITEMS_MAX,
+                stop: &stop,
+            };
+            worst::worst(session, (&set, &reading.robot), &what).map_err(not_compared)
+        };
+        let found = self.off(cx, work).await;
+        drop(asked);
+        found
+    }
+
+    async fn arrows(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<ArrowsAtOwned> {
+        self.beside(cx, (name, at), arrows::told).await
+    }
+
+    async fn colours(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<ColoursAtOwned> {
+        self.beside(cx, (name, at), colours::told).await
+    }
+
+    async fn trace(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<TraceAtOwned> {
+        let place = self.process.session(cx)?.pose_searches.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
+        // dropped with this call: a caller that leaves stops the read
+        let asked = Asked::default();
+        let stop = Arc::clone(&asked.stop);
+        let work = move |session: &Session| {
+            let _place = place;
+            let at = at_or_playhead(session, at)?;
+            let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
+            trace_of(session, (&set, &reading.robot), (at, &stop))
+        };
+        let path = self.off(cx, work).await;
+        drop(asked);
+        path
     }
 }

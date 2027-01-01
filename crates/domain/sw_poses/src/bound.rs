@@ -1,22 +1,38 @@
 //! What a pose set binds: checked, and changed one binding at a time.
 
 use crate::convention::numbers_of;
-use crate::units::{Sort, amount, sort_of};
+use crate::shown::ARROW_SCALE;
+use crate::units::{Sort, amount, meant, sort_of};
 use crate::{Answer, unfit};
 use sw_api_types::{DataPathOwned, SourceRefOwned, role_is_valid};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, Mounting, NumberPickOwned, POSE_JOINTS_MAX, PoseAmount, PoseErrorOwned, PoseSetOwned, PoseUnit,
-    Sense, TurnAxis, TurnDirection, TurnNumbersOwned, TurnOrder, WorldUp,
+    BaseBindingOwned, JointBindingOwned, JointScale, Mounting, NumberPickOwned, POSE_JOINTS_MAX, PoseAmount, PoseErrorOwned, PoseSetOwned,
+    PoseUnit, ROBOT_NAME_MAX, Sense, SetpointOwned, TurnAxis, TurnDirection, TurnNumbersOwned, TurnOrder, WorldUp,
 };
 use ww_api::prelude::MaxLen;
 
 /// What a later version made and this one does not know.
-const LATER: &str = "it is from a later version";
+pub(crate) const LATER: &str = "it is from a later version";
+
+/// Whether a track that tells the unit `told` counts an angle or a length, which can move a joint.
+#[must_use]
+pub fn is_position(told: &str) -> bool {
+    meant(told, None, None).is_ok()
+}
 
 /// A pose set for the robot file `robot` that binds nothing yet.
 #[must_use]
 pub fn empty(robot: DataPathOwned) -> PoseSetOwned {
-    PoseSetOwned { robot, base: None, joints: MaxLen::default() }
+    PoseSetOwned {
+        robot,
+        base: None,
+        joints: MaxLen::default(),
+        setpoints: MaxLen::default(),
+        arrows: MaxLen::default(),
+        arrow_scale: ARROW_SCALE,
+        colour: None,
+        trace: None,
+    }
 }
 
 /// Binds a joint in `set`, in place of what it was bound to.
@@ -37,7 +53,7 @@ pub fn bind(set: &mut PoseSetOwned, binding: JointBindingOwned) -> Answer<()> {
     Ok(())
 }
 
-/// Takes the binding of `joint` away from `set`.
+/// Takes the binding of `joint` away from `set`, and its setpoint.
 ///
 /// # Errors
 ///
@@ -45,7 +61,68 @@ pub fn bind(set: &mut PoseSetOwned, binding: JointBindingOwned) -> Answer<()> {
 pub fn unbind(set: &mut PoseSetOwned, joint: &str) -> Answer<()> {
     let bound = set.joints.iter().position(|bound| bound.joint.as_str() == joint);
     set.joints.remove(bound.ok_or(PoseErrorOwned::NotBound)?);
+    set.setpoints.retain(|setpoint| setpoint.joint.as_str() != joint);
     Ok(())
+}
+
+/// Names the setpoint of a joint `set` binds, in place of the one it had.
+///
+/// # Errors
+///
+/// [PoseErrorOwned::NotBound] for a joint without a binding, [PoseErrorOwned::BadBinding] for a setpoint that means nothing.
+pub fn bind_setpoint(set: &mut PoseSetOwned, setpoint: SetpointOwned) -> Answer<()> {
+    check_joint(&as_binding(set, &setpoint).ok_or(PoseErrorOwned::NotBound)?).map_err(unfit)?;
+    if let Some(named) = set.setpoints.iter_mut().find(|named| named.joint == setpoint.joint) {
+        *named = setpoint;
+        return Ok(());
+    }
+    // each belongs to a bound joint, so there are never more than a set has room for
+    set.setpoints.push(setpoint);
+    Ok(())
+}
+
+/// Takes the setpoint of `joint` away from `set`.
+///
+/// # Errors
+///
+/// [PoseErrorOwned::NotBound] where it has none.
+pub fn unbind_setpoint(set: &mut PoseSetOwned, joint: &str) -> Answer<()> {
+    let named = set.setpoints.iter().position(|setpoint| setpoint.joint.as_str() == joint);
+    set.setpoints.remove(named.ok_or(PoseErrorOwned::NotBound)?);
+    Ok(())
+}
+
+/// The binding that moves a joint by its `setpoint`: what of it is not said is as the measured one of `set` has it. `None` where
+/// `set` does not bind the joint.
+#[must_use]
+pub fn as_binding(set: &PoseSetOwned, setpoint: &SetpointOwned) -> Option<JointBindingOwned> {
+    let measured = set.joints.iter().find(|bound| bound.joint == setpoint.joint)?;
+    let scale = setpoint.scale.unwrap_or_else(|| scale_of(measured));
+    let (joint, source, number) = (setpoint.joint.clone(), setpoint.source.clone(), setpoint.number.clone());
+    Some(scaled((joint, source, number), scale))
+}
+
+/// How the number of `binding` becomes the value of its joint.
+#[must_use]
+pub fn scale_of(binding: &JointBindingOwned) -> JointScale {
+    JointScale {
+        unit: binding.unit,
+        counts_per_turn: binding.counts_per_turn,
+        ratio: binding.ratio,
+        sense: binding.sense,
+        zero: binding.zero,
+    }
+}
+
+/// The name of a joint.
+type JointNamed = MaxLen<String, ROBOT_NAME_MAX>;
+
+/// A joint bound to a number of a source, which becomes its value as `scale` says.
+pub(crate) fn scaled(
+    (joint, source, number): (JointNamed, SourceRefOwned, NumberPickOwned),
+    JointScale { unit, counts_per_turn, ratio, sense, zero }: JointScale,
+) -> JointBindingOwned {
+    JointBindingOwned { joint, source, number, unit, counts_per_turn, ratio, sense, zero }
 }
 
 /// Binds the base in `set`, or takes its binding away.
@@ -67,11 +144,7 @@ pub(crate) fn check_joint(binding: &JointBindingOwned) -> Result<(), &'static st
         return Err("the joint has no name");
     }
     check_source(&binding.source)?;
-    match &binding.number {
-        NumberPickOwned::Field(name) if name.is_empty() => return Err("the field has no name"),
-        NumberPickOwned::Unknown(_) => return Err(LATER),
-        NumberPickOwned::Whole | NumberPickOwned::Field(_) | NumberPickOwned::Channel(_) => {}
-    }
+    check_number(&binding.number)?;
     if !(binding.ratio.is_finite() && binding.ratio > 0.0) {
         return Err("the ratio is a number above 0; a joint that moves against its number has the sign -1");
     }
@@ -162,7 +235,17 @@ fn check_mounting(mounting: Mounting) -> Result<(), &'static str> {
     }
 }
 
-fn check_source(source: &SourceRefOwned) -> Result<(), &'static str> {
+/// Refuses a number that no item has.
+pub(crate) fn check_number(number: &NumberPickOwned) -> Result<(), &'static str> {
+    match number {
+        NumberPickOwned::Field(name) if name.is_empty() => Err("the field has no name"),
+        NumberPickOwned::Unknown(_) => Err(LATER),
+        NumberPickOwned::Whole | NumberPickOwned::Field(_) | NumberPickOwned::Channel(_) => Ok(()),
+    }
+}
+
+/// Refuses a track that names no device.
+pub(crate) fn check_source(source: &SourceRefOwned) -> Result<(), &'static str> {
     if role_is_valid(source.role.0.as_str()) {
         Ok(())
     } else {

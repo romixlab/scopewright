@@ -27,11 +27,12 @@ use eventfull_core::ClockSpan;
 use record::SettingsOwned;
 use room::Room;
 use std::sync::Arc;
+use sw_analyses_api::{ProgrammedInfoOwned, ProgrammedSettingsOwned, ResultLane};
 use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_producers::recorded;
-use sw_session_api::{ChangeKind, JobId, ProgrammedInfoOwned, ProgrammedSettingsOwned, ResultLane, SessionError};
+use sw_session_api::{ChangeKind, JobId, SessionError};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos, Permille};
@@ -55,7 +56,7 @@ pub(crate) static KIND: Kind<Programmed> = Kind {
     phase: "starting the program",
     task: "program",
     producer: PRODUCER,
-    max: sw_session_api::PROGRAMMED_MAX,
+    max: sw_analyses_api::PROGRAMMED_MAX,
     results: |work| &work.programmed,
     found,
     save: |settings| settings.script.save,
@@ -259,7 +260,7 @@ impl Task {
 
     /// The version of the program as a result says it, never empty.
     fn version(&self) -> String {
-        let version: MaxLen<String, { sw_session_api::PROGRAM_VERSION_MAX }> = bounded(&self.source.version);
+        let version: MaxLen<String, { sw_analyses_api::PROGRAM_VERSION_MAX }> = bounded(&self.source.version);
         if version.as_str().is_empty() {
             "unknown".to_owned()
         } else {

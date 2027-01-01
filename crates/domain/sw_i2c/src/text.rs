@@ -4,7 +4,7 @@
 //! addresses. Bytes are hex, each token one byte or an even run of digits: `01 a0`, `0x01,0xA0` and `01a0` read the same.
 
 use core::fmt;
-pub use sw_items::i2c::{address_text, bytes_text};
+pub use sw_item_text::{address_text, bytes_text};
 use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 

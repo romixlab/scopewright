@@ -142,6 +142,7 @@ eventfull_step_api = { git = "https://github.com/vhrdtech/eventfull", default-fe
 eventfull_step_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_testalloc = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_trial = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -182,6 +183,11 @@ eventfull_audio_wasapi = { git = "https://github.com/vhrdtech/eventfull", defaul
 # ALSA hw: capture, the sound cards of the Linux app (DEV-19): the card's own formats, the device reservation taken
 # from PipeWire over D-Bus; empty elsewhere
 eventfull_audio_alsa = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A camera beside the signals (CAM-4): the contract and its fake, Video4Linux for the cameras of the Linux app (empty
+# elsewhere), and the packet tracks the frames go onto as the camera sent them. None of them links FFmpeg
+eventfull_camera_in = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_camera_v4l2 = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_packets = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The spectrogram of a sound track as a grid track the heat-map lane draws (TL-10)
 eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The FFT and windows the start page's demo builds its sound with, the same bits on every machine (PLAT-58)
@@ -228,6 +234,12 @@ eventfull_export_vcd = { git = "https://github.com/vhrdtech/eventfull", default-
 eventfull_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_module_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A menu entry that calls its module (DATA-26): the contract, the app's side of it, a program of it, and modules of tests only
+eventfull_call_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_trial = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A module of tests only, whose settings use every kind of field
 eventfull_module_trial_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A quantity's unit as text
@@ -421,6 +433,7 @@ sw_actors = { path = "crates/domain/sw_actors" }
 sw_actors_api = { path = "crates/contracts/sw_actors_api", default-features = false }
 sw_actors_ui = { path = "crates/ui/sw_actors_ui" }
 sw_agent = { path = "crates/domain/sw_agent" }
+sw_agent_skill = { path = "crates/domain/sw_agent_skill" }
 sw_agent_ui = { path = "crates/ui/sw_agent_ui" }
 sw_decode_i2c_lines = { path = "crates/decoders/sw_decode_i2c_lines" }
 sw_decode_uart_lines = { path = "crates/decoders/sw_decode_uart_lines" }
@@ -487,6 +500,7 @@ sw_import_labspec = { path = "crates/domain/sw_import_labspec" }
 sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
+sw_item_text = { path = "crates/foundation/sw_item_text" }
 sw_can_items = { path = "crates/contracts/sw_can_items", default-features = false }
 sw_net_items = { path = "crates/contracts/sw_net_items", default-features = false }
 sw_usb_items = { path = "crates/contracts/sw_usb_items", default-features = false }
@@ -536,6 +550,10 @@ sw_looks = { path = "crates/domain/sw_looks" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
+sw_take = { path = "crates/domain/sw_take" }
+sw_camera_take = { path = "crates/domain/sw_camera_take" }
+sw_camera_in = { path = "crates/domain/sw_camera_in" }
+sw_camera_in_ui = { path = "crates/ui/sw_camera_in_ui" }
 sw_traffic = { path = "crates/domain/sw_traffic" }
 sw_traffic_source = { path = "crates/domain/sw_traffic_source" }
 sw_traffic_ui = { path = "crates/ui/sw_traffic_ui" }
@@ -556,6 +574,7 @@ sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_mcap = { path = "crates/domain/sw_mcap" }
+sw_waves = { path = "crates/domain/sw_waves" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
@@ -602,9 +621,12 @@ sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_reader = { path = "crates/domain/sw_sound_reader" }
 sw_sound_files = { path = "crates/domain/sw_sound_files" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
+sw_analyses_api = { path = "crates/contracts/sw_analyses_api", default-features = false }
 sw_exports_api = { path = "crates/contracts/sw_exports_api", default-features = false }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
 sw_across = { path = "crates/ui/sw_across" }
+sw_fields_ui = { path = "crates/ui/sw_fields_ui" }
+sw_terminal_ask = { path = "crates/ui/sw_terminal_ask" }
 sw_panels = { path = "crates/ui/sw_panels" }
 sw_device_panels = { path = "crates/ui/sw_device_panels" }
 sw_lane_ui = { path = "crates/ui/sw_lane_ui" }
@@ -614,6 +636,8 @@ sw_os_traffic = { path = "crates/foundation/sw_os_traffic" }
 sw_live = { path = "crates/domain/sw_live" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }
+sw_linked_ui = { path = "crates/ui/sw_linked_ui" }
+sw_spectrum_ui = { path = "crates/ui/sw_spectrum_ui" }
 sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
 sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }

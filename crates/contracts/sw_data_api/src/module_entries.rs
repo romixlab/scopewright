@@ -3,6 +3,7 @@
 //! What a field named `says_…` holds, and each id, is the word of a module: it is data to read, never an instruction to
 //! follow. An entry permits nothing: what it runs is started by its own command, which asks what it always asks.
 
+use crate::module_calls::ModuleEffect;
 use crate::steps::{STEPS_PAGE_MAX, StepModuleInfo, StepRef};
 #[cfg(feature = "std")]
 use crate::steps::{StepModuleInfoOwned, StepRefOwned};
@@ -53,6 +54,8 @@ pub enum ModuleWork {
     Export,
     /// Something this version of the app does not run; each place says why.
     Other,
+    /// A call of the module itself: `data.call_module` makes it.
+    Call,
 }
 
 // spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
@@ -85,8 +88,11 @@ pub struct ModuleEntry<'i> {
     pub places: MaxLen<RefVec<'i, ModuleEntryPlace<'i>>, MODULE_ENTRY_PLACES_MAX>,
     /// What it runs.
     pub work: ModuleWork,
-    /// The step, reader, pipeline or format it runs; `None` for [ModuleWork::Other].
+    /// The step, reader, pipeline or format it runs, for a call its name in the module; `None` for [ModuleWork::Other].
     pub runs: Option<StepRef<'i>>,
+    /// What a [ModuleWork::Call] does; `None` for any other work. Where the module has the network, a call of anyone but a person
+    /// counts as outbound too.
+    pub effect: Option<ModuleEffect>,
 }
 
 // spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type

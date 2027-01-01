@@ -1,13 +1,14 @@
 //! The lanes a chart reads: the choice of one for a tile that has none, and the line of what is read.
 
 use crate::reader::Reader;
-use crate::{span_words, tip};
+use crate::tip;
 use std::path::Path;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_chart_tracks::{Spec, lanes_of};
+use sw_linked_ui::names::times_words;
 
 /// Lanes offered at once; the rest is under a fold.
 const OFFERED: usize = 12;
@@ -57,7 +58,7 @@ pub(crate) fn heading(ui: &mut egui::Ui, captures: &Captures, (spec, reader): (&
         [name] => name.clone(),
         names => format!("{} lanes", names.len()),
     };
-    let span = spec.span.map_or_else(|| "all of it".to_owned(), span_words);
+    let span = spec.span.map_or_else(|| "all of it".to_owned(), times_words);
     let live = if reader.is_live() { " · recording" } else { "" };
     let read = if reader.figure().is_some() || reader.is_computing() {
         let what = if reader.figure().is_some_and(|figure| figure.is_of_samples) {

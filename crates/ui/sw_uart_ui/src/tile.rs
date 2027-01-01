@@ -12,7 +12,8 @@ use std::sync::{Arc, Weak};
 use sw_across::Across;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
-use sw_panels::{Api, Home, TERMINAL, TerminalAsk, WidgetKind};
+use sw_panels::{Api, Home, WidgetKind};
+use sw_terminal_ask::{TERMINAL, TerminalAsk};
 use sw_uart::kept::SHELL;
 use ve_theme::Tone;
 use ve_widget::context::Context;
@@ -144,7 +145,7 @@ impl TerminalWidget {
         let Some(desk) = &mut self.desk else { return };
         desk.failed = None;
         match pick {
-            Pick::Shell => match sw_panels::new_shell(ctx) {
+            Pick::Shell => match sw_terminal_ask::new_shell(ctx) {
                 Ok(shell) => {
                     desk.keeper.opened(SHELL);
                     desk.next = Some(shell);
@@ -262,7 +263,7 @@ impl Widget for TerminalWidget {
             return;
         };
         let mut desk = Desk::new(&ctx, api, commands);
-        if sw_panels::was_asked(&ctx, &self.role, &self.port) {
+        if sw_terminal_ask::was_asked(&ctx, &self.role, &self.port) {
             self.is_chosen = true;
             if !self.role.is_empty() {
                 desk.opens_only = self.port.is_empty();
@@ -305,7 +306,7 @@ impl Widget for TerminalWidget {
             return;
         }
         // brought to the front by a control that asked for it
-        if sw_panels::was_asked(ui.ctx(), &self.role, &self.port)
+        if sw_terminal_ask::was_asked(ui.ctx(), &self.role, &self.port)
             && let Some(desk) = &mut self.desk
         {
             self.is_chosen = true;

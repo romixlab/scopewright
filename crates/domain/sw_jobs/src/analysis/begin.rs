@@ -6,10 +6,11 @@ use super::{Entry, Kind, Producer, Results, Window, close, failed, keep, nonce_o
 use crate::jobs::{Ended, Stop};
 use crate::work::{Host, Reply, locked};
 use std::sync::Arc;
+use sw_analyses_api::ResultLane;
 use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::RunOptions;
 use sw_capture::{Captures, TickSpan};
-use sw_session_api::{JobId, ResultLane, SessionError};
+use sw_session_api::{JobId, SessionError};
 use wire_weaver::call::{CallError, Error};
 
 /// A result lane as a part of it is begun: its number, the span it covers alone and its settings.

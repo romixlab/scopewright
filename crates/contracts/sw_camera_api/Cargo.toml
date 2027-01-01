@@ -1,6 +1,6 @@
 [package]
 name = "sw_camera_api"
-description = "Camera commands: the frame of a recorded camera at a time, the steps from frame to frame, the Camera view, and an agent's leave to see frames"
+description = "Camera commands: the frame of a recorded camera at a time, the steps from frame to frame, the Camera view, an agent's leave to see frames, and the cameras of this PC as inputs"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true

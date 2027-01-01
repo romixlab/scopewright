@@ -5,13 +5,13 @@ use super::{append, finish, item, one, volts};
 use crate::Bench;
 use crate::analyses::analysed;
 use crate::bursts::ended;
+use sw_analyses_api::{
+    Analyses as _, AnalysisSettingsOwned, FieldFilterOwned, FilterSettingsOwned, HeatMapSettingsOwned, RateSettingsOwned, ResultLane,
+};
 use sw_api::Scopewright as _;
 use sw_api_types::TrackRef;
 use sw_capture_api::{Capture as _, CaptureError, FieldInfoOwned, TrackKind};
-use sw_session_api::{
-    Analyses as _, AnalysisSettingsOwned, FieldFilterOwned, FilterSettingsOwned, HeatMapSettingsOwned, JobId, JobStateOwned,
-    RateSettingsOwned, ResultLane, Session as _, SessionError,
-};
+use sw_session_api::{JobId, JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};

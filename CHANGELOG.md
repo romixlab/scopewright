@@ -8,12 +8,37 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).
+- The Robot view shows forces and torques as arrows, with a scale, a legend and their values (FILE-37).
+- The Robot view colours parts by one quantity, such as a temperature, and tells each value as text (FILE-37).
+- The Robot view draws the path of a point, such as the gripper, over the last seconds (FILE-37).
+- A number dropped on a robot's part binds as a joint, an arrow or a colour, by unit (FILE-37).
+- Commands `poses.bind_arrow`, `poses.bind_colour`, `poses.bind_trace` bind them; `poses.arrows`, `poses.colours`, `poses.trace` read them (FILE-37).
+- `picture.take` and `picture.video.render` draw a robot at recorded times, also with a lane below it (FILE-36).
+- "Export…" in the Robot view writes a picture, a video or the joints' data (FILE-36).
+- "Row" in the Robot view shows the robot on the timeline as a row of small pictures (FILE-36).
+- `scopewright self skill install` or a click puts the skill for agents into their folders; updates keep it current (AI-47).
+- The Robot view finds a joint's track, sign, ratio and zero from a hand move, shown as ghost (FILE-33).
+- `poses.find` proposes the bindings that explain a move of a joint, and says how sure each is (FILE-33).
+- The guide has a topic `robots`: joints bound to tracks, found from a move, and the pose (FILE-33).
+- A camera on Linux records beside the signals from the Record panel, its frames untouched, with times and losses (CAM-4).
+- The Record panel previews a camera, sets its size, rate and exposure, and tells its size an hour (CAM-4).
+- An agent or a script that opens a camera asks the person each time, whatever the rules allow (CAM-4).
+- The bottom bar names each open camera and closes it (CAM-4).
+- A camera's preview is blank in every picture, film, area and report an agent gets or makes (CAM-4).
+- A full disk stops a camera before the signals (CAM-4).
 - The Robot view draws a robot in the pose of the playhead, with ages, clock error and missing joints (FILE-32).
 - The Robot view binds joints: pick a track or drag a field, then unit, ratio, direction, zero (FILE-32).
 - File, Import, Robot or mesh… and drops take in URDF, SDF, MJCF and mesh files after a look (FILE-32).
+- A part of a robot and the lanes that move it light up together; a click selects, across windows (FILE-34).
+- The Robot view draws setpoints or another recording as a see-through robot, with legend and worst joint (FILE-35).
+- Buttons in the Robot view put the playhead to the largest error of the shown or marked range (FILE-35).
 - `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
 - Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).
 - `data.module_entries` lists the entries of modules in the app's menus, with the reason where one is off (DATA-25).
+- A menu entry of a module can call it about a lane, selection, table or device; a toast answers (DATA-26).
+- A module's call that may send or lose something asks the person each time, whoever makes it (DATA-26).
+- `data.call_module` calls a module by its menu entry; `data.module_called` answers what came of a longer call (DATA-26).
 - The agents' tool `guide` finds what the app can do by the words of a job or by `area` (AI-31).
 - A project keeps its attached decoders with settings and inputs, and opens with them attached, decoding nothing anew (DEC-12).
 - Undo takes back attaching and detaching a decoder (DEC-12).

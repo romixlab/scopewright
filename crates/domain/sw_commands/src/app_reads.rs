@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
-use sw_api_types::{ActorId, DataRefOwned, RunId, SessionId, SessionTime, TargetOwned, TrackId, TrackRef};
+use sw_api_types::{ActorId, DataRefOwned, RunId, SessionId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_capture::{Captures, Tick};
 use sw_data::files::Elsewhere;
 use sw_data_api::DataError;
@@ -74,6 +74,11 @@ impl Commands {
     /// The playhead of the shown session, as its timeline last left it or a command set it; `None` while it is nowhere.
     pub fn playhead(&self) -> Option<SessionTime> {
         self.shown().view().get().cursors.playhead
+    }
+
+    /// The time range marked in the shown session, as its timeline or a command set it; `None` while none is.
+    pub fn marked(&self) -> Option<TimeRange> {
+        self.shown().view().get().selection.range
     }
 
     /// Where the agent or program that the person follows put the playhead of the shown session, once: the timeline that leads
@@ -343,7 +348,7 @@ impl Commands {
     }
 
     /// Takes the presets of the bursts lanes from the app's `settings`: what `session.analyses.presets` lists, at most
-    /// [sw_session_api::PRESETS_MAX]. Those it leaves out are named with why.
+    /// [sw_analyses_api::PRESETS_MAX]. Those it leaves out are named with why.
     pub fn use_bursts_presets(&self, settings: &sw_settings::BurstsSettings) -> Vec<PresetLeftOut> {
         let (taken, left_out) = sw_jobs::bursts::presets(settings);
         *locked(&self.process.analysis_presets) = taken;

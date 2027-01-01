@@ -6,10 +6,10 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Ui, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_api::sw_api_types::TileNumber;
-use sw_api::sw_picture_api::Subject;
+use sw_api::sw_picture_api::SubjectOwned;
 use sw_video_ui::{Aimed, Chosen, Target, ToolMenu, aim, choices, how};
 
-const TILE: Subject = Subject::Tile(TileNumber(3));
+const TILE: SubjectOwned = SubjectOwned::Tile(TileNumber(3));
 
 /// A window with one tile, a button over all of it under the tool.
 struct Window {

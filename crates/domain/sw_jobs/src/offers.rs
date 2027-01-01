@@ -13,15 +13,16 @@ use crate::analysis::{Kind, lane, runs_over};
 use crate::offer::{ANALYSE, Offer};
 use crate::program::ProgramSource;
 use crate::{bursts, rate};
+use sw_analyses_api::{
+    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, OperatorInfoOwned, PacketsInfoOwned, ProgrammedInfoOwned,
+    RateInfoOwned, ResultLane, ScriptedInfoOwned, SpectrogramInfo,
+};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Captures, Tick};
 use sw_producers::series::Series;
 use sw_script_api::ScriptInfoOwned;
-use sw_session_api::{
-    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, PacketsInfoOwned, ProgrammedInfoOwned,
-    RateInfoOwned, ResultLane, ScriptedInfoOwned, SpectrogramInfo,
-};
+use sw_session_api::JobId;
 
 /// The submenu of a selection's analyses (TL-255).
 pub const ANALYSE_SPAN: &str = "Analyse span";

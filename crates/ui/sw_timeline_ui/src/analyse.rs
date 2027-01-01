@@ -34,22 +34,19 @@ use crate::analysis_calls::{
     Analysis, COMPUTE_AGAIN, Call, Done, Known, begun, compute_or_remove, keep, open_chart, opened, recompute, removed, spectrum_view,
     started,
 };
-use crate::names::{lane_name, lane_name_in};
-use crate::place::session_span;
 use crate::spans::{respan_command, span_command, told};
 use crate::{bursts, operators, programmed, rate, scripted};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, LaneInput, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_api::sw_analyses_api::SpectrogramSettings;
+use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, BurstsSettings, RateSettingsOwned, ResultLane};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_capture_api::{Capture as _, CaptureState};
 use sw_api::sw_script_api::{ScriptUse, Scripts as _};
-#[cfg(not(target_arch = "wasm32"))]
-use sw_api::sw_session_api::SpectrogramSettings;
-use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, BurstsSettings, ChangeKind, JobId, JobInfoOwned, JobStateOwned, RateSettingsOwned, ResultLane,
-};
+use sw_api::sw_session_api::{ChangeKind, JobId, JobInfoOwned, JobStateOwned};
 use sw_api_types::ww_si::Millis;
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{LaneTrack, Store};
@@ -57,6 +54,8 @@ use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::NoResult;
 use sw_jobs::program::ProgramSource;
+use sw_linked_ui::linked::session_span;
+use sw_linked_ui::names::{lane_name, lane_name_in};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -615,7 +614,8 @@ fn failed_results(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, JobId, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api::sw_session_api::{JobId, SpectrogramInfo};
+    use sw_api::sw_analyses_api::SpectrogramInfo;
+    use sw_api::sw_session_api::JobId;
     use sw_api_types::{ActorId, SessionTime};
     use sw_commands::{SettledTasks, Tick};
     use ve_basics::calls::im_promise::{Runtime, Settings, Wake};

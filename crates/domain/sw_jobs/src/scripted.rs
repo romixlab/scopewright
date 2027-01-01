@@ -30,6 +30,7 @@ use crate::script::{MadeWith, Scripted};
 use crate::work::{Host, Reply, bounded, settings_refused};
 use samples::StoreSamples;
 use std::sync::Arc;
+use sw_analyses_api::{ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned};
 use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackRef};
 use sw_capture::eventfull_store::{Storage, Store};
 use sw_capture::{Captures, TickSpan};
@@ -38,7 +39,7 @@ use sw_producers::series::Series;
 use sw_script::{Go, Limits, MadeData, MadeTrack, Samples, Value};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session::AddedBy;
-use sw_session_api::{ChangeKind, JobId, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
+use sw_session_api::{ChangeKind, JobId, SessionError};
 use tries::Tries;
 use wire_weaver::call::{CallError, Error};
 pub(crate) use write::without_revision;
@@ -62,7 +63,7 @@ pub(crate) static KIND: Kind<Scripted> = Kind {
     phase: "running the script",
     task: "script-analysis",
     producer: PRODUCER,
-    max: sw_session_api::SCRIPTED_MAX,
+    max: sw_analyses_api::SCRIPTED_MAX,
     results: |work| &work.scripted,
     found,
     save: |settings| settings.script.save,
@@ -426,8 +427,8 @@ impl Task {
         let made = made.map_err(|fault| fault.to_string())?;
         match made.len() {
             0 => Err("`analyse` made no track: call track(name) for items, or track(name, unit) for values".to_owned()),
-            1..=sw_session_api::SCRIPT_TRACKS_MAX => Ok(Some(made)),
-            _ => Err(format!("`analyse` made more than {} tracks", sw_session_api::SCRIPT_TRACKS_MAX)),
+            1..=sw_analyses_api::SCRIPT_TRACKS_MAX => Ok(Some(made)),
+            _ => Err(format!("`analyse` made more than {} tracks", sw_analyses_api::SCRIPT_TRACKS_MAX)),
         }
     }
 }

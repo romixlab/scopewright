@@ -23,7 +23,7 @@ use sw_api::sw_api_types::RoleOwned;
 use sw_commands::Commands;
 use sw_devices::FakeHub;
 use sw_fake_device::{FakeMeter, FakeNumbers, FakePortwright};
-use sw_panels::field::DeviceFields;
+use sw_fields_ui::DeviceFields;
 use sw_panels::{TraitName, WidgetKind};
 use sw_session_host::{Clock as _, SystemClock, Threads};
 use sw_tree_ui::{Settings, TreePanel};

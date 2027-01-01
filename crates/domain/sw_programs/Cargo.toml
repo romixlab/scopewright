@@ -22,6 +22,9 @@ sw_paths = { workspace = true }
 sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# a program that menu entries call (DATA-26)
+eventfull_call_api = { workspace = true, features = ["std"] }
+eventfull_call_host = { workspace = true }
 # the terms of the contract of exports
 eventfull_export_host = { workspace = true }
 # programs found, allowed and confined
@@ -49,6 +52,7 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+eventfull_call_module = { workspace = true }
 # modules of each contract that describe themselves
 eventfull_export_module = { workspace = true }
 eventfull_pipeline = { workspace = true }

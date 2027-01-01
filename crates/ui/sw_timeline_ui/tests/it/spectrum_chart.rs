@@ -13,7 +13,8 @@ use egui::{Modifiers, PointerButton, Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use sw_api_types::{TrackId, TrackRef};
-use sw_timeline_ui::{SpectrumWidget, TimelinePanel};
+use sw_spectrum_ui::SpectrumWidget;
+use sw_timeline_ui::TimelinePanel;
 use ww_si::Nanos;
 
 /// The window: its right half, where the view is, has room for the list beside the chart.

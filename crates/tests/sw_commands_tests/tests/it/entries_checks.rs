@@ -10,6 +10,7 @@ use crate::{Bench, WALL_ZERO};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+use sw_analyses_api::ScriptedInfoOwned;
 use sw_api::Scopewright as _;
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_capture::Tick;
@@ -21,7 +22,7 @@ use sw_script_api::{
     CheckFoundOwned, CheckResultOwned, EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned,
     ScriptEntryChangeOwned, ScriptId, ScriptUse, Scripts as _, TextPlace,
 };
-use sw_session_api::{FileOpened, FilePathOwned, OntoStart, Project as _, ScriptedInfoOwned, Session as _, Spill, Tapes as _};
+use sw_session_api::{FileOpened, FilePathOwned, OntoStart, Project as _, Session as _, Spill, Tapes as _};
 use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings, SaveData, ScriptsSettings};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;

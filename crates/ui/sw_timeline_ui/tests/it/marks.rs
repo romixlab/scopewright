@@ -240,7 +240,7 @@ fn a_click_picks_the_time_of_a_comment_and_a_pin_shows_it() {
     let ask = |pin, is_picking| Some(TimeAsk { session, pin, is_picking });
     let pins = |h: &Harness<'_, State>| h.query_all_by_label_contains(PIN_LABEL).count();
     let selected = |h: &Harness<'_, State>| {
-        let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+        let context = sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key());
         !context.get().1.selection.is_empty()
     };
     assert_eq!(pins(&h), 0, "no comment is written");

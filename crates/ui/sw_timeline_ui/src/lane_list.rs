@@ -5,6 +5,7 @@
 
 use eventfull_timeline::widget::Timeline;
 use eventfull_view::lanes::{Entry, Lanes};
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::Arc;
 use sw_across::{Across, time};
@@ -16,6 +17,8 @@ use ve_theme::Tokens;
 const PROJECTS_MAX: usize = 32;
 /// How long the lanes are told after a list last asked, in seconds of [time].
 const ASKED_FOR: f64 = 2.0;
+/// How long a click on a lane waits for the view that shows its track, in seconds of [time].
+const CLICK_HOLDS: f64 = 2.0;
 /// What stands between a group and the one inside it.
 const INSIDE: &str = " › ";
 /// The group of the lanes a person hid.
@@ -154,29 +157,24 @@ enum On {
     List,
 }
 
-/// The lane under the pointer, of which project, and where.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Pointed(Option<(SessionId, TrackId, On)>);
+/// The lanes under the pointer, of which project, and where: one, or all those of a part of a robot.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Pointed(Option<(SessionId, Arc<[TrackId]>, On)>);
 
-/// Says that the pointer `on` one side is over `track`, or over none: only the side that said one takes it back.
-fn point(ctx: &egui::Context, on: On, at: Option<(SessionId, TrackId)>) {
+/// Says that the pointer `on` one side is over `tracks`, or over none: only the side that said some takes them back.
+fn point(ctx: &egui::Context, on: On, at: Option<(SessionId, &[TrackId])>) {
     let across = Across::of(ctx);
     match at {
-        Some((project, track)) => across.give(Pointed(Some((project, track, on)))),
-        None if across.with(|held: &mut Pointed| held.0.is_some_and(|(.., by)| by == on)) => across.give(Pointed(None)),
+        Some((project, tracks)) => across.give(Pointed(Some((project, tracks.into(), on)))),
+        None if across.with(|held: &mut Pointed| held.0.as_ref().is_some_and(|(.., by)| *by == on)) => across.give(Pointed(None)),
         None => {}
     }
 }
 
-/// The lane of `project` pointed at on the other side than `on`.
-fn pointed(ctx: &egui::Context, on: On, project: SessionId) -> Option<TrackId> {
-    let held = Across::of(ctx).show(ctx, |held: &mut Pointed| *held);
-    held.0.filter(|(of, _, by)| *of == project && *by != on).map(|(_, track, _)| track)
-}
-
-/// Outlines the lanes of `track` of `project` in its timelines, the row of a list under the pointer; `None` once none is.
-fn point_at_lane(ctx: &egui::Context, project: SessionId, track: Option<TrackId>) {
-    point(ctx, On::List, track.map(|track| (project, track)));
+/// The lanes of `project` pointed at on the other side than `on`.
+fn pointed(ctx: &egui::Context, on: On, project: SessionId) -> Option<Arc<[TrackId]>> {
+    let held = Across::of(ctx).show(ctx, |held: &mut Pointed| held.clone());
+    held.0.filter(|(of, _, by)| *of == project && *by != on).map(|(_, tracks, _)| tracks)
 }
 
 /// What one list of tracks points at. A list that points at nothing leaves alone what a list beside it points at.
@@ -188,15 +186,45 @@ pub struct LanePointer {
 impl LanePointer {
     /// Says each frame that the pointer is over the row of `track` of `project`, or over none.
     pub fn point(&mut self, ctx: &egui::Context, project: SessionId, track: Option<TrackId>) {
-        if core::mem::replace(&mut self.has_pointed, track.is_some()) || track.is_some() {
-            point_at_lane(ctx, project, track);
+        self.point_all(ctx, project, track.as_slice());
+    }
+
+    /// As [Self::point], for what several `tracks` of `project` belong to: a part of a robot. Over none they are empty.
+    pub fn point_all(&mut self, ctx: &egui::Context, project: SessionId, tracks: &[TrackId]) {
+        let is_over = !tracks.is_empty();
+        // its last word is that it points at none
+        if core::mem::replace(&mut self.has_pointed, is_over) || is_over {
+            point(ctx, On::List, is_over.then_some((project, tracks)));
         }
     }
 }
 
 /// The track of `project` whose lane is under the pointer.
 pub fn pointed_lane(ctx: &egui::Context, project: SessionId) -> Option<TrackId> {
-    pointed(ctx, On::List, project)
+    pointed(ctx, On::List, project)?.first().copied()
+}
+
+/// The tracks of `project` whose lanes its timeline outlines: those of the row of a list, or of the part of a robot, that is under
+/// the pointer.
+pub fn lit_lanes(ctx: &egui::Context, project: SessionId) -> Option<Arc<[TrackId]>> {
+    pointed(ctx, On::Lanes, project)
+}
+
+/// A click on a lane that selected nothing on the timeline, and when, in seconds of [time].
+struct Clicked(f64);
+
+/// The track of `project` whose lane the person just clicked, once, where `is_own` says that the caller shows it: its head, or
+/// its data where the click hit no item. A click on an item selects the item in the shared view instead.
+pub fn clicked_lane(ctx: &egui::Context, project: SessionId, is_own: impl Fn(TrackId) -> bool) -> Option<TrackId> {
+    let own = Cell::new(None);
+    let of = |(clicked, track): (SessionId, TrackId)| {
+        let is_here = clicked == project && is_own(track);
+        own.set(is_here.then_some(track));
+        is_here
+    };
+    let Clicked(at) = Across::of(ctx).take(ctx, of)?;
+    // one that nobody took, before the view of its track was open
+    own.get().filter(|_| time(ctx) - at <= CLICK_HOLDS)
 }
 
 /// A track whose lane a list asks for.
@@ -215,35 +243,50 @@ pub(crate) fn wanted(ctx: &egui::Context, project: SessionId) -> Option<TrackRef
 }
 
 /// Tells the lanes of `timeline`, just drawn in `ui` for `project`, where it is the project's active one, and links the lane
-/// under the pointer with the lists.
-pub(crate) fn frame(ui: &egui::Ui, project: SessionId, (timeline, leads): (&Timeline, bool)) {
+/// under the pointer with the lists. A click on a lane goes to them where nothing on the timeline is selected, `is_free`.
+pub(crate) fn frame(ui: &egui::Ui, project: SessionId, (timeline, leads, is_free): (&Timeline, bool, bool)) {
     if !leads {
         return;
     }
     tell(ui.ctx(), project, timeline);
-    let lit = pointed(ui.ctx(), On::Lanes, project);
+    let lit = lit_lanes(ui.ctx(), project);
     let pointer = ui.ctx().pointer_hover_pos().filter(|_| ui.ui_contains_pointer());
     if lit.is_none() && pointer.is_none() {
         return point(ui.ctx(), On::Lanes, None);
     }
     let mut under = None;
-    let groups = timeline.lanes().groups.iter();
-    for entry in groups.flat_map(|group| group.pinned.iter().chain(&group.entries)) {
-        let Entry::Track { track: lane, .. } = entry else { continue };
-        if lane.project.is_some() {
-            continue;
+    for (track, rect, is_head) in rects(timeline) {
+        if pointer.is_some_and(|at| rect.contains(at)) {
+            under = Some(track);
+            hand_click(ui, (project, track), is_head || is_free);
         }
-        let track = timeline.tracks().track_of(*lane).track;
-        for rect in [timeline.head_rect(*lane), timeline.lane_rect(*lane)].into_iter().flatten() {
-            if pointer.is_some_and(|at| rect.contains(at)) {
-                under = Some((project, track));
-            }
-            if lit == Some(track) {
-                outline(ui, rect);
-            }
+        if lit.as_ref().is_some_and(|lit| lit.contains(&track)) {
+            outline(ui, rect);
         }
     }
-    point(ui.ctx(), On::Lanes, under);
+    point(ui.ctx(), On::Lanes, under.as_ref().map(|track| (project, core::slice::from_ref(track))));
+}
+
+/// Hands a click on `lane`, which is under the pointer, to the lists, where it `counts`.
+fn hand_click(ui: &egui::Ui, lane: (SessionId, TrackId), counts: bool) {
+    let is_clicked = ui.input(|input| input.pointer.primary_clicked() && input.modifiers.is_none());
+    if is_clicked && counts {
+        Across::of(ui.ctx()).hand(lane, Clicked(time(ui.ctx())));
+    }
+}
+
+/// Where the lanes of the project's own tracks are on `timeline`: of each its head, told by `true`, and its data.
+fn rects(timeline: &Timeline) -> impl Iterator<Item = (TrackId, egui::Rect, bool)> {
+    let entries = timeline.lanes().groups.iter().flat_map(|group| group.pinned.iter().chain(&group.entries));
+    let lanes = entries.filter_map(|entry| match entry {
+        Entry::Track { track, .. } if track.project.is_none() => Some(*track),
+        _ => None,
+    });
+    lanes.flat_map(move |lane| {
+        let track = timeline.tracks().track_of(lane).track;
+        let both = [(timeline.head_rect(lane), true), (timeline.lane_rect(lane), false)];
+        both.into_iter().filter_map(move |(rect, is_head)| Some((track, rect?, is_head)))
+    })
 }
 
 /// Draws an outline inside `rect`, a part of a lane whose row is under the pointer.
@@ -326,12 +369,36 @@ mod tests {
     #[test]
     fn a_list_that_points_at_nothing_leaves_the_lane_of_another() {
         let (ctx, project) = (egui::Context::default(), SessionId(1));
-        let held = || Across::of(&ctx).with(|held: &mut Pointed| held.0.map(|(_, track, _)| track));
+        let held = || Across::of(&ctx).with(|held: &mut Pointed| held.0.as_ref().map(|(_, tracks, _)| tracks.to_vec()));
         let (mut one, mut other) = (LanePointer::default(), LanePointer::default());
         one.point(&ctx, project, Some(TrackId(4)));
         other.point(&ctx, project, None);
-        assert_eq!(held(), Some(TrackId(4)));
+        assert_eq!(held(), Some(vec![TrackId(4)]));
         one.point(&ctx, project, None);
         assert_eq!(held(), None, "the list that pointed takes it back");
+    }
+
+    #[test]
+    fn a_part_of_a_robot_points_at_all_its_lanes() {
+        let (ctx, project) = (egui::Context::default(), SessionId(1));
+        let mut part = LanePointer::default();
+        part.point_all(&ctx, project, &[TrackId(4), TrackId(7)]);
+        let lit = pointed(&ctx, On::Lanes, project).expect("lanes to outline");
+        assert_eq!(*lit, [TrackId(4), TrackId(7)]);
+        assert_eq!(pointed_lane(&ctx, project), None, "the lists hear of the lanes alone");
+        part.point_all(&ctx, project, &[]);
+        assert_eq!(pointed(&ctx, On::Lanes, project), None);
+    }
+
+    #[test]
+    fn a_click_on_a_lane_is_taken_once_by_the_one_that_shows_its_track() {
+        let (ctx, project) = (egui::Context::default(), SessionId(1));
+        Across::of(&ctx).hand((project, TrackId(4)), Clicked(time(&ctx)));
+        assert_eq!(clicked_lane(&ctx, project, |track| track == TrackId(7)), None, "not its track");
+        assert_eq!(clicked_lane(&ctx, SessionId(2), |_| true), None, "not its project");
+        assert_eq!(clicked_lane(&ctx, project, |track| track == TrackId(4)), Some(TrackId(4)));
+        assert_eq!(clicked_lane(&ctx, project, |_| true), None, "it was taken");
+        Across::of(&ctx).hand((project, TrackId(4)), Clicked(time(&ctx) - 2.0 * CLICK_HOLDS));
+        assert_eq!(clicked_lane(&ctx, project, |_| true), None, "a click of long ago selects nothing");
     }
 }

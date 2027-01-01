@@ -25,6 +25,7 @@ sw_script = { workspace = true }
 sw_session = { workspace = true }
 sw_spi = { workspace = true }
 sw_uart = { workspace = true }
+sw_waves = { workspace = true }
 
 # a sound card records natively only
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

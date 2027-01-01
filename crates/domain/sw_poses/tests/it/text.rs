@@ -2,9 +2,10 @@
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
 use super::fuzzed::check;
+use sw_poses::bound::{as_binding, bind_setpoint, scale_of, unbind, unbind_setpoint};
 use sw_poses::text::{read, write};
 use sw_poses_api::{
-    NumberPickOwned, POSE_TEXT_MAX, PoseAmount, PoseErrorOwned, PoseUnit, Sense, TurnAxis, TurnDirection, TurnOrder, WorldUp,
+    ArrowShows, NumberPickOwned, POSE_TEXT_MAX, PoseAmount, PoseErrorOwned, PoseUnit, Sense, TurnAxis, TurnDirection, TurnOrder, WorldUp,
 };
 use ww_si::{Count, Index};
 
@@ -63,6 +64,146 @@ fn angles_name_their_axes() {
     let base = read(text).expect("a pose set").base.expect("a base");
     let zyx = TurnOrder::Moving { first: TurnAxis::Z, second: TurnAxis::Y, third: TurnAxis::X };
     assert_eq!((base.order, base.unit), (zyx, Some(PoseUnit::Degree)));
+}
+
+const GHOST: &str = r#"pose-set model="files/a.urdf" {
+    joint "a" track="arm/m1" unit=rev ratio=9.0 sign=-1 zero=(deg)12.4
+    joint "b" track="arm/m2" unit=mm
+    ghost setpoint {
+        joint "b" track="arm/told" field="lift"
+        joint "a" track="arm/told" field="angle" unit=deg ratio=1.0
+    }
+}
+"#;
+
+#[test]
+fn a_setpoint_counts_as_the_measured_number_or_by_its_own_words() {
+    let set = read(GHOST).expect("a pose set");
+    assert_eq!(write(&set).as_deref(), Ok(GHOST));
+    let [lift, angle] = &set.setpoints[..] else {
+        panic!("two setpoints")
+    };
+    assert_eq!(lift.scale, None);
+    let lift = as_binding(&set, lift).expect("its joint is bound");
+    assert_eq!((lift.unit, lift.source.path.as_str()), (Some(PoseUnit::Millimetre), "told"));
+    let angle = as_binding(&set, angle).expect("its joint is bound");
+    // one word of its own, and nothing is taken from the measured joint
+    assert_eq!((angle.unit, angle.ratio, angle.sense), (Some(PoseUnit::Degree), 1.0, Sense::With));
+    assert_eq!(angle.zero.number, 0.0);
+}
+
+#[test]
+fn a_setpoint_goes_with_its_joint_and_a_scale_that_says_nothing_stays_one() {
+    let mut set = read(GHOST).expect("a pose set");
+    set.setpoints[0].scale = Some(scale_of(&read("pose-set model=\"files/a.urdf\" { joint a track=\"arm/m1\" }").unwrap().joints[0]));
+    assert_eq!(read(&write(&set).expect("a text")), Ok(set.clone()), "a scale of its own is not lost");
+    unbind(&mut set, "b").expect("it was bound");
+    assert_eq!(set.setpoints.iter().map(|setpoint| setpoint.joint.as_str()).collect::<Vec<_>>(), ["a"]);
+    let gone = set.setpoints[0].clone();
+    unbind_setpoint(&mut set, "a").expect("it was there");
+    assert_eq!(unbind_setpoint(&mut set, "a"), Err(PoseErrorOwned::NotBound));
+    bind_setpoint(&mut set, gone).expect("its joint is bound");
+    assert_eq!(set.setpoints.len(), 1);
+}
+
+#[test]
+fn a_wrong_ghost_is_refused() {
+    let ghost = |words: &str| format!("pose-set model=\"files/a.urdf\" {{\njoint a track=\"arm/m1\" unit=deg\n{words}\n}}");
+    for words in [
+        "ghost",
+        "ghost other { }",
+        "ghost setpoint extra",
+        "ghost setpoint { base track=\"arm/imu\" }",
+        "ghost setpoint { joint b track=\"arm/m1\" }",
+        "ghost setpoint { joint a track=\"arm/m1\"; joint a track=\"arm/m2\" }",
+        "ghost setpoint { joint a track=\"arm/m1\" ratio=0 }",
+        "ghost setpoint; ghost setpoint",
+    ] {
+        assert_eq!(refused(&ghost(words)).0, 3, "{words}");
+    }
+}
+
+const SHOWN: &str = r#"pose-set model="files/a.urdf" {
+    joint "a" track="arm/m1" unit=rev
+    arrow force part="hand" unit="N" {
+        x track="arm/ft" field="fx"
+        z track="arm/ft" field="fz" sign=-1
+    }
+    arrow force joint="lift" frame=world {
+        axis track="arm/load"
+    }
+    arrow torque joint="a" {
+        axis track="arm/torque" channel=1
+    }
+    arrow-scale force=(m)0.002 torque=(m)0.1
+    colour "temperature" low=20.0 high=80.5 unit="°C" {
+        part "upper" track="arm/t1"
+        part "hand" track="arm/t2" field="motor"
+    }
+    trace part="hand" x=(m)0.1 span=(s)2.5
+}
+"#;
+
+#[test]
+fn arrows_colours_and_a_path_come_back_as_they_were() {
+    let set = read(SHOWN).expect("a pose set");
+    let written = write(&set).expect("a text");
+    assert_eq!(written, SHOWN);
+    assert_eq!(read(&written), Ok(set.clone()));
+    let [push, weight, twist] = &set.arrows[..] else {
+        panic!("three arrows")
+    };
+    assert_eq!((push.shows, push.lanes.len(), push.lanes[1].sense), (ArrowShows::Force, 2, Sense::Against));
+    assert_eq!((weight.shows, weight.lanes[0].axis), (ArrowShows::ForceInWorld, None));
+    assert_eq!((twist.shows, twist.unit.as_str()), (ArrowShows::Torque, ""));
+    assert_eq!(set.arrow_scale.force.get(), 0.002);
+    let colour = set.colour.as_ref().expect("a quantity");
+    assert_eq!((colour.name.as_str(), colour.low, colour.high, colour.parts.len()), ("temperature", 20.0, 80.5, 2));
+    let trace = set.trace.as_ref().expect("a path");
+    assert_eq!((trace.point.x.get(), trace.point.y.get(), trace.span.get()), (0.1, 0.0, 2_500_000_000));
+}
+
+#[test]
+fn a_path_goes_back_5_seconds_where_nobody_says() {
+    let set = read("pose-set model=\"files/a.urdf\" { trace part=hand }").expect("a pose set");
+    assert_eq!(set.trace.expect("a path").span.get(), 5_000_000_000);
+}
+
+#[test]
+fn a_wrong_arrow_colour_or_path_is_refused_with_its_line() {
+    let set = |words: &str| format!("pose-set model=\"files/a.urdf\" {{\n{words}\n}}");
+    for words in [
+        "arrow",
+        "arrow push joint=a { x track=\"arm/f\" }",
+        "arrow force { x track=\"arm/f\" }",
+        "arrow force joint=a part=b { x track=\"arm/f\" }",
+        "arrow force joint=a",
+        "arrow force joint=a { w track=\"arm/f\" }",
+        "arrow force joint=a { x track=\"arm/f\"; x track=\"arm/g\" }",
+        "arrow force joint=a unit=Nm { x track=\"arm/f\" }",
+        "arrow torque joint=a { x track=\"arm/f\" }",
+        "arrow torque part=a { axis track=\"arm/f\" }",
+        "arrow torque joint=a frame=world { axis track=\"arm/f\" }",
+        "arrow force joint=a { x track=\"arm/f\" }; arrow force joint=a frame=world { x track=\"arm/f\" }",
+        "arrow-scale force=(mm)0",
+        "arrow-scale force=(deg)10",
+        "colour low=0 high=1",
+        "colour t low=1 high=1",
+        "colour t low=0",
+        "colour t low=0 high=1 { joint a track=\"arm/t\" }",
+        "colour t low=0 high=1 { part a track=\"arm/t\"; part a track=\"arm/u\" }",
+        "colour t low=0 high=1; colour u low=0 high=1",
+        "trace",
+        "trace part=a span=(s)0",
+        "trace part=a span=(s)3601",
+        "trace part=a span=5",
+        "trace part=a x=(deg)5",
+        "trace part=a; trace part=b",
+    ] {
+        assert_eq!(refused(&set(words)).0, 2, "{words}");
+    }
+    let many: String = (0..17).map(|nth| format!("arrow force part=p{nth} {{ x track=\"arm/f\" }}\n")).collect();
+    assert_eq!(refused(&set(&many)).0, 18, "a set binds at most 16 arrows");
 }
 
 /// The line and the column at which `text` is refused, and why.

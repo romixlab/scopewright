@@ -27,8 +27,16 @@ fn takes_element(elements: &[Element], items: &ItemsOwned) -> bool {
     known.any(|element| element == *held)
 }
 
+/// The element of the numbers `items`, as an entry names it; `None` for other items and for one that no entry can name.
+pub(crate) fn element_of(items: &ItemsOwned) -> Option<Element> {
+    let ItemsOwned::Numbers { element: held, .. } = items else {
+        return None;
+    };
+    ELEMENTS.into_iter().find(|(_, known)| ElementDesc::of(*known) == *held).map(|(named, _)| named)
+}
+
 /// The type of the items of a track, where it names one.
-const fn item_type(items: &ItemsOwned) -> Option<&TypeRefOwned> {
+pub(crate) const fn item_type(items: &ItemsOwned) -> Option<&TypeRefOwned> {
     match items {
         ItemsOwned::ShrinkWrap(ty) => Some(ty),
         ItemsOwned::WireWeaver { item, .. } => item.as_ref(),

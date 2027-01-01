@@ -89,7 +89,7 @@ fn sets(session: &TestSession) -> Vec<String> {
 }
 
 /// A device that turns: 0, 10, 20 degrees and so on, one a second from 0 on; the playhead at 2 s.
-fn turning(session: &TestSession) {
+pub(crate) fn turning(session: &TestSession) {
     let captures = session.commands().captures();
     let clock = captures.file_clock(1);
     let mut capture = captures.begin_file(1, clock, None).expect("a run");

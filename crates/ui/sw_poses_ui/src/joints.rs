@@ -4,12 +4,13 @@ use crate::binding::{Draft, bound_to};
 use crate::model::Ask;
 use crate::offers::{self, Offers};
 use crate::rows::{Moves, Row, State, beyond_text, source_text};
-use crate::words;
+use crate::shown::heat::Heat;
+use crate::{setpoint, words};
 use egui::{Id, RichText, Sense, Ui};
 use sw_api_types::TrackId;
 use sw_commands::Commands;
-use sw_panels::field;
-use ve_theme::{Tip, Tokens, Tone, UiExt as _};
+use sw_fields_ui as field;
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// The list as it was drawn last.
 #[derive(Default)]
@@ -17,6 +18,8 @@ pub(crate) struct Joints {
     /// The joint whose form is open.
     open: Option<String>,
     draft: Draft,
+    /// The setpoint in the form.
+    told: setpoint::Draft,
 }
 
 /// What the list is drawn from.
@@ -27,7 +30,11 @@ pub(crate) struct Shown<'a> {
     pub(crate) rows: &'a [Row],
     /// The row whose part or whose lane is pointed at.
     pub(crate) lit: Option<usize>,
+    /// The rows whose joints are selected.
+    pub(crate) selected: &'a [usize],
     pub(crate) offers: Option<&'a Offers>,
+    /// The quantity that colours the parts, at the playhead.
+    pub(crate) heats: &'a [Heat],
 }
 
 /// What came of a frame of the list.
@@ -38,6 +45,8 @@ pub(crate) struct Did {
     pub(crate) pointed: Option<usize>,
     /// The row that is lit as an item elsewhere of the same joint is pointed at.
     pub(crate) linked: Option<usize>,
+    /// The row whose joint the wizard is asked for.
+    pub(crate) finds: Option<usize>,
 }
 
 /// What links the items of a joint: its row, and its part in each view of the same set.
@@ -57,7 +66,7 @@ impl Joints {
             ui.muted_label("No joint of this robot moves.");
         }
         for (nth, row) in shown.rows.iter().enumerate() {
-            let at = ui.scope(|ui| self.row(ui, row, shown)).response.rect;
+            let at = ui.scope(|ui| self.row(ui, (nth, row), shown)).response.rect;
             let at = at.with_max_x(ui.max_rect().right());
             let pointed = ui.interact(at, Id::unique(("robot.row", shown.set, nth)), Sense::hover());
             if pointed.contains_pointer() {
@@ -72,7 +81,13 @@ impl Joints {
             }
             did.asked = did.asked.or_else(|| dropped(ui, at, (nth, row), shown));
             if self.open.as_ref() == Some(&row.name) {
-                let form = ui.indent(("robot.form", nth), |ui| self.draft.ui(ui, row, shown.offers));
+                let form = ui.indent(("robot.form", nth), |ui| {
+                    if finds(ui, row) {
+                        did.finds = Some(nth);
+                    }
+                    let bound = self.draft.ui(ui, row, shown.offers);
+                    bound.or(self.told.ui(ui, row, shown))
+                });
                 did.asked = did.asked.or(form.inner);
             }
             ui.separator();
@@ -81,7 +96,7 @@ impl Joints {
     }
 
     /// The two lines of a joint.
-    fn row(&mut self, ui: &mut Ui, row: &Row, shown: &Shown<'_>) {
+    fn row(&mut self, ui: &mut Ui, (nth, row): (usize, &Row), shown: &Shown<'_>) {
         ui.set_width(ui.available_width());
         let is_open = self.open.as_ref() == Some(&row.name);
         ui.horizontal(|ui| {
@@ -89,6 +104,11 @@ impl Joints {
             let about = "A joint of the robot. A click opens what it is bound to; a number dragged here from the timeline binds it.";
             if Tip::new(row.name.as_str()).text(about).show(name).clicked() {
                 self.open = (!is_open).then(|| row.name.clone());
+            }
+            if shown.selected.contains(&nth) {
+                let word = ui.label(RichText::new("selected").color(Tokens::of_ui(ui).colors.accent));
+                let about = "A lane that moves this joint is selected in the project. A click on the part in the view lets go of it.";
+                Tip::new("Selected").text(about).show(word);
             }
             state(ui, row);
         });
@@ -107,8 +127,22 @@ impl Joints {
                     .text("What the robot file lets this joint reach")
                     .show(ui.muted_label(limits));
             }
+            if let Some(heat) = row.part.and_then(|part| shown.heats.iter().find(|heat| heat.part == Some(part))) {
+                heat.label(ui);
+            }
         });
     }
+}
+
+/// The button that opens the wizard on the joint of `row`; whether it was clicked.
+fn finds(ui: &mut Ui, row: &Row) -> bool {
+    let why = match (&row.moves, &row.follows) {
+        (Moves::No(why), _) => Some((*why).to_owned()),
+        (_, Some(leader)) => Some(format!("It follows {leader}: find what moves that one.")),
+        _ => None,
+    };
+    let about = "Finds the track, the sign, the ratio and the zero from a move you make by hand. It never moves a motor.";
+    ui.add(ActionButton::new("Find it by a move", about).disabled_because(why)).clicked()
 }
 
 /// The value of the joint, or why it has none.

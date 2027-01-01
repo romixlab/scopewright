@@ -17,7 +17,7 @@ use std::time::Duration;
 use sw_across::{Across, WindowId};
 use sw_actors::Connection;
 use sw_api::sw_api_types::ActorId;
-use sw_api::sw_picture_api::Subject;
+use sw_api::sw_picture_api::SubjectOwned;
 use sw_api::sw_picture_api::video::{ClipId, ClipStateOwned, SavedSounds};
 use sw_areas_ui::tools;
 use sw_commands::{Commands, VoiceAnswer, VoiceWanted, VoiceWantedId};
@@ -315,17 +315,18 @@ fn name(commands: &Commands, actor: ActorId) -> String {
 }
 
 /// What an agent's film is of, as the question names it.
-fn what(ctx: &Context, of: Subject) -> String {
+fn what(ctx: &Context, of: SubjectOwned) -> String {
     match of {
-        Subject::Tile(number) => {
+        SubjectOwned::Tile(number) => {
             let windows = scene::windows(ctx);
             let tile = windows.iter().flat_map(|shown| &shown.tiles).find(|tile| tile.seen.tile == number);
             tile.map_or_else(|| "a tile".to_owned(), |tile| tile.seen.title.clone())
         }
-        Subject::Track(_) | Subject::Lane(_) => "a lane".to_owned(),
-        Subject::Area(_) => "an area you drew".to_owned(),
-        Subject::Xy(_) => "an XY view".to_owned(),
-        Subject::Unknown(_) => "a part of the app".to_owned(),
+        SubjectOwned::Track(_) | SubjectOwned::Lane(_) => "a lane".to_owned(),
+        SubjectOwned::Area(_) => "an area you drew".to_owned(),
+        SubjectOwned::Xy(_) => "an XY view".to_owned(),
+        SubjectOwned::Robot(_) => "a robot".to_owned(),
+        SubjectOwned::Unknown(_) => "a part of the app".to_owned(),
     }
 }
 
@@ -407,7 +408,7 @@ mod tests {
                 id: VoiceWantedId(1),
                 by: ActorId(1),
                 connection,
-                what: Subject::Track(TrackId(1)),
+                what: SubjectOwned::Track(TrackId(1)),
                 longest: None,
             };
             card_of(&ctx, &wanted).map(|chosen| chosen.card)

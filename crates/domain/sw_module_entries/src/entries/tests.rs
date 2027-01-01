@@ -1,10 +1,10 @@
 use super::{Entry, Runs, entries, page};
-use crate::made::{MODULE, entry, step, with, work};
+use crate::made::{MODULE, a_call, entry, step, with, with_calls, work};
 use eventfull_module_api::{ColumnOwned, Effect, Element, EntryOwned, FitsOwned, ItemTypeOwned, PlaceOwned, RunsOwned};
 use eventfull_step_api::StepModuleDyn;
 use std::num::{NonZeroU16, NonZeroU32};
 use sw_capture::{EventsTrack, SeriesTrack};
-use sw_data_api::{ENTRIES_PER_MODULE_MAX, MODULE_ENTRY_LABEL_MAX, ModuleMenu, ModuleWork};
+use sw_data_api::{ENTRIES_PER_MODULE_MAX, MODULE_ENTRY_LABEL_MAX, ModuleEffect, ModuleMenu, ModuleWork};
 use sw_export::Modules;
 use sw_modules::{InUse, Listed};
 use ww_si::Magnitude;
@@ -143,7 +143,7 @@ fn each_reason_why_an_entry_is_off_is_told() {
     let call = RunsOwned::Call { name: "reset".to_owned(), effect: Effect::Read };
     let cases = [
         (RunsOwned::Panel { id: "main".to_owned() }, "panels of modules are not available yet"),
-        (call, "calls of a module from a menu are not available yet"),
+        (call, "its module does not offer what this entry runs"),
         (host, "the app opens none of its commands to modules yet"),
         (work("other_api", "x"), "the app runs no work of the contract other_api yet"),
         (work(STEP, "gone"), "its module does not offer what this entry runs"),
@@ -244,4 +244,28 @@ fn a_module_lists_so_many_and_the_pages_lead_through_all_of_them() {
     let told: Vec<_> = all.into_iter().map(|entry| entry.told).collect();
     assert_eq!(paged, told, "the command answers what the menus show");
     assert!(told.iter().all(|entry| entry.work == ModuleWork::Step && entry.module.is_program));
+}
+
+#[test]
+fn an_entry_that_calls_its_module_is_on_and_tells_its_effect() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let newer = Effect::Newer(1_000_000);
+    let effects = [
+        ("read", Effect::Read, ModuleEffect::Read),
+        ("edit", Effect::Edit, ModuleEffect::Edit),
+        ("send", Effect::Outbound, ModuleEffect::Outbound),
+        ("erase", Effect::Destructive, ModuleEffect::Destructive),
+        ("newer", newer, ModuleEffect::Destructive),
+    ];
+    let offered = effects.map(|(name, effect, _)| entry(name, vec![PlaceOwned::Modules], a_call(name, effect)));
+    let modules = with_calls(dir.path(), offered.to_vec(), || panic!("a list calls no module"));
+    let all = entries(&modules, &no_exports());
+    assert_eq!(all.len(), effects.len());
+    for (entry, (name, _, told)) in all.iter().zip(effects) {
+        assert_eq!((off(entry), entry.told.work, entry.told.effect), (None, ModuleWork::Call, Some(told)), "{name}");
+        let Some(Runs::Call(named)) = entry.runs() else {
+            panic!("it calls its module: {entry:?}")
+        };
+        assert_eq!((named.module.as_str(), named.id.as_str()), (MODULE, name));
+    }
 }

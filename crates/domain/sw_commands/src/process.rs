@@ -11,6 +11,7 @@ use crate::state::{Common, Counts, Session};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Actors, Connection, Moved};
+use sw_analyses_api::AnalysisPresetOwned;
 use sw_api_types::SessionId;
 use sw_describe::Describers;
 use sw_devices::HubPort;
@@ -18,7 +19,7 @@ use sw_layout_commands::layouts::{Arranger, Files};
 use sw_layouts::Current;
 use sw_recording::hub::Bench;
 use sw_recording::lines::Lines;
-use sw_session_api::{AnalysisPresetOwned, ChangeKind};
+use sw_session_api::ChangeKind;
 use sw_session_host::ProjectSettings;
 use sw_session_host::lock::locked;
 use sw_session_host::mounts::Devices;
@@ -144,6 +145,8 @@ pub struct Process {
     pub(crate) packet_panels: sw_net::Panels,
     /// The captures of this PC's live traffic (NET-8).
     pub(crate) traffic: sw_traffic::Traffic,
+    /// The cameras of this PC (CAM-4).
+    pub(crate) cameras: Arc<sw_camera_in::Cameras>,
     /// Where the pictures of a camera's frames come from (CAM-2).
     pub(crate) camera_pictures: sw_camera::PictureSource,
     /// The open charts of tables (DATA-21).
@@ -160,6 +163,14 @@ pub struct Process {
     pub(crate) tiling: Mutex<sw_tiling::Tiling>,
     /// The links given out in each session (AI-28).
     pub(crate) links: Mutex<sw_links::Links>,
+}
+
+/// The desk of the data commands: a browser opens no files and has no disk.
+fn data_desk() -> sw_data_commands::Desk<Session> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available));
+    #[cfg(target_arch = "wasm32")]
+    return sw_data_commands::Desk::new();
 }
 
 impl Process {
@@ -188,10 +199,7 @@ impl Process {
             export_modules: common.export_modules.clone(),
             #[cfg(not(target_arch = "wasm32"))]
             free_space: common.free_space.clone(),
-            #[cfg(not(target_arch = "wasm32"))]
-            desk: sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available)),
-            #[cfg(target_arch = "wasm32")]
-            desk: sw_data_commands::Desk::new(),
+            desk: data_desk(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             newer_refused: Default::default(),
@@ -242,6 +250,7 @@ impl Process {
             chart_board,
             packet_panels: sw_net::Panels::default(),
             traffic: sw_traffic::Traffic::default(),
+            cameras: Arc::default(),
             camera_pictures: sw_camera::PictureSource::default(),
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),

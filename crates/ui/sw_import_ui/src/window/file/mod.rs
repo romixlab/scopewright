@@ -9,6 +9,8 @@ mod notes;
 mod parts_ui;
 mod readers;
 mod sound;
+mod tracks;
+mod waves;
 mod words;
 
 use super::ImportSource;
@@ -47,7 +49,7 @@ pub enum FileImportWish {
     StopLook,
     /// Tables of the file are taken in. The window stays until [FileImportWindow::sent].
     TakeIn(Box<FileTakeIn>),
-    /// The sound that the file is goes on a track of its own. The window stays until [FileImportWindow::sent].
+    /// The sound or the signals that the file has go on tracks of their own. The window stays until [FileImportWindow::sent].
     TakeSound(Box<FileTakeSound>),
     /// The file is taken in as it is, byte for byte. The window stays until [FileImportWindow::sent].
     KeepAsIs(Box<NewImportOwned>),
@@ -70,7 +72,7 @@ pub struct FileTakeIn {
     pub is_replacing: bool,
 }
 
-/// A sound to take in.
+/// A sound, or the signals of a simulation, to take in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileTakeSound {
     /// How the look the window shows read the file.
@@ -277,10 +279,8 @@ impl FileImportWindow {
         let Some(holds) = holds else {
             return Some("The file was not looked at with these settings".to_owned());
         };
-        match &holds.sound {
-            Some(Ok(_)) if self.readers.is_program() => {
-                return Some("A sound is taken in by a reader of the app alone so far, not by a program".to_owned());
-            }
+        match &holds.tracks {
+            Some(tracks @ Ok(_)) if self.readers.is_program() => return Some(tracks::words(tracks).no_program.to_owned()),
             Some(Ok(_)) => return None,
             Some(Err(why)) => return Some(format!("Its recordings can't be taken in: {why}")),
             None => {}
@@ -291,9 +291,9 @@ impl FileImportWindow {
         })
     }
 
-    /// Whether what the last look found is a sound.
-    fn is_sound(&self) -> bool {
-        self.holds.as_ref().is_some_and(|holds| holds.sound.is_some())
+    /// How the window speaks of what the last look found, where that goes onto the timeline.
+    fn tracks(&self) -> Option<&'static tracks::Words> {
+        self.holds.as_ref()?.tracks.as_ref().map(tracks::words)
     }
 
     /// Why it can't be taken in now.
@@ -302,7 +302,7 @@ impl FileImportWindow {
             return Some("It is being taken in".to_owned());
         }
         match self.becomes {
-            Becomes::Tables if self.is_sound() => self.no_tables(),
+            Becomes::Tables if self.tracks().is_some() => self.no_tables(),
             Becomes::Tables => self.no_tables().or_else(|| self.target.note(DataRoot::Data).err()),
             Becomes::File => {
                 let no_file = self.source.no_file().map(str::to_owned);
@@ -336,7 +336,7 @@ impl FileImportWindow {
         }
         let read_as = self.readers.read_as().ok_or("No reader is chosen")??;
         let holds = self.holds.as_ref().ok_or("The file was not looked at")?;
-        if holds.sound.is_some() {
+        if holds.tracks.is_some() {
             let looked = holds.looked.clone();
             return Ok(FileImportWish::TakeSound(Box::new(FileTakeSound { read_as, looked })));
         }
@@ -384,8 +384,8 @@ impl FileImportWindow {
             self.tables_ui(ui);
         }
         ui.add_space(space.m);
-        // a sound keeps what its file says of itself, and no note
-        if self.becomes == Becomes::File || !self.is_sound() {
+        // a track keeps what its file says of itself, and no note
+        if self.becomes == Becomes::File || self.tracks().is_none() {
             self.target.about_ui(ui, self.becomes == Becomes::Tables);
         }
     }
@@ -416,11 +416,8 @@ impl FileImportWindow {
     fn becomes_ui(&mut self, ui: &mut Ui) {
         let no_file = self.source.no_file();
         let no_tables = (!self.readers.any_takes()).then(|| kept::no_tables(self.readers.kept));
-        let (label, about) = if self.is_sound() {
-            ("As a sound", "A track of the timeline, which plays")
-        } else {
-            ("As tables", "What the reader finds in it, with plots, units and export")
-        };
+        let tables = ("As tables", "What the reader finds in it, with plots, units and export");
+        let (label, about) = self.tracks().map_or(tables, |words| words.way);
         let becomes = &mut self.becomes;
         PropertyRow::new("Take it in").tooltip("What it becomes in the project").inline().show(ui, |ui| {
             Segmented::new(becomes)
@@ -457,10 +454,13 @@ impl FileImportWindow {
         let parts = found.parts.len();
         let is_of_the_file = |place| table_of(place).is_none_or(|table| table >= parts);
         notes::show(ui, "file", &found.notes, is_of_the_file, |_| None);
-        if let Some(sound) = &holds.sound {
-            sound::show(ui, sound);
+        if let Some(tracks) = &mut holds.tracks {
+            let is_picked = tracks::show(ui, tracks, &mut self.readers);
             ui.add_space(space.m);
             notes::left_out_ui(ui, &found.left_out);
+            if is_picked {
+                self.look_again();
+            }
             return;
         }
         sound::beside_ui(ui, found);
@@ -536,9 +536,7 @@ impl FileImportWindow {
         let taken = self.holds.as_ref().map_or(0, |holds| holds.tables().1);
         let (label, about) = match (self.becomes, taken) {
             (Becomes::File, _) => ("Add the file".to_owned(), "Adds the file to the project, byte for byte"),
-            (Becomes::Tables, _) if self.is_sound() => {
-                ("Add the sound".to_owned(), "Reads the whole file and puts the sound on a track of its own")
-            }
+            (Becomes::Tables, _) if let Some(words) = self.tracks() => (words.add.0.to_owned(), words.add.1),
             (Becomes::Tables, 0) => ("Add the tables".to_owned(), "Reads the whole file and adds the tables to the project"),
             (Becomes::Tables, 1) => ("Add the table".to_owned(), "Reads the whole file and adds the table to the project"),
             (Becomes::Tables, taken) => (format!("Add {taken} tables"), "Reads the whole file and adds the tables to the project"),

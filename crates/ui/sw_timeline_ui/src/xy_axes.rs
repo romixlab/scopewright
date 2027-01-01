@@ -8,8 +8,8 @@ use sw_api_types::{SessionId, TrackPair};
 use sw_capture::Captures;
 use sw_commands::Commands;
 use sw_field_views_ui::{Shows, label, on_axes};
+use sw_fields_ui::{self as field, ON_AXES, Put, Puts, offer};
 use sw_panels::Api;
-use sw_panels::field::{self, ON_AXES, Put, Puts, offer};
 use ve_theme::ActionButton;
 
 /// The part of the view along its left and its lower edge that takes a field for the axis there.

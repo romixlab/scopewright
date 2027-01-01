@@ -9,25 +9,24 @@ use crate::{Bench, rate};
 use eventfull_audio_in::FakeEndpoint;
 use std::path::Path;
 use std::time::Duration;
+use sw_analyses_api::{Analyses as _, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId};
 use sw_capture_api::Capture as _;
-use sw_session_api::{
-    Analyses as _, JobStateOwned, Project as _, ResultLane, RunKind, Session as _, SessionError, StrayRunOwned, TapeInfoOwned, Tapes as _,
-};
+use sw_session_api::{JobStateOwned, Project as _, RunKind, Session as _, SessionError, StrayRunOwned, TapeInfoOwned, Tapes as _};
 use wire_weaver::call::CallError;
 
 /// How long the sound card records: blocks of the fake come every 10 ms.
 const RECORDS_FOR: Duration = Duration::from_millis(200);
 
 /// Saves the bench's project at `file` with a bench run on its tape, before anything records.
-async fn saved(bench: &Bench, file: &Path) {
+pub(crate) async fn saved(bench: &Bench, file: &Path) {
     cycle(bench).await;
     bench.served.session().project().save_as(&Bench::person(), at(file)).await.expect("saved");
 }
 
 /// The project at `file` as a kill of the app leaves it now, open in another app: no save stored its tapes since.
-async fn killed(file: &Path) -> Bench {
+pub(crate) async fn killed(file: &Path) -> Bench {
     let left = file.with_file_name("left.wwt");
     std::fs::copy(file, &left).expect("copied");
     let again = Bench::on_files();
@@ -35,7 +34,7 @@ async fn killed(file: &Path) -> Bench {
     again
 }
 
-async fn strays(bench: &Bench) -> Vec<StrayRunOwned> {
+pub(crate) async fn strays(bench: &Bench) -> Vec<StrayRunOwned> {
     let session = bench.served.session();
     session.tapes().on_no_tape(&Bench::person()).await.expect("readable").into_inner()
 }

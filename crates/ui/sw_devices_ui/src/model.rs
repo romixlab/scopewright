@@ -11,7 +11,8 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, HubError, LABEL_MAX};
-use sw_panels::{DEVICE_API, Failed, TERMINAL, WidgetKind, open_widget, views_of, views_of_crate};
+use sw_panels::{DEVICE_API, Failed, WidgetKind, open_widget, views_of, views_of_crate};
+use sw_terminal_ask::TERMINAL;
 use sw_tree::walk::trait_of;
 use sw_tree::{Reached, TraitRef, walk};
 use ve_theme::Tone;
@@ -186,7 +187,7 @@ fn lacking(devices: &[DeviceInfoOwned], says: &BTreeMap<String, Says>) -> BTreeM
 
 /// Whether the API of `model` has no serial port, also none inside an array, whatever elements that has.
 fn lacks_serial_port(model: &ApiBundleOwned) -> bool {
-    let is_port = |name: &TraitRef| sw_panels::is_serial_port(&name.krate, &name.name);
+    let is_port = |name: &TraitRef| sw_terminal_ask::is_serial_port(&name.krate, &name.name);
     walk(model, &is_port, &|_array| Some(&[0])).is_ok_and(|found| found.open.is_empty())
 }
 

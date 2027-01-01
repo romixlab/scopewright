@@ -6,7 +6,7 @@ summary: A histogram shows the distribution of a number, duration or gap of any 
 code:
   - crates/ui/sw_timeline_ui/src/histogram.rs
   - crates/ui/sw_timeline_ui/src/histogram/
-  - crates/ui/sw_timeline_ui/src/live.rs
+  - crates/ui/sw_linked_ui/src/live.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/views.rs
   - crates/ui/sw_timeline_ui/tests/it/live.rs

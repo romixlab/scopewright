@@ -16,7 +16,7 @@
 //! makes the lane of an analysis that a check reads, and a [sound_choice] says which sound tracks are muted and soloed
 //! (FILE-19). A [row_name] is what a row of a digital lane is called (LA-4), and a [field_view] the fields of tracks put into a lane or on an axis
 //! (TL-383). An [attached_decoder] is a decoder the project keeps attached (DEC-12). An [spi] transfer is one item wherever it comes from (SPI-1), and a [logic] mark says what a capture of
-//! logic lines was set to and where it triggered (LA-1). A note on [lines] tells how good a decoder's input was (DEC-8). The items of network captures and of CAN signals have crates of their own, `sw_net_items` and
+//! logic lines was set to and where it triggered (LA-1). A signal of a simulation is a [wave] (FILE-38). A note on [lines] tells how good a decoder's input was (DEC-8). The items of network captures and of CAN signals have crates of their own, `sw_net_items` and
 //! `sw_can_items`; how such a crate is named is an [ItemCrate].
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
@@ -26,8 +26,6 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub mod act;
-#[cfg(feature = "std")]
-mod act_text;
 pub mod area_note;
 pub mod attached_decoder;
 pub mod check_source;
@@ -38,8 +36,6 @@ pub mod derived_table;
 pub mod export;
 pub mod field_view;
 pub mod i2c;
-#[cfg(feature = "std")]
-mod i2c_text;
 #[cfg(feature = "std")]
 mod item;
 mod item_crate;
@@ -64,6 +60,7 @@ pub mod tape;
 pub mod timeline;
 pub mod track_filter;
 pub mod track_look;
+pub mod wave;
 
 use ww_api::ww_version::{FullVersion, WireVersion};
 

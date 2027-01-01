@@ -11,7 +11,7 @@ impl StartAsk {
         match self.0 {
             What::Start(tile, _) => tile_of(widget) == Some(tile),
             What::Settings => is_start_page(widget),
-            What::Terminal => sw_panels::TerminalAsk::list().is(widget),
+            What::Terminal => sw_terminal_ask::TerminalAsk::list().is(widget),
         }
     }
 
@@ -29,7 +29,7 @@ impl StartAsk {
             What::Start(tile, _) => Box::new(AgentWidget::of(tile)),
             What::Settings => Box::<AgentWidget>::default(),
             // the panel offers it only where there is one
-            What::Terminal => sw_panels::TerminalAsk::list().widget().unwrap_or_else(|| Box::<AgentWidget>::default()),
+            What::Terminal => sw_terminal_ask::TerminalAsk::list().widget().unwrap_or_else(|| Box::<AgentWidget>::default()),
         }
     }
 }

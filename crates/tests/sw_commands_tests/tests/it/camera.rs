@@ -6,6 +6,7 @@ use crate::pictures::shown;
 use crate::session::refused;
 use std::time::Duration;
 use sw_actors_api::Actors as _;
+use sw_analyses_api::{Analyses as _, AnalysisSettingsOwned, ProgrammedSettingsOwned};
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, DeriveWhatOwned, NewDerivedOwned};
 use sw_api_types::{AnswerOwned, CursorId, DataPathOwned, KeepsOwned, SessionTime, TileNumber, TimeRange, TrackRef, cut_text};
@@ -14,8 +15,8 @@ use sw_camera_api::{Camera as _, CameraErrorOwned, FrameStep};
 use sw_capture_api::{Capture as _, Detail, ItemDetailOwned, ItemPlace, ItemQueryOwned};
 use sw_commands::CameraLeave;
 use sw_exports_api::{ExportWhatOwned, Exports as _, ItemsExport};
-use sw_picture_api::{Pictures as _, Subject};
-use sw_session_api::{Analyses as _, AnalysisSettingsOwned, ProgrammedSettingsOwned, Session as _};
+use sw_picture_api::{Pictures as _, SubjectOwned};
+use sw_session_api::Session as _;
 use sw_view_api::View as _;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -159,11 +160,11 @@ async fn an_agent_sees_frames_once_the_person_said_yes_and_no_picture_before_sho
     let (_seat, app) = shown(&bench);
     recorded(&bench);
     let (camera, agent, pictures) = (bench.served.camera(), Bench::agent(), bench.served.picture());
-    let (tile, full) = (Subject::Tile(TileNumber(1)), Percent::new(100));
+    let (tile, full) = (SubjectOwned::Tile(TileNumber(1)), Percent::new(100));
     let leaves = || app.wanted().iter().map(|wanted| wanted.cameras).collect::<Vec<_>>();
     assert!(!camera.sees_frames(&agent).await.expect("a read"));
     assert!(camera.sees_frames(&Bench::person()).await.expect("a read"), "a person sees what they record");
-    pictures.take(&agent, tile, full).await.expect("the app takes it");
+    pictures.take(&agent, tile.clone(), full).await.expect("the app takes it");
     assert_eq!(leaves(), [CameraLeave::None], "the app is told to blank the cameras");
 
     for (nth, answer) in [AnswerOwned::Refuse { why: cut_text("not now") }, AnswerOwned::Once].into_iter().enumerate() {
@@ -183,8 +184,8 @@ async fn an_agent_sees_frames_once_the_person_said_yes_and_no_picture_before_sho
     }
     assert!(asks(&bench).await.expect("it ends"), "once a project: nobody is asked again");
 
-    pictures.take(&agent, tile, full).await.expect("the app takes it");
-    pictures.take(&Bench::person(), tile, full).await.expect("the app takes it");
+    pictures.take(&agent, tile.clone(), full).await.expect("the app takes it");
+    pictures.take(&Bench::person(), tile.clone(), full).await.expect("the app takes it");
     let own = CameraLeave::Of(bench.commands.focused());
     assert_eq!(leaves(), [CameraLeave::None, own, CameraLeave::All]);
 }

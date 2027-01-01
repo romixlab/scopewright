@@ -5,7 +5,7 @@ use super::items::Lane;
 use eventfull_reader_module::BundleOwned;
 use eventfull_reader_module::api::{FoundClockOwned, FoundOwned, FoundTrackOwned, RecordingOwned, StartOwned};
 use eventfull_reader_module::tables::name;
-use eventfull_time::{ClockDefOwned, ClockKey, ClockOrigin, Rate, Tick};
+use eventfull_time::Tick;
 use shrink_wrap::prelude::*;
 use std::collections::BTreeSet;
 use sw_api_types::ROLE_MAX;
@@ -16,13 +16,13 @@ use sw_items::ItemCrate;
 use sw_items::i2c::DEVICE_DIMENSION;
 use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_items::tape::{FILE_DIMENSION, is_date};
+use sw_pcap::clock;
 use ww_api::ww_version::{FullVersion, WireVersion};
 use ww_can_bus::{RxFrame, RxFrameOwned};
 use ww_self::hash::api_hash;
 use ww_si::Nanos;
 use ww_tape::{
-    ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, Magnitude, MagnitudeOf, Segment, TrackDefOwned, TrackKindOwned, TrackRepeat,
-    TypeRefOwned, track_key,
+    ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, Segment, TrackDefOwned, TrackKindOwned, TrackRepeat, TypeRefOwned, track_key,
 };
 
 /// Most tracks of a file. The fields past them are told as left out.
@@ -31,8 +31,6 @@ pub(super) const TRACKS_MAX: usize = 1_000;
 const LABEL_BYTES_MAX: usize = 240;
 /// The clock of the file.
 const CLOCK: ClockNum = ClockNum::new(1);
-/// Its ticks in a second.
-const PER_SECOND: u64 = 1_000_000_000;
 /// The root of the keys of a session's tracks, as `sw_capture` has it: a track gets the key it has in a session.
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 
@@ -144,17 +142,6 @@ pub(super) fn found(file_name: &str, board: &Board) -> FoundOwned {
 fn start(first: Nanos<u64>) -> Option<StartOwned> {
     let first = Nanos::new(i64::try_from(first.get()).ok()?);
     is_date(&first).then(|| StartOwned::Utc { at: Tick(first.get()), known_to: Nanos::new(1) })
-}
-
-/// A clock that counts nanoseconds from the first message.
-fn clock() -> ClockDefOwned {
-    ClockDefOwned {
-        key: ClockKey(1),
-        origin: ClockOrigin::RunStart,
-        rate: Rate::new(Magnitude::new(PER_SECOND, 1, 0, 0, 0)),
-        resolution: MagnitudeOf::new(Magnitude::new(1, PER_SECOND, 0, 0, 0)),
-        label: "nanoseconds".to_owned(),
-    }
 }
 
 /// The track of `lane` with `what` the file called `file_name` tells, as a session has it.

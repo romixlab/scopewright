@@ -1,0 +1,41 @@
+[package]
+name = "sw_waves"
+description = "The waveforms of simulations and logic analyzers: VCD files read into a track for each signal, and how its items are told"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The settings are wire types: their models go into the shape of the module
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[dependencies]
+# the contract of a reader of files
+eventfull_reader_module = { workspace = true }
+# the describers of the items are found by linking this crate
+inventory = { workspace = true }
+# the settings as wire types
+shrink_wrap = { workspace = true, features = ["std"] }
+# a real number, as the timeline draws it
+sw_can_items = { workspace = true, features = ["std"] }
+sw_describe = { workspace = true }
+# the levels of a signal, and what names a file
+sw_items = { workspace = true, features = ["std"] }
+# how far a file is read
+sw_pcap = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "information", "time"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+eventfull_table_host = { workspace = true }
+eventfull_table_testkit = { workspace = true }
+# the bytes held while a long file is read
+eventfull_testalloc = { workspace = true }
+
+[lints]
+workspace = true

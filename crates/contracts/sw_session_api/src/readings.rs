@@ -14,7 +14,8 @@ use ww_si::exact_units::units::Hertz;
 use ww_si::units::{Bit, Byte, Event, Item, Sample};
 use ww_si::{AnyQuantity, Count, Fixed, Millis, Nanos};
 
-use crate::{Db, SOURCE_NAME_MAX};
+use crate::SOURCE_NAME_MAX;
+use sw_analyses_api::Db;
 
 /// Most sources one stream of readings follows.
 pub const READINGS_SOURCES_MAX: usize = 64;

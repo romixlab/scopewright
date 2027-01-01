@@ -12,9 +12,6 @@ mod picture;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use picture::Path;
 
-use crate::kept;
-use crate::linked::{self, Follow};
-use crate::live::{self, Growth, RETRY_AFTER};
 use crate::xy_axes::Axes;
 use crate::xy_look::Look;
 use eventfull_gpu::GpuLanes;
@@ -29,6 +26,9 @@ use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::{Commands, XyViewLink, XyWanted};
 use sw_field_views_ui::{FieldPath, PairRead, Shows, XyFailure, pair_of, runs_of, samples_max};
 use sw_jobs::xy::XY_VIEW;
+use sw_linked_ui as kept;
+use sw_linked_ui::linked::{self, Follow};
+use sw_linked_ui::live::{self, Growth, RETRY_AFTER};
 use sw_panels::{Home, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;

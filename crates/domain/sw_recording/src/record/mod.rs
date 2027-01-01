@@ -259,7 +259,7 @@ fn start_with_takes<H: RecordHost>(
 }
 
 /// The tape a recording asked to go `onto` joins.
-fn joins(onto: RecordOntoOwned) -> Result<Joins, CallError<CaptureError>> {
+pub(crate) fn joins(onto: RecordOntoOwned) -> Result<Joins, CallError<CaptureError>> {
     match onto {
         RecordOntoOwned::Gathering => Ok(Joins::Gathering),
         RecordOntoOwned::Own { name } if name.as_ref().is_some_and(|name| name.trim().is_empty()) => {

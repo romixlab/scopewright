@@ -73,7 +73,7 @@ enum Act {
 }
 
 /// Every command of `data` and what it does. A new one is ruled as doing everything until it stands here.
-const COMMANDS: [(&str, Act); 47] = [
+const COMMANDS: [(&str, Act); 49] = [
     ("list", Act::Plain),
     ("describe", Act::Plain),
     ("rows", Act::Plain),
@@ -120,6 +120,9 @@ const COMMANDS: [(&str, Act); 47] = [
     ("recipes.tried", Act::Plain),
     ("importers", Act::Plain),
     ("module_entries", Act::Plain),
+    // It is told no name and reads no entry; the gate asks by what its module does.
+    ("call_module", Act::Plain),
+    ("module_called", Act::Plain),
     ("recipes.made", Act::Plain),
     // A person alone may call it: the gate refuses everyone else.
     ("open_outside", Act::Plain),

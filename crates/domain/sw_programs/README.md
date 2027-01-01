@@ -17,6 +17,7 @@ keep and grant nothing by (`src/agreed.rs`):
 | `usb ffff:0001 refused` | reading files |
 | `usb ffff:0002 refused` | working on tables |
 | `usb ffff:0003 refused` | working on tracks |
+| `usb ffff:0004 refused` | doing what its own menu entries say (DATA-26) |
 
 ## Programs on PATH
 

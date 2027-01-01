@@ -22,12 +22,12 @@ tests:
   - crates/ui/sw_data_ui/tests/it/menu.rs
   - crates/ui/sw_devices_ui/tests/it/list.rs
   - crates/product/scopewright/tests/it/module_menu.rs
-related: [DATA-14, DATA-17, DATA-23, DATA-24, AI-41, TL-375, DEC-7, FILE-15, FILE-26]
+related: [DATA-26, DATA-14, DATA-17, DATA-23, DATA-24, AI-41, TL-375, DEC-7, FILE-15, FILE-26]
 agents:
   area: modules
   can: List the entries that modules put into the app's menus, what each runs, and why one is off.
   reach: [data.module_entries]
-  lacks: An entry has no command of its own, so start what it runs with the command for that work.
+  lacks: An entry that runs a step, reader, decoder or format is started with the command for that work.
   words: [menu, plugin, extension]
 ---
 
@@ -42,7 +42,8 @@ The shape file of a module names entries for the app's menus. The app reads them
   the export window with it chosen, and a reader asks for a file. A module gets no permission by it.
 - Done: on the Data page the entries for certain columns show once the table is picked and read. A line in the menu says so.
 - Done: the menu Tools, Modules is there while a module in use names an entry for it.
-- Left: panels, calls, charts and commands of the app are off with the reason.
-- Left: no work of a module takes a device, so each entry of a device is off.
+- Done: an entry that calls its module does so by a command of its own (DATA-26).
+- Left: panels, charts and commands of the app are off with the reason.
+- Left: of the works of a module only a call takes a device, so any other entry of a device is off.
 - Left: a device fits by the crate of its API alone. It does not tell its wire version before it is connected.
 - Left: the menu of a lane draws no line between two groups. Only their order follows the module.

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind, Linked};
+use sw_item_text::ItemText;
 use sw_items::ITEMS_CRATE;
 use sw_items::pd::{PD_MESSAGE_PATH, PdBodyOwned, PdClass, PdKind, PdMessageOwned, PdReceipt};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -15,7 +16,7 @@ const MESSAGE_TROUBLE: u8 = 2;
 
 inventory::submit!(Linked { make: || Arc::new(MessageDescriber) });
 
-/// The fields of the messages of every kind: those of [PdMessageOwned::facts], each once.
+/// The fields of the messages of every kind: those of [ItemText::facts], each once.
 const FIELDS: &[FieldDef] = &[
     FieldDef::text("way"),
     FieldDef::text("with"),

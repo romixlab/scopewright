@@ -2,10 +2,10 @@
 
 use crate::analysis::several::Several;
 use std::sync::Arc;
+use sw_analyses_api::ScriptedSettingsOwned;
 use sw_api_types::TrackRef;
 use sw_script::Language;
 use sw_script_api::ScriptRevision;
-use sw_session_api::ScriptedSettingsOwned;
 
 /// The text of a script and what runs it.
 #[derive(Clone)]

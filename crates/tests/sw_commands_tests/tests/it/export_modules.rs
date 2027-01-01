@@ -4,6 +4,7 @@
 //! The programs are real processes, so these tests run in real time. None decides by it: each waits for a state.
 
 mod agreed;
+mod called;
 mod kept;
 mod named;
 mod on_path;
@@ -39,6 +40,8 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_sw_bad_export");
 const MODULE: &str = "tech.vhrd.bad-export";
 /// The name of the work that writes an export.
 const EXPORT_TASK: &str = "sw-export";
+/// The name of the work that calls a module.
+const CALL_TASK: &str = "sw-call-module";
 /// The name of the work that looks for programs and changes what is allowed.
 const PROGRAMS_TASK: &str = "sw-programs";
 /// As good as never: a test that waits this long has failed.
@@ -54,7 +57,7 @@ const SCRIPT: Connection = Connection(2);
 /// The connection of an agent that runs on another PC.
 const FAR: Connection = Connection(3);
 
-/// Runs an export on a thread of its own, as the app does, so a test can cancel it; everything else at once.
+/// Runs an export and a call of a module on a thread of its own, as the app does, so a test can cancel it; everything else at once.
 struct ExportsApart(tokio::runtime::Handle);
 
 impl Tasks for ExportsApart {
@@ -64,7 +67,7 @@ impl Tasks for ExportsApart {
     }
 
     fn blocking(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
-        if name == EXPORT_TASK {
+        if name == EXPORT_TASK || name == CALL_TASK {
             self.0.spawn_blocking(work);
         } else {
             work();

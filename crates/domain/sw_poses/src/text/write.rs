@@ -1,12 +1,14 @@
 //! From a pose set to its text.
 
 use super::{DIRECTIONS, WORLDS, word_of};
+use crate::bound::scale_of;
 use crate::units::UNITS;
 use crate::{Answer, unfit};
 use std::fmt::Write as _;
-use sw_api_types::is_hidden;
+use sw_api_types::{SourceRefOwned, is_hidden};
 use sw_poses_api::{
-    BaseBindingOwned, JointBindingOwned, NumberPickOwned, POSE_TEXT_MAX, PoseAmount, PoseSetOwned, PoseUnit, Sense, TurnNumbersOwned,
+    BaseBindingOwned, JointBindingOwned, JointScale, NumberPickOwned, POSE_TEXT_MAX, PoseAmount, PoseSetOwned, PoseUnit, Sense,
+    SetpointOwned, TurnNumbersOwned,
 };
 
 /// The zero of a joint whose text gives none, and an angle a mounting does not name.
@@ -21,6 +23,8 @@ pub fn write(set: &PoseSetOwned) -> Answer<String> {
     let mut text = format!("pose-set model={} {{\n", quoted(set.robot.0.as_str()));
     let written = set.base.as_ref().map_or(Some(()), |base| base_line(&mut text, base));
     let written = written.and_then(|()| set.joints.iter().try_for_each(|joint| joint_line(&mut text, joint)));
+    let written = written.and_then(|()| ghost_block(&mut text, &set.setpoints));
+    let written = written.and_then(|()| super::shown::write(&mut text, set));
     written.ok_or_else(|| unfit("it holds something of a later version"))?;
     text.push_str("}\n");
     if text.len() > POSE_TEXT_MAX {
@@ -30,7 +34,7 @@ pub fn write(set: &PoseSetOwned) -> Answer<String> {
 }
 
 /// Adds ` name=value` to `text`.
-fn add(text: &mut String, name: &str, value: &str) {
+pub(super) fn add(text: &mut String, name: &str, value: &str) {
     text.push(' ');
     text.push_str(name);
     text.push('=');
@@ -39,33 +43,65 @@ fn add(text: &mut String, name: &str, value: &str) {
 
 /// Adds the line of `joint`; `None` where it holds something of a later version.
 fn joint_line(text: &mut String, joint: &JointBindingOwned) -> Option<()> {
-    text.push_str("    joint ");
-    text.push_str(&quoted(joint.joint.as_str()));
-    add(text, "track", &track(joint.source.role.0.as_str(), joint.source.path.as_str()));
-    add_number(text, &joint.number)?;
-    if let Some(unit) = joint.unit {
-        add(text, "unit", word(&UNITS, unit)?);
-    }
-    if let Some(counts) = joint.counts_per_turn {
-        add(text, "counts-per-turn", &counts.get().to_string());
-    }
-    if joint.ratio != 1.0 {
-        add(text, "ratio", &number(joint.ratio));
-    }
-    match joint.sense {
-        Sense::With => {}
-        Sense::Against => add(text, "sign", "-1"),
-        Sense::Unknown(_) => return None,
-    }
-    if joint.zero != NO_ZERO {
-        add(text, "zero", &amount(joint.zero)?);
-    }
+    text.push_str("    ");
+    add_named(text, (joint.joint.as_str(), &joint.source, &joint.number))?;
+    let scale = scale_of(joint);
+    add_scale(text, &scale, scale.ratio != 1.0)?;
     text.push('\n');
     Some(())
 }
 
+/// Adds the block of `setpoints`, where there are any.
+fn ghost_block(text: &mut String, setpoints: &[SetpointOwned]) -> Option<()> {
+    if setpoints.is_empty() {
+        return Some(());
+    }
+    text.push_str("    ghost setpoint {\n");
+    for setpoint in setpoints {
+        text.push_str("        ");
+        add_named(text, (setpoint.joint.as_str(), &setpoint.source, &setpoint.number))?;
+        if let Some(scale) = &setpoint.scale {
+            // the ratio always stands there: a line that says nothing of it is scaled as the measured joint
+            add_scale(text, scale, true)?;
+        }
+        text.push('\n');
+    }
+    text.push_str("    }\n");
+    Some(())
+}
+
+/// Adds the name of a joint and the number of the track that moves it.
+fn add_named(text: &mut String, (joint, source, pick): (&str, &SourceRefOwned, &NumberPickOwned)) -> Option<()> {
+    text.push_str("joint ");
+    text.push_str(&quoted(joint));
+    add(text, "track", &track(source.role.0.as_str(), source.path.as_str()));
+    add_number(text, pick)
+}
+
+/// Adds how a number becomes the value of its joint, its ratio where `says_ratio`.
+fn add_scale(text: &mut String, scale: &JointScale, says_ratio: bool) -> Option<()> {
+    if let Some(unit) = scale.unit {
+        add(text, "unit", word(&UNITS, unit)?);
+    }
+    if let Some(counts) = scale.counts_per_turn {
+        add(text, "counts-per-turn", &counts.get().to_string());
+    }
+    if says_ratio {
+        add(text, "ratio", &number(scale.ratio));
+    }
+    match scale.sense {
+        Sense::With => {}
+        Sense::Against => add(text, "sign", "-1"),
+        Sense::Unknown(_) => return None,
+    }
+    if scale.zero != NO_ZERO {
+        add(text, "zero", &amount(scale.zero)?);
+    }
+    Some(())
+}
+
 /// Adds which number of its track moves a joint.
-fn add_number(text: &mut String, pick: &NumberPickOwned) -> Option<()> {
+pub(super) fn add_number(text: &mut String, pick: &NumberPickOwned) -> Option<()> {
     match pick {
         NumberPickOwned::Whole => {}
         NumberPickOwned::Field(name) => add(text, "field", &quoted(name.as_str())),
@@ -122,12 +158,12 @@ fn base_block(text: &mut String, base: &BaseBindingOwned) -> Option<()> {
     Some(())
 }
 
-fn track(role: &str, path: &str) -> String {
+pub(super) fn track(role: &str, path: &str) -> String {
     quoted(&format!("{role}/{path}"))
 }
 
 /// The word for `meaning` among `words`.
-fn word<'w, T: PartialEq>(words: &[(&'w str, T)], meaning: T) -> Option<&'w str> {
+pub(super) fn word<'w, T: PartialEq>(words: &[(&'w str, T)], meaning: T) -> Option<&'w str> {
     words.iter().find(|(_, own)| *own == meaning).map(|(word, _)| *word)
 }
 
@@ -136,13 +172,13 @@ fn amount(amount: PoseAmount) -> Option<String> {
 }
 
 /// The shortest digits that read back as `number`.
-fn number(number: f64) -> String {
+pub(super) fn number(number: f64) -> String {
     format!("{number:?}")
 }
 
 /// `text` as a KDL string. What shows nothing or turns the direction of the text is written by its number, so that a text reads
 /// as what it is.
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len().saturating_add(2));
     quoted.push('"');
     for letter in text.chars() {

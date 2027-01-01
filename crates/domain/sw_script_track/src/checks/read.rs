@@ -2,9 +2,9 @@
 
 use crate::check_said::Said;
 use crate::host::TrackHost;
+use sw_analyses_api::ScriptedInfoOwned;
 use sw_items::script::ScriptItemOwned;
 use sw_scripts::ScriptedSession as _;
-use sw_session_api::ScriptedInfoOwned;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;

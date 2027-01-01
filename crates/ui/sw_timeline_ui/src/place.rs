@@ -9,19 +9,12 @@ use core::time::Duration;
 use eventfull_time::{AxisAnchor, FloatSecs, Rounding};
 use eventfull_view::Window;
 use serde::{Deserialize, Serialize};
+use sw_api_types::SessionTime;
 use sw_api_types::ww_si::{Nanos, Secs};
-use sw_api_types::{SessionTime, TimeRange};
-use sw_capture::{Captures, ClockKey, Tick, TickSpan};
+use sw_capture::{Captures, ClockKey, Tick};
 
 /// The most projects a tile keeps a place in; the one shown longest ago goes first.
 const PLACES_MAX: usize = 32;
-
-/// The span of session time `range` of the view's clock stands for: one tick a nanosecond from the session's zero.
-/// `None` for an instant.
-pub(crate) fn session_span(range: TickSpan) -> Option<TimeRange> {
-    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
-    TimeRange::new(at(range.start()), at(range.end())).ok()
-}
 
 /// The project a timeline draws, as its places tell it from the others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -52,12 +52,13 @@ impl Window {
     }
 
     /// Runs the entry `key` of a module's menu `id` as the app's own menu runs it; whether it is such a menu.
-    fn took_module_entry(&mut self, id: &str, key: &str) -> bool {
+    fn took_module_entry(&mut self, ctx: &egui::Context, (id, key): (&str, &str)) -> bool {
         let Some(chosen) = sw_module_menus::chosen_in_menu_bar(&self.commands.module_entries(), (id, key)) else {
             return false;
         };
         match chosen {
             Ok(Runs::Reader(named)) => self.files.ask_importer(&format!("{}/{}", named.module.as_str(), named.id.as_str())),
+            Ok(Runs::Call(entry)) => self.call_module(ctx, entry),
             Ok(Runs::Step(_) | Runs::Pipeline(_) | Runs::Export(_)) => {
                 self.warn("This entry needs something to run on: right-click a lane or a table and choose it there".to_owned());
             }
@@ -179,7 +180,7 @@ impl Window {
             return true;
         }
         if let Some(key) = &fired.key {
-            if self.files.fire_importer(fired.id, key) || self.took_module_entry(fired.id, key) {
+            if self.files.fire_importer(fired.id, key) || self.took_module_entry(ctx, (fired.id, key)) {
                 return true;
             }
             self.projects.pick(fired.id, key);
@@ -265,12 +266,17 @@ impl Window {
         crate::data_page::open_entry(&mut self.shell, path);
     }
 
-    /// Does what the Data page and the scripts on the timeline asked for.
-    pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
+    /// Opens the script that the timeline asked for.
+    fn follow_script(&mut self, ctx: &egui::Context) {
         if let Some(script) = sw_script_track_ui::take_script(ctx, |id| id == self.commands.focused()) {
             crate::data_page::open_script(&mut self.shell, Some(script));
             ctx.request_repaint();
         }
+    }
+
+    /// Does what the Data page and the scripts on the timeline asked for.
+    pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
+        self.follow_script(ctx);
         let Some(wish) = sw_data_ui::take_wish(ctx, |id| id == self.commands.focused()) else {
             return;
         };
@@ -283,6 +289,7 @@ impl Window {
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
             DataWish::Export(path) => self.export_table(ctx, &path, None),
             DataWish::ExportAs(path, format) => self.export_table(ctx, &path, Some(format)),
+            DataWish::CallModule(path, entry) => self.call_about_table(ctx, path, entry),
             tile => self.open_tile_of(tile),
         }
         ctx.request_repaint();
@@ -306,6 +313,7 @@ impl Window {
             | DataWish::Example
             | DataWish::Export(_)
             | DataWish::ExportAs(..)
+            | DataWish::CallModule(..)
             | DataWish::Settings => {}
         }
     }

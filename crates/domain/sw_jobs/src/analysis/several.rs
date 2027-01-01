@@ -4,9 +4,10 @@
 use super::{Entry, Found, Kind, lane, list};
 use crate::work::{Host, Reply};
 use std::sync::Arc;
+use sw_analyses_api::ResultLane;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::{Captures, TickSpan};
-use sw_session_api::{JobId, ResultLane};
+use sw_session_api::JobId;
 
 /// The settings of a part whose result has several tracks.
 pub(crate) trait Several {

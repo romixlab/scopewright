@@ -22,6 +22,7 @@ use sw_panels::{Api, Changes, Failed, LaneHost};
 use sw_settings::RecordSettings;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{self, Spec};
+use ve_theme::UiExt as _;
 use ve_theme::loading::SkeletonRows;
 use ve_theme::{ActionButton, Tone};
 use ww_si::Millis;
@@ -229,7 +230,8 @@ impl RecordPanel {
             stopping,
         };
         let ask = if shown.sources.is_empty() {
-            self.way = nothing(ui, shown, &mut told).or(self.way);
+            let notes = drawn.parts.notes();
+            self.way = nothing(ui, shown, (&mut told, &notes)).or(self.way);
             None
         } else {
             inputs(ui, &mut drawn, &mut told)
@@ -423,13 +425,14 @@ impl Notices<'_> {
 }
 
 /// The panel without an input: what went wrong, what the session lacks, and why there is none; where a click leads.
-fn nothing(ui: &mut Ui, shown: &Shown, told: &mut Notices<'_>) -> Option<Way> {
+fn nothing(ui: &mut Ui, shown: &Shown, (told, notes): (&mut Notices<'_>, &[String])) -> Option<Way> {
     let room = ui.available_height();
     let scrolled = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         let top = ui.cursor().top();
         told.draw(ui);
         missing::notices(ui, shown);
         told.strays.ui(ui);
+        kinds(ui, notes);
         let left = (room - (ui.cursor().top() - top)).max(EMPTY_HEIGHT_MIN);
         ui.allocate_ui(vec2(ui.available_width(), left), |ui| empty::empty(ui, &shown.nothing)).inner
     });
@@ -457,5 +460,13 @@ fn listed(ui: &mut Ui, drawn: &mut Drawn<'_>, told: &mut Notices<'_>) -> Option<
     let ask = list::list(ui, drawn);
     missing::notices(ui, drawn.shown);
     told.strays.ui(ui);
+    kinds(ui, &drawn.parts.notes());
     ask
+}
+
+/// What is said of whole kinds of input, `notes`.
+fn kinds(ui: &mut Ui, notes: &[String]) {
+    for note in notes {
+        ui.muted_label(note.as_str());
+    }
 }

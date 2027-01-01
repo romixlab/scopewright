@@ -395,7 +395,7 @@ fn the_menu_of_a_lane_hands_it_over_whole() {
 
 /// What the views of `ctx` have selected.
 pub(crate) fn selection(ctx: &egui::Context, commands: &TestSession) -> Selection {
-    sw_timeline_ui::view_context(ctx, commands.captures().clock().key()).get().1.selection
+    sw_linked_ui::view_context(ctx, commands.captures().clock().key()).get().1.selection
 }
 
 /// Selects the span from `start` to `end`, parts of the lanes' width, of every lane and hands it to the agent from the
@@ -406,7 +406,7 @@ fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench, (start, 
     crate::comments::drag(h, at(start), at(end));
     let range = selection(&h.ctx, &bench.commands).range().expect("a span is selected");
     assert!(range.start() < range.end(), "a span, no instant: {range:?}");
-    let context = sw_timeline_ui::view_context(&h.ctx, bench.commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, bench.commands.captures().clock().key());
     let tracks: Vec<TrackId> = bench.lanes.iter().map(|(track, _)| *track).collect();
     context.update(|shared| shared.selection = Selection::range_on(range, tracks)).expect("selected");
     h.run_steps(2);

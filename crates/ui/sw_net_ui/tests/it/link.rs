@@ -5,7 +5,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_view::{Selection, ViewContext};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, PacketsSettingsOwned, Session as _};
+use sw_api::sw_analyses_api::{Analyses as _, AnalysesByKind, PacketsSettingsOwned};
+use sw_api::sw_session_api::Session as _;
 use sw_api_types::{ItemRef, TrackRef};
 use sw_panel_testkit::{Bench, Opened, shows, until, until_some};
 use wire_weaver::CallContext;
@@ -13,7 +14,7 @@ use ww_api::prelude::MaxLen;
 
 /// What the views of the window share.
 fn shared(h: &Harness<'_, Opened>, bench: &Bench) -> ViewContext {
-    sw_timeline_ui::view_context(&h.ctx, bench.commands.captures().clock().key())
+    sw_linked_ui::view_context(&h.ctx, bench.commands.captures().clock().key())
 }
 
 /// The one item selected.

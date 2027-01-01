@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_jobs/src/xy.rs
   - crates/ui/sw_timeline_ui/src/xy.rs
   - crates/ui/sw_timeline_ui/src/xy_look.rs
-  - crates/ui/sw_timeline_ui/src/live.rs
+  - crates/ui/sw_linked_ui/src/live.rs
   - crates/domain/sw_layout_commands/src/xy.rs
   - crates/contracts/sw_layouts_api/src/xy.rs
 tests:
@@ -38,7 +38,7 @@ cursor and selection; opened and closed by command.
   reads each frame only the samples new since the last (eventfull TL-271). A long run is read over several frames, up
   to a limit (TL-367).
 - Done: the store wakes the view's own window as its run grows, so it follows a recording at the display's rate, alone in
-  an OS window too, and draws nothing at rest (`sw_timeline_ui/src/live.rs`). Tests: `sw_timeline_ui/tests/it/live.rs`,
+  an OS window too, and draws nothing at rest (`sw_linked_ui/src/live.rs`). Tests: `sw_timeline_ui/tests/it/live.rs`,
   `scopewright/tests/it/apart.rs`.
 - Done: its cursor plays on at the display's rate with the timeline hidden, by the sound's clock where a lane is heard
   (eventfull API-1). Tests: `sw_timeline_ui/tests/it/popped_out.rs`, `scopewright/tests/it/apart.rs`.

@@ -55,6 +55,8 @@ logweaver_marks = { workspace = true }
 sw_devices = { workspace = true }
 # draws a lane or an XY view off screen (AI-33)
 sw_export_ui = { workspace = true }
+# a robot as a picture and as a film (FILE-36)
+sw_poses_ui = { workspace = true }
 # the threads of the films
 sw_session_host = { workspace = true }
 ve_theme = { workspace = true }

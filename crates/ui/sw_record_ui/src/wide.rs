@@ -2,6 +2,7 @@
 
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
+use crate::parts::PicturePlace;
 use crate::{inputs, lanes, meter, row, setup, trouble, verdict};
 use egui::{
     Align, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
@@ -108,6 +109,11 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
             .font(tokens.type_scale.title.font_id())
             .color(tokens.colors.title);
         Tip::new(source.name.as_str()).value(drawn.shown.called(role)).text(SELECTED).show(ui.label(name));
+        if inputs::is_camera(&source.source) {
+            let ask = row::picture(ui, drawn, (source, PicturePlace::Large));
+            ui.add_space(tokens.space.m);
+            return ask.or(row::camera_set_up(ui, drawn, source));
+        }
         row::summary(ui, drawn, source);
         let mut ask = None;
         if inputs::is_input(drawn.shown, source) {

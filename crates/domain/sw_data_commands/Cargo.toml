@@ -14,7 +14,12 @@ publish = false
 test-support = []
 
 [dependencies]
+# the calls of modules from the app's menus
+eventfull_call_api = { workspace = true, features = ["std"] }
+eventfull_call_host = { workspace = true }
 eventfull_dataset = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_time = { workspace = true }
 logweaver_marks = { workspace = true }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
@@ -49,9 +54,13 @@ sw_settings = { workspace = true }
 sw_step_tries = { workspace = true }
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# what a module reports while it works on a call
+eventfull_module_host = { workspace = true }
 # what this PC keeps for every project, and what is attached (DATA-8)
 sw_places = { workspace = true }
 

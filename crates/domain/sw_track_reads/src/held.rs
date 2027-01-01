@@ -45,13 +45,13 @@ pub struct Held {
 pub struct HeldRun {
     /// The run.
     pub id: RunId,
-    tape: Option<TapeId>,
+    pub(super) tape: Option<TapeId>,
     /// The name of the file it read, for the run of a file (FILE-4).
-    file: Option<String>,
+    pub(super) file: Option<String>,
     /// The session still writes it, a decoder's run too.
     open: bool,
     /// When it began, and how long it was written: to its end, or to now. `None` for a run on no tape.
-    written: Option<Range<Tick>>,
+    pub(super) written: Option<Range<Tick>>,
     /// The APIs of its devices known already, by the hash the run names each by.
     apis: Apis,
 }
@@ -67,7 +67,7 @@ pub struct Found {
     /// The key of the clock its items count; `None` for one its run does not define.
     pub(super) clock: Option<ClockKey>,
     /// Whether it holds a series of numbers, not events.
-    series: bool,
+    pub(super) series: bool,
     /// Whether its items come at a pace, so that a late one is worth a word: samples, and not a number a device tells
     /// when it changes.
     pub(super) paced: bool,
@@ -306,6 +306,17 @@ impl Held {
             let open = self.store.open_gap(track.run, track.track).filter(|from| holds(*from));
             open.map(|from| (from, None))
         })
+    }
+
+    /// Every stretch of the track `found` over which nothing is known, on the session's clock, which is `shift` ticks after its
+    /// own; the last one may have no end yet.
+    pub(super) fn gaps(&self, found: &Found, shift: Ticks) -> Vec<(Tick, Option<Tick>)> {
+        let track = found.info.track;
+        let on_session = |at: Tick| Tick(at.0.saturating_add(shift.0));
+        let closed = self.store.gaps(track.run, track.track).into_iter();
+        let closed = closed.map(|gap| (on_session(gap.start()), Some(on_session(gap.end()))));
+        let open = self.store.open_gap(track.run, track.track).map(|from| (on_session(from), None));
+        closed.chain(open).collect()
     }
 
     /// What the session writes of `run` now: the items of an open events track not final yet are in the writer's memory

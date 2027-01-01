@@ -246,7 +246,7 @@ impl JointValue {
     }
 
     /// Whether a robot can have such a value: finite, and not absurdly far.
-    pub(crate) fn is_sane(self) -> bool {
+    pub fn is_sane(self) -> bool {
         match self {
             Self::Angle(_) | Self::Length(_) => self.number().is_some_and(is_sane),
             Self::Turn(_) => true,

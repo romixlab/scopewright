@@ -11,15 +11,13 @@ use crate::split::converter;
 use eventfull_module_host::{Grants, Relay};
 use std::path::PathBuf;
 use std::sync::Arc;
+use sw_analyses_api::{Analyses as _, AnalysisKind, AnalysisSettingsOwned, ProgrammedInfoOwned, ProgrammedSettingsOwned, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, Effects, SessionTime, TimeRange, TrackRef};
 use sw_commands::Limits;
 use sw_export_programs::ModuleKeys;
 use sw_program_testkit::SCALE;
-use sw_session_api::{
-    Analyses as _, AnalysisKind, AnalysisSettingsOwned, JobId, JobStateOwned, Jobs as _, ProgrammedInfoOwned, ProgrammedSettingsOwned,
-    Project as _, ResultLane, Session as _, SessionError,
-};
+use sw_session_api::{JobId, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use sw_settings::ExportsSettings;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;

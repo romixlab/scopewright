@@ -406,7 +406,8 @@ pub(crate) fn device_key<H: RecordHost>(process: &H, role: &str) -> String {
 
 impl Inputs {
     /// What happens when the device of `key` is unplugged while it records and comes back (REC-19).
-    pub(crate) fn when_back(&self, key: &str) -> WhenBack {
+    #[must_use]
+    pub fn when_back(&self, key: &str) -> WhenBack {
         locked(&self.back).get(key).copied().unwrap_or(WhenBack::Resume)
     }
 

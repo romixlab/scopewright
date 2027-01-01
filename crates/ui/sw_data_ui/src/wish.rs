@@ -7,6 +7,7 @@ use sw_across::Across;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_api_types::ProjectId;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId, TimeRange};
+use sw_api::sw_data_api::StepRefOwned;
 use sw_api::sw_script_api::ScriptId;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_export_ui::First;
@@ -50,6 +51,8 @@ pub enum DataWish {
     OnTimeline(TimelineWish),
     /// Open that view with this step, which the person chose in the menu of the table there.
     StepOf(DataPathOwned, StepName),
+    /// Call the module of this entry about that table of the project (DATA-26).
+    CallModule(DataPathOwned, StepRefOwned),
     /// Open the panel of the recipe there, of the one that made the table there, or of a new one on that table.
     Recipe(DataPathOwned),
     /// Open the settings of the project, in the Settings window.

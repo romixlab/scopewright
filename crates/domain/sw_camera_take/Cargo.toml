@@ -1,0 +1,32 @@
+[package]
+name = "sw_camera_take"
+description = "A camera's frames recorded onto a run as the camera sent them: a packet track, with each frame's time, number and flags beside it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# what a camera delivers: frames with the driver's time and number, and events
+eventfull_camera_in = { workspace = true }
+eventfull_core = { workspace = true, features = ["std"] }
+# the packet track the frames go onto, without FFmpeg
+eventfull_packets = { workspace = true }
+sw_capture = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# a camera made up in memory, whose flash and faults are known
+eventfull_camera_in = { workspace = true, features = ["fakes"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_camera = { workspace = true }
+sw_session_clock = { workspace = true }
+
+[lints]
+workspace = true

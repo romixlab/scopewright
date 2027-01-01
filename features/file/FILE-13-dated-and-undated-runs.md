@@ -11,7 +11,7 @@ code:
   - crates/domain/sw_commands/src/session/mod.rs
   - crates/domain/sw_capture/src/files.rs
   - crates/domain/sw_session/src/file.rs
-  - crates/ui/sw_timeline_ui/src/linked.rs
+  - crates/ui/sw_linked_ui/src/linked.rs
   - crates/ui/sw_session_ui/src/open/placing.rs
   - crates/ui/sw_session_ui/src/open/import/mod.rs
   - crates/ui/sw_session_ui/src/open/import/tests.rs
@@ -52,7 +52,7 @@ Zero is not a time, so an undated run never lands decades away from dated ones.
   new offset, so its analyses move with it, and a copy written anew (FILE-10) keeps its clock
   (`sw_capture/src/files.rs`, `sw_session/src/file.rs`). A run stands where the clock of its tracks does
   (`Captures::place_of`); a table or histogram reads a file's events onto the session's clock
-  (`sw_timeline_ui/src/linked.rs`). Tests: `sw_commands_tests/tests/it/moves.rs`, `lanes.rs`,
+  (`sw_linked_ui/src/linked.rs`). Tests: `sw_commands_tests/tests/it/moves.rs`, `lanes.rs`,
   `sw_timeline_ui/tests/it/runs.rs`, `views.rs`.
 - Done: File, Import gives a file without the date its place needs no default start in a session holding a dated
   run: after the last run, at the cursor or at a typed time, a date in UTC or a session time. When the choices date a

@@ -15,10 +15,8 @@ use std::path::Path;
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{
-    Analyses as _, FileOpened, FilePathOwned, OntoStart, PROJECT_PATH_MAX, Session as _, SpectrogramInfo, SpectrogramSettings, Spill,
-    Tapes as _,
-};
+use sw_api::sw_analyses_api::{Analyses as _, SpectrogramInfo, SpectrogramSettings};
+use sw_api::sw_session_api::{FileOpened, FilePathOwned, OntoStart, PROJECT_PATH_MAX, Session as _, Spill, Tapes as _};
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_commands::Commands;

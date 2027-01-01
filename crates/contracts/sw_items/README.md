@@ -19,6 +19,8 @@ Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is
 - `row_name`, a user item of the project per row of a digital lane that was named (LA-4): the track, its channel and the name.
 - `script_entry`, a user item of the project (SCR-13): the script that play starts at the item's place.
 - `table_source`, the application item of a table's run (DATA-1): the name of the file it was read from.
+- `wave`, span items and instants of the signals of a simulation (FILE-38): nine levels, a real number, a text, and the
+  list of scopes a reader gives.
 - `tape`, a user item of the project per tape (PLAT-8): its run, name and span.
 
 `schema/unreleased.json` describes each item type; a change of a type edits it by hand. A release numbers it
