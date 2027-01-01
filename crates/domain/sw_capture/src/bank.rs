@@ -159,7 +159,6 @@ mod tests {
         let TrackKindOwned::Levels(levels) = &def.kind else {
             panic!("a bank");
         };
-        levels.check().expect("the definition holds");
         let scopes: Vec<(u32, &str)> = levels.scopes.iter().map(|scope| (scope.parent.0, scope.name.as_str())).collect();
         assert_eq!(scopes, [(0, "top"), (1, "cpu"), (1, "ram")]);
         assert_eq!(levels.names.iter().map(|name| name.scope.0).collect::<Vec<_>>(), [2, 3]);

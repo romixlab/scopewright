@@ -499,7 +499,7 @@ pub(crate) fn failed<S>(kind: &Kind<S>, error: &dyn core::error::Error) {
 }
 
 /// The tracks that `written`, a run this process writes in `store`, draws by itself; `shown` is what the store shows.
-/// Its series are read from what it defines: one whose samples are all sealed has no open frames, and its writer goes
+/// Its series and banks of signals are read from what it defines: one whose samples are all sealed has no open frames, and its writer goes
 /// on. A series that a put shows is drawn by the put's run alone: a new result keeps off that lane until it holds
 /// something, and a recording has a put of its own from its start.
 pub(crate) fn writes(store: &Store, (shown, written): (&StoreSnapshot, &RunSnapshot)) -> BTreeSet<TrackId> {
@@ -508,7 +508,8 @@ pub(crate) fn writes(store: &Store, (shown, written): (&StoreSnapshot, &RunSnaps
         && let Ok(described) = store.described(written.run)
     {
         let own: BTreeSet<TrackId> = described.own_tracks().collect();
-        let series = described.tracks.values().filter(|track| matches!(track.kind, TrackKindOwned::Series(_)));
+        let is_sampled = |kind: &TrackKindOwned| matches!(kind, TrackKindOwned::Series(_) | TrackKindOwned::Levels(_));
+        let series = described.tracks.values().filter(|track| is_sampled(&track.kind));
         let alone = |track: &TrackId| !own.contains(track) && shown.layers(*track).is_empty();
         tracks.extend(series.map(track_def_id).filter(alone));
     }

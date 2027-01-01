@@ -13,6 +13,7 @@ use crate::analysis::{Kind, lane, runs_over};
 use crate::offer::{ANALYSE, Offer};
 use crate::program::ProgramSource;
 use crate::{bursts, rate};
+use eventfull_core::TrackKindOwned;
 use sw_analyses_api::{
     AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, OperatorInfoOwned, PacketsInfoOwned, ProgrammedInfoOwned,
     RateInfoOwned, ResultLane, ScriptedInfoOwned, SpectrogramInfo,
@@ -278,6 +279,25 @@ fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, Track
 const SERIES_ONLY: &str = "Only a series of numbers has a spectrum or bursts: open this menu on a lane that draws samples as a line.";
 /// Why an events track's analyses are off on a lane of another kind.
 const EVENTS_ONLY: &str = "Only events are counted and listed: open this menu on an events lane.";
+/// As [EVENTS_ONLY], on a lane of a bank of signals, whose changes are no events of a track.
+const NO_SIGNALS: &str = "Only events are counted and listed, and this lane holds digital signals: export their changes as CSV, \
+                          and open the file to count them.";
+
+/// Why the analyses of events are off on the lane of `track`; `None` where it holds events.
+fn no_events(store: &Store, track: TrackId) -> Option<&'static str> {
+    let is_bank = |run: RunId| {
+        let described = store.described(run).ok();
+        let def = described.as_ref().and_then(|described| described.track_by_id(track));
+        def.is_some_and(|def| matches!(def.kind, TrackKindOwned::Levels(_)))
+    };
+    if rate::events_of(store, track).is_some() {
+        None
+    } else if runs_over(store, track).into_iter().any(is_bank) {
+        Some(NO_SIGNALS)
+    } else {
+        Some(EVENTS_ONLY)
+    }
+}
 
 /// The Analyse entries of the lane of `track`: Spectrogram, Spectrum, Bursts and XY with of a series, Rate, Filter,
 /// Heat map, Table and Histogram of events. Those of another kind of lane are off, saying which lane takes them; none
@@ -297,7 +317,7 @@ fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
     }
     entries.push(applied(bursts::analyse_entry(), off));
     entries.extend(crate::xy::analyse_entries(captures, track));
-    let off = rate::events_of(store, track).is_none().then_some(EVENTS_ONLY);
+    let off = no_events(store, track);
     let events = [
         rate::analyse_entry(),
         crate::filter::analyse_entry(),
