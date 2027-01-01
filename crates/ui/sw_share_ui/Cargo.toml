@@ -1,0 +1,36 @@
+[package]
+name = "sw_share_ui"
+description = "The Share panel: start a link, answer who asks to look, end it, and open the link of another PC"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+exact_units = { workspace = true, features = ["time"] }
+# the links through the command API, as the person at the window
+sw_api = { workspace = true, features = ["local"] }
+sw_share_api = { workspace = true, features = ["std"] }
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+# how long a new link lives unless the person chooses otherwise, and which relay it meets at
+sw_settings = { workspace = true }
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+# bounded texts of the commands' arguments, and times with their units
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_actors = { workspace = true }
+sw_session_host = { workspace = true }
+sw_ui_testkit = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
