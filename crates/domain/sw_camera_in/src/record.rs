@@ -32,6 +32,8 @@ pub struct Of<'a, H: RecordHost> {
     pub project: &'a (ProjectKey, Arc<H::Session>),
     /// The tape it goes onto, unless it joins the recording that runs.
     pub onto: RecordOntoOwned,
+    /// The run that recorded when it was asked for: once a Stop ended that, the camera does not begin another one.
+    pub joined: Option<TapeRun>,
     /// Whether the disk has room for a camera.
     pub room: Room,
 }
@@ -50,8 +52,8 @@ impl Cameras {
     ) -> Result<TapeRun, NotRecorded> {
         let camera = self.input(source, set_up).map_err(NotRecorded::Camera)?;
         let mut refused = None;
-        let Of { process, project, onto, room } = of;
-        let begun = begin(process, project, (source.clone(), camera.name.as_str(), onto), |place| {
+        let Of { process, project, onto, joined, room } = of;
+        let begun = begin(process, project, (source.clone(), camera.name.as_str(), (onto, joined)), |place| {
             let begun = self.record((leave, source, set_up), (Box::new(place), room));
             let stop = begun.map_err(|error| {
                 let told = Error::unavailable(error.to_string());

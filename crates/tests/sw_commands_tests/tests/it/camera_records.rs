@@ -223,3 +223,22 @@ async fn a_kill_leaves_all_of_the_camera_but_the_last_seconds() {
     let seen = again.served.camera().frame(&Bench::person(), at, Some(place)).await.expect("a camera");
     assert!(seen.frame.is_some(), "a frame near the seventh second");
 }
+
+/// A Stop that comes while what was asked for opens means that too: nothing begins another recording after it.
+#[tokio::test]
+async fn a_stop_while_a_camera_or_a_stream_opens_stops_that_too() {
+    let (bench, _hand) = on_hand();
+    let eyes = Eyes::of(&bench, [webcam()]);
+    let camera = onto_tape(vec![source(&bench, "Fake webcam").await]);
+    for joins in [camera, of_pw0(&["console[0].received"])] {
+        crate::record::record(&bench, of_pw0(&["plug.current"])).await.expect("it records");
+        let (capture, person) = (bench.served.capture(), Bench::person());
+        // the record is asked for first, and waits before it opens anything
+        let (joined, stopped) = tokio::join!(capture.record(&person, joins.clone()), capture.stop(&person, None));
+        stopped.expect("it recorded");
+        // a camera opens on a thread of its own: it was stopped before that or after it
+        let now = capture.recorded(&person).await.expect("readable");
+        assert!(now.is_empty(), "nothing records after the Stop: {now:?}, asked for {joins:?}: {joined:?}");
+    }
+    assert!(!eyes.input.is_open(ID), "the camera is off");
+}

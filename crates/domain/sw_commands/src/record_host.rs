@@ -7,7 +7,7 @@ use crate::{Commands, acting};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};
-use sw_api_types::SessionId;
+use sw_api_types::{SessionId, TapeRun};
 use sw_capture_api::{CaptureError, RecordErrorOwned, RecordSpecOwned, RecordStartedOwned};
 use sw_devices::{HubPort, KeptInput};
 use sw_recording::hub::Bench;
@@ -148,12 +148,14 @@ pub(crate) async fn record(
     spec: RecordSpecOwned,
 ) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
     let of = process.fixed(cx)?;
+    // noted before anything is waited for: a Stop meanwhile means these sources too
+    let joined = sw_recording::record::running(&*of.1);
     let (spec, cameras) = crate::camera_record::split(spec);
     let cameras = crate::camera_record::Wanted::of(process, cx, cameras)?;
     let held = crate::session::HeldBefore::of(&of.1).await;
     let started = match (cameras, spec) {
-        (None, Some(spec)) => within(&of, record_devices(process, cx, &of, spec)).await?,
-        (Some(cameras), spec) => within(&of, cameras.record(cx, &of, spec)).await?,
+        (None, Some(spec)) => within(&of, record_devices(process, cx, &of, (spec, joined))).await?,
+        (Some(cameras), spec) => within(&of, cameras.record(cx, &of, (spec, joined))).await?,
         (None, None) => return Err(CallError::Api(CaptureError::NoSources.into())),
     };
     sw_script_track::recording(process, &of.1, connection(cx), true);
@@ -161,15 +163,15 @@ pub(crate) async fn record(
     Ok(started)
 }
 
-/// Records what `spec` names of the devices in `of`, the caller's project.
+/// Records what `spec` names of the devices in `of`, the caller's project, in which `joined` recorded as the caller asked.
 pub(crate) async fn record_devices(
     process: &Arc<Process>,
     cx: &CallContext,
     of: &Fixed,
-    spec: RecordSpecOwned,
+    (spec, joined): (RecordSpecOwned, Option<TapeRun>),
 ) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
     // a sound card listed but not open yet is opened for its recording
-    let asked = sw_recording::record::Asked::of(&*of.1, spec);
+    let asked = sw_recording::record::Asked::joining(spec, joined);
     let asked = sw_recording::record::connect(process, cx, asked).await;
     sw_recording::record::record(process, cx, of, asked).await
 }

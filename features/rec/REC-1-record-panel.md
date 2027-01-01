@@ -19,6 +19,7 @@ tests:
   - crates/ui/sw_record_ui/tests/it/states.rs
   - crates/ui/sw_record_ui/tests/it/missing.rs
   - crates/ui/sw_record_ui/tests/it/refused.rs
+  - crates/tests/sw_commands_tests/tests/it/camera_records.rs
 related: [REC-2, REC-13, REC-24, DEV-19, DEV-20]
 agents:
   area: record
@@ -29,6 +30,7 @@ agents:
 
 - Record and Stop come first in the panel and stay in view while the inputs scroll. In a panel too low for them and a row, they scroll too. When Record is off, the reason stands beside it.
 - Several inputs have a tick each and one Record button that starts the ticked ones together. A round button on each input starts or stops that input at any time.
+- A Stop also stops the inputs that were asked for and are still opening.
 - One input has no ticks and one Record button. Ticks and round buttons come with the second input.
 - A row shows the input's name, its state in a word, its rate and bits, its level per channel with a tick beside each, and the length and size during and after a recording.
 - The states are: live, recording, not listening, held, waiting for it, not connected, not on this device.
