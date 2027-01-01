@@ -10,11 +10,12 @@
 //! time.
 //!
 //! A panel that knows its device's API crate asks by name and with the crate's types: a [typed::Device], whose values
-//! a [live::Model] holds.
+//! a [live::Model] holds. One made from a text knows names alone: [items::Items] holds what they name.
 
 pub mod device;
 pub mod form;
 pub mod hole;
+pub mod items;
 pub mod live;
 pub mod path;
 pub mod slots;
@@ -26,6 +27,7 @@ pub mod watch;
 pub use device::{Api, DeviceError, Reached};
 pub use form::{Choice, Field, Form, FormError, Group};
 pub use hole::{Hole, hole_of};
+pub use items::Items;
 pub use live::{Change, Link, Live, Model, Plan};
 pub use path::{Path, PathError, Piece, Toward, adjacent};
 pub use typed::{Device, Value};

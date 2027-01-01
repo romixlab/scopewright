@@ -4,6 +4,8 @@
 //! (`plug.vbus`, `gpio[1].pin[0].pull`), each through the gate as [device::request] does. The types are
 //! the caller's to name, as the API crate declares them.
 
+mod raw;
+
 use crate::Path;
 use crate::device::{self, Api, DeviceError, Reached, TaggedApi, Target};
 use core::fmt;
@@ -39,6 +41,8 @@ pub struct Device {
     /// The model and the tag of the API it is of, which each request carries.
     tagged: TaggedApi,
     path: String,
+    /// What a panel made from a text wants of it, by full name.
+    wanted: Arc<[String]>,
 }
 
 impl fmt::Debug for Device {
@@ -129,7 +133,14 @@ impl Device {
         match device::reach(api.clone(), role.clone()).await? {
             Reached::Absent => Ok(None),
             Reached::Up { model: None, .. } => Err(Error::unimplemented("the device answers no introspection of its API")),
-            Reached::Up { api: named, model: Some(tagged) } => Ok(Some(Self { api, role, named, tagged, path: String::new() })),
+            Reached::Up { api: named, model: Some(tagged) } => Ok(Some(Self {
+                api,
+                role,
+                named,
+                tagged,
+                path: String::new(),
+                wanted: Arc::default(),
+            })),
         }
     }
 

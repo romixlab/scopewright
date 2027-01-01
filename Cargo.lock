@@ -12624,6 +12624,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_panel_files"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_settings",
+ "sw_tree",
+ "wire_weaver",
+ "ww_panel",
+ "ww_panel_kdl",
+ "ww_quantity",
+ "ww_self",
+]
+
+[[package]]
 name = "sw_panel_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -18150,6 +18163,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ww_kdl"
+version = "0.36.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#4acd36198c9b8665a863a03c7b569cf07be8c4bd"
+dependencies = [
+ "exact_units",
+ "kdl",
+]
+
+[[package]]
 name = "ww_keyed"
 version = "0.1.0"
 source = "git+https://github.com/vhrdtech/ww_base#818ca9306c84fd36f1ad9f4008e1edf713bef57d"
@@ -18230,6 +18252,28 @@ source = "git+https://github.com/vhrdtech/ww_base#818ca9306c84fd36f1ad9f4008e1ed
 dependencies = [
  "serde",
  "shrink_wrap",
+]
+
+[[package]]
+name = "ww_panel"
+version = "0.1.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#4acd36198c9b8665a863a03c7b569cf07be8c4bd"
+dependencies = [
+ "sha2",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "ww_panel_kdl"
+version = "0.36.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#4acd36198c9b8665a863a03c7b569cf07be8c4bd"
+dependencies = [
+ "exact_units",
+ "thiserror 2.0.21",
+ "ww_api",
+ "ww_kdl",
+ "ww_panel",
 ]
 
 [[package]]
