@@ -14633,6 +14633,7 @@ dependencies = [
  "eventfull_table_testkit",
  "exact_units",
  "shrink_wrap",
+ "sw_burst_maths",
  "sw_step_run",
  "ww_api",
 ]

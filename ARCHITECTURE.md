@@ -245,7 +245,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_spi_commands`](crates/domain/sw_spi_commands) | domain | SPI buses over the command API: a bus watched as a job, and transfers sent |
 | [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
 | [`sw_step_tries`](crates/domain/sw_step_tries) | domain | A step tried on a table given with a call: the steps there are, the checks of what was given, the run and its answer |
-| [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
+| [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing, a fit of bands, the decay of bursts and their groups, each behind the step contract |
 | [`sw_take`](crates/domain/sw_take) | domain | What every take on a thread of its own shares, a sound card's, a camera's or live traffic's: its stop and its end, the notices it keeps, the pauses between tries |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_defs`](crates/domain/sw_track_defs) | domain | Definitions of tracks that a capture adds: the root of their keys, and banks of digital signals with names, widths and scopes |

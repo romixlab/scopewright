@@ -7,13 +7,13 @@ use eventfull_step_module::{Group, value};
 use eventfull_table_testkit::check_steps_but;
 use exact_units::{Count, Fixed};
 use sw_steps::{
-    BandShape, BaselineMethod, BaselineSettingsOwned, Between, CombineSettings, CutSettingsOwned, FindSettings, FitSettingsOwned,
-    KnownSettingsOwned, NormaliseSettingsOwned, NormaliseTo, ResampleSettings, RippleSettingsOwned, SmoothSettings, SpikeDirection,
-    SpikesSettings, built_in,
+    BandShape, BaselineMethod, BaselineSettingsOwned, Between, CombineSettings, CutSettingsOwned, DecaySettings, FindSettings,
+    FitSettingsOwned, GroupsBy, GroupsSettings, KnownSettingsOwned, NormaliseSettingsOwned, NormaliseTo, ResampleSettings,
+    RippleSettingsOwned, SmoothSettings, SpikeDirection, SpikesSettings, built_in,
 };
 
-/// One scan is none to combine.
-const NEED_MORE: [&str; 1] = ["combine"];
+/// One scan is none to combine, and bursts without a size are none to group.
+const NEED_MORE: [&str; 2] = ["combine", "groups"];
 
 fn bytes<G: Group>(group: &G) -> GroupValueOwned {
     value(group).expect("it has bytes")
@@ -80,6 +80,12 @@ fn the_steps_keep_the_contract_with_their_other_choices() {
             width_most: Some(300.0),
             bands_table: true,
             ..FitSettingsOwned::default()
+        }),
+        bytes(&DecaySettings { second: true, shape: true }),
+        bytes(&GroupsSettings {
+            by: GroupsBy::Both,
+            groups: Some(Count::<_, u8, _>::bounded(2)),
+            ..GroupsSettings::default()
         }),
         bytes(&KnownSettingsOwned { left_out: region(1600.0, 1900.0), noise: Some(5.0), ..known() }),
     ];

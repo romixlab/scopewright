@@ -1,6 +1,6 @@
 [package]
 name = "sw_steps"
-description = "The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract"
+description = "The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing, a fit of bands, the decay of bursts and their groups, each behind the step contract"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -21,6 +21,8 @@ eventfull_step_module = { workspace = true }
 exact_units = { workspace = true, features = ["std", "shrink_wrap", "counting", "dimensionless"] }
 # the settings groups as wire types
 shrink_wrap = { workspace = true, features = ["std"] }
+# the decay of bursts and their groups
+sw_burst_maths = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
