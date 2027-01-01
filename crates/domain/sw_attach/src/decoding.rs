@@ -32,7 +32,7 @@ use sw_items::attached_decoder::AttachedDecoderOwned;
 use sw_jobs::{Busy, Ended, Stop};
 use sw_session_api::{AttachmentId, ChangeKind, JOB_PHASE_MAX, JobId};
 use sw_session_host::calls::cut;
-use sw_session_host::host::blocking;
+use sw_session_host::host::{blocking, computing};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos, Permille};
 
@@ -280,7 +280,7 @@ impl Following {
         stopped: &mut oneshot::Receiver<()>,
     ) -> Result<(Pass, Stepped), (How, Option<Pass>)> {
         let halt = self.plan.shared.halt.clone();
-        let stepped = blocking(&**session.tasks(), TASK, move || {
+        let stepped = computing(&**session.tasks(), TASK, move || {
             let stepped = step_on(&mut pass, now, &halt);
             (pass, stepped)
         });
@@ -504,6 +504,8 @@ fn step_on(pass: &mut Pass, grows: Option<Nanos<i64>>, halt: &Halt) -> Result<St
         if stepped.all || halt.is_any() {
             break;
         }
+        // the analyses get their turns (PLAT-88)
+        sw_compute::give_way();
         stepped = pass.step(grows)?;
     }
     Ok(stepped)

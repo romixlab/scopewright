@@ -64,6 +64,8 @@ sw_spi_ui = { workspace = true }
 # the tile for charts of recorded tracks (TL-375)
 sw_chart_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 sw_commands = { workspace = true }
 sw_script_track_ui = { workspace = true }
 sw_script_ui = { workspace = true }

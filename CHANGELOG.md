@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
 - Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).
+- `analysis.threads` sets how many threads the analyses share, all by default; a change needs no restart (PLAT-88).
 - A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
 - `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
 - `average(input, from, to)` in an analysis script adds a mean with the spread of its samples (TL-387).
@@ -585,6 +586,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
+- Analyses, filters, charts, decoders and imports share one pool of threads in turns, so short jobs finish early (PLAT-88).
+- Analyses use every core at low priority on Linux and macOS, so the window and recordings stay responsive (PLAT-88).
 - The README shows the demo, how to install, what works with and without a Portwright, and what is unfinished (PLAT-60).
 - Captures and streams of a logic analyzer store only where the channels change, so quiet lines take little room (LA-1).
 - A filter track of `id >= 256` is named "id from 256", not by the number just below it (TL-263).

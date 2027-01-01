@@ -1,4 +1,6 @@
 //! The thread of a lane's filter: it judges the runs of the lane, sleeps until the store tells of more, and goes on.
+//!
+//! It judges on a core of the compute pool, in turns with the analyses, and holds none while it sleeps (PLAT-88).
 
 use crate::fields::{Of, Rule, has_same_paths};
 use crate::judge::piece;
@@ -225,10 +227,14 @@ impl Look {
 
 impl Work {
     fn serve(&mut self) {
+        sw_compute::lower_priority();
         loop {
             let Some(store) = self.source.store() else { return };
             self.listen(&store);
-            let passed = self.pass(&store);
+            let passed = {
+                let _turn = sw_compute::shared().enter();
+                self.pass(&store)
+            };
             // a closed project does not wait for this thread
             drop(store);
             match passed {
@@ -358,6 +364,7 @@ impl Work {
                 return Ok(Pass::Done);
             }
             self.tell_sometimes()?;
+            sw_compute::give_way();
             if locked(&self.shared.asked).is_other(first) {
                 return Ok(Pass::Again);
             }

@@ -108,6 +108,8 @@ sw_track_defs = { workspace = true }
 sw_project_file = { workspace = true }
 sw_delay = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_decode = { workspace = true }

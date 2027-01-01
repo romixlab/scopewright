@@ -1,5 +1,5 @@
-//! The samples of a series of numbers: laid out from its index alone, then decoded in parallel into buffers the caller
-//! gives (SCR-11).
+//! The samples of a series of numbers: laid out from its index alone, then decoded into buffers the caller gives, on
+//! every core of the compute pool that is free (SCR-11, PLAT-88).
 //!
 //! [SampleReader] reads one track of one run. [SampleReader::pieces] says where the unbroken stretches of a span lie,
 //! without a sample read; [SampleReader::decode_into] and [SampleReader::scaled_into] fill one row for each lane.
@@ -9,7 +9,7 @@ use crate::series::by_scalar;
 use core::ops::Range;
 use eventfull_core::{ChainRef, RunId, TrackId};
 use eventfull_store::{ChainReader, Damage, HeldRun, ProjectPieces, Store, StoreError};
-use rayon::prelude::*;
+use std::sync::{Mutex, PoisonError};
 use sw_capture::{Tick, TickSpan, Ticks};
 use ww_si::exact_units::Ratio64;
 use ww_si::units::{Frame, Item};
@@ -372,8 +372,17 @@ impl SampleReader {
             let rows = rows.ok_or(SamplesError::WrongRoom { samples })?;
             jobs.push(Job { range, factor, rows });
         }
-        jobs.into_par_iter()
-            .try_for_each_init(Vec::new, |buffer, job| self.run(job, lanes, buffer, &convert))
+        let failed = Mutex::new(None);
+        sw_compute::shared().for_each_init(jobs, Vec::new, |buffer, job| {
+            // after the first that failed the others are not read
+            if failed.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
+                return;
+            }
+            if let Err(error) = self.run(job, lanes, buffer, &convert) {
+                failed.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
+            }
+        });
+        failed.into_inner().unwrap_or_else(PoisonError::into_inner).map_or(Ok(()), Err)
     }
 
     /// Fails unless every lane of `lanes` is there and every row holds just the samples of `pieces`.

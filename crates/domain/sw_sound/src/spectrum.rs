@@ -269,6 +269,8 @@ impl Source {
             let (mut at, mut next) = (range.start, range.start);
             read = 0;
             while at < range.end {
+                // a long span lets the other jobs of the compute pool have their turns (PLAT-88)
+                sw_compute::give_way();
                 let to = range.end.min(at.saturating_add(READ_BLOCK));
                 input.visit(reader, at..to, &mut bufs, |first, values| {
                     if first != next {

@@ -57,7 +57,7 @@ pub use error::SoundError;
 pub use event::{EVENT_CHANGE, EVENT_LOSS, EVENT_NOTE, EventDescriber};
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 pub use eventfull_spectrogram::{
-    EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings,
+    EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings, ThreadSource,
     Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
 pub use eventfull_symphonia::Reshape;

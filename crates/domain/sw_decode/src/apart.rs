@@ -110,6 +110,8 @@ impl Apart {
 
 /// The thread: makes the decoder and answers what is `asked`, until it is finished, fails or nobody asks any more.
 fn run(kind: Arc<DecoderKind>, params: &[u8], (asked, answer): (&Receiver<Ask>, &SyncSender<Answer>)) {
+    // the pool's job that feeds it waits for it with a core of its own, so this thread computes in that job's place (PLAT-88)
+    sw_compute::lower_priority();
     let mut engine = match Engine::new(kind, params) {
         Ok(engine) => engine,
         Err(error) => {

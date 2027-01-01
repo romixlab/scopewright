@@ -572,7 +572,7 @@ impl Host for Session {
     }
 
     fn spawn(&self, name: &str, work: wire_weaver::call::BoxFuture<'static, ()>) -> std::io::Result<()> {
-        self.tasks.spawn(name, work)
+        self.tasks.spawn_computing(name, work)
     }
 
     fn note(&self, what: ChangeKind) {

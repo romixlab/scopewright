@@ -19,6 +19,8 @@ eventfull_store = { workspace = true }
 eventfull_table_api = { workspace = true, features = ["std"] }
 futures-channel = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+# the pool the analyses take turns on (PLAT-88)
+sw_compute = { workspace = true }
 sw_data = { workspace = true }
 sw_data_api = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }

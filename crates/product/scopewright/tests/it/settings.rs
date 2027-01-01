@@ -137,6 +137,7 @@ fn config_show_names_the_origin_of_each_value() {
         "calls.retry_wait_max = 5000  # default".to_owned(),
         "calls.slow_frame = { millis = 50 }  # default".to_owned(),
         r#"projects.similar_opens = "tab"  # default"#.to_owned(),
+        r#"analysis.threads = "all"  # default"#.to_owned(),
         r#"analysis.spectrogram.save = "never"  # default"#.to_owned(),
         r#"analysis.spectrogram.added = "compute"  # default"#.to_owned(),
         r#"analysis.bursts.save = "always"  # default"#.to_owned(),

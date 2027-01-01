@@ -32,7 +32,7 @@ const IMPORTING: Making = Making {
 pub struct Making {
     /// The command it is listed as.
     pub command: &'static str,
-    /// The name of its work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+    /// The name of its work, run through [Tasks::computing](sw_session_host::Tasks::computing).
     pub task: &'static str,
     /// What it does.
     pub doing: &'static str,
@@ -98,7 +98,7 @@ fn begin_as(
     let (answers, answer) = oneshot::channel();
     let (task, store) = (Arc::clone(host), Arc::clone(store));
     let run = move || run(making, (&task, &store), (actor, job, &stop), (&told, answers), work);
-    if let Err(error) = host.tasks().blocking(making.task, Box::new(run)) {
+    if let Err(error) = host.tasks().computing(making.task, Box::new(run)) {
         let mut jobs = host.work().jobs();
         jobs.end(job, Ended::Cancelled);
         jobs.forget(job);
@@ -118,6 +118,8 @@ fn run(
     let mut ending = Ending { making, host, job, outcome: None, answers: Some(answers) };
     let last = Cell::new(None);
     let go = |done: Option<Ppm<u32>>| {
+        // asked between two pieces: the analyses get their turns (PLAT-88)
+        sw_compute::give_way();
         if stop.asked() || told.stops() || !host.goes_on(actor) || !is_open(&**host, store) {
             return ControlFlow::Break(());
         }

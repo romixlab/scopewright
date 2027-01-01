@@ -37,9 +37,11 @@ impl Commands {
 
     /// Keeps the analyses' results in a save as `settings` say (TL-230): a result begun from now on is written into
     /// the project or held in RAM by its kind's setting, and the next save of a project on disk keeps an unsaved one
-    /// the setting now saves.
+    /// the setting now saves. The compute pool of the process has as many threads as they say from now on (PLAT-88).
     pub fn use_analysis_settings(&self, settings: sw_settings::AnalysisSettings) {
         *locked(&self.process.analysis) = settings;
+        let chosen = settings.threads.chosen().map(|threads| u32::try_from(threads.get()).unwrap_or(u32::MAX));
+        sw_compute::shared().set_threads(chosen.map_or_else(sw_compute::machine_threads, sw_compute::Count::new));
     }
 
     /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15), and lists the module

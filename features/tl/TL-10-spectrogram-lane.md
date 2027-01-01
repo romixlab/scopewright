@@ -26,3 +26,4 @@ agents:
 - Done: a series lane's menu offers Analyse ▸ Spectrogram (TL-307); the heat-map lane shows right under it, its menu
   holds the settings, ticked, and Remove; a change computes it again. Each entry is a session command through the
   gate (`sw_timeline_ui/src/analyse.rs`). Test: `sw_timeline_ui/tests/it/spectrogram.rs`.
+- Done: a batch is split over the compute pool, on the threads no other job waits for (PLAT-88).

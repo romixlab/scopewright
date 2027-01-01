@@ -176,7 +176,7 @@ impl Reader {
         let progress = Arc::new(Progress::default());
         let (commands, watched) = (place.commands.clone(), Arc::clone(&progress));
         let answer = sw_panels::spawn(place.api, TASK, move |_caller| async move {
-            Ok(commands.blocking(TASK, move || compute(kept, asked, &watched)).await?)
+            Ok(commands.computing(TASK, move || compute(kept, asked, &watched)).await?)
         });
         self.computing = Some(Computing { progress, answer });
         self.asked = Some(spec);
