@@ -10,8 +10,12 @@ use crate::lane::{Lane, Line};
 use crate::recording::Channels;
 use crate::told::Told;
 use eventfull_reader_module::{Desk, Recording, Result as ReadResult};
-use ww_si::exact_units::Ratio64;
+use ww_si::exact_units::{Fixed, MaybeNan, Ratio64, prefix::One};
+use ww_si::units::{Sample, Volt};
 use ww_si::{Bytes, Count, Index, Nanos};
+
+/// A sample of an analog channel; a file may hold one that is no number.
+type Level = Fixed<Volt, One, f32, MaybeNan>;
 
 /// The rates that are taken for one.
 const RATES: core::ops::RangeInclusive<f64> = 1e-3..=1e12;
@@ -19,53 +23,65 @@ const RATES: core::ops::RangeInclusive<f64> = 1e-3..=1e12;
 /// Finds the channel of the file `file_name`, which begins with `head`.
 pub(super) async fn find(desk: &mut Desk, file_name: &str, head: &[u8]) -> ReadResult<Found> {
     let size = Bytes::new(desk.size());
+    let mut told = Told::default();
+    let runs = runs(desk, head, size, &mut told).await?;
+    let rated = match runs.kind() {
+        Kind::Digital => digital_grid(desk, runs.found(), size).await?,
+        Kind::Analog => analog_grid(runs.found()),
+    };
+    let rated = rated.ok_or_else(|| refused(&"it says no samples a second, or none that can be"))?;
+    let of_grid = of_grid(&runs, &rated, &mut told);
+    let grid = rated.grid;
+    let placement = place(runs.kind(), &of_grid, &grid, &mut told);
+    if placement.samples().get() == 0 {
+        return Err(refused(&"it has no samples"));
+    }
+    grid.tell(&mut told);
+    Ok(Found {
+        channels: channels(file_name, runs.kind(), &grid, placement.samples()),
+        told,
+        plan: Plan::Binary { grid, placement },
+    })
+}
+
+/// The runs of a file of `size` bytes that begins with `head`.
+async fn runs(desk: &mut Desk, head: &[u8], size: Bytes<u64>, told: &mut Told) -> ReadResult<Runs> {
     let told_of = |error: BinaryError| refused(&error);
     let mut runs = Runs::new(head, size).map_err(told_of)?;
     while let Some((at, len)) = runs.wants() {
         let bytes = desk.bytes(at.get(), len.get()).await?;
         runs.take(&bytes).map_err(told_of)?;
     }
-    let mut told = Told::default();
     if runs.is_cut() {
         told.left_out("The file ends before the samples it says it has. All before that is read.");
     }
-    let (name, number) = channel(file_name);
-    let grid = match runs.kind() {
-        Kind::Digital => digital_grid(desk, runs.found(), size).await?,
-        Kind::Analog => analog_grid(runs.found()),
-    };
-    let Some(grid) = grid else {
-        return Err(refused(&"it says no samples a second, or none that can be"));
-    };
-    let of_grid = runs
-        .found()
-        .iter()
-        .filter(|run| runs.kind() == Kind::Digital || ratio(run.rate) == Some(grid.rate_said()));
-    let of_grid: Vec<Run> = of_grid.copied().collect();
+    Ok(runs)
+}
+
+/// Those of `runs` whose samples lie on the grid: all of a digital channel, those of its rate of an analog one.
+fn of_grid(runs: &Runs, rated: &Rated, told: &mut Told) -> Vec<Run> {
+    let is_of_grid = |run: &&Run| runs.kind() == Kind::Digital || ratio(run.rate) == Some(rated.rate_said());
+    let of_grid: Vec<Run> = runs.found().iter().filter(is_of_grid).copied().collect();
     let others = runs.found().len() - of_grid.len();
     if others > 0 {
         told.left_out(format!("Parts of the capture with another rate than its first one: {others}."));
     }
-    let placement = place(runs.kind(), &of_grid, &grid.grid, &mut told);
-    if placement.samples().get() == 0 {
-        return Err(refused(&"it has no samples"));
-    }
-    grid.grid.tell(&mut told);
-    let samples = placement.samples();
+    of_grid
+}
+
+/// The channel of the file `file_name`, with its samples on `grid`.
+fn channels(file_name: &str, kind: Kind, grid: &Grid, samples: Count<Sample, u64>) -> Channels {
+    let (name, number) = channel(file_name);
     let mut channels = Channels::default();
-    match runs.kind() {
+    match kind {
         Kind::Digital => {
             let lines = vec![Line { number, name }];
-            let (rate, period) = (grid.grid.rate(), grid.grid.period);
+            let (rate, period) = (grid.rate(), grid.period);
             channels.lane = Some(Lane { lines, rate, period, samples });
         }
-        Kind::Analog => channels.curve(&name, grid.grid.period, samples),
+        Kind::Analog => channels.curve(&name, grid.period, samples),
     }
-    Ok(Found {
-        channels,
-        told,
-        plan: Plan::Binary { grid: grid.grid, placement },
-    })
+    channels
 }
 
 /// A grid, and the rate of the file it is made from.
@@ -198,8 +214,10 @@ pub(super) async fn write_analog(
         let mut samples = Stretch::new(run.run.at, Bytes::new(run.run.items.get() * VOLTS_LEN.get()), size);
         while let Some((bytes, _)) = samples.next(&mut Input::Written(out)).await? {
             let volts = bytes.chunks_exact(4).filter_map(|volts| volts.first_chunk::<4>());
-            let volts: Vec<f32> = volts.map(|volts| f32::from_le_bytes(*volts)).collect();
-            out.samples(track, &volts).await?;
+            let volts = volts.map(|volts| Level::of(f32::from_le_bytes(*volts)));
+            // the track has the unit, and takes plain numbers
+            let values: Vec<f32> = volts.map(Level::get).collect();
+            out.samples(track, &values).await?;
         }
     }
     Ok(())

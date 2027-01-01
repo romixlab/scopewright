@@ -167,20 +167,29 @@ fn analogs(values: &BTreeMap<&str, &str>) -> Result<Vec<Analog>, MetadataError> 
 fn rate(text: &str) -> Option<Ratio64> {
     let end = text.find(|letter: char| !letter.is_ascii_digit() && letter != '.').unwrap_or(text.len());
     let (number, unit) = text.split_at_checked(end)?;
-    let times: u64 = match unit.trim().to_ascii_lowercase().as_str() {
-        "" | "hz" => 1,
-        "khz" => 1_000,
-        "mhz" => 1_000_000,
-        "ghz" => 1_000_000_000,
-        _ => return None,
-    };
+    decimal(number)?.checked_mul(Ratio64::int(hertz_in(unit.trim())?)?)
+}
+
+/// The hertz in a `unit` of a rate; `None` for another unit.
+fn hertz_in(unit: &str) -> Option<u64> {
+    match unit.to_ascii_lowercase().as_str() {
+        "" | "hz" => Some(1),
+        "khz" => Some(1_000),
+        "mhz" => Some(1_000_000),
+        "ghz" => Some(1_000_000_000),
+        _ => None,
+    }
+}
+
+/// The `number` of digits with at most one point, exactly; `None` for zero, or more digits than are read.
+fn decimal(number: &str) -> Option<Ratio64> {
     let (whole, part) = number.split_once('.').unwrap_or((number, ""));
     if whole.len() + part.len() > RATE_DIGITS_MAX.0 || part.len() > RATE_DIGITS_MAX.1 {
         return None;
     }
     let digits: u64 = format!("{whole}{part}").parse().ok().filter(|digits| *digits > 0)?;
     let parts = 10_u64.checked_pow(u32::try_from(part.len()).ok()?)?;
-    Ratio64::new(digits, parts)?.checked_mul(Ratio64::int(times)?)
+    Ratio64::new(digits, parts)
 }
 
 #[cfg(test)]

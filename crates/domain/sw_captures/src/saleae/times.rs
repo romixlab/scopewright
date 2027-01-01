@@ -4,25 +4,18 @@ use crate::curve::NANOS_A_SECOND;
 use crate::recording::tick;
 use crate::told::Told;
 use sw_capture::Tick;
-use ww_si::exact_units::Ratio64;
+use ww_si::exact_units::{Ratio64, Rounding, prefix::Nano};
 use ww_si::units::{Channel, Sample};
-use ww_si::{Count, Index, Nanos};
+use ww_si::{Count, Index, Nanos, Secs};
 
 /// Most levels a lane is filled with: samples times channels.
 pub const LEVELS_MAX: u64 = 1 << 32;
 /// The longest step that is taken for the sake of whole steps, where finer ones are free.
 const STEP_FINE_MAX: u64 = 1_000;
-/// The latest time of a file in seconds: the nanoseconds of the timeline end there.
-const SECONDS_MAX: f64 = 9.2e9;
 
-/// `seconds` in whole nanoseconds; `None` for no number, or a time that is not on the timeline.
-pub fn nanos(seconds: f64) -> Option<Nanos<i64>> {
-    if !seconds.is_finite() || seconds.abs() > SECONDS_MAX {
-        return None;
-    }
-    #[expect(clippy::cast_possible_truncation, reason = "below 2^63, as it is checked")]
-    let nanos = (seconds * 1e9).round() as i64;
-    Some(Nanos::new(nanos))
+/// The time that a file writes as `number`, which counts seconds; `None` for no number, or a time that is not on the timeline.
+pub fn nanos(number: f64) -> Option<Nanos<i64>> {
+    Secs::try_new(number).ok()?.to_rounded::<Nano, i64>(Rounding::NearestAway)
 }
 
 /// What the times of all changes have in common.

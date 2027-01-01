@@ -171,13 +171,15 @@ pub fn entries(directory: &Directory, bytes: &[u8]) -> Result<Vec<Entry>, ZipErr
 
 /// The entry that `rest` begins with, and its bytes.
 fn entry(rest: &[u8]) -> Option<(Entry, usize)> {
-    if !has(rest, 0, ENTRY.0) || rest.len() < ENTRY.1 {
+    if !has(rest, 0, ENTRY.0) {
         return None;
     }
-    let name_end = ENTRY.1 + usize::from(u16_at(rest, 28)?);
-    let extra_end = name_end + usize::from(u16_at(rest, 30)?);
-    let len = extra_end + usize::from(u16_at(rest, 32)?);
-    let mut numbers = [u32_at(rest, 24)?, u32_at(rest, 20)?, u32_at(rest, 42)?].map(u64::from);
+    let [name_len, extra_len, comment_len] = three([28, 30, 32], |at| u16_at(rest, at))?.map(usize::from);
+    let name_end = ENTRY.1 + name_len;
+    let extra_end = name_end + extra_len;
+    let len = extra_end + comment_len;
+    // the last of them ends where the name begins
+    let mut numbers = three([24, 20, 42], |at| u32_at(rest, at))?.map(u64::from);
     lengthen(&mut numbers, rest.get(name_end..extra_end)?)?;
     let [unpacked, packed, at] = numbers.map(Bytes::new);
     let entry = Entry {
@@ -190,6 +192,11 @@ fn entry(rest: &[u8]) -> Option<(Entry, usize)> {
         sum: u32_at(rest, 16)?,
     };
     Some((entry, len))
+}
+
+/// What `read` gives at three places; `None` where one of them gives nothing.
+fn three<T>([a, b, c]: [usize; 3], read: impl Fn(usize) -> Option<T>) -> Option<[T; 3]> {
+    Some([read(a)?, read(b)?, read(c)?])
 }
 
 /// Takes the numbers of more than 32 bits from the field for them: those the entry has no room for, in this order.

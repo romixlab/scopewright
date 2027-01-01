@@ -15,7 +15,7 @@ use ww_si::units::Sample;
 use ww_si::{Bytes, Count, Index, Nanos};
 
 /// The samples of a curve that are written at once.
-const SAMPLES: usize = 64 << 10;
+const SAMPLES: Count<Sample, u32> = Count::new(64 << 10);
 /// The nanoseconds from sample to sample of a file with one sample.
 const PERIOD_ALONE: Ratio64 = Ratio64::int(1_000_000).expect("above zero");
 
@@ -167,7 +167,7 @@ async fn find_digital(desk: &mut Desk, columns: Columns) -> ReadResult<Found> {
 struct Steps {
     first: Option<i64>,
     last: i64,
-    samples: u64,
+    samples: Count<Sample, u64>,
     /// The shortest step, and the sum and the number of those like it.
     least: u64,
     sum: u64,
@@ -178,7 +178,7 @@ impl Steps {
     /// The next sample is at `at`, behind the one before.
     fn sample(&mut self, at: Nanos<i64>) {
         let at = at.get();
-        self.samples += 1;
+        self.samples = self.samples.saturating_add(Count::new(1));
         if self.first.is_none() {
             (self.first, self.last) = (Some(at), at);
             return;
@@ -197,7 +197,7 @@ impl Steps {
 
     /// The samples.
     fn samples(&self) -> Count<Sample, u64> {
-        Count::new(self.samples)
+        self.samples
     }
 
     /// The nanoseconds from one sample to the next: the mean without the pauses.
@@ -267,28 +267,25 @@ pub(super) async fn write_analog(
     let mut curves = Curves {
         channels,
         waiting: vec![Vec::new(); channels.curves.len()],
+        period,
+        step: tick(Tick(0), period, Index::new(1)).0.saturating_add(1),
         base: start,
-        samples: 0,
+        samples: Count::new(0),
+        pauses: 0,
     };
     if start.0 > 0 {
         curves.start(out, start).await?;
     }
-    let step = tick(Tick(0), period, Index::new(1)).0.saturating_add(1);
-    let (mut rows, mut pauses) = (Rows::new(columns, size), 0_u64);
+    let mut rows = Rows::new(columns, size);
     while let Some(piece) = rows.next(&mut Input::Written(out), |columns, line, volts| columns.volts(line, volts)).await? {
         for (at, volts) in piece {
             let at = at.get().saturating_sub(first.get()).saturating_add(start.0);
-            let due = tick(curves.base, period, Index::new(curves.samples));
-            if at > due.0.saturating_add(step) {
-                pauses += 1;
-                curves.start(out, Tick(at)).await?;
-            }
-            curves.sample(out, &volts).await?;
+            curves.row(out, Tick(at), &volts).await?;
         }
     }
     curves.flush(out).await?;
-    if pauses > 0 {
-        told.note(format!("Pauses between the samples, which are kept: {pauses}."));
+    if curves.pauses > 0 {
+        told.note(format!("Pauses between the samples, which are kept: {}.", curves.pauses));
     }
     Ok(())
 }
@@ -297,17 +294,23 @@ pub(super) async fn write_analog(
 struct Curves<'c> {
     channels: &'c Channels,
     waiting: Vec<Vec<f32>>,
+    /// The nanoseconds from one sample to the next.
+    period: Ratio64,
+    /// How many ticks after it is due a sample may come without a pause before it.
+    step: i64,
     /// Where the samples since the last pause begin.
     base: Tick,
     /// How many there are since.
-    samples: u64,
+    samples: Count<Sample, u64>,
+    /// The pauses between the samples.
+    pauses: u64,
 }
 
 impl Curves<'_> {
     /// Goes on at `at`.
     async fn start(&mut self, out: &mut Recording<'_>, at: Tick) -> ReadResult<()> {
         self.flush(out).await?;
-        (self.base, self.samples) = (at, 0);
+        (self.base, self.samples) = (at, Count::new(0));
         for curve in &self.channels.curves {
             if out.wants(curve.number) {
                 out.start_samples(curve.number, at).await?;
@@ -316,10 +319,20 @@ impl Curves<'_> {
         Ok(())
     }
 
+    /// Takes the sample at `at`, behind a pause where it comes later than it is due.
+    async fn row(&mut self, out: &mut Recording<'_>, at: Tick, volts: &[f32]) -> ReadResult<()> {
+        let due = tick(self.base, self.period, Index::new(self.samples.get()));
+        if at.0 > due.0.saturating_add(self.step) {
+            self.pauses += 1;
+            self.start(out, at).await?;
+        }
+        self.sample(out, volts).await
+    }
+
     async fn sample(&mut self, out: &mut Recording<'_>, volts: &[f32]) -> ReadResult<()> {
-        self.samples += 1;
+        self.samples = self.samples.saturating_add(Count::new(1));
         self.waiting.iter_mut().zip(volts).for_each(|(waiting, volts)| waiting.push(*volts));
-        if self.waiting.first().is_some_and(|waiting| waiting.len() >= SAMPLES) {
+        if self.waiting.first().is_some_and(|waiting| waiting.len() >= SAMPLES.get() as usize) {
             self.flush(out).await?;
         }
         Ok(())

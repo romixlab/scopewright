@@ -67,10 +67,18 @@ impl Reader for Saleae {
         if has_extension(&file.file.name, &[OWN]) {
             return Some((Sure::Sure, OWN_REFUSED.to_owned()));
         }
-        // other programs write tables with the same column of times, so without levels or a trigger it stays a table
-        let columns = rows::columns(&file.head, file.head.len() as u64 >= file.file.size).ok()?;
-        let is_own = columns.is_digital || columns.has_trigger;
-        is_own.then(|| (Sure::Sure, "The columns are those of the CSV export of Logic 2.".to_owned()))
+        let columns = rows::columns(&file.head, file.head.len() as u64 >= file.file.size);
+        if columns.as_ref().is_ok_and(|columns| columns.is_digital || columns.has_trigger) {
+            return Some((Sure::Sure, "The columns are those of the CSV export of Logic 2.".to_owned()));
+        }
+        // other files have these extensions too: without an answer the name alone would speak for this reader
+        has_extension(&file.file.name, SALEAE_EXTENSIONS).then(|| match columns {
+            Ok(_) => (
+                Sure::Perhaps,
+                "Logic 2 exports analog channels with these columns, and other programs write them too.".to_owned(),
+            ),
+            Err(why) => (Sure::No, sentence(&format!("It is no export of Logic 2 that can be read: {why}."))),
+        })
     }
 
     fn read(&self, request: RequestOwned, desk: Desk) -> Work<ReadResult<RestOwned>> {
@@ -110,17 +118,21 @@ enum Plan {
     },
 }
 
+/// Finds the channels of the file `name` by the format it has.
+async fn find(desk: &mut Desk, name: &str) -> ReadResult<Found> {
+    let head = desk.bytes(0, desk.size().min(HEAD_LEN)).await?;
+    if head.starts_with(SIGNATURE) {
+        channel::find(desk, name, &head).await
+    } else if has_extension(name, &[OWN]) || head.starts_with(b"PK") {
+        Err(unfit(Place::All, OWN_REFUSED))
+    } else {
+        rows::find(desk).await
+    }
+}
+
 async fn read(request: RequestOwned, mut desk: Desk) -> ReadResult<RestOwned> {
     let (name, size) = (&request.file.name, Bytes::new(desk.size()));
-    let head = desk.bytes(0, size.get().min(HEAD_LEN)).await?;
-    let found = if head.starts_with(SIGNATURE) {
-        channel::find(&mut desk, name, &head).await?
-    } else if has_extension(name, &[OWN]) || head.starts_with(b"PK") {
-        return Err(unfit(Place::All, OWN_REFUSED));
-    } else {
-        rows::find(&mut desk).await?
-    };
-    let Found { channels, told, plan } = found;
+    let Found { channels, told, plan } = find(&mut desk, name).await?;
     let wanted = desk.choose(channels.found(name, told)?).await;
     let Some(recording) = wanted.recordings.first() else {
         return Ok(RestOwned::default());
@@ -153,10 +165,28 @@ mod tests {
     use super::*;
     use eventfull_reader_module::api::FileInfoOwned;
 
-    fn is_sure(name: &str, head: &str) -> bool {
+    fn sure(name: &str, head: &str) -> Option<Sure> {
         let file = FileInfoOwned { name: name.to_owned(), size: head.len() as u64 };
         let head = FileHeadOwned { file, head: head.as_bytes().to_vec() };
-        matches!(Saleae.recognise(&head), Some((Sure::Sure, _)))
+        Saleae.recognise(&head).map(|(sure, _)| sure)
+    }
+
+    fn is_sure(name: &str, head: &str) -> bool {
+        sure(name, head) == Some(Sure::Sure)
+    }
+
+    #[test]
+    fn a_file_that_only_ends_as_an_export_is_left_to_its_own_reader() {
+        for (name, head) in [
+            ("run.csv", "level;gain\n1,5;2\n"),
+            ("a.csv", "a,b\n1,2\n"),
+            ("a.csv", ""),
+            ("firmware.bin", "\u{1}\u{2}"),
+        ] {
+            assert_eq!(sure(name, head), Some(Sure::No), "{name}: {head:?}");
+        }
+        assert_eq!(sure("analog.csv", "Time [s],VCC\n0,3.3\n"), Some(Sure::Perhaps), "the person may choose it");
+        assert_eq!(sure("notes.txt", "a,b\n1,2\n"), None, "nothing speaks for it");
     }
 
     #[test]
