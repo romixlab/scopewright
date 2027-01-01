@@ -45,6 +45,7 @@ mod demo_dongle;
 mod demo_fill;
 mod demo_parts;
 mod demo_reset;
+mod demo_steps;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 #[cfg(not(target_arch = "wasm32"))]
@@ -168,8 +169,8 @@ pub use charts::ChartsHost;
 pub use commands::{Commands, api};
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
-pub use demo::DEMO_TASK;
 pub use demo_data::{ExampleData, put_example_data};
+pub use demo_steps::DEMO_TASK;
 #[cfg(feature = "test-support")]
 pub use fake_photographer::FakePhotographer;
 #[cfg(feature = "test-support")]

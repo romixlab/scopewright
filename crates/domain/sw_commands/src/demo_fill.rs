@@ -347,7 +347,7 @@ impl Watch for Ends<'_> {
             self.analysed += 1;
             if is_analysed {
                 let scene = scene(&self.session.tapes(), *take).ok_or_else(missing)?;
-                let started = crate::demo::analyse((self.session, self.opener), &[scene]);
+                let started = crate::demo_steps::analyse((self.session, self.opener), &[scene]);
                 started.map_err(|error| Error::internal(format!("an analysis of the demo did not start: {error}")))?;
             }
         }

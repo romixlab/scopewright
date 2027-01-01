@@ -15,31 +15,31 @@
 //! A script writes them then ([crate::demo_fill]), which comes along too; without a language for scripts [write] does.
 
 use crate::attaching;
+use crate::demo_steps::DEMO_TASK;
+use crate::demo_steps::Reply;
+use crate::demo_steps::analyse;
+use crate::demo_steps::dropped;
+use crate::demo_steps::open_view;
 use crate::making;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionTime, TimeRange, TrackPair, TrackRef, WidgetSourceOwned};
+use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionTime, TimeRange, TrackPair, WidgetSourceOwned};
 use sw_demo::{Take, TourPart, TourStretch, Written};
 use sw_items::project_script::{ScriptPurpose, StoredScriptOwned};
 use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays, ScriptEntryOwned};
-use sw_layout_commands::layouts::LayoutsArea;
-use sw_layouts_api::LayoutError;
 use sw_script::shipped::{self, Shipped};
 use sw_script::store::Name;
 use sw_script_api::ScriptId;
-use sw_session::{FileRun, Joins};
-use sw_session_api::{DemoKind, SessionError};
+use sw_session::Joins;
+use sw_session_api::DemoKind;
 use sw_session_host::calls::{connection, invalid, tape_error};
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 use ww_si::{Micros, Nanos};
-
-/// The name of the write of the scenes, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
-pub const DEMO_TASK: &str = "sw-demo";
 
 /// The time between one scene's end and the next one's start on the session's clock.
 const GAP: Nanos<i64> = Nanos::new(1_000_000_000);
@@ -47,9 +47,6 @@ const GAP: Nanos<i64> = Nanos::new(1_000_000_000);
 /// The number in the project of the script that writes the data, past those of the tour.
 const DATA_ID: u32 = 7;
 const _: () = assert!(sw_demo::TOUR.len() < 7, "each script has a number of its own");
-
-/// What a session command answers.
-pub(crate) type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// Opens the demo `which` in a new session, binds the caller to it, and closes the empty session the caller left.
 pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext, which: DemoKind) -> Reply<SessionId> {
@@ -195,49 +192,6 @@ fn write(session: &Session, from: SessionTime, has_tour: bool) -> Reply<Vec<(Run
     Ok(written)
 }
 
-/// Drops `run`, whose scene was not written for `error`, and says so.
-pub(crate) fn dropped(run: FileRun, error: &sw_demo::DemoError) -> CallError<SessionError> {
-    crate::marks::demo_failed("a scene was not written", error);
-    if let Err(left) = run.abort() {
-        crate::marks::demo_failed("a scene was not dropped", &left);
-    }
-    Error::internal(error.to_string()).into()
-}
-
-/// Starts, as jobs of the caller, what the loop shows over the scenes `written`: the sound's spectrogram, and the
-/// frames' filter lanes and heat map.
-pub(crate) fn analyse(me: (&Arc<Session>, ActorId), written: &[(RunId, Written)]) -> Reply<()> {
-    for &(run, tracks) in written {
-        match tracks {
-            Written::Sound(track) => spectrogram(me, TrackRef { run, track })?,
-            Written::Frames(track) => {
-                let input = TrackRef { run, track };
-                for settings in sw_demo::can_filters() {
-                    let settings = sw_jobs::filter::wire(settings).expect("the demo's filters fit the wire");
-                    sw_jobs::filter::start(me, (input, None, None), settings)?;
-                }
-                let settings = sw_jobs::heat_map::wire(sw_demo::can_heat_map()).expect("the demo's heat map fits the wire");
-                sw_jobs::heat_map::start(me, (input, None, None), settings)?;
-            }
-            Written::Bits(_) | Written::Pwm(_) => {}
-        }
-    }
-    Ok(())
-}
-
-/// Starts the spectrogram of the sound `input` with the app's default settings.
-#[cfg(not(target_arch = "wasm32"))]
-fn spectrogram(me: (&Arc<Session>, ActorId), input: TrackRef) -> Reply<()> {
-    let settings = sw_analyses_api::SpectrogramSettings::DEFAULT;
-    sw_jobs::spectrogram::start(me, (input, None, None), settings).map(drop)
-}
-
-/// Starts no spectrogram: the browser computes none.
-#[cfg(target_arch = "wasm32")]
-fn spectrogram(_: (&Arc<Session>, ActorId), _: TrackRef) -> Reply<()> {
-    Ok(())
-}
-
 /// Opens the XY view of the PWM outputs of `written`.
 fn open_xy(process: &Arc<Process>, on: (&CallContext, &Session), written: &[(RunId, Written)]) -> Reply<()> {
     let Some((run, (x, y))) = written.iter().find_map(|&(run, tracks)| Some((run, tracks.xy()?))) else {
@@ -248,14 +202,4 @@ fn open_xy(process: &Arc<Process>, on: (&CallContext, &Session), written: &[(Run
         y: SeriesChannel { run, track: y, channel: 0 },
     };
     open_view(process, on, (sw_jobs::xy::XY_VIEW, WidgetSourceOwned::Pair(pair)))
-}
-
-/// Opens the view `kind` of `source`, where the process draws one: a process without the view, such as a command line, opens
-/// none.
-pub(crate) fn open_view(process: &Arc<Process>, on: (&CallContext, &Session), (kind, source): (&str, WidgetSourceOwned)) -> Reply<()> {
-    let wire = MaxLen::new(kind.to_owned()).expect("a widget's kind fits");
-    match LayoutsArea::new(process).open_on(on, (wire, Some(source)), (None, None, None)) {
-        Ok(_) | Err(CallError::Api(LayoutError::UnknownWidgetKind)) => Ok(()),
-        Err(error) => Err(Error::internal(format!("the view {kind} did not open: {error}")).into()),
-    }
 }
