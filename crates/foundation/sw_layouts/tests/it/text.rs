@@ -249,6 +249,16 @@ fn a_short_text_is_a_layout() {
     assert_eq!(split["children"].as_array().map(Vec::len), Some(2));
 }
 
+/// A kind of tile may keep a field of that name itself, as an agent's does.
+#[test]
+fn a_field_called_tile_inside_a_tile_is_no_tile() {
+    let text = "page timeline {\n  row {\n    tile \"TimelinePanel\"\n    tile 4 \"AgentWidget\" {\n      shows {\n        \
+                tile #null\n        inner {\n          tile 9\n        }\n      }\n    }\n  }\n}\n";
+    let layout = read(text, &NoTracks).expect("a layout");
+    let numbers: Vec<Option<u64>> = slots(&layout).iter().map(|slot| slot["id"].as_u64()).collect();
+    assert_eq!(numbers, [Some(4), Some(5)], "the free number counts from the tiles alone");
+}
+
 #[test]
 fn a_wrong_text_says_its_line() {
     let wrong = [

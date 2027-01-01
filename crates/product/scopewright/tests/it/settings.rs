@@ -191,6 +191,21 @@ fn config_show_names_the_origin_of_each_value() {
         "video.pointer = true  # default".to_owned(),
         "video.sound = true  # default".to_owned(),
         r#"video.card = ""  # default"#.to_owned(),
+        r#"share.relay = "public"  # default"#.to_owned(),
+        "share.life = { secs = 14400 }  # default".to_owned(),
+        "share.keep = false  # default".to_owned(),
+        "share.guests_max = 8  # default".to_owned(),
+        "share.asking_max = 8  # default".to_owned(),
+        "share.unproven_max = 16  # default".to_owned(),
+        "share.proof_wait = 10  # default".to_owned(),
+        "share.requests_max = 16  # default".to_owned(),
+        "share.ranges_max = 1024  # default".to_owned(),
+        "share.answer_max = 4194304  # default".to_owned(),
+        r#"share.upload = "half"  # default"#.to_owned(),
+        "share.name_max = 32  # default".to_owned(),
+        "share.cache_max = 2147483648  # default".to_owned(),
+        "share.show_cursors = true  # default".to_owned(),
+        "share.send_cursor = true  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

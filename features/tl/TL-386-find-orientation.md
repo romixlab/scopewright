@@ -20,7 +20,7 @@ tests:
   - crates/ui/sw_orient_ui/tests/it/finds.rs
   - crates/ui/sw_timeline_ui/tests/it/orientation.rs
 agents:
-  area: views
+  area: analyse
   can: Find from a recorded accelerometer and gyroscope what the numbers of a track mean, and how its sensor is mounted.
   reach: [session.orientations.find, session.orientations.find_mounting]
   lacks: Only the Z axis is looked for as up, and nothing is set by itself.

@@ -375,12 +375,12 @@ fn numbers(node: Node<'_>) -> Result<Vec<u32>, LineError> {
     all.iter().map(|number| number.whole::<u32>()).collect()
 }
 
-/// The first number above those of all tiles in `node`.
+/// The first number above those of all tiles in `node`. What a tile itself holds is no tile, also a field called so.
 fn free_after(node: Node<'_>) -> Result<u32, LineError> {
     let mut free = 0;
     for child in node.children() {
-        free = free.max(free_after(child)?);
         if child.name() != "tile" {
+            free = free.max(free_after(child)?);
             continue;
         }
         let first = child.words()?.argument("the number of the tile");

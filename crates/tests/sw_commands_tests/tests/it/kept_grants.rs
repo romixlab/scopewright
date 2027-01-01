@@ -196,6 +196,8 @@ fn reaching(level: &ApiLevelOwned, prefix: &str, api: &ApiBundleOwned, found: &m
 fn every_command_that_saves_or_sends_is_decided_for_kept_yeses() {
     let (api, mut found) = (sw_commands::api(), BTreeSet::new());
     reaching(&api.root, "", &api, &mut found);
+    // the gate refuses these to all but the person, so no yes is asked for them
+    found.retain(|path| !path.starts_with("share."));
     let (guarded, covered): (BTreeSet<_>, BTreeSet<_>) = found.into_iter().partition(|path| is_guarded(path));
     assert_eq!(guarded.len(), 8, "{guarded:?}");
     assert_eq!(covered, COVERED.map(str::to_owned).into(), "a new command is decided on purpose");
