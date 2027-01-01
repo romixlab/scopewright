@@ -5,15 +5,16 @@
 
 use crate::project::at;
 use crate::reads::{everything, listed, page, query, span};
-use crate::uart_lines::{attach, characters, sent};
+use crate::uart_lines::{attach, capture, characters, sent};
 use crate::{Bench, WALL_ZERO};
 use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::Scopewright as _;
+use sw_api_types::RunId;
 use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, SeriesTrack, Tick, TickSpan, TrackHints, TrackId};
 use sw_decode_uart_lines::UartParams;
 use sw_items::tape::FILE_DIMENSION;
 use sw_items::wave::{WAVE_LEVELS_PATH, WaveLevelsOwned, WaveTime, WaveWidth};
-use sw_session_api::{Project as _, Session as _};
+use sw_session_api::{Project as _, Session as _, Tapes as _};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
 use ww_si::{Fixed, Magnitude};
 use ww_tape::Element;
@@ -66,19 +67,30 @@ fn add_items(capture: &mut Capture) -> TrackId {
 }
 
 /// A run in `captures` with the tracks that `add` makes, shown over its first millisecond.
-fn stored(captures: &Captures, nonce: u64, add: impl FnOnce(&mut Capture) -> TrackId) {
+fn stored(captures: &Captures, nonce: u64, add: impl FnOnce(&mut Capture) -> TrackId) -> RunId {
     let mut capture = captures.begin(nonce).expect("a run");
     let track = add(&mut capture);
     let run = capture.id();
     capture.close().expect("closed");
     let shown = TickSpan::new(Tick(0), Tick(1_000_000)).expect("in order");
     captures.show_over(run, &[track], (captures.clock().key(), shown)).expect("shown");
+    run
 }
 
 /// A session of its own on a project that was saved with the tracks that `add` makes.
 async fn saved_and_opened(nonce: u64, add: impl FnOnce(&mut Capture) -> TrackId) -> (tempfile::TempDir, Bench) {
     let bench = Bench::on_files_at([1; 16], WALL_ZERO);
-    stored(&bench.commands.captures(), nonce, add);
+    let run = stored(&bench.commands.captures(), nonce, add);
+    // the run of a device was on a tape, as each capture is; that of a file is no recording
+    let strays = crate::strays::strays(&bench).await;
+    if strays.iter().any(|stray| stray.run == run) {
+        bench.served.session().tapes().adopt(&Bench::person(), run).await.expect("a tape");
+    }
+    reopened(bench).await
+}
+
+/// The project of `bench` saved, and opened in a session of its own, where no device is.
+async fn reopened(bench: Bench) -> (tempfile::TempDir, Bench) {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let file = folder.path().join("before.wwt");
     bench.served.session().project().save_as(&Bench::person(), at(&file)).await.expect("saved");
@@ -101,6 +113,19 @@ async fn a_capture_saved_as_a_series_of_bits_is_decoded() {
     let told = characters(&bench, 2).await;
     let first = told.first().expect("a character").0;
     assert_eq!(told, [(first, "o".to_owned()), (first + CHARACTER, "k".to_owned())]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_is_decoded_in_its_saved_project_without_the_analyzer() {
+    let bench = Bench::on_files_at([1; 16], WALL_ZERO);
+    capture(&bench, sent(b"ok")).await;
+    let (_folder, bench) = reopened(bench).await;
+    attach(&bench, UartParams { baud: Fixed::new(1_000_000), ..UartParams::default() })
+        .await
+        .expect("it attaches");
+    let told = characters(&bench, 2).await;
+    let lines: Vec<_> = told.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["o", "k"]);
 }
 
 #[tokio::test(start_paused = true)]

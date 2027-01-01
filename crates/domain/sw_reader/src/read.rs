@@ -233,7 +233,7 @@ impl<'r> TrackReader<'r> {
     pub fn named(&self, item: ItemRef) -> Result<Option<PlacedItem>, StoreError> {
         let is_of = |names: ItemRef| names.run == item.run && names.track == item.track;
         if let Some(main) = self.track.main.as_ref().filter(|_| is_of(self.track.names)) {
-            let position = main.position(item.ordinal);
+            let position = main.position(item.ordinal)?;
             let found = position.map(|position| main.get(position)).transpose()?.flatten();
             if let Some((position, found)) = position.zip(found) {
                 let nth = position.saturating_sub(main.lower_bound(found.start)?);

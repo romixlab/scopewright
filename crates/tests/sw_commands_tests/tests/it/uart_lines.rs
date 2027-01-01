@@ -44,7 +44,14 @@ pub(crate) fn sent(bytes: &[u8]) -> Vec<u32> {
 
 /// A bench whose probe captured `signal` as the lane `logic:0-1` from [BEFORE] samples before the first start bit on.
 async fn captured(signal: Vec<u32>) -> Bench {
-    let (bench, probe) = (Bench::new(), Arc::new(FakeProbe::new()));
+    let bench = Bench::new();
+    capture(&bench, signal).await;
+    bench
+}
+
+/// As [captured], on `bench`.
+pub(crate) async fn capture(bench: &Bench, signal: Vec<u32>) {
+    let probe = Arc::new(FakeProbe::new());
     bench.commands.mount("la0", probe.clone()).expect("la0 is a role");
     tokio::time::advance(Duration::from_secs(1)).await;
     probe.set_clock(Some(Second::milli(1_000_u32)));
@@ -63,8 +70,7 @@ async fn captured(signal: Vec<u32>) -> Bench {
     probe.analyzer().set_signal(Second::milli(900_u32), signal);
     let analyzer = sources("la0", &["logic"]).into_inner().remove(0);
     let taken = bench.served.session().logic().capture(&Bench::person(), analyzer, config).await;
-    assert_eq!(ended(&bench, taken.expect("it is armed")).await, JobStateOwned::Done);
-    bench
+    assert_eq!(ended(bench, taken.expect("it is armed")).await, JobStateOwned::Done);
 }
 
 /// The state of the job `id` once it ended.

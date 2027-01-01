@@ -24,7 +24,7 @@ mod typed;
 mod uncertain;
 mod value;
 
-pub use bank::{SignalStep, signal_path};
+pub use bank::{SignalStep, is_stated, signal_path};
 pub use columns::{ColumnKind, FIELDS_COLUMN, FieldCell, FieldColumn, ItemColumns, OTHER_FIELDS_COLUMN};
 pub use decoders::decoders;
 pub use eventfull_view::decode::Decoders;
