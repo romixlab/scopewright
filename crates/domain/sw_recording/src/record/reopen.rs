@@ -13,7 +13,8 @@
 use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::{self, Hold};
 use crate::marks;
-use crate::sources::{Away, Streaming, away, device_key, module_mark, stream_readings};
+use crate::sources::{Away, away, device_key, stream_readings};
+use crate::streaming::{Streaming, module_mark};
 use crate::waiting::Lanes;
 use core::future::{pending, poll_fn};
 use core::task::{Context, Poll};

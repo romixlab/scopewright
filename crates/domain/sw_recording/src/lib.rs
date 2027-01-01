@@ -26,6 +26,7 @@ pub mod sound_take;
 pub mod sources;
 mod stop;
 pub mod stray;
+mod streaming;
 pub mod take_layout;
 #[cfg(not(target_arch = "wasm32"))]
 mod takes;

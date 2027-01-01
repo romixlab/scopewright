@@ -4,7 +4,7 @@
 
 use super::Bench;
 use crate::host::RecordHost;
-use crate::sources::samples;
+use crate::streaming::samples;
 use core::pin::Pin;
 use core::task::{Context, Poll};
 use futures_channel::mpsc;

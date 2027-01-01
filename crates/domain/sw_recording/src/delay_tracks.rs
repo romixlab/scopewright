@@ -8,7 +8,7 @@
 //! the last seconds hide. While nothing new is measured no value is written.
 
 use crate::host::RecordHost;
-use crate::sources::Streaming;
+use crate::streaming::Streaming;
 use std::sync::{Arc, Mutex, OnceLock};
 use sw_api_types::{SOURCE_PATH_MAX, SessionTime};
 use sw_capture::Tick;

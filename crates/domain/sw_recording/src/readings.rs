@@ -12,9 +12,8 @@ use self::listed::{closed_card, not_told, open_inputs, waiting_input, with_recor
 use self::recording::{Kept, Running, recording_of, running_in};
 use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::HubArea;
-use crate::sources::{
-    Connection, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, opened, readings_of, slot_of_source, streaming_under,
-};
+use crate::sources::{WHEN_BACK_MAX, closed_cards, connect_closed, device_key, opened, readings_of, slot_of_source, streaming_under};
+use crate::streaming::Connection;
 use core::task::Poll;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Arc, Weak};

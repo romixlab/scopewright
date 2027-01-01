@@ -14,13 +14,11 @@ pub(crate) use closed::away_sound;
 pub use closed::closed_sound;
 pub(crate) use closed::{ClosedCard, Opening, closed_cards, connect_closed};
 
-mod connection;
 mod lacking;
 mod missing;
 mod modules;
 
-pub(crate) use connection::Connection;
-pub(crate) use modules::{Module, module_mark, slot_of_source};
+pub(crate) use modules::slot_of_source;
 
 use lacking::Lacking;
 pub use lacking::listed;
@@ -29,6 +27,8 @@ pub use missing::missing;
 
 use crate::host::RecordHost;
 use crate::marks;
+use crate::streaming::{Connection, samples};
+pub use crate::streaming::{SOUND_SOURCE, Streaming};
 use crate::waiting::Lanes;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
@@ -59,38 +59,6 @@ use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
 use ww_si::{Count, Micros, Nanos};
-
-/// A device under a role with its streams, its converter with the channels, or a module in a slot of it. A role with several
-/// is there several times.
-pub struct Streaming {
-    pub role: String,
-    /// What answers at the paths of `streams` and `clock`.
-    pub device: Arc<dyn ByPath>,
-    /// The slot of the device, which tells when it leaves and comes back.
-    pub(crate) mount: Arc<MountCell>,
-    /// The hash of the API the device itself serves: for a converter another than `hash`; for a module its [module_mark].
-    pub(crate) served: Vec<u8>,
-    /// The module of the device these are the streams of; `None` for the device's own.
-    pub(crate) module: Option<Module>,
-    pub(crate) api: Arc<ApiBundleOwned>,
-    /// The hash of `api`; empty when the device tells none.
-    pub(crate) hash: Vec<u8>,
-    pub streams: Vec<DeviceStream>,
-    /// The path of the method that tells the device's time.
-    pub(crate) clock: Option<Vec<u32>>,
-    /// The endpoint of a sound card's input: its one stream is [SOUND_SOURCE].
-    pub sound: Option<Arc<dyn SoundInput>>,
-}
-
-impl Streaming {
-    /// The entry of the devices it is: the role, or for a module `<role>.<slot>`.
-    pub(crate) fn entry(&self) -> String {
-        self.module.as_ref().map_or_else(|| self.role.clone(), |module| module.entry(&self.role))
-    }
-}
-
-/// The one source of a sound card's input: its samples.
-pub const SOUND_SOURCE: &str = "samples";
 
 /// The devices under a role that tell their streams; one that does not is logged and left out, so it hides no other.
 pub async fn streaming<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<Streaming> {
@@ -265,19 +233,6 @@ pub fn sound_of<H: RecordHost>(process: &H, role: &str) -> Option<Arc<dyn SoundI
     let key = process.devices().key_of(role).filter(|key| key.starts_with(SOUND_KEY_PREFIX))?;
     let hub = locked(process.hub()).clone()?;
     hub.sound(&key)
-}
-
-/// The samples of a sound card's input, as its one stream.
-pub(crate) fn samples() -> DeviceStream {
-    DeviceStream {
-        name: SOUND_SOURCE.to_owned(),
-        path: Vec::new(),
-        keys: Vec::new(),
-        feed: Feed::Stream,
-        series: true,
-        blocked: None,
-        arguments: Vec::new(),
-    }
 }
 
 /// Whether `stream` is an input: it gives samples, values or items, and a recording can open it. A property that is

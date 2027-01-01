@@ -50,7 +50,7 @@ pub(super) fn begin_takes<H: RecordHost>(session: &Arc<H::Session>, tape: TapeRu
     }
     let failed = crate::sound_take::begin(session, tape.tape, sounds);
     for (role, error) in &failed {
-        let samples = crate::sources::samples();
+        let samples = crate::streaming::samples();
         marks::not_opened(role, &samples.name, &crate::sound_take::refused(role, error));
         refused.add(sw_session_host::recorders::source_ref(role, &samples), other(&error.to_string()));
     }

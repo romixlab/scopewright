@@ -124,7 +124,7 @@ pub(crate) fn recorded<S: RecordedSession>(session: &S) -> Vec<SourceRefOwned> {
 
 /// The one source of the sound card's input under `role`.
 pub(crate) fn sound_source(role: &str) -> SourceRefOwned {
-    sw_session_host::recorders::source_ref(role, &crate::sources::samples())
+    sw_session_host::recorders::source_ref(role, &crate::streaming::samples())
 }
 
 /// Stops `takes`: all are asked first, then each is waited for.

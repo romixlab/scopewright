@@ -9,8 +9,8 @@
 //! every [OFF_AGAIN](sw_i2c::watch::OFF_AGAIN).
 
 use crate::host::RecordHost;
-use crate::sources::Streaming;
 use crate::stop::recorded;
+use crate::streaming::Streaming;
 use core::future::poll_fn;
 use core::task::{Poll, Waker};
 use futures_lite::future::or;
