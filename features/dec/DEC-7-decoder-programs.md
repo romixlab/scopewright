@@ -33,6 +33,7 @@ readers and steps do, and stands in the same list (DATA-14).
   read the lane is off, with the reason.
 - What it gets: that track, or a copy of the span in memory, and no other. Its own tracks are named by the app, so it
   replaces no other track, whatever it sends.
+- A bank of signals goes to a program as any other track, also a span of it.
 - Network: a program that has it gets the lane's data only by a direct start. The start counts as a call that sends data out,
   so an agent needs the person's yes. Compute again and new recordings do not start it.
 - Results: lanes of any kind, at most 32 per start. The run keeps the program, its version and its settings. Compute, Compute
