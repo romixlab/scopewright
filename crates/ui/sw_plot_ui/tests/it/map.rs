@@ -269,6 +269,20 @@ fn the_sliders_of_many_axes_stay_in_the_tile() {
     assert!(window.contains_rect(h.get_by_label_contains("Colours: ").rect()));
 }
 
+/// The chart has a tip of its own over a name that it cuts, without what a click does.
+#[test]
+fn the_tooltip_of_an_axis_says_what_its_menu_does_where_its_name_is_cut() {
+    let long = "output voltage of the amplifier behind the first filter";
+    let mut h = tile(level(vec![even(long, 0.0, 2), even("column", 0.0, 2)], f64::from));
+    h.set_size(vec2(400.0, 400.0));
+    h.run_steps(SETTLED);
+    let name = if spec(&h).up == long { "Up" } else { "Across" };
+    h.get_by_label(name).hover();
+    h.run_steps(SETTLED);
+    h.get_by_label_contains("The axis of the grid that is drawn this way");
+    h.get_by_label(long);
+}
+
 #[test]
 fn the_axes_are_chosen_by_a_menu() {
     let mut h = tile(three_axes());

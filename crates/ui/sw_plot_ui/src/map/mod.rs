@@ -13,6 +13,7 @@ mod words;
 pub use words::number;
 
 use self::cut::{CutPlot, Line};
+use self::menus::menu_tips;
 use crate::controls::spot::Lies;
 use crate::controls::{Tool, bar};
 use crate::open::OpenGrid;
@@ -365,6 +366,7 @@ impl MapView {
             Some(Ok(_)) => {}
         }
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        menu_tips(ui, spec);
         let Some((shown, area)) = self.show(ui, rect, spec) else {
             return;
         };

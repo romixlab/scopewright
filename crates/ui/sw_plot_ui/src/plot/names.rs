@@ -6,7 +6,7 @@ use super::shown::Laid;
 use super::{PlotView, chart};
 use crate::controls::spot::{self, BARE, CARET, Lies, Sign};
 use crate::rows;
-use egui::{Popup, Rect, Response, Ui, UiBuilder, vec2};
+use egui::{Id, Popup, Rect, Response, Ui, UiBuilder, vec2};
 use eventfull_dataset_view::{PlotSpec, Side};
 use ve_chart::{AxisPart, NameRoom};
 use ww_si::Index;
@@ -38,6 +38,19 @@ impl PlotView {
         sole(spec, side).filter(|_| self.overlays.is_empty())
     }
 
+    /// The tips of the buttons at the names of the axes, as these lay in the last frame. They come before the chart: it has a
+    /// tip of its own over a name that is cut, and only the first one of a frame shows.
+    pub(super) fn axis_tips(&self, ui: &Ui, own: &PlotSpec) {
+        let Some(chart) = self.chart_id else {
+            return;
+        };
+        for axis in AxisName::ALL {
+            if let Some(button) = ui.ctx().read_response(button_id(chart, axis)) {
+                menu::axis_tip(own, self.table.source.columns(), axis).show(button);
+            }
+        }
+    }
+
     /// The menus at the names of the axes of the chart `laid`, or beside it where it drew no name. `own` is the spec a person
     /// changes, `spec` the one that is drawn.
     pub(super) fn axis_menus(&self, ui: &mut Ui, laid: &Laid, (own, spec): (&PlotSpec, &PlotSpec), changes: &mut Vec<Change>) {
@@ -51,7 +64,7 @@ impl PlotView {
                 None if has_curve(spec, axis) => (spot::bare(&lies, side), Sign::Caret),
                 None => (spot::bare(&lies, side), Sign::Plus),
             };
-            let id = laid.marks.id.with(("axis-menu", axis.title()));
+            let id = button_id(laid.marks.id, axis);
             let button = spot::button(ui, (id, rect), sign, &self.axis_name(own, axis));
             let sole = axis.side().and_then(|side| self.sole(spec, side));
             if let Some(curve) = sole.filter(|_| sign == Sign::Caret && rect.width() > SIGN + BARE.x) {
@@ -60,7 +73,7 @@ impl PlotView {
                 let look = self.tables.look_of(spec.curves.len(), 0, curve);
                 ve_chart_ui::swatch(&mut child, &chart::look(Index::new(look)));
             }
-            self.axis_menu(button, own, axis, changes);
+            self.axis_menu(&button, own, axis, changes);
         }
     }
 
@@ -69,7 +82,8 @@ impl PlotView {
         ui.horizontal_wrapped(|ui| {
             for axis in AxisName::ALL {
                 let button = ui.button(self.axis_name(spec, axis));
-                self.axis_menu(button, spec, axis, changes);
+                let button = menu::axis_tip(spec, self.table.source.columns(), axis).show(button);
+                self.axis_menu(&button, spec, axis, changes);
             }
         });
     }
@@ -79,13 +93,17 @@ impl PlotView {
     }
 
     /// Makes `button` the one that opens the menu of `axis`.
-    fn axis_menu(&self, button: Response, spec: &PlotSpec, axis: AxisName, changes: &mut Vec<Change>) {
-        let button = menu::axis_tip(spec, self.table.source.columns(), axis).show(button);
-        Popup::menu(&button).show(|ui| {
+    fn axis_menu(&self, button: &Response, spec: &PlotSpec, axis: AxisName, changes: &mut Vec<Change>) {
+        Popup::menu(button).show(|ui| {
             let columns = self.table.source.columns();
             menu::axis(ui, spec, columns, axis, changes, &|ui, more, changes| self.more(ui, spec, more, changes));
         });
     }
+}
+
+/// The button at the name of `axis` over the chart `chart`.
+fn button_id(chart: Id, axis: AxisName) -> Id {
+    chart.with(("axis-menu", axis.title()))
 }
 
 /// Whether something stands on `axis` in the plot of `spec`.

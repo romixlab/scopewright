@@ -2,7 +2,7 @@
 
 use super::{MapView, Way, controls};
 use crate::controls::spot::{self, CARET, Lies, Sign};
-use egui::{Popup, Ui};
+use egui::{Id, Popup, Ui};
 use eventfull_dataset_view::MapSpec;
 use sw_panels::shown_name;
 use ve_chart::{AxisPart, AxisSide, NameRoom};
@@ -10,6 +10,31 @@ use ve_theme::Tip;
 
 /// What the menu at the bar of colours is called.
 const COLOUR_BAR: &str = "Colour bar";
+
+/// The button at the name of the axis that lies `way`.
+fn axis_id(ui: &Ui, way: Way) -> Id {
+    ui.scope_id().with(("map-axis", controls::axis_names(way).0))
+}
+
+fn colours_id(ui: &Ui) -> Id {
+    ui.scope_id().with("map-colours")
+}
+
+/// The tips of the menus over the map of `spec`, as these lay in the last frame. They come before the map: it has a tip of
+/// its own over a name that is cut, and only the first one of a frame shows.
+pub(super) fn menu_tips(ui: &Ui, spec: &MapSpec) {
+    for way in [Way::Across, Way::Up] {
+        if let Some(button) = ui.ctx().read_response(axis_id(ui, way)) {
+            let (name, about) = controls::axis_names(way);
+            let now = shown_name(if way == Way::Across { &spec.across } else { &spec.up });
+            Tip::new(name).value(now).text(about).show(button);
+        }
+    }
+    if let Some(button) = ui.ctx().read_response(colours_id(ui)) {
+        let about = "Opens which number of each cell is shown, its colours, and where they end.";
+        Tip::new(COLOUR_BAR).text(about).show(button);
+    }
+}
 
 impl MapView {
     /// Whether a cell drawn is several of the grid.
@@ -30,18 +55,13 @@ impl MapView {
         for (way, side) in [(Way::Across, AxisSide::Across), (Way::Up, AxisSide::Up)] {
             let named = spot::named(self.view.scene(), lies, AxisPart::Axis(side));
             let rect = named.map_or_else(|| spot::bare(lies, side), |(rect, _)| rect);
-            let (name, about) = controls::axis_names(way);
-            let now = shown_name(if way == Way::Across { &spec.across } else { &spec.up });
-            let button = spot::button(ui, (ui.scope_id().with(("map-axis", name)), rect), Sign::Caret, name);
-            let button = Tip::new(name).value(now.as_str()).text(about).show(button);
+            let button = spot::button(ui, (axis_id(ui, way), rect), Sign::Caret, controls::axis_names(way).0);
             let (source, choices) = (&*self.grid.source, &mut self.choices);
             Popup::menu(&button).show(|ui| controls::axis_menu(ui, source, way, (&mut *spec, choices)));
         }
         let named = spot::named(self.view.scene(), lies, AxisPart::Colours);
         let rect = named.map_or_else(|| spot::bare(lies, AxisSide::Right), |(rect, _)| rect);
-        let button = spot::button(ui, (ui.scope_id().with("map-colours"), rect), Sign::Caret, COLOUR_BAR);
-        let about = "Opens which number of each cell is shown, its colours, and where they end.";
-        let button = Tip::new(COLOUR_BAR).text(about).show(button);
+        let button = spot::button(ui, (colours_id(ui), rect), Sign::Caret, COLOUR_BAR);
         let (source, choices) = (&*self.grid.source, &mut self.choices);
         Popup::menu(&button).show(|ui| controls::numbers(ui, source, spec, choices, merged));
     }

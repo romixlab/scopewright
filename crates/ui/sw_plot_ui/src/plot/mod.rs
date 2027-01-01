@@ -39,7 +39,7 @@ use beside::Beside;
 use chart::PlotChart;
 use drawn::Drawing;
 use edit::Change;
-use egui::{Rect, Ui, Vec2, vec2};
+use egui::{Id, Rect, Ui, Vec2, vec2};
 use eventfull_dataset::{RowSet, TableState};
 use eventfull_dataset_view::{Area, PlotSpec};
 use eventfull_store::Store;
@@ -130,6 +130,8 @@ pub struct PlotView {
     marks: Vec2,
     /// What a person draws on the axis across; `None` where nothing is to be drawn.
     drawing: Option<Drawing>,
+    /// The chart of the last frame: the buttons at the names of its axes are found by it.
+    chart_id: Option<Id>,
     /// How many lines the notes took in the last frame.
     notes: usize,
     /// What the bar over the plot asked for: made with what the plot itself asks for in the same frame.
@@ -170,6 +172,7 @@ impl PlotView {
             chart: None,
             marks: MARKS,
             drawing: None,
+            chart_id: None,
             notes: 0,
             pending: Vec::new(),
             legend: Placed::default(),

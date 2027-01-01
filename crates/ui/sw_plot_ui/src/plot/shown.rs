@@ -131,7 +131,9 @@ impl PlotView {
         changes: &mut Vec<Change>,
     ) -> (Option<String>, Scene) {
         self.make_name_room(ui, &scene.spec);
+        self.axis_tips(ui, own);
         let laid = self.show(ui, room, &scene);
+        self.chart_id = Some(laid.marks.id);
         let area = laid.marks.rect;
         let now = self.turned(&scene, spec, changes);
         if self.marks != area.size() {
