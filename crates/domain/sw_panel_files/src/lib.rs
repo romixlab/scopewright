@@ -12,6 +12,7 @@
 pub mod allow;
 pub mod bind;
 pub mod condition;
+pub mod edit;
 pub mod faults;
 pub mod file;
 pub mod fit;
