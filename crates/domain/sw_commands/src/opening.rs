@@ -14,8 +14,11 @@ use crate::closing;
 use crate::limits;
 use crate::memory;
 use crate::process::Process;
-use crate::project::{self, After, Project};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::project;
+use crate::project::{After, Project};
 use crate::reaching;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::references;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::UNTITLED;

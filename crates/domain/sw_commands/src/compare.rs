@@ -13,6 +13,7 @@
 use crate::opening;
 use crate::process::Process;
 use crate::project;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::references;
 use crate::state::Session;
 #[cfg(not(target_arch = "wasm32"))]

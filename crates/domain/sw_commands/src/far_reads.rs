@@ -7,10 +7,14 @@
 //! too.
 
 use crate::process::Process;
-use crate::process::far_leaves::Caller;
-use crate::process::far_leaves::Reading;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::process::far_leaves::caller;
+use crate::process::far_leaves::{Caller, Reading};
 use serde_json::Value;
+#[cfg(target_arch = "wasm32")]
+use std::path::PathBuf;
+#[cfg(target_arch = "wasm32")]
+use wire_weaver::CallContext;
 
 /// The commands that read a file of this PC by its path, and where its arguments hold the path: the keys that lead to it.
 #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a page reads no file by its path"))]

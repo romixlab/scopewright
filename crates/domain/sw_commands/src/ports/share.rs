@@ -2,6 +2,7 @@
 
 use crate::ports::onlookers::{Look, Onlooker};
 use std::path::PathBuf;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 use sw_api_types::SessionId;
 #[cfg(not(target_arch = "wasm32"))]

@@ -21,11 +21,7 @@ use sw_analyses_api::{
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_jobs::Offer;
 use sw_session_api::JobId;
-#[cfg(target_arch = "wasm32")]
-use sw_session_api::SessionError;
 use wire_weaver::CallContext;
-#[cfg(target_arch = "wasm32")]
-use wire_weaver::call::CallError;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 

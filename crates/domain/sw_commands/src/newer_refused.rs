@@ -4,7 +4,9 @@ use crate::commands::Commands;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::process::Process;
 use std::sync::atomic::Ordering;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::SessionError;
+#[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::call::CallError;
 
 impl Commands {

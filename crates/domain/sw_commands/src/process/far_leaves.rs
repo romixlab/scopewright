@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
+#[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::CallContext;
 
 /// Most files kept for calls on their way to their commands; one more drops the oldest, whose command then gets none.
