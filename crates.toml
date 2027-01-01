@@ -379,6 +379,8 @@ ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_update = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 eventfull_chart_inputs = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_signal = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_signal_store = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_edges = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }

@@ -1,6 +1,7 @@
 //! One decoder over one run: what its inputs hold is fed in batches, what it makes is written.
 
 use crate::inputs::{Inputs, Progress};
+use crate::levels::LevelsError;
 use crate::lines::{Lines, Wire, WireError, check_wires};
 use crate::outputs::{Break, Outputs};
 use crate::rate::{self, Counts};
@@ -11,7 +12,6 @@ use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, RunId, TrackId};
 use sw_decode_api::DecoderKind;
 use sw_link::{EngineError, StepOwned, WorkOwned};
-use sw_reader::SamplesError;
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Nanos, Permille};
 
@@ -81,7 +81,7 @@ pub enum DecodeError {
         port: String,
     },
     /// The levels of a lane could not be read.
-    Samples(SamplesError),
+    Levels(LevelsError),
     /// The lines given do not fit the decoder or the lanes.
     Wires(WireError),
     /// The run of the inputs has no place on the session's clock.
@@ -115,7 +115,7 @@ impl core::error::Error for DecodeError {
             Self::Worker(error) => Some(error),
             #[cfg(not(target_arch = "wasm32"))]
             Self::App(error) => Some(error),
-            Self::Samples(error) => Some(error),
+            Self::Levels(error) => Some(error),
             Self::Wires(error) => Some(error),
             Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced | Self::Full(_) => None,
         }
@@ -128,9 +128,9 @@ impl From<StoreError> for DecodeError {
     }
 }
 
-impl From<SamplesError> for DecodeError {
-    fn from(error: SamplesError) -> Self {
-        Self::Samples(error)
+impl From<LevelsError> for DecodeError {
+    fn from(error: LevelsError) -> Self {
+        Self::Levels(error)
     }
 }
 

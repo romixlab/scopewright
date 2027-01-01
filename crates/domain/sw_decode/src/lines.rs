@@ -4,9 +4,10 @@
 //! signal, and it begins and ends where the least of the lanes does.
 
 use crate::inputs::{Progress, bytes_of};
-use crate::levels::{Dense, LevelReads};
+use crate::levels::{self, LevelReads, State};
 use crate::outputs::Break;
 use crate::pass::DecodeError;
+use crate::tracks::channels_of;
 use core::fmt;
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -17,10 +18,12 @@ use sw_link::{BATCH_BYTES_MAX, BATCH_MAX, WorkOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Channel, Item};
 use ww_si::{Count, Index, Nanos};
-use ww_tape::TrackKindOwned;
 
-/// Most samples read for one step, of all lanes together: at most as many changes, which fit one step of a worker.
+/// Most samples or changes read for one step, of all lanes together: at most as many changes, which fit one step of a worker.
 const SAMPLES_MAX: Count<Item, u64> = Count::new(1 << 18);
+
+/// The channels of a lane that is asked only how far it is known.
+const NO_CHANNELS: &[usize] = &[];
 
 /// Where a line of a decoder comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,12 +134,9 @@ pub fn check_channels(captures: &Captures, (run, tracks): (RunId, &[TrackId]), w
     let described = captures.store().described(run)?;
     for wire in wires {
         let track = tracks.get(usize::from(wire.source.get())).ok_or(WireError::UnknownSource { source: wire.source })?;
-        let channels = match described.track_by_id(*track).map(|def| &def.kind) {
-            Some(TrackKindOwned::Series(series)) => u16::try_from(series.channels.0).unwrap_or(u16::MAX),
-            _ => 0,
-        };
-        if wire.channel.get() >= channels {
-            return Err(WireError::NoChannel { channel: wire.channel, channels: Count::new(channels) }.into());
+        let channels = described.track_by_id(*track).and_then(channels_of).unwrap_or(Count::new(0));
+        if wire.channel.get() >= channels.get() {
+            return Err(WireError::NoChannel { channel: wire.channel, channels }.into());
         }
     }
     Ok(())
@@ -170,18 +170,19 @@ pub fn lines_behind(
     decoded_to: Option<Nanos<i64>>,
 ) -> Result<Nanos<u64>, DecodeError> {
     let shift = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?.shift;
-    let lanes = open((captures, run, shift), tracks.iter().copied())?;
+    let lanes = open((captures, run, shift), tracks.iter().map(|track| (*track, NO_CHANNELS)))?;
     let end = lanes.iter().map(|lane| lane.end()).min().unwrap_or(i64::MIN);
     let begin = lanes.iter().filter_map(|lane| lane.begin()).max().unwrap_or(end);
     let from = decoded_to.map_or(begin, |to| to.get().max(begin));
     Ok(Nanos::new(u64::try_from(end.saturating_sub(from)).unwrap_or(0)))
 }
 
-fn open(
+/// What `tracks` of `run` hold now, each for its channels in use.
+fn open<'a>(
     (captures, run, shift): (&Captures, RunId, Ticks),
-    tracks: impl Iterator<Item = TrackId>,
+    tracks: impl Iterator<Item = (TrackId, &'a [usize])>,
 ) -> Result<Vec<Box<dyn LevelReads>>, DecodeError> {
-    let lane = |track| Ok(Box::new(Dense::open(captures.store(), (run, track), shift)?) as Box<dyn LevelReads>);
+    let lane = |(track, channels)| Ok(levels::open(captures.store(), (run, track), (channels, shift))?);
     tracks.map(lane).collect()
 }
 
@@ -195,9 +196,17 @@ struct Lane {
 
 impl Lane {
     /// The levels of its lines, for those of its channels.
-    fn spread(&self, levels: u64) -> u64 {
-        let line = |(bit, line): (usize, &u8)| ((levels >> bit) & 1) << line;
-        self.lines.iter().enumerate().map(line).fold(0, |all, line| all | line)
+    fn spread(&self, levels: Levels) -> Levels {
+        let place = |plane: u64| {
+            let line = |(bit, line): (usize, &u8)| ((plane >> bit) & 1) << line;
+            self.lines.iter().enumerate().map(line).fold(0, |all, line| all | line)
+        };
+        Levels::new(place(levels.value()), place(levels.unknown()))
+    }
+
+    /// Its track, and its channels in use.
+    fn wired(&self) -> (TrackId, &[usize]) {
+        (self.track, &self.channels)
     }
 }
 
@@ -213,7 +222,7 @@ pub(crate) struct Lines {
     /// The first tick not read yet; `None` before the begin is known.
     next: Option<i64>,
     /// The levels at `next`; `None` where they are not known.
-    last: Option<u64>,
+    last: Option<Levels>,
     /// Where the gap that is open began.
     gap: Option<i64>,
     /// Steps read and not given yet.
@@ -239,7 +248,7 @@ impl Lines {
             }
         }
         check_channels(captures, (run, tracks), wires)?;
-        let reads = open((captures, run, shift), lanes.iter().map(|lane| lane.track))?;
+        let reads = open((captures, run, shift), lanes.iter().map(Lane::wired))?;
         let present = wires.iter().fold(0, |present, wire| present | (1_u64 << wire.line.get()));
         Ok(Self {
             run,
@@ -275,7 +284,7 @@ impl Lines {
     fn read(&mut self, captures: &Captures, grows: bool) -> Result<(), DecodeError> {
         if !self.is_whole {
             // the index of a run that is written tells what it held when it was opened
-            self.reads = open((captures, self.run, self.shift), self.lanes.iter().map(|lane| lane.track))?;
+            self.reads = open((captures, self.run, self.shift), self.lanes.iter().map(Lane::wired))?;
             self.is_whole = !grows;
         }
         if self.next.is_none() {
@@ -285,9 +294,12 @@ impl Lines {
         }
         let Some(from) = self.next else { return Ok(()) };
         let samples = Count::new(SAMPLES_MAX.get() / self.reads.len().max(1) as u64);
-        let to = self.reads.iter().map(|reads| reads.end().min(reads.reach(from, samples))).min().unwrap_or(from);
+        let mut to = self.reads.iter().map(|reads| reads.end()).min().unwrap_or(from);
         if to <= from {
             return Ok(());
+        }
+        for reads in &self.reads {
+            to = to.min(reads.reach(from, samples)?);
         }
         let states = self.joined((from, to))?;
         self.next = Some(to);
@@ -297,11 +309,11 @@ impl Lines {
     }
 
     /// The joined levels from `span.0` up to `span.1`: a level for each line, `None` where a lane has none.
-    fn joined(&mut self, span: (i64, i64)) -> Result<Vec<(i64, Option<u64>)>, DecodeError> {
+    fn joined(&mut self, span: (i64, i64)) -> Result<Vec<State>, DecodeError> {
         let mut parts = Vec::new();
         for (lane, reads) in self.lanes.iter().zip(&mut self.reads) {
             let mut states = Vec::new();
-            reads.states(span, &lane.channels, &mut states)?;
+            reads.states(span, &mut states)?;
             for (_, state) in &mut states {
                 *state = state.map(|levels| lane.spread(levels));
             }
@@ -316,13 +328,16 @@ impl Lines {
         let mut at = vec![0_usize; parts.len()];
         let mut joined = Vec::new();
         for tick in ticks {
-            let mut all = Some(0);
+            let mut all = Some(Levels::new(0, 0));
             for (states, at) in parts.iter().zip(&mut at) {
                 while states.get(*at).is_some_and(|(from, _)| *from <= tick) {
                     *at += 1;
                 }
                 let state = at.checked_sub(1).and_then(|before| states.get(before)).and_then(|(_, state)| *state);
-                all = all.zip(state).map(|(all, state)| all | state);
+                all = all.zip(state).map(|(all, state)| {
+                    let (value, unknown) = (all.value() | state.value(), all.unknown() | state.unknown());
+                    Levels::new(value, unknown)
+                });
             }
             joined.push((tick, all));
         }
@@ -330,7 +345,7 @@ impl Lines {
     }
 
     /// `states` as the steps a decoder is fed.
-    fn work_of(&mut self, states: &[(i64, Option<u64>)], (from, to): (i64, i64)) -> Vec<WorkOwned> {
+    fn work_of(&mut self, states: &[State], (from, to): (i64, i64)) -> Vec<WorkOwned> {
         let mut steps = Steps {
             present: self.present,
             sampled: self.reads.iter().filter_map(|reads| reads.sampled()).max(),
@@ -353,7 +368,8 @@ impl Lines {
                         steps.step(LineStep::Gap { from: gap, to: *at }, *at);
                         self.breaks.push(Break { from: gap, to: Some(*at) });
                     }
-                    steps.step(LineStep::Level { at: *at, value: levels, other: 0 }, *at);
+                    let (value, other) = (levels.value(), levels.unknown());
+                    steps.step(LineStep::Level { at: *at, value, other }, *at);
                 }
                 _ => {}
             }
@@ -382,7 +398,7 @@ impl Lines {
         self.queue.is_empty() && self.next.is_none_or(|next| end.is_none_or(|end| next >= end))
     }
 
-    /// How far it is read, in samples.
+    /// How far it is read, in samples, and in ticks of a bank.
     pub(crate) fn progress(&self) -> Progress {
         let to = self.next.unwrap_or(i64::MIN);
         let (mut read, mut held) = (Count::new(0_u64), Count::new(0_u64));
@@ -405,8 +421,8 @@ struct Steps {
 }
 
 impl Steps {
-    fn change(&mut self, at: i64, levels: u64) {
-        self.changes.push((at, Levels::new(levels, 0)));
+    fn change(&mut self, at: i64, levels: Levels) {
+        self.changes.push((at, levels));
         if self.changes.len() >= CHANGES_MAX {
             self.flush();
         }

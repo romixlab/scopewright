@@ -1,5 +1,6 @@
 //! Which tracks of a run a decoder reads, and what its own are called.
 
+use crate::banked::ticks_held;
 use crate::pass::DecodeError;
 use eventfull_core::ItemsOwned;
 use sw_can_items::{CAN_BUS_DIMENSION, CAN_LABEL};
@@ -12,9 +13,9 @@ use sw_items::spi::SPI_LABEL;
 use sw_items::tape::FILE_DIMENSION;
 use sw_lines::LINE_BATCH_PATH;
 use ww_si::Count;
-use ww_si::units::Item;
-use ww_tape::TrackDefOwned;
+use ww_si::units::{Channel, Item};
 use ww_tape::samples::Scalar;
+use ww_tape::{TrackDefOwned, TrackKindOwned};
 
 /// The dimension of a decoder's tracks that tells them from another's: the attachment, `decoder-1`, or for a decoder made
 /// from a file that one and what it reads, `files/can/engine.dbc of nb0 can[0].rx`.
@@ -45,7 +46,7 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
     for (port, source) in ports.iter().zip(sources) {
         let def = described.tracks.values().find(|def| source_of(def).as_ref() == Some(source));
         let Some(def) = def else { return Ok(None) };
-        if !may_hold(&def.items, &port.item) || is_held_output(def) {
+        if !may_hold(def, &port.item) || is_held_output(def) {
             return Err(DecodeError::WrongItems { port: port.name.clone().into_owned() });
         }
         found.push(track_def_id(def));
@@ -74,7 +75,15 @@ pub fn items_held(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result
     // a series is read by the samples it holds, an event track by its items
     let samples = tracks.iter().filter_map(|track| live.series.get(track)).map(|open| open.samples().end);
     let held = tracks.iter().filter_map(|track| live.tracks.get(track)).map(TrackSnapshot::len).chain(samples);
-    Ok(Some(Count::new(held.fold(0_u64, u64::saturating_add))))
+    let mut held = Count::new(held.fold(0_u64, u64::saturating_add));
+    let described = captures.store().described(run)?;
+    for track in tracks {
+        // and a bank by its ticks, which the snapshot does not tell
+        if described.track_by_id(*track).is_some_and(is_bank) {
+            held = held.saturating_add(ticks_held(captures.store(), (run, *track))?.len());
+        }
+    }
+    Ok(Some(held))
 }
 
 /// The role of the sources that are tracks read from files.
@@ -136,16 +145,32 @@ pub fn file_source(label: &str, file: &str) -> Source {
     Source { role: FILE_ROLE.to_owned(), path: format!("{label}[{file}]") }
 }
 
-/// Whether `items` may be of type `wanted`: a track that names no type may hold it, and the decoder tells.
-fn may_hold(items: &ItemsOwned, wanted: &ItemType) -> bool {
-    match items {
+/// Whether the items of `def` may be of type `wanted`: a track that names no type may hold it, and the decoder tells.
+fn may_hold(def: &TrackDefOwned, wanted: &ItemType) -> bool {
+    match &def.items {
         ItemsOwned::ShrinkWrap(item) | ItemsOwned::WireWeaver { item: Some(item), .. } => {
             item.krate.crate_id.as_str() == wanted.krate && item.path.as_str() == wanted.path
         }
         ItemsOwned::WireWeaver { item: None, .. } => true,
-        ItemsOwned::Numbers { .. } => is_levels(items) && wanted.path == LINE_BATCH_PATH,
-        _ => false,
+        _ => channels_of(def).is_some() && wanted.path == LINE_BATCH_PATH,
     }
+}
+
+/// How many channels a decoder can read off `def`: those of a series of bits, or the wires of all signals of a bank, counted
+/// through in the order of the signals. `None` for a track that holds no levels.
+#[must_use]
+pub fn channels_of(def: &TrackDefOwned) -> Option<Count<Channel, u16>> {
+    let channels = match &def.kind {
+        TrackKindOwned::Series(series) if is_levels(&def.items) => series.channels.0,
+        TrackKindOwned::Levels(levels) => levels.signals.iter().fold(0, |wires: u32, signal| wires.saturating_add(signal.width.0)),
+        _ => return None,
+    };
+    Some(Count::new(u16::try_from(channels).unwrap_or(u16::MAX)))
+}
+
+/// Whether `def` is a bank of digital signals.
+const fn is_bank(def: &TrackDefOwned) -> bool {
+    matches!(def.kind, TrackKindOwned::Levels(_))
 }
 
 /// Whether `items` are the levels of digital lines.

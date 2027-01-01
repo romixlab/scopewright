@@ -42,5 +42,5 @@ in all of it, and `data.import` the scopes named in the setting `scopes` of the 
 - Left: FST and GHW. The `wellen` crate reads both without C, but it panics on damaged files, sizes memory by numbers in
   them and holds a GHW file whole. It also reads by itself, where a reader here is handed the bytes. Both need a reader
   of their own, FST with its LZ4 and zlib blocks, GHW with its table of types.
-- Left: a lane that draws levels as a waveform. The store has no track of level changes with four or nine levels, so a
-  signal is a track of items with their values as text.
+- Left: a lane that draws levels as a waveform. The store has banks, one track for the level changes of many signals, but no
+  lane draws them and a reader cannot hand them over. So a signal is a track of items with their values as text.

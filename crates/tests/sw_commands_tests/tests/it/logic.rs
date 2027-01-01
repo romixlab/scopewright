@@ -44,7 +44,7 @@ fn analyzer() -> SourceRefOwned {
 }
 
 /// The levels of CS, SCK, MOSI and MISO (bit 0 to 3) of one transfer in mode 0, a word for each sample.
-fn transfer(out: &[u8], back: &[u8]) -> Vec<u32> {
+pub(crate) fn transfer(out: &[u8], back: &[u8]) -> Vec<u32> {
     let mut all = vec![0b0001; QUIET];
     all.extend([0b0000; HALF]);
     for (out, back) in out.iter().zip(back) {
