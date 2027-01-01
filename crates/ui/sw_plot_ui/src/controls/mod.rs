@@ -5,10 +5,12 @@
 //! button each that opens them as a menu: see [Level].
 
 mod item;
+mod opener;
 pub mod picture;
 pub(crate) mod spot;
 
 pub use item::{Act, Fold, Group, Item, Level, Tool};
+pub(crate) use opener::{opens, opens_to};
 
 use egui::{Button, Popup, Stroke, Ui};
 use ve_theme::segments::{self, Segment, Segments};

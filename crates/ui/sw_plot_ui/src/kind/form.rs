@@ -1,7 +1,7 @@
 //! The inputs of a kind of chart: a column for each role, and its settings.
 
 use super::{Fault, typed};
-use crate::map::opens;
+use crate::controls::opens;
 use egui::{Button, TextWrapMode, Ui};
 use eventfull_dataset::{Column, Columns};
 use serde_json::{Map, Value, json};

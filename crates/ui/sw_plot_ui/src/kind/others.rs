@@ -3,7 +3,7 @@
 //! The chart keeps them by the columns it takes. Here they are listed and opened, for the menus of the inputs to show their
 //! columns; what the chart is made of is read anew each time. The plot of a table opens the tables of its added curves here too.
 
-use crate::map::opens_to;
+use crate::controls::opens_to;
 use crate::reading::{Reader, Reading};
 use egui::{Button, Ui};
 use eventfull_dataset::TableSource;
@@ -45,7 +45,7 @@ pub(crate) struct Others {
 }
 
 /// The table at `path` of `project`, for the making of a chart. It reads the disk.
-pub(super) fn find(project: Option<&Weak<Store>>, path: &str) -> Result<Arc<dyn TableSource>, FileError> {
+pub(crate) fn find(project: Option<&Weak<Store>>, path: &str) -> Result<Arc<dyn TableSource>, FileError> {
     let store = project.and_then(Weak::upgrade);
     let store = store.ok_or_else(|| FileError("no project is open to look for another table in".to_owned()))?;
     stored(&store, path)
@@ -159,7 +159,7 @@ impl Others {
 
     /// The tables with a button that takes one out, and the menu that adds one. `used` are those the inputs name, `own` is
     /// the path of the chart's own.
-    pub(super) fn ui(&mut self, ui: &mut Ui, used: &[&str], own: &str) {
+    pub(crate) fn ui(&mut self, ui: &mut Ui, used: &[&str], own: &str) {
         if self.project.is_none() {
             return;
         }
