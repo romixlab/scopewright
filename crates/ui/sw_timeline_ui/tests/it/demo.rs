@@ -605,7 +605,8 @@ fn the_bottom_bar_drives_the_demo_while_the_other_timeline_is_active() {
     assert!(h.state().panel.demo_at() > Some(held), "the bar plays it on");
 }
 
-/// With less height the start card leaves out its text, then sets its buttons in one row, then keeps its title alone.
+/// With less height the start card leaves out its text, then sets its buttons side by side, in two lines where one is too
+/// wide for the lanes, then keeps its title alone.
 /// No part of it leaves the lanes.
 #[test]
 fn the_start_card_stays_inside_the_lanes_at_every_height() {
@@ -631,7 +632,8 @@ fn the_start_card_stays_inside_the_lanes_at_every_height() {
         };
         let (titles, texts) = (count(DEMO_TITLE).len(), count(text).len());
         let buttons: Vec<_> = ACTIONS.iter().flat_map(|label| count(label).into_iter().take(1)).collect();
-        let in_a_row = buttons.len() == ACTIONS.len() && buttons.windows(2).all(|two| matches!(two, [a, b] if a.min.y == b.min.y));
+        let lines = buttons.windows(2).filter(|two| matches!(two, [a, b] if a.min.y != b.min.y)).count();
+        let in_a_row = buttons.len() == ACTIONS.len() && lines <= 1;
         let form = (
             titles,
             texts,

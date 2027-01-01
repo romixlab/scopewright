@@ -299,7 +299,7 @@ enum Fit {
     Whole,
     /// Without the text.
     NoText,
-    /// The title over the buttons in one row.
+    /// The title over the buttons side by side, in as few lines as the lanes are wide for.
     Row,
     /// The title alone.
     Title,
@@ -341,16 +341,34 @@ impl Parts {
         }
     }
 
-    /// The size of the buttons side by side.
-    fn side_by_side(&self) -> egui::Vec2 {
-        let gaps = self.gap.x * (self.buttons.len() as f32 - 1.0);
-        let height = self.buttons.iter().map(|b| b.y).fold(0.0, f32::max);
-        egui::vec2(self.buttons.iter().map(|b| b.x).sum::<f32>() + gaps, height)
+    /// The buttons side by side in lines no wider than `width`, where that is wider than each of them.
+    fn lines(&self, width: f32) -> Vec<&[egui::Vec2]> {
+        let mut lines = Vec::new();
+        let mut from = 0;
+        for at in 1..=self.buttons.len() {
+            let is_full = self.buttons.get(from..=at).is_none_or(|line| self.size_of(line).x > width);
+            if is_full {
+                lines.push(&self.buttons[from..at]);
+                from = at;
+            }
+        }
+        lines
     }
 
-    /// The height of the title over the buttons side by side.
-    fn row_card(&self, t: &Tokens) -> f32 {
-        self.title.y + t.space.s + self.side_by_side().y
+    /// The size of the buttons of `line` side by side.
+    fn size_of(&self, line: &[egui::Vec2]) -> egui::Vec2 {
+        let gaps = self.gap.x * (line.len() as f32 - 1.0);
+        let height = line.iter().map(|b| b.y).fold(0.0, f32::max);
+        egui::vec2(line.iter().map(|b| b.x).sum::<f32>() + gaps, height)
+    }
+
+    /// The size of the title over the buttons in [Self::lines] of `width`.
+    fn row_card(&self, t: &Tokens, width: f32) -> egui::Vec2 {
+        let lines = self.lines(width);
+        let gaps = self.gap.y * (lines.len() as f32 - 1.0);
+        let sizes = lines.iter().map(|line| self.size_of(line));
+        let (wide, high) = sizes.fold((0.0_f32, 0.0), |(wide, high), size| (wide.max(size.x), high + size.y));
+        egui::vec2(wide, self.title.y + t.space.s + high + gaps)
     }
 
     /// The most of the card that `area` has room for.
@@ -362,7 +380,7 @@ impl Parts {
             Fit::Whole
         } else if bare <= area.y {
             Fit::NoText
-        } else if self.row_card(t) <= area.y && self.side_by_side().x <= area.x {
+        } else if self.row_card(t, area.x).y <= area.y && self.row_card(t, area.x).x <= area.x {
             Fit::Row
         } else if self.title.y <= area.y && self.title.x <= area.x {
             Fit::Title
@@ -381,7 +399,7 @@ fn title_text(t: &Tokens, title: &str) -> RichText {
 }
 
 /// What the lane area says while the session has no track: the ways to start, under `title`. With less height it
-/// leaves out its text, then sets its buttons in one row, then keeps the title alone; it never leaves `area`.
+/// leaves out its text, then sets its buttons side by side, then keeps the title alone; it never leaves `area`.
 pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
     let t = Tokens::of_ui(ui);
     let ways = Ways::of(ui.ctx());
@@ -431,19 +449,25 @@ fn stack(ui: &mut egui::Ui, card: EmptyState, ways: &Ways) -> Option<String> {
     actions.fold(card, EmptyState::action).show(ui).clicked
 }
 
-/// Draws the title over the buttons in one row, in the middle of `area`; the id of the one clicked.
+/// Draws the title over the buttons side by side, in the middle of `area`; the id of the one clicked.
 fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), (parts, ways): (&Parts, &Ways)) -> Option<String> {
-    let top = area.center().y - parts.row_card(t) / 2.0;
+    let top = area.center().y - parts.row_card(t, area.width()).y / 2.0;
     let head = egui::Rect::from_center_size(egui::pos2(area.center().x, top + parts.title.y / 2.0), parts.title);
     ui.put(head, egui::Label::new(title_text(t, title)));
-    let mut at = egui::pos2(area.center().x - parts.side_by_side().x / 2.0, head.bottom() + t.space.s);
+    let mut all = ways.all.iter();
+    let mut y = head.bottom() + t.space.s;
     let mut clicked = None;
-    for (way, size) in ways.all.iter().zip(&parts.buttons) {
-        let button = ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(way.label.as_str()));
-        if Tip::new(way.label.as_str()).text(way.help.as_str()).show(button).clicked() {
-            clicked = Some(way.id.to_owned());
+    for line in parts.lines(area.width()) {
+        let whole = parts.size_of(line);
+        let mut x = area.center().x - whole.x / 2.0;
+        for (size, way) in line.iter().zip(all.by_ref()) {
+            let button = ui.put(egui::Rect::from_min_size(egui::pos2(x, y), *size), egui::Button::new(way.label.as_str()));
+            if Tip::new(way.label.as_str()).text(way.help.as_str()).show(button).clicked() {
+                clicked = Some(way.id.to_owned());
+            }
+            x += size.x + parts.gap.x;
         }
-        at.x += size.x + parts.gap.x;
+        y += whole.y + parts.gap.y;
     }
     clicked
 }
