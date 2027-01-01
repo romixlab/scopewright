@@ -5,13 +5,23 @@ use crate::output;
 use crate::view::{ScriptAsk, ScriptView, written_out};
 use egui::{RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo};
 use sw_commands::Commands;
+use sw_panels::{Api, Home};
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse};
 use ve_theme::icons::ph;
 use ve_theme::split::{Split, SplitState};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+use ve_widget::context::Context;
 
 /// The other writer's text to a screen reader and to a test.
 pub(crate) const THEIR_TEXT: &str = "The other text";
+
+/// The window that a widget in the context `cx` opens in, and the widget's tile as `make` makes it over the session's
+/// commands; `None` in a context without a session.
+pub(crate) fn opened<T>(cx: &Context, make: impl FnOnce(Api, Commands) -> T) -> (Home, Option<T>) {
+    let home = Home::of(cx);
+    let tile = sw_panels::api(cx, &home).zip(sw_panels::commands(cx));
+    (home, tile.map(|(api, commands)| make(api, commands)))
+}
 
 /// What the person picks in a tile without a script.
 pub(crate) enum Choice {

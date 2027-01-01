@@ -113,10 +113,7 @@ impl ScriptWidget {
 #[typetag::serde]
 impl Widget for ScriptWidget {
     fn init(&mut self, cx: &Context) {
-        self.home = sw_panels::Home::of(cx);
-        self.tile = sw_panels::api(cx, &self.home)
-            .zip(sw_panels::commands(cx))
-            .map(|(api, commands)| Tile::new(api, commands));
+        (self.home, self.tile) = tile::opened(cx, Tile::new);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
