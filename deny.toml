@@ -93,4 +93,13 @@ skip = [
     { crate = "unicode-width@0.1.14", reason = "miette 7.6 (kdl 6.7) requires it beside 0.2; goes with miette's next release" },
     # macOS only: nusb's IOKit bindings and cpal's CoreAudio take different mach2 releases
     { crate = "mach2@0.5.0", reason = "io-kit-sys 0.5 (nusb, the newest) requires it beside cpal 0.18's 0.6; goes with io-kit-sys's next release" },
+    # iroh 1.7, the connection of a shared link (SHR-1), and what it brings
+    { crate = "windows-registry@0.6.1", reason = "sw_serial reads ports with it beside ipconfig 0.3's 0.101 (iroh), both on Windows alone; goes with sw_serial's move" },
+    { crate = "windows-result@0.4.1", reason = "wgpu-hal 30 and netwatch 0.20 require it beside windows-registry 0.101's 0.101; goes with their next release" },
+    { crate = "windows-strings@0.5.1", reason = "windows-core 0.62 (wgpu, cpal) requires it beside windows-registry 0.101's 0.101; goes with its next release" },
+    { crate = "convert_case@0.10.0", reason = "derive_more 2.1 (iroh) requires it; goes with derive_more's next release" },
+    { crate = "gloo-timers@0.3.0", reason = "im_promise requires it beside backon 1.7's 0.4 (iroh), both on the web alone; goes with im_promise's move to 0.4" },
+    { crate = "lru@0.18.5", reason = "n0-dns-resolver 0.1 (iroh) requires it beside iroh-relay's 0.19; goes with its next release" },
+    { crate = "quick-xml@0.43.0", reason = "plist 1.11 (netdev, iroh's look at the networks of a Mac) requires it beside sw_mesh's 0.42; goes with sw_mesh's move" },
+    { crate = "spin@0.10.1", reason = "futures-buffered 0.2 (iroh) requires it beside flume's 0.9; goes with flume's next release" },
 ]

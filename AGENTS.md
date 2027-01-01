@@ -101,7 +101,7 @@ to deny: the workspace started empty, so there is no backlog.
 - Decoders and importers parse untrusted input: each has a fuzz target, corpus in git; fuzz/Cargo.lock pins as the workspace.
 - No bundled C and no `-sys` crate without a reason written here. Those in the graph today come with the
   windowing stack (winit, wgpu), on macOS with nusb (`io-kit-sys`), on Linux with cpal (`alsa-sys`: ALSA for sound
-  files; a build needs its development files), with the TLS of the update check (`ring`: no pure-Rust provider is
+  files; a build needs its development files), with the TLS of the update check and of shared links (`ring`: no pure-Rust provider is
   production-ready), and in `sw_py` alone with pyo3 (`pyo3-ffi`). They are listed in `spirit_level.toml`.
 
 ## UI conventions

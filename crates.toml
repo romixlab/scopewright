@@ -89,6 +89,7 @@ sw_actors_api = { layer = "contracts", no_std = true, wasm = true, desc = "Actor
 sw_firmware_api = { layer = "contracts", no_std = true, wasm = true, desc = "Firmware commands: the latest release for the devices, what each of them records or drives, and their update one after another", deps = ["sw_api_types"] }
 sw_updates_api = { layer = "contracts", no_std = true, wasm = true, desc = "Update commands: the running and kept releases, check, download, pause, switch, follow and restart", deps = [] }
 sw_share_api = { layer = "contracts", no_std = true, wasm = true, desc = "Share commands: a link to a saved project started, answered and ended, and the link of another PC opened", deps = ["sw_api_types"] }
+sw_share_guest_api = { layer = "contracts", no_std = true, wasm = true, desc = "All that a guest of a shared project may call at the other end of a link: say its name, list the files, read ranges", deps = [] }
 sw_script_api = { layer = "contracts", no_std = true, wasm = true, desc = "Script commands: the scripts of a project, their check, their runs and what a run printed", deps = ["sw_api_types"] }
 sw_picture_api = { layer = "contracts", no_std = true, wasm = true, desc = "Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and an area the person drew, each told in text; films of what the app shows and of recorded time", deps = ["sw_api_types", "sw_poses_api", "sw_session_api"] }
 sw_net_api = { layer = "contracts", no_std = true, wasm = true, desc = "Network commands: the packets of a capture by a display filter, one packet in full, and the fields a filter names", deps = ["sw_layouts_api", "sw_api_types", "sw_capture_api"] }
@@ -301,6 +302,7 @@ sw_traffic_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The
 sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge", deps = ["sw_fake_box", "sw_api", "sw_api_types", "sw_actors", "sw_agent", "sw_commands", "sw_data", "sw_decode", "sw_decode_dbc", "sw_decode_uart_lines", "sw_fake_can_bus", "sw_fake_logic", "sw_guide", "sw_paths", "sw_questions", "sw_script_rhai", "sw_settings", "sw_tree", "sw_session_host", "sw_video"] }
 sw_py = { layer = "faces", desc = "The Python package scopewright: a project read without the app, as numpy arrays and Arrow columns, and values of a program on the timeline of the running app", deps = ["sw_api_types", "sw_client", "sw_own_tracks", "sw_project_reader"] }
 sw_serve = { layer = "faces", desc = "The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window", deps = ["sw_api", "sw_commands", "sw_agent", "sw_client", "sw_mcp", "sw_link"] }
+sw_share = { layer = "faces", desc = "The way in for a guest from another PC, by link: the share with its gate, guests and limits, the files it serves, and the project of another PC read through a link", deps = ["sw_api_types", "sw_capture", "sw_commands", "sw_settings", "sw_share_api", "sw_share_guest_api", "sw_actors", "sw_api", "sw_paths", "sw_session_api", "sw_capture_api", "sw_session_host", "sw_view_api"] }
 
 # --- product
 sw_scene_ui = { layer = "product", wasm = true, tiers = ["ui", "egui"], desc = "What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them", deps = ["sw_across", "sw_actors", "sw_agent", "sw_agent_ui", "sw_api", "sw_areas_ui", "sw_commands", "sw_devices", "sw_devices_ui", "sw_export_ui", "sw_layouts", "sw_panels", "sw_poses_ui", "sw_session_host", "sw_timeline_ui", "sw_video", "sw_video_ui"] }
@@ -403,6 +405,7 @@ eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", role = "d
 eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_dsp = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_bursts = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_remote_store = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_matches = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
@@ -462,6 +465,8 @@ logweaver_tracing = { git = "https://github.com/romixlab/logweaver", role = "pro
 sl_features = { git = "https://github.com/romixlab/spirit_level", role = "foundation" }
 exact_units = { git = "https://github.com/romixlab/exact_units", role = "contracts" }
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
+ww_tape_remote = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
+ww_iroh = { git = "https://github.com/romixlab/ww_iroh", role = "faces" }
 ww_tape_fs = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
 ww_tape_mux = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
 ww_tape_bundle = { git = "https://github.com/vhrdtech/ww_tools", role = "domain" }

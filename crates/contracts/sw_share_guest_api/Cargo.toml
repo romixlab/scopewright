@@ -1,0 +1,30 @@
+[package]
+name = "sw_share_guest_api"
+description = "All that a guest of a shared project may call at the other end of a link: say its name, list the files, read ranges"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types; off, the types need only core and alloc
+std = ["ww_api/std", "ww_si/std"]
+# The API as a local trait, `ShareGuest`, that sw_share serves
+local = ["std", "dep:wire_weaver"]
+
+[dependencies]
+wire_weaver = { workspace = true, features = ["std"], optional = true }
+ww_api = { workspace = true }
+# where a range lies, and how long a call waits
+ww_si = { workspace = true, features = ["information", "time"] }
+
+[lints]
+workspace = true
