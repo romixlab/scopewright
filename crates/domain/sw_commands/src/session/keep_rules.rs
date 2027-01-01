@@ -8,10 +8,12 @@ use super::{Reply, edit_in};
 use crate::edits::Args;
 use crate::process::Process;
 use crate::state::Session;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api_types::{LookupError, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
+use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::keep::takes_rule;
 use sw_items::keep_rule::TrackKeepRuleOwned;
 use sw_session::{ItemError, Tapes};
@@ -81,6 +83,23 @@ fn is_computed(captures: &Captures, lane: TrackRef) -> bool {
     let described = store.described(lane.run).ok();
     let decoded = described.is_some_and(|described| described.track_by_id(lane.track).and_then(sw_decode::decoded_by).is_some());
     decoded || store.run_record(lane.run).is_ok_and(|record| !record.inputs.is_empty())
+}
+
+/// The tracks of `captures` that decoders made, each with its decoder and name.
+pub(crate) fn decoded_tracks(captures: &Captures) -> Vec<(TrackId, String)> {
+    let store = captures.store();
+    let state = store.project().state();
+    let written = store.snapshot().map(|shown| shown.runs.keys().copied().collect::<Vec<_>>()).unwrap_or_default();
+    let mut found = BTreeMap::new();
+    for run in sw_capture::runs_on_timeline(store, &state).chain(written) {
+        let Ok(described) = store.described(run) else { continue };
+        for def in described.tracks.values() {
+            if let Some((role, output)) = sw_decode::decoded_by(def) {
+                found.insert(track_def_id(def), format!("{role} {output}"));
+            }
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// Refuses a `rule` that holds nothing, lets go of nothing, or names what is not there.

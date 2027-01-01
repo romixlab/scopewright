@@ -33,7 +33,7 @@ pub(crate) use analyses::{drop_lane, known as known_analyses};
 pub(crate) use can_open::HeldBefore;
 pub use fields::TrackFields;
 pub(crate) use fields::unit_of_number;
-pub(crate) use keep_rules::{infos as keep_rules_of, lacks as lacks_keep_rule};
+pub(crate) use keep_rules::{decoded_tracks, infos as keep_rules_of, lacks as lacks_keep_rule};
 pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of};
 pub(crate) use looks::lane_decoders;
 pub(crate) use sources::host_of;

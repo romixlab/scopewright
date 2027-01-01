@@ -456,6 +456,18 @@ impl Commands {
         crate::session::lacks_keep_rule(&captures, track).unwrap_or(Some("the lane has no recording yet"))
     }
 
+    /// What `track` of the session shown is called; `None` for one it does not have.
+    pub fn track_label(&self, track: TrackId) -> Option<String> {
+        let store = Arc::clone(self.shown().tapes().captures().store());
+        let lane = sw_chart_tracks::lane_of(&store, track)?;
+        store.described(lane.run).ok()?.track_by_id(track).map(|def| def.label.clone())
+    }
+
+    /// The tracks that decoders made in the session shown, each with its decoder and name.
+    pub fn decoded_tracks(&self) -> Vec<(TrackId, String)> {
+        crate::session::decoded_tracks(self.shown().tapes().captures())
+    }
+
     /// Has the filters of the session shown judge what lies in `range` first: the window shows it.
     pub fn filters_look_first(&self, range: &Range<Tick>) {
         self.process.lane_filters.look_first(self.shown().id, range);
