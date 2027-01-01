@@ -23,6 +23,7 @@ found nothing. Never guess a button, a flag or a command. When `scopewright` is 
 | You want to | Use | Needs the open app |
 |---|---|---|
 | Work in the project a person has open, record, drive devices | the MCP tools of `scopewright mcp` | yes |
+| The same from a shell script, one call at a time | `scopewright call` | yes |
 | Take a track out of a .wwt file | `scopewright export` | no |
 | Read samples, events and tables in Python | the package `scopewright`: [references/python.md](references/python.md) | no |
 | Put values of a Python program on the timeline | the same package: [references/python.md](references/python.md) | yes |
@@ -32,6 +33,7 @@ found nothing. Never guess a button, a flag or a command. When `scopewright` is 
 | Add a file reader, an export format, a table step or a decoder | a module program: [references/modules.md](references/modules.md) | to use it |
 
 ```sh
+scopewright call --list tapes
 scopewright export bench.wwt ADC --format arrow -o adc.arrow
 scopewright check bench.wwt
 scopewright chart --about bode

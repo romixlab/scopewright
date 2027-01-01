@@ -1,8 +1,8 @@
 //! What the shell completes: projects, their tracks, formats. A project that does not open, or a window that does not
 //! answer in time, completes nothing.
 
-use super::told::Told;
 use super::{open_project, stored};
+use crate::told::Told;
 use clap_complete::engine::{CompletionCandidate, PathCompleter, ValueCompleter as _};
 use core::time::Duration;
 use std::ffi::OsStr;
@@ -39,6 +39,13 @@ pub fn formats(typed: &OsStr) -> Vec<CompletionCandidate> {
 pub fn projects(typed: &OsStr) -> Vec<CompletionCandidate> {
     let window = window(&comp_words());
     let open = asked(async |told: &Told<'_>| open_project::projects(window, told).await);
+    filtered(open.unwrap_or_default(), typed)
+}
+
+/// The numbers of the projects open in the running windows, as the commands name them.
+pub fn numbers(typed: &OsStr) -> Vec<CompletionCandidate> {
+    let window = after(&comp_words(), "--app").and_then(|app| app.parse().ok());
+    let open = asked(async |told: &Told<'_>| open_project::numbers(window, told).await);
     filtered(open.unwrap_or_default(), typed)
 }
 

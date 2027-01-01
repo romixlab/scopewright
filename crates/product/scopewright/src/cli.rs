@@ -1,6 +1,7 @@
 //! The command line: the window without a subcommand, `mcp` for an agent that starts its MCP server as a program,
 //! `config` and `check` for the settings, and `self` and `--self-check` for the install (PLAT-52).
 
+use crate::call_cli::{self, CallArgs};
 use crate::check_cli::CheckArgs;
 use crate::export_cli::{ExportArgs, windows};
 use crate::guide_cli::GuideArgs;
@@ -17,6 +18,7 @@ const EXAMPLES: &str = "Examples:
   scopewright bench.wwt                                open a project, a sound file or a saved bug report
   scopewright 'scopewright:place?…'                    open a recording at the place of a link, given alone
   claude mcp add scopewright -- scopewright mcp        let Claude Code use the running app
+  scopewright call --list                              what a script can ask of the running app, a command a line
   scopewright config show --origin                     the settings and where each value comes from
   scopewright --set mcp.socket=false                   a window that takes no agents this run
   scopewright script test bench.rhai                   try a script on the demo dongle, without a window
@@ -162,6 +164,9 @@ pub enum Command {
         #[arg(long, value_name = "N", add = ArgValueCandidates::new(windows))]
         window: Option<Window>,
     },
+    /// Call one command of the running app and print its result as JSON
+    #[command(disable_help_flag = true, after_help = call_cli::HELP)]
+    Call(CallArgs),
     /// Show the settings in use and where each value came from
     #[command(after_help = CONFIG_HELP)]
     Config {
@@ -314,6 +319,13 @@ pub fn parse(build: &BuildInfo) -> Cli {
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     cli.color.apply();
     cli
+}
+
+/// Prints the help of the subcommand `name`, for one whose `--help` takes a word of its own.
+pub fn print_help_of(name: &str) -> std::io::Result<()> {
+    let mut whole = Cli::command();
+    whole.build();
+    whole.find_subcommand_mut(name).map_or(Ok(()), clap::Command::print_long_help)
 }
 
 /// `KEY=VALUE` of `--set`, split at the first `=`; the value is read with the other layers.

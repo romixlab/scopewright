@@ -18,6 +18,8 @@ open. `examples/follow_track.rs` follows a track as it grows.
 
 The token of a tile goes to that tile's window only.
 
+`seen` lists the windows that run with their process ids, for a program that lets a person choose.
+
 ## Who the program is
 
 In a tile it is the tile's agent, with that agent's grants. Elsewhere it is an actor of its own under its name: it asks the

@@ -23,11 +23,13 @@
 mod client;
 mod connect;
 pub mod hello;
+mod seen;
 mod tile;
 mod window;
 
 pub use client::Client;
 pub use connect::{ConnectError, Options, Versions, connect};
 pub use hello::{Refusal, TileToken};
+pub use seen::{Seen, seen};
 pub use tile::{TILE_VARIABLE, VariableError, WINDOW_VARIABLE, addressed, value, variable};
 pub use window::{WINDOWS_MAX, Window, WindowError, running, socket_dir};

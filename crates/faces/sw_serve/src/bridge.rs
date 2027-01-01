@@ -28,21 +28,50 @@ const CONNECT_WAIT_MAX: Secs<u32> = Secs::new(10);
 ///
 /// When no window answers, or it closes before the agent does; when stdin ends before a byte came; when a variable of the environment is not what the app set.
 pub fn stdio(window: Option<Window>) -> Result<(), BridgeError> {
-    let own = variable(WINDOW_VARIABLE, |text| text.parse().ok())?;
-    let token = variable(TILE_VARIABLE, Token::parse)?;
-    let far = variable(ADDRESS_VARIABLE, |text| text.parse().ok())?.filter(|_| window.is_none());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(BridgeError::Lost)?;
-    let (input, output) = (tokio::io::stdin(), tokio::io::stdout());
-    let ended = if let Some(address) = far {
-        let token = token.ok_or(BridgeError::Variable(TILE_VARIABLE))?;
-        runtime.block_on(far_bridge(address, token, input, output))
-    } else {
-        let dir = socket_dir().map_err(BridgeError::Folder)?;
-        runtime.block_on(bridge(&dir, addressed(window, (own, token)), input, output))
-    };
+    let ended = runtime.block_on(own_bridge(window, tokio::io::stdin(), tokio::io::stdout()));
     // A read of stdin cannot be cancelled: its thread ends with the process.
     runtime.shutdown_background();
     ended
+}
+
+/// [stdio] over `input` and `output`: the app, the window and the tile are found in the environment as it finds them.
+///
+/// # Errors
+///
+/// As [stdio].
+pub async fn own_bridge<I, O>(window: Option<Window>, input: I, output: O) -> Result<(), BridgeError>
+where
+    I: AsyncRead + Unpin,
+    O: AsyncWrite + Unpin,
+{
+    let own = own_window()?;
+    let token = variable(TILE_VARIABLE, Token::parse)?;
+    if let Some(address) = own_address()?.filter(|_| window.is_none()) {
+        let token = token.ok_or(BridgeError::Variable(TILE_VARIABLE))?;
+        return far_bridge(address, token, input, output).await;
+    }
+    let dir = socket_dir().map_err(BridgeError::Folder)?;
+    bridge(&dir, addressed(window, (own, token)), input, output).await
+}
+
+/// Whether the environment names the app to go to, as in a tile of it: then no window is chosen.
+///
+/// # Errors
+///
+/// When a variable of the environment is not what the app set.
+pub fn is_in_tile() -> Result<bool, BridgeError> {
+    Ok(own_window()?.is_some() || own_address()?.is_some())
+}
+
+/// The window of the tile this process runs in.
+fn own_window() -> Result<Option<Window>, VariableError> {
+    variable(WINDOW_VARIABLE, |text| text.parse().ok())
+}
+
+/// Where the app of the tile listens, for a tile that started this process on another PC.
+fn own_address() -> Result<Option<SocketAddr>, VariableError> {
+    variable(ADDRESS_VARIABLE, |text| text.parse().ok())
 }
 
 /// [stdio] over `input` and `output` to a socket in `dir`, for the agent of the tile that has `token`.

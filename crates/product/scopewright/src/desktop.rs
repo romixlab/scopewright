@@ -1,13 +1,14 @@
 //! The program on a PC: the command line and the settings, then the log, the crash guard and the eframe window, the MCP
 //! bridge, or the settings commands.
 
+use crate::call_cli::CallArgs;
 use crate::check_cli::CheckArgs;
 use crate::cli::{self, Command};
 use crate::display::{self, Display, Projects};
 use crate::export_cli::ExportArgs;
 use crate::link_cli::{self, Given};
 use crate::self_skill::AtStart;
-use crate::{chart_cli, check_cli, config, export_cli, guide_cli, install, script_cli};
+use crate::{call_cli, chart_cli, check_cli, config, export_cli, guide_cli, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
@@ -15,7 +16,7 @@ use scopewright::{APP_ID, App, DISPLAY_NAME, Layered, Sources};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use vc_ui::ExitError;
+use vc_ui::{Exit, ExitError};
 use ve_basics::BuildInfo;
 
 /// The window at first start, in points.
@@ -68,6 +69,7 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
     let ran: Result<ExitCode, Box<dyn Error>> = match command {
         // as text alone: `finish` ends quietly with 0 for a closed pipe, and to an agent that is a lost connection
         Command::Mcp { window } => sw_serve::stdio(*window).map(done).map_err(|error| error.to_string().into()),
+        Command::Call(args) => call(args, (out, err)).map_err(Into::into),
         Command::Config { command } => config::config(tool, sources, command, out, err).map(done).map_err(Into::into),
         Command::Check(args) => check(args, (tool, sources), (out, err)).map_err(Into::into),
         Command::Script { command } => script_cli::run(command, out, err).map_err(Into::into),
@@ -77,6 +79,15 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
         Command::SelfManage { command } => install::run(command, build, out).map(done).map_err(Into::into),
     };
     ran.unwrap_or_else(|error| exit(Err(error)))
+}
+
+/// Makes the call that `args` name, or prints the help of `call`.
+fn call(args: &CallArgs, (out, err): (&mut dyn Write, &mut dyn Write)) -> Result<ExitCode, ExitError> {
+    if !args.asks_own_help() {
+        return call_cli::run(args, out, err);
+    }
+    cli::print_help_of("call").map_err(|error| Exit::FAILURE.error("the help cannot be written").with_source(error))?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Runs the export that `args` name, with the settings of `sources`.

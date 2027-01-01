@@ -4,22 +4,20 @@
 //! The data alone goes to the standard output; the progress, what the format loses and every other word go to the
 //! standard error. A project's file is opened to read only. A text of a file or of the app is escaped for the terminal.
 
-mod agent;
 mod args;
 mod names;
 mod open_project;
 mod output;
 mod stored;
-mod told;
 mod wanted;
 
 pub use args::ExportArgs;
-pub use names::windows;
+pub use names::{numbers, windows};
 pub use wanted::time;
 
 use self::output::Output;
-use self::told::Told;
 use self::wanted::Wanted;
+use crate::told::Told;
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::Path;

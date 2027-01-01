@@ -7,6 +7,7 @@ Layer `faces`.
 - `McpHost` serves a `sw_mcp::McpFace` on `mcp_N.sock` and the command API on `api_N.sock`, on a thread of its own. Each window takes the lowest free number
   from 1 to 8 and holds a lock file for it, so the sockets a crashed window left are replaced and a live one never is.
 - `stdio` and `bridge` copy an agent's stdin and stdout to a window's socket: `scopewright mcp`.
+- `own_bridge` is the same way for `scopewright call`, over pipes in memory: one way in, one gate (AI-49).
 
 Who gets in:
 

@@ -128,6 +128,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-46 Skill for agents](features/ai/AI-46-skill-for-agents.md): An agent that has no connection to the app learns from a short skill which command, script or package does a job.
 - 🚧 [AI-47 Install the skill for agents](features/ai/AI-47-skill-install.md): A click or `scopewright self skill install` puts the skill into the folders of the person's agents and keeps it at the release in use.
 - 🐛 [AI-48 Streams of bytes read with a length](features/ai/AI-48-streams-of-bytes-read-with-a-length.md): An item of a stream of plain bytes is read as if its length stood behind it, so its last byte is lost or it is unreadable.
+- 🧪 [AI-49 Call from a shell](features/ai/AI-49-call-from-a-shell.md): `scopewright call COMMAND [JSON]` makes one call to the running app and prints the result as JSON.
 
 ## Devices (`DEV`)
 
