@@ -34,5 +34,6 @@ pub use import::ModelImports;
 pub use portrait::RobotPortrait;
 #[cfg(not(target_arch = "wasm32"))]
 pub use row::{PICTURES_MAX, RobotRow, RowViewer, Shot};
+pub use sw_poses::ROBOT_VIEW;
 pub use sw_poses::import::{ROBOT_ENDINGS, is_model};
-pub use widget::{ROBOT_VIEW, RobotWidget};
+pub use widget::{RobotWidget, is_robot};

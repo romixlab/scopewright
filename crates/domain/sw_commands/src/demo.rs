@@ -1,12 +1,14 @@
-//! `session.demo`: the start page's demo opened as an untitled project to explore (PLAT-60).
+//! `session.demo`: a demo opened as an untitled project to explore (PLAT-60), the start page's or the robot arm of
+//! [crate::demo_arm] (PLAT-87).
 //!
-//! The session is new, as `session.new` makes one, named [`sw_demo::NAME`]. Each scene ([Take]) is written whole as a file's run on a
-//! tape of its own, the scenes one after another on the session's clock, [GAP] apart, without the tapes' lock, which
-//! the app takes every frame. Then what the loop shows over a scene runs as the caller's analyses: the sound's
-//! spectrogram, the frames' filter lanes and their heat map; the PWM outputs open in the XY view. Only then does the
-//! caller move to it, as to a project on `session.open`: its first frame has every scene, and the timeline opens on
-//! their span. The empty session the caller left closes. For the person a pretend dongle comes with it
-//! ([crate::demo_dongle]), where the devices' port has one; an agent gets the scenes alone.
+//! The session is new, as `session.new` makes one, named [`sw_demo::NAME`]. Of the start page's demo each scene
+//! ([Take]) is written whole as a file's run on a tape of its own, the scenes one after another on the session's
+//! clock, [GAP] apart, without the tapes' lock, which the app takes every frame. Then what the loop shows over a
+//! scene runs as the caller's analyses: the sound's spectrogram, the frames' filter lanes and their heat map; the PWM
+//! outputs open in the XY view. Only then does the caller move to it, as to a project on `session.open`: its first
+//! frame has every scene, and the timeline opens on their span. The empty session the caller left closes. For the
+//! person a pretend dongle comes with it ([crate::demo_dongle]), where the devices' port has one; an agent gets the
+//! scenes alone.
 //!
 //! With the setting `start.script_tour` the loop's tour comes along as scripts over stretches of the timeline (SCR-13). The
 //! scenes then lie at the loop's times, so each is recorded while its script shows it, and the XY view opens in its stretch.
@@ -27,8 +29,8 @@ use sw_script::shipped::{self, Shipped};
 use sw_script::store::Name;
 use sw_script_api::ScriptId;
 use sw_session::{FileRun, Joins};
-use sw_session_api::SessionError;
-use sw_session_host::calls::{connection, tape_error};
+use sw_session_api::{DemoKind, SessionError};
+use sw_session_host::calls::{connection, invalid, tape_error};
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -46,10 +48,13 @@ const DATA_ID: u32 = 7;
 const _: () = assert!(sw_demo::TOUR.len() < 7, "each script has a number of its own");
 
 /// What a session command answers.
-type Reply<T> = Result<T, CallError<SessionError>>;
+pub(crate) type Reply<T> = Result<T, CallError<SessionError>>;
 
-/// Opens the demo in a new session, binds the caller to it, and closes the empty session the caller left.
-pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<SessionId> {
+/// Opens the demo `which` in a new session, binds the caller to it, and closes the empty session the caller left.
+pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext, which: DemoKind) -> Reply<SessionId> {
+    if matches!(which, DemoKind::Unknown(_)) {
+        return Err(invalid(0, "a demo of a newer version: this one has Scenes and RobotArm"));
+    }
     let left = opening::leaving(process, cx);
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let name = MaxLen::new(sw_demo::NAME.to_owned()).expect("the name is short");
@@ -57,14 +62,18 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
     // Before a window shows the session: the window lays the demo out apart from the person's tiles.
     session.is_demo.store(true, Ordering::Release);
     session.set_maker(process.actors.arrival(connection(cx)));
-    if let Err(error) = fill(process, cx, (&session, me.id)).await {
-        // no one is on it, and it has not all the scenes
+    let filled = match which {
+        DemoKind::RobotArm => crate::demo_arm::fill(process, cx, &session).await,
+        DemoKind::Scenes | DemoKind::Unknown(_) => fill(process, cx, (&session, me.id)).await,
+    };
+    if let Err(error) = filled {
+        // no one is on it, and it has not all it shows
         drop(process.remove(session.id));
         return Err(error);
     }
     opening::enter(process, cx, session.id)?;
     opening::replace_empty(process, left, session.id);
-    if me.kind == ActorKind::Person {
+    if me.kind == ActorKind::Person && which == DemoKind::Scenes {
         crate::demo_dongle::plug_in(process, &session).await?;
     }
     Ok(session.id)
@@ -186,7 +195,7 @@ fn write(session: &Session, from: SessionTime, has_tour: bool) -> Reply<Vec<(Run
 }
 
 /// Drops `run`, whose scene was not written for `error`, and says so.
-fn dropped(run: FileRun, error: &sw_demo::DemoError) -> CallError<SessionError> {
+pub(crate) fn dropped(run: FileRun, error: &sw_demo::DemoError) -> CallError<SessionError> {
     crate::marks::demo_failed("a scene was not written", error);
     if let Err(left) = run.abort() {
         crate::marks::demo_failed("a scene was not dropped", &left);
@@ -228,8 +237,7 @@ fn spectrogram(_: (&Arc<Session>, ActorId), _: TrackRef) -> Reply<()> {
     Ok(())
 }
 
-/// Opens the XY view of the PWM outputs of `written`, where the process draws one: a process without the view, such
-/// as a command line, opens none.
+/// Opens the XY view of the PWM outputs of `written`.
 fn open_xy(process: &Arc<Process>, on: (&CallContext, &Session), written: &[(RunId, Written)]) -> Reply<()> {
     let Some((run, (x, y))) = written.iter().find_map(|&(run, tracks)| Some((run, tracks.xy()?))) else {
         return Ok(());
@@ -238,9 +246,15 @@ fn open_xy(process: &Arc<Process>, on: (&CallContext, &Session), written: &[(Run
         x: SeriesChannel { run, track: x, channel: 0 },
         y: SeriesChannel { run, track: y, channel: 0 },
     };
-    let kind = MaxLen::new(sw_jobs::xy::XY_VIEW.to_owned()).expect("a widget's kind fits");
-    match LayoutsArea::new(process).open_on(on, (kind, Some(WidgetSourceOwned::Pair(pair))), (None, None, None)) {
+    open_view(process, on, (sw_jobs::xy::XY_VIEW, WidgetSourceOwned::Pair(pair)))
+}
+
+/// Opens the view `kind` of `source`, where the process draws one: a process without the view, such as a command line, opens
+/// none.
+pub(crate) fn open_view(process: &Arc<Process>, on: (&CallContext, &Session), (kind, source): (&str, WidgetSourceOwned)) -> Reply<()> {
+    let wire = MaxLen::new(kind.to_owned()).expect("a widget's kind fits");
+    match LayoutsArea::new(process).open_on(on, (wire, Some(source)), (None, None, None)) {
         Ok(_) | Err(CallError::Api(LayoutError::UnknownWidgetKind)) => Ok(()),
-        Err(error) => Err(Error::internal(format!("the XY view did not open: {error}")).into()),
+        Err(error) => Err(Error::internal(format!("the view {kind} did not open: {error}")).into()),
     }
 }

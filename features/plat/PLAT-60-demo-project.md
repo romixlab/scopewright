@@ -13,15 +13,15 @@ tests:
   - crates/product/scopewright/tests/it/pages.rs
   - crates/product/scopewright/tests/it/demo_loop.rs
   - crates/product/scopewright/tests/it/demo_tiles.rs
-related: [PLAT-10, SCR-13]
+related: [PLAT-10, PLAT-87, SCR-13]
 agents:
   area: project
-  can: Open a demo project with recorded bits, sound, PWM and CAN scenes to explore.
+  can: Open a demo project to explore, with bits, sound, PWM and CAN scenes, or a robot arm that loses an encoder step.
   reach: [session.demo, session.reset_demo]
-  words: [example, sample, tour]
+  words: [example, sample, tour, robot arm]
 ---
 
-The pretend Portwright that comes with it is PLAT-10.
+The pretend Portwright that comes with it is PLAT-10. The robot demo, which `session.demo` opens too, is PLAT-87.
 
 - Done: `session.demo` makes a session named Demo whose store carries the CAN frames' bundle, writes each scene
   whole on a tape of its own, one after another, then starts the spectrogram, the 8 filter lanes and the heat map as

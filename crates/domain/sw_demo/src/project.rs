@@ -100,7 +100,7 @@ pub fn can_heat_map() -> HeatMapSettings {
 }
 
 /// The tick `recording` ends at, from tick 0, a tick a nanosecond.
-fn end_of(recording: Micros<u32>) -> Tick {
+pub(crate) fn end_of(recording: Micros<u32>) -> Tick {
     Tick(i64::from(recording.get()) * 1_000)
 }
 

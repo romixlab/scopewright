@@ -127,7 +127,7 @@ async fn a_project_never_saved_and_the_demo_give_no_link() {
     let bench = Bench::on_files();
     let why = |bench: &Bench| [LinkFor::Anyone, LinkFor::ThisPc].map(|whom| bench.commands.may_link(whom).expect_err("no link"));
     assert!(why(&bench).iter().all(|why| why.contains("Save the project first")));
-    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    bench.served.session().demo(&Bench::person(), None).await.expect("the demo opens");
     assert!(why(&bench).iter().all(|why| why.contains("demo")));
 }
 

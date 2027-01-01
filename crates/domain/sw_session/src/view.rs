@@ -180,6 +180,11 @@ impl View {
         &self.state
     }
 
+    /// Puts the playhead at `at`, where the project opens: the app's own choice, made before anybody looks at the session.
+    pub fn opens_at(&mut self, at: SessionTime) {
+        self.state.cursors.playhead = Some(at);
+    }
+
     /// Selects `selection`.
     ///
     /// # Errors

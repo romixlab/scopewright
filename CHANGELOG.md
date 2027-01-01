@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- "Try the robot demo" opens a made arm whose elbow encoder loses a step, seen in lanes and model (PLAT-87).
+- `session.demo` takes which demo to open, and the web page's address `?demo=arm` opens the robot demo (PLAT-87).
 - A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).
 - The Robot view shows forces and torques as arrows, with a scale, a legend and their values (FILE-37).
 - The Robot view colours parts by one quantity, such as a temperature, and tells each value as text (FILE-37).

@@ -279,7 +279,7 @@ fn a_demo_s_tiles_stay_off_the_project_beside_it() {
     switched(&mut h, &session, bench, "tables");
     let row = shown(&h, bench);
     let cx = CallContext::local();
-    let demo = block_on(session.served().session().demo(&cx)).expect("the demo opens");
+    let demo = block_on(session.served().session().demo(&cx, None)).expect("the demo opens");
     // back on the project before the window drew the demo's view
     block_on(session.served().session().attach(&cx, bench)).expect("open");
     let xy = |h: &Harness<'static, Settled>, id: SessionId| {

@@ -348,14 +348,25 @@
       }
     },
     "session.demo": {
-      "description": "Opens the start page's demo as a new, untitled session and shows it to a person who calls (PLAT-60): each scene of the loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty session the person leaves closes. An agent or a script stays where it is, as with `new`. For a person at the app a pretend Portwright, product \"portwright demo\", is connected with it until the session closes (PLAT-10); an agent gets none.",
+      "description": "Opens a demo as a new, untitled session and shows it to a person who calls (PLAT-60). `Scenes`, also when `which` is left out, is the start page's: each scene of the loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. `RobotArm` is a made robot arm with the playhead where the encoder of its elbow loses a step, the pose set `arm` and its Robot view (PLAT-87). The empty session the person leaves closes. An agent or a script stays where it is, as with `new`. For a person at the app a pretend Portwright, product \"portwright demo\", is connected with `Scenes` until the session closes (PLAT-10); an agent gets none.",
       "effects": [
         "edit"
       ],
       "arguments": {
         "additionalProperties": false,
         "type": "object",
-        "properties": {},
+        "properties": {
+          "which": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/DemoKind"
+              }
+            ]
+          }
+        },
         "required": []
       },
       "result": {
@@ -26353,6 +26364,25 @@
       "additionalProperties": false,
       "description": "The middle and the 95 % of a time over the last 10 s.",
       "title": "DelaySpread"
+    },
+    "DemoKind": {
+      "oneOf": [
+        {
+          "const": "Scenes",
+          "description": "The scenes of the start page's loop: bits, a sound, PWM outputs and CAN frames."
+        },
+        {
+          "const": "RobotArm",
+          "description": "A robot arm whose elbow loses an encoder step after 5 s, its joints measured and told, with its model beside them (PLAT-87)."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A demo that `session.demo` opens (PLAT-60).",
+      "title": "DemoKind"
     },
     "DeriveWhat": {
       "oneOf": [

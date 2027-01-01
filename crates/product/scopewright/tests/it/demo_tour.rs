@@ -74,7 +74,7 @@ fn the_xy_view_of_the_tour_opens_and_goes_with_its_stretch() {
     hum(&session, &root.path().join("hum.wav"), SessionTime::new(Nanos::new(0)));
     worker_beside();
     let mut h = app_started(session.clone(), layered(&[("start.script_tour", "true")]));
-    block_on(session.served().session().demo(&CallContext::local())).expect("the demo opens");
+    block_on(session.served().session().demo(&CallContext::local(), None)).expect("the demo opens");
     until(&mut h, "the demo in front", |h| focused(h, DEMO_NAME));
     assert_eq!(open(&session).len(), 2, "the first project is open still");
     h.run_steps(4);

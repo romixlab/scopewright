@@ -2,7 +2,7 @@
 
 use crate::files::{Dialog, Files, OwnProject, fetched};
 use crate::{BadProject, PROJECT_ADDRESS_MAX, Parts, renderer, tab};
-use scopewright::{App, Drawing, Layered, Refused};
+use scopewright::{App, DemoKind, Drawing, Layered, Refused};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use web_sys::{Document, Element, HtmlCanvasElement, HtmlElement};
 /// The key of the page's address that names the device.
 const DEVICE_KEY: &str = "device";
 
-/// The key of the page's address that opens the demo.
+/// The key of the page's address that opens a demo: the scenes, or the robot arm where [crate::is_robot_demo] says so.
 const DEMO_KEY: &str = "demo";
 
 /// The key of the page's address that names a project of the page's own server.
@@ -47,7 +47,7 @@ fn start() {
 #[derive(Clone)]
 struct Asked {
     device: Result<Option<String>, String>,
-    demo: bool,
+    demo: Option<DemoKind>,
     /// The link to a place, good or bad: the app says what is wrong with it.
     place: Option<String>,
     /// The project of the page's own server, or why it is not read.
@@ -66,7 +66,13 @@ impl Asked {
         let keys = web_sys::UrlSearchParams::new_with_str(&query)?;
         Ok(Self {
             device: crate::device(keys.get(DEVICE_KEY).as_deref(), &host, site).map_err(|error| error.to_string()),
-            demo: keys.has(DEMO_KEY),
+            demo: keys.get(DEMO_KEY).map(|name| {
+                if crate::is_robot_demo(&name) {
+                    DemoKind::RobotArm
+                } else {
+                    DemoKind::Scenes
+                }
+            }),
             place: crate::place(&location.hash()?).map(str::to_owned),
             project: keys.get(PROJECT_KEY).map(|asked| own_project(&asked, &location).map_err(|error| error.to_string())),
             site,
@@ -186,8 +192,8 @@ fn app(cc: &WindowCx<'_>, asked: Asked, refused: Vec<Refused>) -> Result<Box<dyn
         app.keep_to_page_device(&cc.egui_ctx);
     }
     open_device(&mut app, cc, asked.device);
-    if asked.demo {
-        app.open_demo();
+    if let Some(which) = asked.demo {
+        app.open_demo(which);
     }
     match asked.project {
         Some(Ok(project)) => app.open_fetched(fetched(files, project)),
