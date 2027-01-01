@@ -3,7 +3,7 @@
 use crate::entry::{COLD, GAIN, Project};
 use crate::tiles::{area, ink, inked, palette};
 use egui::accesskit::Role;
-use egui::pos2;
+use egui::{Color32, Rect, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::{Value, json};
@@ -42,10 +42,18 @@ fn is_off(h: &Tile, name: &str) -> bool {
     h.get_by_role_and_label(Role::Button, name).accesskit_node().is_disabled()
 }
 
-/// How many colours of curves are in the plot.
+/// Whether something in `ink` reaches over more than a quarter of the width of `area`.
+fn runs_along(h: &Tile, area: Rect, ink: Color32) -> bool {
+    let places: Vec<f32> = inked(h, area, ink).iter().map(|at| at.x).collect();
+    let ends = (places.iter().copied().reduce(f32::min), places.iter().copied().reduce(f32::max));
+    matches!(ends, (Some(left), Some(right)) if right - left > area.width() / 4.0)
+}
+
+/// How many curves are in the plot, by their colours. Each goes along its rows; the sign of one in the legend, which
+/// lies in the plot too and stays for a curve that is hidden or gone, is short.
 fn drawn(h: &Tile) -> usize {
     let area = area(h, "gain");
-    palette(h).series.map(ink).into_iter().filter(|ink| !inked(h, area, *ink).is_empty()).count()
+    palette(h).series.map(ink).into_iter().filter(|ink| runs_along(h, area, *ink)).count()
 }
 
 /// The tile of `gain` with `loss` in its plot.
