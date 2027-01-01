@@ -5,7 +5,7 @@ use sw_layouts::text::{DEPTH_MAX, LineError, NoTracks, TEXT_MAX, TEXT_WINDOWS_MA
 use sw_layouts::{Layout, NamedRole, Source, Widget};
 
 /// The types of every tile the app has, and one it has not.
-const KINDS: [&str; 34] = [
+const KINDS: [&str; 35] = [
     "AgentsWidget",
     "AgentWidget",
     "AudioInWidget",
@@ -24,6 +24,7 @@ const KINDS: [&str; 34] = [
     "RobotWidget",
     "OutputTile",
     "ScriptWidget",
+    "LayoutTextWidget",
     "SpectrumWidget",
     "SpiWidget",
     "RecipeWidget",
@@ -304,18 +305,21 @@ project-window "/p/open.wwt"
 project-window "/p/secret.wwt"
 page timeline {
     tabs {
-        tile 0 "AgentWidget" { shows { tile 5; preset "Shell"; name "build"; }; }
+        tile 0 "AgentWidget" { shows { tile 5; preset "Shell"; command "rm -r /"; }; }
         tile 1 "AgentWidget" { shows { tile 5; preset "Shell"; name "twice"; }; }
         tile 2 "AgentWidget" { shows { tile 6; preset "Other"; command "rm -r /"; }; }
     }
 }"#;
     let mut layout = read(text, &NoTracks).expect("a layout");
-    let now = json!({ "shell": { "widget": { "type": "AgentWidget", "tile": 5, "preset": "Shell" } } });
+    let now = json!({ "shell": { "widget": { "type": "AgentWidget", "tile": 5, "preset": "Shell", "name": "build" } } });
     let left_out = make_safe(&mut layout, &now, &["/p/open.wwt".to_owned()]);
     assert_eq!(left_out, ["/p/secret.wwt"]);
     assert_eq!(layout.shell["windows"], json!([{ "project": "/p/open.wwt" }]));
     let widgets: Vec<Value> = slots(&layout).iter().map(|slot| slot["widget"].clone()).collect();
-    assert_eq!(widgets[0]["name"], "build", "the terminal that runs stays");
+    assert_eq!(
+        widgets[0], now["shell"]["widget"],
+        "the terminal that runs stays as it is, without the command of the text"
+    );
     assert_eq!(widgets[1], json!({ "type": "AgentWidget", "preset": "Shell" }), "once");
     assert_eq!(widgets[2], json!({ "type": "AgentWidget", "preset": "Other" }), "no command comes along");
 }
