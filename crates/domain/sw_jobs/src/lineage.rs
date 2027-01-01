@@ -159,6 +159,7 @@ fn all(known: &Known) -> Vec<(Named, TrackId)> {
     let filters = known.filters.iter().map(|f| ((f.input, AnalysisKind::Filter, f.lane), f.output.track));
     let heat_maps = known.heat_maps.iter().map(|h| ((h.input, AnalysisKind::HeatMap, h.lane), h.output.track));
     let packets = known.packets.iter().map(|p| ((p.input, AnalysisKind::Packets, p.lane), p.output.track));
+    let burst_groups = known.burst_groups.iter().map(|b| ((b.input, AnalysisKind::BurstGroups, b.lane), b.output.track));
     let operators = known.operators.iter().map(|o| ((o.input, AnalysisKind::Operator, o.lane), o.output.track));
     let scripted = known.scripted.iter().flat_map(|s| {
         let tracks = core::iter::once(&s.output).chain(s.more.iter());
@@ -168,7 +169,7 @@ fn all(known: &Known) -> Vec<(Named, TrackId)> {
         let tracks = core::iter::once(&p.output).chain(p.more.iter());
         tracks.map(|output| ((p.input, AnalysisKind::Program, p.lane), output.track))
     });
-    let events = rates.chain(filters).chain(heat_maps).chain(packets);
+    let events = rates.chain(filters).chain(heat_maps).chain(packets).chain(burst_groups);
     let lanes = spectrograms.chain(bursts).chain(events).chain(operators);
     lanes.chain(scripted).chain(programmed).collect()
 }

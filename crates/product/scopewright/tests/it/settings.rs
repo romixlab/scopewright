@@ -149,6 +149,8 @@ fn config_show_names_the_origin_of_each_value() {
         r#"analysis.heat_map.added = "compute"  # default"#.to_owned(),
         r#"analysis.packets.save = "always"  # default"#.to_owned(),
         r#"analysis.packets.added = "compute"  # default"#.to_owned(),
+        r#"analysis.burst_groups.save = "always"  # default"#.to_owned(),
+        r#"analysis.burst_groups.added = "compute"  # default"#.to_owned(),
         r#"analysis.operator.save = "always"  # default"#.to_owned(),
         r#"analysis.operator.added = "compute"  # default"#.to_owned(),
         r#"analysis.script.save = "always"  # default"#.to_owned(),

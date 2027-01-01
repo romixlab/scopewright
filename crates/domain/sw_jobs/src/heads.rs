@@ -8,8 +8,8 @@ use crate::offers::Known;
 use crate::words::{span_words, time_words};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_analyses_api::{
-    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, PacketsSettingsOwned, ProgrammedInfoOwned,
-    RateSettingsOwned, ResultLane, ScriptedSettingsOwned, Thresholds,
+    BurstGroupsSettings, BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, PacketsSettingsOwned,
+    ProgrammedInfoOwned, RateSettingsOwned, ResultLane, ScriptedSettingsOwned, Thresholds,
 };
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_capture::Tick;
@@ -139,6 +139,11 @@ pub fn of(known: &Known, wall_zero: Option<Tick>) -> Vec<Head> {
     heads.extend(siblings(("heat map", wall_zero), lanes));
     let lanes = known.packets.iter().map(|p| (p.input, p.lane, p.output.track, p.span, packets(&p.settings)));
     heads.extend(siblings(("packet lane", wall_zero), lanes));
+    let lanes = known
+        .burst_groups
+        .iter()
+        .map(|b| (b.input, b.lane, b.output.track, b.span, burst_groups(&b.settings)));
+    heads.extend(siblings(("burst groups", wall_zero), lanes));
     let lanes = known.operators.iter().map(|o| (o.input, o.lane, o.output.track, o.span, operator(&o.settings)));
     heads.extend(siblings(("operator", wall_zero), lanes));
     let lanes = known.scripted.iter().map(|s| (s.input, s.lane, s.output.track, s.span, script(known, &s.settings)));
@@ -303,6 +308,30 @@ fn filter(settings: &FieldFilterOwned) -> Said {
 fn packets(settings: &PacketsSettingsOwned) -> Said {
     let brief = clipped(&settings.filter, GIVEN_MAX);
     Said { facets: vec![Facet::plain("passes", brief.clone())], brief }
+}
+
+/// The settings of grouped bursts in words: what they are compared by, the number of groups and the fit.
+fn burst_groups(settings: &BurstGroupsSettings) -> Said {
+    let by = crate::burst_groups::compared_words(settings);
+    let proposed = || "as many as lie apart".to_owned();
+    let facets = vec![
+        Facet::plain("compares", by.clone()),
+        Facet::new("groups", settings.groups.map_or_else(proposed, |groups| groups.get().to_string())),
+        Facet::new(
+            "smallest",
+            settings.least.map_or_else(|| "3, or 1 in 50".to_owned(), |least| least.get().to_string()),
+        ),
+        Facet::new("farthest", crate::burst_groups::reach_words(settings.reach.get())),
+        Facet::new(
+            "decay",
+            if settings.second {
+                "one or two exponentials"
+            } else {
+                "one exponential"
+            },
+        ),
+    ];
+    Said { brief: format!("by {by}"), facets }
 }
 
 /// A heat map's settings in words: its window, its step and its bins.

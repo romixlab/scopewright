@@ -26,6 +26,7 @@ pub(crate) fn links(known: &Known) -> Vec<Link> {
     let filters = known.filters.iter().map(|f| (f.input, f.span, f.output, f.job)).map(link("filter"));
     let heat_maps = known.heat_maps.iter().map(|h| (h.input, h.span, h.output, h.job)).map(link("heat_map"));
     let packets = known.packets.iter().map(|p| (p.input, p.span, p.output, p.job)).map(link("packets"));
+    let burst_groups = known.burst_groups.iter().map(|b| (b.input, b.span, b.output, b.job)).map(link("burst_groups"));
     let operators = known.operators.iter().map(|o| (o.input, o.span, o.output, o.job)).map(link("operator"));
     // each track of a script's result is a lane of its own on the timeline
     let tracks = known
@@ -39,7 +40,7 @@ pub(crate) fn links(known: &Known) -> Vec<Link> {
         .iter()
         .flat_map(|p| core::iter::once(&p.output).chain(p.more.iter()).map(move |output| (p, *output)));
     let programmed = tracks.map(|(p, output)| (p.input, p.span, output, p.job)).map(link("program"));
-    let events = rates.chain(filters).chain(heat_maps).chain(packets);
+    let events = rates.chain(filters).chain(heat_maps).chain(packets).chain(burst_groups);
     let links = spectrograms.chain(bursts).chain(events).chain(operators);
     links.chain(scripted).chain(programmed).collect()
 }

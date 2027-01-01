@@ -168,6 +168,10 @@ pub fn set<H: Host>(session: (&Arc<H>, ActorId), on: (TrackId, Option<TimeRange>
         .or_else(|| lane::respan(&crate::filter::KIND, session, on, crate::follow::part::<eventfull_filter::Producer, H>))
         .or_else(|| lane::respan(&crate::heat_map::KIND, session, on, crate::follow::part::<eventfull_histogram::Producer, H>))
         .or_else(|| lane::respan(&crate::packets::KIND, session, on, crate::packets::part))
+        .or_else(|| {
+            let part = crate::follow::part::<sw_producers::burst_groups::Producer, H>;
+            lane::respan(&crate::burst_groups::KIND, session, on, part)
+        })
         .or_else(|| lane::respan(&crate::operator::KIND, session, on, crate::operator::part))
         .or_else(|| several::respan(&crate::scripted::KIND, session, on, crate::scripted::part))
         .or_else(|| several::respan(&crate::programmed::KIND, session, on, crate::programmed::part_later))

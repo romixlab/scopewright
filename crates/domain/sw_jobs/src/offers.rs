@@ -12,11 +12,11 @@
 use crate::analysis::{Kind, lane, runs_over};
 use crate::offer::{ANALYSE, Offer};
 use crate::program::ProgramSource;
-use crate::{bursts, rate};
+use crate::{burst_groups, bursts, rate};
 use eventfull_core::TrackKindOwned;
 use sw_analyses_api::{
-    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, OperatorInfoOwned, PacketsInfoOwned, ProgrammedInfoOwned,
-    RateInfoOwned, ResultLane, ScriptedInfoOwned, SpectrogramInfo,
+    AnalysisPresetOwned, BurstGroupsInfo, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, OperatorInfoOwned, PacketsInfoOwned,
+    ProgrammedInfoOwned, RateInfoOwned, ResultLane, ScriptedInfoOwned, SpectrogramInfo,
 };
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, StoreError};
@@ -53,6 +53,8 @@ pub struct Known {
     pub heat_maps: Vec<HeatMapInfoOwned>,
     /// The session's packet lanes.
     pub packets: Vec<PacketsInfoOwned>,
+    /// The session's lanes of grouped bursts.
+    pub burst_groups: Vec<BurstGroupsInfo>,
     /// The session's operators on series tracks.
     pub operators: Vec<OperatorInfoOwned>,
     /// The session's results of analysis scripts.
@@ -218,7 +220,18 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
         entries.push(compute_entry(compute, (store, found.input.track), &parts));
         return entries;
     }
-    many_entries(known, store, track)
+    grouped_entries(known, store, track).unwrap_or_else(|| many_entries(known, store, track))
+}
+
+/// The entries of the lane of `track` that holds grouped bursts; `None` for another lane.
+fn grouped_entries(known: &Known, store: &Store, track: TrackId) -> Option<Vec<Offer>> {
+    let found = known.burst_groups.iter().find(|b| b.output.track == track)?;
+    let parts = parts(known.burst_groups.iter().map(|b| (b.input, b.lane)), (found.input.track, found.lane));
+    let is_running = found.job.is_some_and(|job| known.running.contains(&job));
+    let mut entries = burst_groups::settings_entries(found, is_running);
+    let compute = (burst_groups::COMPUTE, &burst_groups::KIND);
+    entries.push(compute_entry(compute, (store, found.input.track), &parts));
+    Some(entries)
 }
 
 /// The entries of the lane of `track` that a script or a program made, each of which makes several: Compute and Remove. None
@@ -300,9 +313,9 @@ fn no_events(store: &Store, track: TrackId) -> Option<&'static str> {
 }
 
 /// The Analyse entries of the lane of `track`: Spectrogram, Spectrum, Bursts and XY with of a series, Rate, Filter,
-/// Heat map, Table and Histogram of events. Those of another kind of lane are off, saying which lane takes them; none
-/// for a track the store does not show. One the lane has already is offered again: another result lane beside it
-/// (TL-249).
+/// Heat map, Table and Histogram of events, Groups of bursts. Those of another kind of lane are off, saying which lane
+/// takes them; none for a track the store does not show. One the lane has already is offered again: another result lane
+/// beside it (TL-249).
 fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
     let store = captures.store();
     if runs_over(store, track).is_empty() {
@@ -324,6 +337,8 @@ fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
         crate::heat_map::analyse_entry(),
     ];
     entries.extend(events.into_iter().chain(view_entries()).map(|entry| applied(entry, off)));
+    let is_bursts = burst_groups::bursts_of(store, track).is_some();
+    entries.push(applied(burst_groups::analyse_entry(), (!is_bursts).then_some(burst_groups::BURSTS_ONLY)));
     entries.extend(crate::charts::analyse_entries(store, track));
     entries
 }

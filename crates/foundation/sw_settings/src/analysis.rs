@@ -21,6 +21,8 @@ pub struct AnalysisSettings {
     pub heat_map: AnalysisKind,
     /// The packet lanes of frames tracks (NET-7): a copy of the packets that pass a display filter.
     pub packets: AnalysisKind,
+    /// The decays and the groups of bursts (TL-388): every burst of a bursts track again, with what was measured.
+    pub burst_groups: AnalysisKind,
     /// The operators on series tracks (TL-283), such as a track's channels split into tracks of their own.
     pub operator: AnalysisKind,
     /// The results of the analysis scripts (SCR-4).
@@ -36,6 +38,7 @@ impl Default for AnalysisSettings {
             filter: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             heat_map: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             packets: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
+            burst_groups: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             operator: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             script: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
         }
@@ -101,6 +104,7 @@ mod tests {
             settings.filter.save,
             settings.heat_map.save,
             settings.packets.save,
+            settings.burst_groups.save,
             settings.operator.save,
             settings.script.save,
         ];
@@ -117,6 +121,7 @@ mod tests {
             settings.filter,
             settings.heat_map,
             settings.packets,
+            settings.burst_groups,
             settings.operator,
             settings.script,
         ];

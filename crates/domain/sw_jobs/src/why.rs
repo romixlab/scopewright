@@ -32,6 +32,7 @@ pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, Job
     let results = results.chain(known.filters.iter().map(|f| (f.job, f.output)));
     let results = results.chain(known.heat_maps.iter().map(|h| (h.job, h.output)));
     let results = results.chain(known.packets.iter().map(|p| (p.job, p.output)));
+    let results = results.chain(known.burst_groups.iter().map(|b| (b.job, b.output)));
     let results = results.chain(known.operators.iter().map(|o| (o.job, o.output)));
     // each track of a script's result is a lane of its own
     let tracks = known

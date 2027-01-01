@@ -1,11 +1,12 @@
 //! `session.analyses`: the analyses of the tracks of the caller's session. Each runs as jobs and shows as a lane of its
 //! own, a part per run placed on the track (TL-244); a spectrogram (TL-10), bursts (TL-15), a rate (TL-17), a filter
 //! track (TL-263), a heat map (TL-264), an operator on a series (TL-283), an analysis script (SCR-4), a program of its
-//! own (DEC-7) and a packet lane (NET-7) are its kinds.
+//! own (DEC-7), a packet lane (NET-7) and groups of bursts (TL-388) are its kinds.
 //!
 //! [AnalysesApi] is mounted in the `session` area (`sw_session_api`) and answers with its error, [SessionError].
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod burst_groups;
 mod bursts;
 mod filter;
 mod heat_map;
@@ -16,6 +17,10 @@ mod rate;
 mod scripted;
 mod spectrogram;
 
+pub use burst_groups::{
+    BURST_GROUP_COUNT_MAX, BURST_GROUPS_MAX, BurstGroupsInfo, BurstGroupsSettings, BurstSizes, BurstsAlike, GroupCount, GroupLeast,
+    GroupReach,
+};
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
 pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
 #[cfg(feature = "std")]
@@ -47,8 +52,8 @@ use sw_api_types::{FFT_MAX, FFT_MIN, JobId, SessionError, SpectrumWindow, TimeRa
 use ww_api::prelude::*;
 
 /// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX], [FILTERS_MAX], [HEAT_MAPS_MAX],
-/// [OPERATORS_MAX], [SCRIPTED_MAX], [PROGRAMMED_MAX] and [PACKET_LANES_MAX] together.
-pub const ANALYSES_MAX: usize = 768;
+/// [OPERATORS_MAX], [SCRIPTED_MAX], [PROGRAMMED_MAX], [PACKET_LANES_MAX] and [BURST_GROUPS_MAX] together.
+pub const ANALYSES_MAX: usize = 832;
 const _: () = assert!(
     ANALYSES_MAX
         == SPECTROGRAMS_MAX
@@ -59,7 +64,8 @@ const _: () = assert!(
             + OPERATORS_MAX
             + SCRIPTED_MAX
             + PROGRAMMED_MAX
-            + PACKET_LANES_MAX,
+            + PACKET_LANES_MAX
+            + BURST_GROUPS_MAX,
     "every kind's results fit"
 );
 /// Most presets of the settings listed.
@@ -101,6 +107,8 @@ pub enum AnalysisKind {
     Program,
     /// The packets of a capture that pass a display filter (NET-7): a lane of frames.
     Packets,
+    /// The bursts of a bursts lane, each with its decay and its group (TL-388): an events lane, a span per burst.
+    BurstGroups,
 }
 
 /// One of the result lanes an analysis of a kind has over a track, numbered from 0 in the order they were added: a
@@ -129,6 +137,8 @@ pub enum AnalysisSettings<'i> {
     Program(ProgrammedSettings<'i>),
     /// A packet lane of a frames track.
     Packets(PacketsSettings<'i>),
+    /// The decay and the groups of a bursts track.
+    BurstGroups(BurstGroupsSettings),
 }
 
 /// One part of an analysis's lane, as `list` lists it: its input, its settings, its job and its output.
@@ -152,6 +162,8 @@ pub enum AnalysisInfo<'i> {
     Program(ProgrammedInfo<'i>),
     /// A part of a packet lane.
     Packets(PacketsInfo<'i>),
+    /// A part of a lane of grouped bursts.
+    BurstGroups(BurstGroupsInfo),
 }
 
 /// A named set of an analysis's settings, from the app's settings: "Ice crackle".
@@ -203,6 +215,8 @@ pub struct AnalysesByKind {
     pub programmed: Vec<ProgrammedInfoOwned>,
     /// The parts of packet lanes.
     pub packets: Vec<PacketsInfoOwned>,
+    /// The parts of lanes of grouped bursts.
+    pub burst_groups: Vec<BurstGroupsInfo>,
 }
 
 #[cfg(feature = "std")]
@@ -228,6 +242,7 @@ impl AnalysesByKind {
             AnalysisInfoOwned::Script(info) => self.scripted.push(info),
             AnalysisInfoOwned::Program(info) => self.programmed.push(info),
             AnalysisInfoOwned::Packets(info) => self.packets.push(info),
+            AnalysisInfoOwned::BurstGroups(info) => self.burst_groups.push(info),
             AnalysisInfoOwned::Unknown(_) => {}
         }
     }
@@ -305,6 +320,14 @@ impl From<PacketsSettingsOwned> for AnalysisSettingsOwned {
     }
 }
 
+/// Settings of groups of bursts as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<BurstGroupsSettings> for AnalysisSettingsOwned {
+    fn from(settings: BurstGroupsSettings) -> Self {
+        Self::BurstGroups(settings)
+    }
+}
+
 /// The analyses of the caller's session.
 #[ww_trait(local = "Analyses")]
 pub trait AnalysesApi {
@@ -325,6 +348,8 @@ pub trait AnalysesApi {
     ///   still recorded until that ends.
     /// - A packet lane holds the frames of a capture that pass a display filter (NET-7): the packets of one connection. A
     ///   filter that is none is refused with the place and the reason.
+    /// - Groups of bursts read a bursts track and the series it was found in (TL-388): a span per burst with its decay time,
+    ///   ring frequency and group. It shows once every burst is measured.
     /// - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its
     ///   text changes or its input grows. One that came with a project waits until a person runs it once here.
     /// - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track

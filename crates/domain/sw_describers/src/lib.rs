@@ -12,7 +12,7 @@ use sw_script as _;
 use sw_waves as _;
 
 /// The describers of the acts of the Who track, the transactions of a bus's I2C track, the chunks a UART received, the
-/// bursts of a bursts track, the frames a CAN bus received, those an SPI monitor saw and what
+/// bursts of a bursts track and those in groups, the frames a CAN bus received, those an SPI monitor saw and what
 /// happened to a sound card's stream.
 pub fn describers() -> Describers {
     let mut all = Describers::default();
@@ -20,6 +20,7 @@ pub fn describers() -> Describers {
     all.register(Arc::new(sw_i2c::CallDescriber));
     all.register(Arc::new(sw_uart::ChunkDescriber));
     all.register(Arc::new(sw_jobs::BurstDescriber));
+    all.register(Arc::new(sw_jobs::GroupedBurstDescriber));
     all.register(Arc::new(sw_can::FrameDescriber));
     all.register(Arc::new(sw_logic::MarkDescriber));
     all.register(Arc::new(sw_spi::FrameDescriber));
@@ -58,6 +59,15 @@ mod tests {
         ] {
             assert!(all.of(krate, path).is_some(), "{krate}::{path} reads as text");
         }
+    }
+
+    #[test]
+    fn a_burst_in_a_group_is_told() {
+        let all = super::describers();
+        assert!(
+            all.of("sw_items", "burst_group::GroupedBurst").is_some(),
+            "TL-388: its group and decay read as text"
+        );
     }
 
     #[test]

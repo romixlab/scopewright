@@ -10,6 +10,7 @@ mod asking;
 mod bank_samples;
 mod big;
 mod boards;
+mod burst_groups;
 mod bursts;
 mod camera;
 mod camera_asks;
