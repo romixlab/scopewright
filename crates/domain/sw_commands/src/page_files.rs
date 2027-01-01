@@ -12,12 +12,13 @@
 //!
 //! The results of the analyses are not in the file: their recipes are, and an open computes them again.
 
+use crate::limits;
 use crate::process::Process;
 use crate::project::{self, EXTENSION};
 use crate::session::UNTITLED;
 use crate::state::Session;
 use crate::storing::{keep_layout, stored};
-use crate::{memory, opening, suggest};
+use crate::{opening, suggest};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -292,16 +293,16 @@ fn tapes(process: &Process, bytes: &[u8], record: [u8; 16]) -> Reply<Tapes> {
     let limits = *locked(&process.limits);
     let clock = SessionClock::new(record, process.clock.wall_zero());
     let drops = limits.memory_full == MemoryFull::DropOldest;
-    let captures = Captures::from_bytes(bytes, (limits.memory_max, drops), memory::app_session(record), clock);
+    let captures = Captures::from_bytes(bytes, (limits.memory_max, drops), limits::app_session(record), clock);
     let captures = captures.map_err(|error| refused(&error, &limits))?;
-    let tapes = Tapes::stored(memory::carrying(captures), record).map_err(project::tape_error)?;
+    let tapes = Tapes::stored(limits::carrying(captures), record).map_err(project::tape_error)?;
     // what a crash in the middle of an import left
     tapes.take_back_left_over();
     Ok(tapes)
 }
 
 /// The answer to bytes that do not open as a project.
-fn refused(error: &CaptureError, limits: &memory::Limits) -> CallError<SessionError> {
+fn refused(error: &CaptureError, limits: &limits::Limits) -> CallError<SessionError> {
     if let Some(bytes) = error.above_memory() {
         return CallError::Api(SessionError::NoRoom { bytes, memory_max: limits.memory_max });
     }

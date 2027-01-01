@@ -69,6 +69,7 @@ mod lasting;
 mod layout_host;
 mod level_choice;
 mod library_host;
+mod limits;
 mod link_host;
 mod live;
 mod logic_host;
@@ -76,6 +77,8 @@ mod logic_takes;
 mod made;
 mod marks;
 mod memory;
+#[cfg(not(target_arch = "wasm32"))]
+mod moves;
 mod net;
 mod notify;
 mod onlookers;
@@ -155,8 +158,8 @@ pub use fake_report_desk::FakeReportDesk;
 pub use fake_videographer::FakeVideographer;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use lasting::{LinkFor, PROJECT_LOOK_TASK};
+pub use limits::Limits;
 pub use logic_takes::{LogicRow, LogicShot, logic_shot};
-pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use onlookers::{LOOK_LANES_MAX, LinkEnd, Look, Onlooker, OnlookerId, Picked, Pointed};
 pub use page_files::{PageFile, PageFiles};
@@ -274,7 +277,7 @@ impl Commands {
         record: [u8; 16],
         limits: Limits,
     ) -> Result<Self, ProjectError> {
-        let captures = memory::store(&limits, record, SessionClock::new(record, clock.wall_zero())).map_err(ProjectError::Store)?;
+        let captures = limits::store(&limits, record, SessionClock::new(record, clock.wall_zero())).map_err(ProjectError::Store)?;
         let common = Common::new(actors, clock, tasks, limits);
         Ok(Self::starting(&common, Tapes::new(captures, record), record, None))
     }

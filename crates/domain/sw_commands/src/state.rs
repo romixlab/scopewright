@@ -1,8 +1,9 @@
 //! The state of one session (PLAT-8): an open project, its tapes and their runs, its view and presence, its jobs, and
 //! what changed in it.
 
+use crate::limits::Limits;
 use crate::marks;
-use crate::memory::{self, Limits};
+use crate::memory::{self};
 use crate::project::Project;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
@@ -135,7 +136,7 @@ pub struct Session {
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill or a save of it runs, one of each at a time ([crate::spilling]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) moves: crate::spilling::Moves,
+    pub(crate) moves: crate::moves::Moves,
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) takes: sw_recording::sound_take::Takes,
@@ -275,7 +276,7 @@ impl Session {
             outside: sw_data::outside::Copies::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            moves: crate::spilling::Moves::default(),
+            moves: crate::moves::Moves::default(),
             #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
             closes_after_freeing: AtomicBool::new(false),
             #[cfg(not(target_arch = "wasm32"))]

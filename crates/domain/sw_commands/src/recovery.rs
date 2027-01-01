@@ -7,9 +7,9 @@
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::marks;
+use crate::limits;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::memory;
+use crate::marks;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
@@ -123,7 +123,7 @@ enum Unopened {
 fn holds_something(path: &Path) -> Result<bool, Unopened> {
     let before = written(path);
     let clock = SessionClock::new([0; 16], Tick(0));
-    let captures = Captures::open(path, memory::app_session([0; 16]), clock)
+    let captures = Captures::open(path, limits::app_session([0; 16]), clock)
         .map_err(|error| if error.locked() { Unopened::Held } else { Unopened::NoProject })?;
     let tapes = Tapes::stored(captures.clone(), [0; 16]);
     crate::quitting::close(&captures);
@@ -186,7 +186,7 @@ fn newest_mtime(path: &Path) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use super::scan;
-    use crate::memory;
+    use crate::limits;
     use std::fs::File;
     use std::time::{Duration, SystemTime};
     use sw_capture::{Captures, Tick};
@@ -201,7 +201,7 @@ mod tests {
         std::fs::create_dir_all(folders.untitled()).expect("the untitled folder");
         let file = folders.untitled().join("held.wwt");
         let clock = SessionClock::new([1; 16], Tick(0));
-        let writer = Captures::open(&file, memory::app_session([1; 16]), clock).expect("a project held open");
+        let writer = Captures::open(&file, limits::app_session([1; 16]), clock).expect("a project held open");
         assert!(scan(&folders, KEEP).is_empty(), "not offered while its app runs");
         assert!(file.exists(), "the writer's data stays");
         drop(writer);

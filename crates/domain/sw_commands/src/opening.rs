@@ -10,6 +10,7 @@
 //! A close ends the caller's session: the person's windows on it go to the focused one, an agent whose
 //! default it was names a project in each call from then on ([crate::working]). The only session gets a new untitled project in its place instead.
 
+use crate::limits;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
@@ -143,7 +144,7 @@ pub(crate) fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
         let (tapes, project) = project::untitled(&folders, (record, wall_zero), &limits).map_err(|e| project::io("made", &e))?;
         return Ok((tapes, Some(project)));
     }
-    let captures = memory::store(&limits, record, SessionClock::new(record, wall_zero)).map_err(|e| Error::internal(e.to_string()))?;
+    let captures = limits::store(&limits, record, SessionClock::new(record, wall_zero)).map_err(|e| Error::internal(e.to_string()))?;
     Ok((Tapes::new(captures, record), None))
 }
 

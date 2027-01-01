@@ -81,7 +81,7 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
 /// seconds. `None` where the system does not say, and for data in memory, which takes no disk.
 pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
     let captures = session.tapes().captures().clone();
-    if captures.held().is_some() && !crate::memory::on_disk(&captures) {
+    if captures.held().is_some() && !crate::limits::on_disk(&captures) {
         return None;
     }
     beside(session)

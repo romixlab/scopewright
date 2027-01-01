@@ -21,8 +21,8 @@
 //! a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
+use crate::limits;
 use crate::marks;
-use crate::memory;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::open_refused::open_error;
 use crate::state::Session;
@@ -131,7 +131,7 @@ impl Project {
     pub(crate) fn new(folders: Folders, record: [u8; 16], wall_zero: Tick) -> Self {
         Self {
             folders,
-            session: memory::app_session(record),
+            session: limits::app_session(record),
             record,
             clock: SessionClock::new(record, wall_zero),
             saved: None,
@@ -385,10 +385,10 @@ fn references_inside(captures: &Captures, places: &[PathBuf]) -> Reply<()> {
 pub(crate) fn untitled(
     folders: &Folders,
     (record, wall_zero): ([u8; 16], Tick),
-    limits: &memory::Limits,
+    limits: &limits::Limits,
 ) -> Result<(Tapes, Project), ProjectError> {
     let project = Project::new(folders.clone(), record, wall_zero);
-    let captures = memory::store(limits, record, project.clock).map_err(ProjectError::Store)?;
+    let captures = limits::store(limits, record, project.clock).map_err(ProjectError::Store)?;
     Ok((Tapes::new(captures, record), project))
 }
 
@@ -409,7 +409,7 @@ pub(crate) fn opened(
         Err(error) if error.locked() => (Captures::open_read(&saved.file, project.session, project.clock), true),
         opened => (opened, false),
     };
-    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
+    let captures = captures.map(limits::carrying).map_err(|e| open_error(&e))?;
     if let Some(places) = references_in {
         references_inside(&captures, &[places, &[sw_project_file::files_dir(&saved.file)]].concat())?;
     }
@@ -434,7 +434,7 @@ pub(crate) fn shared(
     };
     let mut project = Project::new(folders.clone(), record, wall_zero);
     let captures = Captures::open_read_from(files, &saved.file, project.session, project.clock);
-    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
+    let captures = captures.map(limits::carrying).map_err(|e| open_error(&e))?;
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
     project.settle(Some(saved), None);
     project.read_only = true;
@@ -448,7 +448,7 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
     let saved = Saved::new(file)?;
     let mut project = Project::new(folders.clone(), record, wall_zero);
     let captures = Captures::open(&saved.file, project.session, project.clock);
-    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
+    let captures = captures.map(limits::carrying).map_err(|e| open_error(&e))?;
     project.settle(Some(saved), None);
     Ok((Tapes::new(captures, record), project))
 }
@@ -456,7 +456,7 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
 /// A copy at `to` of the project file on disk that `captures` write, its runs closed, opened to write.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
-    captures.transfer(to, app_session).map(memory::carrying).map_err(|e| copy_error(&e))
+    captures.transfer(to, app_session).map(limits::carrying).map_err(|e| copy_error(&e))
 }
 
 /// Removes the project at `to`, a copy not taken or a project left: its file, or folder of pieces, and its folder of
@@ -566,7 +566,7 @@ fn fresh(session: &Session) -> Reply<Captures> {
     let wall_zero = session.clock.wall_zero();
     let generation = session.stores.load(Ordering::Acquire);
     let clock = SessionClock::new(fresh_record(session.record, generation), wall_zero);
-    memory::store(&limits, session.record, clock).map_err(|e| Error::internal(e.to_string()).into())
+    limits::store(&limits, session.record, clock).map_err(|e| Error::internal(e.to_string()).into())
 }
 
 /// `record` with a salt of `generation` mixed into its last 4 bytes, so each project the session goes on untitled

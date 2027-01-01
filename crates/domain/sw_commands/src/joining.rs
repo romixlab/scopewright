@@ -8,8 +8,8 @@
 //! session goes on in (TL-278). The project's folder of files, `<name>.files/`, is the
 //! file's as it was the folder's.
 
+use crate::limits::carrying;
 use crate::marks;
-use crate::memory::carrying;
 use crate::project::{self, NO_FILES};
 use crate::state::Session;
 use std::io;

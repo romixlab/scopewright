@@ -13,6 +13,7 @@ mod desk;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 
+use crate::limits;
 pub use bounds::{COMMANDS_MAX, STAGE_TILES_MAX, STAGE_TRACKS_MAX};
 pub use desk::StageDesk;
 
@@ -458,7 +459,7 @@ impl Commands {
     fn of_stage(common: &Common, process: &Process, limits: &Limits) -> Result<Self, sw_capture::CaptureError> {
         let (record, clock) = (process.record, &process.clock);
         let id: SessionId = process.start_desk.next_stage();
-        let captures = memory::store(limits, record, SessionClock::new(record, clock.wall_zero()))?;
+        let captures = limits::store(limits, record, SessionClock::new(record, clock.wall_zero()))?;
         let name = MaxLen::new(NAME.to_owned()).expect("the name is short");
         let first = Session::new(common.clone(), (id, name), Tapes::new(captures, record), record, None);
         first.ensure_colour(&[]);

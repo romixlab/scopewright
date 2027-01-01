@@ -6,7 +6,7 @@
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
 use crate::gate::Bindings;
-use crate::memory::Limits;
+use crate::limits::Limits;
 use crate::state::{Common, Counts, Session};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
