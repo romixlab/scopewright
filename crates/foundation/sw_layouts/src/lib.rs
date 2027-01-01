@@ -6,12 +6,15 @@
 //! ([sw_paths::Folders::saved_layouts]); the web has no folder for one. A [LayoutName] is a file name and never names
 //! another path.
 //!
+//! [text] is a layout as KDL, which a person and a program read and change.
+//!
 //! [tiles] is where the open tiles are, as values: what a step of an arrangement makes of them, and which tiles it reaches.
 
 mod current;
 mod layout;
 mod name;
 mod shelf;
+pub mod text;
 pub mod tiles;
 
 pub use current::Current;

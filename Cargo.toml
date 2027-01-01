@@ -291,6 +291,8 @@ ww_gpio = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fa
 ww_lifecycle = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_log = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_user_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# the text form of a layout: KDL 2.0 read strictly, its errors with their line (PLAT-9)
+ww_kdl = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # A serial port: its line settings, received chunks and the send sink, as Portwright serves it (UART-1)
 ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }

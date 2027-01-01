@@ -45,6 +45,14 @@ impl Current {
         self.unsaved = false;
     }
 
+    /// Takes `layout`, a change of this one: it keeps the name and is not saved.
+    pub fn changed_to(&mut self, layout: Layout) {
+        if self.layout != layout {
+            self.layout = layout;
+            self.unsaved = true;
+        }
+    }
+
     /// Notes the layout saved as `name`.
     pub fn saved(&mut self, name: LayoutName) {
         self.name = Some(name);

@@ -16,6 +16,7 @@ sw_api_types = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["std"] }
 sw_paths = { workspace = true }
 tempfile = { workspace = true }
+ww_kdl = { workspace = true }
 ww_si = { workspace = true, features = ["std", "dimensionless", "information"] }
 
 [dev-dependencies]
