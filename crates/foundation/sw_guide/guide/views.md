@@ -46,7 +46,7 @@ Capitals: a value of an earlier answer.
 
    `session.history.undo` undoes your last entry.
 
-5. Open a view. `place`, by your tile, is `Beside`, `Left`, `Below`, `Above` or `Tab`; topic `tiles`: at others, how large.
+5. Open a view. `place`, by your tile, is `Beside`, `Left`, `Below`, `Above` or `Tab`; topic `tiles`: more places.
 
 ```json
 {"tool":"execute","arguments":{"path":"layouts.open_widget","args":{"kind":"event-table","source":{"Track":"TRACK"},"place":"Below"}}}
@@ -68,7 +68,7 @@ Capitals: a value of an earlier answer.
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` on screen, or an `Area`. Else it says why.
+7. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` on screen, or an `Area`.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.tiles"}}

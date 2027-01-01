@@ -300,7 +300,7 @@ fn the_switches_hide_the_cursors_of_others_and_keep_back_the_own_one() {
     until("the guest sees none", (&mut two.owner, &mut two.guest), |_, guest| {
         guest.query_by_label("Cursor of Owner").is_none()
     });
-    points(&mut two.owner, 0.4);
+    points(&mut two.owner, 0.6);
     for _ in 0..8 {
         two.owner.step();
         two.guest.step();

@@ -359,7 +359,7 @@ jobs:
       - name: Find the menu entry and the icon
         run: |
           desktop-file-validate "$HOME/$ENTRY"
-          grep -qx "Exec=\"$HOME/.local/bin/scopewright\"" "$HOME/$ENTRY"
+          grep -qx "Exec=\"$HOME/.local/bin/scopewright\" %u" "$HOME/$ENTRY"
           test -s "$HOME/$ICON"
       - name: Uninstall, and find none of it left
         run: |

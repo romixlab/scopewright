@@ -17,9 +17,10 @@ use wire_weaver::call::Error;
 
 /// The commands that end or delete the work of any project: a restart of the app ends every recording, a recovered
 /// project may be anyone's, new firmware replaces what a device ran, and files deleted for good take the undo of whoever
-/// removed them along.
-const LOSING: [&str; 4] = [
+/// removed them along. A keep rule lets old data of a recording go.
+const LOSING: [&str; 5] = [
     "session.discard_untitled",
+    "session.keep_rules.set",
     "updates.restart",
     sw_recording::firmware::UPDATING,
     FREEING,
