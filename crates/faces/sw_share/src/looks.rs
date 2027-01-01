@@ -1,7 +1,7 @@
 //! Where the owner and the guests of a link look (SHR-3), kept at the owner's end: the newest of each, and nothing else.
 //!
 //! A guest's look lies with the guest, so it goes the moment the person ends that guest or the link. What comes from a
-//! guest is checked before it is kept, and taken at most [LOOKS_PER_SECOND_MAX] times a second.
+//! guest is checked before it is kept, and taken at most once in [LOOK_GAP_MIN].
 
 use crate::guests::{Guest, Key};
 use crate::share::Share;
@@ -10,15 +10,15 @@ use std::collections::BTreeSet;
 use sw_commands::{LOOK_LANES_MAX, LinkEnd, Look, Onlooker, OnlookerId, Picked, Pointed, Tick, TickSpan, TrackId};
 use sw_share_api::ShareError;
 use sw_share_guest_api::{
-    GuestError, LANES_MAX, LOOKS_PER_SECOND_MAX, Lane, LookOwned, NAME_MAX, PEOPLE_MAX, PeopleMark, PeopleNowOwned, PersonOwned,
-    PickedOwned, Stretch,
+    GuestError, LANES_MAX, LOOK_GAP_MIN, Lane, LookOwned, NAME_MAX, PEOPLE_MAX, PeopleMark, PeopleNowOwned, PersonOwned, PickedOwned,
+    Stretch,
 };
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
 
 /// The time between two looks of one person.
-pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(1_000 / LOOKS_PER_SECOND_MAX as u64);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(LOOK_GAP_MIN.get() as u64);
 /// How many looks may come at once after a pause: the link may have held them up.
 const BURST: u32 = 4;
 /// What the owner is called at the other end: no setting names the person of a PC.
@@ -29,7 +29,7 @@ pub(crate) const OWNER_ID: u32 = 0;
 const _: () = assert!(LOOK_LANES_MAX == LANES_MAX, "a selection told by the window fits the wire");
 const _: () = assert!(crate::guests::PLACES_MAX < PEOPLE_MAX, "all guests and the owner fit one answer");
 
-/// Lets something happen [LOOKS_PER_SECOND_MAX] times a second, after a pause [BURST] times more at once.
+/// Lets something happen once in [LOOK_GAP_MIN], after a pause [BURST] times more at once.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Pace {
     /// When what was let through so far is used up.
@@ -296,7 +296,7 @@ const _: () = assert!(NAME_SHOWN_MAX <= NAME_MAX, "a name of that many character
 
 #[cfg(test)]
 mod tests {
-    use super::{BURST, LOOK_EVERY, LOOKS_PER_SECOND_MAX, Pace, name_of, read, sent};
+    use super::{BURST, LOOK_EVERY, Pace, name_of, read, sent};
     use core::time::Duration;
     use sw_commands::{Look, Picked, Pointed, Tick, TickSpan, TrackId};
     use ww_si::Nanos;
@@ -311,7 +311,7 @@ mod tests {
         for milli in 1..=10_000 {
             let_through += u32::from(pace.lets(start + Duration::from_millis(milli)));
         }
-        assert_eq!(let_through, 10 * LOOKS_PER_SECOND_MAX);
+        assert_eq!(let_through, 200, "twenty in each of ten seconds");
     }
 
     #[test]

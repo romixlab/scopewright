@@ -10,6 +10,7 @@ use eventfull_view::{Orientation, Viewport};
 use std::sync::Arc;
 use sw_capture::{Tick, TrackId};
 use sw_commands::{Onlooker, OnlookerId, Picked};
+use sw_jobs::heads::clipped;
 use ve_theme::Tokens;
 
 /// How long a cursor shows in full after its owner last told where they look.
@@ -156,7 +157,7 @@ pub(super) fn draw(ui: &Ui, drawn: &Drawn, others: &[Onlooker]) -> Option<Durati
     };
     let mut next: Option<Duration> = None;
     for other in others {
-        let name = short(&sw_panels::shown_name(&other.name));
+        let name = clipped(&sw_panels::shown_name(&other.name), NAME_CHARS_MAX);
         let named = (name.as_str(), colour(&lanes.tokens, other.id));
         if let Some(outline) = other.look.picked.as_ref().and_then(|picked| lanes.outline(picked, named)) {
             say(ui, (other.id, "Selection"), (&name, outline));
@@ -168,15 +169,6 @@ pub(super) fn draw(ui: &Ui, drawn: &Drawn, others: &[Onlooker]) -> Option<Durati
         }
     }
     next
-}
-
-/// `name` as it stands on the lanes.
-fn short(name: &str) -> String {
-    let mut short: String = name.chars().take(NAME_CHARS_MAX).collect();
-    if short.len() < name.len() {
-        short.push('…');
-    }
-    short
 }
 
 /// Tells a screen reader of `what` of the one called `name` at `place`. It is painted and no widget: a widget there would take
@@ -197,7 +189,7 @@ fn say(ui: &Ui, (who, what): (OnlookerId, &str), (name, place): (&str, Rect)) {
 
 #[cfg(test)]
 mod tests {
-    use super::{NAME_CHARS_MAX, short, shows};
+    use super::{NAME_CHARS_MAX, clipped, shows};
     use core::time::Duration;
 
     #[test]
@@ -211,7 +203,7 @@ mod tests {
 
     #[test]
     fn a_long_name_is_cut_on_the_lanes() {
-        assert_eq!(short("Ada"), "Ada");
-        assert_eq!(short(&"é".repeat(40)).chars().count(), NAME_CHARS_MAX + 1);
+        assert_eq!(clipped("Ada", NAME_CHARS_MAX), "Ada");
+        assert_eq!(clipped(&"é".repeat(40), NAME_CHARS_MAX).chars().count(), NAME_CHARS_MAX + 1);
     }
 }

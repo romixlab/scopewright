@@ -301,7 +301,7 @@ fn filter(settings: &FieldFilterOwned) -> Said {
 
 /// A packet lane's settings in words: the filter its packets pass.
 fn packets(settings: &PacketsSettingsOwned) -> Said {
-    let brief = clipped(&settings.filter);
+    let brief = clipped(&settings.filter, GIVEN_MAX);
     Said { facets: vec![Facet::plain("passes", brief.clone())], brief }
 }
 
@@ -345,12 +345,12 @@ fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
 /// The settings `json` given to a script or a program, cut to what a head shows.
 fn given(json: &str) -> Facet {
     let json = if json.is_empty() { "its own" } else { json };
-    Facet::new("settings", clipped(json))
+    Facet::new("settings", clipped(json, GIVEN_MAX))
 }
 
-/// `text`, cut to what a head shows.
-fn clipped(text: &str) -> String {
-    let mut words: String = text.chars().take(GIVEN_MAX).collect();
+/// `text`, cut to `chars_max` characters with … after them.
+pub fn clipped(text: &str, chars_max: usize) -> String {
+    let mut words: String = text.chars().take(chars_max).collect();
     if words.len() < text.len() {
         words.push('…');
     }

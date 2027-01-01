@@ -33,8 +33,8 @@ pub const ANSWER_LEN_MAX: Bytes<u32> = Bytes::new(8 << 20);
 pub const LANES_MAX: usize = 32;
 /// Most people one answer lists: the owner and as many guests as a link ever takes.
 pub const PEOPLE_MAX: usize = 65;
-/// Most looks a guest may tell in a second, and most answers about the others it may take in one.
-pub const LOOKS_PER_SECOND_MAX: u32 = 20;
+/// The shortest time between two looks a guest tells, and between two answers about the others it takes.
+pub const LOOK_GAP_MIN: Millis<u32> = Millis::new(50);
 
 /// The API of a shared project, for the guests of its link.
 #[ww_api_root]
@@ -56,8 +56,8 @@ pub trait ShareGuestApi {
         ranges: MaxLen<RefVec<'i, ByteRange>, RANGES_WIRE_MAX>,
     ) -> Result<FileBytes<'i>, GuestError>;
 
-    /// Tells where this guest looks now, in place of what it told before. Only the newest counts. More than
-    /// [LOOKS_PER_SECOND_MAX] are refused as `Busy`.
+    /// Tells where this guest looks now, in place of what it told before. Only the newest counts. Those that
+    /// come faster than one in [LOOK_GAP_MIN] are refused as `Busy`.
     #[effect(read)]
     fn look(look: Look<'i>) -> Result<(), GuestError>;
 
