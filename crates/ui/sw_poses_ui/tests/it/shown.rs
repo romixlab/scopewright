@@ -2,7 +2,7 @@
 //! the list say, and how a person makes them. Lengths and directions are checked by number in `sw_commands_tests`.
 
 use crate::arm::{MILLISECOND, Viewed, name, put, record};
-use crate::picking::{ROBOT, STEP, written};
+use crate::picking::{ROBOT, STEP, written, written_in};
 use egui::{DragAndDrop, Event, Modifiers, PointerButton, Pos2, pos2};
 use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
@@ -168,8 +168,9 @@ fn a_number_dropped_on_a_part_asks_what_it_is_where_its_track_tells_no_unit() {
 
     drop_on_robot(&mut view, &force, "Takes it at upper, and asks what it is");
     view.click("A force on it");
-    until(&mut view.h, "the arrow", |h| shows(h, "force: "));
-    assert_eq!(written(&view, "3 N"), 1);
+    until(&mut view.h, "the scale", |h| shows(h, "force: "));
+    // the scale is of the pose set, the arrow of the moment that is read after it
+    until(&mut view.h, "the arrow", |h| written_in(&h.output().shapes, "3 N") == 1);
     let set = view.set();
     let arrow = set.arrows.first().expect("one");
     assert_eq!(arrow.place, ArrowPlaceOwned::Part(MaxLen::new("upper".to_owned()).expect("short")));

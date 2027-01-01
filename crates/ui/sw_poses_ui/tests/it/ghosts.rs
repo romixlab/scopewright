@@ -3,6 +3,7 @@
 
 use crate::arm::{Viewed, name, put, record};
 use crate::picking::written;
+use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
@@ -49,14 +50,14 @@ fn arm(setpoints: &str) -> Viewed {
         ("height_told", vec![100.0; 5]),
         ("elbow", vec![0.0, 10.0, 20.0, 30.0, 40.0]),
     ];
-    record(&bench, (1, first), ("arm", 1), &tracks);
     captures.place_file(first, Tick(10_000 * MILLISECOND)).expect("placed");
+    record(&bench, (1, first), ("arm", 1), &tracks);
     let tracks = [
         ("angle", vec![3.0, 12.0, 14.0, 42.0, 41.0]),
         ("elbow", vec![0.0, 10.0, 20.0, 30.0, 50.0]),
     ];
-    record(&bench, (2, second), ("arm", 1), &tracks);
     captures.place_file(second, Tick(60_000 * MILLISECOND)).expect("placed");
+    record(&bench, (2, second), ("arm", 1), &tracks);
     put(&bench, ARM, SHOWN_ARM_FILE);
     put(&bench, "files/models/crane/parts/bracket.stl", BRACKET_FILE);
     let text = format!("pose-set model=\"{ARM}\" {{\n{JOINTS}{setpoints}}}\n");
@@ -102,6 +103,8 @@ fn the_setpoints_show_as_a_second_robot_that_the_legend_names() {
 fn the_buttons_put_the_playhead_to_the_largest_error() {
     let mut view = arm(SETPOINTS);
     view.put(10_500);
+    // the foot grows, and its buttons move, until all of it is read
+    view.says(&["2.0°", "shoulder 500 ms old", "Not drawn as in its files: 1"]);
     view.click("setpoint");
     jumps(&mut view, "Largest length error", 14_000);
     view.says(&["Worst joint: shoulder 0.0° off, lift -30.0 mm off"]);
@@ -113,6 +116,8 @@ fn the_buttons_put_the_playhead_to_the_largest_error() {
 fn a_marked_range_is_searched_alone() {
     let mut view = arm(SETPOINTS);
     view.put(10_500);
+    // the foot grows, and its buttons move, until all of it is read
+    view.says(&["2.0°", "shoulder 500 ms old", "Not drawn as in its files: 1"]);
     view.click("setpoint");
     let range = Some(TimeRange { start: at(13_000), end: at(14_000) });
     let selection = SelectionOwned { items: MaxLen::default(), range, tracks: MaxLen::default() };
@@ -154,6 +159,10 @@ fn a_setpoint_is_chosen_in_the_form_and_an_undo_takes_it_away() {
     assert!(view.h.get_by_label("setpoint").accesskit_node().is_disabled(), "no joint has one");
     view.click("lift");
     view.click("Choose a setpoint");
+    // the list shows four of the five tracks at a time
+    until(&mut view.h, "the search", |h| h.query_by_role(Role::TextInput).is_some());
+    view.h.get_by_role(Role::TextInput).focus();
+    view.h.get_by_role(Role::TextInput).type_text("told");
     view.click("arm/height_told");
     view.says(&["Setpoint: arm/height_told"]);
     assert_eq!(view.set().setpoints.len(), 1);

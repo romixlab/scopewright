@@ -254,5 +254,5 @@ fn a_click_on_a_lane_selects_its_part_in_the_other_window() {
     until(&mut view, &mut lanes, "the joint is selected", |view, _| {
         selected(view) == [height] && written(view, "lift (selected)") == 1
     });
-    assert_eq!(texts(&view.h).iter().filter(|text| *text == "selected").count(), 1, "its row alone says so");
+    assert_eq!(written(&view, "selected"), 1, "its row alone says so");
 }
