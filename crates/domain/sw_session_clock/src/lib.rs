@@ -245,9 +245,22 @@ fn host_end(store: &Store) -> Result<Option<Tick>, StoreError> {
 pub fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
     let mut shifts = BTreeMap::from([(session, Ticks(0))]);
     for clock in graph.clocks().filter(|clock| *clock != WALL_CLOCK) {
-        if let Ok(on) = graph.convert(At::new(clock, Tick(0)), session, Rounding::NearestEven) {
-            shifts.insert(clock, Ticks(on.mapped.at.tick.0));
+        if let Some(on) = zero_on(graph, clock, session) {
+            shifts.insert(clock, Ticks(on.0));
         }
     }
     Placement { shifts, names: Arc::clone(graph.names()) }
+}
+
+/// Where tick 0 of `clock` is on `session`'s clock; `None` without a route.
+///
+/// A session's map starts at the Unix epoch. A clock that counts the time of day has its tick 0 there too, and just
+/// before it once the PC's clock was set forward: the first segment then goes on backward.
+fn zero_on(graph: &ClockGraph, clock: ClockKey, session: ClockKey) -> Option<Tick> {
+    let route = graph.route(clock, session).ok()?;
+    if let Ok(on) = route.convert(At::new(clock, Tick(0)), Rounding::NearestEven) {
+        return Some(on.mapped.at.tick);
+    }
+    let first = route.map.segments().first().filter(|first| first.a0() > Tick(0))?;
+    first.map_line(Tick(0), Rounding::NearestEven)
 }

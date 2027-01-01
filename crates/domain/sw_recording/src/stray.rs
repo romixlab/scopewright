@@ -1,7 +1,7 @@
 //! The recordings of a session that are on no tape (REC-24), and the tape each gets.
 //!
 //! A run is a recording when it was computed from no other run and holds the stream or the bus of a device, the acts of
-//! a bench, or a sound card's take. The result of an analysis names what it read, and the tracks of a decoder, a script
+//! a bench, or the take of a sound card or a camera. The result of an analysis names what it read, and the tracks of a decoder, a script
 //! or a table name no device.
 
 use crate::host::RecordedSession;
@@ -100,7 +100,8 @@ fn read(captures: &Captures, run: RunId) -> Result<Option<Stray>, StoreError> {
         return Ok(None);
     }
     let card = sw_sound::card_of(&record).map(|card| (if card.device.is_empty() { card.name } else { card.device }, TapeKind::File));
-    let Some((name, kind)) = card.or_else(|| of_devices(&described)) else {
+    let camera = || sw_camera_take::camera_of(&record).map(|name| (name, TapeKind::File));
+    let Some((name, kind)) = card.or_else(camera).or_else(|| of_devices(&described)) else {
         return Ok(None);
     };
     let own: BTreeSet<_> = described.own_tracks().collect();

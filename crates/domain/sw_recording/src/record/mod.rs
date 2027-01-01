@@ -64,12 +64,18 @@ pub struct Asked {
 impl Asked {
     /// `spec`, asked of `session` now.
     pub fn of<S: RecordedSession>(session: &S, spec: RecordSpecOwned) -> Self {
-        Self { spec, closed: Vec::new(), joins: running(session) }
+        Self::joining(spec, running(session))
+    }
+
+    /// `spec`, asked while `joins` was the run that recorded: a caller that waited since then gives the one of before, so that a
+    /// Stop meanwhile means these sources too.
+    pub fn joining(spec: RecordSpecOwned, joins: Option<TapeRun>) -> Self {
+        Self { spec, closed: Vec::new(), joins }
     }
 }
 
 /// The run `session` records now.
-pub(crate) fn running<S: RecordedSession>(session: &S) -> Option<TapeRun> {
+pub fn running<S: RecordedSession>(session: &S) -> Option<TapeRun> {
     session.tapes().recording().map(|(at, _)| at)
 }
 

@@ -21,6 +21,12 @@ fn captures() -> Captures {
     Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory")
 }
 
+/// A project file in `folder`: the packets of a run that is closed are read from one alone.
+fn on_file(folder: &tempfile::TempDir) -> Captures {
+    let file = folder.path().join("camera.wwt");
+    Captures::open(&file, 1, SessionClock::new([1; 16], Tick(0))).expect("a new project file")
+}
+
 /// Records `frames` frames of `camera` into `captures`.
 fn recorded(captures: &Captures, camera: FakeCamera, frames: u64) -> (Finished, Tally) {
     let input = FakeInput::new([camera]);
@@ -70,7 +76,8 @@ fn packets(captures: &Captures, finished: Finished) -> TrackDefOwned {
 
 #[test]
 fn every_frame_stands_at_its_time_with_the_bytes_the_camera_sent() {
-    let captures = captures();
+    let folder = tempfile::tempdir().expect("a folder");
+    let captures = on_file(&folder);
     let (finished, tally) = recorded(&captures, FakeCamera::webcam(), 90);
     assert_eq!((tally.frames, tally.lost), (Count::new(90), Count::new(0)));
     let def = packets(&captures, finished);
@@ -97,7 +104,8 @@ fn every_frame_stands_at_its_time_with_the_bytes_the_camera_sent() {
 
 #[test]
 fn a_flash_lies_within_the_delay_of_the_camera() {
-    let captures = captures();
+    let folder = tempfile::tempdir().expect("a folder");
+    let captures = on_file(&folder);
     let start = FakeCamera::START.get();
     let (on, off) = (1_000_000_000, 1_200_000_000);
     let camera = FakeCamera::webcam().with_flash(Nanos::new(start + on), Nanos::new(start + off));

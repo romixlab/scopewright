@@ -19,6 +19,7 @@ agents:
 
 - Listening opens the card's stream for its levels alone. Its samples are read and dropped.
 - Nothing listens to a sound card by itself, so nobody is heard unasked. Each card's row has Preview: a click starts it, the next one stops it.
+- To a screen reader each Preview has the name of its input.
 - Preview is off at every start and after the panel was hidden or closed.
 - Preview shares the card with other programs where the system offers it (REC-23). Else its tooltip says that it takes the card meanwhile.
 - An input tells whether it is listened to only when asked (`listens_when_asked`). One of a dongle has no microphone and is listened to by itself.

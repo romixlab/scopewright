@@ -1,6 +1,7 @@
 //! Who may open a camera of the PC (CAM-4): a person by a click, and everybody else by asking a person each time. One test for
 //! every command that can reach an open, and one for those that must not. The cameras are made up; no test opens a real one.
 
+use crate::camera_records::{HandClock, on_hand};
 use crate::ended::far;
 use crate::record::{of_pw0, record};
 use crate::resume::until;
@@ -26,6 +27,8 @@ use ww_si::{Count, Millis};
 
 /// The second camera of a test.
 const DOOR: &str = "door";
+/// How long the same question waits once a person refused it, in nanoseconds.
+const REFUSED_FOR: i64 = 10_000_000_000;
 /// The time of a reading.
 const EVERY: Millis<u32> = Millis::new(100);
 
@@ -141,7 +144,8 @@ async fn closes(bench: &Bench, source: &SourceRefOwned) {
 }
 
 /// `cx` calls every command that names a camera: it is asked about each time, opens nothing on a no, and a yes is for one call.
-async fn asks_each_time(bench: &Bench, cx: &CallContext) {
+/// `hand` moves the clock of `bench` over the wait that a no brings.
+async fn asks_each_time((bench, hand): (&Bench, &HandClock), cx: &CallContext) {
     let eyes = Eyes::of(bench, [webcam()]);
     let source = source(bench, "Fake webcam").await;
     for way in Way::ALL {
@@ -150,6 +154,7 @@ async fn asks_each_time(bench: &Bench, cx: &CallContext) {
         answers(bench, way, AnswerOwned::Refuse { why: cut_text("not now") }).await;
         assert!(!call.await.expect("it ends"), "{way:?} was refused");
         assert_eq!(eyes.opens(), before, "{way:?} was refused, yet it opened the camera");
+        hand.advance(REFUSED_FOR);
         // the second yes is asked for as the first was
         for _ in 0..2 {
             let before = eyes.opens();
@@ -178,34 +183,34 @@ async fn allow_all(bench: &Bench) {
 
 #[tokio::test]
 async fn an_agent_asks_each_time_it_opens_a_camera() {
-    let bench = Bench::new();
-    asks_each_time(&bench, &Bench::agent()).await;
+    let (bench, hand) = on_hand();
+    asks_each_time((&bench, &hand), &Bench::agent()).await;
 }
 
 #[tokio::test]
 async fn a_rule_that_allows_everything_does_not_cover_a_camera() {
-    let bench = Bench::new();
+    let (bench, hand) = on_hand();
     allow_all(&bench).await;
-    asks_each_time(&bench, &Bench::agent()).await;
+    asks_each_time((&bench, &hand), &Bench::agent()).await;
 }
 
 #[tokio::test]
 async fn an_agent_on_another_pc_asks_each_time() {
-    let bench = Bench::new();
+    let (bench, hand) = on_hand();
     allow_all(&bench).await;
     let far = far(&bench);
-    asks_each_time(&bench, &far).await;
+    asks_each_time((&bench, &hand), &far).await;
 }
 
 #[tokio::test]
 async fn a_script_asks_each_time_also_one_the_person_trusts() {
     const SCRIPT: Connection = Connection(2);
-    let bench = Bench::new();
+    let (bench, hand) = on_hand();
     allow_all(&bench).await;
     let now = bench.commands.clock().now();
     let joined = bench.commands.actors().join_script(SCRIPT, Connection::LOCAL, ("tidy", Trust::Every), now);
     joined.expect("a script of the person");
-    asks_each_time(&bench, &CallContext::local().with_connection(ConnectionId(SCRIPT.0))).await;
+    asks_each_time((&bench, &hand), &CallContext::local().with_connection(ConnectionId(SCRIPT.0))).await;
 }
 
 /// A grant and "Always" are refused as answers, or cover the one call alone: the next is asked about either way.

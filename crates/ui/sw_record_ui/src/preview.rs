@@ -4,9 +4,9 @@
 use crate::drawn::Drawn;
 use crate::model::Key;
 use crate::verdict::Heard;
-use egui::{Id, Ui};
+use egui::{Id, Response, Role, Ui, WidgetInfo};
 use sw_api::sw_api_types::SessionTime;
-use sw_api::sw_session_api::{InputInfoOwned, InputState};
+use sw_api::sw_session_api::{InputInfoOwned, InputState, SourceInfoOwned};
 use ve_theme::props::ToggleChip;
 
 /// The control's label.
@@ -25,8 +25,17 @@ const RECORDS: &str = "The input records: its level shows without Preview";
 /// Why it is off while the device is away.
 const AWAY: &str = "The input is not connected";
 
-/// Draws Preview of the input of `info`; nothing for one that is listened to by itself.
-pub(crate) fn preview(ui: &mut Ui, drawn: &mut Drawn<'_>, info: &InputInfoOwned) {
+/// The Preview of the input called `name`, for it and for a camera alike: a click turns `on` over, as `tip` says, unless it is
+/// off because of `why`. It reads "Preview" and is named after its input, so that a screen reader tells those of a panel apart.
+pub fn preview_chip(ui: &mut Ui, (on, name): (&mut bool, &str), (tip, why): (&str, Option<String>)) -> Response {
+    let is_enabled = why.is_none();
+    let shown = ui.add(ToggleChip::new(on, PREVIEW).tooltip(tip).disabled_because(why));
+    shown.widget_info(|| WidgetInfo::selected(Role::CheckBox, is_enabled, *on, format!("{PREVIEW} {name}")));
+    shown
+}
+
+/// Draws Preview of `source`, the input of `info`; nothing for one that is listened to by itself.
+pub(crate) fn preview(ui: &mut Ui, drawn: &mut Drawn<'_>, (source, info): (&SourceInfoOwned, &InputInfoOwned)) {
     if !info.listens_when_asked {
         return;
     }
@@ -40,7 +49,7 @@ pub(crate) fn preview(ui: &mut Ui, drawn: &mut Drawn<'_>, info: &InputInfoOwned)
     } else {
         None
     };
-    ui.add(ToggleChip::new(&mut on, PREVIEW).tooltip(tip(info, was)).disabled_because(why));
+    preview_chip(ui, (&mut on, source.name.as_str()), (&tip(info, was), why.map(str::to_owned)));
     if on == was {
         return;
     }

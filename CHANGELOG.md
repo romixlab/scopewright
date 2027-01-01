@@ -630,6 +630,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Of two recordings of a robot over one time, the top one on the timeline gives the pose (FILE-31).
 - `poses.find` counts no recording that ended before the move as looked at (FILE-33).
 - A joint of a robot can be bound to a track on a clock of its own (FILE-32).
+- Stop also stops an input that is still opening; it began a new recording (REC-1).
+- The buttons of the Camera view keep their place over a gap, so repeated clicks hit them (CAM-2).
+- A screen reader tells the Preview buttons apart: each says the name of its input (REC-13).
+- A camera's recording keeps its time where the PC's clock was set forward since Scopewright started (CAM-4).
+- The Record panel offers the recording of a camera again that a crash left on no tape (REC-24).
+- The Record panel lists a camera that is plugged in while the panel is open (CAM-4).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).
 - `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
 - The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).

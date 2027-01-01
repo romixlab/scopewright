@@ -81,3 +81,10 @@ fn a_ticked_input_records_and_stop_ends_it() {
 fn power() -> sw_api::sw_api_types::SourceRefOwned {
     sw_record_testkit::source(sw_record_testkit::POWER, "plug.current")
 }
+
+/// The control that listens to the card of `bench`, as a screen reader names it.
+fn preview_of(bench: &Bench) -> String {
+    let card = sw_record_testkit::source(sw_record_testkit::SOUND, "samples");
+    let listed = bench.sources().into_iter().find(|listed| listed.source == card).expect("the card is listed");
+    format!("Preview {}", listed.name.as_str())
+}

@@ -13,9 +13,6 @@ use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 /// The frames of some seconds: the harness moves egui's time by a quarter of a second in each.
 const SECONDS: usize = 40;
 
-/// The control that listens to a card, one in each row.
-const PREVIEW: &str = "Preview";
-
 /// The ids of the three cards; each is under the role `audio` and its place here.
 const CARDS: [&str; 3] = [UMC202HD_ID, "fake:second", "fake:third"];
 
@@ -71,15 +68,18 @@ fn some_seconds(bench: &Bench, h: &mut Harness<'_, Tile>) {
     }
 }
 
-/// Clicks Preview of the card at `at`: the first one below the card's own row, wherever the list has it.
+/// Clicks Preview of the card at `at`, by the name that tells it from those of the other cards.
 fn preview(bench: &Bench, h: &mut Harness<'_, Tile>, at: usize) {
-    seen(bench, h, "each card has the button", |h| h.query_all_by_label(PREVIEW).count() == CARDS.len());
-    let card = source(&format!("audio{at}"), "samples");
-    let listed = bench.sources().into_iter().find(|listed| listed.source == card).expect("listed");
-    let row = h.get_by_label(&format!("Record {}", listed.name.as_str())).rect().top();
-    let below = h.query_all_by_label(PREVIEW).filter(|button| button.rect().top() > row);
-    let button = below.min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
-    button.expect("its button").click_accesskit();
+    let listed = bench.sources();
+    let name = |at: usize| {
+        let card = source(&format!("audio{at}"), "samples");
+        let listed = listed.iter().find(|listed| listed.source == card).expect("listed");
+        format!("Preview {}", listed.name.as_str())
+    };
+    seen(bench, h, "each card has the button", |h| {
+        (0..CARDS.len()).all(|at| h.query_by_label(&name(at)).is_some())
+    });
+    h.get_by_label(&name(at)).click_accesskit();
 }
 
 /// The cards whose stream is open.

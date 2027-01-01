@@ -31,6 +31,8 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_can = { workspace = true }
 # which source is a camera, which no command of the inputs opens (CAM-4)
 sw_camera_api = { workspace = true }
+# which run is a camera's take (REC-24)
+sw_camera_take = { workspace = true }
 sw_capture = { workspace = true }
 sw_delay = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }

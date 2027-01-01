@@ -7,7 +7,11 @@ use std::sync::Arc;
 use sw_api_types::{SourceRefOwned, TapeRun};
 use sw_camera_api::is_camera;
 use sw_camera_in::Leave;
-use sw_capture_api::{RecordErrorOwned, RecordOntoOwned, RecordSpecOwned, RecordStartedOwned, RefusalOwned, RefusedSourceOwned};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_camera_in::NotRecorded;
+use sw_capture_api::{
+    CaptureError, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned, RecordStartedOwned, RefusalOwned, RefusedSourceOwned,
+};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -60,17 +64,22 @@ impl<'a> Wanted<'a> {
         }))
     }
 
-    /// Records what `spec` names of the devices in `of`, then the cameras beside it. What does not open is left out and told.
+    /// Records what `spec` names of the devices in `of`, then the cameras beside it, `joined` being the run that recorded as they
+    /// were asked for. What does not open is left out and told.
+    ///
+    /// # Errors
+    ///
+    /// None opens, or a Stop ended the recording before all did.
     pub(crate) async fn record(
         self,
         cx: &CallContext,
         of: &Fixed,
-        spec: Option<RecordSpecOwned>,
+        (spec, joined): (Option<RecordSpecOwned>, Option<TapeRun>),
     ) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
         let Self { process, cameras, mut onto } = self;
         let (mut at, mut refused) = (None, Vec::new());
         if let Some(spec) = spec {
-            match crate::record_host::record_devices(process, cx, of, spec).await {
+            match crate::record_host::record_devices(process, cx, of, (spec, joined)).await {
                 Ok(started) => {
                     at = Some(started.at());
                     refused = started.refused.into_inner();
@@ -83,7 +92,7 @@ impl<'a> Wanted<'a> {
             if at.is_some() {
                 onto = RecordOntoOwned::Gathering;
             }
-            match one(process, of, (source.clone(), leave, onto.clone())).await? {
+            match one(process, of, (source.clone(), leave), (onto.clone(), at.or(joined))).await? {
                 Ok(run) => at = at.or(Some(run)),
                 Err(why) => refused.push(RefusedSourceOwned { source, why: RefusalOwned::Other { why: sw_camera::cut(&why) } }),
             }
@@ -96,13 +105,14 @@ impl<'a> Wanted<'a> {
     }
 }
 
-/// Records the camera of `source` in `of`; the inner error says why it does not open.
+/// Records the camera of `source` in `of`, onto the run `joined` where one recorded; the inner error says why it does not open.
 #[cfg(not(target_arch = "wasm32"))]
 async fn one(
     process: &Arc<Process>,
     of: &Fixed,
-    (source, leave, onto): (SourceRefOwned, Leave, RecordOntoOwned),
-) -> Result<Result<TapeRun, String>, Error> {
+    (source, leave): (SourceRefOwned, Leave),
+    (onto, joined): (RecordOntoOwned, Option<TapeRun>),
+) -> Result<Result<TapeRun, String>, CallError<RecordErrorOwned>> {
     let session = &of.1;
     // one that this project records already is left as it is
     if sw_recording::record::recorded(&**session).contains(&source)
@@ -118,11 +128,16 @@ async fn one(
             process: &process,
             project: &of,
             onto,
+            joined,
             room: room(&process, &of.1),
         };
-        process.cameras.record_in(into, (leave, &source, set_up)).map_err(|error| error.to_string())
+        process.cameras.record_in(into, (leave, &source, set_up))
     };
-    sw_session_host::host::blocking(&*tasks, "sw-camera-begins", begun).await
+    match sw_session_host::host::blocking(&*tasks, "sw-camera-begins", begun).await? {
+        // a Stop that came while it opened meant the camera too
+        Err(NotRecorded::Recording(CallError::Api(error @ CaptureError::NotRecording))) => Err(CallError::Api(error.into())),
+        begun => Ok(begun.map_err(|error| error.to_string())),
+    }
 }
 
 /// The browser records no camera.
@@ -130,8 +145,9 @@ async fn one(
 async fn one(
     process: &Arc<Process>,
     _of: &Fixed,
-    (source, _leave, _onto): (SourceRefOwned, Leave, RecordOntoOwned),
-) -> Result<Result<TapeRun, String>, Error> {
+    (source, _leave): (SourceRefOwned, Leave),
+    _onto: (RecordOntoOwned, Option<TapeRun>),
+) -> Result<Result<TapeRun, String>, CallError<RecordErrorOwned>> {
     let refused = process.cameras.input(&source, sw_camera_api::CameraSetUp::default());
     Ok(Err(refused
         .err()

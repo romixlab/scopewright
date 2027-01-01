@@ -40,6 +40,8 @@ const HALF: f64 = 0.3;
 const EDGE_MAX: f64 = 0.0005;
 /// What the preview in the Record panel is called.
 const PREVIEW: &str = "Preview of Fake webcam";
+/// The button that opens it, by the name a screen reader gives it.
+const PREVIEWS: &str = "Preview Fake webcam";
 /// The switch of a report that lets terminals, and all that told nothing, into its picture.
 const TERMINALS: &str = "Terminals in the picture";
 
@@ -77,9 +79,9 @@ fn previewed(h: &mut App, session: &TestSession) -> Rect {
     let input = FakeInput::new([camera]);
     session.commands().use_cameras_of(Arc::new(Counted::new(input.clone())));
     record_button(h).click();
-    until(h, "the camera is listed", |h| h.query_by_label("Preview").is_some());
+    until(h, "the camera is listed", |h| h.query_by_label(PREVIEWS).is_some());
     h.run_steps(4);
-    h.get_by_label("Preview").click();
+    h.get_by_label(PREVIEWS).click();
     until(h, "the camera is open", |h| h.query_by_label("Close Fake webcam").is_some());
     input.release(FakeCamera::WEBCAM_ID, 2);
     until(h, "its picture", |h| h.query_by_label(PREVIEW).is_some());

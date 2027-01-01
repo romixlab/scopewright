@@ -162,3 +162,16 @@ fn a_run_hidden_by_a_later_run_is_dropped() {
     let shown: Vec<_> = captures.store().layers(*track).iter().map(|layer| layer.run).collect();
     assert_eq!(shown, [*new], "the later run still shows");
 }
+
+/// A clock that counts the time of day has its place also where the PC's clock was set forward since the session
+/// started: its tick 0, the Unix epoch, then lies before the start of the session's own map.
+#[test]
+fn a_clock_of_the_time_of_day_has_its_place_after_the_pc_clock_was_set_forward() {
+    let captures = Captures::in_memory(session(1, NOW)).expect("a store in memory");
+    for (nonce, forward) in [(7, -DAY), (8, 0), (9, 1), (10, DAY)] {
+        let clock = captures.file_clock(nonce);
+        let zero = Tick(-NOW.0 - forward);
+        captures.place_file(clock, zero).expect("placed");
+        assert_eq!(captures.placement().shift(clock), Some(Ticks(zero.0)), "set forward by {forward} ns");
+    }
+}
