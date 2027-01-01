@@ -221,7 +221,8 @@ impl Held {
                 }
             });
             let id = track_def_id(def);
-            let uncertain = UncertaintyFrom::of(def, source.as_ref(), &spreads);
+            let decoder = ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers);
+            let uncertain = UncertaintyFrom::of(def, decoder.accuracy(), &spreads);
             let uncertain = uncertain.map(|from| (from, deviations(from, &described, describers)));
             let on_timeline = self.shown.get(&id).is_some_and(|runs| runs.contains(&run.id));
             let info = TrackInfoOwned {
@@ -238,7 +239,7 @@ impl Held {
             let found_here = Found {
                 in_file: source_in_file(|name| dimension(def, name), &def.label),
                 info,
-                decoder: ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers),
+                decoder,
                 clock: described.clocks.get(&def.clock.0.0).map(|clock| names.name(run.id, clock.key())),
                 series: matches!(def.kind, TrackKindOwned::Series(_)),
                 paced: is_paced(def, source.as_ref()),

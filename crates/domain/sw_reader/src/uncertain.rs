@@ -50,12 +50,12 @@ pub enum UncertaintyFrom {
 }
 
 impl UncertaintyFrom {
-    /// The source of the uncertainty of the track `def`, which comes from `source` where a device recorded it; `spreads` are
-    /// those of its run. `None` for a track nothing is known of.
+    /// The source of the uncertainty of the track `def`, whose device declares the accuracy `declared`; `spreads` are those of
+    /// its run. `None` for a track nothing is known of.
     #[must_use]
-    pub fn of(def: &TrackDefOwned, source: Option<&DeviceSource>, spreads: &BTreeMap<TrackId, TrackId>) -> Option<Self> {
+    pub fn of(def: &TrackDefOwned, declared: Option<Accuracy>, spreads: &BTreeMap<TrackId, TrackId>) -> Option<Self> {
         let spread = spreads.get(&track_def_id(def)).copied().map(Self::Spread);
-        spread.or_else(|| source.and_then(declared).map(Self::Declared))
+        spread.or(declared.map(Self::Declared))
     }
 
     /// What it is, in words: the source and its numbers, `unit` after those that have it.
@@ -103,7 +103,7 @@ fn trimmed(text: &str) -> String {
 
 /// The accuracy the API of `source` declares for the item.
 // TODO(TL-387): read `ww_self::Meta::accuracy` of the item and of its field here, once wire_weaver has it
-const fn declared(_source: &DeviceSource) -> Option<Accuracy> {
+pub(crate) const fn declared(_source: &DeviceSource) -> Option<Accuracy> {
     None
 }
 

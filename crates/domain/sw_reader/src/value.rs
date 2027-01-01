@@ -3,6 +3,7 @@
 
 use crate::PlacedItem;
 use crate::numbers::{Numbers, Sampled};
+use crate::uncertain::{Accuracy, declared};
 use core::cmp::Ordering;
 use core::fmt::Write as _;
 use serde_json::Value as Json;
@@ -30,6 +31,8 @@ pub struct ItemDecoder {
     pub(crate) of: ItemType,
     /// The name of the type; an enum's items are named by their variant.
     name: String,
+    /// How accurate the device says its values are (TL-387).
+    accuracy: Option<Accuracy>,
 }
 
 #[derive(Clone)]
@@ -71,6 +74,7 @@ impl ItemDecoder {
             return Self {
                 name: numbers.name().to_owned(),
                 of: ItemType::Numbers(Box::new(numbers)),
+                accuracy: None,
             };
         }
         let typed = api.zip(ty).and_then(|(api, ty)| Some(Self::typed(api, defined(api, ty)?)));
@@ -83,28 +87,40 @@ impl ItemDecoder {
         Self {
             name: name.unwrap_or_else(|_| UNTYPED.to_owned()),
             of: ItemType::Device { ty, api: Arc::clone(api) },
+            accuracy: None,
         }
     }
 
     /// The decoder of a track whose items `describer` tells: a lane of acts, a bus's I2C track (AI-20).
     pub fn told(describer: Arc<dyn Describe>) -> Self {
         let name = describer.kind().name().to_owned();
-        Self { of: ItemType::Told(describer), name }
+        Self { of: ItemType::Told(describer), name, accuracy: None }
     }
 
     /// The decoder of a track whose items have no type of their own, such as a sound file's series (FILE-2).
     pub fn untyped() -> Self {
-        Self { of: ItemType::Untyped, name: UNTYPED.to_owned() }
+        Self {
+            of: ItemType::Untyped,
+            name: UNTYPED.to_owned(),
+            accuracy: None,
+        }
     }
 
     /// The decoder of the items of `source`, a stream or an observed property: told by the describer of their type among `describers`, else
     /// decoded with the device's API.
     pub fn device(source: &DeviceSource, describers: &Describers) -> Self {
         let told = source.item_type().and_then(|ty| describers.of(&ty.krate.crate_id, &ty.path).cloned());
-        if let Some(describer) = told {
-            return Self::told(describer);
+        let of_type = || source.value_type().map_or_else(Self::untyped, |ty| Self::typed(&source.api, ty.clone()));
+        Self {
+            accuracy: declared(source),
+            ..told.map_or_else(of_type, Self::told)
         }
-        source.value_type().map_or_else(Self::untyped, |ty| Self::typed(&source.api, ty.clone()))
+    }
+
+    /// How accurate the device of the items says their values are; `None` where it says nothing.
+    #[must_use]
+    pub const fn accuracy(&self) -> Option<Accuracy> {
+        self.accuracy
     }
 
     /// The type of the items, where a describer tells them.

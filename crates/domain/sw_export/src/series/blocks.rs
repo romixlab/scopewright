@@ -125,7 +125,9 @@ impl Layout {
                 inputs,
             },
         };
-        TrackOwned { shape, ..self.track_of(captures, origin) }
+        let mut track = TrackOwned { shape, ..self.track_of(captures, origin) };
+        track.facts.extend(self.left_out());
+        track
     }
 
     /// What its blocks do not keep exactly.

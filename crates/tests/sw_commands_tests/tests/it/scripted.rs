@@ -3,6 +3,7 @@
 //! `many`, which makes 60,000 values, `broken`, which fails on line 3, or `unset`, whose `settings` fail on line 3.
 
 use crate::analyses::{analysed, assert_matches_the_menu};
+use crate::exports::{id, settings};
 use crate::project::at;
 use crate::split::{a_round, converter, converter_at};
 use crate::{Bench, WALL_ZERO};
@@ -21,6 +22,7 @@ use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TrackHints};
 use sw_capture_api::{Capture as _, UncertaintySource, ValueAtOwned, ValuesQueryOwned};
 use sw_decode_api::DecoderKind;
+use sw_exports_api::{ExportWhatOwned, Exports as _, SeriesExportOwned};
 use sw_items::script::{ScriptItemOwned, Verdict};
 use sw_jobs::scripted::chosen;
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Spread, Table, Value};
@@ -300,8 +302,19 @@ async fn a_mean_is_told_with_the_spread_of_its_samples() {
     assert!(uncertainty.plus_minus > 0.0, "{uncertainty:?}");
     assert!(first.line.contains(" ± ") && first.line.ends_with('V'), "{first:?}");
     let item = capture.value_at(&lab.cx, made.output, ms(0)).await.expect("it reads").expect("a value");
-    let field = item.fields.iter().find(|field| field.name.as_str() == "uncertainty").expect("it is told");
+    let field = item.fields.iter().flat_map(|fields| fields.iter()).find(|field| field.name.as_str() == "uncertainty").expect("it is told");
     assert!(field.value.contains("standard deviation"), "{field:?}");
+
+    let what = ExportWhatOwned::Series(SeriesExportOwned {
+        track: made.output,
+        span: None,
+        channels: MaxLen::default(),
+    });
+    let shown = lab.bench.served.session().exports().preview(&lab.cx, what, id("csv"), settings("")).await;
+    let shown = shown.expect("a preview");
+    let last = |row: &sw_exports_api::ExportRowOwned| row.cells.last().cloned().flatten().and_then(|cell| cell.parse::<f64>().ok());
+    let columns: Vec<_> = shown.rows.iter().filter_map(last).collect();
+    assert_eq!(columns.first(), Some(&uncertainty.plus_minus), "a file has it in a column of its own: {shown:?}");
 
     let second = said(ms(99)).await;
     assert_eq!(second.number.expect("a number").uncertainty, None, "a value the script put itself");

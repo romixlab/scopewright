@@ -6,6 +6,7 @@
 
 mod blocks;
 mod channels;
+mod spread;
 mod wave;
 
 pub(crate) use wave::waves;
@@ -118,6 +119,8 @@ fn layout_of(captures: &Captures, asked: &SeriesExportOwned) -> Result<Layout, O
 struct Run {
     id: RunId,
     samples: SampleReader,
+    /// How far off its values may be, sample for sample, where the app kept that.
+    deviations: Option<SampleReader>,
     /// Ticks to add to the run's clock to stand on the session's.
     shift: Ticks,
 }
@@ -173,7 +176,12 @@ impl Run {
     fn open(captures: &Captures, id: RunId, track: TrackId) -> Result<Self, OpenError> {
         let place = captures.place_of(id).map_err(OpenError::Lane)?.ok_or(OpenError::NotSeries)?;
         let samples = SampleReader::open(captures.store(), id, track).map_err(not_laid)?;
-        Ok(Self { id, samples, shift: place.shift })
+        Ok(Self {
+            id,
+            samples,
+            deviations: spread::deviations(captures, id, track)?,
+            shift: place.shift,
+        })
     }
 
     /// The pieces of its samples that lie in `part` of the session's clock, added to `pieces` as run `run`.
@@ -409,7 +417,7 @@ impl Layout {
             clock,
             facts,
             shape: ShapeOwned::Samples {
-                channels: self.columns(),
+                channels: self.columns().into_iter().chain(self.uncertainty()).collect(),
                 stored: self.scaling.stored,
                 rate: self.rate,
                 first: self.first,
@@ -550,10 +558,12 @@ impl Source for SeriesSource {
             return Ok((missing > 0).then(|| DataOwned::Samples { missing, values: self.layout.empty() }));
         };
         let missing = piece.at.saturating_add(self.done).saturating_sub(self.frame);
-        let most = (VALUES_A_BLOCK_MAX / self.layout.lanes().len().max(1)).max(1) as u64;
+        let most = (VALUES_A_BLOCK_MAX / self.layout.width().max(1)).max(1) as u64;
         let count = piece.samples.len.saturating_sub(self.done).min(most);
         let start = piece.samples.first.saturating_add(self.done);
-        let values = self.layout.read(&piece, start..start.saturating_add(count))?;
+        let range = start..start.saturating_add(count);
+        let values = self.layout.read(&piece, range.clone())?;
+        let values = self.layout.beside(&piece, range, values)?;
         self.done = self.done.saturating_add(count);
         self.frame = piece.at.saturating_add(self.done);
         if self.done >= piece.samples.len {
