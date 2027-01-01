@@ -6,6 +6,7 @@
 use crate::edit;
 use crate::seen::{Lying, Mark};
 use crate::tables::store_error;
+use crate::track_settings::is_of_track;
 use eventfull_core::{
     Actor, CallOwned, EditPathsOwned, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, TypedItemOwned,
 };
@@ -33,12 +34,12 @@ pub struct Stored {
     pub value: Option<String>,
 }
 
-/// The settings that the project of `store` holds, by key, at most [SETTINGS_MAX].
+/// The settings that the project of `store` holds, by key, at most [SETTINGS_MAX]; without those of a track ([is_of_track]).
 #[must_use]
 pub fn values(store: &Store) -> Vec<Stored> {
     let paths = store.paths_below(FOLDER, None, SETTINGS_MAX).paths;
     let stored = |path: String| {
-        let key = path.strip_prefix(DataRoot::Settings.prefix())?.to_owned();
+        let key = path.strip_prefix(DataRoot::Settings.prefix()).filter(|key| !is_of_track(key))?.to_owned();
         let value = store.path_value(&path)?;
         Some(Stored { key, value: value_of(&value) })
     };

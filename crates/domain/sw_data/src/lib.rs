@@ -25,3 +25,4 @@ pub mod seen;
 pub mod settings;
 pub mod stale;
 pub mod tables;
+pub mod track_settings;

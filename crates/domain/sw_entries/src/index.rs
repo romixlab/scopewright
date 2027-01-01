@@ -2,6 +2,7 @@
 
 use eventfull_core::{PathContentOwned, PathValueOwned, RunId};
 use eventfull_dataset::stored::{DatasetOwned, StoredConditionOwned, StoredConditionValueOwned};
+use eventfull_orientation::{OrientationOwned, TrackOrientationsOwned};
 use eventfull_store::{PathWatch, Store};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -209,10 +210,12 @@ fn file(value: &PathValueOwned) -> Shape {
     }
 }
 
-/// The setting that `value`, at a path of a setting, holds; it is found by its value too.
+/// The setting that `value`, at a path of a setting, holds; it is found by its value too, the orientation of a track by its words.
 fn setting(value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
     let held = match &value.content {
-        PathContentOwned::Typed(item) => project_setting::read(&item.ty.krate.crate_id, &item.ty.path, &item.value),
+        PathContentOwned::Typed(item) => {
+            project_setting::read(&item.ty.krate.crate_id, &item.ty.path, &item.value).or_else(|| orientation(value))
+        }
         PathContentOwned::Blob(_) | PathContentOwned::Unknown(_) => None,
     };
     match held {
@@ -223,6 +226,13 @@ fn setting(value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
             String::new(),
         ),
     }
+}
+
+/// How a track says an orientation, in words, where `value` holds that.
+fn orientation(value: &PathValueOwned) -> Option<String> {
+    let held = TrackOrientationsOwned::read(value).ok()?;
+    let words: Vec<String> = held.orientations.iter().map(OrientationOwned::words).collect();
+    Some(words.join("; "))
 }
 
 /// The description that `value` holds, or why there is none.

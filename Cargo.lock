@@ -11241,6 +11241,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_core",
  "eventfull_dataset",
+ "eventfull_orientation",
  "eventfull_store",
  "sw_api_types",
  "sw_data",

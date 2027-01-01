@@ -157,10 +157,11 @@ fn of_path(edit: &PathEditOwned) -> String {
         PathEditOwned::Put(put) => match &put.moved_from {
             Some(from) if folder(from) == folder(&put.path) => format!("rename {} to {}", name(from), name(&put.path)),
             Some(_) => format!("move {} to {}", name(&put.path), folder(&put.path)),
-            None if is_setting(&put.path) => format!("set {}", name(&put.path)),
+            None if is_setting(&put.path) => format!("set {}", of_setting(&put.path)),
             None if sw_recipes::is_recipe(&put.value) => format!("write the recipe {}", name(&put.path)),
             None => format!("write {}", name(&put.path)),
         },
+        PathEditOwned::Remove(removed) if is_setting(&removed.path) => format!("remove {}", of_setting(&removed.path)),
         PathEditOwned::Remove(removed) => format!("remove {}", name(&removed.path)),
         PathEditOwned::Unknown(_) => "make a change of a later version".to_owned(),
     }
@@ -168,6 +169,11 @@ fn of_path(edit: &PathEditOwned) -> String {
 
 fn is_setting(path: &str) -> bool {
     PathRoot::of(path).is_ok_and(|root| root == PathRoot::Settings)
+}
+
+/// What the setting at `path` is called: its key, or what it says of a track.
+fn of_setting(path: &str) -> &str {
+    if folder(path) == eventfull_orientation::folder() { "the orientation of a track" } else { name(path) }
 }
 
 /// The last part of `path`: the name of what lies there.
@@ -264,6 +270,9 @@ mod tests {
         assert_eq!(of_paths(&[removed("data/bench/efficiency-85C")]), "remove efficiency-85C");
         assert_eq!(of_paths(&[removed("data/a"), removed("files/b.pdf")]), "remove 2 entries");
         assert_eq!(of_paths(&[]), "change nothing");
+        assert_eq!(of_paths(&[removed("settings/timeline.fold_lanes")]), "remove timeline.fold_lanes");
+        let track = eventfull_orientation::path_of(eventfull_core::TrackId(1234));
+        assert_eq!(of_paths(&[removed(&track)]), "remove the orientation of a track");
         let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
         let gone = || ItemEditOwned::Delete(DeleteItem { id });
         assert_eq!(of_items(&[gone()]), "remove a note");
