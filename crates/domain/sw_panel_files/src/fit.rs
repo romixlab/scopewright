@@ -137,6 +137,12 @@ pub fn value_type(path: &str, model: &ApiBundleOwned) -> Option<TypeOwned> {
     described(item(path, model).ok()?, model).ty
 }
 
+/// The type of the item at `path` where it is a property that can be read; `None` for any other item.
+pub fn read_type(path: &str, model: &ApiBundleOwned) -> Option<TypeOwned> {
+    let fit = described(item(path, model).ok()?, model);
+    fit.ty.filter(|_| fit.is_read && !fit.is_stream)
+}
+
 /// The value that the `bytes` of an item of type `ty` are.
 ///
 /// # Errors

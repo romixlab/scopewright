@@ -18,7 +18,8 @@ sw_settings = { workspace = true }
 sw_tree = { workspace = true }
 # the item of a path in the API of a device
 wire_weaver = { workspace = true, features = ["std"] }
-# the words of a panel, and their text
+# the words of a panel, and their text; where each part of the text stands
+ww_kdl = { workspace = true }
 ww_panel = { workspace = true, features = ["std"] }
 ww_panel_kdl = { workspace = true }
 # the numbers of a device with their units

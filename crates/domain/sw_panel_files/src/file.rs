@@ -11,6 +11,9 @@ pub const FOLDER: &str = "files/panels/";
 /// The end of the name of a panel's file.
 pub const ENDING: &str = ".kdl";
 
+/// The kind of the widget that shows a panel, for `layouts.open_widget`.
+pub const WIDGET: &str = "panel-file";
+
 /// The most bytes that are read of a panel's file: one more than its text may have, so that a longer one is refused by
 /// the check and never cut.
 pub const READ_MAX: Bytes<u32> = Bytes::new(4 * PROGRAM_DESCRIPTION_MAX.get() + 1);
@@ -68,12 +71,19 @@ impl PanelFile {
 
 /// The panel that `bytes` write.
 fn parsed(bytes: &[u8]) -> Result<PanelOwned, String> {
-    let text = std::str::from_utf8(bytes).map_err(|error| {
-        let good = bytes.get(..error.valid_up_to()).unwrap_or_default();
-        let line = good.iter().filter(|byte| **byte == b'\n').count() + 1;
-        format!("line {line}: the file is no UTF-8 text")
-    })?;
+    let text = text_of(bytes).map_err(|line| format!("line {line}: {NO_TEXT}"))?;
     read(text, Origin::Program).map_err(|error| error.to_string())
+}
+
+/// What is wrong with the bytes that are no text.
+pub(crate) const NO_TEXT: &str = "the file is no UTF-8 text";
+
+/// The text that `bytes` are, or the number of the line where they stop to be one.
+pub(crate) fn text_of(bytes: &[u8]) -> Result<&str, usize> {
+    std::str::from_utf8(bytes).map_err(|error| {
+        let good = bytes.get(..error.valid_up_to()).unwrap_or_default();
+        good.iter().filter(|byte| **byte == b'\n').count() + 1
+    })
 }
 
 #[cfg(test)]

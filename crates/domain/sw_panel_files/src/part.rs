@@ -64,6 +64,32 @@ pub struct Taken {
     pub said: String,
 }
 
+/// The word of `kind` in the text of a panel.
+// spirit-level: allow(function-complexity) one word per kind, a split would scatter them
+pub fn word(kind: &KindOwned) -> &'static str {
+    match kind {
+        KindOwned::Section => "section",
+        KindOwned::Tabs => "tabs",
+        KindOwned::Row => "row",
+        KindOwned::Grid { .. } => "grid",
+        KindOwned::Free { .. } => "free",
+        KindOwned::Text { .. } => "text",
+        KindOwned::Reading { .. } => "reading",
+        KindOwned::Field { .. } => "field",
+        KindOwned::Slider { .. } => "slider",
+        KindOwned::Switch { .. } => "switch",
+        KindOwned::Choice { .. } => "choice",
+        KindOwned::Button { .. } => "button",
+        KindOwned::Progress { .. } => "progress",
+        KindOwned::Status { .. } => "status",
+        KindOwned::Chart { .. } => "chart",
+        KindOwned::Table { .. } => "table",
+        KindOwned::SettingsForm => "settings",
+        KindOwned::Canvas { .. } => "canvas",
+        KindOwned::Unknown(_) => "unknown",
+    }
+}
+
 /// Checks `node` of `panel` against what it is bound to. `model` gives the API of the device of an entry, `None` while that is
 /// not known.
 pub fn fitted<'m>(panel: &PanelOwned, node: &NodeOwned, model: impl Fn(UseIndex) -> Option<&'m ApiBundleOwned>) -> Fitted {

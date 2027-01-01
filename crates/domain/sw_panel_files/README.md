@@ -6,6 +6,7 @@ Layer `domain`, builds for wasm32. A panel is the file `files/panels/NAME.kdl` o
 check are those of `ww_panel` in ww_stdlib, and `ww_panel_kdl` reads the text. This crate adds neither a word nor a parser.
 
 - `file` tells which files are panels and keeps the last good text beside the trouble of the one the file has now.
+- `faults` tells all that is wrong with a text, each with its line, and where each part stands.
 - `bind` finds what an entry names: an item of a device, or a setting of the project. The id of a setting is its key with `-`
   for each dot: `setting timeline-fold_lanes`.
 - `fit` tells whether an item of a device's API can be shown or set the way a part wants, or why not as a sentence.

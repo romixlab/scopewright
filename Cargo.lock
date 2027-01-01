@@ -12716,6 +12716,7 @@ dependencies = [
  "sw_settings",
  "sw_tree",
  "wire_weaver",
+ "ww_kdl",
  "ww_panel",
  "ww_panel_kdl",
  "ww_quantity",
