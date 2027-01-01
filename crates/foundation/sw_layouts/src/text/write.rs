@@ -91,24 +91,24 @@ impl<'v> Shell<'v> {
         if fields.keys().any(|name| !matches!(name.as_str(), "windows" | "shell")) {
             return None;
         }
-        let windows = match fields.get("windows") {
-            Some(windows) => windows.as_array()?.as_slice(),
-            None => &[],
-        };
-        windows.iter().all(is_window).then_some(())?;
-        let with_windows = Self { windows, ..empty };
-        let shell = fields.get("shell").filter(|shell| !shell.is_null());
-        let Some(shell) = shell else { return Some(with_windows) };
+        let with_windows = Self { windows: windows_of(fields)?, ..empty };
+        match fields.get("shell").filter(|shell| !shell.is_null()) {
+            Some(shell) => with_windows.with_tiles(shell),
+            None => Some(with_windows),
+        }
+    }
+
+    /// This, with the tiles of `shell`, the form the shell itself saved.
+    fn with_tiles(self, shell: &'v Value) -> Option<Self> {
         let all = shell.as_object()?;
-        let number = |at: usize| all.get("version")?.get(at)?.as_u64().and_then(|number| u32::try_from(number).ok());
-        let version = (number(0)?, number(1)?);
+        let version = version_of(all)?;
         let desks = all.get("desks")?.as_object()?;
         let is_known = u64::from(version.0) == SHELL && desks.keys().all(String::is_empty);
         let pages = match desks.get("") {
             Some(pages) => Some(pages.as_object()?),
             None => None,
         };
-        is_known.then_some(Self { version: Some(version), pages, all: Some(all), ..with_windows })
+        is_known.then_some(Self { version: Some(version), pages, all: Some(all), ..self })
     }
 
     fn write(&self, out: &mut Writer, tracks: &dyn Tracks) {
@@ -130,6 +130,22 @@ impl<'v> Shell<'v> {
             write_more(out, all, &["version", "desks"], tracks);
         }
     }
+}
+
+/// The windows of projects in an arrangement's `fields`, where the text has a form for each.
+fn windows_of(fields: &Fields) -> Option<&[Value]> {
+    let windows = match fields.get("windows") {
+        Some(windows) => windows.as_array()?.as_slice(),
+        None => &[],
+    };
+    windows.iter().all(is_window).then_some(windows)
+}
+
+/// The version of the form of `shell`, and of the app's tiles in it.
+fn version_of(shell: &Fields) -> Option<(u32, u32)> {
+    let version = shell.get("version")?;
+    let number = |at: usize| version.get(at)?.as_u64().and_then(|number| u32::try_from(number).ok());
+    Some((number(0)?, number(1)?))
 }
 
 /// The sides of a window's rect, in the order the arrangement has them.

@@ -202,6 +202,12 @@ pub(super) fn read_fields<'t>(nodes: impl Iterator<Item = Node<'t>>, tracks: &dy
     Ok(fields)
 }
 
+/// The fields in the block of `node`, which says nothing else.
+pub(super) fn read_held(node: Node<'_>, tracks: &dyn Tracks) -> Result<Fields, LineError> {
+    node.words()?.finish()?;
+    read_fields(node.children(), tracks)
+}
+
 fn add_field(fields: &mut Fields, node: Node<'_>, tracks: &dyn Tracks) -> Result<(), LineError> {
     let is_entry = node.name() == ENTRY;
     let name = if is_entry {
@@ -217,32 +223,65 @@ fn add_field(fields: &mut Fields, node: Node<'_>, tracks: &dyn Tracks) -> Result
     Ok(())
 }
 
-/// The value of `node`, whose first `skipped` arguments are none of it.
-fn read_value(node: Node<'_>, skipped: usize, tracks: &dyn Tracks) -> Result<Value, LineError> {
+/// How a node says its value.
+enum Way<'t> {
+    /// With the nodes in its block.
+    Block,
+    /// As a track: its name, and where the app had it.
+    Track(Option<Entry<'t>>, Option<Entry<'t>>),
+    /// As a number of many digits, in quotation marks.
+    Number(Entry<'t>),
+    /// As an empty list, or no fields.
+    Empty(Entry<'t>),
+    /// With its arguments, one or more.
+    Plain(Vec<Entry<'t>>),
+}
+
+/// How `node` says its value, its first `skipped` arguments being none of it; refuses a second way beside the first.
+fn way_of(node: Node<'_>, skipped: usize) -> Result<Way<'_>, LineError> {
     let mut words = node.words()?;
     let arguments: Vec<Entry<'_>> = std::iter::from_fn(|| words.argument("the value")).skip(skipped).collect();
-    let special = [words.property("number"), words.property("empty")];
+    let (number, empty) = (words.property("number"), words.property("empty"));
     let (track, at) = (words.property("track"), words.property("at"));
     words.finish()?;
-    let ways = usize::from(!arguments.is_empty()) + special.iter().flatten().count() + usize::from(track.is_some() || at.is_some());
-    if ways > 1 {
+    let mut ways = Vec::new();
+    ways.extend((!arguments.is_empty()).then_some(Way::Plain(arguments)));
+    ways.extend(number.map(Way::Number));
+    ways.extend(empty.map(Way::Empty));
+    ways.extend((track.is_some() || at.is_some()).then_some(Way::Track(track, at)));
+    if ways.len() > 1 {
         return Err(node.refuse(format!("`{}` has two values", node.name())));
     }
-    if track.is_some() || at.is_some() {
-        return read_track(node, (track, at), tracks);
+    Ok(ways.pop().unwrap_or(Way::Block))
+}
+
+/// The value of `node`, whose first `skipped` arguments are none of it.
+fn read_value(node: Node<'_>, skipped: usize, tracks: &dyn Tracks) -> Result<Value, LineError> {
+    let way = way_of(node, skipped)?;
+    if !matches!(way, Way::Block | Way::Track(..)) {
+        node.has_no_children()?;
     }
-    if ways == 0 {
-        return read_block(node, tracks);
+    match way {
+        Way::Block => read_block(node, tracks),
+        Way::Track(name, at) => read_track(node, (name, at), tracks),
+        Way::Number(number) => exact(number.text()?).map(Value::Number).ok_or_else(|| number.wants("the digits of a number")),
+        Way::Empty(empty) => read_empty(&empty),
+        Way::Plain(arguments) => read_plain(&arguments),
     }
-    node.has_no_children()?;
-    match (special, arguments.as_slice()) {
-        ([Some(number), _], _) => exact(number.text()?).map(Value::Number).ok_or_else(|| number.wants("the digits of a number")),
-        ([_, Some(empty)], _) => Ok(match empty.one_of(&EMPTY)? {
-            Empty::List => Value::Array(Vec::new()),
-            Empty::Fields => Value::Object(Fields::new()),
-        }),
-        (_, [one]) => scalar(one),
-        (_, several) => several.iter().map(scalar).collect::<Result<_, _>>().map(Value::Array),
+}
+
+fn read_empty(empty: &Entry<'_>) -> Result<Value, LineError> {
+    Ok(match empty.one_of(&EMPTY)? {
+        Empty::List => Value::Array(Vec::new()),
+        Empty::Fields => Value::Object(Fields::new()),
+    })
+}
+
+/// One argument as it is, several as a list.
+fn read_plain(arguments: &[Entry<'_>]) -> Result<Value, LineError> {
+    match arguments {
+        [one] => scalar(one),
+        several => several.iter().map(scalar).collect::<Result<_, _>>().map(Value::Array),
     }
 }
 
