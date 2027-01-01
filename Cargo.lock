@@ -11643,6 +11643,7 @@ dependencies = [
  "egui",
  "sw_filter",
  "sw_panels",
+ "ve_basics",
  "ve_theme",
  "ww_si",
 ]
