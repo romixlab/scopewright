@@ -10837,7 +10837,7 @@
       }
     },
     "layouts.close_widget": {
-      "description": "Closes a widget of the current layout, and its tile.",
+      "description": "Closes a widget of the current layout, and its tile. An agent or a script closes those of the project the call is for alone.",
       "effects": [
         "edit"
       ],

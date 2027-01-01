@@ -15,14 +15,14 @@
 
 pub(crate) mod wire;
 
+use crate::belonging::{is_elsewhere, shows_of};
 use crate::text::{LayoutTexts, TextLevel};
 use crate::tiling::{self, TilesLevel};
 use crate::{LayoutHost, LayoutSession as _, panel_lanes, xy};
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
-    DataPlaceOwned, LAYOUT_NAME_MAX, LookupError, RunId, SessionId, SessionSpan, TileNumber, TrackPair, WIDGET_KIND_MAX, WidgetRefOwned,
-    WidgetSourceOwned,
+    LAYOUT_NAME_MAX, LookupError, SessionId, SessionSpan, TileNumber, TrackPair, WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::Wanted;
 use sw_jobs::Host as _;
@@ -151,9 +151,7 @@ impl<'a, H: LayoutHost> LayoutsArea<'a, H> {
             let opened = WidgetRefOwned { kind, source, instance: widget.instance };
             // While the layout is held: who reads the widget from it finds its place.
             crate::places::place(&**self.process, cx, &opened, (place, at, share))?;
-            if shows_project_data(&opened) {
-                crate::places::settle(&**self.process, &opened, session.id());
-            }
+            crate::places::settle(&**self.process, &current, &opened, session.id());
             opened
         };
         self.process.note(ChangeKind::Layout);
@@ -453,6 +451,12 @@ impl<H: LayoutHost> sw_layouts_api::Layouts for LayoutsArea<'_, H> {
     async fn close_widget(&self, cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
         let is_approved = tiling::approved(&**self.process, cx, tiling::CLOSING);
         let who = tiling::who(&**self.process, cx)?;
+        if is_elsewhere(&**self.process, &who, &widget) {
+            return Err(invalid(
+                0,
+                "that widget is of another project than this call is for: name it as `project`, or make it your default with session.attach",
+            ));
+        }
         check_asked(is_approved, sw_tiling::closing_asks(&locked(self.process.tiling()), &who, &widget))?;
         let kept = Widget {
             kind: widget.kind.as_str().to_owned(),
@@ -521,27 +525,12 @@ pub(crate) fn xy_pairs<H: LayoutHost>(process: &H) -> Vec<TrackPair> {
     pairs.collect()
 }
 
-/// Whether `widget` shows data that a project keeps.
-fn shows_project_data(widget: &WidgetRefOwned) -> bool {
-    matches!(&widget.source, Some(WidgetSourceOwned::Data(data)) if data.place == DataPlaceOwned::Project)
-}
-
 /// The widgets of the current layout on tracks or data of the project `session` holds now.
 pub fn widgets_of<H: LayoutHost>(process: &H, session: &H::Session) -> Vec<Widget> {
     let store = Arc::clone(session.tapes().captures().store());
-    let holds = |run: RunId| store.described(run).is_ok();
+    let of_it = |widget: &&Widget| widget_ref(widget).is_some_and(|widget| shows_of(process, (session.id(), &store), &widget));
     let current = locked(process.layout());
-    let of_it = current.layout().widgets.iter().filter(|widget| {
-        let Some(widget) = widget_ref(widget) else {
-            return false;
-        };
-        match &widget.source {
-            Some(WidgetSourceOwned::Track(track)) => holds(track.run),
-            Some(WidgetSourceOwned::Pair(pair)) => holds(pair.x.run),
-            Some(WidgetSourceOwned::Data(_)) => crate::places::home_of(process, &widget) == Some(session.id()),
-            _ => false,
-        }
-    });
+    let of_it = current.layout().widgets.iter().filter(of_it);
     of_it.cloned().collect()
 }
 

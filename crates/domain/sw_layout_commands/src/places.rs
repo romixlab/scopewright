@@ -4,9 +4,11 @@
 //! with the widget ([Places::take_placement]), and it is never saved here.
 
 use crate::LayoutHost;
+use crate::layouts::wire::widget_ref;
 use std::collections::VecDeque;
 use sw_agent::TileId;
-use sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
+use sw_api_types::{DataPlaceOwned, SessionId, TileNumber, WidgetRefOwned, WidgetSourceOwned};
+use sw_layouts::Current;
 use sw_layouts_api::{LAYOUT_WIDGETS_MAX, WidgetPlace};
 use sw_recording::RecordedSession as _;
 use sw_session_host::calls::connection;
@@ -58,25 +60,33 @@ pub struct Places {
     reveals: VecDeque<Reveal>,
     /// The projects whose timeline comes to the front, each once.
     timelines: Vec<SessionId>,
-    /// The project of each open widget on data kept in one, at most [LAYOUT_WIDGETS_MAX]: such a source names a path, and
-    /// every project has its own (DATA-1).
+    /// The project each open widget was opened for, at most [LAYOUT_WIDGETS_MAX]. A source of data kept in a project names a
+    /// path, and every project has its own (DATA-1).
     homes: VecDeque<(WidgetRefOwned, SessionId)>,
 }
 
-/// Notes that `widget`, just opened, shows data of the project `session`.
-pub(crate) fn settle<H: LayoutHost>(process: &H, widget: &WidgetRefOwned, session: SessionId) {
+/// Notes that `widget`, just opened in the layout `current`, is for the project `session`.
+pub(crate) fn settle<H: LayoutHost>(process: &H, current: &Current, widget: &WidgetRefOwned, session: SessionId) {
     let mut places = locked(process.places());
     places.homes.retain(|(settled, _)| settled != widget);
     if places.homes.len() >= LAYOUT_WIDGETS_MAX {
-        places.homes.pop_front();
+        // a layout loaded meanwhile took widgets away; what is open leaves room for this one
+        let open: Vec<WidgetRefOwned> = current.layout().widgets.iter().filter_map(widget_ref).collect();
+        places.homes.retain(|(settled, _)| open.contains(settled));
     }
     places.homes.push_back((widget.clone(), session));
 }
 
-/// The project whose data `widget` shows; `None` for one on anything else, and for one a loaded layout brought.
-pub fn home_of<H: LayoutHost>(process: &H, widget: &WidgetRefOwned) -> Option<SessionId> {
+/// The project `widget` was opened for; `None` for one a loaded layout brought.
+pub(crate) fn opened_for<H: LayoutHost>(process: &H, widget: &WidgetRefOwned) -> Option<SessionId> {
     let places = locked(process.places());
     places.homes.iter().find(|(settled, _)| settled == widget).map(|(_, session)| *session)
+}
+
+/// The project whose data `widget` shows; `None` for one on anything else, and for one a loaded layout brought.
+pub fn home_of<H: LayoutHost>(process: &H, widget: &WidgetRefOwned) -> Option<SessionId> {
+    let is_of_project = matches!(&widget.source, Some(WidgetSourceOwned::Data(data)) if data.place == DataPlaceOwned::Project);
+    is_of_project.then(|| opened_for(process, widget)).flatten()
 }
 
 /// Forgets the project of `widget`, which closed.

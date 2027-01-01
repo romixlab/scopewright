@@ -22,7 +22,8 @@ mod tour;
 pub use fake::FakeTiler;
 pub use list::list;
 pub use plan::{
-    ARRANGING, CLOSING, OPENING, Plan, UNDOING, WHOLE, Who, Wish, anchored, asks, closing_asks, is_checked, opening_asks, whole_asks,
+    ARRANGING, CLOSING, OPENING, Plan, UNDOING, WHOLE, Who, Wish, anchored, asks, closing_asks, is_checked, opening_asks, projects_showing,
+    whole_asks,
 };
 pub use seen::{CameraLeave, Terminal, TileSeen, Viewer};
 pub use told::{HANDS_WAIT_MAX, TILES_WAIT_MAX, Told};

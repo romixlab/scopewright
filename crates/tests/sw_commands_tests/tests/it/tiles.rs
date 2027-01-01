@@ -8,16 +8,18 @@ use std::sync::Arc;
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_agent::{Shown, TileId};
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
+use sw_api::sw_api_types::{MarkerKind, SessionId, SessionTime, TargetOwned, TileNumber, WidgetRefOwned};
 use sw_commands::{Anchor, Desk, DeskKey, FakeTiler, HandsOn, Placement, Terminal, TileHere, TileSeen, TilesTold};
 use sw_layouts::tiles::{Axis, Goes, Node, Part, TileWindow, Tiles, WindowNumber};
 use sw_layouts_api::{
     LayoutError, Layouts as _, OpenedWidgetOwned, TileNodeIsOwned, TileNodeOwned, TileShare, TileSize, TileStepOwned, Tiles as _,
     TilesError, WidgetPlace,
 };
+use sw_session_api::Session as _;
+use sw_view_api::View as _;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
-use ww_si::Percent;
+use ww_si::{Nanos, Percent};
 
 const TIMELINE: TileNumber = TileNumber(1);
 const EVENTS: TileNumber = TileNumber(2);
@@ -383,6 +385,69 @@ async fn a_closed_widget_s_tile_is_gone_once_the_call_answers() {
     let nodes = area.tiles().get(&cx).await.expect("the app told");
     let shows = |node: &TileNodeOwned| matches!(&node.is, TileNodeIsOwned::Tile(tile) if tile.widget.is_some());
     assert!(!nodes.iter().any(shows));
+}
+
+/// The widget that the caller of `cx` opens.
+async fn opened_by(bench: &Bench, cx: &CallContext) -> WidgetRefOwned {
+    let kind = MaxLen::new("terminal".to_owned()).expect("short");
+    let opened = bench.served.layouts().open_widget(cx, kind, None, None, None, None).await;
+    opened.expect("a known kind").widget
+}
+
+/// The widgets open now.
+async fn open_now(bench: &Bench) -> Vec<WidgetRefOwned> {
+    bench.served.layouts().widgets(&Bench::person()).await.expect("readable").into_inner()
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_closes_no_widget_that_another_project_shows() {
+    let bench = Bench::new();
+    let (_seat, app) = shown(&bench);
+    let widget = opened_by(&bench, &Bench::person()).await;
+    // as a terminal of another program there, which an agent does not see
+    for terminal in [None, Some(Terminal::Of(OTHER))] {
+        app.change(|told| {
+            told.tiles[4].widget = Some(widget.clone());
+            told.tiles[4].seen.terminal = terminal;
+        });
+        let closed = bench.served.layouts().close_widget(&Bench::agent(), widget.clone()).await;
+        assert!(closed.is_err(), "{terminal:?}");
+        assert_eq!(asked(&bench).await, 0, "the person is not asked: {terminal:?}");
+        assert_eq!(open_now(&bench).await, std::slice::from_ref(&widget), "{terminal:?}");
+    }
+    assert!(bench.commands.take_closed().is_empty(), "the app closes no tile");
+
+    app.change(|told| {
+        told.tiles[0].widget = Some(widget.clone());
+        told.tiles[4].seen.terminal = None;
+    });
+    let area = bench.served.layouts();
+    let app_closes = async {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        app.change(|told| told.tiles.iter_mut().for_each(|here| here.widget = None));
+    };
+    let cx = Bench::agent();
+    let (closed, ()) = tokio::join!(area.close_widget(&cx, widget.clone()), app_closes);
+    closed.expect("its own project shows it too");
+    assert!(open_now(&bench).await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_tile_a_widget_is_of_the_project_it_was_opened_for() {
+    let bench = Bench::new();
+    let person = Bench::person();
+    let first = opened_by(&bench, &person).await;
+    // the first holds something, so it stays open
+    let (name, moment) = (MaxLen::new("in A".to_owned()).expect("short"), TargetOwned::Time(SessionTime::new(Nanos::new(5))));
+    bench.served.view().mark(&person, moment, name, MarkerKind::Note).await.expect("put");
+    let name = MaxLen::new("bench B".to_owned()).expect("short");
+    bench.served.session().new(&person, name).await.expect("room for one more");
+    let second = opened_by(&bench, &person).await;
+    let area = bench.served.layouts();
+    assert!(area.close_widget(&Bench::agent(), second.clone()).await.is_err(), "it is of the other project");
+    area.close_widget(&Bench::agent(), first.clone()).await.expect("of the agent's project");
+    assert_eq!(open_now(&bench).await, std::slice::from_ref(&second));
+    area.close_widget(&person, second).await.expect("a person closes any");
 }
 
 #[tokio::test(start_paused = true)]

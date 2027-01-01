@@ -84,7 +84,8 @@ pub trait LayoutsApi {
     #[effect(edit)]
     fn reveal(widget: WidgetRef<'i>) -> Result<(), LayoutError>;
 
-    /// Closes a widget of the current layout, and its tile.
+    /// Closes a widget of the current layout, and its tile. An agent or a script closes those of the project the call is for
+    /// alone.
     #[effect(edit)]
     fn close_widget(widget: WidgetRef<'i>) -> Result<(), LayoutError>;
 

@@ -91,7 +91,7 @@ pub(super) const fn series_channel(c: Channel) -> SeriesChannel {
 }
 
 /// `widget` of a layout as the commands show it; `None` for one whose kind, role or path a layout file made too long.
-pub(super) fn widget_ref(widget: &Widget) -> Option<WidgetRefOwned> {
+pub(crate) fn widget_ref(widget: &Widget) -> Option<WidgetRefOwned> {
     let source = match &widget.source {
         Some(source) => Some(widget_source(source)?),
         None => None,
