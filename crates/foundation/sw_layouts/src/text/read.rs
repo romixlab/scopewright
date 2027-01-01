@@ -1,7 +1,7 @@
 //! Reads the text of a layout.
 
 use super::page_read::{PageReader, Room};
-use super::value::{Fields, number, read_fields};
+use super::value::{Fields, number, read_fields, read_held};
 use super::write::RECT;
 use super::{DEPTH_MAX, SHELL, TEXT_MAX, Tracks, VERSION};
 use crate::{Arrangement, Layout, NamedRole, ROLES_MAX, WIDGETS_MAX, Widget};
@@ -83,32 +83,39 @@ impl<'r> Read<'r> {
         node.is_called(&NODES)?;
         match node.name() {
             "layout" => self.take_version(node),
-            "role" => {
-                fits(node, self.roles.len(), ("roles", ROLES_MAX))?;
-                self.roles.push(self.named(node, "role")?);
-                Ok(())
-            }
-            "widget" => {
-                fits(node, self.widgets.len(), ("widgets", WIDGETS_MAX))?;
-                self.widgets.push(self.named(node, "kind")?);
-                Ok(())
-            }
-            "project-window" => {
-                self.room.take_window(node)?;
-                self.windows.push(window(node)?);
-                Ok(())
-            }
+            "role" | "widget" => self.take_named(node),
+            "project-window" => self.take_window(node),
             "page" => self.take_page(node),
-            "more" => {
-                node.words()?.finish()?;
-                self.more.append(&mut read_fields(node.children(), self.tracks)?);
-                Ok(())
-            }
-            _ => {
-                self.whole = Some(saved(node, self.tracks)?);
-                Ok(())
-            }
+            _ => self.take_kept(node),
         }
+    }
+
+    /// Takes a role or a widget, which the session keeps.
+    fn take_named(&mut self, node: Node<'_>) -> Result<(), LineError> {
+        if node.name() == "role" {
+            fits(node, self.roles.len(), ("roles", ROLES_MAX))?;
+            self.roles.push(self.named(node, "role")?);
+        } else {
+            fits(node, self.widgets.len(), ("widgets", WIDGETS_MAX))?;
+            self.widgets.push(self.named(node, "kind")?);
+        }
+        Ok(())
+    }
+
+    fn take_window(&mut self, node: Node<'_>) -> Result<(), LineError> {
+        self.room.take_window(node)?;
+        self.windows.push(window(node)?);
+        Ok(())
+    }
+
+    /// Takes what the text has no form for and keeps: more fields of the shell, or an arrangement whole.
+    fn take_kept(&mut self, node: Node<'_>) -> Result<(), LineError> {
+        if node.name() == "more" {
+            self.more.append(&mut read_held(node, self.tracks)?);
+        } else {
+            self.whole = Some(saved(node, self.tracks)?);
+        }
+        Ok(())
     }
 
     fn take_version(&mut self, node: Node<'_>) -> Result<(), LineError> {
@@ -149,14 +156,18 @@ impl<'r> Read<'r> {
         if self.pages.contains_key(name) {
             return Err(node.error(Reason::Twice(name.to_owned())));
         }
-        let form = node.children().find(|child| child.name() == "form");
-        let desk = match form {
-            Some(_) if node.children().count() > 1 => return Err(node.refuse("a page with a `form` has nothing beside it")),
-            Some(form) => saved(form, self.tracks)?,
-            None => PageReader::new(&mut self.room, self.tracks).read(node, title.unwrap_or(name))?,
-        };
+        let desk = self.desk(node, title.unwrap_or(name))?;
         self.pages.insert(name.to_owned(), desk);
         Ok(())
+    }
+
+    /// The desk of the page `node`, headed `title`: the one it keeps whole, else the one its tiles make.
+    fn desk(&mut self, node: Node<'_>, title: &str) -> Result<Value, LineError> {
+        match node.children().find(|child| child.name() == "form") {
+            Some(_) if node.children().count() > 1 => Err(node.refuse("a page with a `form` has nothing beside it")),
+            Some(form) => saved(form, self.tracks),
+            None => PageReader::new(&mut self.room, self.tracks).read(node, title),
+        }
     }
 
     /// The layout, once every node is read.
@@ -191,8 +202,7 @@ fn fits(node: Node<'_>, have: usize, (what, max): (&'static str, usize)) -> Resu
 
 /// The value that `node` keeps whole.
 fn saved(node: Node<'_>, tracks: &dyn Tracks) -> Result<Value, LineError> {
-    node.words()?.finish()?;
-    let mut fields = read_fields(node.children(), tracks)?;
+    let mut fields = read_held(node, tracks)?;
     fields
         .remove("saved")
         .filter(|_| fields.is_empty())

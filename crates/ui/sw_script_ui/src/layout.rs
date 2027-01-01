@@ -4,6 +4,7 @@
 //! The saved layout keeps that the tile is open, never its text: that would hold itself.
 
 use crate::editor::{Document, Editor};
+use crate::tile;
 use crate::view::Fault;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
@@ -60,10 +61,7 @@ const _: () = {
 #[typetag::serde]
 impl Widget for LayoutTextWidget {
     fn init(&mut self, cx: &Context) {
-        self.home = sw_panels::Home::of(cx);
-        self.tile = sw_panels::api(cx, &self.home)
-            .zip(sw_panels::commands(cx))
-            .map(|(api, commands)| Tile::new(api, commands));
+        (self.home, self.tile) = tile::opened(cx, Tile::new);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -104,6 +102,33 @@ enum Take {
     Known,
 }
 
+/// A way from the layout that a text made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// To the one before.
+    Undo,
+    /// To the one before the first text.
+    Back,
+}
+
+impl Way {
+    /// The command that goes it.
+    fn command(self) -> &'static str {
+        match self {
+            Self::Undo => "layouts.text.undo",
+            Self::Back => "layouts.text.back",
+        }
+    }
+
+    /// What to say once it is gone.
+    fn said(self) -> &'static str {
+        match self {
+            Self::Undo => "Undone",
+            Self::Back => "This is the layout as it came",
+        }
+    }
+}
+
 /// What an answer brought.
 enum Done {
     Read(Take, Reply<String>),
@@ -111,8 +136,8 @@ enum Done {
     Checked(String, Reply<()>),
     /// The text that was applied.
     Applied(String, Reply<LayoutTextSetOwned>),
-    /// Undone, or back to the layout as it came; what to say of it.
-    Left(&'static str, Reply<()>),
+    /// The layout is another one again.
+    Left(Way, Reply<()>),
 }
 
 /// The text in the editor.
@@ -289,9 +314,9 @@ impl Tile {
                 self.is_changing = false;
                 self.last = Some(Err(format!("The layout stays as it is: {why}")));
             }
-            Done::Left(said, reply) => {
+            Done::Left(way, reply) => {
                 self.is_changing = false;
-                self.last = Some(reply.map(|()| said.to_owned()).map_err(|why| format!("The layout stays as it is: {why}")));
+                self.last = Some(reply.map(|()| way.said().to_owned()).map_err(|why| format!("The layout stays as it is: {why}")));
                 self.read(Take::Anew);
             }
         }
@@ -311,12 +336,12 @@ impl Tile {
             let why = waits.or_else(|| (!ways.undo).then_some("no text changed the layout since"));
             let help = "Takes the last change by a text back";
             if ui.add(ActionButton::new("Undo", help).disabled_because(why)).clicked() {
-                self.undo();
+                self.go(Way::Undo);
             }
             let why = waits.or_else(|| (!ways.back).then_some("no text changed the layout since it came"));
             let help = "Shows the layout as it was before the first text was applied, or as it was loaded. Undo takes this back.";
             if ui.add(ActionButton::new("Back to the layout as it came", help).disabled_because(why)).clicked() {
-                self.back();
+                self.go(Way::Back);
             }
             let help = "Shows the layout of now in the text. What you typed and did not apply goes.";
             if ui.add(ActionButton::new("Read again", help).disabled_because(waits)).clicked() {
@@ -378,21 +403,15 @@ impl Tile {
         self.is_changing = started.is_ok();
     }
 
-    fn undo(&mut self) {
+    fn go(&mut self, way: Way) {
         let api = &self.api;
         let started = self.calls.start(|| {
-            api.run(Spec::command("layouts.text.undo"), |root, cx| async move {
-                Ok(Done::Left("Undone", root.layouts().text().undo(&cx).await))
-            })
-        });
-        self.is_changing = started.is_ok();
-    }
-
-    fn back(&mut self) {
-        let api = &self.api;
-        let started = self.calls.start(|| {
-            api.run(Spec::command("layouts.text.back"), |root, cx| async move {
-                Ok(Done::Left("This is the layout as it came", root.layouts().text().back(&cx).await))
+            api.run(Spec::command(way.command()), move |root, cx| async move {
+                let gone = match way {
+                    Way::Undo => root.layouts().text().undo(&cx).await,
+                    Way::Back => root.layouts().text().back(&cx).await,
+                };
+                Ok(Done::Left(way, gone))
             })
         });
         self.is_changing = started.is_ok();

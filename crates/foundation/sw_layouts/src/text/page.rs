@@ -72,25 +72,38 @@ impl<'v> Slot<'v> {
     fn of(saved: &'v Value) -> Option<Self> {
         let all = saved.as_object()?;
         let widget = widget_told(all.get("widget")?).as_object()?;
-        let place = all.get("frame").and_then(|frame| frame.get("placement"));
-        let is = |flag: &str| place.and_then(|place| place.get(flag)).and_then(Value::as_bool) == Some(true);
-        let window = match place.and_then(|place| place.get("viewport")) {
-            Some(window) => u32::try_from(window.as_u64()?).ok()?,
-            None => MAIN,
-        };
+        let (window, stands) = place_of(all.get("frame"))?;
         Some(Self {
-            number: u32::try_from(all.get("id")?.as_u64()?).ok()?,
+            number: whole(all.get("id")?)?,
             window,
-            stands: match (is("alone"), is("floating")) {
-                (true, _) => Stands::Alone,
-                (false, true) => Stands::Floating,
-                (false, false) => Stands::Docked,
-            },
+            stands,
             kind: widget.get("type")?.as_str()?,
             widget,
             saved: all,
         })
     }
+}
+
+/// The window that `frame`, the state of a tile's frame, names, and how the tile stands there; docked in the main one where
+/// it says nothing.
+fn place_of(frame: Option<&Value>) -> Option<(u32, Stands)> {
+    let place = frame.and_then(|frame| frame.get("placement"));
+    let is = |flag: &str| place.and_then(|place| place.get(flag)).and_then(Value::as_bool) == Some(true);
+    let window = match place.and_then(|place| place.get("viewport")) {
+        Some(window) => whole(window)?,
+        None => MAIN,
+    };
+    let stands = match (is("alone"), is("floating")) {
+        (true, _) => Stands::Alone,
+        (false, true) => Stands::Floating,
+        (false, false) => Stands::Docked,
+    };
+    Some((window, stands))
+}
+
+/// The number `value`, of a tile or a window.
+fn whole(value: &Value) -> Option<u32> {
+    u32::try_from(value.as_u64()?).ok()
 }
 
 impl<'v> Page<'v> {
@@ -103,12 +116,7 @@ impl<'v> Page<'v> {
         if numbers.len() != slots.len() {
             return None;
         }
-        let extra = desk.get("extra").and_then(Value::as_object).into_iter().flatten();
-        for (window, tree) in extra {
-            window.parse::<u32>().ok()?;
-            check(tree)?;
-        }
-        check(desk.get("tree")?)?;
+        check_trees(desk)?;
         // a tile alone in the main window is none the shell makes
         let is_known = |slot: &Slot<'_>| slot.window != MAIN || slot.stands != Stands::Alone;
         slots.iter().all(is_known).then_some(Self { slots, desk })
@@ -129,7 +137,7 @@ impl<'v> Page<'v> {
 
     /// The tile `number` where it stands among those of `window`.
     pub(super) fn docked(&self, number: &Value, window: u32) -> Option<&Slot<'v>> {
-        let number = u32::try_from(number.as_u64()?).ok()?;
+        let number = whole(number)?;
         let mut slots = self.slots.iter();
         slots.find(|slot| slot.number == number && slot.window == window && slot.stands == Stands::Docked)
     }
@@ -138,6 +146,16 @@ impl<'v> Page<'v> {
 /// The containers and panes of `tree`, by their numbers.
 pub(super) fn tiles_of(tree: &Value) -> Option<&Fields> {
     tree.get("tiles")?.get("tiles")?.as_object()
+}
+
+/// Whether the text has a form for the tree of each window of `desk`.
+fn check_trees(desk: &Fields) -> Option<()> {
+    let extra = desk.get("extra").and_then(Value::as_object).into_iter().flatten();
+    for (window, tree) in extra {
+        window.parse::<u32>().ok()?;
+        check(tree)?;
+    }
+    check(desk.get("tree")?)
 }
 
 /// Whether the text has a form for `tree`: one tree without a loop, of tabs and splits, nothing in it twice or hidden.
@@ -161,11 +179,15 @@ fn check_tile((tiles, met, panes): (&Fields, &mut BTreeSet<u64>, &mut BTreeSet<u
     if let Some(pane) = tile.get("Pane") {
         return panes.insert(pane.as_u64()?).then_some(());
     }
-    let container = tile.get("Container")?;
+    let mut children = children_of(tile.get("Container")?)?.iter();
+    children.try_for_each(|child| check_tile((tiles, &mut *met, &mut *panes), child, depth))
+}
+
+/// The tiles in `container`, tabs or a split; `None` for one of another form.
+fn children_of(container: &Value) -> Option<&Vec<Value>> {
     let linear = container.get("Linear");
     if let Some(linear) = linear {
         matches!(linear.get("dir")?.as_str()?, "Horizontal" | "Vertical").then_some(())?;
     }
-    let children = linear.or_else(|| container.get("Tabs"))?.get("children")?.as_array()?;
-    children.iter().try_for_each(|child| check_tile((tiles, &mut *met, &mut *panes), child, depth))
+    linear.or_else(|| container.get("Tabs"))?.get("children")?.as_array()
 }
