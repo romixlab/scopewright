@@ -255,7 +255,7 @@ fn why(ended: Result<Ended, HostError>, is_stopped: bool) -> Option<String> {
         Err(error) => said(&error),
         Ok(Ended { .. }) => "it ended by itself".to_owned(),
     };
-    (!is_stopped).then(|| plain(&why))
+    (!is_stopped).then(|| plain(why.trim_end()))
 }
 
 #[cfg(test)]
@@ -272,5 +272,14 @@ mod tests {
         assert_eq!(why(ended(HowOwned::Finished), false).as_deref(), Some("it ended by itself"));
         assert_eq!(why(ended(HowOwned::Finished), true), None);
         assert_eq!(why(ended(HowOwned::Failed("cut short".into())), true), None);
+    }
+
+    #[test]
+    fn a_reason_ends_with_its_last_word() {
+        let failed = Ended {
+            runs: Vec::new(),
+            how: HowOwned::Failed("cut short \r\n\n".into()),
+        };
+        assert_eq!(why(Ok(failed), false).as_deref(), Some("cut short"));
     }
 }
