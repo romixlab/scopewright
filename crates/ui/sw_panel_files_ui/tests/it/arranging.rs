@@ -1,7 +1,7 @@
 //! Arranging by hand: a part that is dragged, resized or stepped by key moves in the text of the file, and the rest of the
 //! text stays.
 
-use crate::bench::{PATH, SUPPLY, Window, allow, is_off, open, put, with_supply};
+use crate::bench::{PATH, SUPPLY, Window, allow, is_off, open, open_high, put, with_supply, without_line};
 use egui::accesskit::Toggled;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -16,7 +16,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
 /// A panel with a grid, and words of its author at every place where a tool would lose them.
-const GRID: &str = r#"// The supply of bench 3.
+pub(crate) const GRID: &str = r#"// The supply of bench 3.
 panel supply title="Bench supply" words=1 {
     uses {
         device psu api="sw_fake_device"
@@ -34,7 +34,7 @@ panel supply title="Bench supply" words=1 {
 }
 "#;
 
-const FREE: &str = r#"panel supply title="Bench supply" words=1 {
+pub(crate) const FREE: &str = r#"panel supply title="Bench supply" words=1 {
     uses {
         device psu api="sw_fake_device"
     }
@@ -45,7 +45,7 @@ const FREE: &str = r#"panel supply title="Bench supply" words=1 {
 "#;
 
 /// The text of the panel's file now.
-fn text(bench: &Bench) -> String {
+pub(crate) fn text(bench: &Bench) -> String {
     let path = DataPathOwned(MaxLen::new(PATH.to_owned()).expect("a short path"));
     let at = DataRefOwned { place: DataPlaceOwned::Project, path };
     let served = bench.commands.clone().served();
@@ -60,15 +60,15 @@ fn text(bench: &Bench) -> String {
 }
 
 /// Takes the last change of the project back, as Ctrl+Z in the app does.
-fn undo(bench: &Bench) {
+pub(crate) fn undo(bench: &Bench) {
     let served = bench.commands.clone().served();
     block_on(served.session().history().undo(&CallContext::local())).expect("there is a step");
 }
 
-/// The tile of `panel`, its parts unlocked.
-fn arranging(panel: &str) -> (Bench, Window) {
+/// The tile of `panel`, its parts unlocked, high enough for the list over them.
+pub(crate) fn arranging(panel: &str) -> (Bench, Window) {
     let (bench, _supply) = with_supply("psu", panel);
-    let mut h = open(&bench);
+    let mut h = open_high(&bench);
     until(&mut h, "the values", |h| shows(h, "Voltage: 0.000 V"));
     assert!(h.query_by_label_contains("Voltage, ").is_none(), "a panel opens locked");
     h.get_by_label("Arrange").click_accesskit();
@@ -77,11 +77,11 @@ fn arranging(panel: &str) -> (Bench, Window) {
 }
 
 /// Where the block of the part `name` is.
-fn block(h: &Window, name: &str) -> Rect {
+pub(crate) fn block(h: &Window, name: &str) -> Rect {
     h.get_by_label_contains(&format!("{name}, ")).rect()
 }
 
-fn button(h: &mut Window, pos: Pos2, pressed: bool) {
+pub(crate) fn button(h: &mut Window, pos: Pos2, pressed: bool) {
     h.event(Event::PointerButton {
         pos,
         button: PointerButton::Primary,
@@ -92,7 +92,7 @@ fn button(h: &mut Window, pos: Pos2, pressed: bool) {
 }
 
 /// Takes hold at `from` and goes to `to` without letting go.
-fn hold(h: &mut Window, from: Pos2, to: Pos2) {
+pub(crate) fn hold(h: &mut Window, from: Pos2, to: Pos2) {
     h.event(Event::PointerMoved(from));
     h.run_steps(2);
     button(h, from, true);
@@ -102,13 +102,13 @@ fn hold(h: &mut Window, from: Pos2, to: Pos2) {
     }
 }
 
-fn drag(h: &mut Window, from: Pos2, to: Pos2) {
+pub(crate) fn drag(h: &mut Window, from: Pos2, to: Pos2) {
     hold(h, from, to);
     button(h, to, false);
 }
 
 /// Presses a key with the keyboard on the block of `name`.
-fn press(h: &mut Window, name: &str, modifiers: Modifiers, key: Key) {
+pub(crate) fn press(h: &mut Window, name: &str, modifiers: Modifiers, key: Key) {
     h.get_by_label_contains(&format!("{name}, ")).focus();
     h.run_steps(2);
     h.key_press_modifiers(modifiers, key);
@@ -195,7 +195,7 @@ fn a_move_keeps_what_was_typed_into_the_file_meanwhile() {
 #[test]
 fn widgets_do_not_act_while_the_parts_are_arranged() {
     let (bench, supply) = with_supply("psu", GRID);
-    let mut h = open(&bench);
+    let mut h = open_high(&bench);
     until(&mut h, "the values", |h| shows(h, "Voltage: 0.000 V"));
     allow(&mut h);
     until(&mut h, "the control", |h| !is_off(h, "Output on"));
@@ -226,9 +226,16 @@ fn an_error_in_the_file_ends_arranging_and_says_why() {
 }
 
 #[test]
-fn a_panel_without_places_has_its_lock_off() {
+fn a_panel_without_places_is_unlocked_and_gives_a_part_away() {
     let (bench, _supply) = with_supply("psu", SUPPLY);
-    let mut h = open(&bench);
+    let mut h = open_high(&bench);
     until(&mut h, "the panel", |h| shows(h, "Set voltage: 5.000"));
-    assert!(is_off(&h, "Arrange"));
+    h.get_by_label("Arrange").click_accesskit();
+    until(&mut h, "its parts to pick", |h| shows(h, "Voltage, a part in the order of the text"));
+    press(&mut h, "Current", Modifiers::NONE, Key::Delete);
+    let without = without_line(SUPPLY, "reading i ");
+    until(&mut h, "the file without the part", |_| text(&bench) == without);
+    undo(&bench);
+    assert_eq!(text(&bench), SUPPLY);
+    until(&mut h, "the part again", |h| shows(h, "Current, a part in the order of the text"));
 }

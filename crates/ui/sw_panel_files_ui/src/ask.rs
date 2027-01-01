@@ -1,6 +1,7 @@
 //! What the person asked of a panel in one frame.
 
-use crate::arrange::Places;
+use sw_panel_files::add::Addition;
+use sw_panel_files::step::Step;
 use sw_panel_files::{NodeIndex, UseIndex};
 use ww_self::ValueOwned;
 
@@ -29,6 +30,12 @@ pub(crate) enum Ask {
     Allow,
     /// The parts to be unlocked for arranging, or locked again.
     Arrange,
-    /// The parts to stand in these places.
-    Move(Places),
+    /// A step of arranging, for the file of the panel.
+    Step(Step),
+    /// A new part, of an item of the device under `role` where it shows one.
+    Add { new: Box<Addition>, role: Option<String> },
+    /// The part with this id to be the one that the next step is about.
+    Pick(String),
+    /// The board with this id to be arranged, inside a part of another one; `None` for those of the panel itself.
+    Inside(Option<String>),
 }

@@ -61,6 +61,7 @@ fn dragged(track: TrackId, field: &Field, lane: &str) -> Option<DraggedField> {
         } else {
             FieldKind::Words
         },
+        item: None,
     })
 }
 

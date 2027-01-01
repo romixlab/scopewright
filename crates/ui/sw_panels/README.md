@@ -15,6 +15,8 @@ chart through `puck::chart`.
 `preview` says where a window shows what a camera sees now. A panel calls `preview::tell` as it draws one, and the app
 blanks the place on each picture and film an agent gets.
 
+`tell_made` and `take_made` hand a panel file made in one window to its tile, which opens unlocked (DEV-43).
+
 `pictured` says whether the pixels of a pass go into a picture or a film, so a panel leaves out what is for the person at the
 window alone.
 
