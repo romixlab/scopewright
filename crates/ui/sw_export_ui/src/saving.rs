@@ -68,15 +68,44 @@ impl SavePicker for System {
     }
 }
 
-/// Puts the path that the dialog `browsing` answered into `path`, `confirmed` there; or says in `failed` why none opened.
+/// What the person picked in the system's dialog.
+pub(crate) struct Picked {
+    path: String,
+    /// Whether a file was there then: the dialog asked about that one. A file that comes later was shown to nobody.
+    was_there: bool,
+}
+
+impl Picked {
+    /// Whether the person agreed in the dialog to write over the file at `path`.
+    pub(crate) fn replaces(&self, path: &str) -> bool {
+        self.was_there && self.path == path
+    }
+
+    /// The folder of the file.
+    pub(crate) fn folder(&self) -> Option<&str> {
+        Path::new(&self.path).parent()?.to_str()
+    }
+}
+
+/// What the dialog `asked` answers, and whether a file is there as it does.
+pub(crate) async fn pick(asked: BoxFuture<'static, Result<Option<PathBuf>, String>>) -> Result<Option<Picked>, Failed> {
+    let picked = asked.await.map_err(Failed::new)?;
+    Ok(picked.map(|path| Picked {
+        path: path.to_string_lossy().into_owned(),
+        // one that cannot be looked up counts as new: the export then asks
+        was_there: path.exists(),
+    }))
+}
+
+/// Puts what the dialog `browsing` answered into `path` and `picked`; or says in `failed` why none opened.
 pub(crate) fn browsed(
-    browsing: &mut Option<Promise<Option<PathBuf>, Failed>>,
-    (path, confirmed, failed): (&mut String, &mut Option<String>, &mut Option<String>),
+    browsing: &mut Option<Promise<Option<Picked>, Failed>>,
+    (path, picked, failed): (&mut String, &mut Option<Picked>, &mut Option<String>),
 ) {
     match taken(browsing) {
-        Some(Ok(Some(picked))) => {
-            *path = picked.to_string_lossy().into_owned();
-            *confirmed = Some(path.clone());
+        Some(Ok(Some(answer))) => {
+            path.clone_from(&answer.path);
+            *picked = Some(answer);
         }
         Some(Err(why)) => *failed = Some(why.to_string()),
         Some(Ok(None)) | None => {}

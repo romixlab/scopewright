@@ -6,7 +6,7 @@ use crate::layers::Below;
 use crate::model::{self, Agreed, Asks, Loaded, Order, Started, TASK, taken};
 use crate::request::ExportSource;
 use crate::running::{Ended, Running};
-use crate::saving::{self, Last, file_name, picker, with_extension};
+use crate::saving::{self, Last, Picked, file_name, picker, with_extension};
 use crate::settings::{self, Given};
 use crate::{kinds, preview};
 use egui::{Context, Ui};
@@ -75,9 +75,9 @@ pub(crate) struct DataPart {
     path: String,
     /// The path the window filled in itself: another kind gets another name.
     suggested: String,
-    /// The path the system's dialog answered: it asked about a file already there itself.
-    confirmed: Option<String>,
-    browsing: Option<Promise<Option<PathBuf>, Failed>>,
+    /// What the system's dialog answered: it asked about a file already there itself.
+    picked: Option<Picked>,
+    browsing: Option<Promise<Option<Picked>, Failed>>,
     copying: Option<Promise<String, Failed>>,
     stage: Stage,
     /// Whether the job goes on without the window.
@@ -103,7 +103,7 @@ impl DataPart {
             preview: None,
             path: String::new(),
             suggested: String::new(),
-            confirmed: None,
+            picked: None,
             browsing: None,
             copying: None,
             stage: Stage::Choosing,
@@ -172,9 +172,9 @@ impl DataPart {
         true
     }
 
-    /// What the person agreed to before the export starts: the path, where they chose it in the system's dialog.
+    /// What the person agreed to before the export starts: the file at the path, where the system's dialog asked about it.
     fn agreed(&self) -> Agreed {
-        if self.confirmed.as_ref() == Some(&self.path) {
+        if self.picked.as_ref().is_some_and(|picked| picked.replaces(&self.path)) {
             Agreed::Path
         } else {
             Agreed::Nothing
@@ -194,7 +194,7 @@ impl DataPart {
                 Err(error) => self.failed = Some(error.to_string()),
             }
         }
-        saving::browsed(&mut self.browsing, (&mut self.path, &mut self.confirmed, &mut self.failed));
+        saving::browsed(&mut self.browsing, (&mut self.path, &mut self.picked, &mut self.failed));
         let open = self.follow(ctx, api);
         let waits = self.loading.is_some() || self.previewing.is_some() || self.browsing.is_some() || self.copying.is_some();
         if waits || self.keeping.is_some() || matches!(self.stage, Stage::Starting(_)) {
@@ -301,7 +301,7 @@ impl DataPart {
     fn start(&mut self, (ctx, api): (&Context, &Api), of: &Of<'_>, agreed: Agreed) {
         let Ok(what) = self.what(of) else { return };
         self.failed = None;
-        if let Some(folder) = self.confirmed.as_ref().and_then(|path| std::path::Path::new(path).parent()?.to_str()) {
+        if let Some(folder) = self.picked.as_ref().and_then(Picked::folder) {
             Last::Folder.keep(ctx, folder.to_owned());
         }
         let order = Order {
@@ -400,7 +400,7 @@ impl DataPart {
             let extensions = (old.extension.as_str(), format.extension.as_str());
             self.path = with_extension(&self.path, extensions);
             self.suggested = with_extension(&self.suggested, extensions);
-            self.confirmed = None;
+            self.picked = None;
             if let Some(kind) = of.kind {
                 let (sort, _) = kinds::sort(kind, of.source.is_sound);
                 Last::Format(sort).keep(ui.ctx(), format.id.as_str().to_owned());
@@ -462,7 +462,7 @@ impl DataPart {
             // A path typed whole goes before the last folder.
             let suggested = PathBuf::from(folder).join(&self.path);
             let picked = picker.save(suggested, label, extension);
-            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| async move { picked.await.map_err(Failed::new) }));
+            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| saving::pick(picked)));
         }
     }
 

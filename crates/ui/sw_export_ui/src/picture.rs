@@ -10,7 +10,7 @@ mod writing;
 use crate::button::Button;
 use crate::model::{TASK, taken};
 use crate::request::{PictureOf, PictureRequest, PictureView};
-use crate::saving::{self, Last, file_name, with_extension};
+use crate::saving::{self, Last, Picked, file_name, with_extension};
 use egui::{Color32, Context, Theme, Ui, Vec2};
 use egui_wgpu::RenderState;
 use eventfull_export_picture::{Drawing, ExportError, Offscreen, PictureError, PictureFact, PictureSize, Pixels, Readback, Readiness};
@@ -133,8 +133,8 @@ pub(crate) struct PicturePart {
     /// The path the window filled in itself: another view gets another name.
     suggested: String,
     /// The path the system's dialog answered: it asked about a file already there itself.
-    confirmed: Option<String>,
-    browsing: Option<Promise<Option<PathBuf>, Failed>>,
+    picked: Option<Picked>,
+    browsing: Option<Promise<Option<Picked>, Failed>>,
     stage: Stage,
     /// The picture small, as the preview.
     thumb: Thumb,
@@ -155,7 +155,7 @@ impl PicturePart {
             scale: SCALE_FIRST,
             path: String::new(),
             suggested: String::new(),
-            confirmed: None,
+            picked: None,
             browsing: None,
             stage: Stage::Choosing,
             thumb: Thumb::default(),
@@ -193,7 +193,7 @@ impl PicturePart {
         let extensions = (self.format().extension(), format.extension());
         self.path = with_extension(&self.path, extensions);
         self.suggested = with_extension(&self.suggested, extensions);
-        self.confirmed = None;
+        self.picked = None;
         self.format = Some(format);
     }
 
@@ -246,7 +246,7 @@ impl PicturePart {
         view: &mut dyn DrawsPicture,
     ) -> bool {
         match button {
-            Button::Export if self.confirmed.as_ref() == Some(&self.path) => self.start(ctx, state, shown, view),
+            Button::Export if self.picked.as_ref().is_some_and(|picked| picked.replaces(&self.path)) => self.start(ctx, state, shown, view),
             Button::Export => {
                 self.failed = None;
                 if let Ok(path) = whole(&self.path, Last::Folder.read(ctx)) {
@@ -267,7 +267,7 @@ impl PicturePart {
     /// Takes the answers that came and does the next step; `false` once the file is written.
     pub(crate) fn poll(&mut self, ctx: &Context, state: Option<&RenderState>, shown: &Shown<'_>, view: &mut dyn DrawsPicture) -> bool {
         self.remember(ctx);
-        saving::browsed(&mut self.browsing, (&mut self.path, &mut self.confirmed, &mut self.failed));
+        saving::browsed(&mut self.browsing, (&mut self.path, &mut self.picked, &mut self.failed));
         if self.browsing.is_some() || !matches!(self.stage, Stage::Choosing | Stage::Exists) {
             ctx.request_repaint();
         }

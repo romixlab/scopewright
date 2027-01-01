@@ -55,7 +55,7 @@ pub(crate) enum Started {
 pub(crate) enum Agreed {
     /// One new file at the path they typed.
     Nothing,
-    /// The file at the path, also over one that is there: the system's dialog asked about it.
+    /// The file at the path, over the one that was there when the system's dialog asked about it.
     Path,
     /// These files, over those shown as being there.
     Files(Vec<ExportTargetOwned>),
