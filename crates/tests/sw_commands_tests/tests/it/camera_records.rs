@@ -6,19 +6,22 @@ use crate::record::{of_pw0, recorded, tracks};
 use crate::strays::{killed, saved, strays};
 use crate::{Bench, TokioTasks, WALL_ZERO};
 use eventfull_camera_in::{Ask, CameraInput as _, CameraStream as _, FakeCamera, FakeInput, FourCc, read_picture};
-use eventfull_packets::{TrackFile, packet_bytes};
+use eventfull_core::Packet;
+use eventfull_packets::packet_bytes;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use sw_api::Scopewright as _;
-use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TrackRef};
+use sw_api_types::{RunId, SessionTime, SourceRefOwned, TapeRun, TrackRef};
 use sw_camera_api::{Camera as _, CameraState};
 use sw_camera_take::DELAY_MAX;
-use sw_capture::Captures;
 use sw_capture::eventfull_store::describe::track_def_id;
+use sw_capture::{Captures, Ticks};
 use sw_capture_api::Capture as _;
 use sw_commands::{Commands, Limits, Tick};
+use sw_reader::{ALL_TIME, TrackReader, TrackSource};
 use sw_session_host::Clock;
 use wire_weaver::call::BoxFuture;
+use ww_api::prelude::DeserializeShrinkWrap as _;
 use ww_si::prefix::Milli;
 use ww_si::units::Ampere;
 use ww_si::{Count, Fixed, Nanos};
@@ -65,7 +68,7 @@ fn on_hand() -> (Bench, Arc<HandClock>) {
     (bench, hand)
 }
 
-/// The lane of the camera in `captures`.
+/// The lane of the camera in `captures`, in a run that is written or in one that is closed.
 fn lane(captures: &Captures) -> TrackRef {
     let snapshot = captures.store().snapshot().expect("the store reads");
     let of_run = |run| {
@@ -73,7 +76,12 @@ fn lane(captures: &Captures) -> TrackRef {
         let lane = described.tracks.values().find(|def| def.label == "Fake webcam").map(track_def_id);
         lane.map(|track| TrackRef { run, track })
     };
-    snapshot.runs.keys().find_map(|run| of_run(*run)).expect("the camera has a lane")
+    snapshot
+        .runs
+        .keys()
+        .chain(&snapshot.closed)
+        .find_map(|run| of_run(*run))
+        .expect("the camera has a lane")
 }
 
 /// Records the camera and the current of `pw0`.
@@ -97,20 +105,37 @@ fn milliamperes(current: i32) -> Fixed<Ampere, Milli, i32> {
     Fixed::new(current)
 }
 
+/// The ticks from the clock of `run`, the time of day of the PC, to the session's clock, which the test moves.
+fn shift(captures: &Captures, run: RunId) -> Option<Ticks> {
+    let store = captures.store();
+    let described = store.described(run).expect("described");
+    let mut shifts = described
+        .clocks
+        .values()
+        .map(|clock| captures.placement().shift(store.clock_names().name(run, clock.key())));
+    shifts.next().expect("a clock")
+}
+
 /// When the first lit frame of the lane `at` starts, in session time.
 fn first_lit(captures: &Captures, at: TrackRef, count: u64) -> i64 {
     let format = FakeInput::new([FakeCamera::webcam()])
         .open(ID, Ask::new(FourCc::MJPG, 1_920, 1_080, 30))
         .map(|stream| stream.info().format)
         .expect("opens");
-    let mut file = TrackFile::open(captures.store(), at.run, at.track).expect("opens");
-    let lit = (0..count).find_map(|number| {
-        let item = file.item(number).expect("reads").expect("held");
-        let packet = item.packet().expect("a packet");
+    // as the app reads a run that is closed, of a project in memory too
+    let source = TrackSource::Stored {
+        run: at.run,
+        held: Box::new(captures.store().read_relations(at.run).expect("held")),
+    };
+    let reader = TrackReader::open(&source, at.track, Ticks(0), 0).expect("reads").expect("a track");
+    let items: Vec<_> = reader.items(&ALL_TIME).expect("reads").map(|item| item.expect("reads")).collect();
+    assert_eq!(items.len() as u64, count, "every frame is there");
+    let lit = items.iter().find_map(|item| {
+        let packet = Packet::from_ww_bytes(&item.payload).expect("a packet");
         let picture = read_picture(&format, packet_bytes(&packet).expect("padded")).expect("a picture");
-        picture.lit.then_some(item.start)
+        picture.lit.then_some(item.start.0)
     });
-    lit.expect("the flash was seen") - WALL_ZERO.0
+    lit.expect("the flash was seen") + shift(captures, at.run).expect("its clock stands on the session's").0
 }
 
 #[tokio::test]

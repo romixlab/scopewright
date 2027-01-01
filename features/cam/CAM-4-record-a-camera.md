@@ -7,6 +7,7 @@ code:
   - crates/domain/sw_camera_in/src
   - crates/domain/sw_camera_take/src
   - crates/domain/sw_take/src
+  - crates/domain/sw_session_clock/src/lib.rs
   - crates/domain/sw_recording/src/outside.rs
   - crates/domain/sw_commands/src/camera_leave.rs
   - crates/domain/sw_commands/src/camera_inputs.rs
