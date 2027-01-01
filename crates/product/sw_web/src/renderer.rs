@@ -13,10 +13,11 @@ pub(crate) fn order(wanted: Choice) -> [Choice; 2] {
 
 /// What the page says when it can draw with none of the backends, each with its reason in `refused`.
 pub(crate) fn neither(refused: &[Refused]) -> String {
-    let reasons: Vec<&str> = refused.iter().map(|refused| refused.why.as_str()).collect();
+    let reasons: Vec<String> = refused.iter().map(|refused| format!("{}: {}", refused.name(), refused.why)).collect();
     format!(
-        "Scopewright did not start: this browser can draw it with neither WebGPU nor WebGL2. {} \
-         Turn on hardware acceleration in the browser's settings, or open this page in another browser, then reload it.",
+        "Scopewright did not start. It draws with the graphics card, and here it can use neither WebGPU nor WebGL2, the two ways \
+         a browser gives a page to it. {} Turn on hardware acceleration in the browser's settings, then reload this page. Or open \
+         it in a current Chrome, Edge, Firefox or Safari: each of them has WebGL2.",
         reasons.join(" ")
     )
 }

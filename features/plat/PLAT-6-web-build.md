@@ -29,7 +29,8 @@ agents:
 
 - WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and a setting say which comes first. A device's
   page is plain http, where browsers offer WebGL2 alone. A backend that does not start leaves the other, and a toast says
-  why. The bottom bar names the one in use; a click there opens the Drawing settings.
+  why. The bottom bar names the one in use; a click there opens the Drawing settings. Each start has a canvas of its own, as
+  a canvas keeps the first interface it gave. Where neither starts, the page names the reason for each and the browsers that work.
 - The page connects to the device that served it, or to `?device=ws://...`. The device is taken from what it answers:
   the generic view (DEV-5) opens with one dedicated panel of each kind its API has, one with live values in front.
 - No hub stands between the page and its device, so the page's own connection steers the device's clock onto UTC. The

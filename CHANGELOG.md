@@ -581,6 +581,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
 - The README shows the demo, how to install, what works with and without a Portwright, and what is unfinished (PLAT-60).
 - Captures and streams of a logic analyzer store only where the channels change, so quiet lines take little room (LA-1).
 - A filter track of `id >= 256` is named "id from 256", not by the number just below it (TL-263).

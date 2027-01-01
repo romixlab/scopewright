@@ -114,7 +114,7 @@ offers it, and with WebGL2 elsewhere. The bottom bar shows which one draws now, 
 opens the Drawing page of the app's settings, which sets another default for the browser.
 Browsers offer WebGPU only on pages from `https` or `localhost`. A page that a
 device serves over plain `http` therefore always uses WebGL2. If the interface you ask for does not start, the app
-draws with the other one and says so.
+draws with the other one and says so. If neither starts, the page names the reason for each, and the browsers that work.
 
 ### A link to a place
 
