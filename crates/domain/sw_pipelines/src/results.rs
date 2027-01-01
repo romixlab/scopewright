@@ -1,6 +1,6 @@
 //! What a program writes: tracks of a run of the project, under names the app gives them.
 
-use eventfull_feed::{EventItems, EventRef, FeedSample, RunTrack, Runs, RunsError, WriteItems};
+use eventfull_feed::{EventItems, EventRef, FeedSample, LevelsBatch, RunTrack, Runs, RunsError, WriteItems};
 use eventfull_feed_api::{Gap, HowOwned, Input, Late, Position, RunId};
 use eventfull_feed_store::{OutputError, StoreOutput, StoreReader, StoreRuns, StoreSource};
 use std::collections::BTreeSet;
@@ -186,6 +186,12 @@ impl WriteItems for ResultWriter {
 
     fn push_flagged<T: FeedSample>(&mut self, track: TrackNum, values: &[T], flags: u32) -> Result<(), WriteError> {
         Ok(self.output.push_flagged(track, values, flags)?)
+    }
+
+    fn push_levels(&mut self, batch: &LevelsBatch) -> Result<(), WriteError> {
+        let changes: u64 = batch.runs.iter().map(|run| run.changes.len() as u64).sum();
+        self.named.add((batch.from, batch.to), Count::new(changes));
+        Ok(self.output.push_levels(batch)?)
     }
 
     fn gap(&mut self, gap: Gap) -> Result<(), WriteError> {

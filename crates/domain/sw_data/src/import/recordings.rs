@@ -15,8 +15,8 @@ use core::cell::Cell;
 use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::task::{Context, Poll};
-use eventfull_feed::{EventRef, FeedSample, RunsError, WriteItems};
-use eventfull_feed_api::{Gap, HowOwned, Late, RunId};
+use eventfull_feed::{EventRef, FeedSample, LevelsBatch, RunsError, WriteItems};
+use eventfull_feed_api::{Gap, HowOwned, Late, Limits, RunId};
 use eventfull_reader_api::{
     BeginError, FoundOwned, JobEnd, ReaderInfoOwned, RecordingOwned, RecordingSink, RestOwned, WantedOwned, WantedRecordingOwned,
 };
@@ -157,18 +157,22 @@ fn pour<S: RecordingSink>(
         .map_err(|error| run_error(work.listed, error))
 }
 
+/// The most bytes of one definition of a track: that of a bank names each of its signals. No message is longer either.
+const DEFINITION_MAX: Bytes<u32> = Bytes::new(4 << 20);
+
 /// The feed of `readers`, one for as long as they live.
 ///
 /// That of the readers in place has no timer: where the app has threads, the one that waits looks at the stop by itself many
 /// times a second, also while the disk is stuck.
 pub(super) fn link_to(readers: &OwnReaders) -> FeedLink<'_> {
-    match readers {
+    let link = match readers {
         #[cfg(not(target_arch = "wasm32"))]
         OwnReaders::Program(own) => FeedLink::new(Arc::new(eventfull_module_host::TokioTimer::start()), move |request| async move {
             own.program().attach(&CallContext::local(), request).await
         }),
         OwnReaders::Here(module) => FeedLink::in_app(|request, carrier| module.attach(request, carrier)),
-    }
+    };
+    link.with_limits(Limits { definition: DEFINITION_MAX, ..Limits::DEFAULT })
 }
 
 /// Every track of every recording that was `found`, and no table.
@@ -295,6 +299,10 @@ impl<W: WriteItems> WriteItems for Watched<W> {
 
     fn push_flagged<T: FeedSample>(&mut self, track: TrackNum, values: &[T], flags: u32) -> Result<(), W::Error> {
         self.does(|writer| writer.push_flagged(track, values, flags))
+    }
+
+    fn push_levels(&mut self, batch: &LevelsBatch) -> Result<(), W::Error> {
+        self.does(|writer| writer.push_levels(batch))
     }
 
     fn gap(&mut self, gap: Gap) -> Result<(), W::Error> {
