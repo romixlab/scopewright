@@ -174,6 +174,15 @@ async fn noise_alone_and_a_time_without_a_move_give_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_recording_that_ended_before_the_move_is_not_looked_at() {
+    let bench = Bench::on_files();
+    with_robot(&bench, &[Motor { encoder: 4_096, gear: 1, sign: 1.0, start: 0.0, went: 90.0 }]).await;
+    let [during, after] = [0, 2].map(|nth| wanted("j1", nth, None));
+    assert_eq!(find(&bench, during).await.looked_at, Count::new(2), "the motor and the supply");
+    assert_eq!(find(&bench, after).await.looked_at, Count::new(0), "it lasted one slot");
+}
+
+#[tokio::test(start_paused = true)]
 async fn two_motors_that_moved_are_two_candidates_and_a_speed_is_none() {
     let bench = Bench::on_files();
     with_robot(&bench, &[Motor { encoder: 4_096, gear: 1, sign: 1.0, start: 0.0, went: 90.0 }]).await;
