@@ -2,13 +2,14 @@
 //! hardware leaves what let it run for the act its device writes.
 
 pub use sw_calls::BINDINGS_MAX;
-pub(crate) use sw_calls::{Args, Binding, BindingKey, Bindings, Leave};
+pub(crate) use sw_calls::{Args, Binding, BindingKey, Leave};
 
 use crate::camera_leave;
-use crate::far_reads::{self, Reading};
+use crate::far_reads::{self};
 use crate::held;
 use crate::marks;
 use crate::process::Process;
+use crate::process::far_leaves::Reading;
 use crate::reaching::{self, Asks, CLOSING};
 use crate::read_only;
 use crate::sending;

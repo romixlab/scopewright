@@ -4,15 +4,11 @@
 //! is no report. The gate refuses every command but `draft` and `outcome` to all actors but a person, whatever the
 //! policy says. An agent hears what became of its draft in one word, and nothing of what the person changed.
 
-mod drafts;
-
+use crate::Commands;
 use crate::ports::reports::ReportAnswer;
 use crate::ports::reports::ReportAsked;
 use crate::ports::reports::ReportDesk;
 use crate::ports::reports::ReportFilled;
-pub(crate) use drafts::Drafts;
-
-use crate::Commands;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_areas::AreaHold;

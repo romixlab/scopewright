@@ -1,8 +1,9 @@
 //! What the scripts need of the process (SCR-1), and the scripts as the app reads them.
 
 use crate::process::Process;
+use crate::process::works::Program;
 use crate::state::Session;
-use crate::working::{Program, fixed_to};
+use crate::working::fixed_to;
 use crate::{Commands, Served};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
