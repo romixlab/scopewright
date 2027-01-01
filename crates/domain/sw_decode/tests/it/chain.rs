@@ -107,10 +107,11 @@ fn an_item_is_read_as_soon_as_the_first_wrote_it() {
 #[test]
 fn the_run_of_the_second_names_what_the_first_read() {
     let written = Written::new();
-    let first = written.pass().run();
-    let track = joined(&written.captures, first);
-    let second = Pass::begin(&written.captures, &second(), (first, &[track]), 3).expect("it begins").run();
-    let record = written.captures.store().run_record(second).expect("its record");
+    // a pass that is dropped gives its run up, so both stay
+    let first = written.pass();
+    let track = joined(&written.captures, first.run());
+    let second = Pass::begin(&written.captures, &second(), (first.run(), &[track]), 3).expect("it begins");
+    let record = written.captures.store().run_record(second.run()).expect("its record");
     let read: Vec<RunId> = record.inputs.iter().map(|input| input.run).collect();
     assert_eq!(read, [written.run()], "the run of the first may go before it");
 }
