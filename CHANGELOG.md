@@ -581,6 +581,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- `sw-web` completes in bash, zsh and fish, takes `--color`, and its `--version` names the commit (PLAT-6).
 - The README shows the demo, how to install, what works with and without a Portwright, and what is unfinished (PLAT-60).
 - A filter track of `id >= 256` is named "id from 256", not by the number just below it (TL-263).
 - The start text of agents tells what each tool does, how to ask `guide`, and the areas (AI-31).

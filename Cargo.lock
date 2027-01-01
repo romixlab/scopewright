@@ -15178,6 +15178,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+ "vc_build",
+ "vc_complete",
  "vc_ui",
  "wasm-bindgen-cli-support",
  "ww_si",
@@ -16326,6 +16328,11 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "vc_build"
+version = "0.3.6"
+source = "git+https://github.com/vhrdtech/vhrd_cli#62cd460a23b98f87fed710dec607d1981e169604"
 
 [[package]]
 name = "vc_complete"
