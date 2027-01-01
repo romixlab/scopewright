@@ -1,0 +1,65 @@
+---
+id: REC-27
+title: Keep rules for long recordings
+status: wip
+summary: A rule of a track holds its newest minute or size and keeps all of it around errors a decoder found; the rest goes.
+code:
+  - crates/contracts/sw_session_api/src/keep_rules.rs
+  - crates/contracts/sw_items/src/keep_rule.rs
+  - crates/domain/sw_capture/src/keep.rs
+  - crates/domain/sw_capture/src/keep
+  - crates/domain/sw_decode/src/keeping.rs
+  - crates/domain/sw_attach/src/decoding/keeping.rs
+  - crates/domain/sw_session/src/keep_rules.rs
+  - crates/domain/sw_commands/src/session/keep_rules.rs
+  - crates/domain/sw_commands/src/session/keep_rules
+  - crates/domain/sw_commands/src/keep_told.rs
+  - crates/ui/sw_timeline_ui/src/keep_rules.rs
+  - crates/ui/sw_timeline_ui/src/keep_rules
+tests:
+  - crates/domain/sw_capture/tests/it/keep.rs
+  - crates/tests/sw_commands_tests/tests/it/keep_rules.rs
+  - crates/ui/sw_timeline_ui/tests/it/keep_rules.rs
+related: [REC-25, DEC-11, TL-366]
+agents:
+  area: record
+  can: Hold only the newest part of a recorded track, and all of it around errors or other items.
+  reach: [session.keep_rules]
+  lacks: A project in a file on disk keeps the whole track.
+  words: [ring buffer, retention, drop, memory]
+---
+
+"Keep rule..." in a lane's menu sets how much of a recorded track is held. Without a rule all of it stays: the rule is the
+permission to let go of data.
+
+- The newest part always stays: a time, a size, or the one of both that is reached first.
+- Older data stays around items: errors, items of a kind such as `0x50`, or markers set while it records. Each has its own
+  time before and after. Items are those of every decoder that reads the track, or of one.
+- A piece goes only once every decoder attached to the track has read it. A decoder attached to the output of another counts
+  too. A decoder that is paused or detached holds nothing.
+- Tracks that decoders and analyses make stay whole, and take no rule.
+
+Four settings belong to the rule:
+
+- A decoder that hangs or failed: its data waits up to 64 MiB. Then the oldest goes unread and a notice says so, or the
+  recording stops.
+- The kept parts are full, at 256 MiB at first: the first ones stay, or the newest.
+- A thin overview of what went, on at first. It is saved with the rule and has no effect yet.
+- What is written to disk while the session is recorded there. It is saved with the rule and has no effect yet.
+
+How it shows:
+
+- The head of the lane has a sign: `on`, `behind`, `next time`, `stopped` or `no effect`. Its tooltip tells what is held, what
+  went and which decoder holds data back. A click opens the dialog.
+- What went draws as a hole of the lane, which says that the rule let it go and why.
+
+Limits:
+
+- A rule lets go of data in memory alone. A project in a file on disk keeps all of the track.
+- A rule begins with a recording. One set while the track records begins with the next, unless that recording began under a
+  rule. Changing or clearing it takes effect at once.
+- Values that hold until the next, such as levels and states, take no rule.
+
+`session.keep_rules.set` has the effect `destructive`, as what goes does not come back: an undo only ends the rule. `clear` and
+`keep` are edits, `list` reads. `keep` holds a stretch by hand and tells how much of it is gone already. The rules are saved with
+the project.

@@ -68,6 +68,9 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"execute","arguments":{"path":"capture.stop"}}
 ```
 
+A long recording can hold only its newest part: `session.keep_rules.set` gives a track a time or a size, and what it stays whole
+around, such as `Errors` of a decoder. The rest goes for good, so ask the person first. `session.keep_rules.list` tells what went.
+
 To catch a boot: record first, then switch the device's supply off and on (topic `devices`), then read.
 `session.project.save_as` keeps the project in a file; it asks the person, unless you made the project. Topic `find` reads what was recorded.
 

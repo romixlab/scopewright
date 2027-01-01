@@ -73,9 +73,9 @@ pub struct KeepRule<'i> {
     pub hung: KeepHung,
     /// What happens when `kept_max` is reached.
     pub full: KeepFull,
-    /// A thin overview of what goes stays: a few values for each stretch.
+    /// A thin overview of what goes stays: a few values for each stretch. Saved with the rule; it has no effect yet.
     pub overview: bool,
-    /// What of the track is written to disk.
+    /// What of the track is written to disk. Saved with the rule; it has no effect yet: a project on the disk keeps all of it.
     pub disk: KeepDisk,
 }
 
