@@ -201,23 +201,59 @@ fn the_browsers_dialog_gives_a_file_that_save_writes_again() {
     assert_eq!(page.did(), ["dialog", "wrote", "wrote"]);
 }
 
-#[test]
-fn a_failed_save_offers_save_as() {
-    let page = Page::new(Saves::PageFile);
-    let (_session, mut h) = app_in(&page);
+/// A session in `page` that was saved once and whose next save failed, with the list of messages open. The page goes on failing.
+fn failed_save(page: &Arc<Page>) -> (TestSession, Harness<'static, Settled>) {
+    let (session, mut h) = app_in(page);
     save_as(&mut h);
     until(&mut h, "the first save", |h| h.query_by_label_contains("Saved to").is_some());
     h.run_steps(10);
     page.held().fails = Some("the disk is full");
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);
     until(&mut h, "the failure", |h| h.query_by_label_contains("the disk is full").is_some());
-    page.held().fails = None;
     h.get_by_label_contains("Messages: ").click();
     until(&mut h, "the list of messages", |h| h.query_by_label("Save as…").is_some());
     // The list grows to its place in its first frames.
     h.run_steps(10);
+    (session, h)
+}
+
+/// Waits until the message that starts with `start` says that a later save worked, and offers nothing any more.
+fn assert_ended(h: &mut Harness<'static, Settled>, start: &str) {
+    until(h, "the end of the failure", |h| h.query_by_label_contains("A later save worked").is_some());
+    h.run_steps(10);
+    assert!(h.query_by_label_contains(start).is_some(), "the message stays in the list");
+    assert!(h.query_by_label("Save as…").is_none(), "there is nothing to save elsewhere any more");
+}
+
+#[test]
+fn a_failed_save_offers_save_as() {
+    let page = Page::new(Saves::PageFile);
+    let (_session, mut h) = failed_save(&page);
+    page.held().fails = None;
     h.get_by_label("Save as…").click();
     until(&mut h, "the dialog again", |_| page.did() == ["dialog", "wrote", "dialog", "wrote"]);
+}
+
+#[test]
+fn a_failed_save_ends_once_a_save_works() {
+    let page = Page::new(Saves::PageFile);
+    let (_session, mut h) = failed_save(&page);
+    page.held().fails = None;
+    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    assert_ended(&mut h, "Save failed: ");
+}
+
+#[test]
+fn a_failed_save_ends_once_save_as_works() {
+    let page = Page::new(Saves::PageFile);
+    let (_session, mut h) = failed_save(&page);
+    page.held().fails = None;
+    h.get_by_label("Save as…").click();
+    until(&mut h, "the second save", |_| page.did() == ["dialog", "wrote", "dialog", "wrote"]);
+    // the offer closed the list
+    h.run_steps(10);
+    h.get_by_label_contains("Messages: ").click();
+    assert_ended(&mut h, "Save failed: ");
 }
 
 #[test]

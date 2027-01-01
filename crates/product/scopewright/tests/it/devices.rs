@@ -442,10 +442,20 @@ fn a_page_whose_device_has_older_firmware_says_so_and_tries_again() {
     assert!(!error.contains("one network client"), "{error}");
     crate::keep::until(&mut h, "the device's row", |h| h.query_by_label("versions differ").is_some());
     h.get_by_label(&error);
+    h.get_by_label_contains("Messages: ").click();
+    crate::keep::until(&mut h, "the warning", |h| {
+        h.query_by_label_contains("did not open: the Devices page says why").is_some()
+    });
+    h.run_steps(10);
+    h.get_by_label_contains("Messages: ").click();
+    h.run_steps(10);
 
     update.send(()).expect("the device waits for it");
     is_updated.recv().expect("the device was updated");
     h.get_by_label("Connect").click();
     crate::keep::until(&mut h, "the updated device", |h| h.query_by_label("connected").is_some());
     assert!(h.query_by_label("versions differ").is_none());
+    h.get_by_label_contains("Messages: ").click();
+    crate::keep::until(&mut h, "the end of the warning", |h| h.query_by_label_contains("It is connected now").is_some());
+    assert!(h.query_by_label_contains("the Devices page says why").is_none(), "the warning is over");
 }

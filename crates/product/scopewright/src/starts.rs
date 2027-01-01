@@ -29,6 +29,11 @@ impl Starts {
         self.devices.failed()
     }
 
+    /// Whether the device the hub lists under `key` is connected, as last read.
+    pub(crate) fn is_connected(&self, key: &str) -> bool {
+        self.connected.iter().any(|device| device.key == key)
+    }
+
     /// Brings the view of the first connected device to the front; why not, when it cannot.
     pub(crate) fn open_device(&mut self) -> Result<(), String> {
         let first = self.connected.first().ok_or("No device is connected any more")?;

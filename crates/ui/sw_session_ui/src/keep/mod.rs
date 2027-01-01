@@ -85,6 +85,8 @@ pub struct Keeper {
     /// A save this window sent waits for its answer.
     sending_save: bool,
     notices: Vec<Notice>,
+    /// The sessions saved since the app took them.
+    saved: Vec<SessionId>,
     /// Names the scripts that a close stops, once the app gave it.
     scripts: Option<RunningScripts>,
     /// The save's entry in the bar's jobs, while one runs; dropped, it leaves.
@@ -108,6 +110,7 @@ impl Keeper {
             closing: None,
             sending_save: false,
             notices: Vec::new(),
+            saved: Vec::new(),
             scripts: None,
             job: None,
         }
@@ -150,6 +153,11 @@ impl Keeper {
     /// expected soon, the oldest data dropped.
     pub fn take_notices(&mut self) -> Vec<Notice> {
         std::mem::take(&mut self.notices)
+    }
+
+    /// The sessions this window saved since the last call.
+    pub fn take_saved(&mut self) -> Vec<SessionId> {
+        std::mem::take(&mut self.saved)
     }
 
     /// The caller's session, once read.
@@ -289,13 +297,19 @@ impl Keeper {
                 self.sending_save = false;
                 self.ask_dismissed();
             }
-            Done::Sent { command, result } => {
-                let saved = command.saves();
-                self.answered(command, result);
-                if saved {
-                    self.sending_save = false;
-                }
-            }
+            Done::Sent { command, of, result } => self.sent(command, (of, result)),
+        }
+    }
+
+    /// The command `command` was answered with `result`, for the session `of`; a save that worked is told by [Self::take_saved].
+    fn sent(&mut self, command: Command, (of, result): (Option<SessionId>, Result<(), String>)) {
+        let saves = command.saves();
+        if saves && result.is_ok() {
+            self.saved.extend(of);
+        }
+        self.answered(command, (of, result));
+        if saves {
+            self.sending_save = false;
         }
     }
 
@@ -317,8 +331,8 @@ impl Keeper {
         }
     }
 
-    /// A command ended: the ask goes on to its next step, else a save or a failure is a notice.
-    fn answered(&mut self, command: Command, result: Result<(), String>) {
+    /// A command ended, a save one of session `of`: the ask goes on to its next step, else a save or a failure is a notice.
+    fn answered(&mut self, command: Command, (of, result): (Option<SessionId>, Result<(), String>)) {
         if self.ask.as_ref().is_some_and(|ask| ask.waits_for(&command)) {
             return self.ask_answered(command, result);
         }
@@ -335,7 +349,7 @@ impl Keeper {
                 self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
             }
             (Err(error), _) => {
-                let notice = Notice::new(Tone::Crit, format!("{} failed: {error}", command.what()));
+                let notice = Notice::new(Tone::Crit, format!("{} failed: {error}", command.what())).of_save(of);
                 let elsewhere = command == Command::Save && self.way() == Saves::PageFile;
                 self.notices.push(if elsewhere {
                     notice.offering("Save as…", SAVE_AS)

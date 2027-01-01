@@ -211,4 +211,5 @@ back. Tracks, comments and other scripts stay, and undo takes each step back. A 
 Missing: scripts prepared ahead of their time; scripts that a project carries; the demo's
 data kept for its next opening, the tour and the script of the start page as the default.
 
-A check reads the places that came late to its result, and counts the bad ones.
+A check reads the places that came late to its result, and counts the bad ones. One that did not run says why: nobody asked for
+it, it is off, it was stopped, or its run left no result (`NotRunWhy`).

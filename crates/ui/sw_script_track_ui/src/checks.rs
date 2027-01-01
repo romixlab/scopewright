@@ -13,7 +13,9 @@ use sw_api_types::{EntryRef, RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Failed, Started};
-use sw_script_api::{CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, ChecksOwned, EntryRuns, ScriptEntryInfoOwned, ScriptId};
+use sw_script_api::{
+    CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, ChecksOwned, EntryRuns, NotRunWhy, ScriptEntryInfoOwned, ScriptId,
+};
 use sw_script_track::report;
 
 /// The submenu that checks the selected span.
@@ -162,7 +164,7 @@ pub(crate) fn word(entry: &ScriptEntryInfoOwned, checks: Option<&ChecksOwned>) -
 
 fn word_of(check: &CheckResultOwned) -> (String, Look) {
     let (word, look) = match &check.found {
-        CheckFoundOwned::NotRun => return ("not checked".to_owned(), Look::Quiet),
+        CheckFoundOwned::NotRun { .. } => return ("not checked".to_owned(), Look::Quiet),
         CheckFoundOwned::Running => return ("checking".to_owned(), Look::Runs),
         CheckFoundOwned::Unknown(_) => return ("in a state this version does not know".to_owned(), Look::Quiet),
         CheckFoundOwned::Ok => ("ok".to_owned(), Look::Passed { is_old: check.is_stale }),
@@ -201,6 +203,9 @@ pub(crate) fn why(entry: &ScriptEntryInfoOwned, checks: Option<&ChecksOwned>) ->
             Some(at) => format!("Line {}: {}", at.line, error.message.as_str()),
             None => error.message.to_string(),
         }),
+        // one nobody asked for needs no reason: "not checked" says it
+        CheckFoundOwned::NotRun { why: NotRunWhy::NotAsked } => None,
+        CheckFoundOwned::NotRun { why } => Some(format!("It did not run: {}", sw_script_track::report::not_run(*why))),
         _ => None,
     };
     let old = check

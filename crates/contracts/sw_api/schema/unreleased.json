@@ -27422,8 +27422,27 @@
     "CheckFound": {
       "oneOf": [
         {
-          "const": "NotRun",
-          "description": "It did not run yet."
+          "type": "object",
+          "properties": {
+            "NotRun": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/NotRunWhy",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotRun"
+          ],
+          "additionalProperties": false,
+          "description": "It did not run."
         },
         {
           "const": "Running",
@@ -42022,6 +42041,33 @@
       ],
       "description": "Why a yes is not kept on this PC.",
       "title": "NotKept"
+    },
+    "NotRunWhy": {
+      "oneOf": [
+        {
+          "const": "NotAsked",
+          "description": "Nobody asked for it since the project was opened."
+        },
+        {
+          "const": "Off",
+          "description": "It is switched off."
+        },
+        {
+          "const": "Stopped",
+          "description": "It was stopped before its end."
+        },
+        {
+          "const": "NoResult",
+          "description": "It was started, and no result of it is there: its run left none, or that was removed."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a check has no result.",
+      "title": "NotRunWhy"
     },
     "NumberPick": {
       "oneOf": [

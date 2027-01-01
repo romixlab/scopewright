@@ -133,7 +133,8 @@ time or by a marker (`sw_session`).
   the session with unsaved changes asks Save, Discard or Cancel (plain buttons), the app's one modal. A recording
   stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
   of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
-  closing the window waits for the save's end (`sw_session_ui/src/keep/`).
+  closing the window waits for the save's end (`sw_session_ui/src/keep/`). The message of a save that failed turns neutral
+  and offers nothing once a later save of that project works (`scopewright/src/window/messages.rs`).
 - Done: closing the app, also by the update's Restart, asks the same about every open project with unsaved changes,
   one after the other. Each is asked about in the window that shows it, a hidden tab brought to the front. Cancel at
   any one keeps the app open and discards nothing; a save made before stays. The discards run after the last answer

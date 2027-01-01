@@ -16,7 +16,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{EntryRef, TimeRange, TrackRef};
 use sw_capture_api::Capture as _;
 use sw_script_api::entries::Entries as _;
-use sw_script_api::{CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, EntryPlace, ScriptEntryChangeOwned, Scripts as _};
+use sw_script_api::{CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, EntryPlace, NotRunWhy, ScriptEntryChangeOwned, Scripts as _};
 use sw_session_api::{History as _, JobStateOwned, Project as _, Session as _};
 use ww_si::Nanos;
 
@@ -85,7 +85,7 @@ fn assert_gone(checks: &[CheckResultOwned], why: &str) {
 async fn a_check_reads_the_lane_of_an_analysis() {
     let lab = Lab::on(Bench::new());
     let (_, entry) = checked(&lab, ONE).await;
-    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::NotRun, false));
+    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::NotRun { why: NotRunWhy::NotAsked }, false));
     let found = lab.verify(None).await;
     let (count, first, value, limit) = failed(only(&found).0);
     assert_eq!((count, value, limit), (1, "65536 V", "49152 V"), "two clicks in the second window");
@@ -132,7 +132,7 @@ async fn a_check_that_never_ran_does_not_start_with_the_analysis() {
     let ([_, bursts, _], _) = checked(&lab, ONE).await;
     counted(&lab.bench, bursts, short_windows()).await;
     let found = lab.settled().await;
-    assert_eq!(only(&found), (&CheckFoundOwned::NotRun, false));
+    assert_eq!(only(&found), (&CheckFoundOwned::NotRun { why: NotRunWhy::NotAsked }, false));
     assert_eq!(lab.runs(), 0);
 }
 

@@ -37,7 +37,7 @@ impl App {
     }
 
     /// Tells in the main window what the scripts of a project that closed left on. Call it once per frame.
-    pub(super) fn tell_left_on(&self) {
+    pub(super) fn tell_left_on(&mut self) {
         let left = self.session.commands().take_left_on();
         self.main
             .tell(left.into_iter().map(|left| Notice::new(Tone::Warn, sw_script_ui::left_on_text(&left))));
@@ -56,7 +56,7 @@ impl App {
 
     /// Shows in the main window, which `ctx` draws, what scripts and agents tell the person, each with who says it: as a toast, and in
     /// the bottom bar's messages, which keep it. Call it once per frame.
-    pub(super) fn tell_notices(&self, ctx: &Context) {
+    pub(super) fn tell_notices(&mut self, ctx: &Context) {
         let commands = self.session.commands();
         let said = commands.take_notices().into_iter().map(|notice| {
             let by = commands

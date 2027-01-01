@@ -22,7 +22,7 @@ impl App {
     }
 
     /// Tells of the signed programs that came into use, and of those that were withdrawn. Call it once per frame.
-    pub(super) fn tell_signed_programs(&self) {
+    pub(super) fn tell_signed_programs(&mut self) {
         for line in crate::export_modules::take_news(self.session.commands()) {
             self.tell(line);
         }

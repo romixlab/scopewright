@@ -2,10 +2,12 @@
 //! the window's connection, as the person at the window.
 
 use crate::open::Picker;
+use crate::saves::session_of;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::Caller;
+use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, RecentProjectOwned};
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
@@ -15,8 +17,13 @@ use ww_api::prelude::MaxLen;
 pub(crate) enum Done {
     /// A read of the recent projects.
     Read(Vec<RecentProjectOwned>),
-    /// Save as: the file saved to, `None` when the person closed the dialog, or why it failed.
-    Saved(Result<Option<PathBuf>, String>),
+    /// Save as ended.
+    Saved {
+        /// The session it is of.
+        of: Option<SessionId>,
+        /// The file saved to, `None` when the person closed the dialog, or why it failed.
+        result: Result<Option<PathBuf>, String>,
+    },
     /// The file name a download of the session is suggested.
     Suggested(String),
     /// A recent project was opened, or why not.
@@ -49,21 +56,19 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
 /// session there and goes on in it.
 pub(crate) fn save_as(api: Caller, picker: Arc<dyn Picker>) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
-        let cx = api.cx();
-        let suggested = match api.session().project().suggest_path(&cx).await {
-            Ok(path) => PathBuf::from(path.0.into_inner()),
-            Err(error) => return Ok(Done::Saved(Err(error.to_string()))),
-        };
-        let file = match picker.save(suggested).await {
-            Ok(Some(file)) => file,
-            unsaved => return Ok(Done::Saved(unsaved)),
-        };
-        let saved = match file.to_str() {
-            Some(text) => saved_to(&api, text).await,
-            None => Err("its path is not text".to_owned()),
-        };
-        Ok(Done::Saved(saved.map(|()| Some(file))))
+        let of = session_of(&api).await;
+        Ok(Done::Saved { of, result: asked(&api, &*picker).await })
     }
+}
+
+/// Saves the session to the file `picker` answers, and gives it; `None` when the person closed the dialog.
+async fn asked(api: &Caller, picker: &dyn Picker) -> Result<Option<PathBuf>, String> {
+    let suggested = api.session().project().suggest_path(&api.cx()).await.map_err(|e| e.to_string())?;
+    let Some(file) = picker.save(PathBuf::from(suggested.0.into_inner())).await? else {
+        return Ok(None);
+    };
+    saved_to(api, file.to_str().ok_or("its path is not text")?).await?;
+    Ok(Some(file))
 }
 
 /// Saves the session as `file` and goes on there.
@@ -78,14 +83,18 @@ pub(crate) fn suggest(api: Caller) -> impl Future<Output = Result<Done, Failed>>
         let suggested = api.session().project().suggest_path(&api.cx()).await;
         Ok(match suggested {
             Ok(path) => Done::Suggested(path.0.into_inner()),
-            Err(error) => Done::Saved(Err(error.to_string())),
+            Err(error) => Done::Saved { of: session_of(&api).await, result: Err(error.to_string()) },
         })
     }
 }
 
 /// Downloads the session as `file`, the name the person gave.
 pub(crate) fn save_to(api: Caller, file: String) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
-    async move { Ok(Done::Saved(saved_to(&api, &file).await.map(|()| Some(PathBuf::from(file))))) }
+    async move {
+        let of = session_of(&api).await;
+        let result = saved_to(&api, &file).await.map(|()| Some(PathBuf::from(file)));
+        Ok(Done::Saved { of, result })
+    }
 }
 
 /// Opens the project at `path` in a session of its own.

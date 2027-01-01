@@ -3,6 +3,7 @@
 
 use std::future::Future;
 use sw_api::Caller;
+use sw_api::sw_api_types::SessionId;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_basics::calls::{Feed, Trigger};
@@ -17,18 +18,25 @@ pub struct Notice {
     pub text: String,
     /// The action it offers, as its button's label and its id.
     pub offer: Option<(&'static str, &'static str)>,
+    /// The session whose save failed: the message ends once a later save of it works.
+    pub unsaved: Option<SessionId>,
 }
 
 impl Notice {
     /// A notice of `text` in `tone` that offers nothing. The text may hold names of files and projects: characters that
     /// do not show are written out.
     pub fn new(tone: Tone, text: String) -> Self {
-        Self { tone, text: sw_panels::shown(&text), offer: None }
+        Self { tone, text: sw_panels::shown(&text), offer: None, unsaved: None }
     }
 
     /// The notice with a button `label` that runs the action `id`.
     pub(crate) fn offering(self, label: &'static str, id: &'static str) -> Self {
         Self { offer: Some((label, id)), ..self }
+    }
+
+    /// The notice as one of a save of `session` that failed, where that is known.
+    pub(crate) fn of_save(self, session: Option<SessionId>) -> Self {
+        Self { unsaved: session, ..self }
     }
 }
 

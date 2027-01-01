@@ -19,7 +19,7 @@ use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, Verdi
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Table, Value};
 use sw_script_api::entries::Entries as _;
 use sw_script_api::{
-    CheckFoundOwned, CheckResultOwned, EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned,
+    CheckFoundOwned, CheckResultOwned, EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, NotRunWhy,
     ScriptEntryChangeOwned, ScriptId, ScriptUse, Scripts as _, TextPlace,
 };
 use sw_session_api::{FileOpened, FilePathOwned, OntoStart, Project as _, Session as _, Spill, Tapes as _};
@@ -259,7 +259,11 @@ async fn a_ramp_fails_with_its_value_its_limit_and_the_first_place() {
     let lab = Lab::on(Bench::new());
     let (track, script) = (lab.ramp(100).await, lab.script("at most").await);
     lab.put(script, (track, span(10, 90)), "").await;
-    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::NotRun, false), "nothing runs before it is asked for");
+    assert_eq!(
+        only(&lab.found().await),
+        (&CheckFoundOwned::NotRun { why: NotRunWhy::NotAsked }, false),
+        "nothing runs before it is asked for"
+    );
 
     let found = lab.verify(None).await;
     let (found, is_stale) = only(&found);
@@ -280,7 +284,9 @@ async fn only_checks_that_are_on_and_within_the_span_run() {
     let mut found = lab.verify(Some(span(0, 25))).await;
     found.sort_by_key(|check| check.range.start);
     let found: Vec<_> = found.into_iter().map(|check| check.found).collect();
-    assert_eq!(found, [CheckFoundOwned::Ok, CheckFoundOwned::NotRun, CheckFoundOwned::NotRun]);
+    // by start: the whole one, the one that is off, the one past the span
+    let not_run = |why| CheckFoundOwned::NotRun { why };
+    assert_eq!(found, [CheckFoundOwned::Ok, not_run(NotRunWhy::Off), not_run(NotRunWhy::NotAsked)]);
     assert_eq!(lab.runs(), 1);
 }
 
@@ -346,7 +352,7 @@ async fn a_check_stopped_before_its_end_is_no_pass() {
         tokio::time::sleep(Duration::from_millis(100)).await;
         a_round().await;
     }
-    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::NotRun, false));
+    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::NotRun { why: NotRunWhy::Stopped }, false));
 }
 
 /// A recording on no tape, or another project's, is a place the caller names: that is no fault of the app.

@@ -76,6 +76,29 @@ async fn the_change_feed_goes_on_from_its_cursor() {
     assert_eq!(items[0]["pos"], next["pos"], "nothing lost, nothing again: {rest}");
 }
 
+/// The change feed never ends: a follow that waited for an item past its limit would take the whole `wait_ms`.
+#[tokio::test(start_paused = true)]
+async fn a_follow_answers_as_soon_as_its_limit_came() {
+    let bench = Bench::new().await;
+    let first = bench.ok("follow", json!({ "path": "session.history.changes", "wait_ms": 0 })).await;
+    let cx = CallContext::local();
+    let slot = bench.served.devices(&cx, 0).await.expect("pw0 is there");
+    let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
+    slot.call(&cx, &vbus_cycle_path(), args).await.expect("the person's cycle runs");
+    let all = bench
+        .ok("follow", json!({ "path": "session.history.changes", "from": first["next"], "wait_ms": 0 }))
+        .await;
+    let count = values(&all).len();
+    assert!(count > 0, "the act is a change: {all}");
+
+    let begun = tokio::time::Instant::now();
+    let args = json!({ "path": "session.history.changes", "from": first["next"], "limit": count, "wait_ms": 3000 });
+    let limited = bench.ok("follow", args).await;
+    assert_eq!(values(&limited).len(), count, "{limited}");
+    assert_eq!((&limited["more"], &limited["ended"]), (&json!(false), &json!(false)), "{limited}");
+    assert!(begun.elapsed() < std::time::Duration::from_millis(3000), "it waited for one more item");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_plain_stream_answers_its_values_until_it_ends() {
     let bench = Bench::new().await;

@@ -5,9 +5,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_session_api::DemoKind;
 use sw_session_ui::Picker;
+use ve_dash::Message;
+use ve_theme::Tone;
 use wire_weaver::call::BoxFuture;
 
 use super::App;
+use crate::pages::Page;
 
 impl App {
     /// Lists the one device at the WebSocket address `url`, connects it and opens its view: the device a browser page is
@@ -20,6 +23,20 @@ impl App {
         let api = self.session.commands().caller().promises(self.host.calls.clone());
         if self.reaching.open((&api, key), Box::new(told)).is_err() {
             self.warn(format!("{url} was not connected: another device is being connected"));
+        }
+    }
+
+    /// Warns of a page's device that did not open, and ends the warning once it is connected.
+    pub(super) fn follow_page_device(&mut self, ctx: &egui::Context) {
+        for error in self.reaching.failed() {
+            // The bottom bar cuts a long text: the Devices page says it whole, and connects the device again.
+            let text = "The page's device did not open: the Devices page says why";
+            self.reaching.warned(self.main.shell.messages().push(Message::new(Tone::Warn, text)));
+            sw_devices_ui::show_problem(ctx, format!("The page's device did not open: {error}"));
+            self.show_page(Page::Devices);
+        }
+        if !sw_devices_ui::shows_problem(ctx) {
+            self.reaching.end_warning(|key| self.main.has_device(key));
         }
     }
 

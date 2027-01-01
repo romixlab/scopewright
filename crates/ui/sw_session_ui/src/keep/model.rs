@@ -3,6 +3,7 @@
 
 use crate::notice::What;
 use crate::open::{NO_DIALOG, Picker};
+use crate::saves::session_of;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -88,6 +89,8 @@ pub(crate) enum Done {
     Sent {
         /// The command.
         command: Command,
+        /// The session a save is of.
+        of: Option<SessionId>,
         /// Why it failed.
         result: Result<(), String>,
     },
@@ -143,6 +146,7 @@ pub(crate) fn send(
     async move {
         let cx = api.cx();
         let area = api.session();
+        let of = if command.saves() { session_of(&api).await } else { None };
         let result = match &command {
             Command::Save => area.project().save(&cx).await.map_err(|e| e.to_string()),
             Command::SaveAs(path) => save_as(&api, path.clone()).await,
@@ -156,7 +160,7 @@ pub(crate) fn send(
             Command::Attach(id) => area.attach(&cx, *id).await.map_err(|e| e.to_string()),
             Command::Spill => area.project().spill(&cx).await.map_err(|e| e.to_string()),
         };
-        Ok(Done::Sent { command, result })
+        Ok(Done::Sent { command, of, result })
     }
 }
 

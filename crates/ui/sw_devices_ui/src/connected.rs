@@ -15,6 +15,8 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// A device this app has open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectedDevice {
+    /// The hub's key of it.
+    pub key: String,
     /// Its role in the session.
     pub role: RoleOwned,
     /// What it is, as it tells.
@@ -83,6 +85,7 @@ fn connected(device: &DeviceInfoOwned) -> Option<ConnectedDevice> {
         return None;
     }
     Some(ConnectedDevice {
+        key: device.key.0.as_str().to_owned(),
         role: device.role.clone()?,
         product: device.product.as_str().to_owned(),
     })

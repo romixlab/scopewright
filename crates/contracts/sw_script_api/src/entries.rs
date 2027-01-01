@@ -379,8 +379,11 @@ pub enum CheckLaneState<'i> {
 /// What a check found.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
 pub enum CheckFound<'i> {
-    /// It did not run yet.
-    NotRun,
+    /// It did not run.
+    NotRun {
+        /// Why.
+        why: NotRunWhy,
+    },
     /// It runs.
     Running,
     /// All of the stretch is as it should be.
@@ -400,6 +403,24 @@ pub enum CheckFound<'i> {
     Nothing,
     /// An error ended its script.
     Error(ScriptError<'i>),
+}
+
+/// Why a check has no result.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq),
+    ww_repr = u4
+)]
+pub enum NotRunWhy {
+    /// Nobody asked for it since the project was opened.
+    NotAsked,
+    /// It is switched off.
+    Off,
+    /// It was stopped before its end.
+    Stopped,
+    /// It was started, and no result of it is there: its run left none, or that was removed.
+    NoResult,
 }
 
 /// Why play did not start an entry it met.

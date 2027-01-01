@@ -230,9 +230,27 @@ struct Taken {
     more: bool,
 }
 
+/// How long a `follow` waits for the next item.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wait {
+    /// Until its deadline.
+    Deadline,
+    /// Not at all: it has its `limit` items, and only looks whether one more is there.
+    Ready,
+}
+
 impl Taken {
     fn new() -> Self {
         Self { entries: Vec::new(), size: ReplySize::new(0), more: false }
+    }
+
+    /// How long the next item is waited for: with `room`'s limit reached, only one that is ready tells there is more.
+    fn wait(&self, room: &Room) -> Wait {
+        if self.entries.len() >= room.limit.get() {
+            Wait::Ready
+        } else {
+            Wait::Deadline
+        }
     }
 
     /// Keeps `entry` if it fits `room`; `false` when it did not, and the follow stops.
@@ -263,8 +281,8 @@ enum Next<T> {
     Waited,
 }
 
-/// The next item of `items`, or [Next::Waited] at the deadline of `until`; an item ready at the deadline still comes.
-async fn next<T>(items: &mut ItemStream<T>, until: &Until<'_>) -> Next<T> {
+/// The next item of `items`, or [Next::Waited] at the end of `wait`; an item ready by then still comes.
+async fn next<T>(items: &mut ItemStream<T>, until: &Until<'_>, wait: Wait) -> Next<T> {
     tokio::select! {
         biased;
         item = items.next() => match item {
@@ -272,6 +290,7 @@ async fn next<T>(items: &mut ItemStream<T>, until: &Until<'_>) -> Next<T> {
             Some(Err(error)) => Next::Failed(error),
             None => Next::Ended,
         },
+        () = std::future::ready(()), if wait == Wait::Ready => Next::Waited,
         () = until.clock.sleep_until(until.deadline) => Next::Waited,
     }
 }
@@ -284,7 +303,7 @@ async fn plain(
 ) -> Result<Map<String, Value>, FaceError> {
     let mut taken = Taken::new();
     let end = loop {
-        match next(&mut items, until).await {
+        match next(&mut items, until, taken.wait(&until.room)).await {
             Next::Item(bytes) => {
                 let value = read(&bytes).unwrap_or_else(|error| unreadable(&error));
                 if !taken.keep(value, &until.room)? {
@@ -312,8 +331,9 @@ async fn positioned(
     let mut taken = Taken::new();
     let mut reply = Map::new();
     let mut cursor: Option<Cursor> = None;
+    let mut live_from = 0;
     let end = loop {
-        let item = match next(&mut items, until).await {
+        let item = match next(&mut items, until, taken.wait(&until.room)).await {
             Next::Item(item) => item,
             Next::Failed(error) => break Some(Err(error)),
             Next::Ended => break Some(Ok(())),
@@ -321,6 +341,7 @@ async fn positioned(
         };
         if let Positioned::Session(session) = &item {
             reply.insert("session".to_owned(), session_json(session));
+            live_from = session.live_from;
             cursor = Some(Cursor {
                 session: session.session,
                 pos: session.resume_from.unwrap_or(session.live_from),
@@ -335,12 +356,19 @@ async fn positioned(
             cursor.pos = pos;
         }
     };
+    let more = is_more_left(&taken, cursor, (live_from, &until.room));
     reply.insert("items".to_owned(), Value::Array(taken.entries));
     if let Some(cursor) = cursor {
         reply.insert("next".to_owned(), json!({ "session": cursor.session, "pos": cursor.pos }));
     }
-    ending(&mut reply, taken.more, end);
+    ending(&mut reply, more, end);
     Ok(reply)
+}
+
+/// Whether items are left behind the reply: one came that it has no room for, or the limit ended it before the end of the
+/// backlog at `live_from`, whose next item was still on its way.
+fn is_more_left(taken: &Taken, cursor: Option<Cursor>, (live_from, room): (u64, &Room)) -> bool {
+    taken.more || taken.wait(room) == Wait::Ready && cursor.is_some_and(|cursor| cursor.pos < live_from)
 }
 
 /// `entry`, its value replaced by the reason where no reply has room for it: the cursor goes past it, so a reader is
@@ -521,52 +549,4 @@ pub(crate) fn send_tool(limits: &McpSettings, acting: ToolAnnotations) -> McpToo
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use futures_lite::stream;
-    use sw_api_types::SessionTime;
-    use sw_commands::Tick;
-    use wire_weaver::call::{BoxFuture, item_stream};
-
-    /// A clock on which no time passes: the stream's own end stops the follow.
-    struct StillClock;
-
-    impl Clock for StillClock {
-        fn now(&self) -> SessionTime {
-            SessionTime::new(Nanos::new(0))
-        }
-
-        fn wall_zero(&self) -> Tick {
-            Tick(0)
-        }
-
-        fn sleep_until(&self, _at: SessionTime) -> BoxFuture<'static, ()> {
-            Box::pin(std::future::pending())
-        }
-    }
-
-    #[tokio::test]
-    async fn a_counted_item_no_reply_has_room_for_is_told_and_passed() {
-        let texts = ["small".to_owned(), "x".repeat(600), "after".to_owned()];
-        let items = (0..).zip(texts).map(|(pos, text)| Positioned::item(pos, text.into_bytes()));
-        let all: Vec<_> = [Positioned::Session(Session::new(7, 0))].into_iter().chain(items).map(Ok).collect();
-        let room = Room {
-            limit: FOLLOW_ITEMS_MAX,
-            size_max: ReplySize::new(500),
-            reply_max: ReplySize::new(1012),
-        };
-        let read = |bytes: &[u8]| Ok(json!(String::from_utf8_lossy(bytes)));
-        let until = Until {
-            clock: &StillClock,
-            deadline: SessionTime::new(Nanos::new(1)),
-            room,
-        };
-        let reply = positioned(item_stream(stream::iter(all)), &until, read).await.expect("a reply");
-        let items = reply["items"].as_array().expect("the items");
-        assert_eq!((&items[0]["value"], &items[2]["value"]), (&json!("small"), &json!("after")));
-        let why = items[1]["value"]["unreadable"].as_str().expect("why it is not here");
-        assert!(why.contains("1012"), "the limit is named: {why}");
-        assert_eq!(reply["next"], json!({ "session": 7, "pos": 3 }), "the next follow goes on after all three");
-        assert_eq!(reply["ended"], true);
-    }
-}
+mod tests;
