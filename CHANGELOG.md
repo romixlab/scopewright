@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
+- `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
+- `average(input, from, to)` in an analysis script adds a mean with the spread of its samples (TL-387).
+- An export of means has a column with their uncertainty (TL-387).
+- `session.bands.get` and `show` tell where a track's uncertainty band comes from, and turn it on or off (TL-387).
 - Analyse ▸ Filter in an events lane's menu asks for a field and its range, then makes the filter track (TL-265).
 - `session.orientations.get`, `set` and `clear` tell and change what a track's numbers mean as an orientation (TL-384).
 - `session.orientations.set_model` chooses the mesh that turns as a track says (TL-385).
