@@ -1,6 +1,6 @@
 //! "Find from the data" and the three motions (TL-386): the answers are shown, and only a pick of the person changes the track.
 
-use crate::bench::{Window, put_playhead, recorded, sensed, window};
+use crate::bench::{Window, is_at, put_playhead, recorded, sensed, window};
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
@@ -11,6 +11,9 @@ use sw_panel_testkit::{Bench, shows, texts, until};
 use wire_weaver::CallContext;
 
 const FIND: &str = "Find from the data\u{2026}";
+
+/// Frames until a widget scrolled to is drawn in its new place.
+const SCROLL_STEPS: usize = 8;
 
 /// What the track says now.
 fn said(bench: &Bench, track: TrackRef) -> TrackOrientationInfoOwned {
@@ -54,7 +57,11 @@ fn a_motion_takes_the_time_shown_and_a_sensor_never_tilted_says_no_mounting() {
     click(&mut h, FIND);
     for (at, motion) in [(1_500, "Held level"), (2_000, "Tilted forward"), (2_500, "Turned left")] {
         put_playhead(&bench, at);
-        until(&mut h, "the playhead", |h| shows(h, "at the playhead"));
+        // the hint above the buttons names the playhead too: only the model says which time is shown
+        until(&mut h, "the time of the motion", |h| is_at(h.state().view.turned(), at));
+        // the motions stand below the answers, in a part that scrolls
+        h.get_by_label(motion).scroll_to_me();
+        h.run_steps(SCROLL_STEPS);
         click(&mut h, motion);
     }
     until(&mut h, "why not", |h| shows(h, "The motions say no mounting"));
