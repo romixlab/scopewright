@@ -5,9 +5,9 @@ use sw_api::sw_session_api::{
     KeepRuleOwned,
 };
 use sw_api_types::TrackId;
+use sw_api_types::ww_si::units::Byte;
+use sw_api_types::ww_si::{Count, Nanos};
 use ww_api::prelude::MaxLen;
-use ww_si::units::Byte;
-use ww_si::{Count, Nanos};
 
 /// The newest part a first rule holds: a minute.
 pub(super) const AGE_FIRST: Nanos<i64> = Nanos::new(60_000_000_000);

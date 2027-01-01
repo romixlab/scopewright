@@ -96,7 +96,7 @@ mod tests {
     use sw_api::sw_session_api::KeepReaderOwned;
     use sw_api_types::{RunId, TrackId};
     use ww_api::prelude::MaxLen;
-    use ww_si::Count;
+    use sw_api_types::ww_si::Count;
 
     fn held() -> KeepHeldOwned {
         KeepHeldOwned {

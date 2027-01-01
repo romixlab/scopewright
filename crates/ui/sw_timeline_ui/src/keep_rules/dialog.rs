@@ -6,10 +6,10 @@ use super::sign;
 use egui::{Button, ComboBox, Context, DragValue, Id, Response, TextEdit, Ui};
 use sw_api::sw_session_api::{KEEP_AROUND_MAX, KEEP_KIND_MAX, KeepDisk, KeepFull, KeepHung, KeepRuleInfoOwned, KeepRuleOwned};
 use sw_api_types::TrackId;
+use sw_api_types::ww_si::units::Byte;
+use sw_api_types::ww_si::{Count, Nanos};
 use ve_theme::icons::ph;
 use ve_theme::{Tip, Tone, UiExt as _};
-use ww_si::units::Byte;
-use ww_si::{Count, Nanos};
 
 /// The width of the dialog, in points.
 const WIDTH: f32 = 460.0;
@@ -132,8 +132,9 @@ impl Dialog {
         }
         let is_full = self.form.around.len() >= KEEP_AROUND_MAX;
         let add = ui.add_enabled(!is_full, Button::new(format!("{} Add", ph::PLUS)));
-        let why = if is_full { "A rule names at most 8 kinds of items." } else { "Another kind of items that the data stays around." };
-        if Tip::new("Add a kind of items").text(why).show(add).clicked() {
+        let tip = Tip::new("Add a kind of items").text("Another kind of items that the data stays around.");
+        let full = is_full.then_some("A rule names at most 8 kinds of items. Remove one first.");
+        if tip.off_because(full).show(add).clicked() {
             self.form.around.push(Around::first());
         }
     }
@@ -178,19 +179,18 @@ impl Dialog {
         let mut went = Went::On;
         ui.horizontal(|ui| {
             let set = ui.add_enabled(asked.is_ok() && !is_busy, Button::new("Set the rule"));
-            let why = match &asked {
-                Err(why) => why.as_str(),
-                Ok(_) if is_busy => "The session is answering.",
-                Ok(_) => "From now on old data of this track goes for good while it records.",
-            };
-            if Tip::new("Set the rule").text(why).show(set).clicked()
+            let busy = is_busy.then_some("The session is answering.");
+            let off = asked.as_ref().err().map(String::as_str).or(busy);
+            let tip = Tip::new("Set the rule").text("From now on old data of this track goes for good while it records.");
+            if tip.off_because(off).show(set).clicked()
                 && let Ok(rule) = asked
             {
                 went = Went::Asked(Call::Set(self.track, rule));
             }
             let off = ui.add_enabled(self.has_rule && !is_busy, Button::new("Take the rule off"));
-            let why = if self.has_rule { "All that the track holds now and all that comes stays." } else { "The track has no rule." };
-            if Tip::new("Take the rule off").text(why).show(off).clicked() {
+            let none = (!self.has_rule).then_some("The track has no rule.");
+            let tip = Tip::new("Take the rule off").text("All that the track holds now and all that comes stays.");
+            if tip.off_because(none.or(busy)).show(off).clicked() {
                 went = Went::Asked(Call::Clear(self.track));
             }
             if Tip::new("Cancel").text("Closes this and changes nothing.").show(ui.button("Cancel")).clicked() {
@@ -285,7 +285,7 @@ fn millis(ui: &mut Ui, time: &mut Nanos<i64>) -> Response {
 /// A field for `time` in units of `unit` ns; a time that nobody changes stays to the nanosecond.
 fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, range): (f64, core::ops::RangeInclusive<f64>), suffix: &str) -> Response {
     let mut shown = time.get() as f64 / unit;
-    let field = ui.add(DragValue::new(&mut shown).range(range).suffix(suffix));
+    let field = ui.add(DragValue::new(&mut shown).range(range).clamp_existing_to_range(false).suffix(suffix));
     if field.changed() {
         // at most a day, so it fits
         *time = Nanos::new((shown * unit).round() as i64);
@@ -296,7 +296,7 @@ fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, range): (f64, core::ops::Ra
 /// A field for `size` in MiB, `least` at least; a size that nobody changes stays to the byte.
 fn mebibytes(ui: &mut Ui, size: &mut Count<Byte, u64>, least: u64) -> Response {
     let mut shown = size.get() / MIB;
-    let field = ui.add(DragValue::new(&mut shown).range(least..=MIB_MAX).suffix(" MiB"));
+    let field = ui.add(DragValue::new(&mut shown).range(least..=MIB_MAX).clamp_existing_to_range(false).suffix(" MiB"));
     if field.changed() {
         *size = Count::new(shown * MIB);
     }

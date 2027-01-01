@@ -135,6 +135,31 @@ fn a_rule_that_holds_nothing_cannot_be_set() {
     assert!(h.query_by_label(SET).is_none() && rules(&bench.commands).is_empty(), "Cancel changes nothing");
 }
 
+/// The dialog shows whole MiB, and leaves a size alone that the person did not change.
+#[test]
+fn a_size_below_a_mib_stays_as_it_was_set() {
+    let (bench, track, mut h) = with_console();
+    let rule = KeepRuleOwned {
+        age: None,
+        bytes: Some(Count::new(512 << 10)),
+        wait_max: Count::new(64 << 20),
+        kept_max: Count::new(0),
+        around: MaxLen::new(Vec::new()).expect("none"),
+        hung: KeepHung::DropAndTell,
+        full: KeepFull::KeepFirst,
+        overview: true,
+        disk: KeepDisk::KeptWhileRecording,
+    };
+    set(&bench.commands, track, rule.clone());
+    until(&mut h, "the sign", |h| h.query_by_label("Keep rule: next time").is_some());
+    open_dialog(&mut h, track);
+    h.get_by_label("Keep the newest").click();
+    h.run_steps(2);
+    h.get_by_label(SET).click();
+    until(&mut h, "the end of the dialog", |h| h.query_by_label(SET).is_none());
+    assert_eq!(rules(&bench.commands), [(track, KeepRuleOwned { full: KeepFull::KeepNewest, ..rule })]);
+}
+
 /// The lane of a sound file has the entry too: a rule holds for what is recorded on the track later.
 #[test]
 fn the_lane_of_a_sound_has_the_entry() {
