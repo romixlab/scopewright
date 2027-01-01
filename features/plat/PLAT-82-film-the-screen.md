@@ -26,7 +26,7 @@ agents:
   area: views
   can: Film a lane, a tile, an area or the whole window as an MP4 file, with sound.
   reach: [picture.video]
-  lacks: A film of the whole window cannot have the person's voice.
+  lacks: The whole window films without the person's voice.
   words: [video, screen recording, clip, microphone]
 ---
 

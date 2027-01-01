@@ -23,7 +23,7 @@ agents:
   area: views
   can: Open a spectrum of a series, with its tones, harmonics and limits.
   reach: [layouts.open_widget#spectrum-view]
-  lacks: The numbers of a spectrum come from the question `spectrum` of `capture.ask`.
+  lacks: Its numbers come from the question `spectrum` of `capture.ask`.
   words: [FFT, harmonics, THD]
 ---
 

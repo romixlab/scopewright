@@ -23,7 +23,7 @@ agents:
   area: views
   can: Take a picture of a robot at any recorded time, or draw a film of it, also with a lane below it.
   reach: [picture.take, picture.video.render]
-  lacks: The person switches on the row of pictures on the timeline, by "Row" in the Robot view.
+  lacks: The person switches on its row on the timeline, by "Row" in the Robot view.
   words: [robot, pose, film, video, picture, animation, arm]
 ---
 
