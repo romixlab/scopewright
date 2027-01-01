@@ -75,8 +75,8 @@ skip = [
     { crate = "hashbrown@0.15.5", reason = "petgraph 0.8 (tree_magic_mini 3.2, wl-clipboard-rs) requires it; goes with petgraph's next release" },
     { crate = "foldhash@0.1.5", reason = "hashbrown 0.15 through petgraph 0.8 requires it; goes with petgraph's next release" },
     # zbus 6 for the ALSA device reservation (eventfull_audio_alsa); accesskit_unix, pinned by egui, still takes zbus 5
-    { crate = "zbus@5.19.2", reason = "accesskit_unix (AT-SPI through egui-winit) requires it; goes with accesskit's move to zbus 6" },
-    { crate = "zbus_macros@5.19.2", reason = "zbus 5 through accesskit_unix requires it; goes with accesskit's move to zbus 6" },
+    { crate = "zbus@5.19.3", reason = "accesskit_unix (AT-SPI through egui-winit) requires it; goes with accesskit's move to zbus 6" },
+    { crate = "zbus_macros@5.19.3", reason = "zbus 5 through accesskit_unix requires it; goes with accesskit's move to zbus 6" },
     { crate = "rustc-hash@1.1.0", reason = "naga and wgpu-core 30 require it; goes with wgpu's move to rustc-hash 2" },
     # ve_theme renders its SVG icons with resvg 0.45, whose usvg and tiny-skia take the older kurbo and png
     { crate = "kurbo@0.11.3", reason = "resvg 0.45 (ve_theme's icons) requires it; goes with vhrd_egui's move to a newer resvg" },
