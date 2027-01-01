@@ -24,7 +24,8 @@ agents:
   words: [shared, link, remote, guest, join]
 ---
 
-- The app asks before it connects to a pasted link, says what the other PC learns, and takes the name the owner sees.
+- The app asks before it connects to a pasted link, says what the other PC learns, and takes the name the owner and the other
+  guests see.
 - The project opens in a session of its own that is only looked at. It is read block by block through `RemoteStoreFiles` of
   eventfull and a private cache of at most `share.cache_max`, which goes with the link.
 - A view asks for exactly the bytes it needs, many ranges in one request, within the limits the owner's PC says with its yes.

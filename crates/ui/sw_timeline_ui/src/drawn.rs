@@ -92,6 +92,8 @@ pub(crate) struct Drawn {
     pub(crate) marked: Vec<LaneTrack>,
     /// Whose lead it follows (AI-5).
     pub(crate) lead: crate::lead::Lead,
+    /// Who looks from another PC (SHR-3).
+    pub(crate) people: crate::people::People,
     /// The project's markers (TL-366).
     pub(crate) marks: crate::marks::Marks,
     /// The names of the rows of its digital lanes, and where their captures triggered (LA-4).
@@ -227,6 +229,7 @@ impl Drawn {
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
             lead: crate::lead::Lead::default(),
+            people: crate::people::People::default(),
             marks,
             rows,
             #[cfg(not(target_arch = "wasm32"))]
@@ -312,7 +315,7 @@ impl Drawn {
         } else {
             commands.session_name()
         };
-        self.lead.strip(ui, commands);
+        self.meet(ui, commands);
         let stood = Stand::of(&self.view, self.lanes_area);
         let mut rect = ui.available_rect_before_wrap();
         // the caption of a tour covers no lane
@@ -354,6 +357,7 @@ impl Drawn {
         self.lead.moved(stood, Stand::of(&self.view, self.lanes_area));
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
+        self.mingle(ui, commands);
         crate::looked::answer(ui, commands, self);
         drawing.end(ui.ctx());
         self.tell_drawn(now.at, commands);

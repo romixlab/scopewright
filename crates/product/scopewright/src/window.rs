@@ -362,6 +362,7 @@ impl Window {
         self.show_desk();
         // before anything draws: another project in front brings its own
         sw_timeline_ui::give_project_timeline(ui.ctx(), self.commands.own_timeline(self.commands.focused()));
+        crate::sharing::cursors(ui.ctx(), settings);
         let shown = self.page();
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);

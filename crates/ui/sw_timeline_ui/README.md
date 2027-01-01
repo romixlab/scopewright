@@ -32,6 +32,10 @@ A field that is dragged by its name (`sw_fields_ui`) goes over the numbers of a 
 one, or onto an axis of an XY view. The names in a pinned card and the heads of the event table are places to drag from.
 The lanes, the drops on them and the reading of an XY path are in `sw_field_views_ui`.
 
+While a project is shared by a link, the timeline names who looks from another PC, draws their pointers and selections, and
+follows one of them after a click on the name. It tells where its own person looks. The app gives the two switches with
+`give_cursor_choice` and keeps what `take_cursor_choice` returns.
+
 Another view gives the timelines of its project a lane with `give_lane`, such as the Robot view its row of small pictures.
 The lane shows in every window as long as the view holds it.
 

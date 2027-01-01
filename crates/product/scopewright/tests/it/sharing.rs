@@ -14,7 +14,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
+use sw_api::sw_api_types::ww_si::Nanos;
+use sw_api::sw_api_types::{SelectionOwned, SessionTime, TimeRange};
 use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _};
+use sw_api::sw_view_api::View as _;
 use sw_capture::{SeriesTrack, Tick, TrackHints, TrackId};
 use sw_commands::Limits;
 use sw_paths::Folders;
@@ -108,8 +111,20 @@ fn link(session: &TestSession) -> String {
     link.expect("the person may have it").0.to_string()
 }
 
-#[test]
-fn a_link_opens_in_a_second_app_with_the_same_lanes_until_its_owner_ends_it() {
+/// Two apps with one project between them: the owner's, and that of the guest Ada, who was let in.
+struct Two {
+    owner: App,
+    shared: TestSession,
+    guest: App,
+    opened: TestSession,
+    /// The secret of the link.
+    secret: String,
+    /// The files of the two apps.
+    _folders: [tempfile::TempDir; 2],
+}
+
+/// Shares a project from one app and opens it in the other, as the two persons do it.
+fn two_apps() -> Two {
     let (here, there) = (tempfile::tempdir().expect("a folder"), tempfile::tempdir().expect("another"));
     let (mut owner, shared) = started(here.path(), [1; 16]);
     let (mut guest, opened) = started(there.path(), [2; 16]);
@@ -159,6 +174,12 @@ fn a_link_opens_in_a_second_app_with_the_same_lanes_until_its_owner_ends_it() {
     until("the guest sees the same lanes", (&mut owner, &mut guest), |_, _| lanes(&opened) == own);
     let shown = block_on(opened.served().session().current(&CallContext::local())).expect("it is in front");
     assert!(shown.read_only, "it is looked at only");
+    Two { owner, shared, guest, opened, secret, _folders: [here, there] }
+}
+
+#[test]
+fn a_link_opens_in_a_second_app_with_the_same_lanes_until_its_owner_ends_it() {
+    let Two { mut owner, mut guest, secret, shared: _shared, opened: _opened, _folders } = two_apps();
 
     // the end cuts at once
     click(&mut owner, "End all links");
@@ -181,4 +202,141 @@ fn a_shared_link_on_the_command_line_connects_nothing_and_is_not_shown() {
     h.run_steps(4);
     assert!(h.query_by_label(JOIN_TITLE).is_none(), "nothing asks to connect");
     assert!(!crate::keep::texts(&h).contains("cGxhbnRlZA"), "and nothing shows the secret");
+}
+
+/// Puts the pointer of `h` on its timeline, `share` of the way across it.
+fn points(h: &mut App, share: f32) {
+    let screen = h.ctx.content_rect();
+    let x = screen.left() + screen.width() * share;
+    let down = (0..40).map(|step| egui::pos2(x, screen.top() + screen.height() * step as f32 / 40.0));
+    // not the first place, which may be at the edge of the lanes
+    let on_lanes = down.filter(|at| sw_timeline_ui::time_at(&h.ctx, *at).is_some()).nth(1);
+    h.event(egui::Event::PointerMoved(on_lanes.expect("the timeline shows")));
+    h.run_steps(2);
+}
+
+/// The time the timeline of `h` shows, in nanoseconds of its session.
+fn shown(h: &App) -> [i64; 2] {
+    let (from, to) = sw_timeline_ui::shown_span(&h.ctx).expect("a timeline");
+    [from.raw(), to.raw()]
+}
+
+/// Zooms the timeline of `h` under its pointer, as two fingers or Ctrl and the wheel do.
+fn zoom(h: &mut App) {
+    let before = shown(h);
+    h.event(egui::Event::Zoom(2.0));
+    h.run_steps(4);
+    assert_ne!(shown(h), before, "the timeline zooms");
+}
+
+/// Points on both timelines and waits until each shows the cursor of the other.
+fn until_they_meet(two: &mut Two) {
+    points(&mut two.owner, 0.5);
+    points(&mut two.guest, 0.7);
+    until("each sees the other's cursor", (&mut two.owner, &mut two.guest), |owner, guest| {
+        owner.query_by_label("Cursor of Ada").is_some() && guest.query_by_label("Cursor of Owner").is_some()
+    });
+}
+
+fn quit(two: Two) {
+    for h in [two.owner, two.guest] {
+        h.state().app_mut().session().commands().quit();
+    }
+}
+
+#[test]
+fn two_apps_show_each_others_cursor_and_selection_until_the_guest_is_ended() {
+    let mut two = two_apps();
+    until_they_meet(&mut two);
+    let [start, end] = shown(&two.owner).map(|at| SessionTime::new(Nanos::new(at)));
+    let selection = SelectionOwned {
+        items: MaxLen::default(),
+        range: Some(TimeRange { start, end }),
+        tracks: MaxLen::default(),
+    };
+    block_on(two.shared.served().view().select(&CallContext::local(), selection)).expect("the owner selects");
+    until("the guest sees what the owner selected", (&mut two.owner, &mut two.guest), |_, guest| {
+        guest.query_by_label("Selection of Owner").is_some()
+    });
+
+    click(&mut two.owner, "End Ada");
+    until("nothing of either stays at the other", (&mut two.owner, &mut two.guest), |owner, guest| {
+        let is_gone = |h: &App, name: &str| {
+            ["Cursor", "Selection"].iter().all(|what| h.query_by_label(&format!("{what} of {name}")).is_none())
+                && h.query_by_role_and_label(Role::Button, name).is_none()
+        };
+        is_gone(owner, "Ada") && is_gone(guest, "Owner")
+    });
+    quit(two);
+}
+
+#[test]
+fn the_switches_hide_the_cursors_of_others_and_keep_back_the_own_one() {
+    let mut two = two_apps();
+    until_they_meet(&mut two);
+    two.owner.get_by_label(sw_timeline_ui::SHOW_CURSORS).click();
+    until("the owner sees none", (&mut two.owner, &mut two.guest), |owner, guest| {
+        owner.query_by_label("Cursor of Ada").is_none() && guest.query_by_label("Cursor of Owner").is_some()
+    });
+    assert!(two.owner.query_by_role_and_label(Role::Button, "Ada").is_some(), "who looks is still named");
+    two.owner.get_by_label(sw_timeline_ui::SEND_CURSOR).click();
+    until("the guest sees none", (&mut two.owner, &mut two.guest), |_, guest| {
+        guest.query_by_label("Cursor of Owner").is_none()
+    });
+    quit(two);
+}
+
+#[test]
+fn each_follows_the_other_until_their_own_scroll() {
+    let mut two = two_apps();
+    until_they_meet(&mut two);
+
+    // without a click, nothing the other does moves the view
+    let before = shown(&two.owner);
+    zoom(&mut two.guest);
+    points(&mut two.guest, 0.6);
+    let ahead = shown(&two.guest);
+    for _ in 0..8 {
+        two.owner.step();
+        two.guest.step();
+    }
+    assert_eq!(shown(&two.owner), before, "the owner follows nobody");
+
+    click(&mut two.owner, "Ada");
+    until("the owner goes where the guest looks", (&mut two.owner, &mut two.guest), |owner, guest| {
+        same_length(owner, guest)
+    });
+    assert_eq!(shown(&two.guest), ahead, "the guest stays");
+    assert!(two.owner.query_by_role_and_label(Role::Button, "Stop following Ada").is_some(), "it says so");
+    zoom(&mut two.guest);
+    until("and on with the guest", (&mut two.owner, &mut two.guest), |owner, guest| same_length(owner, guest));
+
+    // the owner's own zoom ends it
+    zoom(&mut two.owner);
+    two.owner.run_steps(2);
+    assert!(two.owner.query_by_role_and_label(Role::Button, "Stop following Ada").is_none(), "it ended");
+
+    // the other way, ended by Esc
+    until("the owner's view is told", (&mut two.owner, &mut two.guest), |_, guest| {
+        guest
+            .query_by_role_and_label(Role::Button, "Owner")
+            .is_some_and(|name| !name.accesskit_node().is_disabled())
+    });
+    click(&mut two.guest, "Owner");
+    until("the guest goes where the owner looks", (&mut two.owner, &mut two.guest), |owner, guest| {
+        same_length(guest, owner)
+    });
+    two.guest.key_press(egui::Key::Escape);
+    two.guest.run_steps(2);
+    assert!(two.guest.query_by_role_and_label(Role::Button, "Stop following Owner").is_none(), "Esc ends it");
+    quit(two);
+}
+
+/// Whether both show a stretch of time of one length: each session counts from a zero of its own.
+fn same_length(one: &App, other: &App) -> bool {
+    let [one, other] = [one, other].map(|h| {
+        let [from, to] = shown(h);
+        to - from
+    });
+    one.abs_diff(other) <= 2
 }

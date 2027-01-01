@@ -15,6 +15,9 @@ chart through `puck::chart`.
 `preview` says where a window shows what a camera sees now. A panel calls `preview::tell` as it draws one, and the app
 blanks the place on each picture and film an agent gets.
 
+`pictured` says whether the pixels of a pass go into a picture or a film, so a panel leaves out what is for the person at the
+window alone.
+
 A panel calls the command API through `Commands::served`, so every call passes the gate. A panel's reads and commands
 run from its frames without blocking in `ve_basics::calls::Feed`: on a timer, or, through `following` and its `Changes`
 trigger, after `session.history.changes` tells of a change it shows. `show` draws a panel in its widget.

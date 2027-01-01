@@ -474,6 +474,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - 🚧 [SHR-1 Share a project by a link](features/shr/SHR-1-share-by-link.md): A link lets others look at a saved project from another PC; the person answers each newcomer and ends guests and links.
 - 🚧 [SHR-2 Look at a project of another PC by a link](features/shr/SHR-2-open-shared.md): File, Open link… opens a project shared from another PC to look at; new data comes in while it is recorded there.
+- 🧪 [SHR-3 See who looks at a shared project](features/shr/SHR-3-see-who-looks.md): The owner and the guests of a link see each other's pointer and selection with the name, and may follow each other's view.
 
 ## Dropped and superseded
 

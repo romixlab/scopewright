@@ -87,6 +87,19 @@ impl Sharing {
     }
 }
 
+/// Gives the timelines whether the cursors of others show and the own one is sent, as `settings` say, and keeps what the person
+/// switched there (SHR-3). Called in each frame of a window, before anything draws.
+pub(crate) fn cursors(ctx: &egui::Context, settings: &crate::settings::Copy) {
+    let choice = if let Some(switched) = sw_timeline_ui::take_cursor_choice(ctx) {
+        settings.shared().keep_cursors(ctx, switched);
+        switched
+    } else {
+        let given = settings.values().share();
+        given.map_or_else(sw_timeline_ui::CursorChoice::default, sw_timeline_ui::CursorChoice::from)
+    };
+    sw_timeline_ui::give_cursor_choice(ctx, choice);
+}
+
 /// Opens the panel in the left panel of `shell`.
 pub(crate) fn open(ctx: &egui::Context, shell: &mut ve_app::Shell) {
     shell.chrome_mut().open_tool(SHARE_TOOL);

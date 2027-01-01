@@ -102,6 +102,22 @@ impl Shared {
         std::mem::take(&mut *self.0.failed.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// Keeps whether the cursors of the others show and whether the own one is sent (SHR-3) in the user's file. A change reaches
+    /// every window in its next frame, and one that is not saved is told as [Self::take_failed].
+    pub(crate) fn keep_cursors(&self, ctx: &egui::Context, choice: sw_timeline_ui::CursorChoice) {
+        let mut layered = self.layered();
+        let before = layered.settings().share().map(sw_timeline_ui::CursorChoice::from).unwrap_or_default();
+        let kept = [
+            (choice.show != before.show).then(|| layered.set("share.show_cursors", choice.show)),
+            (choice.send != before.send).then(|| layered.set("share.send_cursor", choice.send)),
+        ];
+        drop(layered);
+        let failed = kept.into_iter().flatten().filter_map(Result::err).map(|error| error.to_string());
+        self.0.failed.lock().unwrap_or_else(PoisonError::into_inner).extend(failed);
+        self.0.version.fetch_add(1, Ordering::Release);
+        Across::of(ctx).wake_all();
+    }
+
     /// Keeps the choices of the film tool in the user's file. A change reaches every window in its next frame, and one that
     /// is not saved is told as [Self::take_failed].
     pub(crate) fn keep_video(&self, ctx: &egui::Context, video: &VideoSettings) {

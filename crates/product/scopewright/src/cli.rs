@@ -578,6 +578,8 @@ mod tests {
             "share.upload",
             "share.name_max",
             "share.cache_max",
+            "share.show_cursors",
+            "share.send_cursor",
         ];
         let sections = [
             "mcp",

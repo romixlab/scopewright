@@ -54,11 +54,15 @@ impl JoinAsk {
             "Its owner is asked first and sees the name you type here. The other PC may learn your IP address, and so may the relay \
              the link names.",
         );
+        ui.label(
+            "While you look, the owner sees where you point, what you select and what time you look at, and so do the other guests \
+             unless the owner keeps you apart. The timeline has a switch that stops it.",
+        );
         ui.label("Connect only if you know who gave you the link.");
         ui.add_space(Tokens::of_ui(ui).space.m);
         let field = TextEdit::singleline(&mut self.name).char_limit(NAME_CHARS_MAX).hint_text("your name");
         let field = Tip::new(NAME_FIELD)
-            .text("What the owner of the project sees of you. Nothing proves it")
+            .text("What the owner of the project and the other guests see of you. Nothing proves it")
             .show(ui.add(field));
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, NAME_FIELD));
         if !core::mem::replace(&mut self.had_focus, true) {
