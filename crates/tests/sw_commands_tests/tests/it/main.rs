@@ -41,6 +41,7 @@ mod decoders_kept;
 mod defined;
 mod delays;
 mod demo;
+mod demo_arm;
 mod demo_tour;
 mod derived;
 mod device_fields;

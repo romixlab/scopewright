@@ -163,6 +163,15 @@ pub enum RecentKind {
     Untitled,
 }
 
+/// A demo that `session.demo` opens (PLAT-60).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum DemoKind {
+    /// The scenes of the start page's loop: bits, a sound, PWM outputs and CAN frames.
+    Scenes,
+    /// A robot arm whose elbow loses an encoder step after 5 s, its joints measured and told, with its model beside them (PLAT-87).
+    RobotArm,
+}
+
 /// A project `session.recent` lists: `session.open` opens it.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct RecentProject<'i> {
@@ -750,13 +759,15 @@ pub trait SessionApi {
     #[effect(edit)]
     fn new(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<SessionId, SessionError>;
 
-    /// Opens the start page's demo as a new, untitled session and shows it to a person who calls (PLAT-60): each scene of
-    /// the loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty
-    /// session the person leaves closes. An agent or a script stays where it is, as with `new`.
-    /// For a person at the app a pretend Portwright, product "portwright demo", is connected with it until the session closes
-    /// (PLAT-10); an agent gets none.
+    /// Opens a demo as a new, untitled session and shows it to a person who calls (PLAT-60). `Scenes`, also when `which` is left
+    /// out, is the start page's: each scene of the loop a tape of its own, written whole, and what the loop shows over it run
+    /// as the caller's analyses. `RobotArm` is a made robot arm with the playhead where the encoder of its elbow loses a step,
+    /// the pose set `arm` and its Robot view (PLAT-87). The empty session the person leaves closes. An agent or a script stays
+    /// where it is, as with `new`.
+    /// For a person at the app a pretend Portwright, product "portwright demo", is connected with `Scenes` until the session
+    /// closes (PLAT-10); an agent gets none.
     #[effect(edit)]
-    fn demo() -> Result<SessionId, SessionError>;
+    fn demo(which: Option<DemoKind>) -> Result<SessionId, SessionError>;
 
     /// Opens a project file in a new session and shows it to a person who calls; also opens one of `session.untitled`'s.
     /// An agent or a script stays where it is, as with `new`.

@@ -70,7 +70,7 @@ fn bench(sets: &'static [(&'static str, &'static str)]) -> Bench {
     });
     h.run_steps(4);
     let local = CallContext::local();
-    block_on(session.served().session().demo(&local)).expect("the demo opens");
+    block_on(session.served().session().demo(&local, None)).expect("the demo opens");
     until(&mut h, "the demo in front", |h| focused(h, sw_timeline_ui::DEMO_NAME));
     let is_computing = || {
         let jobs = block_on(session.served().session().jobs().list(&local)).expect("the jobs");

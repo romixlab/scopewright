@@ -103,6 +103,7 @@ The site takes these keys in its address:
 |---|---|
 | `?device=ws://10.0.0.1/ww` | Connects to the device at that address |
 | `?demo` | Opens the demo project |
+| `?demo=arm` | Opens the robot demo, on the moment an encoder loses a step |
 | `?project=/shared/bench.wwt` | Opens a project file of the server that the page came from |
 | `#scopewright:place?...` | Shows a place in a recording, once its project is open |
 | `?renderer=webgl` or `?renderer=webgpu` | Draws with that graphics interface |

@@ -210,7 +210,7 @@ fn a_page_that_fails_leaves_the_plain_page_with_one_line() {
 fn a_session_with_a_track_ends_the_page() {
     let (mut h, commands) = playing();
     let served = commands.clone().served();
-    futures_lite::future::block_on(served.session().demo(&CallContext::local())).expect("a project with tracks opens");
+    futures_lite::future::block_on(served.session().demo(&CallContext::local(), None)).expect("a project with tracks opens");
     until(&mut h, "the page's end", |h| h.query_by_label(ANEW).is_none());
     assert_eq!(paused(&h), None);
 }

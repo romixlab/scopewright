@@ -29,9 +29,11 @@
 //! and the heat map are the app's own producers.
 //!
 //! [project] writes each scene whole on a run the caller begins, for the demo project to explore (PLAT-60).
+//! [arm] is a demo of its own, no scene of the loop: a made robot arm whose elbow loses an encoder step (PLAT-87).
 //! [TOUR] tells which part of the loop's tour goes on when, for the scripts that play it over that project (SCR-13).
 
 mod ahead;
+pub mod arm;
 pub mod bits;
 mod can;
 mod creep;

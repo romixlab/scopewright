@@ -58,7 +58,7 @@ fn demo_shown(dir: &Path) -> (Harness<'static, State>, TestSession) {
     let commands = session(dir);
     commands.set_snapshots(&SNAPSHOTS);
     let demo = commands.clone().served();
-    let demo = futures_lite::future::block_on(demo.session().demo(&CallContext::local())).expect("the demo opens");
+    let demo = futures_lite::future::block_on(demo.session().demo(&CallContext::local(), None)).expect("the demo opens");
     assert_eq!(commands.focused(), demo, "it is in front");
     (timeline(&commands, TALL), commands)
 }

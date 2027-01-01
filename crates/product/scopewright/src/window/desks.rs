@@ -92,11 +92,12 @@ impl Window {
     }
 
     /// Opens `widget` on the desk of session `of`, of the one shown when `None`: as its placement says, else as a tab in
-    /// front. The demo's XY view is a tile beside the timeline instead, which stays in front (PLAT-60).
+    /// front. A demo's XY view or Robot view is a tile beside the timeline instead, which stays in
+    /// front (PLAT-60, PLAT-87).
     pub(crate) fn open_widget(&mut self, of: Option<SessionId>, (widget, spot): (Box<dyn Widget>, Option<Spot>)) {
         // an agent's tile stands on the desk in front, whichever project asks for it
         let of = of.filter(|_| !is_agent(&*widget)).unwrap_or_else(|| self.commands.focused());
-        let beside = self.commands.is_demo(of) && sw_timeline_ui::is_xy(&*widget);
+        let beside = self.commands.is_demo(of) && (sw_timeline_ui::is_xy(&*widget) || sw_poses_ui::is_robot(&*widget));
         let default = if beside { WidgetPlace::Beside } else { WidgetPlace::Tab };
         self.desks.open_on(&mut self.shell, of, (widget, spot.unwrap_or(Spot::of(default))));
     }

@@ -104,6 +104,11 @@ impl RobotPanel {
         }
     }
 
+    /// Whether the project in front, which the view reads, is a demo.
+    pub(crate) fn is_of_demo(&self) -> bool {
+        self.commands.is_demo(self.commands.focused())
+    }
+
     /// The view is in the window of `home` now.
     pub(crate) fn moved(&mut self, home: &Home) {
         self.view.moved(home.render_state().as_ref());

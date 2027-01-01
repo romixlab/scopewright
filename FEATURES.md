@@ -84,6 +84,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [PLAT-84 Nightly channel](features/plat/PLAT-84-nightly-channel.md): The newest work as a third update channel, built and signed on GitHub with a key that counts for nightlies alone.
 - 🚧 [PLAT-85 An ended desktop is no crash](features/plat/PLAT-85-end-of-the-desktop.md): When the display server goes away, the app closes its projects; the next start says so and offers to open them, without a crash note.
 - 🚧 [PLAT-86 Links that open a recording at a place](features/plat/PLAT-86-link-to-a-place.md): A text link names a project, a track, a time, the zoom, an item and a layout, and opens there later.
+- ✅ [PLAT-87 Robot demo](features/plat/PLAT-87-robot-demo.md): The empty timeline's *Try the robot demo* opens a made robot arm at the moment an encoder loses a step, in lanes and model.
 
 ## Agents and the command API (`AI`)
 

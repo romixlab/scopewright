@@ -94,7 +94,13 @@ fn the_empty_timeline_offers_the_ways_to_start() {
     let mut h = held_app();
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
     assert!(h.query_by_label("Open the timeline").is_none(), "the page shows the timeline straight away");
-    for label in ["Connect a device", "Open a project", "Import a file", "Try the demo"] {
+    for label in [
+        "Connect a device",
+        "Open a project",
+        "Import a file",
+        "Try the demo",
+        "Try the robot demo",
+    ] {
         assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label} is on");
     }
     crate::picture::picture(&mut h, "timeline_empty");

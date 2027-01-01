@@ -321,7 +321,7 @@ fn the_demo_opens_with_its_lanes_and_window_as_they_stay() {
 fn demo_frames(script_tour: &str) -> (usize, Seen) {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_started(session.clone(), layered(&[("start.script_tour", script_tour)]));
-    block_on(session.served().session().demo(&CallContext::local())).expect("the demo opens");
+    block_on(session.served().session().demo(&CallContext::local(), None)).expect("the demo opens");
     let frames = std::cell::Cell::new(0);
     until(&mut h, "the scenes' lanes", |h| {
         frames.set(frames.get() + 1);

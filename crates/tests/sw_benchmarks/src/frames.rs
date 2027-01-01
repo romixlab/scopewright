@@ -39,7 +39,7 @@ pub(crate) fn run() -> String {
     let [mut first, mut plain, mut painted] = [const { Vec::new() }; 3];
     for _ in 0..OPENS {
         let commands = process(None);
-        block_on(commands.clone().served().session().demo(&CallContext::local())).expect("the demo opens");
+        block_on(commands.clone().served().session().demo(&CallContext::local(), None)).expect("the demo opens");
         let from = Instant::now();
         let mut h = window(commands);
         h.render().expect("a picture");

@@ -73,7 +73,7 @@ impl Demo {
     /// One whose data a script makes, or the Rust scenes.
     pub(crate) fn open(by_script: bool) -> Self {
         let commands = process(by_script.then(|| Arc::new(Rhai) as Arc<dyn Language>));
-        let id = block_on(commands.clone().served().session().demo(&person())).expect("the demo opens");
+        let id = block_on(commands.clone().served().session().demo(&person(), None)).expect("the demo opens");
         Self::of(&commands, id)
     }
 
