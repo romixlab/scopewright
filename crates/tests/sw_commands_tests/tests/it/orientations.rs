@@ -7,7 +7,7 @@ use crate::session::refused;
 use core::num::{NonZeroU16, NonZeroU32};
 use sw_api::Scopewright as _;
 use sw_api_types::{DataPathOwned, LookupError, SessionTime, TrackId};
-use sw_capture::{SeriesTrack, Tick, TrackHints};
+use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
 use sw_session_api::{
     History as _, MountingAngle, MountingMotions, OrientationDirection, OrientationDoubt, OrientationFormOwned, OrientationMounting,
     OrientationNumberOwned, OrientationOwned, OrientationPartOwned, OrientationSearch, OrientationUp, Orientations as _, Session as _,
@@ -19,6 +19,13 @@ use ww_si::{Index, Nanos};
 use ww_tape::{Element, Magnitude};
 
 const MESH_PATH: &str = "files/models/case.stl";
+
+/// Ends `capture` and shows its run: the lanes know no run that is closed and was never shown.
+fn show(bench: &Bench, capture: Capture) {
+    let run = capture.id();
+    capture.close().expect("closed");
+    bench.commands.captures().show(run).expect("the run shown");
+}
 
 /// Records a series of `channels` numbers without names.
 fn record(bench: &Bench, channels: u16) -> TrackId {
@@ -35,7 +42,7 @@ fn record(bench: &Bench, channels: u16) -> TrackId {
     let (track, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
     writer.push_samples(&vec![1.0_f64; usize::from(channels)]).expect("written");
     drop(writer);
-    capture.close().expect("closed");
+    show(bench, capture);
     track
 }
 
@@ -171,7 +178,7 @@ fn record_sensors(bench: &Bench, tracks: &[(&str, u16, &dyn Fn(f64) -> Vec<f64>)
         writer.push_samples(&times.flat_map(sample).collect::<Vec<f64>>()).expect("written");
         ids.push(track);
     }
-    capture.close().expect("closed");
+    show(bench, capture);
     ids
 }
 
