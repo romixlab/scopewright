@@ -104,7 +104,7 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
         .actions(crate::undo::actions())
         .actions(sw_session_ui::actions(saves))
         .actions(sw_session_ui::open_actions())
-        .actions([crate::links::action()])
+        .actions([crate::links::action(), crate::sharing::action()])
         .actions(sw_session_ui::project_actions(saves))
         .slot_panels(true, true)
         .first_tool(RECORD_TOOL)
@@ -250,7 +250,7 @@ impl App {
         app.let_reports_out(reports);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(folder) = start_folder {
-            app.keep_start_page(&cc.egui_ctx, folder);
+            app.use_folder(&cc.egui_ctx, folder);
         }
         if let Some(error) = no_project {
             app.warn(error);
@@ -435,6 +435,7 @@ impl App {
         commands.use_analysis_settings(settings.analysis);
         commands.use_export_settings(&settings.exports);
         commands.use_agents_settings(settings.agents());
+        self.main.sharing.follow(settings.share());
         self.session.use_record_settings(settings.record);
         start::give_scripts(commands, &settings);
         #[cfg(not(target_arch = "wasm32"))]

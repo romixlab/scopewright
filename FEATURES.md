@@ -470,6 +470,11 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [CAM-3 An agent's leave to see frames](features/cam/CAM-3-agents-see-frames.md): An agent gets no frame of a camera, in a picture, a film or data, until the person lets it see those of a project.
 - 🚧 [CAM-4 Record a camera beside the signals](features/cam/CAM-4-record-a-camera.md): A camera of the PC is an input of the Record panel; its frames record untouched beside the signals, each with its time and number.
 
+## Sharing (`SHR`)
+
+- 🚧 [SHR-1 Share a project by a link](features/shr/SHR-1-share-by-link.md): A link lets others look at a saved project from another PC; the person answers each newcomer and ends guests and links.
+- 🚧 [SHR-2 Look at a project of another PC by a link](features/shr/SHR-2-open-shared.md): File, Open link… opens a project shared from another PC to look at; new data comes in while it is recorded there.
+
 ## Dropped and superseded
 
 - ❌ [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets. Superseded by DATA-1.

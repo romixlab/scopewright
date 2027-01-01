@@ -100,6 +100,8 @@ pub(crate) struct Links {
     fetched: Vec<PathBuf>,
     /// A session shown in a window of its own, to bring to the front.
     raise: Option<SessionId>,
+    /// A link to a project shared by another PC (SHR-2), for the window to ask about.
+    shared: Option<String>,
     notices: Vec<Notice>,
 }
 
@@ -117,6 +119,7 @@ impl Links {
             fetches: Started::new(),
             fetched: Vec::new(),
             raise: None,
+            shared: None,
             notices: Vec::new(),
         }
     }
@@ -130,6 +133,10 @@ impl Links {
 
     /// Opens the link `text`; one that is none is a warning.
     pub(crate) fn open(&mut self, text: &str) {
+        if sw_share_ui::is_link(text) {
+            // a command line is no place for its secret, and nothing connects unless the person pastes the link
+            return self.warn("A link to a shared project opens by File, Open link… alone".to_owned());
+        }
         match sw_address::read(text) {
             Ok(read) => self.take(read),
             Err(why) => self.warn(format!("The link was not opened: {why}")),
@@ -164,6 +171,11 @@ impl Links {
     /// The session to bring to the front, once: its window shows it, not this one.
     pub(crate) fn take_raise(&mut self) -> Option<SessionId> {
         self.raise.take()
+    }
+
+    /// The link to a shared project that the person typed, once.
+    pub(crate) fn take_shared(&mut self) -> Option<String> {
+        self.shared.take()
     }
 
     /// Goes on with the link and never waits; what there is to tell. `is_elsewhere` says whether a session is shown in a window
@@ -362,6 +374,10 @@ impl Links {
         match answer {
             Answer::Close => self.stage = Stage::Idle,
             Answer::Link(read) => self.take(*read),
+            Answer::Shared(link) => {
+                self.stage = Stage::Idle;
+                self.shared = Some(link);
+            }
             Answer::Open => self.open_agreed(),
             Answer::Find => {
                 self.wait(ctx);

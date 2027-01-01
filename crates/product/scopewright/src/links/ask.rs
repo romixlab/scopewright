@@ -28,6 +28,8 @@ pub(super) enum Answer {
     Close,
     /// The link they typed.
     Link(Box<Read>),
+    /// The link to a shared project they typed.
+    Shared(String),
     /// The file is opened.
     Open,
     /// They look for the project.
@@ -51,6 +53,14 @@ pub(super) fn project_name(place: &Place) -> String {
     }
 }
 
+/// What the text in the field is.
+enum Typed {
+    /// A link to a place.
+    Place(Box<Read>),
+    /// A link to a project shared by another PC (SHR-2).
+    Shared,
+}
+
 /// The window that asks for a link, while it is open.
 #[derive(Default)]
 pub(super) struct LinkAsk {
@@ -70,28 +80,48 @@ impl LinkAsk {
                 OPEN_IT,
                 "Look for the project of the link and show the place. A file is opened only after a question",
             );
-            let link = read.ok().map(|read| Answer::Link(Box::new(read)));
+            let link = read.ok().map(|typed| match typed {
+                Typed::Place(read) => Answer::Link(read),
+                Typed::Shared => Answer::Shared(String::new()),
+            });
             answers.button(open.primary().disabled_because(why), link);
         })?;
-        Some(answered(outcome))
+        let mut answer = answered(outcome);
+        // taken once the window closes: its buttons are made in every frame
+        if let Answer::Shared(link) = &mut answer {
+            *link = core::mem::take(&mut self.text);
+        }
+        Some(answer)
     }
 
     /// The field and what the link names; the link, or why it is none.
-    fn body_ui(&mut self, ui: &mut Ui) -> Result<Read, String> {
-        ui.label("Paste a link to a place in a recording. Copy link in the menu of a lane or a selection makes one.");
+    fn body_ui(&mut self, ui: &mut Ui) -> Result<Typed, String> {
+        ui.label(
+            "Paste a link to a place in a recording, or one to a project that somebody shares from another PC. Copy link in the menu \
+             of a lane or a selection makes the first.",
+        );
         ui.add_space(Tokens::of_ui(ui).space.m);
         // one past the limit can be typed, so the refusal shows
+        let is_shared = sw_share_ui::is_link(&self.text);
         let field = TextEdit::singleline(&mut self.text)
             .char_limit(ADDRESS_MAX + 1)
+            // it holds a secret, which no picture of the window is to show
+            .password(is_shared)
             .desired_width(f32::INFINITY)
             .hint_text("scopewright:place?…");
-        let field = Tip::new(LINK_FIELD).text("A link that starts with scopewright:place?").show(ui.add(field));
+        let field = Tip::new(LINK_FIELD)
+            .text("A link that starts with scopewright:place? or with https://scopewright.vhrd.tech/s#")
+            .show(ui.add(field));
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, LINK_FIELD));
         if !core::mem::replace(&mut self.had_focus, true) {
             field.request_focus();
         }
         if self.text.trim().is_empty() {
             return Err("Paste a link first".to_owned());
+        }
+        if is_shared {
+            ui.label("It leads to a project on another PC. You are asked before this PC connects to it.");
+            return Ok(Typed::Shared);
         }
         let read = sw_address::read(&self.text).map_err(|why| why.to_string());
         match &read {
@@ -102,7 +132,7 @@ impl LinkAsk {
                 ve_theme::props::notice(ui, Tone::Warn, why.as_str());
             }
         }
-        read
+        read.map(|read| Typed::Place(Box::new(read)))
     }
 }
 

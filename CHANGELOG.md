@@ -36,6 +36,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Robot view draws setpoints or another recording as a see-through robot, with legend and worst joint (FILE-35).
 - Buttons in the Robot view put the playhead to the largest error of the shown or marked range (FILE-35).
 - `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
+- Share a saved project by a link, answer each newcomer, and end a guest or the link at once (SHR-1).
+- Look at a project of another PC by its link: File, Open link… shows it as it is recorded (SHR-2).
 - Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).
 - `data.module_entries` lists the entries of modules in the app's menus, with the reason where one is off (DATA-25).
 - A menu entry of a module can call it about a lane, selection, table or device; a toast answers (DATA-26).

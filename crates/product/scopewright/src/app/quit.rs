@@ -320,6 +320,7 @@ impl App {
             self.end_programs()
         };
         self.session.commands().quit();
+        self.main.sharing.exit();
         if let Some(films) = self.main.films.take() {
             films.end();
         }

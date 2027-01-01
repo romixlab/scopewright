@@ -2,7 +2,7 @@
 
 use super::{Asked, Window};
 use crate::pages::Page;
-use crate::{edit, project_settings, record, storage_page, tiler};
+use crate::{edit, project_settings, record, sharing, storage_page, tiler};
 use eframe::egui;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_api::sw_session_api::DemoKind;
@@ -103,18 +103,7 @@ impl Window {
     /// Follows a click or a choice on the bottom bar.
     pub(super) fn follow_bar(&mut self, did: &BarOutput) {
         if let Some(clicked) = &did.clicked {
-            if clicked == edit::WAITING {
-                self.agents.open();
-            }
-            let pages = [
-                (crate::drawing::KEY, crate::drawing::KEY),
-                (sw_session_ui::STORAGE, storage_page::PAGE),
-            ];
-            if let Some((_, page)) = pages.into_iter().find(|(item, _)| clicked == item) {
-                self.shell.chrome_mut().open_settings(Some(page));
-            }
-            self.files.answer(clicked);
-            self.dbc.answer(clicked);
+            self.follow_click(clicked);
         }
         if did.action.as_deref() == Some(tiler::UNDO) {
             let refused = self.tiler.undo();
@@ -134,6 +123,25 @@ impl Window {
         {
             self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
         }
+    }
+
+    /// Follows a click on the item `clicked` of the bottom bar.
+    fn follow_click(&mut self, clicked: &str) {
+        if clicked == edit::WAITING {
+            self.agents.open();
+        }
+        if clicked == sharing::GUESTS {
+            self.shell.chrome_mut().open_tool(sharing::SHARE_TOOL);
+        }
+        let pages = [
+            (crate::drawing::KEY, crate::drawing::KEY),
+            (sw_session_ui::STORAGE, storage_page::PAGE),
+        ];
+        if let Some((_, page)) = pages.into_iter().find(|(item, _)| clicked == *item) {
+            self.shell.chrome_mut().open_settings(Some(page));
+        }
+        self.files.answer(clicked);
+        self.dbc.answer(clicked);
     }
 
     /// Runs the actions `fired` in the menus, by a key or in the palette; the close of the project, if one asked for it.
@@ -162,10 +170,7 @@ impl Window {
         if took_tool(ctx, fired) {
             return true;
         }
-        if fired.id == storage_page::OPEN {
-            self.shell.chrome_mut().open_settings(Some(storage_page::PAGE));
-            // this frame drew the windows as they were
-            ctx.request_repaint();
+        if self.took_place(ctx, fired) {
             return true;
         }
         if fired.id == crate::links::OPEN {
@@ -188,6 +193,21 @@ impl Window {
             return true;
         }
         self.took_agents(ctx, fired)
+    }
+
+    /// Runs `fired` when it opens a place of the shell: the Storage page, the Share panel.
+    fn took_place(&mut self, ctx: &egui::Context, fired: &Fired) -> bool {
+        if fired.id == storage_page::OPEN {
+            self.shell.chrome_mut().open_settings(Some(storage_page::PAGE));
+            // this frame drew the windows as they were
+            ctx.request_repaint();
+            return true;
+        }
+        if fired.id == sharing::OPEN {
+            sharing::open(ctx, &mut self.shell);
+            return true;
+        }
+        false
     }
 
     /// Runs `fired` when it is an action of the agents.

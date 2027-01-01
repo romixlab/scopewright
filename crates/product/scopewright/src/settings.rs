@@ -18,7 +18,7 @@ pub type Layered = ve_settings::Layered<sw_settings::Settings>;
 pub(crate) const UPDATE_CHANNEL: &str = "updates.channel";
 
 /// The Settings window's pages: the section of the settings each shows, its title and what it is about.
-const PAGES: [(&str, &str, &str); 6] = [
+const PAGES: [(&str, &str, &str); 7] = [
     ("mcp", "Agents", "How agents reach this app over MCP, and how much one tool call may ask for"),
     (
         "session",
@@ -29,6 +29,11 @@ const PAGES: [(&str, &str, &str); 6] = [
         "projects",
         "Projects",
         "How the window opens projects: a project similar to an open one in a tab or compared",
+    ),
+    (
+        "share",
+        "Sharing",
+        "How a project is shared by a link: the relay, how long a link lives, and how much its guests may take",
     ),
     (
         "updates",

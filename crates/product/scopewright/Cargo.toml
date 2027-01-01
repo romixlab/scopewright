@@ -107,6 +107,8 @@ sw_net_ui = { workspace = true }
 sw_portwright_ui = { workspace = true }
 sw_regmap_ui = { workspace = true }
 sw_session_ui = { workspace = true }
+# the Share panel (SHR-1)
+sw_share_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
@@ -195,6 +197,8 @@ sw_export = { workspace = true }
 sw_project_reader = { workspace = true }
 sw_session = { workspace = true }
 sw_paths = { workspace = true }
+# projects shared by link, and those of other PCs opened (SHR-1, SHR-2)
+sw_share = { workspace = true }
 tracing = { workspace = true }
 # the session runtime: workers that serve the window's calls, the blocking pool for disk work (PLAT-53)
 tokio = { workspace = true, features = ["io-util", "rt-multi-thread", "signal", "time"] }
@@ -240,6 +244,9 @@ signal-hook = { workspace = true }
 sw_module_menus = { workspace = true, features = ["test-support"] }
 # the examples shown in the texts of skills/, and their sizes (AI-46)
 vc_skill = { workspace = true }
+# two apps on the loopback of this PC (SHR-2)
+sw_share = { workspace = true, features = ["test-support"] }
+sw_share_api = { workspace = true, features = ["std"] }
 # the charts the demo's lanes offer (TL-375)
 sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)

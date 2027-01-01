@@ -166,7 +166,7 @@ pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
 pub(crate) const AGENT_TOOL: &str = "agent";
 
 /// The left panel's tools: the Agent panel with its icon on the rail, and the Record panel, which the record button
-/// opens ([crate::record]), so it has no toggle on the rail. The Agents panel opens from the Edit menu ([crate::edit]).
+/// opens ([crate::record]), so it has no toggle on the rail; the Share panel ([crate::sharing]) has none either. The Agents panel opens from the Edit menu ([crate::edit]).
 pub(crate) fn tools() -> Vec<Tab> {
     vec![
         Tab::new(RECORD_TOOL, ph::RECORD, sw_record_ui::RECORD_TITLE)
@@ -174,6 +174,7 @@ pub(crate) fn tools() -> Vec<Tab> {
             .off_rail(),
         Tab::new(AGENT_TOOL, ph::ROBOT, sw_agent_ui::AGENT_INFO.base_title)
             .summary("Start Claude, Codex, Gemini or a shell in a tile, on this project, or open a terminal on a serial port"),
+        crate::sharing::tab(),
     ]
 }
 

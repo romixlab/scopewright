@@ -45,6 +45,7 @@ mod report;
 pub mod runtime;
 pub mod session;
 pub mod settings;
+mod sharing;
 mod shells;
 mod skill_page;
 mod sound;
