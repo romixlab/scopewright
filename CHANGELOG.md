@@ -570,6 +570,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The start page's script keeps moving its timeline after a click or a scroll there (SCR-13).
 - The start page no longer shows the bar that offers to stop following its own script (SCR-13).
 - A lane split from a track, or of a field, ends with the recording; its last value ran on to the window's edge (TL-381).
 - The numbers a joint of a robot can be bound to include those of tracks on a clock of their own (FILE-32).
