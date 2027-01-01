@@ -97,6 +97,7 @@ mod page_files;
 mod panel_files;
 mod panels_host;
 mod pictures_host;
+mod ports;
 mod poses;
 mod process;
 mod program_starts;
@@ -169,22 +170,26 @@ pub use lasting::{LinkFor, PROJECT_LOOK_TASK};
 pub use limits::Limits;
 pub use logic_takes::{LogicRow, LogicShot, logic_shot};
 pub use notify::NoticeOf;
-pub use onlookers::{LOOK_LANES_MAX, LinkEnd, Look, Onlooker, OnlookerId, Picked, Pointed};
-pub use page_files::{PageFile, PageFiles};
+pub use ports::onlookers::{LOOK_LANES_MAX, LinkEnd, Look, Onlooker, OnlookerId, Picked, Pointed};
+pub use ports::page_files::{PageFile, PageFiles};
+pub use ports::reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled};
+pub use ports::share::Sharer;
+pub use ports::share::{NewShare, ShareReply, Shown};
+pub use ports::updates::{Updater, UpdatesReply};
 pub use poses::Posed;
 pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use recent::{open as open_file, show as show_folder};
-pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
+pub use reports::ReportsArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, TrackFields};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 pub use settled_tasks::SettledTasks;
-pub use share::{NewShare, ShareArea, ShareReply, Sharer, Shown};
+pub use share::ShareArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageDesk, StageShown, StageState, StageStop, StartStage};
@@ -228,7 +233,7 @@ pub use sw_tiling::{
     TileSeen, Tiler, TilesTold, Viewer,
 };
 pub use undo_next::{NextStep, NextSteps};
-pub use updates::{Updater, UpdatesArea, UpdatesReply};
+pub use updates::UpdatesArea;
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};

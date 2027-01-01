@@ -404,7 +404,7 @@ pub(crate) fn opened(
 pub(crate) fn shared(
     folders: &Folders,
     (record, wall_zero): ([u8; 16], Tick),
-    crate::share::Shown { files, project: file, title }: crate::share::Shown,
+    crate::ports::share::Shown { files, project: file, title }: crate::ports::share::Shown,
 ) -> Reply<(Tapes, Project)> {
     let saved = Saved {
         name: MaxLen::new(cut(&title, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX"),

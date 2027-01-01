@@ -72,7 +72,7 @@ pub struct Process {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) recoverable: Mutex<Vec<crate::recovery::Recoverable>>,
     /// The files of the page the process runs in, once the page gave them (PLAT-6).
-    pub(crate) page_files: Mutex<Option<Arc<dyn crate::page_files::PageFiles>>>,
+    pub(crate) page_files: Mutex<Option<Arc<dyn crate::ports::page_files::PageFiles>>>,
     /// The streams each session records.
     pub(crate) recorders: Mutex<Recorders>,
     pub(crate) layout: Mutex<Current>,
@@ -80,9 +80,9 @@ pub struct Process {
     /// The app shell a layout arranges, once the app gave one.
     pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
     /// The app's updater, once it gave one (PLAT-48).
-    pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
+    pub(crate) updater: Mutex<Option<Arc<dyn crate::ports::updates::Updater>>>,
     /// What shares projects by link, once the app gave it (SHR-1).
-    pub(crate) sharer: Mutex<Option<Arc<dyn crate::share::Sharer>>>,
+    pub(crate) sharer: Mutex<Option<Arc<dyn crate::ports::share::Sharer>>>,
     /// The firmware updates of the devices, and the app's updater (DEV-4).
     pub(crate) firmware: Arc<sw_dfu::Desk>,
     /// The scripts of the sessions and their runs (SCR-1).
@@ -104,7 +104,7 @@ pub struct Process {
     /// What the person drew around (PLAT-79).
     pub(crate) areas: Arc<Mutex<sw_areas::Areas>>,
     /// The app that shows the report window, once it said so (PLAT-80).
-    pub(crate) report_desk: Mutex<Option<Arc<dyn crate::reports::ReportDesk>>>,
+    pub(crate) report_desk: Mutex<Option<Arc<dyn crate::ports::reports::ReportDesk>>>,
     /// The reports filled in, and what became of them.
     pub(crate) drafts: Mutex<crate::reports::Drafts>,
     pub(crate) devices: Devices,

@@ -258,7 +258,7 @@ fn open_new(
 /// Opens the project of another PC that `shown` reads in a session of its own, and shows it to the person of `cx` (SHR-2).
 /// Nothing that the project keeps starts here: no script, recipe, setting or layout of it.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn open_shared(process: &Process, cx: &CallContext, shown: crate::share::Shown) -> Reply<SessionId> {
+pub(crate) fn open_shared(process: &Process, cx: &CallContext, shown: crate::ports::share::Shown) -> Reply<SessionId> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
     let left = leaving(process, cx);
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");

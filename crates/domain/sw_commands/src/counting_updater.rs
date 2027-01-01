@@ -1,6 +1,6 @@
 //! An updater that answers as a kept release would and counts the calls that act, for tests of the `updates` area.
 
-use crate::updates::{Updater, UpdatesReply};
+use crate::ports::updates::{Updater, UpdatesReply};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use sw_updates_api::{CheckStateOwned, UpdatesError, UpdatesStatusOwned};
 use wire_weaver::call::CallError;

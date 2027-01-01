@@ -13,6 +13,8 @@
 //! The results of the analyses are not in the file: their recipes are, and an open computes them again.
 
 use crate::limits;
+use crate::ports::page_files::PageFile;
+use crate::ports::page_files::PageFiles;
 use crate::process::Process;
 use crate::project::{self, EXTENSION};
 use crate::state;
@@ -36,61 +38,11 @@ use sw_session_host::calls::{connection, invalid, wrong_state};
 use sw_session_host::lock::locked;
 use sw_settings::MemoryFull;
 use wire_weaver::CallContext;
-use wire_weaver::call::{BoxFuture, CallError, Error};
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// What a command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
-
-/// The files a person gave a page, and those the page gives back.
-pub trait PageFiles: Send + Sync {
-    /// The bytes of the file the person picked under `name`, which the page then lets go of; `None` for a name they
-    /// did not pick.
-    fn take(&self, name: &str) -> Option<Arc<[u8]>>;
-
-    /// Gives the person `bytes` as the file `name`, a download.
-    ///
-    /// # Errors
-    ///
-    /// Why the page refused, in words.
-    fn give(&self, name: &str, bytes: Vec<u8>) -> Result<(), String>;
-
-    /// Whether the page can write to `file`.
-    fn writes(&self, file: PageFile<'_>) -> bool;
-
-    /// Asks the browser whether the page may write to `file` now. With `ask` the browser may put the question to the
-    /// person, else it is refused what it was not allowed before.
-    ///
-    /// # Errors
-    ///
-    /// Why it may not, in words.
-    fn allow(&self, file: PageFile<'_>, ask: bool) -> BoxFuture<'static, Result<(), String>>;
-
-    /// Writes `bytes` as all of `file`, which keeps what it held when that fails.
-    ///
-    /// # Errors
-    ///
-    /// Why it is not written, in words.
-    fn write(&self, file: PageFile<'_>, bytes: Vec<u8>) -> BoxFuture<'static, Result<(), String>>;
-
-    /// The session that has the file chosen as `name` already: the same file, not one of the same name elsewhere.
-    fn holder(&self, name: &str) -> Option<SessionId>;
-
-    /// Keeps the file chosen as `name` as the one of `session`, in place of the one it had.
-    fn keep(&self, session: SessionId, name: &str);
-
-    /// Lets go of the file of `session`, if it has one.
-    fn forget(&self, session: SessionId);
-}
-
-/// A file a page may write to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PageFile<'a> {
-    /// The one the person chose last, by this name: in the save dialog, or the one [PageFiles::take] gave.
-    Chosen(&'a str),
-    /// The one kept for a session.
-    Kept(SessionId),
-}
 
 /// Where a save goes.
 enum Target {

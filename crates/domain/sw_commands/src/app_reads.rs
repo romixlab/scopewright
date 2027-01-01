@@ -1,10 +1,10 @@
 //! What the app asks of [Commands] past the command API: the parts it hands in, what the session shown holds, and what the
 //! process does as a whole.
 
-use crate::page_files::PageFiles;
+use crate::ports::page_files::PageFiles;
+use crate::ports::updates::Updater;
 use crate::process::Process;
 use crate::quitting::{self, Unfinished};
-use crate::updates::Updater;
 use crate::{Asked, Commands, PresetLeftOut, session};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -326,7 +326,7 @@ impl Commands {
     }
 
     /// Lets the `share` commands share projects by link through `sharer` (SHR-1).
-    pub fn use_sharer(&self, sharer: Arc<dyn crate::share::Sharer>) {
+    pub fn use_sharer(&self, sharer: Arc<dyn crate::ports::share::Sharer>) {
         *locked(&self.process.sharer) = Some(sharer);
     }
 
