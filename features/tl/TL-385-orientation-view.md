@@ -3,7 +3,7 @@ id: TL-385
 title: Orientation view
 status: wip
 summary: A large model turns as a track says, under the pointer, at the playhead or live, with its convention, its numbers and their age.
-related: [TL-384, FILE-29, FILE-32, PLAT-87, AI-1]
+related: [TL-384, TL-386, FILE-29, FILE-32, PLAT-87, AI-1]
 code:
   - crates/contracts/sw_session_api/src/orientations.rs
   - crates/domain/sw_turns/src

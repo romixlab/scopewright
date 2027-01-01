@@ -3,7 +3,7 @@
 use crate::SessionError;
 #[cfg(feature = "std")]
 use sw_api_types::DataPathOwned;
-use sw_api_types::{DataPath, TrackId};
+use sw_api_types::{DataPath, SessionTime, TimeRange, TrackId};
 use ww_api::prelude::*;
 use ww_si::prefix::One;
 use ww_si::units::{Channel, Degree, Item};
@@ -19,6 +19,9 @@ pub const ORIENTATION_WORDS_MAX: usize = 1_000;
 pub const ORIENTATION_ANGLES: usize = 3;
 /// The numbers of a rotation matrix.
 pub const ORIENTATION_CELLS: usize = 9;
+
+/// Most conventions that `find` tells.
+pub const ORIENTATION_FITS_MAX: usize = 32;
 
 /// An angle in degrees.
 pub type MountingAngle = Fixed<Degree, One, f64>;
@@ -48,6 +51,19 @@ pub trait OrientationsApi {
     /// the file there first with `data.put_file`. Kept with the project, and undone as any edit.
     #[effect(edit)]
     fn set_model(track: TrackId, file: Option<DataPath<'i>>) -> Result<(), SessionError>;
+
+    /// Finds from the data what the numbers of `track` mean: each convention they may follow, by how far it is from what the
+    /// accelerometer and the gyroscope of the same device measured. The track has four numbers of a quaternion, three angles or nine
+    /// of a matrix, or says an orientation already. It sets nothing: show the answers to the person, and pass the `orientation` of the
+    /// one they pick to `set`. With a `doubt` no answer is sure, and `words` tell the motion to record.
+    #[effect(read)]
+    fn find(track: TrackId, wanted: OrientationSearch) -> Result<OrientationsFound<'i>, SessionError>;
+
+    /// Finds how the sensor of `track` sits on its thing, which a person held at three times: level, its nose tilted down by some 45
+    /// degrees, and level again but turned to the left by some 90. The track says an orientation already. It sets nothing: pass an
+    /// answer to `set` as the `mounting` of the track's orientation.
+    #[effect(read)]
+    fn find_mounting(track: TrackId, motions: MountingMotions) -> Result<MountingFound, SessionError>;
 }
 
 /// What the numbers of a track mean as an orientation.
@@ -205,6 +221,95 @@ pub struct OrientationMounting {
     pub pitch: MountingAngle,
     /// About Z.
     pub yaw: MountingAngle,
+}
+
+/// Where to look for what the numbers of a track mean.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct OrientationSearch {
+    /// The time to look at; `None` for all recordings of the track.
+    pub range: Option<TimeRange>,
+    /// The track of the accelerometer, its numbers along X, Y and Z; `None` for the one of the same device.
+    pub accelerometer: Option<TrackId>,
+    /// The track of the gyroscope, its numbers about X, Y and Z; `None` for the one of the same device.
+    pub gyroscope: Option<TrackId>,
+}
+
+/// The conventions that the numbers of a track may follow, by the data.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
+pub struct OrientationsFound<'i> {
+    /// The conventions, the best first. Empty where no sensor tells them apart.
+    pub fits: MaxLen<RefVec<'i, OrientationFit<'i>>, ORIENTATION_FITS_MAX>,
+    /// How many more there are, each worse than these.
+    pub left_out: Count<Item, u32>,
+    /// Why the first is not to be taken for right; `None` where it is.
+    pub doubt: Option<OrientationDoubt>,
+    /// The doubt in words, with the motion that decides; empty without one.
+    pub words: MaxLen<&'i str, ORIENTATION_WORDS_MAX>,
+    /// The track of the accelerometer they were compared with.
+    pub accelerometer: Option<TrackId>,
+    /// The track of the gyroscope they were compared with.
+    pub gyroscope: Option<TrackId>,
+    /// The moments at rest that were compared with the accelerometer.
+    pub at_rest: Count<Item, u32>,
+    /// The turning moments that were compared with the gyroscope; none where it turned too little.
+    pub turning: Count<Item, u32>,
+    /// How far the sensor was tilted in them.
+    pub tilt: MountingAngle,
+}
+
+/// A convention and how far it is from what was measured.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
+pub struct OrientationFit<'i> {
+    /// The convention, as `set` takes it, with the name, the frame and the mounting that the track has now.
+    pub orientation: Orientation<'i>,
+    /// The same in words: `wxyz, body to world, Z up`.
+    pub words: MaxLen<&'i str, ORIENTATION_WORDS_MAX>,
+    /// The larger of its two errors.
+    pub error: MountingAngle,
+    /// How far its up is from that of the accelerometer, as a root mean square; `None` without one. An accelerometer that tells
+    /// gravity itself, down at rest, has Z up and Z down change places.
+    pub up_error: Option<MountingAngle>,
+    /// How far the axis it turns about is from that of the gyroscope, as a root mean square; `None` without one.
+    pub turn_error: Option<MountingAngle>,
+}
+
+/// Why no convention is sure.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
+pub enum OrientationDoubt {
+    /// No accelerometer is recorded beside the numbers.
+    NoAccelerometer,
+    /// Too few moments at rest have both.
+    TooFew,
+    /// The sensor was never tilted.
+    NeverTilted,
+    /// Even the best is far from what was measured.
+    NoneFits,
+    /// Several fit as well as each other.
+    Alike,
+}
+
+/// When a person held the thing in each of three ways.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct MountingMotions {
+    /// Level.
+    pub level: SessionTime,
+    /// Its nose tilted down.
+    pub forward: SessionTime,
+    /// Level, and turned to the left: counterclockwise when seen from above.
+    pub left: SessionTime,
+}
+
+/// How a sensor sits on its thing, by three motions.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq))]
+pub struct MountingFound {
+    /// As the motions say it, with the error of the hand.
+    pub measured: OrientationMounting,
+    /// The nearest mounting at right angles; `None` where it is more than 15 degrees away.
+    pub right_angled: Option<OrientationMounting>,
+    /// How far the two are apart.
+    pub apart: MountingAngle,
+    /// How far the motions went about another axis than asked for.
+    pub astray: MountingAngle,
 }
 
 /// `Orientations`, the level as an async trait, generated with the area's.

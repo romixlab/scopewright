@@ -2,7 +2,7 @@
 
 use crate::Commands;
 use sw_api_types::{SessionId, SessionTime, TrackId};
-use sw_turns::{Convention, NoConvention, TurnAt};
+use sw_turns::{Convention, NoConvention, NoSearch, TurnAt};
 
 impl Commands {
     /// What the numbers of `track` mean as an orientation in session `project`; `None` once that closed. To be asked again when the
@@ -12,6 +12,19 @@ impl Commands {
         let decoders = crate::session::lane_decoders(&self.process, &session);
         let captures = session.tapes().captures().clone();
         Some(Convention::of(&captures, &decoders, track))
+    }
+
+    /// Whether the data can tell what the numbers of `track` mean in session `project`, by `session.orientations.find` (TL-386); `None`
+    /// once that closed.
+    ///
+    /// # Errors
+    ///
+    /// The reason why not.
+    pub fn may_find_orientation(&self, project: SessionId, track: TrackId) -> Option<Result<(), NoSearch>> {
+        let session = self.process.with_sessions(|sessions| sessions.get(project).cloned())?;
+        let decoders = crate::session::lane_decoders(&self.process, &session);
+        let captures = session.tapes().captures().clone();
+        Some(sw_turns::may_find(&captures, &decoders, track))
     }
 
     /// How the thing that turns by `convention` stands `at` a time of session `project`, read now; `None` once that closed.

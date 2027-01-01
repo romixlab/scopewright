@@ -69,7 +69,8 @@ count or measure once, `capture.measure` needs no analysis.
 ```
 
    `session.orientations.set` says it: `form` with where each number is read, `direction`, the axis `up`, the `mounting` in degrees.
-   `clear` takes that away, `set_model` chooses the mesh that turns.
+   `clear` takes that away, `set_model` chooses the mesh that turns. `find` ranks the conventions by the accelerometer and gyroscope
+   recorded beside it; with a `doubt` ask for the motion in `words`. Let the person confirm an answer before you `set` it.
 
 Bursts to figures and a file: topic `sound`. `session.analyses.recompute` runs a stale result again. The decoders the app knows, for `session.sources.attach_decoder`:
 
