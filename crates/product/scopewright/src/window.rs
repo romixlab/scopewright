@@ -488,8 +488,7 @@ impl Window {
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, |ui| inspector.ui(ui, details.as_ref()))
             .settings(|s| {
-                settings.shared().declare(&ctx, s);
-                project_settings.declare(s, settings.values());
+                project_settings.declare_all(&ctx, s, settings);
                 storage_page.declare(s);
             })
             .palette_group(PAGES_GROUP, '@', pages::palette())
