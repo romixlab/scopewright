@@ -625,6 +625,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Two orientation tracks with the same label no longer share a model on their lanes (TL-385).
 - The items and tables of a bank of signals begin with the level each signal has at its start (LA-4).
 - Edge timing counts the first edge of a signal of a bank (TL-375).
 - A new area of commands no longer stops a saved script with a variable or function of that name (SCR-1).

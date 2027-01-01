@@ -11,8 +11,6 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-# where a project keeps how a track says an orientation
-eventfull_orientation = { workspace = true, features = ["std"] }
 # what draws the small models of a lane
 eventfull_gpu = { workspace = true }
 # one reading of each file for all windows

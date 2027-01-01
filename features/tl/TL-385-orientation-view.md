@@ -22,7 +22,6 @@ agents:
   area: analyse
   can: Say how a track's numbers are an orientation, show its model large, choose a mesh file for it.
   reach: [session.orientations.get, session.orientations.set, session.orientations.clear, session.orientations.set_model, layouts.open_widget#orientation]
-  lacks: On lanes, two tracks with one label share a model.
   words: [IMU, attitude, quaternion, Euler, rotation, gyroscope, 3D, pose]
 ---
 
@@ -38,14 +37,12 @@ Written, not yet compiled or run.
   drawn, and the view says why. Numbers that are only near a turn are drawn at length 1, and their length is told.
 - The camera turns, moves and zooms by mouse, by the buttons of the sides and by a 3D mouse. The layout saves it.
 - The model is a built-in body with a long nose, a fin and two colours, or a mesh file of the project. The choice is the
-  project setting `orientation_model/<track>`, the track as 16 hex digits. The lane draws the same model.
+  project setting `orientation_model/<track>`, the track as 16 hex digits. The lane draws the same model: it is given to the
+  lanes by the id of the track, so two tracks with the same label can have two.
 - `session.orientations.set_model` chooses it. It refuses a file that is not in the project and one that is no mesh. The view
   calls the same command.
 
 Missing:
 
-- Two tracks with the same label share a model on their lanes. `GpuLanes::set_model` of eventfull takes the label of a track, with
-  the name of the orientation after a dot, as its key. It needs the id of the track beside that name, and the drawn icon has
-  to carry the id.
 - No turn is computed between two samples.
 - What the view adds to the size of the web page, and the time of a frame, is not measured.

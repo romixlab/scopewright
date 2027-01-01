@@ -41,8 +41,6 @@ pub const ORIENTATION_VIEW: &str = "orientation";
 pub struct Convention {
     /// The first orientation the track says, the one its lane draws.
     of: OrientationOwned,
-    /// The name of its model on a lane.
-    model: String,
     /// Whether the project keeps it; else the names of the numbers say it.
     is_kept: bool,
     /// How many more orientations the project keeps for the track.
@@ -219,7 +217,6 @@ impl Convention {
         let radians = |source: &SourceOwned| parts.iter().find(|part| part.part.source == *source)?.radians;
         let sources = of.form.sources();
         Ok(Self {
-            model: model_name(&facts.label, &of),
             is_kept,
             others,
             wanted: sources.iter().map(|source| wanted(source, track)).collect(),
@@ -257,12 +254,6 @@ impl Convention {
         let of_matrix = |nth: usize| format!("row {}, column {}", nth / 3 + 1, nth % 3 + 1);
         let name = |nth: usize| letters.get(nth).map_or_else(|| of_matrix(nth), |letter| (*letter).to_owned());
         (0..self.wanted.len()).map(name).collect()
-    }
-
-    /// The name that lanes draw the model of the track by.
-    #[must_use]
-    pub fn model(&self) -> &str {
-        &self.model
     }
 
     /// Whether the project keeps it; else the names of the numbers say it by themselves.
@@ -346,15 +337,6 @@ fn parts_of_others(
     Ok(parts)
 }
 
-/// The name that lanes draw the model of `of` by, one of a track with the label `label`.
-fn model_name(label: &str, of: &OrientationOwned) -> String {
-    if of.name.is_empty() {
-        label.to_owned()
-    } else {
-        format!("{label}.{}", of.name)
-    }
-}
-
 /// Where the number `source` of the convention of `own` is read.
 fn wanted(source: &SourceOwned, own: TrackId) -> TrackNumbersWanted {
     let pick = match &source.at {
@@ -415,7 +397,6 @@ mod tests {
         let wanted: Vec<_> = of.form.sources().into_iter().map(|source| wanted(source, TRACK)).collect();
         Convention {
             of,
-            model: "imu".to_owned(),
             is_kept: true,
             others: Count::new(0),
             radians: vec![1.0; wanted.len()],

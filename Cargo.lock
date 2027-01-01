@@ -12545,7 +12545,6 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "eventfull_gpu",
- "eventfull_orientation",
  "sw_across",
  "sw_api_types",
  "sw_capture",

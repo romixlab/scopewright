@@ -13,9 +13,9 @@ use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
 /// Where the mesh lies in the project.
-const MESH_PATH: &str = "files/models/wedge.stl";
+pub(crate) const MESH_PATH: &str = "files/models/wedge.stl";
 /// A mesh of four triangles.
-const MESH: &str = "solid wedge
+pub(crate) const MESH: &str = "solid wedge
 facet normal 0 0 -1
 outer loop
 vertex 0 0 0
@@ -47,19 +47,19 @@ endfacet
 endsolid wedge
 ";
 
-/// Puts the mesh into the project, and makes it the model of the track with the key `key`.
-fn choose_mesh(bench: &Bench, key: String) {
+/// Puts the mesh `mesh` into the project at `path`, and makes it the model of the track with the key `key`.
+pub(crate) fn choose_mesh(bench: &Bench, key: String, (path, mesh): (&str, &str)) {
     let served = bench.commands.clone().served();
     let part = NewPartOwned {
-        path: DataPathOwned(MaxLen::new(MESH_PATH.to_owned()).expect("a short path")),
+        path: DataPathOwned(MaxLen::new(path.to_owned()).expect("a short path")),
         at: Bytes::new(0),
-        content: PartContentOwned::Bytes(MaxLen::new(MESH.as_bytes().to_vec()).expect("one part")),
+        content: PartContentOwned::Bytes(MaxLen::new(mesh.as_bytes().to_vec()).expect("one part")),
         is_last: true,
         replace: false,
-        whole: Some(Bytes::new(MESH.len() as u64)),
+        whole: Some(Bytes::new(mesh.len() as u64)),
     };
     block_on(served.data().put_file(&CallContext::local(), part)).expect("put in");
-    let value = MaxLen::new(model_value(MESH_PATH)).expect("a short path");
+    let value = MaxLen::new(model_value(path)).expect("a short path");
     let key = MaxLen::new(key).expect("a short key");
     block_on(served.data().set_setting(&CallContext::local(), key, Some(value))).expect("set");
 }
@@ -87,7 +87,7 @@ fn the_model_an_agent_chooses_is_shown() {
     let (bench, imu) = recorded();
     let mut h = window(&bench, OrientationWidget::on(imu));
     assert!(shows(&h, "Built-in body"), "{:?}", texts(&h));
-    choose_mesh(&bench, model_key(imu.track));
+    choose_mesh(&bench, model_key(imu.track), (MESH_PATH, MESH));
     until(&mut h, "the file's name", |h| shows(h, "models/wedge.stl"));
     put_playhead(&bench, 2_000);
     until(&mut h, "the model", |h| is_at(h.state().view.turned(), 2_000));
