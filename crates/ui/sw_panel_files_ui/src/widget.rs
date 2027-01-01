@@ -5,9 +5,9 @@ use crate::tile::{Face, FileTile};
 use crate::view::Chosen;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
+use sw_api::sw_api_types::DataPathOwned;
 use sw_panel_files::file::name_of;
-use sw_panels::{Home, LaneLooks, WidgetKind, tile};
+use sw_panels::{Home, LaneLooks, WidgetKind, project_path, tile};
 use ve_theme::Tone;
 use ve_theme::props::notice;
 use ve_widget::context::Context;
@@ -23,7 +23,7 @@ inventory::submit!(WidgetKind {
     kind: PANEL_FILE,
     about: ABOUT,
     traits: &[],
-    spawn: |source| Box::new(PanelFileWidget::on(source)),
+    spawn: |source| Box::new(project_path(source).map_or_else(PanelFileWidget::default, PanelFileWidget::of)),
 });
 
 /// A panel file in a tile. The layout keeps its path and what the person chose, never the panel.
@@ -47,14 +47,6 @@ impl PanelFileWidget {
     #[must_use]
     pub fn of(path: &DataPathOwned) -> Self {
         Self { path: Some(path.0.to_string()), ..Self::default() }
-    }
-
-    /// A tile of the file that `source` names; one without a file where it names none.
-    fn on(source: Option<&WidgetSourceOwned>) -> Self {
-        match source {
-            Some(WidgetSourceOwned::Data(DataRefOwned { place: DataPlaceOwned::Project, path })) => Self::of(path),
-            _ => Self::default(),
-        }
     }
 
     fn at(&self) -> Option<DataPathOwned> {

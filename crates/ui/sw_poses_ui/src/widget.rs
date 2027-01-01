@@ -3,8 +3,7 @@
 use crate::panel::{RobotPanel, Saved};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use sw_api_types::{DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
-use sw_panels::{Home, WidgetKind};
+use sw_panels::{Home, WidgetKind, project_path};
 use sw_poses::ROBOT_VIEW;
 use ve_theme::Tone;
 use ve_widget::context::Context;
@@ -18,10 +17,7 @@ inventory::submit!(WidgetKind {
     about: "A robot in the pose of the playhead, with its joints and the tracks that move them",
     traits: &[],
     spawn: |source| {
-        let bound = match source {
-            Some(WidgetSourceOwned::Data(DataRefOwned { place: DataPlaceOwned::Project, path })) => Some(path.0.to_string()),
-            _ => None,
-        };
+        let bound = project_path(source).map(|path| path.0.to_string());
         Box::new(RobotWidget { bound, ..RobotWidget::default() })
     },
 });

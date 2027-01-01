@@ -6,7 +6,7 @@
 //! it beside each place the trait is reached.
 
 use sw_api::Caller;
-use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use ve_widget::Widget;
 use ww_api::prelude::MaxLen;
 
@@ -32,6 +32,14 @@ pub fn device_source(source: Option<&WidgetSourceOwned>) -> Option<&SourceRefOwn
     match source? {
         WidgetSourceOwned::Device(source) => Some(source),
         WidgetSourceOwned::Track(_) | WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Data(_) | WidgetSourceOwned::Unknown(_) => None,
+    }
+}
+
+/// The path of the entry of the project that `source` names, if it names one.
+pub fn project_path(source: Option<&WidgetSourceOwned>) -> Option<&DataPathOwned> {
+    match source? {
+        WidgetSourceOwned::Data(DataRefOwned { place: DataPlaceOwned::Project, path }) => Some(path),
+        _ => None,
     }
 }
 
