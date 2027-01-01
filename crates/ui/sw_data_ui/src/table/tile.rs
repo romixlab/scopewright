@@ -3,13 +3,6 @@
 use super::RowsView;
 #[cfg(not(target_arch = "wasm32"))]
 use super::still::{Drawn, Still};
-use crate::controls::{self, Act, Fold, Group, Item, Level, Tool, picture};
-use crate::kind::{self, Chosen, KindView, Told};
-use crate::open::OpenTable;
-use crate::plot::PlotView;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::plot::StillPlot;
-use crate::reading::Reader;
 use crate::steps_menu::{StepsMenu, StepsWish};
 use egui::{Context, Ui, Vec2, vec2};
 #[cfg(not(target_arch = "wasm32"))]
@@ -17,6 +10,11 @@ use eventfull_dataset::Conditions;
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};
 use sw_chart_tables::TableChart;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_plot_ui::StillPlot;
+use sw_plot_ui::controls::{self, Act, Fold, Group, Item, Level, Tool, picture};
+use sw_plot_ui::kind::{self, Chosen, KindView, Told};
+use sw_plot_ui::{OpenTable, PlotView, Reader};
 use ve_theme::split::{Split, SplitState};
 use ve_theme::{Tokens, Tone};
 

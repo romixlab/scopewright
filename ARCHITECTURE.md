@@ -263,7 +263,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_camera_ui`](crates/ui/sw_camera_ui) | ui | The Camera view: the frame at the playhead, its number and time, and the steps from frame to frame |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_chart_ui`](crates/ui/sw_chart_ui) | ui | The chart tile: one tile for every kind of chart of recorded tracks, linked to the timeline |
-| [`sw_data_ui`](crates/ui/sw_data_ui) | ui | The Data page: what a project keeps beside its recordings, listed, taken in, shown and plotted |
+| [`sw_data_ui`](crates/ui/sw_data_ui) | ui | The Data page: what a project keeps beside its recordings, listed, taken in and shown |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_device_panels`](crates/ui/sw_device_panels) | ui | What the panels of a device share: the panel itself, its role, its questions, its live feed |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
@@ -285,6 +285,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, and the window a widget is in |
 | [`sw_pcb_ui`](crates/ui/sw_pcb_ui) | ui | A board's picture as a panel draws it: its parts with outline, line work and pins, each pin in the colour of what it carries |
 | [`sw_plot_curves`](crates/ui/sw_plot_curves) | ui | The curves of other tables in a plot, the scale and the shift of each curve, and the plot as a layout keeps it |
+| [`sw_plot_ui`](crates/ui/sw_plot_ui) | ui | The plots of a project's tables: columns over each other, families, maps and the charts of the sciences |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
 | [`sw_poses_ui`](crates/ui/sw_poses_ui) | ui | The Robot view: a robot in the pose of the playhead, its joints and the tracks that move them, and the import of a robot or a mesh |
 | [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |

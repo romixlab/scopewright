@@ -8,8 +8,9 @@ use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{OpenDataset, TableSource as _};
 use std::sync::{Arc, Mutex};
 use sw_commands::{Commands, SettledTasks};
-use sw_data_ui::{InFront, Reader};
+use sw_data_ui::InFront;
 use sw_modules::StepModule;
+use sw_plot_ui::Reader;
 use sw_recipe_ui::RecipePanel;
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 

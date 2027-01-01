@@ -7,7 +7,7 @@ use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SessionTime};
 use sw_commands::Commands;
-use sw_data_ui::OpenTable;
+use sw_plot_ui::OpenTable;
 use sw_session_host::{Clock, Tasks};
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;

@@ -5,8 +5,6 @@ mod kept;
 
 use crate::file::OpenFile;
 use crate::finder::Place;
-use crate::open::name_of;
-use crate::reading::Reader;
 use egui::Ui;
 use eventfull_core::{BlobRef, RunId};
 use eventfull_dataset::{OpenDataset, StoredCells, StoredRows, TableSource as _, TableState};
@@ -17,6 +15,7 @@ use sw_api::sw_data_api::{DataError, PathError};
 use sw_api::sw_session_api::ChangeKind;
 use sw_data::files::{Elsewhere, FileKey, Reads};
 use sw_panels::{Api, Changes, Failed};
+use sw_plot_ui::{Reader, name_of};
 use ve_basics::calls::Feed;
 use ve_theme::Tone;
 use ve_theme::props::{hint, notice};

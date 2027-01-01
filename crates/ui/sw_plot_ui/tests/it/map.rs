@@ -10,7 +10,7 @@ use eventfull_dataset::{Axis, Conditions, MemoryGrid, PlaceIndex, Quantity, Unit
 use eventfull_dataset_view::{HeldPlace, MapSpec, Scale, Shown, ValueRange};
 use eventfull_view::heatmap::ColourMap;
 use std::sync::Arc;
-use sw_data_ui::{MapView, OpenGrid, Picked};
+use sw_plot_ui::{MapView, OpenGrid, Picked};
 use ww_si::Index;
 
 /// Frames enough for a read, for a menu and for a click that waits for a second one.

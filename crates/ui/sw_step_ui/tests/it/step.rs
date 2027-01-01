@@ -20,8 +20,8 @@ use eventfull_step_module::tables::{BandOwned, CellsOwned, ColumnAt, ColumnOwned
 use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, need, share, unfit};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use sw_data_ui::{OpenTable, Reader};
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
+use sw_plot_ui::{OpenTable, Reader};
 use sw_session_host::{HeldTasks, Threads};
 use sw_step_ui::{StepView, StepWish};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};

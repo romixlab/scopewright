@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use sw_api::sw_api_types::DataPlaceOwned;
-use sw_data_ui::{FamilyView, OpenTable, Picked, PlotView};
+use sw_plot_ui::{FamilyView, OpenTable, Picked, PlotView};
 use ww_api::prelude::MaxLen;
 
 /// The load sweep at `celsius`, its last `without` rows cut off, with `conditions` added to its own.

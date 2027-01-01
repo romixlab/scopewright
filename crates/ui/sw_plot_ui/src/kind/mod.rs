@@ -9,7 +9,7 @@ pub(crate) mod others;
 mod typed;
 mod values;
 
-pub(crate) use menu::{ABOUT, Chosen, title, ui as menu};
+pub use menu::{ABOUT, Chosen, title, ui as menu};
 
 use crate::controls::{Act, Group, Item, Tool, picture};
 use crate::open::OpenTable;
@@ -34,9 +34,9 @@ const INPUTS_SHARE: f32 = 0.36;
 /// What a chart tells the commands beside its document: what was read from it, or why there is no chart. Neither while it is
 /// being computed.
 #[derive(Debug, Default)]
-pub(crate) struct Told {
-    pub(crate) read: Option<Value>,
-    pub(crate) problem: Option<String>,
+pub struct Told {
+    pub read: Option<Value>,
+    pub problem: Option<String>,
 }
 
 /// Why there is no chart.
@@ -64,7 +64,7 @@ impl Fault {
 }
 
 /// The chart of one kind of one table, with its inputs beside it.
-pub(crate) struct KindView {
+pub struct KindView {
     table: OpenTable,
     chart: TableChart,
     /// `chart` as it is saved.
@@ -83,7 +83,7 @@ pub(crate) struct KindView {
 
 impl KindView {
     /// `chart` of `table`, read through `reader`; `project` holds the other tables it may take columns of.
-    pub(crate) fn new(reader: Reader, (table, project): (OpenTable, Option<Weak<Store>>), chart: TableChart) -> Self {
+    pub fn new(reader: Reader, (table, project): (OpenTable, Option<Weak<Store>>), chart: TableChart) -> Self {
         let chart = chart.of_table(&table.at.path.0);
         Self {
             json: chart.json(),
@@ -101,7 +101,7 @@ impl KindView {
     }
 
     /// Shows the same chart of `table`, which `project` holds; an input that names a column it lacks says so.
-    pub(crate) fn set_table(&mut self, reader: &Reader, (table, project): (OpenTable, Option<Weak<Store>>)) {
+    pub fn set_table(&mut self, reader: &Reader, (table, project): (OpenTable, Option<Weak<Store>>)) {
         self.others = Others::new(reader, project);
         self.chart = self.chart.clone().of_table(&table.at.path.0);
         self.json = self.chart.json();
@@ -111,7 +111,7 @@ impl KindView {
 
     /// A copy of the chart alone for a picture, of the same part of its axes. `table` and `project` are its own.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn still(&self, reader: Reader, of: (OpenTable, Option<Weak<Store>>)) -> Self {
+    pub fn still(&self, reader: Reader, of: (OpenTable, Option<Weak<Store>>)) -> Self {
         let mut still = Self::new(reader, of, self.chart.clone());
         still.view = view_of(still.chart.kind());
         still.view.set_view(self.view.view().clone());
@@ -124,7 +124,7 @@ impl KindView {
     ///
     /// In words, when an input is missing.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn begin_still(&mut self) -> Result<(), String> {
+    pub fn begin_still(&mut self) -> Result<(), String> {
         let missing = self.chart.missing();
         if !missing.is_empty() {
             return Err(needs(&missing));
@@ -139,7 +139,7 @@ impl KindView {
     ///
     /// In words, when there is no chart of these inputs.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn draw_still(&mut self, ui: &mut Ui) -> Result<bool, String> {
+    pub fn draw_still(&mut self, ui: &mut Ui) -> Result<bool, String> {
         if self.made.is_none() {
             self.read();
         }
@@ -154,12 +154,12 @@ impl KindView {
     }
 
     /// What it shows.
-    pub(crate) fn chart(&self) -> &TableChart {
+    pub fn chart(&self) -> &TableChart {
         &self.chart
     }
 
     /// The data of the project changed: a chart that takes columns of other tables is made again.
-    pub(crate) fn look_again(&mut self) {
+    pub fn look_again(&mut self) {
         self.others.look_again();
         if !self.chart.other_tables().is_empty() {
             self.asked = None;
@@ -167,7 +167,7 @@ impl KindView {
     }
 
     /// What it tells the commands.
-    pub(crate) fn told(&self) -> Told {
+    pub fn told(&self) -> Told {
         let missing = self.chart.missing();
         if !missing.is_empty() {
             return Told { read: None, problem: Some(needs(&missing)) };
@@ -183,19 +183,19 @@ impl KindView {
     }
 
     /// What it shows as the tile saves it.
-    pub(crate) fn json(&self) -> &str {
+    pub fn json(&self) -> &str {
         &self.json
     }
 
     /// The button that folds the inputs, for the bar over the chart.
-    pub(crate) fn inputs_item(&self) -> Item {
+    pub fn inputs_item(&self) -> Item {
         let does = "The columns, the settings and the values beside the chart. Folded, their room goes to the chart.";
         let name = if self.is_folded { "Show the inputs" } else { "Fold the inputs" };
         Item::new((Tool::Inputs, Act::Toggle(!self.is_folded)), picture::INPUTS, name, does)
     }
 
     /// The groups of the chart. What only a plot of columns can do is off with the reason.
-    pub(crate) fn groups(&self, ctx: &Context) -> Vec<Group> {
+    pub fn groups(&self, ctx: &Context) -> Vec<Group> {
         let lifts = || Some("this kind of chart draws its values as they are. Choose Plot of columns for that.".to_owned());
         let add = Some("this kind of chart takes its columns from its inputs.".to_owned());
         let fit = self.view.view().is_whole().then(|| "every axis fits already. Zoom or pan first.".to_owned());
@@ -203,7 +203,7 @@ impl KindView {
     }
 
     /// Does what `tool` stands for, if it is one of the chart's.
-    pub(crate) fn pick(&mut self, ctx: &Context, tool: Tool) {
+    pub fn pick(&mut self, ctx: &Context, tool: Tool) {
         match tool {
             Tool::Inputs => self.is_folded = !self.is_folded,
             Tool::FitAll => {
@@ -217,7 +217,7 @@ impl KindView {
     }
 
     /// A frame of the chart in the room `ui` has; never waits.
-    pub(crate) fn ui(&mut self, ui: &mut Ui) {
+    pub fn ui(&mut self, ui: &mut Ui) {
         self.read();
         if self.is_folded {
             self.drawn(ui);

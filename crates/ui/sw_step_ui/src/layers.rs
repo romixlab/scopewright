@@ -15,7 +15,7 @@ use eventfull_dataset_view::{Across, AxisLook, CurveSpec, Drawn, PlotSpec, Side}
 use eventfull_step_api::{FindingsOwned, Relation, RoleNeeded, Rows, StepInfoOwned};
 use sheet::{About, Sheet};
 use sw_api::sw_data_api::CURVES_MAX;
-use sw_data_ui::OpenTable;
+use sw_plot_ui::OpenTable;
 use sw_step_run::{Made, MadeTable};
 
 /// The least part of the greatest input that a rest has: below it lies what rounding leaves.

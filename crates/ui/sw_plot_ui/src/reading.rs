@@ -22,7 +22,7 @@ impl Reader {
     }
 
     /// Runs `work`, called `name`, once on a thread of its own.
-    pub(crate) fn once<T: Send + 'static>(
+    pub fn once<T: Send + 'static>(
         &self,
         name: &'static str,
         work: impl FnOnce() -> Result<T, Failed> + Send + 'static,

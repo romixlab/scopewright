@@ -7467,6 +7467,7 @@ dependencies = [
  "sw_panel_testkit",
  "sw_panels",
  "sw_paths",
+ "sw_plot_ui",
  "sw_portwright_ui",
  "sw_portwright_update",
  "sw_poses_ui",
@@ -9435,9 +9436,6 @@ dependencies = [
  "eventfull_image",
  "eventfull_picture",
  "eventfull_store",
- "eventfull_table_api",
- "eventfull_timeline",
- "eventfull_view",
  "futures-lite",
  "inventory",
  "pulldown-cmark",
@@ -9456,7 +9454,7 @@ dependencies = [
  "sw_modules",
  "sw_panels",
  "sw_paths",
- "sw_plot_curves",
+ "sw_plot_ui",
  "sw_recipe_ui",
  "sw_session_host",
  "sw_settings",
@@ -11462,6 +11460,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_plot_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_dataset",
+ "eventfull_dataset_view",
+ "eventfull_store",
+ "eventfull_table_api",
+ "eventfull_timeline",
+ "eventfull_view",
+ "futures-lite",
+ "serde_json",
+ "sw_across",
+ "sw_api",
+ "sw_chart_tables",
+ "sw_commands",
+ "sw_fields_ui",
+ "sw_panels",
+ "sw_plot_curves",
+ "sw_recipe_ui",
+ "sw_session_host",
+ "sw_ui_testkit",
+ "ve_basics",
+ "ve_chart",
+ "ve_chart_ui",
+ "ve_theme",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_portwright"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -12827,6 +12857,7 @@ dependencies = [
  "sw_module_form",
  "sw_modules",
  "sw_panels",
+ "sw_plot_ui",
  "sw_recipe_ui",
  "sw_recipes",
  "sw_session_host",

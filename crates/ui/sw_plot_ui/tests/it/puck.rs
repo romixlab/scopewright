@@ -8,8 +8,8 @@ use eventfull_dataset::{MemoryGrid, MemoryTable};
 use eventfull_dataset_view::{PlotSpec, ValueRange};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_data_ui::{MapView, OpenGrid, PlotView};
 use sw_panels::puck::{Puck, Seat};
+use sw_plot_ui::{MapView, OpenGrid, PlotView};
 
 /// Slid to the left: greater values come in at the right.
 const LEFT: Puck = Puck { pan_px_per_s: vec2(-300.0, 0.0), zoom_per_s: 0.0 };

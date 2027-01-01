@@ -1,9 +1,9 @@
 //! A file open in a tile of the page: where it lies and where its bytes are read from.
 
-use crate::open::name_of;
 use std::fmt;
 use std::sync::Arc;
 use sw_api::sw_api_types::DataRefOwned;
+use sw_plot_ui::name_of;
 use ww_si::Bytes;
 
 /// Where the bytes of a file are read from, a part at a time.

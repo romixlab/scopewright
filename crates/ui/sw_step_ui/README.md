@@ -12,4 +12,4 @@ Steps on the tables of a project in tiles: one step with its tables, its setting
 The view stores nothing. A result is kept by a command of the area `data.recipes`, sent through the gate as the person at the
 window. A layout keeps the entries and never the step: a step of a program starts by a person's click alone.
 
-Layer `ui`. It builds on `sw_data_ui`, whose plot it draws in, and on `sw_recipe_ui` and `sw_module_form`.
+Layer `ui`. It draws in the plot of `sw_plot_ui`, and builds on `sw_data_ui`, `sw_recipe_ui` and `sw_module_form`.

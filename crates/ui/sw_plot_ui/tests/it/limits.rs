@@ -11,7 +11,7 @@ use eventfull_dataset_view::{
 };
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
-use sw_data_ui::{Checked, OpenTable, Reader, limit_lines};
+use sw_plot_ui::{Checked, OpenTable, Reader, limit_lines};
 use sw_session_host::{HeldTasks, Tasks};
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings, Wake};
 

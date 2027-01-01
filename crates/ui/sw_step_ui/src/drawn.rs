@@ -3,7 +3,7 @@
 use eventfull_step_api::{DrawnAs, StepInfoOwned};
 use eventfull_table_api::{DrawnBand, DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned, Region};
 use serde_json::{Value, json};
-use sw_data_ui::Drawn;
+use sw_plot_ui::Drawn;
 use ww_si::Count;
 use ww_si::units::Item;
 

@@ -14,22 +14,22 @@ const HEIGHT_SHARE: f32 = 0.7;
 
 /// What was chosen.
 #[derive(Clone, Copy)]
-pub(crate) enum Chosen {
+pub enum Chosen {
     Plot,
     Kind(&'static Kind),
 }
 
 /// What the menu says of itself.
-pub(crate) const ABOUT: &str = "What stands above the rows: the plot of the columns, or a chart of chemistry, physics, materials or \
+pub const ABOUT: &str = "What stands above the rows: the plot of the columns, or a chart of chemistry, physics, materials or \
                                 radio that also reads its values.";
 
 /// What the menu is called while `now` shows.
-pub(crate) fn title(now: Option<&Kind>) -> String {
+pub fn title(now: Option<&Kind>) -> String {
     now.map_or_else(|| PLOT.to_owned(), kind_title)
 }
 
 /// The menu of the kinds a table with `columns` has, `now` the one that shows. Those it lacks are off with the reason.
-pub(crate) fn ui(ui: &mut Ui, now: Option<&Kind>, columns: &Columns) -> Option<Chosen> {
+pub fn ui(ui: &mut Ui, now: Option<&Kind>, columns: &Columns) -> Option<Chosen> {
     let height_points = ui.ctx().content_rect().height() * HEIGHT_SHARE;
     let list = ScrollArea::vertical().max_height(height_points).min_scrolled_height(height_points);
     list.show(ui, |ui| {

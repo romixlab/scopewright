@@ -5,10 +5,10 @@
 //! button each that opens them as a menu: see [Level].
 
 mod item;
-pub(crate) mod picture;
+pub mod picture;
 pub(crate) mod spot;
 
-pub(crate) use item::{Act, Fold, Group, Item, Level, Tool};
+pub use item::{Act, Fold, Group, Item, Level, Tool};
 
 use egui::{Button, Popup, Stroke, Ui};
 use ve_theme::segments::{self, Segment, Segments};
@@ -24,7 +24,7 @@ const SLACK: f32 = 1.0;
 /// Draws `groups` in one row as wide as `ui`; the tool that was clicked. `menu` draws what the tool of a menu opens.
 ///
 /// Groups that stand at the end lie at the right edge, whatever is before them, so nothing there moves.
-pub(crate) fn bar(ui: &mut Ui, id: &str, groups: &[Group], menu: &mut dyn FnMut(&mut Ui, Tool)) -> Option<Tool> {
+pub fn bar(ui: &mut Ui, id: &str, groups: &[Group], menu: &mut dyn FnMut(&mut Ui, Tool)) -> Option<Tool> {
     let tokens = Tokens::of_ui(ui);
     let room = ui.available_width() - SLACK;
     let (level, width) = fitting(room, |level| groups.iter().map(|group| piece(id, group, level).measure(ui.painter()).x).sum());

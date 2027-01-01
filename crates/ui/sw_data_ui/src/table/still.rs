@@ -1,9 +1,9 @@
 //! A picture of what stands above the rows of a table: a copy of its plot or of its chart, drawn off screen (FILE-15).
 
-use crate::kind::KindView;
-use crate::plot::StillPlot;
 use egui::Ui;
 use sw_export_ui::{DrawsPicture, PictureOf, Readiness, RenderState};
+use sw_plot_ui::StillPlot;
+use sw_plot_ui::kind::KindView;
 
 /// The plot or the chart of a table as it stood when its picture was asked.
 pub(crate) struct Still {

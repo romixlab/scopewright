@@ -11,7 +11,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{Column, Columns, Conditions, HeldTable, MemoryTable, Role as ColumnRole, Values};
 use eventfull_dataset_view::{Across, CurveSpec, PlotSpec, Scale, Side, ValueRange};
 use eventfull_table_api::{DrawnBand, DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned, Region};
-use sw_data_ui::{Drawn, DrawnOn, OpenTable, Picked, PlotView};
+use sw_plot_ui::{Drawn, DrawnOn, OpenTable, Picked, PlotView};
 use ww_si::Count;
 
 /// How far a value may lie from where the pointer put it: a point of the axis is worth about 0.01.

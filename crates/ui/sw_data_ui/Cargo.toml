@@ -1,6 +1,6 @@
 [package]
 name = "sw_data_ui"
-description = "The Data page: what a project keeps beside its recordings, listed, taken in, shown and plotted"
+description = "The Data page: what a project keeps beside its recordings, listed, taken in and shown"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -13,18 +13,11 @@ publish = false
 egui = { workspace = true }
 # the rows of a table, laid out in view alone
 egui_tabular = { workspace = true }
-# a table or a grid to read, and what it looks like as a plot, a map, a family
+# a table or a grid to read
 eventfull_dataset = { workspace = true }
 # the project's store, which a tile opens its entry from
 eventfull_core = { workspace = true, features = ["std"] }
 eventfull_store = { workspace = true }
-eventfull_dataset_view = { workspace = true }
-# what a person draws in a plot for a step
-eventfull_table_api = { workspace = true, features = ["std"] }
-# the value card, the wheel's preset and the look of the charts beside the timeline
-eventfull_timeline = { workspace = true }
-# the palettes of a map, the texts of numbers
-eventfull_view = { workspace = true }
 # the picture viewer: PNG and JPEG within bounds
 eventfull_image = { workspace = true }
 eventfull_picture = { workspace = true }
@@ -35,10 +28,9 @@ inventory = { workspace = true }
 serde = { workspace = true }
 typetag = { workspace = true }
 ve_widget = { workspace = true }
-# what the app's windows share: the rows picked in a table
+# what the app's windows share
 sw_across = { workspace = true }
 # the command API's local traits: the page calls the area `data` through the gate, as an agent would
-serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
@@ -46,8 +38,8 @@ sw_data = { workspace = true }
 sw_export_ui = { workspace = true }
 # the charts of the sciences a table has, and the document a tile saves (DATA-21)
 sw_chart_tables = { workspace = true }
-# the curves of other tables in a plot, and the plot a tile saves (DATA-5)
-sw_plot_curves = { workspace = true }
+# the plot, the map and the charts of a table (DATA-5)
+sw_plot_ui = { workspace = true }
 # the tile as the commands charts.set and charts.tiles reach it
 sw_chart_board = { workspace = true }
 # the settings a project may set
@@ -60,13 +52,8 @@ sw_modules = { workspace = true }
 sw_recipe_ui = { workspace = true }
 sw_panels = { workspace = true }
 sw_fields_ui = { workspace = true }
-# reads of tables and files on threads of their own
-sw_session_host = { workspace = true }
 # the feed of the page's reads and commands
 ve_basics = { workspace = true }
-# the plot and the map: the chart core, and its view in egui
-ve_chart = { workspace = true }
-ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
 # why a command was refused
 wire_weaver = { workspace = true, features = ["std"] }
@@ -74,9 +61,11 @@ ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 # made modules with entries for the menus (DATA-25)
 sw_module_menus = { workspace = true, features = ["test-support"] }
 eventfull_dataset = { workspace = true, features = ["fakes"] }
+eventfull_dataset_view = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
@@ -87,6 +76,9 @@ sw_paths = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
+# the colours of a chart
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
 # a recording in a project, which says what its clock is
 ww_tape = { workspace = true }
 ww_version = { workspace = true }

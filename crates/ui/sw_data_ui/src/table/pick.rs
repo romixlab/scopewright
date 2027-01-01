@@ -1,10 +1,10 @@
 //! Picking rows with the pointer and the keys, through what all tiles of the table share.
 
 use super::scroll::Scroll;
-use crate::picked::Picked;
 use egui::{Event, Key, Modifiers, Ui};
 use eventfull_dataset::{RowCount, RowIndex};
 use std::ops::Range;
+use sw_plot_ui::Picked;
 
 /// The one row `row`.
 fn one(row: RowIndex) -> Range<RowIndex> {

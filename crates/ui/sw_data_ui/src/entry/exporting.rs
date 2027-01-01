@@ -2,7 +2,6 @@
 //! its plot or of its chart, which says the same of the table as the file does.
 
 use crate::finder::Place;
-use crate::open::name_of;
 use crate::table::{Still, TableTile};
 use egui::{Context, Vec2};
 use eventfull_dataset::Condition;
@@ -11,6 +10,7 @@ use sw_export_ui::{
     ExportRequest, ExportSource, ExportWindows, FilmView, First, PictureFact, PictureRequest, PictureView, ViewSpans, table_facts,
 };
 use sw_panels::{Api, Failed, Home};
+use sw_plot_ui::name_of;
 use ve_basics::calls::im_promise::Promise;
 
 /// Why the data of a table elsewhere is not exported.

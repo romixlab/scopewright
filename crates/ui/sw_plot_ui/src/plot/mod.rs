@@ -30,7 +30,7 @@ pub use drawn::{Drawn, DrawnFields, DrawnOn, drawing_has_keys};
 pub(crate) use legend::{Rest, Tick, Ticks};
 pub use pointed::{point_at_row, pointed_row};
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use still::StillPlot;
+pub use still::StillPlot;
 
 use crate::open::OpenTable;
 use crate::picked::Picked;
@@ -210,17 +210,17 @@ impl PlotView {
     }
 
     /// The tables of `project` can be drawn in it too. The same one again is looked at anew.
-    pub(crate) fn set_project(&mut self, project: Option<Weak<Store>>) {
+    pub fn set_project(&mut self, project: Option<Weak<Store>>) {
         self.beside.set_project(project);
     }
 
     /// The data of the project changed: the other tables are opened again.
-    pub(crate) fn look_again(&mut self) {
+    pub fn look_again(&mut self) {
         self.beside.others.look_again();
     }
 
     /// Shows the plot of the document `json`, that of [Self::kept]; one that can't be read is kept and named under the plot.
-    pub(crate) fn set_kept(&mut self, json: &str) {
+    pub fn set_kept(&mut self, json: &str) {
         if json.is_empty() {
             return;
         }
@@ -232,7 +232,7 @@ impl PlotView {
     }
 
     /// The plot with all that a person chose, as a layout keeps it; empty for the one the table opens with.
-    pub(crate) fn kept(&self) -> &str {
+    pub fn kept(&self) -> &str {
         self.beside.plan.kept()
     }
 
@@ -306,7 +306,7 @@ impl PlotView {
     }
 
     /// The plot without a bar, for one who has its [groups](Self::groups) in another.
-    pub(crate) fn body(&mut self, ui: &mut Ui) {
+    pub fn body(&mut self, ui: &mut Ui) {
         self.begin_drawing(ui);
         let mut changes = std::mem::take(&mut self.pending);
         let Some(mut spec) = self.spec.clone() else {

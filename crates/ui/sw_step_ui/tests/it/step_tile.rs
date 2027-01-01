@@ -9,8 +9,9 @@ use eventfull_store::Store;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use sw_commands::{Commands, SettledTasks};
-use sw_data_ui::{InFront, Reader, StepName};
+use sw_data_ui::{InFront, StepName};
 use sw_modules::{InUse, StepModule};
+use sw_plot_ui::Reader;
 use sw_step_ui::{StepPanel, StepWidget};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 

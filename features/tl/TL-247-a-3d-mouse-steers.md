@@ -10,7 +10,8 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/puck.rs
   - crates/ui/sw_timeline_ui/tests/it/histogram_chart.rs
-  - crates/ui/sw_data_ui/tests/it/puck.rs
+  - crates/ui/sw_plot_ui/tests/it/puck.rs
+  - crates/ui/sw_data_ui/tests/it/kind.rs
 related: [DATA-5, TL-316]
 agents:
   area: views

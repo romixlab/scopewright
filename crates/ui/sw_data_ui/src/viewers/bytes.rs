@@ -3,11 +3,11 @@
 use super::strip::{Rows, Strip};
 use super::words::{failed, mono, read_part};
 use crate::file::OpenFile;
-use crate::reading::{Reader, Reading};
 use egui::text::LayoutJob;
 use egui::{Label, Ui};
 use std::fmt::Write as _;
 use std::sync::Arc;
+use sw_plot_ui::{Reader, Reading};
 use ve_theme::{Tip, Tokens};
 use ww_si::units::{Char, Chunk};
 use ww_si::{Bytes, Count, Index};

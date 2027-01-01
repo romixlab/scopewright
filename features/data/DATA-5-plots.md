@@ -4,11 +4,11 @@ title: Plots of tables
 status: wip
 summary: Any column plots against any other, linear or log, with a second axis and other tables underneath.
 code:
-  - crates/ui/sw_data_ui/src/plot
-  - crates/ui/sw_data_ui/src/controls
+  - crates/ui/sw_plot_ui/src/plot
+  - crates/ui/sw_plot_ui/src/controls
   - crates/ui/sw_plot_curves
 tests:
-  - crates/ui/sw_data_ui/tests/it/plot.rs
+  - crates/ui/sw_plot_ui/tests/it/plot.rs
   - crates/ui/sw_data_ui/tests/it/beside.rs
   - crates/ui/sw_plot_curves/tests/it/main.rs
 related: [DATA-4, DATA-10, FILE-15]

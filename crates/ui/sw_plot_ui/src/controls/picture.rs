@@ -6,12 +6,12 @@ use ve_theme::segments::picture::{Picture, Piece};
 const FRAME: Piece = Piece::Line(&[(2.5, 2.5), (13.5, 2.5), (13.5, 13.5), (2.5, 13.5), (2.5, 2.5)]);
 
 /// Two axes and a curve.
-pub(crate) const CHART: Picture = Picture(&[
+pub const CHART: Picture = Picture(&[
     Piece::Line(&[(2.5, 2.5), (2.5, 13.5), (13.5, 13.5)]),
     Piece::Line(&[(4.5, 10.5), (7.0, 6.5), (9.5, 9.0), (13.0, 4.0)]),
 ]);
 /// Lines of a recipe, the first one with an arrow.
-pub(crate) const STEPS: Picture = Picture(&[
+pub const STEPS: Picture = Picture(&[
     Piece::Line(&[(3.0, 4.0), (8.0, 4.0)]),
     Piece::Line(&[(3.0, 8.0), (10.0, 8.0)]),
     Piece::Line(&[(3.0, 12.0), (13.0, 12.0)]),
@@ -65,23 +65,23 @@ pub(crate) const FINE_LINES: Picture = Picture(&[
     Piece::Line(&[(2.5, 9.8), (13.5, 9.8)]),
 ]);
 /// A chart over rows.
-pub(crate) const BOTH: Picture = Picture(&[
+pub const BOTH: Picture = Picture(&[
     FRAME,
     Piece::Line(&[(2.5, 8.5), (13.5, 8.5)]),
     Piece::Line(&[(5.0, 6.5), (7.0, 4.5), (9.0, 6.0), (11.0, 4.0)]),
     Piece::Line(&[(4.5, 11.0), (11.5, 11.0)]),
 ]);
 /// A chart in all of a tile.
-pub(crate) const CHART_ALONE: Picture = Picture(&[FRAME, Piece::Line(&[(4.5, 10.5), (7.0, 6.5), (9.0, 9.0), (11.5, 5.0)])]);
+pub const CHART_ALONE: Picture = Picture(&[FRAME, Piece::Line(&[(4.5, 10.5), (7.0, 6.5), (9.0, 9.0), (11.5, 5.0)])]);
 /// Rows in all of a tile.
-pub(crate) const ROWS_ALONE: Picture = Picture(&[
+pub const ROWS_ALONE: Picture = Picture(&[
     FRAME,
     Piece::Line(&[(2.5, 6.2), (13.5, 6.2)]),
     Piece::Line(&[(2.5, 9.8), (13.5, 9.8)]),
     Piece::Line(&[(7.0, 2.5), (7.0, 13.5)]),
 ]);
 /// An arrow out of a tray.
-pub(crate) const EXPORT: Picture = Picture(&[
+pub const EXPORT: Picture = Picture(&[
     Piece::Line(&[(8.0, 10.0), (8.0, 2.5)]),
     Piece::Line(&[(5.0, 5.0), (8.0, 2.2), (11.0, 5.0)]),
     Piece::Line(&[(3.0, 9.0), (3.0, 13.5), (13.0, 13.5), (13.0, 9.0)]),

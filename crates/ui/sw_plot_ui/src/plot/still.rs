@@ -11,7 +11,7 @@ use std::sync::Arc;
 use ww_si::Index;
 
 /// A copy of a plot for a picture.
-pub(crate) struct StillPlot {
+pub struct StillPlot {
     plot: PlotView,
     /// Whether the plot shown has its fine lines.
     has_fine_lines: bool,
@@ -21,7 +21,7 @@ pub(crate) struct StillPlot {
 
 impl StillPlot {
     /// `plot` as the window of `ctx` shows it, read again through `reader`.
-    pub(crate) fn new(ctx: &egui::Context, plot: &PlotView, reader: Reader) -> Self {
+    pub fn new(ctx: &egui::Context, plot: &PlotView, reader: Reader) -> Self {
         let mut copy = PlotView::new(reader.clone(), plot.table.clone());
         copy.beside = plot.beside.still(reader);
         (copy.own, copy.overlays, copy.spec) = (plot.own.clone(), plot.overlays.clone(), plot.spec.clone());
@@ -34,7 +34,7 @@ impl StillPlot {
     /// # Errors
     ///
     /// In words, when there is nothing to draw.
-    pub(crate) fn begin(&mut self) -> Result<(), String> {
+    pub fn begin(&mut self) -> Result<(), String> {
         let plot = &mut self.plot;
         if plot.spec.is_none() {
             return Err(words::NOTHING.to_owned());
@@ -56,7 +56,7 @@ impl StillPlot {
     /// # Errors
     ///
     /// In words, when the table cannot be read or drawn.
-    pub(crate) fn draw(&mut self, ui: &mut Ui) -> Result<bool, String> {
+    pub fn draw(&mut self, ui: &mut Ui) -> Result<bool, String> {
         fine::set(ui.ctx(), self.has_fine_lines);
         let plot = &mut self.plot;
         let Some(spec) = plot.spec.clone() else {

@@ -4,7 +4,7 @@ use ve_theme::segments::Picture;
 
 /// A tool of the bar over a chart: the one who has the chart is told which was clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Tool {
+pub enum Tool {
     /// The menu of the kinds of chart.
     Kind,
     /// The menu of the steps that run on the table.
@@ -49,7 +49,7 @@ pub(crate) enum Tool {
 
 /// What a click on an item does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Act {
+pub enum Act {
     Press,
     /// Turns it on or off; whether it is on.
     Toggle(bool),
@@ -73,7 +73,7 @@ impl Act {
 
 /// A button of the bar.
 #[derive(Debug, Clone)]
-pub(crate) struct Item {
+pub struct Item {
     pub(super) tool: Tool,
     pub(super) act: Act,
     pub(super) picture: Picture,
@@ -90,7 +90,7 @@ pub(crate) struct Item {
 
 impl Item {
     /// The button of `tool`: `name` is what it is called and `about` what a click does.
-    pub(crate) fn new((tool, act): (Tool, Act), picture: Picture, name: impl Into<String>, about: impl Into<String>) -> Self {
+    pub fn new((tool, act): (Tool, Act), picture: Picture, name: impl Into<String>, about: impl Into<String>) -> Self {
         Self {
             tool,
             act,
@@ -106,7 +106,7 @@ impl Item {
 
     /// With `text` beside the picture while there is room for it.
     #[must_use]
-    pub(crate) fn text(self, text: impl Into<String>) -> Self {
+    pub fn text(self, text: impl Into<String>) -> Self {
         Self { text: Some(text.into()), ..self }
     }
 
@@ -118,14 +118,14 @@ impl Item {
 
     /// Off while `why` says a reason.
     #[must_use]
-    pub(crate) fn off_because(self, why: Option<impl Into<String>>) -> Self {
+    pub fn off_because(self, why: Option<impl Into<String>>) -> Self {
         Self { off: why.map(Into::into), ..self }
     }
 }
 
 /// How much of the bar is folded; each level folds what those before it fold too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Level {
+pub enum Level {
     /// Nothing.
     Texts,
     /// The texts are gone, the pictures stay.
@@ -144,17 +144,17 @@ impl Level {
 
 /// The button that a group becomes where there is no room for it.
 #[derive(Debug, Clone)]
-pub(crate) struct Fold {
-    pub(crate) name: &'static str,
-    pub(crate) picture: Picture,
-    pub(crate) about: &'static str,
+pub struct Fold {
+    pub name: &'static str,
+    pub picture: Picture,
+    pub about: &'static str,
     /// The first level at which it is folded.
-    pub(crate) from: Level,
+    pub from: Level,
 }
 
 /// Buttons about one thing.
 #[derive(Debug, Clone)]
-pub(crate) struct Group {
+pub struct Group {
     pub(super) id: &'static str,
     pub(super) items: Vec<Item>,
     pub(super) fold: Option<Fold>,
@@ -163,25 +163,25 @@ pub(crate) struct Group {
 
 impl Group {
     /// `items` as the group `id`.
-    pub(crate) const fn new(id: &'static str, items: Vec<Item>) -> Self {
+    pub const fn new(id: &'static str, items: Vec<Item>) -> Self {
         Self { id, items, fold: None, is_at_end: false }
     }
 
     /// It becomes the button `fold` where the bar is short of room.
     #[must_use]
-    pub(crate) fn folds(self, fold: Fold) -> Self {
+    pub fn folds(self, fold: Fold) -> Self {
         Self { fold: Some(fold), ..self }
     }
 
     /// It stands at the right end of the bar.
     #[must_use]
-    pub(crate) fn at_end(self) -> Self {
+    pub fn at_end(self) -> Self {
         Self { is_at_end: true, ..self }
     }
 
     /// Every item off with the reason `why`, those that are off already with their own.
     #[must_use]
-    pub(crate) fn off_because(mut self, why: Option<&str>) -> Self {
+    pub fn off_because(mut self, why: Option<&str>) -> Self {
         if let Some(why) = why {
             for item in self.items.iter_mut().filter(|item| item.off.is_none()) {
                 item.off = Some(why.to_owned());

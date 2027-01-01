@@ -3,12 +3,12 @@
 use super::head::{Sides, is_turned, sides_of};
 use super::words::{failed, read_part, sized, words};
 use crate::file::OpenFile;
-use crate::reading::{Reader, Reading};
 use egui::{ColorImage, Image, TextureHandle, TextureOptions, Ui, Vec2, vec2};
 use eventfull_image::decode_picture;
 use eventfull_picture::PICTURE_SIDE_MAX;
 use std::sync::Arc;
 use sw_panels::image_of;
+use sw_plot_ui::{Reader, Reading};
 use ve_theme::loading::Spinner;
 use ve_theme::props::hint;
 use ve_theme::{ActionButton, Tip};

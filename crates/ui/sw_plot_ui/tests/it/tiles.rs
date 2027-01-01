@@ -8,8 +8,8 @@ use eventfull_dataset::{MemoryTable, TableSource};
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_commands::SettledTasks;
-use sw_data_ui::{OpenTable, Reader};
 use sw_panels::puck::{Puck, give};
+use sw_plot_ui::{OpenTable, Reader};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ww_api::prelude::MaxLen;
 
@@ -98,11 +98,11 @@ pub(crate) fn ink([red, green, blue]: ve_chart::Rgb) -> Color32 {
     Color32::from_rgb(red, green, blue)
 }
 
-/// A read through [Reading](sw_data_ui::Reading) is shown in the frame after the one that asked for it.
+/// A read through [Reading](sw_plot_ui::Reading) is shown in the frame after the one that asked for it.
 #[test]
 fn a_tile_shows_what_it_read() {
     let mut h = shown(
-        |reader| (sweep(), sw_data_ui::Reading::new(reader), None::<String>),
+        |reader| (sweep(), sw_plot_ui::Reading::new(reader), None::<String>),
         |(table, reading, text), ui| {
             if text.is_none() && !reading.is_reading() {
                 let source = Arc::clone(&table.source);

@@ -12,7 +12,7 @@ mod words;
 
 pub(crate) use controls::{opens, opens_to};
 
-pub(crate) use words::number;
+pub use words::number;
 
 use self::cut::{CutPlot, Line};
 use crate::controls::spot::Lies;

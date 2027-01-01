@@ -3,7 +3,7 @@
 use eventfull_dataset::RowCount;
 use sw_api::sw_api_types::DataRefOwned;
 use sw_api::sw_items::recipe::RECIPE_INPUTS_MAX;
-use sw_data_ui::OpenTable;
+use sw_plot_ui::OpenTable;
 
 /// Most tables of a view: a result kept names no more.
 pub(super) const TABLES_MAX: usize = RECIPE_INPUTS_MAX;

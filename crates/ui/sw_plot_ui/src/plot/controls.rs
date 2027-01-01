@@ -65,7 +65,7 @@ impl PlotView {
     }
 
     /// The groups of the plot, each button off with the reason where it can do nothing.
-    pub(crate) fn groups(&self, ctx: &Context) -> Vec<Group> {
+    pub fn groups(&self, ctx: &Context) -> Vec<Group> {
         let why = match (&self.spec, &self.fault) {
             (None, _) => Some(NO_PLOT),
             (_, Some(_)) => Some(NO_FIT),
@@ -90,7 +90,7 @@ impl PlotView {
     }
 
     /// Does what `tool` stands for, if it is one of the plot's.
-    pub(crate) fn pick(&mut self, ctx: &Context, tool: Tool) {
+    pub fn pick(&mut self, ctx: &Context, tool: Tool) {
         match tool {
             Tool::SameHeight => self.pending.push(Change::Beside(Edit::Level(Lifted::SameHeight))),
             Tool::Stack => self.pending.push(Change::Beside(Edit::Level(Lifted::Stack))),
@@ -106,7 +106,7 @@ impl PlotView {
     }
 
     /// What the menu of `tool` holds, if it is one of the plot's.
-    pub(crate) fn tool_menu(&mut self, ui: &mut Ui, tool: Tool) {
+    pub fn tool_menu(&mut self, ui: &mut Ui, tool: Tool) {
         if tool == Tool::ListDrawn {
             if let Some(drawing) = &mut self.drawing {
                 drawing.list_menu(ui);

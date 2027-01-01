@@ -1,12 +1,11 @@
 //! The rows that were read: the pages in view, one on each side, and a few more.
 
 use super::form::{Form, whole_shown};
-use crate::open::OpenTable;
-use crate::reading::{Reader, Reading};
 use eventfull_dataset::{Cell, ColumnIndex, DatasetError, Page, RowCount, RowIndex, TableSource};
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
+use sw_plot_ui::{OpenTable, Reader, Reading};
 
 /// The rows of a page: what one read gives.
 pub(super) const PAGE_ROWS: u64 = 128;

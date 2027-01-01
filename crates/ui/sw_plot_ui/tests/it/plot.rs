@@ -12,8 +12,8 @@ use eventfull_dataset_view::{Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Li
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use sw_data_ui::{OpenTable, Overlay, Picked, PlotView, Reader};
 use sw_fields_ui::DraggedField;
+use sw_plot_ui::{OpenTable, Overlay, Picked, PlotView, Reader};
 use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tokens;
@@ -669,7 +669,7 @@ fn a_missing_value_is_said_and_an_error_too() {
 
 #[test]
 fn a_row_pointed_at_in_another_tile_of_the_table_lights_here() {
-    let make = |reader: sw_data_ui::Reader| {
+    let make = |reader: sw_plot_ui::Reader| {
         let table = table("ten", ten());
         [PlotView::new(reader.clone(), table.clone()), PlotView::new(reader, table)].map(|mut plot| {
             plot.set_spec(single());

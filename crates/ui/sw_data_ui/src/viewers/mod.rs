@@ -14,12 +14,12 @@ mod text;
 mod words;
 
 use crate::file::OpenFile;
-use crate::reading::Reader;
 use bytes::BytesView;
 use egui::Ui;
 use note::{NoteView, Said};
 use picture::PictureView;
 use sw_modules::{Kept, ShownAs, kept_as};
+use sw_plot_ui::Reader;
 use text::TextView;
 use ve_theme::props::{hint, notice};
 use ve_theme::{ActionButton, Tone};
