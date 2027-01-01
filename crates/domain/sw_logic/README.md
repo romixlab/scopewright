@@ -10,7 +10,7 @@ Layer `domain`, builds for wasm32, no egui, no device calls: those are in `sw_lo
   device says, and never go on where a chunk brings nothing new.
 - `trigger::told` puts a trigger into words.
 - `rate::exact` is a rate as a ratio, so that sample `k` lies at the first one plus `k` divided by the rate.
-- `TakeWriter` writes a capture as a run: one lane of all channels, a row each, and the track of its marks.
+- `TakeWriter` writes a capture as a run: one bank of signals with a wire for each channel, and the track of its marks.
 - `MarkDescriber` tells a mark as text.
 
 The fuzz target `logic_chunks` reads any bytes as chunks; its corpus is replayed by the tests.

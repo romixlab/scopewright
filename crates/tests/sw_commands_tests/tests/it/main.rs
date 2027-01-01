@@ -7,6 +7,7 @@ mod analyses;
 mod analyses_added;
 mod asked;
 mod asking;
+mod bank_samples;
 mod big;
 mod boards;
 mod bursts;

@@ -2,25 +2,23 @@
 //!
 //! A capture's writer goes through an import, which nothing shows until its end. This one writes as a recording does.
 
-use crate::rate::period;
-use crate::{Lane, lane_label};
+use crate::Lane;
+use crate::bank::{Turns, lane_def, pieces};
+use crate::rate::{period, tick};
 use core::fmt;
-use core::num::{NonZeroU16, NonZeroU32};
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::eventfull_store::{EventsWriter, SeriesChain, SeriesWriter, StoreError};
+use sw_capture::eventfull_store::{BankChain, BankOptions, BankWriter, EventsWriter, StoreError};
 use sw_capture::{
-    Capture, CaptureError, Captures, ClockKey, DEVICE_DIMENSION, EventsTrack, FactRef, RunId, SeriesTrack, Tick, TickSpan, TrackId,
+    Capture, CaptureError, Captures, ClockKey, DEVICE_DIMENSION, EventsTrack, FactRef, RunId, Tick, TickSpan, TrackId,
 };
 use sw_items::ITEMS;
 use sw_items::logic::{ANALYZER_DIMENSION, LOGIC_MARK_LABEL, LOGIC_MARK_PATH, LogicMarkOwned, LogicTakeOwned, LogicWhatOwned};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::exact_units::Ratio64;
-use ww_si::units::Sample;
-use ww_si::{Count, Index, Magnitude, Nanos};
-use ww_tape::{Element, TrackDefOwned, TrackKindOwned, TrackRepeat};
-
-/// The nanoseconds of a second.
-const NANOS_A_SECOND: Ratio64 = Ratio64::int(1_000_000_000).expect("above zero");
+use ww_si::units::{Channel, Sample};
+use ww_si::{Count, Index, Nanos};
+use ww_tape::levels::{GapCause, Planes};
+use ww_tape::{TrackDefOwned, TrackRepeat};
 
 /// Why a stream is not written.
 #[derive(Debug)]
@@ -71,13 +69,6 @@ pub fn length(rate: Ratio64, samples: Count<Sample, u64>) -> Nanos<i64> {
     period(rate).map_or(Nanos::new(i64::MAX), |period| Nanos::new(tick(period, samples.get())))
 }
 
-/// The tick of the sample `sample`, from whole numbers, so that no rounding adds up.
-fn tick(period: Ratio64, sample: u64) -> i64 {
-    let (num, den) = period.parts();
-    let ticks = u128::from(sample).saturating_mul(u128::from(num)) / u128::from(den.max(1));
-    i64::try_from(ticks).unwrap_or(i64::MAX)
-}
-
 /// The run of a stream that ended, for the tape it goes on.
 #[derive(Debug)]
 pub struct StreamRun {
@@ -96,13 +87,14 @@ pub struct StreamRun {
 /// Writes one stream, which shows on the timeline from its beginning on.
 pub struct StreamWriter {
     capture: Capture,
-    series: SeriesWriter,
+    bank: BankWriter,
+    turns: Turns,
     marks: EventsWriter,
     tracks: Vec<TrackId>,
     clock: ClockKey,
     open: FactRef,
     start: i64,
-    channels: usize,
+    channels: Count<Channel, usize>,
     /// The time from one sample to the next, in nanoseconds.
     period: Ratio64,
     /// The first sample written.
@@ -133,20 +125,21 @@ impl StreamWriter {
     fn shown(captures: &Captures, (nonce, clock): (u64, ClockKey), lane: &Lane<'_>, period: Ratio64) -> Result<Self, StreamError> {
         let mut capture = captures.begin_file(nonce, clock, None)?;
         let run = capture.id();
-        let shown = add_tracks(&mut capture, lane, period).and_then(|(series, marks, tracks)| {
+        let shown = add_tracks(&mut capture, lane).and_then(|(bank, marks, tracks)| {
             let open = captures.show_open(run, &tracks, (clock, Tick(0)))?;
-            Ok((series, marks, tracks, open))
+            Ok((bank, marks, tracks, open))
         });
         match shown {
-            Ok((series, marks, tracks, open)) => Ok(Self {
+            Ok((bank, marks, tracks, open)) => Ok(Self {
                 capture,
-                series,
+                bank,
+                turns: Turns::new(Count::new(lane.channels.len())),
                 marks,
                 tracks,
                 clock,
                 open,
                 start: lane.start.raw(),
-                channels: lane.channels.len(),
+                channels: Count::new(lane.channels.len()),
                 period,
                 first: None,
                 next: 0,
@@ -175,14 +168,31 @@ impl StreamWriter {
     pub fn push(&mut self, first: Index<Sample, u64>, levels: &[bool]) -> Result<(), StreamError> {
         if first.get() != self.next {
             // before the first sample, it says where the lane begins
-            self.series.gap(Tick(tick(self.period, first.get())))?;
+            self.bank.restart(Tick(tick(self.period, first.get())), GapCause::LOST)?;
+            self.turns.lose();
         }
-        self.series.push_samples(levels)?;
-        let samples = levels.len().checked_div(self.channels).unwrap_or(0) as u64;
-        self.first.get_or_insert(first.get());
-        self.next = first.get().saturating_add(samples);
-        self.written = self.written.saturating_add(samples);
+        self.next = first.get();
+        for piece in pieces(levels, self.channels) {
+            self.push_piece(piece)?;
+            self.first.get_or_insert(first.get());
+        }
         Ok(())
+    }
+
+    /// Writes `levels`, samples from [Self::next] on, and that all of them are in.
+    fn push_piece(&mut self, levels: &[bool]) -> Result<(), StoreError> {
+        let (first, period) = (self.next, self.period);
+        for signal in 0..self.channels.get() {
+            let (ticks, words) = self.turns.of(Index::new(signal), levels, |at| tick(period, first.saturating_add(at)));
+            if !ticks.is_empty() {
+                let signal = u32::try_from(signal).expect("a lane has at most 256 channels");
+                self.bank.push(signal, ticks, Planes::of_value(words))?;
+            }
+        }
+        let samples = levels.len().checked_div(self.channels.get()).unwrap_or(0) as u64;
+        self.next = first.saturating_add(samples);
+        self.written = self.written.saturating_add(samples);
+        self.bank.advance(Tick(tick(period, self.next)))
     }
 
     /// Ends the run with the mark of what it was set to, `take`, over its samples. The run is there also where that fails.
@@ -190,9 +200,9 @@ impl StreamWriter {
         let first = tick(self.period, self.first.unwrap_or(0));
         let end = tick(self.period, self.next).max(first);
         let marked = self.mark((first, end), take);
-        let Self { capture, series, marks, tracks, clock, open, .. } = self;
+        let Self { capture, bank, marks, tracks, clock, open, .. } = self;
         let run = capture.id();
-        drop((series, marks));
+        drop((bank, marks));
         let closed = capture.close().map_err(StreamError::from);
         let span = TickSpan::new(Tick(first), Tick(end)).expect("the end is not before the first");
         (StreamRun { run, tracks, clock, span, open }, marked.and(closed))
@@ -212,33 +222,14 @@ impl StreamWriter {
 }
 
 /// Adds the lane and the track of marks to `capture`.
-fn add_tracks(capture: &mut Capture, lane: &Lane<'_>, period: Ratio64) -> Result<(SeriesWriter, EventsWriter, Vec<TrackId>), StreamError> {
+fn add_tracks(capture: &mut Capture, lane: &Lane<'_>) -> Result<(BankWriter, EventsWriter, Vec<TrackId>), StreamError> {
     capture.carry(&ITEMS)?;
     let (writer, clock) = capture.writer();
-    let levels = lane_def(lane, period, (writer.next_track_number()?, clock.get()))?;
-    let series = writer.add_series_track(&levels, Tick(0), None, SeriesChain::Own)?;
+    let levels = lane_def(lane, (writer.next_track_number()?, clock.get())).ok_or(StreamError::Shape)?;
+    let bank = writer.add_bank_track(&levels, Tick(0), BankOptions { chain: BankChain::Own, ..BankOptions::default() })?;
     let taken = marks_def(lane, (writer.next_track_number()?, clock.get()));
     let marks = writer.add_events_track(&taken)?;
-    Ok((series, marks, vec![track_def_id(&levels), track_def_id(&taken)]))
-}
-
-/// The lane of the levels, the one that a capture of the same channels has.
-fn lane_def(lane: &Lane<'_>, period: Ratio64, (number, clock): (u32, u32)) -> Result<TrackDefOwned, StreamError> {
-    let channels = u16::try_from(lane.channels.len()).ok().and_then(NonZeroU16::new).ok_or(StreamError::Shape)?;
-    let shape = SeriesTrack {
-        label: &lane_label(lane.analyzer, lane.channels),
-        dimensions: &[(DEVICE_DIMENSION, lane.role)],
-        channels,
-        element: Element::Bool,
-        rate: NonZeroU32::MIN,
-        scale: Magnitude::ONE,
-    };
-    let mut def = shape.def(number, clock, NANOS_A_SECOND);
-    // a rate that is no whole number of hertz has a period all the same
-    if let TrackKindOwned::Series(grid) = &mut def.kind {
-        grid.period = period;
-    }
-    Ok(def)
+    Ok((bank, marks, vec![track_def_id(&levels), track_def_id(&taken)]))
 }
 
 /// The track of the marks, the one of the captures.
