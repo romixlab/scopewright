@@ -33,7 +33,6 @@ const WORDS: [&str; 21] = [
 ];
 
 /// Whether `answer` holds a number within `off` of `wanted`, in digits or, for a small count, as a word.
-// spirit-level: allow(exact-units-plain-number) numbers of a text, whose units the caller knows
 pub fn says(answer: &str, wanted: f64, off: f64) -> bool {
     let is_wanted = |number: f64| (number - wanted).abs() <= off;
     let words = answer.split(|letter: char| !letter.is_alphabetic()).map(str::to_lowercase);

@@ -197,7 +197,6 @@ impl Rows {
     }
 
     /// The cell of the column at `column` in `row`.
-    // spirit-level: allow(exact-units-plain-number) the places of a table of the export's contract
     fn cell<'c>(&self, columns: &'c [CellsOwned], column: usize, row: usize) -> Cell<'c> {
         match (self.columns.get(column), columns.get(column)) {
             (Some(def), Some(cells)) => Cell::of(def.kind, cells, row),

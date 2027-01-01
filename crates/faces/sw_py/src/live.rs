@@ -129,7 +129,6 @@ impl Tracks {
 }
 
 /// `at`, nanoseconds since 1970, as a time of the calendar.
-// spirit-level: allow(exact-units-quantity) Python writes the time as an int, its unit in the name of the argument
 fn wall(at: i64) -> WallTime {
     WallTime::new(Nanos::new(at))
 }

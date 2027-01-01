@@ -14,7 +14,6 @@ const FORMULA_STARTS: [char; 5] = ['=', '+', '-', '@', FORMULA_MARK];
 /// The mark that makes a spreadsheet take what follows as text.
 const FORMULA_MARK: char = '\'';
 /// Where the column of the uncertainties stands: behind the value, before its unit.
-// spirit-level: allow(exact-units-plain-number) a place in a Vec, used for nothing else
 const UNCERTAINTY_AT: usize = 3;
 
 /// How the list is written.

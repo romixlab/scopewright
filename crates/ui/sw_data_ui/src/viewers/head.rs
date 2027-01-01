@@ -14,7 +14,6 @@ const PIXEL_BYTES: u64 = 4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Sides {
     /// From left to right.
-    // spirit-level: allow(exact-units-bounds) a file may say any width; the bound found is that of a plot
     pub(super) width: Count<Pixel, u32>,
     /// From top to bottom.
     pub(super) height: Count<Pixel, u32>,

@@ -58,7 +58,6 @@ pub(crate) struct Told {
     pub(crate) why: Option<String>,
     pub(crate) format: Option<CameraFormat>,
     /// In thousandths of a frame a second.
-    // spirit-level: allow(exact-units-plain-number) as the contract's rate
     pub(crate) rate_now: Option<u32>,
     pub(crate) is_dark: bool,
     pub(crate) second: Option<Bytes<u64>>,

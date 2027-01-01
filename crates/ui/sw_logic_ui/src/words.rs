@@ -14,7 +14,6 @@ const LENGTH_DIGITS: u8 = 4;
 /// The longest exact text of a length, its unit included.
 const LENGTH_CHARS_MAX: usize = 10;
 /// The nanoseconds of a second, which the time between two samples is counted in.
-// spirit-level: allow(exact-units-in-bodies) the denominator of a fraction of integers, which keeps every digit
 const NANOS_A_SECOND: u128 = 1_000_000_000;
 /// The lowest rate offered beside the limits of the analyzer.
 const RATE_MIN: Hz<u64> = Hz::new(1_000);

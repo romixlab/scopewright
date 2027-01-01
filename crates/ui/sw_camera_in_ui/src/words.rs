@@ -33,7 +33,6 @@ pub(crate) fn state(state: CameraState) -> (&'static str, &'static str, &'static
 }
 
 /// `rate`, in thousandths of a frame a second, as a person reads it: `30`, `29.97`.
-// spirit-level: allow(exact-units-plain-number) as the contract's rate
 pub(crate) fn rate(rate: u32) -> String {
     let text = format!("{:.2}", f64::from(rate) / 1e3);
     text.trim_end_matches('0').trim_end_matches('.').to_owned()

@@ -42,7 +42,6 @@ type Call<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 
 /// The answer of `call` once it is there; the call is gone then. It never waits, and nothing is woken: look again later.
 fn polled<T>(call: &mut Option<Call<T>>) -> Option<Result<T, String>> {
-    // spirit-level: allow(ui-blocking-call) the work of a call runs in the tasks of its session, here only its answer is taken
     let mut cx = Context::from_waker(Waker::noop());
     match call.as_mut()?.as_mut().poll(&mut cx) {
         Poll::Ready(answer) => {

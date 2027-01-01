@@ -5,7 +5,6 @@ use crate::send::LineEnding;
 use std::borrow::Cow;
 
 /// The bytes of one row of hex.
-// spirit-level: allow(exact-units-plain-number) a bound on the turns of a loop
 const ROW: u8 = 16;
 
 /// Dim, and back to the weight before it: the colour the device set stays.
@@ -28,7 +27,6 @@ pub struct Screen {
     /// Something stands on the last line.
     is_in_line: bool,
     /// The hex bytes on the last row.
-    // spirit-level: allow(exact-units-plain-number) a place in a row
     column: u8,
 }
 

@@ -30,7 +30,6 @@ pub enum ModuleEffect {
     Destructive,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// What was clicked or selected as an entry was chosen, in the project of the caller.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
 pub enum ModuleClicked<'i> {
@@ -60,7 +59,6 @@ pub enum ModuleClicked<'i> {
     },
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A call to make.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct NewModuleCall<'i> {
@@ -70,7 +68,6 @@ pub struct NewModuleCall<'i> {
     pub on: ModuleClicked<'i>,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// Where a call stands.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
 pub enum ModuleCallAnswer<'i> {
@@ -88,7 +85,6 @@ pub enum ModuleCallAnswer<'i> {
     },
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// Why a call was refused, or came to nothing. The app never sends a call a second time, whatever became of it.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
 pub enum ModuleCallError<'i> {

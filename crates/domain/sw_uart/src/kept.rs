@@ -148,7 +148,6 @@ pub struct KeptPort {
     pub options: Options,
     /// Its place in the order the ports were opened: the highest was opened last.
     #[serde(default)]
-    // spirit-level: allow(exact-units-plain-number) an order, which counts nothing
     opened: u64,
 }
 

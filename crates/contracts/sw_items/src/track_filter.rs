@@ -16,7 +16,6 @@ pub const TRACK_FILTER_PATH: &str = "track_filter::TrackFilter";
 pub const TRACK_FILTER_MAX: usize = 1_024;
 
 /// The filter of a track's lane, as the project stores it.
-// spirit-level: allow(dead-pub) the wire type that defines the value; std code takes its generated TrackFilterOwned
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TrackFilter<'i> {
     /// The track, in every run that has it.
