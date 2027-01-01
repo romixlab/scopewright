@@ -119,6 +119,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
+| [`sw_share_api`](crates/contracts/sw_share_api) | contracts | Share commands: a link to a saved project started, answered and ended, and the link of another PC opened |
 | [`sw_traffic_api`](crates/contracts/sw_traffic_api) | contracts | Live traffic commands: the network cards and USB buses of this PC, what a capture of them needs, and its start |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, pause, switch, follow and restart |
 | [`sw_usb_items`](crates/contracts/sw_usb_items) | contracts | The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended |

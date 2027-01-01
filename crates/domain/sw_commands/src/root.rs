@@ -6,6 +6,7 @@ use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
+use crate::share::ShareArea;
 use crate::slot_acts;
 use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
@@ -108,6 +109,11 @@ impl sw_api::Scopewright for Commands {
     type Poses<'a> = crate::poses::PosesArea<'a>;
     fn poses(&self) -> Self::Poses<'_> {
         crate::poses::PosesArea::new(&self.process)
+    }
+
+    type Share<'a> = ShareArea<'a>;
+    fn share(&self) -> ShareArea<'_> {
+        ShareArea::new(&self.process)
     }
 
     fn charts(&self) -> Self::Charts<'_> {

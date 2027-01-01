@@ -324,6 +324,11 @@ impl Commands {
         *locked(&self.process.updater) = Some(updater);
     }
 
+    /// Lets the `share` commands share projects by link through `sharer` (SHR-1).
+    pub fn use_sharer(&self, sharer: Arc<dyn crate::share::Sharer>) {
+        *locked(&self.process.sharer) = Some(sharer);
+    }
+
     /// Lets the `firmware` commands update devices through `updater` (DEV-4).
     pub fn use_firmware_updater(&self, updater: Arc<dyn sw_dfu::FirmwareUpdater>) {
         self.process.firmware.use_updater(updater);

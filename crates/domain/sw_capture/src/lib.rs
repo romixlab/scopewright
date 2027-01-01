@@ -292,6 +292,26 @@ impl Captures {
         Self::read_by(path, session, clock, eventfull_store::Follow::default())
     }
 
+    /// The project that `files` show at `path`, such as one of another PC, opened to read and followed as [Self::open_read]
+    /// does. It waits for what `files` have to fetch.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::open_read].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_read_from(
+        files: Arc<dyn eventfull_store::StoreFiles>,
+        path: &Path,
+        session: u64,
+        clock: SessionClock,
+    ) -> Result<Self, CaptureError> {
+        let actor = Actor { id: APP, session };
+        let options = StoreOptions { files, ..StoreOptions::new(ProjectOptions::new(actor, PRODUCER)) };
+        let store = Store::open_read(path, options, eventfull_store::Follow::default())?;
+        let placement = sw_session_clock::place_read(&store, clock, None)?;
+        Self::placed(store, actor, clock, placement)
+    }
+
     /// The project file at `path`, opened to read as it is now: as [Self::open_read], but no thread watches it grow
     /// (SCR-11).
     ///

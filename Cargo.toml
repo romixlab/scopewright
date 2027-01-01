@@ -542,6 +542,7 @@ sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = fa
 sw_pictures = { path = "crates/domain/sw_pictures" }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features = false }
+sw_share_api = { path = "crates/contracts/sw_share_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }

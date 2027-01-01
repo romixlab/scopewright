@@ -8369,6 +8369,7 @@ dependencies = [
  "sw_report_api",
  "sw_script_api",
  "sw_session_api",
+ "sw_share_api",
  "sw_traffic_api",
  "sw_updates_api",
  "sw_usb_items",
@@ -9108,6 +9109,7 @@ dependencies = [
  "sw_session_clock",
  "sw_session_host",
  "sw_settings",
+ "sw_share_api",
  "sw_sound",
  "sw_sound_commands",
  "sw_spi",
@@ -9251,6 +9253,7 @@ dependencies = [
  "sw_session_clock",
  "sw_session_host",
  "sw_settings",
+ "sw_share_api",
  "sw_sound",
  "sw_sound_testkit",
  "sw_tree",
@@ -12516,6 +12519,16 @@ dependencies = [
  "sw_paths",
  "toml",
  "vc_settings",
+]
+
+[[package]]
+name = "sw_share_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

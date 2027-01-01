@@ -421,6 +421,7 @@ async fn every_command_the_guide_names_is_there() {
         "data.",
         "reports.",
         "firmware.",
+        "share.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);

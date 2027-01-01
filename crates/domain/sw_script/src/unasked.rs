@@ -163,7 +163,7 @@ fn reason(name: &str) -> &'static str {
     let (area, rest) = name.split_once('.').unwrap_or((name, ""));
     match (area, rest) {
         (DEVICES | "devices_keys" | "hub" | "firmware", _) => "it reaches a device",
-        ("updates" | "reports", _) => "it reaches the network",
+        ("updates" | "reports" | "share", _) => "it reaches the network",
         ("actors", _) => "it reaches agents or permissions",
         ("scripts", _) => "it reaches other scripts",
         ("data" | "library" | "picture", _)
@@ -239,6 +239,7 @@ const APP_AREAS: &[&str] = &[
     "reports",
     "scripts",
     "session",
+    "share",
     "updates",
     "view",
 ];

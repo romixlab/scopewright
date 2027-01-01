@@ -81,6 +81,8 @@ pub struct Process {
     pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
+    /// What shares projects by link, once the app gave it (SHR-1).
+    pub(crate) sharer: Mutex<Option<Arc<dyn crate::share::Sharer>>>,
     /// The firmware updates of the devices, and the app's updater (DEV-4).
     pub(crate) firmware: Arc<sw_dfu::Desk>,
     /// The scripts of the sessions and their runs (SCR-1).
@@ -216,6 +218,7 @@ impl Process {
             files: Mutex::default(),
             arranger: Mutex::default(),
             updater: Mutex::default(),
+            sharer: Mutex::default(),
             firmware: Arc::default(),
             scripts: common.scripts.clone(),
             script_track: sw_script_track::Tracks::default(),
@@ -490,6 +493,7 @@ impl Process {
             locked(&self.settings).use_project(id, Vec::new());
             crate::tabs::end(self, id);
             crate::page_files::forget(self, session);
+            self.unshare(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);
         }

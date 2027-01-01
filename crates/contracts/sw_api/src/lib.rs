@@ -30,6 +30,7 @@ pub use sw_poses_api;
 pub use sw_report_api;
 pub use sw_script_api;
 pub use sw_session_api;
+pub use sw_share_api;
 pub use sw_traffic_api;
 pub use sw_updates_api;
 pub use sw_view_api;
@@ -84,6 +85,9 @@ pub trait ScopewrightApi {
 
     /// The packets of this PC's network cards and USB buses, recorded as they come (NET-8).
     ww_impl!(traffic: sw_traffic_api::TrafficApi);
+
+    /// Projects shared by link and those of other PCs opened by one: every command is the person's alone (SHR-1).
+    ww_impl!(share: sw_share_api::ShareApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

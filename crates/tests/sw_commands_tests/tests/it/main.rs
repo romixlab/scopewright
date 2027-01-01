@@ -133,6 +133,7 @@ mod scripts;
 mod serial;
 mod session;
 mod sessions;
+mod share;
 mod similar;
 mod slot_sources;
 mod slots;
