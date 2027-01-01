@@ -705,11 +705,11 @@ split-debuginfo = "unpacked"
 [profile.release]
 opt-level = 3
 
-# just web: the app for browsers, small to download
+# just web: the app for browsers, small to download. Thin LTO links in 8 GB of RAM; fat needs more than GitHub's runners have
 [profile.web]
 inherits = "release"
 opt-level = "s"
-lto = "fat"
+lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
