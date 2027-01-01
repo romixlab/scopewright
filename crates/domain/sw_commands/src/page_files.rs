@@ -15,9 +15,9 @@
 use crate::limits;
 use crate::process::Process;
 use crate::project::{self, EXTENSION};
-use crate::session::UNTITLED;
 use crate::state;
 use crate::state::Session;
+use crate::state::UNTITLED;
 use crate::storing::{keep_layout, stored};
 use crate::{opening, suggest};
 use std::path::Path;

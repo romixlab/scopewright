@@ -14,9 +14,9 @@ use crate::opening;
 use crate::process::Process;
 use crate::project;
 use crate::references;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::session::UNTITLED;
 use crate::state::Session;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::state::UNTITLED;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]

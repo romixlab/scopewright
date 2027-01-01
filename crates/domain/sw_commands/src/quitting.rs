@@ -129,3 +129,12 @@ fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'
         project.drop_scratch();
     }
 }
+
+impl Drop for Session {
+    /// Closes the project's file, unless the quit did: see [crate::quitting].
+    fn drop(&mut self) {
+        // The keeper looks again and finds the session gone.
+        self.nudge.nudge();
+        crate::quitting::dropped(self);
+    }
+}

@@ -421,3 +421,11 @@ fn kept(captures: &Captures, saved: bool, note: Option<SpillNote>) -> (KeptOwned
 fn kept(_captures: &Captures, _saved: bool, _note: Option<SpillNote>) -> (KeptOwned, u64) {
     (KeptOwned::Memory, 0)
 }
+
+impl Session {
+    /// Where this session's data lies and how much there is (PLAT-8).
+    pub(crate) fn storage(&self) -> StorageOwned {
+        let saved = locked(&self.project).as_ref().is_some_and(|project| project.saved().is_some());
+        storage(self, saved)
+    }
+}

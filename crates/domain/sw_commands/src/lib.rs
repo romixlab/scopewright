@@ -33,6 +33,7 @@ mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
 mod data_host;
+mod default_colour;
 mod demo;
 mod demo_arm;
 mod demo_data;
@@ -134,7 +135,6 @@ mod source_names;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
-mod standing;
 mod start_stage;
 mod state;
 mod storing;
@@ -181,7 +181,7 @@ pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsAr
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use seats::SeatError;
-pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, TrackFields, UNTITLED};
+pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, TrackFields};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 pub use settled_tasks::SettledTasks;
 pub use share::{NewShare, ShareArea, ShareReply, Sharer, Shown};
@@ -189,6 +189,7 @@ pub use share::{NewShare, ShareArea, ShareReply, Sharer, Shown};
 pub use spilling::TASK as SPILL_TASK;
 pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageDesk, StageShown, StageState, StageStop, StartStage};
 pub use state::PRESENCE_WATCHERS_MAX;
+pub use state::UNTITLED;
 pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, NoCameras, ReportPngs};
 pub use sw_camera_in::CameraPicture;
 pub use sw_capture::{Tick, TickSpan, TrackId};

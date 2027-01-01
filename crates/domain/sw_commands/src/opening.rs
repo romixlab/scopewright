@@ -18,7 +18,7 @@ use crate::project::{self, After, Project};
 use crate::reaching;
 use crate::references;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::session::UNTITLED;
+use crate::state::UNTITLED;
 use crate::state::{Session, record_of};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

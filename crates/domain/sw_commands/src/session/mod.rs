@@ -67,8 +67,6 @@ use ww_si::units::Entry;
 pub const OPEN_TASK: &str = "sw-project-open";
 /// The name of `session.recent`'s read of the projects folder, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const RECENT_TASK: &str = "sw-projects-recent";
-/// The name of a session that has no project yet.
-pub const UNTITLED: &str = "untitled";
 
 const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes.list`");
 const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fits in its `TapeInfo`");

@@ -1,9 +1,10 @@
 //! The state of one session (PLAT-8): an open project, its tapes and their runs, its view and presence, its jobs, and
 //! what changed in it.
 
+pub(crate) mod standing;
+
 use crate::limits::Limits;
 use crate::marks;
-use crate::memory;
 use crate::project::Project;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
@@ -14,7 +15,7 @@ use sw_describe::Describers;
 use sw_jobs::scripted::NoScript;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
-use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
+use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_session_host::feed::Feed;
 use sw_session_host::latest::Watchers;
 use sw_session_host::lock::locked;
@@ -29,6 +30,9 @@ use ww_si::{Index, Nanos, Secs};
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
+
+/// The name of a session that has no project yet.
+pub const UNTITLED: &str = "untitled";
 
 /// What the process counts across its sessions.
 #[derive(Default)]
@@ -150,8 +154,8 @@ pub struct Session {
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
     name: Mutex<MaxLen<String, SESSION_NAME_MAX>>,
-    /// Which project it has open ([crate::standing]).
-    pub(crate) standing: crate::standing::Standing,
+    /// Which project it has open ([crate::state::standing]).
+    pub(crate) standing: crate::state::standing::Standing,
     /// Who made its project with a command in this run: see [`Self::is_own_of`].
     maker: Mutex<Option<sw_actors::Arrival>>,
     /// The person gave it a name ([Self::rename_to]), which then also names its file once saved.
@@ -197,15 +201,6 @@ pub struct Session {
     pub(crate) full_in: Mutex<Option<Secs<u32>>>,
     /// The live values of its open panels, once one asked ([crate::live]).
     pub(crate) live: Mutex<Option<sw_live::Live>>,
-}
-
-impl Drop for Session {
-    /// Closes the project's file, unless the quit did: see [crate::quitting].
-    fn drop(&mut self) {
-        // The keeper looks again and finds the session gone.
-        self.nudge.nudge();
-        crate::quitting::dropped(self);
-    }
 }
 
 /// The view a session starts with: the person at this PC and the sounds that `tapes` chose.
@@ -285,7 +280,7 @@ impl Session {
             disk: crate::disk::Disk::new(free_space),
             record,
             name: Mutex::new(name),
-            standing: crate::standing::Standing::default(),
+            standing: crate::state::standing::Standing::default(),
             maker: Mutex::default(),
             named: AtomicBool::new(false),
             tapes: Mutex::new(tapes),
@@ -341,11 +336,11 @@ impl Session {
         self.named.store(true, Ordering::Release);
     }
 
-    /// Names the session [UNTITLED](crate::UNTITLED) again, as no name was given: the untitled project that takes a
+    /// Names the session [UNTITLED] again, as no name was given: the untitled project that takes a
     /// closed one's place keeps no name of the one before, and none of its colour counts as given.
     pub(crate) fn forget_name(&self) {
         self.coloured.store(false, Ordering::Release);
-        *locked(&self.name) = MaxLen::new(crate::UNTITLED.to_owned()).expect("the name is short");
+        *locked(&self.name) = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
         self.named.store(false, Ordering::Release);
     }
 
@@ -384,12 +379,6 @@ impl Session {
         self.scripts.drafts.has_unsaved(self.id)
     }
 
-    /// Where this session's data lies and how much there is (PLAT-8).
-    pub(crate) fn storage(&self) -> StorageOwned {
-        let saved = locked(&self.project).as_ref().is_some_and(|project| project.saved().is_some());
-        memory::storage(self, saved)
-    }
-
     /// This session's own colour, an index into the host's palette; `None` for one not coloured yet (PLAT-8).
     pub(crate) fn colour(&self) -> Option<Index<Entry, u8>> {
         self.tapes().colour()
@@ -401,7 +390,7 @@ impl Session {
         if self.read_only() || self.colour().is_some() {
             return;
         }
-        let colour = crate::colour::default_colour(used);
+        let colour = crate::default_colour::default_colour(used);
         if let Err(error) = self.change_tapes(|tapes| tapes.set_colour(colour)) {
             self.unrecorded(&error);
         }
