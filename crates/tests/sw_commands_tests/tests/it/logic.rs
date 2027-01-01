@@ -1,9 +1,9 @@
 //! A logic analyzer over the command API, against the fake probe: its channels captured onto digital lanes (LA-1), and the
 //! SPI transfers read off them (SPI-1), and the names of their rows (LA-4).
 
-use crate::Bench;
 use crate::reads::{everything, listed, page, query, span};
 use crate::record::{TURNS_MAX, sources};
+use crate::{Bench, bank_samples};
 use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +14,6 @@ use sw_capture::{Tick, TickSpan, Ticks, TrackHints};
 use sw_capture_api::TrackKind;
 use sw_decode_spi::{SPI_LINES, SpiParams};
 use sw_fake_logic::{CHANNELS, FakeProbe, Garble};
-use sw_reader::SampleReader;
 use sw_session_api::{
     Attached, DecoderParamsOwned, History as _, JobId, JobInfoOwned, JobStateOwned, Jobs as _, LineWireOwned, Logic as _, Session as _,
     SessionError, Sources as _, Spi as _,
@@ -24,13 +23,15 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_logic_analyzer::{CaptureConfigOwned, ChannelCondition, Condition, TriggerOwned, TriggerStageOwned};
 use ww_si::units::Sample;
-use ww_si::{Count, Hertz, Index, Second};
+use ww_si::{Count, Hertz, Index, Nanos, Second};
 use ww_tape::bank::SignalLevels;
 
 inventory::submit!(sw_decode::Linked(&sw_decode_spi::DECODER));
 
 /// The samples of half a period of the clock.
 const HALF: usize = 10;
+/// The time from one sample to the next at 100 MHz.
+const PERIOD: Nanos<i64> = Nanos::new(10);
 /// The samples before chip select is asserted.
 const QUIET: usize = 100;
 
@@ -198,19 +199,12 @@ async fn transitions_make_the_lane_raw_words_make() {
     assert!(lanes[0] == lanes[1], "both encodings say the same");
 }
 
-/// The levels on the lane of bits, those of each sample together.
+/// The levels on the lane, those of each sample together; it has no gap.
 async fn levels(bench: &Bench) -> Vec<bool> {
-    let lanes = listed(bench, everything()).await;
-    let lane = lanes.iter().find(|info| info.kind == TrackKind::Series).expect("a lane of bits").track;
-    let captures = bench.commands.captures();
-    let reader = SampleReader::open(captures.store(), lane.run, lane.track).expect("it reads");
-    let all = TickSpan::new(Tick(i64::MIN), Tick(i64::MAX)).expect("the longest span");
-    let (mut levels, mut buffer) = (Vec::new(), Vec::new());
-    for piece in reader.pieces(all, Ticks(0)).expect("its pieces") {
-        reader
-            .visit::<bool>(piece.samples(), &mut buffer, |_, values| levels.extend_from_slice(values))
-            .expect("they are bits");
-    }
+    let mut stretches = bank_samples::stretches(bench, PERIOD).await;
+    assert_eq!(stretches.len(), 1, "a capture has no gap");
+    let (begins, levels) = stretches.remove(0);
+    assert_eq!(begins, 0, "the lane begins with the first sample");
     levels
 }
 
@@ -340,7 +334,7 @@ async fn a_capture_names_its_rows_and_a_person_renames_one() {
     let taken = capture(&bench, all_of(&signal)).await.expect("it is armed");
     assert_eq!(ended(&bench, taken).await, JobStateOwned::Done);
     let listed = listed(&bench, everything()).await;
-    let lane = listed.iter().find(|info| info.kind == TrackKind::Series).expect("a lane of bits").track;
+    let lane = bank_samples::lane_of(&listed).expect("a lane of levels").track;
     let marks = listed.iter().find(|info| info.name.as_str().starts_with("Capture")).expect("its marks").track;
 
     let captures = bench.commands.captures();

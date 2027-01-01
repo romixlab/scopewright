@@ -23,6 +23,7 @@ agents:
 job closes the stream, and the recording stays.
 
 - Raw samples and transitions of a stream become the same lane and marks as a capture of the same channels.
+- The lane is a bank of signals: it holds the changes, and quiet channels take next to no room.
 - A lost piece of a stream is a gap, never a held level. The time after it is right again.
 - A sample is written once every channel is known up to it. A channel too far behind ends the recording.
 - An analyzer takes one stream or capture at a time.

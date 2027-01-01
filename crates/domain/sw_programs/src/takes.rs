@@ -27,6 +27,7 @@ fn kind(takes: &TakesOwned) -> &str {
         TakesOwned::Events(ty) => ty.path.rsplit("::").next().unwrap_or(&ty.path),
         TakesOwned::AnyEvents => "items of any type",
         TakesOwned::Samples(_) => "samples",
+        TakesOwned::Signals => "digital signals",
         TakesOwned::Unknown(_) => "something this version does not know",
     }
 }

@@ -1,23 +1,20 @@
 //! The channels of a logic analyzer streamed onto digital lanes over the command API, against the fake probe (LA-2).
 
-use crate::Bench;
 use crate::reads::{everything, listed, page, query, span};
 use crate::record::{TURNS_MAX, sources};
+use crate::{Bench, bank_samples};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, SourceRefOwned};
-use sw_capture::{Tick, TickSpan, Ticks};
-use sw_capture_api::TrackKind;
 use sw_fake_logic::{FakeProbe, stream_chunks};
-use sw_reader::SampleReader;
 use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, Jobs as _, Logic as _, Project as _, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_logic_analyzer::{CaptureConfigOwned, Encoding, StreamChunkOwned, StreamConfigOwned, TriggerOwned};
 use ww_si::units::Channel;
-use ww_si::{Count, Hertz, Index, Second};
+use ww_si::{Count, Hertz, Index, Nanos, Second};
 
 /// The samples of a test's signal.
 const SAMPLES: usize = 600;
@@ -144,24 +141,9 @@ async fn stop(bench: &Bench, id: JobId) -> JobStateOwned {
     ended(bench, id).await
 }
 
-/// The unbroken stretches on the lane of bits: when each begins from the first sample, in ns, and its levels.
+/// The unbroken stretches on the lane of the levels: when each begins from the first sample, in ns, and its levels.
 async fn stretches(bench: &Bench) -> Vec<(i64, Vec<bool>)> {
-    let lanes = listed(bench, everything()).await;
-    let Some(lane) = lanes.iter().find(|info| info.kind == TrackKind::Series) else {
-        return Vec::new();
-    };
-    let captures = bench.commands.captures();
-    let reader = SampleReader::open(captures.store(), lane.track.run, lane.track.track).expect("it reads");
-    let all = TickSpan::new(Tick(i64::MIN), Tick(i64::MAX)).expect("the longest span");
-    let (mut stretches, mut buffer) = (Vec::new(), Vec::new());
-    for piece in reader.pieces(all, Ticks(0)).expect("its pieces") {
-        let mut levels = Vec::new();
-        reader
-            .visit::<bool>(piece.samples(), &mut buffer, |_, values| levels.extend_from_slice(values))
-            .expect("they are bits");
-        stretches.push((piece.start.0, levels));
-    }
-    stretches
+    bank_samples::stretches(bench, Nanos::new(PERIOD)).await
 }
 
 /// The stretches once the lane has so many `samples`.

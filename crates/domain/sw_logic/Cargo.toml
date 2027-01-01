@@ -20,6 +20,8 @@ sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the run a capture goes on, as the session prepares it
 sw_session = { workspace = true }
+# the definition of a bank
+sw_track_defs = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 # the analyzer: its channels, a capture and its data

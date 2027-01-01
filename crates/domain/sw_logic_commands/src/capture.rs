@@ -39,7 +39,7 @@ pub const TASK: &str = "sw-logic-capture";
 const COMMAND: &str = "session.logic.capture";
 /// The time between two looks at the state of an analyzer.
 const LOOK_EVERY: Nanos<i64> = Nanos::new(50_000_000);
-/// The bits a level takes in the store, its summaries included: measured at 1.75.
+/// The bits a level is counted with before the capture is read: a change takes about a byte, and few samples are one.
 const LEVEL_BITS: u64 = 2;
 
 /// The phase while the analyzer waits for its trigger.

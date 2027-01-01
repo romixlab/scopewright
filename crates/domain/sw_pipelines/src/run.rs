@@ -84,6 +84,7 @@ fn prepared(pipeline: &Pipeline, job: &ProgramJob, (store, run): (Arc<Store>, Ru
         run,
         id: job.input.track,
         first_item: ItemNum::ZERO,
+        known_to: None,
     };
     let (begin, has_room) = (Arc::clone(&job.begin), Arc::clone(&job.has_room));
     let runs = StoreRuns::new(store, vec![input], Pressure::Everything, move || begin())

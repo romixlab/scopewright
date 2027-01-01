@@ -52,8 +52,8 @@ const LOOK_EVERY: Nanos<i64> = Nanos::new(50_000_000);
 const DISK_KEPT: Bytes<u64> = Bytes::new(1 << 30);
 /// The room a stream asks for at a time.
 const ROOM: Bytes<u64> = Bytes::new(16 << 20);
-/// The levels that fit [ROOM], at 2 bits each with their summaries.
-const ROOM_LEVELS: Count<Item, u64> = Count::new(1 << 26);
+/// The levels that fit [ROOM] where each of them is a change, at a byte each. Most are none and take nothing.
+const ROOM_LEVELS: Count<Item, u64> = Count::new(1 << 24);
 /// How far the device's time of the first chunk may lie from its arrival. A device may count its times from another
 /// moment than its clock does; they place nothing then.
 const NEAR: Nanos<u64> = Nanos::new(1_000_000_000);

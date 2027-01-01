@@ -12350,6 +12350,7 @@ dependencies = [
  "sw_describe",
  "sw_items",
  "sw_session",
+ "sw_track_defs",
  "ww_api",
  "ww_logic_analyzer",
  "ww_self",

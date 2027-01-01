@@ -98,9 +98,9 @@ pub fn store_rule(rule: &TrackKeepRuleOwned) -> KeepRule {
     }
 }
 
-/// Whether a rule can let go of a track such as `def`: one of events or samples, not of values that hold until the next.
+/// Whether a rule can let go of a track such as `def`: one of events, samples or a bank of signals, not of values that hold until the next.
 pub fn takes_rule(def: &TrackDefOwned) -> bool {
-    def.repeat.state().is_none() && matches!(def.kind, TrackKindOwned::Events(_) | TrackKindOwned::Series(_))
+    def.repeat.state().is_none() && matches!(def.kind, TrackKindOwned::Events(_) | TrackKindOwned::Series(_) | TrackKindOwned::Levels(_))
 }
 
 impl Keeps {

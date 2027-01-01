@@ -7,9 +7,9 @@ use ww_logic_analyzer::{CaptureConfigOwned, Condition, LaCapabilitiesOwned, Trig
 use ww_si::units::{Channel, Item, Sample};
 use ww_si::{Count, Hertz, Index};
 
-/// Most levels of one capture, one for each channel and sample: 2^30, about 230 MB in the store.
+/// Most levels of one capture, one for each channel and sample: 2^30.
 ///
-/// A capture is kept as a level for every sample, however quiet its lines are.
+/// The store keeps only where the channels change, but how often they do is known once the samples are read.
 pub const LEVELS_MAX: Count<Item, u64> = Count::new(1 << 30);
 
 /// Why a capture is not asked for.

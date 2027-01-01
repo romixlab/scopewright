@@ -1,17 +1,17 @@
 //! The items of a file, such as the packets of a capture, taken from a reader onto a run of the session (NET-2).
 //!
-//! The reader says which tracks of events and samples the file holds; [ItemsImport] writes them on the run that
-//! [Tapes::begin_import](crate::Tapes::begin_import) prepared, on that run's clock. Nothing shows them until
-//! [Tapes::finish_import](crate::Tapes::finish_import) does. The files of any reader that gives events take this
-//! way, and those of a logic analyzer, whose channels are series of samples (FILE-39).
+//! The reader says which tracks of events, samples and banks of signals the file holds; [ItemsImport] writes them on the run
+//! that [Tapes::begin_import](crate::Tapes::begin_import) prepared, on that run's clock. Nothing shows them until
+//! [Tapes::finish_import](crate::Tapes::finish_import) does. The files of any reader that gives these take this way,
+//! those of a logic analyzer too (FILE-39).
 
 use crate::import::{Arrived, ImportRun};
 use core::task::{Context, Poll};
-use eventfull_feed::{EventRef, FeedSample, RunsError, WriteItems};
+use eventfull_feed::{EventRef, FeedSample, LevelsBatch, RunsError, WriteItems};
 use eventfull_feed_api::{Gap, HowOwned, Late, RunId as FeedRunId};
 use eventfull_feed_store::{OutputError, StoreOutput, StoreRecordings};
 use eventfull_reader_api::{BeginError, JobEnd, RecordingOwned, RecordingSink};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::eventfull_core::RunRecordOwned;
 use sw_capture::eventfull_store::{RunOptions, Store};
@@ -21,7 +21,7 @@ use ww_tape::{ClockDefOwned, DescribeOwned, GridDefOwned, ItemNum, Ratio64, Seri
 
 /// The record and options for the run, until it begins.
 type Next = Arc<Mutex<Option<(RunRecordOwned, RunOptions)>>>;
-/// Where the first item or sample written starts and the last one ends; none before the first.
+/// Where the first item, sample or level written starts and the last one ends; none before the first.
 type Reach = Arc<Mutex<Option<(Tick, Tick)>>>;
 
 /// Takes the one recording of a file in from a reader.
@@ -72,13 +72,13 @@ fn refused(reason: &str) -> BeginError {
     BeginError::Refused { reason: reason.to_owned() }
 }
 
-/// Why `recording` is none of events and samples on one clock, in a sentence; `None` where it is.
+/// Why `recording` is none of events, samples and banks of signals on one clock, in a sentence; `None` where it is.
 pub fn is_no_items(recording: &RecordingOwned) -> Option<&'static str> {
-    let is_taken = |def: &TrackKindOwned| matches!(def, TrackKindOwned::Events(_) | TrackKindOwned::Series(_));
+    let is_taken = |def: &TrackKindOwned| matches!(def, TrackKindOwned::Events(_) | TrackKindOwned::Series(_) | TrackKindOwned::Levels(_));
     if recording.clocks.len() != 1 {
         Some("The file counts its times on more than one clock.")
     } else if recording.tracks.is_empty() || !recording.tracks.iter().all(|track| is_taken(&track.def.kind)) {
-        Some("The file holds something else than events and samples.")
+        Some("The file holds something else than events, samples and digital signals.")
     } else {
         None
     }
@@ -99,6 +99,7 @@ impl RecordingSink for ItemsImport {
         let writer = ItemsWriter {
             out,
             clock: self.clock.clone(),
+            banks: BTreeSet::new(),
             reach: Arc::clone(&self.reach),
             series: BTreeMap::new(),
         };
@@ -121,6 +122,8 @@ pub struct ItemsWriter {
     out: StoreOutput,
     /// The clock of the run.
     clock: ClockDefOwned,
+    /// The tracks that are banks of signals.
+    banks: BTreeSet<TrackNum>,
     reach: Reach,
     /// How far each series track is.
     series: BTreeMap<TrackNum, Samples>,
@@ -191,6 +194,10 @@ impl WriteItems for ItemsWriter {
                     && let TrackKindOwned::Series(grid) = &def.kind
                 {
                     self.series.insert(def.number, Samples::new(grid));
+                } else if let DescribeOwned::Track(def) = other
+                    && matches!(def.kind, TrackKindOwned::Levels(_))
+                {
+                    self.banks.insert(def.number);
                 }
                 self.out.define(other)
             }
@@ -213,6 +220,12 @@ impl WriteItems for ItemsWriter {
         let (start, end) = (item.start, item.end);
         self.out.push(track, item)?;
         self.reached((start, end));
+        Ok(())
+    }
+
+    fn push_levels(&mut self, batch: &LevelsBatch) -> Result<(), OutputError> {
+        self.out.push_levels(batch)?;
+        self.reached((batch.from, batch.to));
         Ok(())
     }
 
@@ -243,7 +256,12 @@ impl WriteItems for ItemsWriter {
     }
 
     fn mark(&mut self, track: TrackNum, until: Tick) -> Result<(), OutputError> {
-        self.out.mark(track, until)
+        self.out.mark(track, until)?;
+        // the signals of a bank hold up to there without a change
+        if self.banks.contains(&track) {
+            self.reached((until, until));
+        }
+        Ok(())
     }
 
     fn late(&mut self, late: Late) -> Result<(), OutputError> {

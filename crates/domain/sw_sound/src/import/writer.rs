@@ -6,7 +6,7 @@ use crate::write::SILENCE_MAX;
 use crate::{SAMPLES_MAX, SoundError, Stored};
 use core::any::Any;
 use core::task::{Context, Poll};
-use eventfull_feed::{EventRef, FeedSample, WriteItems};
+use eventfull_feed::{EventRef, FeedSample, LevelsBatch, WriteItems};
 use eventfull_feed_api::{Gap, HowOwned, Late};
 use eventfull_feed_store::StoreOutput;
 use eventfull_time::Tick;
@@ -213,6 +213,10 @@ impl WriteItems for SoundWriter {
 
     fn push(&mut self, _: TrackNum, _: EventRef<'_>) -> Result<(), Halted> {
         Err(self.other("events in a sound"))
+    }
+
+    fn push_levels(&mut self, _: &LevelsBatch) -> Result<(), Halted> {
+        Err(self.other("digital signals in a sound"))
     }
 
     fn start_samples(&mut self, track: TrackNum, grid: SeriesGrid) -> Result<(), Halted> {

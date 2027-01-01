@@ -582,6 +582,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - The README shows the demo, how to install, what works with and without a Portwright, and what is unfinished (PLAT-60).
+- Captures and streams of a logic analyzer store only where the channels change, so quiet lines take little room (LA-1).
 - A filter track of `id >= 256` is named "id from 256", not by the number just below it (TL-263).
 - The start text of agents tells what each tool does, how to ask `guide`, and the areas (AI-31).
 - Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).

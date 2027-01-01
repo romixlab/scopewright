@@ -31,6 +31,13 @@ pub fn period(rate: Ratio64) -> Option<Ratio64> {
     NANOS_A_SECOND.checked_div(rate)
 }
 
+/// The tick of the sample `sample`, from whole numbers, so that no rounding adds up.
+pub(crate) fn tick(period: Ratio64, sample: u64) -> i64 {
+    let (num, den) = period.parts();
+    let ticks = u128::from(sample).saturating_mul(u128::from(num)) / u128::from(den.max(1));
+    i64::try_from(ticks).unwrap_or(i64::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

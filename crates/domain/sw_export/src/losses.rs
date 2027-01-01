@@ -32,7 +32,8 @@ fn told(loss: &LossOwned, track: &TrackOwned) -> String {
         ShapeOwned::CanFrames { buses, .. } => buses.get(at),
         ShapeOwned::Levels { signals, .. } => signals.get(at),
         ShapeOwned::Grid { cell, .. } => Some(&cell.name),
-        ShapeOwned::Unknown(_) => None,
+        // a bank tells the number of its signals, not their names
+        ShapeOwned::SignalBlocks { .. } | ShapeOwned::Unknown(_) => None,
     };
     name.map_or_else(|| loss.text.clone(), |name| format!("{name}: {}", loss.text))
 }

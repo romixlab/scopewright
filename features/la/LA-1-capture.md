@@ -28,5 +28,7 @@ agents:
 - Sample k lies at the time of the first sample plus k divided by the rate the
   device set.
 - The place of the trigger is marked on the lane "Capture".
+- The levels are one bank of signals, which holds where each channel changes. Captures of an older version, which hold each
+  sample, read as before and lie on a lane of their own.
 - Undo takes a capture back.
 - A capture whose lanes would be too large is refused with its size and the limit.

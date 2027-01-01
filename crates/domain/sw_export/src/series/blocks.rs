@@ -62,6 +62,7 @@ fn inputs(captures: &Captures, layout: &Layout, track: TrackId) -> Result<Vec<(R
                     run: run.id,
                     id: track,
                     first_item: ItemNum::new(items.start),
+                    known_to: None,
                 },
             )),
         }

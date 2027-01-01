@@ -5,7 +5,7 @@ use core::ops::ControlFlow;
 use core::pin::pin;
 use core::task::{Context, Poll, Waker};
 use core::time::Duration;
-use eventfull_feed::{EventRef, FeedSample, RunsError, WriteItems};
+use eventfull_feed::{EventRef, FeedSample, LevelsBatch, RunsError, WriteItems};
 use eventfull_feed_api::{Gap, HowOwned, Late, RunId};
 use eventfull_reader_api::{BeginError, JobEnd, RecordingOwned, RecordingSink};
 use eventfull_time::Tick;
@@ -133,6 +133,10 @@ impl WriteItems for Counting {
     fn push_flagged<T: FeedSample>(&mut self, _: TrackNum, values: &[T], _: u32) -> io::Result<()> {
         self.values.fetch_add(values.len() as u64, Ordering::Relaxed);
         Ok(())
+    }
+
+    fn push_levels(&mut self, _: &LevelsBatch) -> io::Result<()> {
+        Err(io::Error::other("a sound has no digital signals"))
     }
 
     fn gap(&mut self, _: Gap) -> io::Result<()> {
