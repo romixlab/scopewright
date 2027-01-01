@@ -121,7 +121,12 @@ pub const AREAS: &[Area] = &[
     Area {
         name: "data",
         about: "tables, steps, files kept in the project",
-        topics: &["data", "steps", "robots"],
+        topics: &["data", "steps"],
+    },
+    Area {
+        name: "robots",
+        about: "a robot file moved by tracks",
+        topics: &["robots"],
     },
     Area {
         name: "scripts",

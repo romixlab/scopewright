@@ -32,6 +32,9 @@ enum Ask {
 /// A timeline's part in following.
 #[derive(Default)]
 pub(crate) struct Lead {
+    /// The timeline is on the stage of a start page, whose script always leads it: it follows nobody the person chose, and a
+    /// hand of the person pauses the page itself.
+    pub(crate) is_off: bool,
     /// The person moved the playhead or the view since this was told last.
     is_by_hand: bool,
     /// A click on a button here, until it is sent.
@@ -87,7 +90,7 @@ impl Lead {
     /// Says over the lanes whose lead the timeline follows, with what ends it or goes on; draws nothing while it follows
     /// nobody.
     pub(crate) fn strip(&mut self, ui: &mut Ui, commands: &Commands) {
-        let Some((now, name)) = commands.following() else { return };
+        let Some((now, name)) = commands.following().filter(|_| !self.is_off) else { return };
         let name = sw_panels::shown_name(&name);
         let t = Tokens::of_ui(ui);
         let margin = Margin::symmetric(t.space.m as i8, t.space.xs as i8);
@@ -121,7 +124,7 @@ impl Lead {
         for refused in self.calls.poll().into_iter().filter_map(Result::err) {
             sw_panels::notice::raise(ctx, REFUSED, refused.to_string());
         }
-        self.is_by_hand &= commands.following().is_some_and(|(now, _)| !now.is_paused);
+        self.is_by_hand &= !self.is_off && commands.following().is_some_and(|(now, _)| !now.is_paused);
         // one at a time, in the order of the person's clicks
         if self.calls.is_empty()
             && let Some(api) = api

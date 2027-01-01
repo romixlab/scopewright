@@ -41,7 +41,8 @@ fn set(commands: &TestSession, track: TrackId, text: &str) {
 fn until(h: &mut Harness<'_, State>, what: &str, is_there: impl Fn(&Harness<'_, State>) -> bool) {
     let since = Instant::now();
     while !is_there(h) {
-        assert!(since.elapsed() < WAIT, "{what} never came: {:?}", h.state().panel.error());
+        let labels = || h.query_all_by_label_contains("ilter").filter_map(|node| node.accesskit_node().label()).collect::<Vec<_>>();
+        assert!(since.elapsed() < WAIT, "{what} never came: {:?}, {:?}", h.state().panel.error(), labels());
         h.step();
     }
 }
@@ -51,6 +52,8 @@ fn open_field(h: &mut Harness<'_, State>, packets: TrackRef) {
     open_menu(h, packets.track);
     choose_far(h, ENTRY);
     until(h, "the field", |h| h.query_by_label(FIELD).is_some());
+    h.step();
+    assert!(h.get_by_label(FIELD).is_focused(), "what the person types goes there");
     until(h, "the names of the fields", |h| h.query_by_label_contains("Fields to filter by").is_some());
 }
 

@@ -165,7 +165,7 @@ pub(crate) fn open<H: SoundHost>(
     }
     let spill_first = spills_first(&*session, bytes, spill)?;
     let readers = process.readers();
-    let read_as = ReadAs { reader: kind.reader(), settings: Vec::new() };
+    let read_as = ReadAs::by_default(kind.reader(), &readers.in_use);
     let (looked, found) = looked_at(&readers, &mut source, &read_as)?;
     let start = at.map_or_else(|| started(&*session, (&found, kind)), Start::undated);
     let name = name_of(Path::new(source.name()));

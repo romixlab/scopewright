@@ -327,13 +327,17 @@ impl ItemField {
         text_of(&self.value)
     }
 
-    /// How its size compares with that of `other`: "900 µs" is less than "1 ms". `None` unless both are numbers, or
-    /// quantities of one dimension.
+    /// How its size compares with that of `other`: "900 µs" is less than "1 ms". A number compares with
+    /// one in hex as well: 257 is "0x101". `None` unless both are numbers, or quantities of one dimension.
     pub fn compare(&self, other: &str) -> Option<Ordering> {
         let own = parse_quantity(&self.text(), None).ok()?;
         // text that only looks like a number, as bytes in hex, has no size
         if self.value.is_string() && own.unit == ratio() {
             return None;
+        }
+        if let Some(other) = of_hex(other) {
+            let is_number = self.value.is_number() && own.unit == ratio();
+            return is_number.then(|| own.to_si_f64()?.partial_cmp(&f64::from(other)))?;
         }
         let other = parse_quantity(other, None).ok()?;
         if own.unit.dim()? != other.unit.dim()? {
@@ -341,6 +345,13 @@ impl ItemField {
         }
         own.to_si_f64()?.partial_cmp(&other.to_si_f64()?)
     }
+}
+
+/// The number that `text` writes in hex: "0x101", as the line of an item shows an identifier.
+fn of_hex(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix("0x")?;
+    let is_hex = digits.bytes().all(|digit| digit.is_ascii_hexdigit());
+    is_hex.then(|| u32::from_str_radix(digits, 16).ok())?
 }
 
 /// The type `ty` names, where `api` defines it. A track may name a type without its module, as those of the I2C calls
@@ -461,6 +472,11 @@ mod tests {
     fn numbers_and_quantities_compare_by_size() {
         for (own, other, expected) in [
             (json!(9), "10", Some(Ordering::Less)),
+            (json!(257), "0x101", Some(Ordering::Equal)),
+            (json!(256), "0x101", Some(Ordering::Less)),
+            (json!(257), "0x", None),
+            (json!("5 V"), "0x5", None),
+            (json!("257"), "0x101", None),
             (json!("900 µs"), "1 ms", Some(Ordering::Less)),
             (json!("5 V"), "5000 mV", Some(Ordering::Equal)),
             (json!("5 V"), "5 A", None),

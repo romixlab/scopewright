@@ -13,6 +13,8 @@ pub struct PlayheadPut(pub Option<SessionTime>);
 pub(super) struct Follow {
     /// The person moved the view by hand since: its moves are refused until the person goes on.
     is_paused: bool,
+    /// The person's hand does not pause it: the view is the actor's own to move.
+    is_lasting: bool,
     /// Where it put the playhead, until the timeline takes it.
     playhead: Option<PlayheadPut>,
 }
@@ -40,6 +42,17 @@ impl View {
         Ok(())
     }
 
+    /// As [Self::follow], and it goes on also after the person moved the view by hand.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::Limit] when [sw_view_api::PRESENCE_MAX] other actors are present.
+    pub fn follow_lasting(&mut self, actor: ActorId) -> Result<(), ViewError> {
+        self.follow(actor, true)?;
+        self.follow.is_lasting = true;
+        Ok(())
+    }
+
     /// Whom the view follows, paused or not.
     pub fn following(&self) -> Option<Following> {
         let (actor, _) = self.present.iter().find(|(_, present)| present.followed)?;
@@ -49,9 +62,9 @@ impl View {
     /// The person moved the playhead or the view by hand: whoever they follow moves it no more until [Self::follow] goes on.
     /// Whether one could until now.
     pub fn pause_follow(&mut self) -> bool {
-        let could_move = self.following().is_some_and(|now| !now.is_paused);
+        let could_move = !self.follow.is_lasting && self.following().is_some_and(|now| !now.is_paused);
         if could_move {
-            self.follow = Follow { is_paused: true, playhead: None };
+            self.follow = Follow { is_paused: true, ..Follow::default() };
         }
         could_move
     }
@@ -117,6 +130,17 @@ mod tests {
         assert_eq!(put(&mut view, AGENT, 3), Err(ViewError::NotFollowed), "one at a time");
         view.follow(AGENT.actor, false).expect("it is not followed");
         put(&mut view, PROGRAM, 4).expect("the end of another's is not its own");
+    }
+
+    #[test]
+    fn a_hand_does_not_pause_an_actor_whose_own_view_it_is() {
+        let mut view = View::default();
+        view.follow_lasting(PROGRAM.actor).expect("room");
+        assert!(!view.pause_follow(), "it goes on");
+        put(&mut view, PROGRAM, 1).expect("still followed");
+        assert_eq!(following(&view), Some((PROGRAM.actor, false)));
+        view.follow(AGENT.actor, true).expect("room");
+        assert!(view.pause_follow(), "the next one is paused as any other");
     }
 
     #[test]

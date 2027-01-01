@@ -156,6 +156,8 @@ async fn the_frames_of_a_bus_become_the_signals_of_a_dbc_file() {
         "messages at 0 ms: Engine: Speed=800 rpm, Coolant=20 degC, State=Cranking",
         "messages at 10 ms: Engine: Speed=900 rpm, Coolant=20 degC, State=Running",
         "messages at 40 ms: Engine: Speed=900 rpm, Coolant=21 degC, State=Running",
+        // a decoder that reads these messages hears of the lost frames too
+        "messages unknown from 11 to 40 ms",
         "Engine.Speed at 0 ms: 800 rev/min",
         "Engine.Speed at 10 ms: 900 rev/min",
         "Engine.Speed unknown from 11 to 40 ms",

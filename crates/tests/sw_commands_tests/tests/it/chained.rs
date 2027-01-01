@@ -452,6 +452,7 @@ async fn an_output_saved_with_the_project_is_a_source_when_it_is_opened_again() 
     let later = Tick(WALL_ZERO.0 + 3_600_000_000_000);
     let again = Bench::on_files_again(ended(bench), [9; 16], later, Limits::default());
     again.served.session().open(&Bench::person(), at(&file)).await.expect("it opens");
+    again.agent_to_front().await;
     until_items(&again, "Follower", &[&item]).await;
     assert_eq!(of_role(&again, first).await, [("copies".to_owned(), SourceKind::Decoded)], "it is attached again");
     let new = attach_to(&again, "follower", (&role(first), "copies")).await.expect("it reads the project");

@@ -176,6 +176,7 @@ pub enum TilesError {
     Typing,
     /// The tiles changed since the call was let through, and it would now cover or take away a tile that is not the
     /// caller's: call again, and the person is asked.
+    #[display("The tiles changed since the call was let through, and it would now cover or take away a tile that is not the caller's: call again, and the person is asked.")]
     Private,
     /// One of the tiles cannot leave the project's window.
     StaysInWindow,

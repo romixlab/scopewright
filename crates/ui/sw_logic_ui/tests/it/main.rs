@@ -15,6 +15,7 @@ use sw_logic_ui::{Draft, LogicPanel};
 use sw_session_host::{Clock as _, SystemClock, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
+use ww_self::ApiBundleOwned;
 use ww_si::Second;
 
 /// The role the probe is mounted under.
@@ -38,13 +39,18 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
+        Self::of(FakeProbe::new())
+    }
+
+    /// The panel of the analyzer of `probe`.
+    fn of(probe: FakeProbe) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new(PERSON, Grants::default(), clock.now()).expect("the person joins");
         let root = tempfile::tempdir().expect("a scratch folder");
         let folders = sw_paths::Folders::under(root.path().to_owned());
         let commands = Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, [1; 16], Limits::default())
             .expect("an untitled project");
-        let probe = Arc::new(FakeProbe::new());
+        let probe = Arc::new(probe);
         let signal = SELECTS.iter().flat_map(|level| [*level; HELD]).collect();
         probe.analyzer().set_signal(Second::milli(0_u32), signal);
         commands.mount(ROLE, probe.clone()).expect("the role is free");
@@ -154,13 +160,35 @@ fn a_waiting_capture_is_cancelled() {
     assert_eq!((bench.probe.analyzer().aborts(), bench.probe.analyzer().is_armed()), (1, false));
 }
 
+/// The model of the probe without the stream of its analyzer.
+fn without_stream(model: &mut ApiBundleOwned) {
+    model.root.items.retain(|item| item.ident != "streamer");
+}
+
 #[test]
-fn streaming_is_off_with_the_answer_of_the_session() {
-    let mut bench = Bench::new();
-    assert!(!bench.is_on("Stream"), "this version does not stream");
+fn an_analyzer_that_does_not_stream_has_the_button_off_with_the_answer_of_the_session() {
+    let mut bench = Bench::of(FakeProbe::with_model(without_stream));
     bench.h.get_by_label("Stream").hover();
     bench.until_says("does not stream");
+    assert!(!bench.is_on("Stream"), "the analyzer takes captures alone");
     assert!(bench.jobs().is_empty(), "asking starts nothing");
+}
+
+#[test]
+fn a_stream_runs_until_it_is_cancelled() {
+    let mut bench = Bench::new();
+    bench.until("the session answered that it streams", |bench| bench.is_on("Stream"));
+    assert!(bench.jobs().is_empty(), "asking starts nothing");
+    bench.click("Sample rate");
+    bench.click("50 MHz");
+    bench.until("the rate is set", |bench| bench.is_on("Stream"));
+    bench.click("Stream");
+    bench.until("the stream is open", |bench| bench.probe.streamer().is_open());
+    bench.until("it can be cancelled", |bench| bench.is_on("Cancel"));
+    assert!(!bench.is_on("Capture"), "the analyzer does one at a time");
+    bench.click("Cancel");
+    bench.until("the device stops sending", |bench| !bench.probe.streamer().is_open());
+    bench.until("the next one can start", |bench| bench.is_on("Stream"));
 }
 
 #[test]

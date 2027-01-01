@@ -330,7 +330,7 @@ impl Scene {
             .map_err(|error| not_open(error.to_string()))?;
         // the view of its own stage is the script's to move, also after the person scrolled in it
         let session = scene.commands.process.focused();
-        session.view().follow(script, true).map_err(|error| not_open(error.to_string()))?;
+        session.view().follow_lasting(script).map_err(|error| not_open(error.to_string()))?;
         Ok(scene)
     }
 

@@ -244,6 +244,24 @@
       "value": {
         "$ref": "#/$defs/WaveScopes"
       }
+    },
+    "sw_items::field_view::FieldLane": {
+      "description": "A lane of the timeline that draws fields of tracks. A user item of the project without anchors, one per lane.",
+      "value": {
+        "$ref": "#/$defs/FieldLane"
+      }
+    },
+    "sw_items::field_view::FieldOnAxis": {
+      "description": "The field that an axis of an XY view takes in place of its channel. A user item of the project without anchors.",
+      "value": {
+        "$ref": "#/$defs/FieldOnAxis"
+      }
+    },
+    "sw_items::row_name::RowName": {
+      "description": "What a row of a digital lane is called. A user item of the project without anchors, one per row that was named.",
+      "value": {
+        "$ref": "#/$defs/RowName"
+      }
     }
   },
   "$defs": {
@@ -5579,6 +5597,131 @@
       "additionalProperties": false,
       "description": "A scope of a file: a module, an entity, a process. Since w1.26.",
       "title": "WaveScope"
+    },
+    "TrackField": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The track, in every run that has it."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "The names from the item down, joined by dots; empty for an item that is the value itself. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "track",
+        "path"
+      ],
+      "additionalProperties": false,
+      "title": "TrackField",
+      "description": "A field of the items of a track. Since w1.26."
+    },
+    "FieldLane": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackField"
+          },
+          "maxItems": 8,
+          "description": "What it draws, the first below the others; never empty. At most 8."
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false,
+      "title": "FieldLane",
+      "description": "A lane that draws fields of tracks, as the project stores it. Since w1.26."
+    },
+    "BoundChannel": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run the track is in."
+        },
+        "track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The series track."
+        },
+        "channel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The channel, from 0."
+        }
+      },
+      "required": [
+        "run",
+        "track",
+        "channel"
+      ],
+      "additionalProperties": false,
+      "title": "BoundChannel",
+      "description": "A channel of a series, as an XY view is bound to it. Since w1.26."
+    },
+    "FieldOnAxis": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/BoundChannel",
+          "description": "The channel the view is bound to across."
+        },
+        "y": {
+          "$ref": "#/$defs/BoundChannel",
+          "description": "The channel it is bound to up."
+        },
+        "is_up": {
+          "type": "boolean",
+          "description": "Whether the field is on the axis up, not on the one across."
+        },
+        "field": {
+          "$ref": "#/$defs/TrackField",
+          "description": "The field."
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "is_up",
+        "field"
+      ],
+      "additionalProperties": false,
+      "title": "FieldOnAxis",
+      "description": "A field on an axis of an XY view, as the project stores it. Since w1.26."
+    },
+    "RowName": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The track of the lane, in every run that has it."
+        },
+        "channel": {
+          "type": "string",
+          "description": "The channel of the track the row shows, from 0. A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "channel"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "What it is called; never blank. At most 32 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "track",
+        "channel",
+        "name"
+      ],
+      "additionalProperties": false,
+      "title": "RowName",
+      "description": "The name given to a row of a digital lane, as the project stores it. Since w1.26."
     }
   }
 }

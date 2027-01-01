@@ -106,10 +106,18 @@ fn came_to_nothing(error: CallFailed) -> ModuleCallErrorOwned {
         CallFailed::NotStarted(cause) => untouched(&cause.to_string()),
         CallFailed::Refused(CallFaultOwned::Failed { why }) => failed(&why),
         CallFailed::Refused(fault @ CallFaultOwned::Newer(_)) => failed(&fault.to_string()),
-        CallFailed::Lost(ended) => unsure(&ended.to_string()),
+        CallFailed::Lost(ended) => unsure(&with_last_words(&ended.to_string(), &ended.said)),
         CallFailed::Unreadable { why } => unsure(&format!("its answer cannot be read: {why}")),
         error if error.is_untouched() => untouched(&error.to_string()),
         error => unsure(&error.to_string()),
+    }
+}
+
+/// Why a module ended, `how`, with what it wrote to its standard error before, where that is anything.
+fn with_last_words(how: &str, wrote: &str) -> String {
+    match wrote.trim() {
+        "" => how.to_owned(),
+        wrote => format!("{how}; it wrote: {wrote}"),
     }
 }
 

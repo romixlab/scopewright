@@ -444,6 +444,9 @@ fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
 
 /// The act that allows a program is made in one place, the question's button: a second one could be reached by what is
 /// no person. The one that lets a signature count again is made by its button in the same file (DATA-23).
+///
+/// A yes to one call of a module that is allowed already is another thing: it is made where the gate's leave for that very call is
+/// taken, once it is a person's (DATA-26). It allows no program.
 #[test]
 fn the_persons_act_is_made_by_the_button_alone() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -456,10 +459,13 @@ fn the_persons_act_is_made_by_the_button_alone() {
             made.push((file.clone(), line.trim().to_owned()));
         }
     }
-    for (file, _) in &made {
+    let (calls, acts): (Vec<_>, Vec<_>) = made.iter().partition(|(file, _)| file.ends_with("sw_data_commands/src/calls/run.rs"));
+    let calls: Vec<&str> = calls.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(calls, ["Ok(ready.agreed(PersonsYes::by_the_person()))"], "the yes to one call, and no act");
+    for (file, _) in &acts {
         assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
     }
-    let lines: Vec<&str> = made.iter().map(|(_, line)| line.as_str()).collect();
+    let lines: Vec<&str> = acts.iter().map(|(_, line)| line.as_str()).collect();
     let expected = [
         "commands.module_programs().allow(PersonsAct::by_the_person(), row, grants);",
         "commands.module_programs().turn_on(PersonsAct::by_the_person(), module);",

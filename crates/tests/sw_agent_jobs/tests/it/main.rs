@@ -39,18 +39,19 @@ fn a_job_is_done_by_the_start_text_and_not_by_a_broken_one() {
     let whole = ran(folder.path(), None).expect("it runs");
     assert_eq!(
         (whole.missing.as_deref(), whole.counted.calls, whole.counted.refused),
-        (None, 3, 0),
+        (None, 4, 0),
         "{:?}",
         whole.counted
     );
 
-    assert!(START.contains("\"view.link\""), "the start text shows how to link");
-    let broken = START.replace("\"view.link\"", "\"view.make_link\"");
+    let told = "gives a link for your answer: topic `views`";
+    assert!(START.contains(told), "the start text says where to read how to link");
+    let broken = START.replace(told, "gives a link for your answer: topic `linking`");
     let failed = ran(folder.path(), Some(&broken)).expect("it runs");
-    assert_eq!(failed.missing.as_deref(), Some("the answer has no link"));
+    assert_eq!(failed.missing.as_deref(), Some("the answer does not say 7"));
     assert_eq!(
         (failed.counted.calls, failed.counted.refused),
-        (3, 1),
-        "the call that does not exist is counted as refused"
+        (1, 1),
+        "the topic that does not exist is counted as refused"
     );
 }

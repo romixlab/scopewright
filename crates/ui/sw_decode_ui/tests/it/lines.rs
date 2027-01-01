@@ -157,11 +157,11 @@ fn a_parameter_is_set_in_the_form_and_a_wrong_one_is_refused_there() {
     let bench = with_probe();
     let mut h = captured(&bench);
     write(&mut h, WORD, "33");
-    until(&mut h, "the refusal", |h| shows(h, "a word has 1 to 32 bits, not 33"));
+    until(&mut h, "the refusal", |h| shows(h, "This is no value") && shows(h, "1 to 32 bit"));
     assert!(is_disabled(&h, ATTACH), "no decoder takes it");
 
     h.get_by_label("Reset Word").click();
-    until(&mut h, "the first value", |h| !shows(h, "a word has 1 to 32 bits") && !is_disabled(h, ATTACH));
+    until(&mut h, "the first value", |h| !shows(h, "This is no value") && !is_disabled(h, ATTACH));
 
     write(&mut h, WORD, "4");
     h.get_by_label(ATTACH).click();

@@ -20,7 +20,7 @@ agents:
   words: [struct, enum, field]
 ---
 
-Written, not yet compiled or run. The split follows the description of the type that the recording holds, so it works for
+The split follows the description of the type that the recording holds, so it works for
 the types of any device or program. The timeline draws the numbers that every item has at the same place (TL-378); the
 lanes here are the rest. The project keeps one track.
 
@@ -33,6 +33,7 @@ lanes here are the rest. The project keeps one track.
 - The menu of the lane of the items, Split into lanes, shows all, none or some of the parts. `session.splits.choose` does
   the same, `session.splits.read` tells the parts. The choice lies in the saved layout, so undo does not take it back.
 - A look (SCR-12), and a type that the app describes itself, come first: such a track is not split.
+- A value is drawn to the end of what was recorded, as on the track's own lane.
 - Items are read only for a lane on screen, a few per point of it. Where more start in one point, the band is grey and says
   so.
 

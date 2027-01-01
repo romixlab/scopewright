@@ -19,5 +19,5 @@ agents:
 - Capture, Stream and Cancel, and what the analyzer does now with the progress of the readout.
 - A choice a device lacks is off, with the reason. What the analyzer would refuse shows at its field, and nothing is sent.
 - The settings are kept with the tab. A capture goes on when the tab is closed.
-- Missing: Stream is off while the session answers that this version does not stream (LA-2). A panel opened anew does not
-  follow a capture that already runs. Names of the person's own for the channels (LA-4).
+- Stream is off with the reason for an analyzer that only takes captures (LA-2).
+- Missing: a panel opened anew does not follow a capture that already runs; names of the person's own for the channels (LA-4).

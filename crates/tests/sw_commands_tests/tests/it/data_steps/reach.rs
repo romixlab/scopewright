@@ -10,9 +10,11 @@ use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned, Effects};
 
 /// The commands whose name or arguments speak of a module, each with what it does with one. A new one belongs here only when it neither allows a module, nor adds one, nor takes the path of one: the person alone does
 /// that, in the Settings window.
-const ON_MODULES: [(&str, &str); 9] = [
+const ON_MODULES: [(&str, &str); 11] = [
+    ("data.call_module", "calls an entry of a module in use, once the gate let it"),
     ("data.import", "names an importer in use"),
     ("data.module_entries", "lists the menu entries of modules in use, and starts none"),
+    ("data.module_called", "reads what such a call came to"),
     ("data.recipes.put", "keeps the names of steps in use"),
     ("data.recipes.run", "names steps in use"),
     ("data.recipes.run_each", "names steps in use"),

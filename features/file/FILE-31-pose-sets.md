@@ -16,7 +16,7 @@ tests:
   - fuzz/fuzz_targets/pose_text.rs
 related: [FILE-30, FILE-29, FILE-32, FILE-33, FILE-35, DATA-2]
 agents:
-  area: data
+  area: robots
   can: Bind the joints of a robot file to tracks and tell the pose of the robot at a time.
   reach: [poses.make, poses.robot, poses.bind, poses.bind_base, poses.pose, poses.part, poses.text, poses.write, poses.list, poses.get, poses.use_robot, poses.unbind, poses.remove]
   lacks: A number that turns a motor moves no sliding joint over a lead screw.

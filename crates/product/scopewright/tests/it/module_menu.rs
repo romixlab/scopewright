@@ -23,7 +23,7 @@ use sw_modules::{InUse, Listed};
 use sw_session_ui::PickKind;
 use wire_weaver::CallContext;
 
-/// The app's own modules and the trial reader, with an entry that reads a file and one that needs a table.
+/// The app's own modules and the trial reader, with an entry that reads a file and one for a step it does not offer.
 fn with_trial() -> InUse {
     let (trial, offers) = (readers(), readers().readers().readers);
     let runs = work(eventfull_reader_api::CONTRACT.id, &offers[0].id);
@@ -67,7 +67,7 @@ fn an_entry_that_reads_a_file_asks_for_it_as_the_import_menu_does() {
     assert_eq!(listed(&session), ["Do read", "Do smooth"], "the menu and the command list the same");
     assert!(h.get_by_label("Do smooth").accesskit_node().is_disabled());
     assert!(
-        h.query_by_label_contains("choose it in the menu of a table").is_some(),
+        h.query_by_label_contains("its module does not offer what this entry runs").is_some(),
         "the reason stands under it"
     );
     h.get_by_label("Do read").click();
@@ -88,8 +88,10 @@ fn a_module_turned_off_while_its_menu_is_open_leaves_it() {
 
 /// Chooses the entry "Do erase" of the made module in the menu of the lane, and waits for the question before the call.
 fn choose_erase(h: &mut Harness<'static, Settled>) {
-    open_lane_menu(h, TITLE);
-    for label in [TITLE, "Do erase"] {
+    // as the menu names it while it is folded
+    let submenu = format!("{TITLE} ⏵");
+    open_lane_menu(h, &submenu);
+    for label in [submenu.as_str(), "Do erase"] {
         h.get_by_label(label).scroll_to_me();
         h.run_steps(8);
         h.get_by_label(label).click();

@@ -107,7 +107,9 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("JOB", ok.clone());
         }
         "session.project.suggest_path" => {
-            known.insert("PATH", ok.clone());
+            // an agent writes by a path relative to the projects folder
+            let whole = std::path::Path::new(ok.as_str().expect("a path"));
+            known.insert("PATH", json!(whole.file_name().and_then(|name| name.to_str()).expect("a file")));
         }
         "session.new" => {
             known.insert("SESSION", ok.clone());
@@ -252,15 +254,17 @@ async fn done(bench: &Bench, run: &Value) {
 
 /// Waits until `job` is done.
 pub(crate) async fn read_whole(bench: &Bench, job: &Value) {
+    let mut last = Value::Null;
     for _try in 0..ARRIVE_TRIES_MAX {
         let one = bench.ok("query", json!({ "path": "session.jobs.one", "args": { "job": job } })).await;
         if one["Ok"]["state"] == "Done" {
             return;
         }
+        last = one;
         tokio::time::sleep(SENT_EVERY).await;
         std::thread::sleep(Duration::from_millis(1));
     }
-    panic!("the job does not end");
+    panic!("the job does not end: {last}");
 }
 
 /// A folder of its own with a sound file, gone with the test.

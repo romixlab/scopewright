@@ -55,7 +55,7 @@ pub(crate) fn read(commands: &Commands) -> Result<Offers, String> {
     let mut seen = HashSet::new();
     for facts in tracks.facts().filter(|facts| facts.project.is_none()) {
         let Ok(source) = source_of(facts) else { continue };
-        for (number, unit) in numbers(commands.track_fields(facts.id)) {
+        for (number, unit) in numbers(commands.held_fields(facts.id)) {
             let offer = Offer {
                 name: name(&source, &number),
                 source: source.clone(),

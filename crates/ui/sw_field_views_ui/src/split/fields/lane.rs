@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{EntryRef, TrackId};
 use sw_capture::ClockKey;
 use sw_capture::eventfull_store::{LaneTrack, Tracks};
-use sw_lane_split::{Choice, Field, Fields, GraphLanes, RunEnds, with_lane};
+use sw_lane_split::{Choice, Field, Fields, GraphLanes, RecordedTo, RunEnds, with_lane};
 
 /// The entry of its menu that removes the lane.
 const REMOVE: &str = "Remove this lane";
@@ -65,7 +65,7 @@ impl FieldLane {
     /// `clock`, the timeline's.
     pub(super) fn new(
         (fields, found): (&[(TrackId, String)], &[Option<Arc<Fields>>]),
-        (tracks, clock): (&Tracks, ClockKey),
+        (tracks, clock, recorded): (&Tracks, ClockKey, &RecordedTo),
         removed: (EntryRef, Removed),
     ) -> Option<Self> {
         let mut lane = Self {
@@ -92,7 +92,7 @@ impl FieldLane {
             lane.clock = Some(clock);
             lane.sources.push(facts.lane());
             if !field.is_number() {
-                let track = words_of(&fields, (facts.lane(), &facts.display, clock))?;
+                let track = words_of(&fields, (facts.lane(), &facts.display, clock), recorded)?;
                 lane.body = Body::Words(Box::new(PartLane::at(&track, path, Place::First)?));
             } else if let Body::Lines(lines) = &mut lane.body {
                 let graph = Graph::new(path, &field.unit).in_colour(lines.len());
@@ -102,7 +102,7 @@ impl FieldLane {
                     fields,
                     field,
                     graph,
-                    ends: RunEnds::default(),
+                    ends: RunEnds::within(recorded),
                 });
             }
         }
@@ -117,14 +117,14 @@ impl FieldLane {
 }
 
 /// What a lane of bands reads the items of `lane` by; `None` for items without a type that splits.
-fn words_of(fields: &Fields, (lane, name, clock): (LaneTrack, &str, ClockKey)) -> Option<Arc<SplitTrack>> {
+fn words_of(fields: &Fields, (lane, name, clock): (LaneTrack, &str, ClockKey), recorded: &RecordedTo) -> Option<Arc<SplitTrack>> {
     Some(Arc::new(SplitTrack {
         lane,
         name: name.to_owned(),
         clock,
         source: fields.source()?.clone(),
         graphs: GraphLanes::default(),
-        reads: Mutex::new(Reads::default()),
+        reads: Reads::within(recorded),
         chosen: Mutex::new(Choice::All),
     }))
 }

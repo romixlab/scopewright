@@ -93,6 +93,8 @@ fn every_track_says_its_value_or_why_it_has_none() {
 #[test]
 fn the_filter_leaves_the_tracks_with_its_words() {
     let (_session, mut h, _) = bench();
+    h.get_by_label("Filter the tracks").click();
+    h.step();
     h.get_by_label("Filter the tracks").type_text("QUI");
     until(&mut h, "the others are gone", |h| h.query_by_label(MODE).is_none());
     h.get_by_label(QUIET);

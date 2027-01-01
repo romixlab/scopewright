@@ -39,6 +39,8 @@ pub struct ModuleForm {
     /// What the person set.
     own: Groups,
     drafts: Drafts,
+    /// A field holds what is no value: what it had before stays in force.
+    is_unread: bool,
     /// The fields that are drawn in a plot and have no row, each with its group.
     drawn: Vec<(String, String)>,
 }
@@ -67,6 +69,7 @@ impl ModuleForm {
             module,
             own: Groups::new(),
             drafts: Drafts::new(),
+            is_unread: false,
             drawn: Vec::new(),
         }
     }
@@ -81,6 +84,11 @@ impl ModuleForm {
     /// Whether there is nothing to set.
     pub fn is_empty(&self) -> bool {
         self.groups.is_empty()
+    }
+
+    /// Whether a field held what is no value when it was last drawn, so that [Self::values] are not all that the person sees.
+    pub const fn is_unread(&self) -> bool {
+        self.is_unread
     }
 
     /// What the person set, by group: only the fields that are not the module's own.
@@ -114,7 +122,8 @@ impl ModuleForm {
 
     /// The rows of all groups; `refused` stands at its row. Whether a value changed.
     pub fn ui(&mut self, ui: &mut Ui, refused: Option<Refused<'_>>) -> bool {
-        let Self { groups, module, own, drafts, drawn } = self;
+        let Self { groups, module, own, drafts, is_unread, drawn } = self;
+        *is_unread = false;
         let before = own.clone();
         let mut set = Set { module, own, drafts };
         for Shown { form: group, .. } in groups {
@@ -131,6 +140,7 @@ impl ModuleForm {
             let mut is_told = false;
             for row in fields.rows.iter().filter(has_row) {
                 if let Err(why) = set.row(ui, (group, fields, row)) {
+                    *is_unread = true;
                     notice(ui, Tone::Crit, why.trim_end());
                 }
                 if let Some(refused) = here.filter(|refused| is_at(refused.field, &row.path.join("."))) {

@@ -112,8 +112,11 @@ impl ParamsForm {
         true
     }
 
-    /// The parameters set, unless they are refused.
+    /// The parameters set, unless they are refused or a field holds no value.
     fn given(&self) -> Result<Given, String> {
+        if self.form.is_unread() {
+            return Err("A parameter is no value: correct it or reset it".to_owned());
+        }
         if let Some(wrong) = &self.wrong {
             return Err(format!("A parameter is refused: {}", wrong.why));
         }

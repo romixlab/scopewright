@@ -272,7 +272,7 @@ fn an_error_repeats_only_the_start_of_a_long_name() {
 #[test]
 fn a_file_that_is_no_robot_is_refused() {
     let why = |text: &str| urdf(text).expect_err(text).why;
-    assert!(matches!(why("<sdf/>"), Why::NotARobot));
+    assert!(matches!(why("<svg/>"), Why::NotARobot));
     assert!(matches!(why("solid ascii"), Why::Xml(_)));
     assert!(matches!(why("<robot name='r'>"), Why::Xml(_)));
     let mut folder = MemoryFolder::default();

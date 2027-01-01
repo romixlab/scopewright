@@ -12,7 +12,7 @@ use futures_lite::StreamExt as _;
 use futures_lite::future::or;
 use std::sync::Arc;
 use sw_actors::ProjectKey;
-use sw_api_types::{SessionSpan, SessionTime, SourceRefOwned};
+use sw_api_types::{SessionSpan, SessionTime, SourceRefOwned, TimeRange};
 use sw_calls::caller;
 use sw_capture::Tick;
 use sw_devices::device_streams;
@@ -27,7 +27,7 @@ use wire_weaver::by_path::{ByPath, decode};
 use wire_weaver::call::CallError;
 use wire_weaver::stream::Positioned;
 use ww_si::units::{Bit, Item};
-use ww_si::{Count, Permille, Second};
+use ww_si::{Count, Nanos, Permille, Second};
 use ww_spi::{SpiFrameOwned, SpiMonitorConfig};
 
 /// The name of a watch's task.
@@ -232,10 +232,18 @@ impl<S: RecordedSession> Watching<S> {
             }
         };
         track.push(&transfer(&frame, self.word, at), at, self.is_lost)?;
+        // the session folds those that follow one another fast
+        let range = TimeRange { start: session_time(at.start), end: session_time(at.end) };
+        self.session.note(ChangeKind::Items { track: track.named(), range, added: Count::new(1) });
         self.is_lost = false;
         self.seen = Count::new(self.seen.get().saturating_add(1));
         Ok(())
     }
+}
+
+/// The tick `at` of the session as its commands tell it.
+const fn session_time(at: Tick) -> SessionTime {
+    SessionTime::new(Nanos::new(at.0))
 }
 
 /// The clock of `device`, the one of `source`, read and followed from now on; `None` for a device without one.

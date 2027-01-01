@@ -354,6 +354,7 @@ impl TimelinePanel {
             let named = (self.seen.clock(), self.seen.id());
             let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, held))?;
             let drawn = self.drawn.insert(drawn);
+            drawn.lead.is_off = self.start.is_off();
             drawn.put(ctx, commands, (&self.places, put))?;
             if let Some(api) = &self.api {
                 drawn.tell_areas(commands, api);

@@ -21,7 +21,7 @@ tests:
   - crates/ui/sw_poses_ui/tests/it/ghosts.rs
 related: [FILE-31, FILE-32, FILE-34]
 agents:
-  area: data
+  area: robots
   can: Compare a robot with its setpoints or with another recording, and find the moment of the largest error.
   reach: [poses.bind_setpoint, poses.unbind_setpoint, poses.runs, poses.ghost, poses.worst]
   lacks: One search reads at most 2,000,000 samples; give a range or fewer joints for a longer recording.

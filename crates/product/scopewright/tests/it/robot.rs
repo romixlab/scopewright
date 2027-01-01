@@ -103,8 +103,17 @@ pub(crate) fn turning(session: &TestSession) {
     };
     let (_, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
     writer.push_samples(&[0.0, 10.0, 20.0, 30.0]).expect("written");
+    // a run closes once no writer is out
+    drop(writer);
+    let run = capture.id();
     capture.close().expect("closed");
+    captures.show(run).expect("the run shown");
     captures.place_file(clock, Tick(0)).expect("placed");
+    at_two_seconds(session);
+}
+
+/// Puts the playhead to 2 s. The timeline of the app has none as it opens, so a test of it calls this again then.
+fn at_two_seconds(session: &TestSession) {
     let at = Some(SessionTime::new(Nanos::new(2_000_000_000)));
     block_on(session.served().view().set_cursor(&CallContext::local(), CursorId::Playhead, at)).expect("the person moves it");
 }
@@ -134,6 +143,7 @@ fn a_picked_robot_is_looked_at_taken_in_bound_and_taken_back() {
     let button = h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Import").last();
     button.expect("the button of the window").click();
     until(&mut h, "it is in the project", |_| sets(&session) == ["turner"]);
+    at_two_seconds(&session);
     click(&mut h, "turn");
     click(&mut h, "base/angle");
     until(&mut h, "it is bound", |h| says(h, "the track says no unit"));

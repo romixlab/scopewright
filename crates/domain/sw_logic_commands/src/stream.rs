@@ -186,7 +186,7 @@ impl Streamer {
         let analyzer_at = beside(&api, &given, ANALYZER_TRAIT);
         let Some(at) = beside(&api, &given, STREAM_TRAIT) else {
             return Err(match analyzer_at {
-                Some(_) => wrong_state("this analyzer does not stream: take a capture"),
+                Some(_) => Error::unimplemented("this analyzer does not stream: take a capture").into(),
                 None => unknown(LookupError::UnknownSource),
             });
         };

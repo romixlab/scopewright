@@ -292,6 +292,11 @@ pub(crate) struct StartPage {
 }
 
 impl StartPage {
+    /// Whether the panel is part of a start page itself.
+    pub(crate) const fn is_off(&self) -> bool {
+        self.is_off
+    }
+
     /// The panel moved to another window: the scene, drawn with the last window's GPU, is built again where the loop
     /// stands.
     pub(crate) fn moved(&mut self) {

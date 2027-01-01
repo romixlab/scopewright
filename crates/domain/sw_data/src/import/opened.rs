@@ -3,7 +3,7 @@
 use eventfull_dataset::HeldTable;
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_reader_api::{FoundOwned, PartOwned, ReaderInfoOwned, Sure};
-use sw_modules::Kept;
+use sw_modules::{Kept, ReaderModule};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Index};
 
@@ -73,6 +73,24 @@ pub struct ReadAs {
     pub reader: ReaderId,
     /// The values of its settings groups.
     pub settings: Vec<GroupValueOwned>,
+}
+
+impl ReadAs {
+    /// With `reader`, as one of the modules `in_use` has it, and the settings that module starts with: nobody chose any.
+    #[must_use]
+    pub fn by_default(reader: ReaderId, in_use: &[ReaderModule]) -> Self {
+        let module = in_use.iter().find(|module| module.id == reader.module);
+        let groups = module.and_then(|module| {
+            let offer = module.offers.iter().find(|offer| offer.id == reader.reader)?;
+            Some((offer, &module.groups))
+        });
+        let value = |group: &SettingsGroupOwned| GroupValueOwned { group: group.id.clone(), value: group.initial.clone() };
+        let settings = groups.map_or_else(Vec::new, |(offer, groups)| {
+            let named = |id: &String| groups.iter().find(|group| group.id == *id).map(value);
+            offer.settings.iter().filter_map(named).collect()
+        });
+        Self { reader, settings }
+    }
 }
 
 /// Which version of a file: two of one file that differ have other bytes, or may have.

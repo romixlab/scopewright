@@ -5,7 +5,7 @@ use crate::comments::drag;
 use crate::marks::{on_files, sound};
 use crate::session::TestSession;
 use crate::span::right_click;
-use crate::spectrogram::choose;
+use crate::spectrogram::{choose, choose_far};
 use crate::{PERSON, State, cycled, harness, settle};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Pos2, pos2};
@@ -46,7 +46,7 @@ fn window(dir: &Path) -> (Harness<'static, State>, TestSession, TrackId, Pos2) {
 
 /// Opens the editor with the entry of an open menu, and lets it take its place: its first frame measures it.
 fn choose_entry(h: &mut Harness<'_, State>) {
-    choose(h, ENTRY);
+    choose_far(h, ENTRY);
     h.run_steps(2);
 }
 

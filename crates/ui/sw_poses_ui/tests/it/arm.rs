@@ -34,7 +34,7 @@ const CRANE: &str = r#"pose-set model="files/models/crane/crane.urdf" {
 
 pub(crate) type Window = Harness<'static, Opened>;
 
-/// Records `tracks` of the device `role` as one run on `clock`, `rate` samples a second.
+/// Records `tracks` of the device `role` as one run on `clock`, `rate` samples a second, and puts it on the timeline.
 pub(crate) fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate): (&str, u32), tracks: &[(&str, Vec<f64>)]) {
     let mut capture = bench.commands.captures().begin_file(nonce, clock, None).expect("a run");
     for (path, samples) in tracks {
@@ -49,7 +49,9 @@ pub(crate) fn record(bench: &Bench, (nonce, clock): (u64, ClockKey), (role, rate
         let (_, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
         writer.push_samples(samples).expect("written");
     }
+    let run = capture.id();
     capture.close().expect("closed");
+    bench.commands.captures().show(run).expect("the run shown");
 }
 
 /// Ten samples: 0, `step`, twice `step` and so on.

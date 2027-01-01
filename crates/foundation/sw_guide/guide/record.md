@@ -70,3 +70,6 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 
 To catch a boot: record first, then switch the device's supply off and on (topic `devices`), then read.
 `session.project.save_as` keeps the project in a file; it asks the person, unless you made the project. Topic `find` reads what was recorded.
+
+`session.tapes.open_file` takes a whole MCAP or VCD file. Some scopes of a VCD file alone: `data.import` with the settings
+`{"tech.vhrd.scopewright-readers.vcd": {"scopes": ["top.cpu"]}}`.

@@ -6,7 +6,7 @@
 use crate::failure::Failure;
 use crate::place::Placed;
 use std::sync::Arc;
-use sw_api_types::SourceRefOwned;
+use sw_api_types::{SourceRefOwned, TrackRef};
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, EventsTrack, FactRef, Tick, TickSpan, TrackHints, TrackId};
 use sw_items::i2c::{BUS_DIMENSION, DEVICE_DIMENSION};
@@ -73,6 +73,11 @@ impl Track {
         self.run.writer.push(start, end, 0, &payload).map_err(CaptureError::from)?;
         self.end = self.end.max(end);
         Ok(())
+    }
+
+    /// The track, as the session's commands name it.
+    pub(crate) fn named(&self) -> TrackRef {
+        TrackRef { run: self.run.capture.id(), track: self.run.track }
     }
 
     /// `at` of the session on the track's clock.
