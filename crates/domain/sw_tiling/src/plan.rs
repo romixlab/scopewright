@@ -20,6 +20,9 @@ pub const OPENING: &str = "layouts.open_widget";
 /// The command that closes a widget and its tile.
 pub const CLOSING: &str = "layouts.close_widget";
 
+/// The commands that tell or change all tiles at once: the layout as a text.
+pub const WHOLE: [&str; 4] = ["layouts.text.get", "layouts.text.set", "layouts.text.undo", "layouts.text.back"];
+
 /// The arguments of [ARRANGING], laid out as wire_weaver lays out a method's: a struct of them in order.
 #[derive_shrink_wrap(owned)]
 #[derive(Debug)]
@@ -195,7 +198,7 @@ fn tiles_of(step: &TileStepOwned) -> Vec<TileNumber> {
 
 /// Whether [asks] decides on the call at `path`, which asks again when it runs (`sw_commands`).
 pub fn is_checked(path: &str) -> bool {
-    [ARRANGING, UNDOING, OPENING, CLOSING].contains(&path)
+    [ARRANGING, UNDOING, OPENING, CLOSING].contains(&path) || WHOLE.contains(&path)
 }
 
 /// Whether the call at `path`, one that [is_checked], asks the person whatever the policy allows; `args` are the bytes of
@@ -206,6 +209,7 @@ pub fn asks(tiling: &Tiling, who: &Who, (path, args): (&str, &[u8])) -> bool {
     }
     let is_planned = |wish: Wish<'_>| Plan::of(tiling, who, wish).is_ok_and(|plan| plan.asks(tiling, who));
     match path {
+        _ if WHOLE.contains(&path) => whole_asks(tiling, who),
         ARRANGING => ArrangeArgsOwned::from_ww_bytes_owned(args).map_or(true, |args| is_planned(Wish::Steps(&args.steps))),
         UNDOING => is_planned(Wish::Undo),
         CLOSING => CloseArgsOwned::from_ww_bytes_owned(args).map_or(true, |args| closing_asks(tiling, who, &args.widget)),
@@ -220,6 +224,11 @@ pub fn asks(tiling: &Tiling, who: &Who, (path, args): (&str, &[u8])) -> bool {
         }),
         _ => false,
     }
+}
+
+/// Whether the person is asked before `who` reads or changes all tiles at once: one it does not see is open.
+pub fn whole_asks(tiling: &Tiling, who: &Who) -> bool {
+    who.is_agent() && tiling.tiles().any(|here| !who.viewer.sees(&here.seen))
 }
 
 /// Whether the person is asked before `who` closes `widget`: a tile it does not see shows it.

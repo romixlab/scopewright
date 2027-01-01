@@ -3,6 +3,7 @@
 use crate::layouts::{Arranger, Files};
 use crate::panel_lanes::PanelLanes;
 use crate::places::Places;
+use crate::text::LayoutTexts;
 use crate::xy::XyViews;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -48,6 +49,12 @@ pub trait LayoutHost: RecordHost<Session: LayoutSession> {
 
     /// The app shell a layout arranges, once the app gave one.
     fn arranger(&self) -> &Mutex<Option<Arc<dyn Arranger>>>;
+
+    /// What the layouts set as a text took the place of.
+    fn layout_texts(&self) -> &Mutex<LayoutTexts>;
+
+    /// The files on disk of the open projects.
+    fn project_files(&self) -> Vec<PathBuf>;
 
     /// The open XY views.
     fn xy_views(&self) -> &Mutex<XyViews>;

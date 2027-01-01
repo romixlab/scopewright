@@ -137,6 +137,8 @@ pub struct Process {
     pub(crate) decoders: Arc<sw_attach::Decoders>,
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
+    /// What the layouts set as a text took the place of (PLAT-9).
+    pub(crate) layout_texts: Mutex<sw_layout_commands::text::LayoutTexts>,
     /// The open XY views, which commands change the look of (TL-262).
     pub(crate) xy_views: Mutex<sw_layout_commands::xy::XyViews>,
     /// The small lanes of the open panels (TL-379).
@@ -247,6 +249,7 @@ impl Process {
             analyzers: sw_logic_commands::InUse::default(),
             decoders: Arc::default(),
             tabs: Mutex::default(),
+            layout_texts: Mutex::default(),
             xy_views: Mutex::default(),
             panel_lanes: Mutex::default(),
             table_board: Arc::new(chart_board.beside()),
