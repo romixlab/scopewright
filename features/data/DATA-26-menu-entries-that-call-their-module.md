@@ -23,7 +23,7 @@ tests:
 related: [DATA-25, DATA-14, DATA-23, AI-3, DEV-27]
 agents:
   area: modules
-  can: Call the module of a menu entry about a lane, a span, a table or a device, and read what it answers.
+  can: Call the module of a menu entry about a lane, span, table or device, and read what it answers.
   reach: [data.call_module, data.module_called, data.module_entries]
   lacks: The person is asked each time before a call that sends or loses something, whatever was granted.
   words: [plugin, extension, action]

@@ -27,7 +27,7 @@ agents:
   area: record
   can: Record a camera of the PC beside the signals, preview it, and choose its size, rate and exposure.
   reach: [camera.inputs, camera.ask_offers, camera.preview, camera.end_preview, camera.set_up, camera.close, capture.record]
-  lacks: The person is asked each time you open a camera. Linux alone has cameras, and one that sends raw pictures alone is refused.
+  lacks: The person is asked each time; only Linux has cameras, and one that sends only raw pictures is refused.
   words: [webcam, video, film, picture, USB camera]
 ---
 

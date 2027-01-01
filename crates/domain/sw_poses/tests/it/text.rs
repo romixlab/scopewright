@@ -264,9 +264,8 @@ fn a_text_beyond_a_limit_is_refused_before_it_is_parsed() {
     assert_eq!(line, 130, "{why}");
 }
 
-/// The corpus of the fuzz target `pose_text`.
 #[test]
-fn the_corpus_still_holds() {
+fn the_corpus_of_pose_text_still_holds() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fuzz/corpus/pose_text");
     let mut read = 0_usize;
     for file in std::fs::read_dir(folder).expect("the corpus is in git") {

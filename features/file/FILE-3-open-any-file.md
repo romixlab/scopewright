@@ -16,7 +16,7 @@ tests:
 related: [AI-9, FILE-1, FILE-26, FILE-38, FILE-39, FILE-40, NET-1]
 agents:
   area: files
-  can: Open a file by its ending, as a project, sound, CAN log, network capture, MCAP, VCD, FST, GHW or sigrok file.
+  can: Open a file by its ending, as project, sound, CAN log, network capture, MCAP, VCD, FST, GHW or sigrok file.
   reach: [session.tapes.open_file]
   lacks: A table such as CSV goes into the project's data by `data.import`.
   words: [import, load, pcap, candump, ASC]

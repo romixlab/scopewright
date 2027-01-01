@@ -26,7 +26,7 @@ tests:
   - crates/ui/sw_tree_ui/tests/it/fields.rs
 agents:
   area: devices
-  can: "Add a part to a panel of the project or take one out, as the person does by hand, by changing its text."
+  can: "Add a part to a panel of the project or take one out by changing its text."
   reach: ["data.put_file"]
   words: [add, remove, palette, make a panel]
 ---
