@@ -69,9 +69,10 @@ impl View {
         could_move
     }
 
-    /// Where the actor followed put the playhead since the last call: the timeline goes there.
-    pub const fn take_playhead(&mut self) -> Option<PlayheadPut> {
-        self.follow.playhead.take()
+    /// Where the actor followed put the playhead since the last call, or where the project opens: the timeline goes there.
+    pub fn take_playhead(&mut self) -> Option<PlayheadPut> {
+        let opens = self.opens.take().map(|at| PlayheadPut(Some(at)));
+        self.follow.playhead.take().or(opens)
     }
 
     /// Whether the person's hand paused the moves of the actor followed.
@@ -84,6 +85,7 @@ impl View {
     pub(super) fn playhead_put(&mut self, by: Mover, at: Option<SessionTime>) {
         let is_followed = self.following().is_some_and(|now| now.actor == by.actor && !now.is_paused);
         self.follow.playhead = is_followed.then_some(PlayheadPut(at));
+        self.opens = None;
     }
 
     /// Forgets how it followed an actor that left.
@@ -130,6 +132,17 @@ mod tests {
         assert_eq!(put(&mut view, AGENT, 3), Err(ViewError::NotFollowed), "one at a time");
         view.follow(AGENT.actor, false).expect("it is not followed");
         put(&mut view, PROGRAM, 4).expect("the end of another's is not its own");
+    }
+
+    #[test]
+    fn the_timeline_is_told_once_where_the_project_opens() {
+        let mut view = View::default();
+        let at = SessionTime::new(Nanos::new(5));
+        view.opens_at(at);
+        view.keep_present(&[]); // whoever leaves as it opens takes nothing along
+        assert_eq!(view.take_playhead(), Some(PlayheadPut(Some(at))));
+        assert_eq!(view.take_playhead(), None);
+        assert_eq!(view.get().cursors.playhead, Some(at));
     }
 
     #[test]

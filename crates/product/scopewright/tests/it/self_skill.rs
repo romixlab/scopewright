@@ -2,8 +2,10 @@
 //! else.
 
 use crate::keep::until;
-use crate::ui::app;
+use crate::ui::{Settled, app};
+use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use sw_agent_skill::{SKILL_FOLDER, Skill};
@@ -21,6 +23,25 @@ fn skill(scratch: &Path) -> (Skill, PathBuf) {
     (Skill::new(home, root, Some((RELEASE, &release))), place)
 }
 
+/// Turns the wheel over the page of the Settings window until its end, where the buttons of the skill are, stands still in
+/// view: the window is lower than the page.
+fn to_the_end(h: &mut Harness<'static, Settled>) {
+    h.hover_at(egui::pos2(470.0, 300.0));
+    h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -4000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    let before = Cell::new(None);
+    until(h, "the button stands still in the window", |h| {
+        let now = h.get_by_label("Install the skill").rect();
+        let edge = h.get_by_label("Resize window bottom edge").rect();
+        before.replace(Some(now)) == Some(now) && now.max.y < edge.min.y
+    });
+}
+
 #[test]
 fn a_click_installs_what_is_shown_above_it_and_another_two_take_it_away() {
     let scratch = tempfile::tempdir().expect("a scratch folder");
@@ -35,8 +56,7 @@ fn a_click_installs_what_is_shown_above_it_and_another_two_take_it_away() {
     h.get_by_label_contains("nothing is there; an install makes");
     assert!(!scratch.path().join("home/.agents").exists(), "a look writes nothing");
 
-    h.get_by_label("Copy the path for Codex, Gemini and other agents").scroll_to_me();
-    h.run_steps(4);
+    to_the_end(&mut h);
     h.get_by_label("Install the skill").click();
     until(&mut h, "it is installed", |h| h.query_by_label("Installed").is_some());
     assert_eq!(fs::read_to_string(place.join("SKILL.md")).expect("the skill"), "the skill\n");

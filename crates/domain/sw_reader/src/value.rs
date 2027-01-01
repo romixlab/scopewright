@@ -331,24 +331,25 @@ impl ItemField {
     /// one in hex as well: 257 is "0x101". `None` unless both are numbers, or quantities of one dimension.
     pub fn compare(&self, other: &str) -> Option<Ordering> {
         let own = parse_quantity(&self.text(), None).ok()?;
+        let is_plain = own.unit == ratio();
         // text that only looks like a number, as bytes in hex, has no size
-        if self.value.is_string() && own.unit == ratio() {
+        if is_plain && self.value.is_string() {
             return None;
         }
         if let Some(other) = of_hex(other) {
-            let is_number = self.value.is_number() && own.unit == ratio();
+            let is_number = is_plain && self.value.is_number();
             return is_number.then(|| own.to_si_f64()?.partial_cmp(&f64::from(other)))?;
         }
-        of_one_dimension(&own, &parse_quantity(other, None).ok()?)
+        sizes_compared(&own, &parse_quantity(other, None).ok()?)
     }
 }
 
-/// How the size of `own` compares with that of `other`; `None` for quantities of two dimensions.
-fn of_one_dimension(own: &DynQuantity, other: &DynQuantity) -> Option<Ordering> {
-    if own.unit.dim()? != other.unit.dim()? {
+/// How the size of `one` compares with that of `other`; `None` where they are of two dimensions.
+fn sizes_compared(one: &DynQuantity, other: &DynQuantity) -> Option<Ordering> {
+    if one.unit.dim()? != other.unit.dim()? {
         return None;
     }
-    own.to_si_f64()?.partial_cmp(&other.to_si_f64()?)
+    one.to_si_f64()?.partial_cmp(&other.to_si_f64()?)
 }
 
 /// The number that `text` writes in hex: "0x101", as the line of an item shows an identifier.

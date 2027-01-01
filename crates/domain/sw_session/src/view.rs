@@ -148,6 +148,8 @@ pub struct View {
     /// The person moved the view by hand since play started a script last.
     in_hand: bool,
     follow: Follow,
+    /// Where the project opens, until the timeline goes there or the playhead is put elsewhere.
+    opens: Option<SessionTime>,
     tour: Tour,
 }
 
@@ -169,6 +171,7 @@ impl Default for View {
             sounds: SoundsChosen::default(),
             in_hand: false,
             follow: Follow::default(),
+            opens: None,
             tour: Tour::default(),
         }
     }
@@ -180,9 +183,11 @@ impl View {
         &self.state
     }
 
-    /// Puts the playhead at `at`, where the project opens: the app's own choice, made before anybody looks at the session.
+    /// Puts the playhead at `at`, where the project opens: the app's own choice, made before anybody looks at the session. The
+    /// timeline that leads goes there.
     pub fn opens_at(&mut self, at: SessionTime) {
         self.state.cursors.playhead = Some(at);
+        self.opens = Some(at);
     }
 
     /// Selects `selection`.
