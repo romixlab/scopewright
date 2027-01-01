@@ -296,12 +296,13 @@ fn every_line_of_an_axis_that_stands_has_its_number_and_lies_where_that_value_is
     let mut h = window(table("ten", ten()), Some(along("supply", two)));
     press(&mut h, "Fine lines");
     let area = area(&h, "ten");
-    // a line across begins at the left end of the area, where no upright one stands
+    // a line across begins at the left end of the area, where no upright one stands; the one along the upper edge is no value:
+    // it closes the side that has no axis
     let [zero, main, _] = palette(&h).grid.map(ink);
     let mut ends: Vec<f32> = [zero, main]
         .into_iter()
         .flat_map(|ink| inked(&h, area, ink))
-        .filter(|at| at.x < area.left() + 1.0)
+        .filter(|at| at.x < area.left() + 1.0 && at.y > area.top() + 1.5)
         .map(|at| at.y)
         .collect();
     ends.sort_by(f32::total_cmp);
