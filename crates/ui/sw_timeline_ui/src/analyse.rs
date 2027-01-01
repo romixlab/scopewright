@@ -332,6 +332,7 @@ impl Analyses {
         let sound = crate::sounds::command((self.caller(), commands), &heads.sounds, chosen);
         let split = sound.or_else(|| sw_field_views_ui::command(self.caller(), chosen).map(crate::analysis_calls::told));
         let look = split.or_else(|| crate::lane_looks::command(self.caller(), chosen));
+        let look = look.or_else(|| crate::lane_bands::command(self.caller(), chosen));
         let look = look.or_else(|| crate::packets::command(self.caller(), &commands.captures(), chosen));
         self.send_or_say(Some(chosen.track), look.or_else(|| self.command(chosen, store)));
     }

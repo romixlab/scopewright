@@ -18,7 +18,7 @@ use sw_analyses_api::{
     ScriptedSettingsOwned,
 };
 use sw_api::Scopewright as _;
-use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
+use sw_api_types::{LookupError, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TrackHints};
 use sw_capture_api::{Capture as _, UncertaintySource, ValueAtOwned, ValuesQueryOwned};
 use sw_decode_api::DecoderKind;
@@ -29,7 +29,7 @@ use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData,
 use sw_script_api::{
     NewScriptOwned, SCRIPTS_MAX, ScriptId, ScriptRevision, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, TextChangeOwned, TextPlace,
 };
-use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
+use sw_session_api::{Bands as _, History as _, JobId, JobInfoOwned, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError};
 use sw_settings::{AnalysisSettings, SaveData, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -319,6 +319,37 @@ async fn a_mean_is_told_with_the_spread_of_its_samples() {
     let second = said(ms(99)).await;
     assert_eq!(second.number.expect("a number").uncertainty, None, "a value the script put itself");
     assert!(!second.line.contains('±'), "{}", second.line);
+}
+
+/// TL-387: the band of a mean names its source, is turned off and comes back by an undo; a series that was recorded has none.
+#[tokio::test(start_paused = true)]
+async fn the_band_of_a_mean_is_turned_off_and_a_recorded_series_has_none() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let mean = lab.made(input, script).await.output.track;
+    let session = lab.bench.served.session();
+    let bands = session.bands();
+    let told = async |track| bands.get(&lab.cx, track).await.expect("the track is there");
+
+    let recorded = told(input.track).await;
+    assert_eq!(recorded.source, None, "nothing is made up");
+    assert!(recorded.why.expect("the reason").as_str().contains("declares no accuracy"));
+    let first = told(mean).await;
+    assert!(first.source.expect("the app averaged it").as_str().contains("standard deviation"));
+    assert_eq!((first.shows, first.why), (true, None));
+
+    bands.show(&lab.cx, mean, false).await.expect("turned off");
+    assert!(!told(mean).await.shows);
+    bands.show(&lab.cx, mean, false).await.expect("it is off already, and no change");
+    session.history().undo(&lab.cx).await.expect("one step");
+    assert!(told(mean).await.shows);
+    bands.show(&lab.cx, mean, false).await.expect("turned off");
+    bands.show(&lab.cx, mean, true).await.expect("turned on");
+    assert!(told(mean).await.shows);
+
+    let unknown = bands.show(&lab.cx, TrackId(mean.0 ^ 1), false).await;
+    let wanted = SessionError::Lookup { lookup: LookupError::UnknownTrack };
+    assert!(matches!(unknown, Err(CallError::Api(why)) if why == wanted));
 }
 
 #[tokio::test(start_paused = true)]

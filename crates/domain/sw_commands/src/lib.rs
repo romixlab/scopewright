@@ -19,6 +19,7 @@ mod app_reads;
 mod areas;
 mod asked;
 mod asking;
+mod bands;
 mod blocks;
 mod bus_calls;
 mod camera;

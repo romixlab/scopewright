@@ -111,6 +111,8 @@ pub const STAYS: &[&str] = &[
     "session.analyses.start",
     "session.analyses.start_span",
     "session.attach",
+    "session.bands.get",
+    "session.bands.show",
     "session.compared",
     "session.current",
     "session.exports.defaults",

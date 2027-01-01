@@ -63,6 +63,8 @@ mod histogram;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
+mod lane_bands;
+#[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_filters;

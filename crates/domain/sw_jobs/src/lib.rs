@@ -11,6 +11,7 @@
 //! differs (TL-249); [lineage] tells the steps from a recording to a lane, and makes them again. Which lanes hold what an analysis reads is asked of [series].
 
 mod analysis;
+pub mod bands;
 pub mod bursts;
 pub mod camera;
 pub mod can;
