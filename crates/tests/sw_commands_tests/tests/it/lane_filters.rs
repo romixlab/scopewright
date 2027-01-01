@@ -189,7 +189,7 @@ async fn a_saved_filter_is_judged_again_once_the_project_opens() {
 }
 
 /// The track of the frames recorded onto `tape`.
-async fn frames_of(bench: &Bench, tape: TapeRun) -> TrackId {
+pub(crate) async fn frames_of(bench: &Bench, tape: TapeRun) -> TrackId {
     let is_frames = |info: &sw_capture_api::TrackInfoOwned| {
         info.track.run == tape.run && info.source.as_ref().is_some_and(|source| source.path.as_str() == FRAMES)
     };

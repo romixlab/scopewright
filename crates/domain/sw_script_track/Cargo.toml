@@ -22,6 +22,8 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_capture_api = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
+# the condition of an entry that waits for an item
+sw_lane_filter = { workspace = true }
 sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
 sw_scripts = { workspace = true }

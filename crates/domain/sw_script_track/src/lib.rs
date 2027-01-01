@@ -3,6 +3,8 @@
 //!
 //! The timeline tells once how it plays ([Course]). From that the [Engine] reckons when each entry is due, and one task per
 //! project that plays ([follow]) starts them. A slow frame of the window delays none.
+//!
+//! A recording starts others (`armed`), some once an item of it matches their condition (`on_item`, SCR-15).
 
 mod agreed;
 mod ahead;
@@ -22,6 +24,7 @@ mod fake;
 mod follow;
 mod host;
 mod list;
+mod on_item;
 pub mod report;
 mod stage;
 mod start;
@@ -29,7 +32,7 @@ mod stretch;
 mod track;
 mod whereabouts;
 
-pub use armed::{read_by, recording};
+pub use armed::{ACTS_PER_MINUTE, ACTS_PER_MINUTE_MAX, read_by, recording};
 pub use bench::reported as bench_reported;
 pub use checks::{LaneCheck, follow as checks_follow, found as checks_found, reading as checks_reading, run_again as run_checks_again};
 pub use course::{Course, OFF_COURSE_MAX};

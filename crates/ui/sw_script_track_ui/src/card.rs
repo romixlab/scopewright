@@ -2,6 +2,7 @@
 //! looked at again. It lies over the lanes and stops no other work.
 
 use crate::known::{Known, Report};
+use crate::on_item::Waits;
 use crate::play::Resume;
 use egui::{Align2, Area, Id, Key, Order, Rect, RichText, ScrollArea, Ui, vec2};
 use sw_api_types::EntryRef;
@@ -147,13 +148,21 @@ impl AskCard {
     }
 }
 
-/// What each script of `report` does, under its name, and which of them a recording starts, as is `known`.
+/// What each script of `report` does, under its name, and which of them a recording or an item of one starts, as is `known`.
 fn scripts(ui: &mut Ui, report: &EntriesReportOwned, known: &Known) {
     for script in report.scripts.iter() {
         ui.push_id(script.script.0, |ui| {
             one(ui, script, report);
             if known.has(script.script, EntryRuns::WhileRecording) {
                 ui.weak("Each recording starts it");
+            }
+            for waits in known
+                .entries()
+                .iter()
+                .filter(|entry| entry.is_on && entry.script == script.script)
+                .filter_map(Waits::of)
+            {
+                ui.weak(format!("An item of a recording that matches \"{}\" starts it, {}", waits.filter, waits.how_often()));
             }
         });
     }

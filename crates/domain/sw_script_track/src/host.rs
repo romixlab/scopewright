@@ -4,8 +4,9 @@ use crate::track::Tracks;
 use std::sync::Arc;
 use sw_actors::{Connection, ProjectKey};
 use sw_analyses_api::ScriptedInfoOwned;
-use sw_api_types::{ActorId, EntryRef, SessionTime, TrackRef};
+use sw_api_types::{ActorId, EntryRef, SessionTime, TrackId, TrackRef};
 use sw_items::check_source::CheckSourceOwned;
+use sw_lane_filter::{Fields, Source};
 use sw_script_api::EntriesError;
 use sw_scripts::ScriptHost;
 use sw_session::{Editor, ItemError, Tapes};
@@ -29,6 +30,16 @@ pub trait TrackHost: ScriptHost {
 
     /// When the newest item of `track` starts; `None` for a track without one, or one that does not read.
     fn newest(&self, session: &Self::Session, track: TrackRef) -> Option<SessionTime>;
+
+    /// Where a filter reads the tracks of `session`.
+    fn filter_source(&self, session: &Arc<Self::Session>) -> Arc<dyn Source>;
+
+    /// What the items of the lane of `track` offer a filter. It reads the store: never on a thread that serves calls.
+    ///
+    /// # Errors
+    ///
+    /// Why it takes none, in words.
+    fn filter_fields(&self, session: &Arc<Self::Session>, track: TrackId) -> Result<Fields, String>;
 
     /// Runs `edit` as the caller of `cx`, and notes the entry it made. `refused` gives the answer to an error the commands
     /// have a variant for.

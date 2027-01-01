@@ -30,7 +30,7 @@ use ww_si::{Ampere, Index, Nanos};
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
 /// How many examples there are.
-const EXAMPLES: usize = 32;
+const EXAMPLES: usize = 35;
 /// Most lines of the guide.
 const GUIDE_LINES_MAX: usize = 200;
 

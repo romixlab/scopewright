@@ -251,3 +251,74 @@ fn a_trigger_without_a_recording_of_its_source_says_so() {
     let fault = run("entry_trigger", &host).expect_err("nothing records");
     assert!(fault.message.contains("is not recorded"), "{}", fault.message);
 }
+
+// ---- for an item that matches ----
+
+/// Has the script started by the entry `entry` for the item at 5 s; two entries of the project wait, each for another one.
+fn matched(host: &FakeHost, entry: &str) {
+    host.answer("scripts.entries.here", Ok(map([("entry", text(entry)), ("place", map([("Moment", at(5_000))]))])));
+    let waits = |entry: &str, settings: &str| map([("entry", text(entry)), ("settings", text(settings))]);
+    let entries = vec![
+        waits("other", r#"{"track": 3, "filter": "error"}"#),
+        waits("plain", ""),
+        waits("mine", r#"{"track": 7, "filter": "id == 0x80", "per_minute": 5}"#),
+        waits("long", &format!(r#"{{"track": 7, "filter": "text == '{}'"}}"#, "\u{e9}".repeat(200))),
+    ];
+    host.answer("scripts.entries.list", Ok(map([("entries", Value::List(entries))])));
+}
+
+#[test]
+fn a_match_is_marked_at_its_item_and_named_after_the_condition() {
+    let host = Arc::new(FakeHost::default());
+    matched(&host, "mine");
+    run("entry_item_mark", &host).expect("it runs");
+    assert_eq!(calls_of(&host, "view.mark"), [[time_target(5_000), text("id == 0x80"), text("Flag")]]);
+}
+
+#[test]
+fn a_long_condition_fits_the_name_of_a_mark() {
+    let host = Arc::new(FakeHost::default());
+    matched(&host, "long");
+    run("entry_item_mark", &host).expect("it runs");
+    let marks = calls_of(&host, "view.mark");
+    let Value::Text(name) = &marks[0][1] else {
+        panic!("a name: {marks:?}")
+    };
+    assert!(name.starts_with("text == '") && name.len() <= 64, "{name}");
+}
+
+#[test]
+fn a_match_is_told_with_its_condition_and_a_refused_notice_ends_nothing() {
+    for refused in [false, true] {
+        let host = Arc::new(FakeHost::default());
+        matched(&host, "mine");
+        if refused {
+            host.answer("session.notify", Err(HostError::Failed("one notice a second".to_owned())));
+        }
+        run("entry_item_tell", &host).expect("it runs");
+        let told = calls_of(&host, "session.notify");
+        let Value::Text(told) = &told[0][0] else {
+            panic!("a text: {told:?}")
+        };
+        assert!(told.starts_with("An item matches id == 0x80, at 5"), "{told}");
+    }
+}
+
+#[test]
+fn a_match_stops_the_recording_unless_it_is_over() {
+    for (state, stops) in [(map([("Recording", Value::Unit)]), 1), (text("Idle"), 0)] {
+        let host = Arc::new(FakeHost::default());
+        matched(&host, "mine");
+        host.answer("capture.state", Ok(state));
+        run("entry_item_stop", &host).expect("it runs");
+        assert_eq!(calls_of(&host, "capture.stop").len(), stops);
+    }
+}
+
+#[test]
+fn what_waits_for_an_item_needs_its_place() {
+    for name in ["entry_item_mark", "entry_item_tell", "entry_item_stop"] {
+        let fault = run(name, &Arc::new(FakeHost::default())).expect_err("it was started by hand");
+        assert!(fault.message.contains("put this script on the timeline"), "{}", fault.message);
+    }
+}

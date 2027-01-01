@@ -19,11 +19,17 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
+/// Whether `entry` waits for an item. What starts it is part of what it does, so the person agrees to that also where the script
+/// comes with the app, and where they are asked for no other: a project that is opened arms nothing.
+pub(crate) fn waits_for_item(entry: &Held) -> bool {
+    entry.when.runs == EntryRuns::OnItem
+}
+
 /// What the person agrees to of one entry whose script is as `look` says.
 pub(crate) fn part(entry: &Held, look: &Look) -> String {
     let mut part = format!("{:?}\0{}", entry.shown.id, look.report.list.0);
-    if look.drives_a_device() {
-        // where it is and when it runs decide what the device does
+    if look.drives_a_device() || waits_for_item(entry) {
+        // where it is, when it runs and what it waits for decide what becomes of it
         write!(part, "\0{:?}\0{:?}\0{}", entry.place, entry.when, entry.shown.entry.settings.as_str()).expect("a string takes all");
     }
     part
@@ -51,6 +57,8 @@ impl<H: TrackHost> EntriesArea<'_, H> {
             by_script.entry(entry.script()).or_default().push(entry);
         }
         let (mut looks, mut parts, mut asked) = (Vec::new(), Vec::new(), Vec::new());
+        // asked for whatever the settings say
+        let mut always = Vec::new();
         for (script, entries) in by_script {
             // a script that is gone, or no program, starts nothing
             let look = match self.scripts().look(cx, script).await {
@@ -59,8 +67,12 @@ impl<H: TrackHost> EntriesArea<'_, H> {
                 Err(error) => return Err(of_script(error)),
             };
             let agreed_to: Vec<String> = entries.iter().map(|entry| part(entry, &look)).collect();
-            if !look.is_shipped {
-                asked.extend(agreed_to.iter().cloned());
+            for (entry, part) in entries.iter().zip(&agreed_to) {
+                if waits_for_item(entry) {
+                    always.push(part.clone());
+                } else if !look.is_shipped {
+                    asked.push(part.clone());
+                }
             }
             parts.extend(agreed_to);
             looks.push((script, entries.len(), look));
@@ -68,7 +80,8 @@ impl<H: TrackHost> EntriesArea<'_, H> {
         parts.sort();
         looks.sort_by(|(_, _, a), (_, _, b)| a.name.as_str().cmp(b.name.as_str()));
         let is_quiet = self.scripts().never_confirms() && looks.iter().all(|(_, _, look)| look.is_known);
-        let is_agreed = is_quiet || asked.iter().all(|part| self.scripts().has_agreed(&session, part));
+        let has_agreed = |parts: &[String]| parts.iter().all(|part| self.scripts().has_agreed(&session, part));
+        let is_agreed = has_agreed(&always) && (is_quiet || has_agreed(&asked));
         let list = CallListId(TextHash::of(&parts.join("\n")).first());
         Ok(Looked { report: report((list, is_agreed), &looks), parts })
     }

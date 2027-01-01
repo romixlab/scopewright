@@ -27,6 +27,7 @@ pub(crate) fn on_lanes(scripts: &ScriptTrack, commands: Commands, (lanes, spans)
 pub(crate) fn before(scripts: &mut ScriptTrack, (ctx, api, commands): (&egui::Context, Option<&Api>, &Commands), drawn: &mut Drawn) {
     let clicked = drawn.marks.clicked_at().or_else(|| drawn.view.cursor());
     scripts.before(Stage { ctx, api, commands }, &mut drawn.timeline, clicked);
+    drawn.waits = scripts.on_heads();
 }
 
 /// After `drawn` drew its frame at `now`: a hand of the person on it pauses following (AI-5), how it plays goes to the

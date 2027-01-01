@@ -172,8 +172,10 @@ impl Known {
 
     /// Whether a script of the timeline runs or waits, or a check runs.
     fn is_active(&self) -> bool {
-        use ScriptEntryStateOwned::{Armed, Ending, Running, Waiting};
-        let active = |entry: &ScriptEntryInfoOwned| matches!(entry.state, Running(_) | Ending(_) | Waiting | Armed { .. });
+        use ScriptEntryStateOwned::{Armed, Ending, Running, Waiting, Watching};
+        let active = |entry: &ScriptEntryInfoOwned| {
+            matches!(entry.state, Running(_) | Ending(_) | Waiting | Armed { .. } | Watching { is_on: true, .. })
+        };
         // a check that runs again for a new text ends without a note
         let checks = || self.checks.as_ref().is_some_and(|checks| checks.running.get() > 0);
         self.entries().iter().any(active) || checks()

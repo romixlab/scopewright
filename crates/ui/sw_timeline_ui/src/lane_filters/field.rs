@@ -6,13 +6,13 @@
 
 use super::calls::{Call, Change};
 use super::known::{Answer, Goal};
-use egui::{Area, Context, Frame, Order, Pos2, Rect, ScrollArea, Ui};
+use egui::{Area, Context, Frame, Order, Pos2, Rect, Ui};
 use std::time::Duration;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::Commands;
 use sw_filter_ui::{Asking, FilterLine, Name};
 use sw_lane_filter::TriedFilter;
-use ve_theme::{Tip, Tone, UiExt as _};
+use ve_theme::{Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// What the field is to a screen reader.
@@ -21,8 +21,6 @@ const LABEL: &str = "Lane filter";
 const REST: Duration = Duration::from_millis(300);
 /// The width of the field, in points.
 const WIDTH_PX: f32 = 420.0;
-/// The height of the list of all names, in points; it scrolls.
-const NAMES_HEIGHT_MAX: f32 = 200.0;
 const ABOUT: &str = "Dims what does not match: id == 0x123 && length > 4, port in [80, 443], !extended. Packets also take the filters of the Packets panel. The lane follows as you type. Enter closes the field, Esc too; an empty text takes the filter off. Tab writes the name offered first, the arrow keys choose another.";
 
 /// What the field for a new track is to a screen reader.
@@ -151,8 +149,8 @@ impl Field {
         }
         let is_right = offered.is_some() && self.line.is_right(&asking);
         if let Some(offered) = offered {
-            self.examples(ui, &offered.fields.examples());
-            self.names(ui, names);
+            self.line.examples(ui, &offered.fields.examples());
+            self.line.names(ui, names);
         }
         (is_right, entered.is_some() && offered.is_some())
     }
@@ -192,52 +190,5 @@ impl Field {
     /// The change that takes the filter off; the lane shows what was tried until then.
     pub(super) fn cleared(&mut self) -> Change {
         Change { call: Call::Clear(self.lane.track), tried: self.tried.take() }
-    }
-
-    /// Texts of this lane, each written by a click.
-    fn examples(&mut self, ui: &mut Ui, texts: &[String]) {
-        if texts.is_empty() {
-            return;
-        }
-        ui.horizontal_wrapped(|ui| {
-            ui.muted_label("Such as");
-            for text in texts {
-                let example = ui.link(egui::RichText::new(text).monospace());
-                let example = Tip::new("An example").text("A click writes it in place of the text.").show(example);
-                if example.clicked() {
-                    self.line.write(text.clone());
-                }
-            }
-        });
-    }
-
-    /// Every name there is, under a fold.
-    fn names(&mut self, ui: &mut Ui, names: &[Name]) {
-        let header = format!("Fields to filter by ({})", names.len());
-        let (header, clicked) = ve_basics::fold_rest(ui, "sw_timeline_ui-filter-names", header, |ui| {
-            let mut clicked = None;
-            ScrollArea::vertical().max_height(NAMES_HEIGHT_MAX).show(ui, |ui| {
-                for name in names {
-                    let row = ui.horizontal(|ui| {
-                        let row = ui.link(egui::RichText::new(&name.text).monospace());
-                        ui.muted_label(&name.about);
-                        row
-                    });
-                    let tip = Tip::new(name.text.as_str()).text("A click writes it at the end of the text.");
-                    if tip.show(row.inner).clicked() {
-                        clicked = Some(name.text.clone());
-                    }
-                }
-            });
-            clicked
-        });
-        Tip::new("Fields to filter by")
-            .text("Shows or hides the names that a filter of this lane takes")
-            .show(header);
-        if let Some(name) = clicked.flatten() {
-            let typed = self.line.typed().trim_end();
-            let text = if typed.is_empty() { name } else { format!("{typed} {name}") };
-            self.line.write(text);
-        }
     }
 }

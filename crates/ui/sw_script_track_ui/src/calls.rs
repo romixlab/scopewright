@@ -1,12 +1,12 @@
 //! What the person does with the scripts of a timeline, as commands of the session.
 
-use crate::shipped::{self, CheckKind};
+use crate::shipped::{self, Act, CheckKind};
 use std::fmt;
 use sw_api::Caller;
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_script_api::{
-    CallListId, EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryChangeOwned, ScriptId,
-    ScriptUse, ScriptsError,
+    CallListId, ENTRY_SETTINGS_MAX, EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned,
+    ScriptEntryChangeOwned, ScriptEntryInfoOwned, ScriptId, ScriptUse, ScriptsError,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -34,6 +34,8 @@ pub(crate) enum Call {
     /// Changes an entry read as the second.
     Change(EntryRef, EntryRef, ScriptEntryChangeOwned),
     Remove(EntryRef),
+    /// Has a script wait for an item.
+    Wait(Box<WaitCall>),
     /// Agrees to what the list says.
     Agree(CallListId),
     /// Lets play start the scripts, or none.
@@ -45,6 +47,19 @@ pub(crate) enum Call {
     Span(SpanCall),
     /// Does something with a tour that moves the view.
     Tour(TourCall),
+}
+
+/// A script that is to wait for an item (SCR-15).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct WaitCall {
+    /// The entry that changes; `None` puts a new one.
+    pub(crate) entry: Option<ScriptEntryInfoOwned>,
+    /// Where the flag of a new one stands.
+    pub(crate) at: SessionTime,
+    pub(crate) act: Act,
+    pub(crate) passes: EntryPasses,
+    /// The track and the condition.
+    pub(crate) settings: MaxLen<String, ENTRY_SETTINGS_MAX>,
 }
 
 /// A command on a tour.
@@ -78,6 +93,7 @@ impl Call {
             Self::Put(..) => "The script was not put on the timeline",
             Self::Change(..) => "The script on the timeline did not change",
             Self::Remove(_) => "The script stays on the timeline",
+            Self::Wait(_) => "Nothing waits for the item",
             Self::Agree(_) => "The scripts will not run",
             Self::Switch(_) => "The scripts were not switched",
             Self::Run(_) => "The script did not run",
@@ -161,6 +177,7 @@ async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
             let one = MaxLen::new(vec![entry]).expect("one entry is within the limit");
             entries.remove(&cx, one).await
         }
+        Call::Wait(call) => return wait(&api, *call).await.map(|()| None),
         Call::Agree(list) => entries.agree(&cx, list).await,
         Call::Switch(on) => entries.switch(&cx, on).await,
         Call::Run(entry) => entries.run(&cx, entry, None).await.map(drop),
@@ -204,7 +221,7 @@ async fn put_at(api: &Caller, what: Put, place: EntryPlace) -> Result<Option<Scr
             (new, Some(new))
         }
     };
-    put(api, script, (place, WHEN_NEW)).await?;
+    put(api, script, (place, WHEN_NEW), MaxLen::default()).await?;
     Ok(new)
 }
 
@@ -212,11 +229,42 @@ async fn put_at(api: &Caller, what: Put, place: EntryPlace) -> Result<Option<Scr
 async fn put_check(api: &Caller, (track, range): (TrackRef, TimeRange), kind: CheckKind) -> Result<(), Refused> {
     let script = shipped::script_of(api, kind).await.map_err(Refused::of)?;
     let when = EntryWhen { runs: EntryRuns::AsCheck, ..WHEN_NEW };
-    put(api, script, (EntryPlace::OnTrack { track, range }, when)).await
+    put(api, script, (EntryPlace::OnTrack { track, range }, when), MaxLen::default()).await
 }
 
-async fn put(api: &Caller, script: ScriptId, (place, when): (EntryPlace, EntryWhen)) -> Result<(), Refused> {
-    let new = NewEntryOwned { place, script, when, settings: MaxLen::default() };
+/// Has a script wait for an item as `call` says. An entry that is there changes in what is not so yet, its condition first:
+/// one that waits never lacks it.
+async fn wait(api: &Caller, call: WaitCall) -> Result<(), Refused> {
+    let WaitCall { entry, at, act, passes, settings } = call;
+    let script = shipped::acting(api, act).await.map_err(Refused::of)?;
+    let when = EntryWhen { runs: EntryRuns::OnItem, passes, ..WHEN_NEW };
+    let Some(was) = entry else {
+        return put(api, script, (EntryPlace::Moment(at), when), settings).await;
+    };
+    let mut changes = Vec::new();
+    if was.settings != settings {
+        changes.push(ScriptEntryChangeOwned::Settings(settings));
+    }
+    if was.when != when {
+        changes.push(ScriptEntryChangeOwned::When(when));
+    }
+    if was.script != script {
+        changes.push(ScriptEntryChangeOwned::Script(script));
+    }
+    let mut version = was.version;
+    for change in changes {
+        version = api.scripts().entries().change(&api.cx(), was.entry, version, change).await?;
+    }
+    Ok(())
+}
+
+async fn put(
+    api: &Caller,
+    script: ScriptId,
+    (place, when): (EntryPlace, EntryWhen),
+    settings: MaxLen<String, ENTRY_SETTINGS_MAX>,
+) -> Result<(), Refused> {
+    let new = NewEntryOwned { place, script, when, settings };
     api.scripts().entries().put(&api.cx(), new).await?;
     Ok(())
 }

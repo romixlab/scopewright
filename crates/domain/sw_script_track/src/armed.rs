@@ -9,6 +9,7 @@ use crate::engine::{Entry, Met};
 use crate::entries::{EntriesArea, Reply};
 use crate::host::TrackHost;
 use crate::list::{Held, held};
+use crate::on_item::{Of, Waiters, is_waiter};
 use crate::stage::start_for;
 use crate::track::{By, NotStarted, Track};
 use core::ops::RangeInclusive;
@@ -16,7 +17,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Weak};
 use sw_actors::{Connection, ProjectKey};
 use sw_api_types::{ActorKind, RunId, SessionTime, TrackRef};
-use sw_script_api::{ENTRIES_MAX, EntryPlace, EntryRuns, SCRIPT_RUNS_MAX, ScriptRunId};
+use sw_script_api::{ENTRIES_MAX, EntryPasses, EntryPlace, EntryRuns, SCRIPT_RUNS_MAX, ScriptRunId};
 use sw_scripts::{ScriptHost, ScriptedSession};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
@@ -31,6 +32,10 @@ const ARM_TASK: &str = "sw-script-armed";
 const LOOK_EVERY: Nanos<i64> = Nanos::new(100_000_000);
 /// How often a script may act in a minute when its entry does not say.
 const PER_MINUTE: u64 = 10;
+/// How often the script of an entry may act in a minute where its settings do not say.
+pub const ACTS_PER_MINUTE: Count<Item, u64> = Count::new(PER_MINUTE);
+/// The most that the setting `per_minute` of an entry may say.
+pub const ACTS_PER_MINUTE_MAX: Count<Item, u64> = Count::new(PER_MINUTE_MAX);
 /// What an entry may say of that.
 const PER_MINUTE_RANGE: RangeInclusive<u64> = 1..=PER_MINUTE_MAX;
 /// The name of that setting.
@@ -106,7 +111,7 @@ fn whose<H: ScriptHost>(host: &H, by: Connection) -> Option<By> {
 /// Stops the scripts of a recording that ended; the `on_end` of each runs.
 fn over<H: TrackHost>(host: &Arc<H>, session: &H::Session, track: &Track) {
     let had_scripts = track.armed.has_scripts();
-    track.armed.stop();
+    track.armed.end();
     stop_runs(host, track.armed.runs());
     if had_scripts {
         session.note(ChangeKind::Scripts);
@@ -126,7 +131,7 @@ fn entries<H: TrackHost>(session: &H::Session) -> Vec<Held> {
 }
 
 fn is_armed(entry: &Held) -> bool {
-    entry.shown.entry.is_on && entry.when.runs == EntryRuns::WhileRecording
+    is_waiter(entry) || (entry.shown.entry.is_on && entry.when.runs == EntryRuns::WhileRecording)
 }
 
 /// `entry` as due since the recording began at `began`. Its place only says where it is shown.
@@ -144,7 +149,7 @@ fn met(entry: &Held, began: SessionTime) -> Met {
 }
 
 /// How often the entry with `settings` lets its script act in a minute.
-fn per_minute(settings: &str) -> Result<Count<Item, u64>, String> {
+pub(crate) fn per_minute(settings: &str) -> Result<Count<Item, u64>, String> {
     if settings.is_empty() {
         return Ok(Count::new(PER_MINUTE));
     }
@@ -157,28 +162,62 @@ fn per_minute(settings: &str) -> Result<Count<Item, u64>, String> {
     Ok(Count::new(value))
 }
 
-/// Starts the scripts of the recording `of.0` for `of.1`, those without a place as one comes free, until it ended.
+/// What the task of a recording still has to start.
+struct Pending {
+    /// The scripts without a place among the runs.
+    places: VecDeque<Met>,
+    /// The entries that wait for an item.
+    waiters: Waiters,
+}
+
+/// Starts the scripts of the recording `of.0` for `of.1`, those without a place as one comes free, until it ended. Those that
+/// wait for an item judge all it holds then, and start what is still due.
 async fn follow<H: TrackHost>(host: Weak<H>, project: ProjectKey, (run, by, began): (RunId, By, SessionTime)) {
-    let Some(mut waiting) = armed(&host, project, (run, began)) else {
+    let Some(mut pending) = armed(&host, project, (Of { run, by }, began)).await else {
         return;
     };
     loop {
         let Some((host, session)) = open(&host, project) else { return };
         let track = host.tracks().of(project);
-        if recorded(&*session) != Some(run) {
-            if track.armed.goes_on(run) {
-                over(&host, &session, &track);
-            }
-            return unstarted(&*session, &track, waiting);
+        // asked before the look, which then sees the last item of one that ended
+        let is_over = recorded(&*session) != Some(run);
+        if is_over && track.armed.goes_on(run) {
+            over(&host, &session, &track);
         }
-        start_waiting(&host, &session, &track, (run, by), &mut waiting).await;
+        if is_over {
+            unstarted(&*session, &track, std::mem::take(&mut pending.places));
+        } else {
+            start_waiting(&host, &session, &track, (run, by), &mut pending.places).await;
+        }
+        let is_done = !watch((&host, &session), &track, Of { run, by }, &mut pending.waiters).await;
+        if is_over && is_done {
+            return;
+        }
         look_behind(&*host, &session, &track);
         let next = host.clock().now().raw().saturating_add(LOOK_EVERY.get());
         let time = host.clock().sleep_until(SessionTime::new(Nanos::new(next)));
+        let is_behind = pending.waiters.are_behind();
         // neither the app nor a project stays open for this
         drop((host, session, track));
-        time.await;
+        if !is_behind {
+            time.await;
+        }
     }
+}
+
+/// Has the entries that wait for an item judge what came; false when nothing of that is left to do once the recording ended.
+async fn watch<H: TrackHost>((host, session): (&Arc<H>, &Arc<H::Session>), track: &Arc<Track>, of: Of, waiters: &mut Waiters) -> bool {
+    if track.off().is_some() && track.armed.watches(of.run) {
+        track.armed.stop_watching();
+        session.note(ChangeKind::Scripts);
+    }
+    if !track.armed.watches(of.run) {
+        waiters.end::<H>(session, track, "the scripts were stopped, or the next recording began, before it could start");
+        return false;
+    }
+    waiters.keep_armed::<H>(session, track, of.run);
+    waiters.look(host, session, track, of).await;
+    waiters.are_behind() || waiters.have_due()
 }
 
 /// Notes how far each script lies behind what was recorded.
@@ -201,24 +240,39 @@ fn open<H: TrackHost>(host: &Weak<H>, project: ProjectKey) -> Option<(Arc<H>, Ar
     Some((host, session))
 }
 
-/// Arms the entries for the recording `of.0`, which began at `of.1`; those to start, by time.
-fn armed<H: TrackHost>(host: &Weak<H>, project: ProjectKey, (run, began): (RunId, SessionTime)) -> Option<VecDeque<Met>> {
+/// Arms the entries for the recording `of`, which began at `began`; what is to start of them, by time.
+async fn armed<H: TrackHost>(host: &Weak<H>, project: ProjectKey, (of, began): (Of, SessionTime)) -> Option<Pending> {
     let (host, session) = open(host, project)?;
     let track = host.tracks().of(project);
-    let (mut scripts, mut waiting) = (Vec::new(), VecDeque::new());
+    let (mut scripts, mut places, mut waiters) = (Vec::new(), VecDeque::new(), Waiters::default());
     for entry in entries::<H>(&session) {
         let met = met(&entry, began);
-        match per_minute(&entry.shown.entry.settings) {
-            Ok(per_minute) => {
-                scripts.push(Script::new(met.entry.entry, per_minute));
-                waiting.push_back(met);
+        let id = met.entry.entry;
+        let per_minute = match per_minute(&entry.shown.entry.settings) {
+            Ok(per_minute) => per_minute,
+            Err(why) => {
+                track.began(&met, Err(NotStarted::Refused(why)));
+                continue;
             }
-            Err(why) => track.began(&met, Err(NotStarted::Refused(why))),
+        };
+        if !is_waiter(&entry) {
+            scripts.push(Script::new(id, per_minute));
+            places.push_back(met);
+            continue;
+        }
+        let is_once = entry.when.passes == EntryPasses::Once;
+        match waiters.take((&host, &session), (entry, &met), of).await {
+            Ok(()) => {
+                // how the recording before went is over
+                track.forget_last(id);
+                scripts.push(Script::on_item(id, per_minute, is_once));
+            }
+            Err(why) => track.began(&met, Err(why)),
         }
     }
-    track.armed.arm(run, scripts);
+    track.armed.arm(of.run, scripts);
     session.note(ChangeKind::Scripts);
-    Some(waiting)
+    Some(Pending { places, waiters })
 }
 
 /// Says of those in `waiting` that they never got a place.

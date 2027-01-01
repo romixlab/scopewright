@@ -61,6 +61,7 @@ fn when_of(entry: &script_entry::ScriptEntryOwned) -> EntryWhen {
             script_entry::EntryRuns::InPlay => EntryRuns::InPlay,
             script_entry::EntryRuns::WhileRecording => EntryRuns::WhileRecording,
             script_entry::EntryRuns::AsCheck => EntryRuns::AsCheck,
+            script_entry::EntryRuns::OnItem => EntryRuns::OnItem,
             script_entry::EntryRuns::Unknown(other) => EntryRuns::Unknown(other),
         },
         ways: match entry.ways {

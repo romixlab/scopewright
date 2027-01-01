@@ -8,6 +8,7 @@ use crate::lane::ScriptsLane;
 use crate::left::{Ask, Shared, lock};
 use crate::menu::{self, find};
 use crate::needs::Needs;
+use crate::on_item::{self, Around, Form, ON_ITEM_ID, OnHeads, Went};
 use crate::play::{Asker, Play, Playhead, Resume, time};
 use crate::stage::Stage;
 use crate::{bench, caption, checks, lane, open, stretch};
@@ -42,7 +43,9 @@ pub struct ScriptTrack {
     /// A play that waits for what the scripts do to be read.
     waits: Option<Resume>,
     card: Option<AskCard>,
-    /// The person set a script to start with a recording: the card shows once it is read that they have not agreed.
+    /// The form of a script that is to wait for an item, while it is open.
+    form: Option<Form>,
+    /// The person set a script to start with a recording or for an item of one: the card shows once it is read that they have not agreed.
     asks_soon: bool,
     bench: BenchPanel,
     /// The next play goes on without asking: the person just answered.
@@ -61,6 +64,12 @@ impl ScriptTrack {
     /// The entries `rest` of a lane's menu and those that put a script there.
     pub fn on_lanes(&self, rest: Option<LaneActions>) -> LaneActions {
         menu::on_lanes(Arc::clone(&self.shared), rest)
+    }
+
+    /// The signs on the heads of the lanes whose items a script waits for.
+    #[must_use]
+    pub fn on_heads(&self) -> OnHeads {
+        OnHeads::new(Arc::clone(&self.shared))
     }
 
     /// What makes the entries of the menu of a selected span on tracks: those that put a script, run a bench or check.
@@ -92,7 +101,7 @@ impl ScriptTrack {
         let is_new = self.laned != Some(stores);
         if is_new && self.laned.is_some() {
             // what was asked is of another project
-            (self.card, self.waits, self.asks_soon) = (None, None, false);
+            (self.card, self.waits, self.form, self.asks_soon) = (None, None, None, false);
             lock(&self.shared).is_agreed = None;
             self.bench.clear();
             self.needs.clear();
@@ -102,6 +111,7 @@ impl ScriptTrack {
             let list = self.known.list().filter(|list| !list.entries.is_empty()).cloned();
             let has_lane = list.is_some();
             lock(&self.shared).checks = self.known.checks().cloned();
+            lock(&self.shared).waiting = on_item::waiting(self.known.entries());
             let had_lane = std::mem::replace(&mut lock(&self.shared).list, list).is_some();
             if is_new || has_lane != had_lane {
                 let lane = has_lane.then(|| Box::new(ScriptsLane::new(Arc::clone(&self.shared))) as Box<dyn LaneView>);
@@ -116,6 +126,9 @@ impl ScriptTrack {
         } else {
             Vec::new()
         };
+        if stage.ctx.input(|input| input.pointer.secondary_clicked()) {
+            lock(&self.shared).recorded = stage.commands.recorded_tracks();
+        }
         let report = match self.known.report() {
             Report::Known(report) => Some(Arc::clone(report)),
             Report::Reading | Report::Failed(_) => None,
@@ -128,8 +141,14 @@ impl ScriptTrack {
         left.no_scripts = stage.commands.no_scripts();
     }
 
-    /// Takes the entry a lane's menu `chose` when it puts a script, at the time `clicked`; gives back any other.
+    /// Takes the entry a lane's menu `chose` when it puts a script, at the time `clicked` or for an item of the lane; gives back
+    /// any other.
     pub fn chosen(&mut self, chose: Option<LaneActionChosen>, clicked: Option<Tick>) -> Option<LaneActionChosen> {
+        if let Some(chose) = chose.as_ref().filter(|chose| chose.id == ON_ITEM_ID) {
+            let tracks = lock(&self.shared).recorded.clone();
+            self.form = Some(Form::new(chose.track.track, clicked.map(time), tracks));
+            return None;
+        }
         let put = chose.as_ref().and_then(|chose| menu::chosen(&chose.id));
         let Some(put) = put else { return chose };
         if let Some(at) = clicked.map(time) {
@@ -239,16 +258,37 @@ impl ScriptTrack {
             self.answer(answer);
             stage.ctx.request_repaint();
         }
+        self.show_form(stage);
         let report = stage.commands.script_bench();
         self.calls.extend(self.bench.show(ui, (stage, lanes), (&self.known, report.as_ref())));
         self.send(stage);
         went.and(answered)
     }
 
+    /// Draws the form of a script that waits for an item while it is open.
+    fn show_form(&mut self, stage: Stage<'_>) {
+        let Some(form) = &mut self.form else { return };
+        let missing = self.needs.missing();
+        let around = Around { entries: self.known.entries(), missing: &missing };
+        match form.show(stage, &around) {
+            Went::On if form.leaves(stage.ctx) => self.form = None,
+            Went::On => {}
+            Went::Closed => self.form = None,
+            Went::Asked(call) => {
+                self.calls.push(call);
+                stage.ctx.request_repaint();
+            }
+        }
+    }
+
     fn do_asked(&mut self, stage: Stage<'_>, asked: Ask) {
         match asked {
             Ask::Open(script) => open::open(stage.ctx, stage.commands.focused(), script),
             Ask::Show => self.card = Some(AskCard::new(For::Look)),
+            Ask::Wait(entry) => {
+                let tracks = stage.commands.recorded_tracks();
+                self.form = find(self.known.entries(), entry).map(|entry| Form::of(entry, tracks));
+            }
             Ask::Run(entry) => self.run(stage.ctx, entry),
             Ask::Change(entry, base, change) => self.calls.push(Call::Change(entry, base, change)),
             Ask::Remove(entry) => self.calls.push(Call::Remove(entry)),
@@ -277,8 +317,8 @@ impl ScriptTrack {
         }
     }
 
-    /// Shows the card where a script was set to start with a recording and the person has not agreed to what it does: none
-    /// opens over a recording that starts.
+    /// Shows the card where a script was set to start with a recording or for an item of one, and the person has not agreed to
+    /// what it does: none opens over a recording that starts.
     fn ask_soon(&mut self) {
         if !self.asks_soon || self.card.is_some() {
             return;
@@ -334,13 +374,18 @@ impl ScriptTrack {
                 }
                 Ok(Done { call, result: Err(why) }) => {
                     self.known.renew();
-                    if !(why.is_unseen && self.show_again(&call)) {
+                    if let (Call::Wait(_), Some(form)) = (&call, &mut self.form) {
+                        form.refuse(why.to_string());
+                    } else if !(why.is_unseen && self.show_again(&call)) {
                         sw_panels::notice::raise(stage.ctx, call.refused(), why.to_string());
                         self.unsent(&call);
                     }
                 }
                 Err(why) => {
                     sw_panels::notice::raise(stage.ctx, "The session did not answer", why.to_string());
+                    if let Some(form) = &mut self.form {
+                        form.refuse("the session did not answer".to_owned());
+                    }
                     if let Some(card) = &mut self.card {
                         card.is_sent = false;
                     }
@@ -355,6 +400,9 @@ impl ScriptTrack {
         self.known.renew();
         if let Call::Change(_, _, ScriptEntryChangeOwned::When(when)) = call {
             self.asks_soon = when.runs == EntryRuns::WhileRecording;
+        }
+        if matches!(call, Call::Wait(_)) {
+            (self.form, self.asks_soon) = (None, true);
         }
         if !matches!(call, Call::Agree(_) | Call::Switch(false)) {
             return None;
