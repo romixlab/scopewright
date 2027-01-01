@@ -3,7 +3,7 @@
 use super::file::{Failure, File, Store, Stretch};
 use super::names::{self, Names};
 use super::unpack::{gzip, lz4};
-use super::{BLOCK_HEAD, LENGTH, kind};
+use super::{BLOCK_HEAD, LENGTH, TWO_LENGTHS, kind};
 use crate::bytes::{Cursor, Fault};
 use crate::signals::{Signals, count};
 use crate::time::Step;
@@ -25,8 +25,8 @@ const PAUSES_MAX: Bytes<u64> = Bytes::new(1 << 20);
 /// The bytes of a header up to the last one that is read.
 const HEADER: u64 = 321;
 /// The bytes of a header between two things that are read: counts that the blocks say too, and the writer with the date.
-const HEADER_COUNTS: usize = 40;
-const HEADER_TEXTS: usize = 248;
+const HEADER_COUNTS: Bytes<u64> = Bytes::new(40);
+const HEADER_TEXTS: Bytes<u64> = Bytes::new(248);
 
 /// Why a file does not read. Each is a sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,26 +146,14 @@ impl Head {
 ///
 /// [Failure] where the bytes do not come, or are no such file.
 pub async fn open<F: File>(file: &mut F, size: Bytes<u64>, picks: BTreeSet<String>) -> Result<Head, Failure<F::Error>> {
-    let mut store = Store::new(size);
-    let mut blocks = blocks(file, &store).await?;
-    if let Some(packed) = blocks.packed {
-        store.unpack_whole(file, (packed.at + LENGTH.get(), packed.end)).await?;
-        blocks = self::blocks(file, &store).await?;
-    }
+    let (store, blocks) = found(file, size).await?;
     let header = blocks.header.ok_or(FstError::Other)?;
-    let header = header_of(&store.bytes(file, header.at, HEADER.min(header.end - header.at)).await?)?;
-    let (Some(widths), Some(names)) = (blocks.widths, blocks.names) else {
-        return Err(FstError::Unfinished.into());
-    };
-    let widths = widths_of(file, &store, widths).await?;
-    let entries = entries(file, &store, names).await?;
-    let mut names = names::read(&entries, &widths, picks)?;
-    names.damaged = Count::new(names.damaged.get().saturating_add(blocks.unknown.get()));
+    let Header { step, is_big, zero } = header_of(&store.bytes(file, header.at, HEADER.min(header.end - header.at)).await?)?;
+    let (names, widths) = defined(file, &store, &blocks, picks).await?;
     let pauses = match blocks.pauses {
         Some(block) => pauses(&store.bytes(file, block.at, PAUSES_MAX.get().min(block.end - block.at)).await?),
         None => Count::new(0),
     };
-    let Header { step, is_big, zero } = header;
     Ok(Head {
         store,
         blocks: blocks.changes,
@@ -177,6 +165,34 @@ pub async fn open<F: File>(file: &mut F, size: Bytes<u64>, picks: BTreeSet<Strin
         step,
         zero,
     })
+}
+
+/// Finds the blocks of `file`, which has `size` bytes, and unpacks it first where it is packed as a whole.
+async fn found<F: File>(file: &mut F, size: Bytes<u64>) -> Result<(Store, Blocks), Failure<F::Error>> {
+    let mut store = Store::new(size);
+    let mut blocks = blocks(file, &store).await?;
+    if let Some(packed) = blocks.packed {
+        store.unpack_whole(file, (packed.at + LENGTH.get(), packed.end)).await?;
+        blocks = self::blocks(file, &store).await?;
+    }
+    Ok((store, blocks))
+}
+
+/// Reads the scopes and signals, and the width of each signal.
+async fn defined<F: File>(
+    file: &mut F,
+    store: &Store,
+    blocks: &Blocks,
+    picks: BTreeSet<String>,
+) -> Result<(Names, Vec<u32>), Failure<F::Error>> {
+    let (Some(widths), Some(names)) = (blocks.widths, blocks.names) else {
+        return Err(FstError::Unfinished.into());
+    };
+    let widths = widths_of(file, store, widths).await?;
+    let entries = entries(file, store, names).await?;
+    let mut names = names::read(&entries, &widths, picks)?;
+    names.damaged = Count::new(names.damaged.get().saturating_add(blocks.unknown.get()));
+    Ok((names, widths))
 }
 
 /// Goes from block to block.
@@ -227,20 +243,22 @@ impl Blocks {
     }
 }
 
+/// The numbers of a header: the exponent of the step, a known real number as the writer has it, and the time that is zero.
+fn header_numbers(bytes: &[u8]) -> Result<(i8, [u8; 8], i64), Fault> {
+    let mut cursor = Cursor::new(bytes);
+    // the first and the last time, which the blocks of changes say too
+    cursor.take(TWO_LENGTHS)?;
+    let number = cursor.array()?;
+    cursor.take(HEADER_COUNTS)?;
+    let [exponent] = cursor.array()?;
+    cursor.take(HEADER_TEXTS)?;
+    let zero = cursor.long()?;
+    Ok((i8::from_be_bytes([exponent]), number, zero.cast_signed()))
+}
+
 /// Reads the header.
 fn header_of(bytes: &[u8]) -> Result<Header, FstError> {
-    let read = || -> Result<(i8, [u8; 8], i64), Fault> {
-        let mut cursor = Cursor::new(bytes);
-        // the first and the last time, which the blocks of changes say too
-        cursor.take(2 * LENGTH.get() as usize)?;
-        let number = cursor.array()?;
-        cursor.take(HEADER_COUNTS)?;
-        let [exponent] = cursor.array()?;
-        cursor.take(HEADER_TEXTS)?;
-        let zero = cursor.long()?;
-        Ok((i8::from_be_bytes([exponent]), number, zero.cast_signed()))
-    };
-    let (exponent, number, zero) = read().ok().ok_or(FstError::Damaged("first bytes"))?;
+    let (exponent, number, zero) = header_numbers(bytes).ok().ok_or(FstError::Damaged("first bytes"))?;
     // the writer puts Euler's number there, to show how its machine has real numbers
     let is_big = number == core::f64::consts::E.to_be_bytes();
     if !is_big && number != core::f64::consts::E.to_le_bytes() {
@@ -253,7 +271,7 @@ fn header_of(bytes: &[u8]) -> Result<Header, FstError> {
 /// Reads the width of each signal.
 async fn widths_of<F: File>(file: &mut F, store: &Store, block: Block) -> Result<Vec<u32>, Failure<F::Error>> {
     const WHAT: &str = "widths of signals";
-    let head = store.bytes(file, block.at, (2 * LENGTH.get()).min(block.end - block.at)).await?;
+    let head = store.bytes(file, block.at, TWO_LENGTHS.get().min(block.end - block.at)).await?;
     let mut cursor = Cursor::new(&head);
     let (Ok(unpacked), Ok(count)) = (cursor.long(), cursor.long()) else {
         return Err(FstError::Damaged(WHAT).into());

@@ -22,9 +22,13 @@ pub use changes::Changes;
 pub use head::{Head, HeadError};
 
 use crate::bytes::{Cursor, Fault};
+use ww_si::Bytes;
 
 /// What every file begins with.
 pub(crate) const MAGIC: &[u8] = b"GHDLwave\n";
+
+/// The bytes behind the name of most sections, which say nothing.
+const FILLER: Bytes<u64> = Bytes::new(4);
 
 /// Which byte of a number comes first.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -35,32 +39,33 @@ enum Order {
 }
 
 impl Order {
+    /// The bytes of the next number, the lowest first.
+    fn lowest_first<const LENGTH: usize>(self, cursor: &mut Cursor<'_>) -> Result<[u8; LENGTH], Fault> {
+        let mut bytes = cursor.array()?;
+        if self == Self::Big {
+            bytes.reverse();
+        }
+        Ok(bytes)
+    }
+
+    /// The next number, which `of` makes of its bytes and which is not below zero.
+    fn natural<S, N: TryFrom<S>, const LENGTH: usize>(self, cursor: &mut Cursor<'_>, of: fn([u8; LENGTH]) -> S) -> Result<N, Fault> {
+        let number = of(self.lowest_first(cursor)?);
+        N::try_from(number).ok().ok_or(Fault::Damaged)
+    }
+
     /// A count: a number of four bytes that is not below zero.
     fn count(self, cursor: &mut Cursor<'_>) -> Result<u32, Fault> {
-        let bytes = cursor.array()?;
-        let count = match self {
-            Self::Little => i32::from_le_bytes(bytes),
-            Self::Big => i32::from_be_bytes(bytes),
-        };
-        u32::try_from(count).ok().ok_or(Fault::Damaged)
+        self.natural(cursor, i32::from_le_bytes)
     }
 
     /// A time: a number of eight bytes that is not below zero.
     fn time(self, cursor: &mut Cursor<'_>) -> Result<u64, Fault> {
-        let bytes = cursor.array()?;
-        let time = match self {
-            Self::Little => i64::from_le_bytes(bytes),
-            Self::Big => i64::from_be_bytes(bytes),
-        };
-        u64::try_from(time).ok().ok_or(Fault::Damaged)
+        self.natural(cursor, i64::from_le_bytes)
     }
 
     /// A real number.
     fn real(self, cursor: &mut Cursor<'_>) -> Result<f64, Fault> {
-        let bytes = cursor.array()?;
-        Ok(match self {
-            Self::Little => f64::from_le_bytes(bytes),
-            Self::Big => f64::from_be_bytes(bytes),
-        })
+        self.lowest_first(cursor).map(f64::from_le_bytes)
     }
 }

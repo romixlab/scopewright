@@ -63,6 +63,15 @@ fn picks(request: &RequestOwned) -> ReadResult<BTreeSet<String>> {
     Ok(settings.scopes.iter().cloned().collect())
 }
 
+/// Reads a file from its start to its end, from the definitions on that `begin` begins with the scopes that are picked.
+fn in_pieces<D: stream::Definitions + 'static>(
+    begin: fn(BTreeSet<String>) -> D,
+    request: RequestOwned,
+    desk: Desk,
+) -> Work<ReadResult<RestOwned>> {
+    Box::pin(async move { stream::read(begin(picks(&request)?), request, desk).await })
+}
+
 /// Why a file is not read.
 fn refused(why: &dyn fmt::Display) -> JobErrorOwned {
     unfit(Place::All, sentence(&why.to_string()))
@@ -87,7 +96,7 @@ impl Reader for Vcd {
     }
 
     fn read(&self, request: RequestOwned, desk: Desk) -> Work<ReadResult<RestOwned>> {
-        Box::pin(async move { stream::read(vcd::Head::new(picks(&request)?), request, desk).await })
+        in_pieces(vcd::Head::new, request, desk)
     }
 }
 
@@ -130,6 +139,6 @@ impl Reader for Ghw {
     }
 
     fn read(&self, request: RequestOwned, desk: Desk) -> Work<ReadResult<RestOwned>> {
-        Box::pin(async move { stream::read(ghw::Head::new(picks(&request)?), request, desk).await })
+        in_pieces(ghw::Head::new, request, desk)
     }
 }

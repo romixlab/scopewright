@@ -1,10 +1,10 @@
 //! The values of a file: all of them at a time, then the changes from one time to the next.
 
-use super::Order;
 use super::head::{Head, Layout};
 use super::names::code;
 use super::texts::Texts;
 use super::types::{Form, Types, Written};
+use super::{FILLER, Order};
 use crate::Levels;
 use crate::bytes::{Cursor, Fault, Feed};
 use crate::counts::{Counts, Pause};
@@ -226,37 +226,46 @@ impl State {
     fn read(&mut self, cursor: &mut Cursor<'_>, keep: &mut impl Keep) -> Result<(), Fault> {
         self.next = match self.next {
             Next::Section => self.section(cursor, keep)?,
-            Next::All(place) => match self.numbers.get(place).copied() {
-                Some((number, written)) => {
-                    let said = self.said(cursor, written)?;
-                    self.take(number, said);
-                    Next::All(place + 1)
-                }
-                None => Next::Section,
-            },
-            Next::Change(passed) => {
-                let more = cursor.length()?;
-                if more == 0 {
-                    Next::Later
-                } else {
-                    let passed = passed.checked_add(more).ok_or(Fault::Damaged)?;
-                    let (number, written) = self.numbers.get(passed - 1).copied().ok_or(Fault::Damaged)?;
-                    let said = self.said(cursor, written)?;
-                    self.take(number, said);
-                    Next::Change(passed)
-                }
+            // the values end with the numbers
+            Next::All(place) if place >= self.numbers.len() => Next::Section,
+            Next::All(place) => {
+                self.value(cursor, place)?;
+                Next::All(place + 1)
             }
-            Next::Later => match u64::try_from(cursor.signed()?) {
-                Ok(more) => {
-                    self.go(self.count.get().saturating_add(more), keep);
-                    Next::Change(0)
-                }
-                // a number below zero ends the changes
-                Err(_) => Next::Section,
-            },
+            Next::Change(passed) => self.change(cursor, passed)?,
+            Next::Later => self.later(cursor, keep)?,
             Next::End => Next::End,
         };
         Ok(())
+    }
+
+    /// Reads the value of the number at `place`.
+    fn value(&mut self, cursor: &mut Cursor<'_>, place: usize) -> Result<(), Fault> {
+        let (number, written) = self.numbers.get(place).copied().ok_or(Fault::Damaged)?;
+        let said = self.said(cursor, written)?;
+        self.take(number, said);
+        Ok(())
+    }
+
+    /// Reads the next change of an instant, which says how many numbers it stands behind the one before, which is the last of
+    /// `passed` numbers. One that stands behind none ends the instant.
+    fn change(&mut self, cursor: &mut Cursor<'_>, passed: usize) -> Result<Next, Fault> {
+        let more = cursor.length()?;
+        if more == 0 {
+            return Ok(Next::Later);
+        }
+        let passed = passed.checked_add(more).ok_or(Fault::Damaged)?;
+        self.value(cursor, passed - 1)?;
+        Ok(Next::Change(passed))
+    }
+
+    /// Reads how much later the next changes are, and goes there. A number below zero ends the changes.
+    fn later(&mut self, cursor: &mut Cursor<'_>, keep: &mut impl Keep) -> Result<Next, Fault> {
+        let Ok(more) = u64::try_from(cursor.signed()?) else {
+            return Ok(Next::Section);
+        };
+        self.go(self.count.get().saturating_add(more), keep);
+        Ok(Next::Change(0))
     }
 
     /// Reads the beginning of a section.
@@ -264,7 +273,7 @@ impl State {
         let next = match &cursor.array::<4>()? {
             b"SNP\0" => {
                 // four bytes that say nothing
-                cursor.take(4)?;
+                cursor.take(FILLER)?;
                 Next::All(0)
             }
             b"CYC\0" => Next::Change(0),

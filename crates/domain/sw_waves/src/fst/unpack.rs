@@ -3,6 +3,7 @@
 use crate::bytes::{Cursor, Fault};
 use flate2::write::{GzDecoder, ZlibDecoder};
 use std::io::{self, Write};
+use ww_si::Bytes;
 
 /// Most bytes that a byte of LZ4 stands for, and those that a short text may have beside.
 const LZ4_RATIO_MAX: usize = 255;
@@ -158,30 +159,14 @@ const FASTLZ_FAR: usize = 8191;
 pub(super) fn fastlz(packed: &[u8], length: usize) -> Option<Vec<u8>> {
     let mut cursor = Cursor::new(packed);
     let first = cursor.byte().ok()?;
-    let is_second = match first >> 5 {
-        0 => false,
-        1 => true,
-        _ => return None,
-    };
+    let is_second = first >> 5 == 1;
+    if first >> 5 > 1 {
+        return None;
+    }
     let mut bytes: Vec<u8> = Vec::new();
     let mut instruction = first & FASTLZ_NEAR;
     loop {
-        let room = length.checked_sub(bytes.len())?;
-        if instruction <= FASTLZ_NEAR {
-            let own = cursor.take(usize::from(instruction) + 1).ok()?;
-            if own.len() > room {
-                return None;
-            }
-            bytes.extend_from_slice(own);
-        } else {
-            let (distance, count) = again(instruction, &mut cursor, is_second).ok()?;
-            let from = bytes.len().checked_sub(distance).filter(|_| count <= room)?;
-            // it may reach into what it writes
-            for place in from..from + count {
-                let byte = *bytes.get(place)?;
-                bytes.push(byte);
-            }
-        }
+        follow(instruction, (&mut cursor, is_second), (&mut bytes, length))?;
         if cursor.is_empty() {
             return (bytes.len() == length).then_some(bytes);
         }
@@ -189,27 +174,58 @@ pub(super) fn fastlz(packed: &[u8], length: usize) -> Option<Vec<u8>> {
     }
 }
 
+/// Does what an `instruction` says: writes bytes of its own, or some that are written already, once more. `None` where that
+/// cannot be, or makes more bytes than `length`.
+fn follow(instruction: u8, (cursor, is_second): (&mut Cursor<'_>, bool), (bytes, length): (&mut Vec<u8>, usize)) -> Option<()> {
+    if instruction > FASTLZ_NEAR {
+        return repeat(bytes, again(instruction, cursor, is_second).ok()?, length);
+    }
+    bytes.extend_from_slice(cursor.take(Bytes::new(u64::from(instruction) + 1)).ok()?);
+    (bytes.len() <= length).then_some(())
+}
+
+/// Writes `run` bytes of those that stand `distance` back in `bytes` once more; `None` where there are none, or where they
+/// would be more than `length` then.
+fn repeat(bytes: &mut Vec<u8>, (distance, run): (usize, usize), length: usize) -> Option<()> {
+    let from = bytes.len().checked_sub(distance)?;
+    if run > length.checked_sub(bytes.len())? {
+        return None;
+    }
+    // it may reach into what it writes
+    for place in from..from + run {
+        let byte = *bytes.get(place)?;
+        bytes.push(byte);
+    }
+    Some(())
+}
+
 /// How far back the bytes stand that an `instruction` repeats, and how many they are.
 fn again(instruction: u8, cursor: &mut Cursor<'_>, is_second: bool) -> Result<(usize, usize), Fault> {
-    let mut count = usize::from(instruction >> 5);
-    if count == FASTLZ_LONG {
-        loop {
-            let more = cursor.byte()?;
-            count += usize::from(more);
-            if !is_second || more != u8::MAX {
-                break;
-            }
-        }
-    }
-    let high = usize::from(instruction & FASTLZ_NEAR) << 8;
+    let run = run(usize::from(instruction >> 5), cursor, is_second)?;
+    let high = instruction & FASTLZ_NEAR;
     let low = cursor.byte()?;
-    let is_far = is_second && low == u8::MAX && instruction & FASTLZ_NEAR == FASTLZ_NEAR;
+    let is_far = is_second && (high, low) == (FASTLZ_NEAR, u8::MAX);
     let distance = if is_far {
         usize::from(u16::from_be_bytes(cursor.array()?)) + FASTLZ_FAR
     } else {
-        high + usize::from(low)
+        usize::from(u16::from_be_bytes([high, low]))
     };
-    Ok((distance + 1, count + 2))
+    Ok((distance + 1, run + 2))
+}
+
+/// The length of a repetition that an instruction says is `said`, with what follows of it.
+fn run(said: usize, cursor: &mut Cursor<'_>, is_second: bool) -> Result<usize, Fault> {
+    let mut run = said;
+    if said < FASTLZ_LONG {
+        return Ok(run);
+    }
+    loop {
+        let more = cursor.byte()?;
+        run += usize::from(more);
+        if !is_second || more != u8::MAX {
+            return Ok(run);
+        }
+    }
 }
 
 #[cfg(test)]

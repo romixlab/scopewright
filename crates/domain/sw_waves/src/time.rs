@@ -3,14 +3,10 @@
 use core::fmt;
 use sw_items::wave::{WaveFemtos, WaveTime};
 use ww_si::units::Item;
-use ww_si::{Count, Fixed, Nanos, prefix, units};
+use ww_si::{Count, Fixed, Hours, Minutes, Nanos, Rounding, prefix, units};
 
 /// Femtoseconds in a nanosecond.
 const FEMTOS_PER_NANO: u64 = 1_000_000;
-/// Femtoseconds in a minute.
-const FEMTOS_PER_MINUTE: u128 = 60_000_000_000_000_000;
-/// Minutes in an hour.
-const MINUTES_PER_HOUR: u128 = 60;
 /// A femtosecond is ten to the power of minus this many seconds.
 const FEMTO_DIGITS: i32 = 15;
 /// The units a step may have, with their femtoseconds.
@@ -61,12 +57,17 @@ impl fmt::Display for TooLong {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let step = self.step.get();
         let femtos = u128::from(i64::MAX.unsigned_abs()) * u128::from(step);
-        let minutes = (femtos + FEMTOS_PER_MINUTE / 2) / FEMTOS_PER_MINUTE;
-        let (hours, minutes) = (minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR);
+        // a step is a nanosecond at most, so this has room, and so has each longer unit
+        let most = Nanos::new(u64::try_from(femtos / u128::from(FEMTOS_PER_NANO)).expect("a time of the timeline has room"));
+        let whole: Minutes<u64> = most.convert_rounded(Rounding::NearestEven).expect("fewer than nanoseconds");
+        let hours: Hours<u64> = whole.convert_rounded(Rounding::Floor).expect("fewer than minutes");
+        let rest = whole.saturating_sub(hours.convert().expect("no more than the minutes"));
         write!(
             f,
-            "The simulation is too long for its steps of {step} fs: with them it can last {hours} h {minutes} min at most. Write it \
-             with a coarser time precision, or a shorter part of it."
+            "The simulation is too long for its steps of {step} fs: with them it can last {} h {} min at most. Write it \
+             with a coarser time precision, or a shorter part of it.",
+            hours.get(),
+            rest.get()
         )
     }
 }

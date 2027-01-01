@@ -39,35 +39,46 @@ impl Parts {
     pub(super) fn next(&mut self, types: &Types, texts: &Texts) -> Option<Part> {
         loop {
             let step = self.steps.last_mut()?;
-            let inside = match types.get(step.ty).map(|ty| &ty.form) {
-                Some(Form::Enum { .. } | Form::Whole | Form::Real) => {
-                    let Step { ty, name, .. } = self.steps.pop()?;
-                    return Some(Part { name, scalar: ty, scalars: 1 });
-                }
-                Some(Form::Array { dimensions, element }) => match vector(types, (dimensions, *element)) {
-                    Some(bounds) => {
-                        let Step { name, .. } = self.steps.pop()?;
-                        let scalars = places(dimensions);
-                        return (scalars > 0).then(|| Part { name: name + &bounds, scalar: *element, scalars });
-                    }
-                    None if step.next < places(dimensions) => {
-                        let place = place(types, texts, (dimensions, step.next));
-                        Some((*element, format!("{}({place})", step.name)))
-                    }
-                    None => None,
-                },
-                Some(Form::Record { fields }) => {
-                    let field = usize::try_from(step.next).ok().and_then(|next| fields.get(next));
-                    field.map(|(name, ty)| (*ty, format!("{}.{}", step.name, texts.get(*name))))
-                }
-                Some(Form::Open { .. }) | None => None,
-            };
+            let form = types.get(step.ty).map(|ty| &ty.form);
+            if let Some((bounds, scalar, scalars)) = form.and_then(|form| shown(types, (step.ty, form))) {
+                let Step { name, .. } = self.steps.pop()?;
+                return (scalars > 0).then(|| Part { name: name + &bounds, scalar, scalars });
+            }
+            let inside = form.and_then(|form| inside(types, texts, (step, form)));
             step.next += 1;
             match inside {
                 Some((ty, name)) => self.steps.push(Step { ty, name, next: 0 }),
                 None => drop(self.steps.pop()),
             }
         }
+    }
+}
+
+/// What a type of this `form` at `ty` is where it is shown as one: its bounds, the place of the type of its scalars, and how
+/// many it has. `None` for one that is gone into.
+fn shown(types: &Types, (ty, form): (usize, &Form)) -> Option<(String, usize, u64)> {
+    match form {
+        Form::Enum { .. } | Form::Whole | Form::Real => Some((String::new(), ty, 1)),
+        Form::Array { dimensions, element } => {
+            let bounds = vector(types, (dimensions, *element))?;
+            Some((bounds, *element, places(dimensions)))
+        }
+        Form::Record { .. } | Form::Open { .. } => None,
+    }
+}
+
+/// The next element or field in the type of `step`, which has this `form`: the place of its type, and its name.
+fn inside(types: &Types, texts: &Texts, (step, form): (&Step, &Form)) -> Option<(usize, String)> {
+    match form {
+        Form::Array { dimensions, element } if step.next < places(dimensions) => {
+            let place = place(types, texts, (dimensions, step.next));
+            Some((*element, format!("{}({place})", step.name)))
+        }
+        Form::Record { fields } => {
+            let (name, ty) = fields.get(usize::try_from(step.next).ok()?)?;
+            Some((*ty, format!("{}.{}", step.name, texts.get(*name))))
+        }
+        _ => None,
     }
 }
 
@@ -85,10 +96,10 @@ fn place(types: &Types, texts: &Texts, (dimensions, next): (&[Dimension], u64)) 
     let mut left = next;
     let mut said = Vec::new();
     for dimension in dimensions.iter().rev() {
-        let count = dimension.span.count().max(1);
-        let at = dimension.span.at(left % count);
-        left /= count;
-        let literal = match types.get(dimension.index).map(|ty| &ty.form) {
+        let places = dimension.span.count().get().max(1);
+        let at = dimension.span.at(left % places);
+        left /= places;
+        let literal = match types.get(dimension.numbers).map(|ty| &ty.form) {
             Some(Form::Enum { literals, .. }) => usize::try_from(at).ok().and_then(|at| literals.get(at)),
             _ => None,
         };

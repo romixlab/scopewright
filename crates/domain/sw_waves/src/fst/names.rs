@@ -58,23 +58,27 @@ pub(super) fn read(entries: &[u8], widths: &[u32], picks: BTreeSet<String>) -> R
 impl Names {
     fn entry(&mut self, cursor: &mut Cursor<'_>, widths: &[u32], own: &mut u32) -> Result<(), Fault> {
         match cursor.byte()? {
-            entry::SCOPE => {
-                // its kind, and behind its name that of what it is an instance of
-                cursor.byte()?;
-                let name = name(cursor.until_zero()?);
-                cursor.until_zero()?;
-                self.signals.scopes.enter(&name);
-            }
+            entry::SCOPE => self.scope(cursor),
             entry::LEAVE => {
                 if !self.signals.scopes.leave() {
                     count(&mut self.damaged);
                 }
+                Ok(())
             }
-            entry::NOTE => note(cursor)?,
-            entry::NOTE_END => {}
-            kind @ ..=entry::SIGNAL_LAST => self.signal(kind, cursor, (widths, own))?,
-            _ => return Err(Fault::Damaged),
+            entry::NOTE => note(cursor),
+            entry::NOTE_END => Ok(()),
+            kind @ ..=entry::SIGNAL_LAST => self.signal(kind, cursor, (widths, own)),
+            _ => Err(Fault::Damaged),
         }
+    }
+
+    /// Goes into a scope.
+    fn scope(&mut self, cursor: &mut Cursor<'_>) -> Result<(), Fault> {
+        // its kind, and behind its name that of what it is an instance of
+        cursor.byte()?;
+        let name = name(cursor.until_zero()?);
+        cursor.until_zero()?;
+        self.signals.scopes.enter(&name);
         Ok(())
     }
 
@@ -85,24 +89,34 @@ impl Names {
         let name = name(cursor.until_zero()?);
         // its width, which the widths say too
         cursor.varint()?;
-        let place = match cursor.varint()? {
-            0 => {
-                *own = own.checked_add(1).ok_or(Fault::Damaged)?;
-                *own - 1
-            }
-            // a second name for the signal of this number, counted from 1
-            other => u32::try_from(other - 1).ok().filter(|place| *place < *own).ok_or(Fault::Damaged)?,
-        };
+        let place = place(cursor.varint()?, own).ok_or(Fault::Damaged)?;
         let width = *widths.get(place as usize).ok_or(Fault::Damaged)?;
-        let kind = match (kind, width) {
-            (PORT, _) => "port",
-            (_, 0) => "real",
-            (_, ANY_WIDTH) => "string",
-            (EVENT, _) => "event",
-            _ => "wire",
-        };
+        let kind = kind_of(kind, width);
         self.signals.define(Defined { kind, width: &width.to_string(), code: &code(place), name: &name });
         Ok(())
+    }
+}
+
+/// The place of the width of a signal that names the signal `other`, behind `own` signals with a width of their own; `None`
+/// where there is no such signal.
+fn place(other: u64, own: &mut u32) -> Option<u32> {
+    let Some(other) = other.checked_sub(1) else {
+        // it names none, so the next width is its own
+        let place = *own;
+        *own = own.checked_add(1)?;
+        return Some(place);
+    };
+    u32::try_from(other).ok().filter(|place| *place < *own)
+}
+
+/// The word for a signal that the file calls `kind` and whose values are written in this `width`.
+fn kind_of(kind: u8, width: u32) -> &'static str {
+    match (kind, width) {
+        (PORT, _) => "port",
+        (_, 0) => "real",
+        (_, ANY_WIDTH) => "string",
+        (EVENT, _) => "event",
+        _ => "wire",
     }
 }
 

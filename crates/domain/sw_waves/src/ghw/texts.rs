@@ -32,7 +32,7 @@ impl Texts {
         if length > TEXT_MAX - self.shared {
             return Err(Halt::Error(HeadError::TooMany("bytes of a name", TEXT_MAX as u64)));
         }
-        let own = cursor.take(length)?;
+        let own = cursor.take(Bytes::new(length as u64))?;
         let shared = shared(cursor)?;
         if shared > self.shared + length {
             return Err(Fault::Damaged.into());
@@ -71,14 +71,13 @@ fn is_end(byte: u8) -> bool {
 
 /// How many bytes the next text shares: groups of five bits, the lowest first. Each byte but the last has its highest bit set.
 fn shared(cursor: &mut Cursor<'_>) -> Result<usize, Fault> {
-    let mut count = 0_usize;
+    let mut shared = 0_usize;
     let mut shift = 0;
     loop {
         let byte = cursor.byte()?;
-        let bits = usize::from(byte & 0x1f);
-        count |= bits << shift;
+        shared |= usize::from(byte & 0x1f) << shift;
         if byte & 0x80 == 0 {
-            return Ok(count);
+            return Ok(shared);
         }
         shift += SHARED_BITS;
         if shift > 4 * SHARED_BITS {

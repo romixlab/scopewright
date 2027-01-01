@@ -7,6 +7,8 @@ use crate::counts::Counts;
 use crate::keep::Value;
 use crate::signals::{Kind, count};
 use sw_items::wave::WAVE_TEXT_MAX;
+use ww_si::units::Bit;
+use ww_si::{Bytes, Count};
 
 /// The letters of the levels of a single bit that are neither 0 nor 1.
 const LETTERS: [u8; 8] = *b"xzhuwl-?";
@@ -51,53 +53,78 @@ impl Lane {
             return Ok(None);
         }
         self.head = cursor.varint()?;
-        self.at += cursor.at();
-        let bits = match (self.wanted.width, self.head & 1) {
-            (1, 0) => 2,
-            (1, _) => 4,
-            _ => 1,
+        self.pass(&cursor);
+        // how many bits of it stand before the time
+        let value: Count<Bit, u32> = match (self.wanted.width, self.head & 1) {
+            (1, 0) => Count::new(2),
+            (1, _) => Count::new(4),
+            _ => Count::new(1),
         };
-        self.time = self.time.checked_add(self.head >> bits).ok_or(Fault::Damaged)?;
+        self.time = self.time.checked_add(self.head >> value.get()).ok_or(Fault::Damaged)?;
         Ok(Some(self.time))
     }
 
     /// The value of the change it stands at; `None` where that cannot be shown, which is counted.
     pub(super) fn value(&mut self, wave: &[u8], is_big: bool, counts: &mut Counts) -> Result<Option<Value>, Fault> {
         let mut cursor = Cursor::new(wave.get(self.at..).unwrap_or_default());
-        let is_written_out = self.head & 1 == 1;
-        let width = self.wanted.width;
-        let value = match width {
-            1 if is_written_out => {
-                let letter = LETTERS.get((self.head >> 1) as usize & 7);
-                shown(self.wanted.kind, letter.map_or(&[][..], core::slice::from_ref))
-            }
-            1 => shown(self.wanted.kind, if self.head & 2 == 0 { b"0" } else { b"1" }),
-            0 if !is_written_out => return Err(Fault::Damaged),
+        let value = match self.wanted.width {
             0 => return self.real((&mut cursor, is_big), counts),
+            1 => self.bit(),
             ANY_WIDTH => {
-                let length = cursor.length()?;
+                let length = Bytes::new(cursor.varint()?);
                 Some(Value::Text(text(cursor.take(length)?, counts)))
             }
-            _ if is_written_out => shown(self.wanted.kind, cursor.take(width as usize)?),
-            _ => {
-                let packed = cursor.take((width as usize).div_ceil(8))?;
-                // the highest bit stands first, and an event needs none of them
-                let bits = if self.wanted.kind == Kind::Event { 0 } else { width as usize };
-                let digit = |bit: usize| b'0' + ((packed.get(bit / 8).copied().unwrap_or(0) >> (7 - bit % 8)) & 1);
-                shown(self.wanted.kind, &(0..bits).map(digit).collect::<Vec<u8>>())
-            }
+            width => self.row(&mut cursor, width)?,
         };
-        self.at += cursor.at();
+        self.pass(&cursor);
         if value.is_none() {
             count(&mut counts.damaged);
         }
         Ok(value)
     }
 
-    /// The real number that comes next.
+    /// Goes on behind what `cursor` has read.
+    fn pass(&mut self, cursor: &Cursor<'_>) {
+        // it reads what is in memory
+        self.at = self.at.saturating_add(usize::try_from(cursor.at().get()).unwrap_or(usize::MAX));
+    }
+
+    /// Whether a value is written with a letter for each bit, and not as its bits.
+    fn is_written_out(&self) -> bool {
+        self.head & 1 == 1
+    }
+
+    /// The value of a single bit, which stands beside its time.
+    fn bit(&self) -> Option<Value> {
+        let digit = if self.is_written_out() {
+            LETTERS.get((self.head >> 1) as usize & 7)
+        } else if self.head & 2 == 0 {
+            Some(&b'0')
+        } else {
+            Some(&b'1')
+        };
+        shown(self.wanted.kind, digit.map_or(&[][..], core::slice::from_ref))
+    }
+
+    /// The value of a row of bits of this `width`, which comes next.
+    fn row(&self, cursor: &mut Cursor<'_>, width: u32) -> Result<Option<Value>, Fault> {
+        if self.is_written_out() {
+            return Ok(shown(self.wanted.kind, cursor.take(Bytes::new(u64::from(width)))?));
+        }
+        let packed = cursor.take(Bytes::new(u64::from(width.div_ceil(8))))?;
+        // the highest bit stands first, and an event needs none of them
+        let places = if self.wanted.kind == Kind::Event { 0 } else { width as usize };
+        let digit = |place: usize| b'0' + ((packed.get(place / 8).copied().unwrap_or(0) >> (7 - place % 8)) & 1);
+        Ok(shown(self.wanted.kind, &(0..places).map(digit).collect::<Vec<u8>>()))
+    }
+
+    /// The real number that comes next. It has no bits that are packed.
     fn real(&mut self, (cursor, is_big): (&mut Cursor<'_>, bool), counts: &mut Counts) -> Result<Option<Value>, Fault> {
+        if !self.is_written_out() {
+            return Err(Fault::Damaged);
+        }
         let number = real(cursor.array()?, is_big);
-        self.at += cursor.at();
+        self.pass(cursor);
         if !number.is_finite() {
             count(&mut counts.not_finite);
             return Ok(None);
@@ -144,12 +171,12 @@ pub(super) fn at_start(all: &[u8], (widths, signals): (&[u32], u64), wanted: &[W
     let signals = usize::try_from(signals).unwrap_or(usize::MAX);
     for (place, width) in (0_u32..).zip(widths.iter().take(signals)) {
         let length = match *width {
-            0 => REAL,
+            0 => REAL as u64,
             // texts have no value before their first change
             ANY_WIDTH => 0,
-            width => width as usize,
+            width => u64::from(width),
         };
-        let Ok(bytes) = cursor.take(length) else { break };
+        let Ok(bytes) = cursor.take(Bytes::new(length)) else { break };
         let Some(wanted) = wanted.next_if(|wanted| wanted.place == place) else {
             continue;
         };
