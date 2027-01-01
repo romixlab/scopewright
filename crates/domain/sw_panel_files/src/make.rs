@@ -10,7 +10,7 @@ use ww_si::Count;
 use ww_si::units::Item as Entry;
 
 /// Most items that a new panel is made with. More are added to it afterwards.
-pub const ITEMS_MAX: Count<Entry, usize> = Count::new(100);
+pub const ITEMS_MAX: Count<Entry, u32> = Count::new(100);
 
 /// Some items of one group of a device.
 #[derive(Debug, Clone, PartialEq, Eq)]

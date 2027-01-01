@@ -9,10 +9,10 @@ use ww_si::Count;
 use ww_si::units::Item;
 
 /// Most items listed of one device.
-pub const ITEMS_MAX: Count<Item, usize> = Count::new(1_024);
+pub const ITEMS_MAX: Count<Item, u32> = Count::new(1_024);
 
 /// How deep the groups of a device are walked.
-const DEPTH_MAX: Count<Item, usize> = Count::new(8);
+const DEPTH_MAX: Count<Item, u32> = Count::new(8);
 
 /// An item of a device, and how a panel can show or set it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +52,12 @@ pub struct Offers {
 impl Offers {
     /// What the device with the API `model` offers. `index` picks the element of an array, by the path of the array.
     pub fn of(model: &ApiBundleOwned, index: &dyn Fn(&str) -> u32) -> Self {
-        let mut walk = Walk { model, index, left: ITEMS_MAX.get(), found: Self::default() };
+        let mut walk = Walk {
+            model,
+            index,
+            left: ITEMS_MAX.get() as usize,
+            found: Self::default(),
+        };
         walk.level(&model.root, (String::new(), None), 0);
         walk.found
     }
@@ -72,7 +77,7 @@ struct Walk<'a> {
 
 impl Walk<'_> {
     fn level(&mut self, level: &ApiLevelOwned, (path, array): (String, Option<String>), depth: usize) {
-        if depth >= DEPTH_MAX.get() {
+        if depth >= DEPTH_MAX.get() as usize {
             self.found.is_cut = true;
             return;
         }

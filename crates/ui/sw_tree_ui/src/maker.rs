@@ -136,7 +136,7 @@ impl Maker {
         let usual = labelled(&device_id(device.krate()));
         let mut name = self.name.clone().unwrap_or(usual);
         let groups = self.wanted(offers);
-        let count = Count::<Entry, usize>::new(groups.iter().map(|group| group.items.len()).sum());
+        let count = Count::<Entry, u32>::new(groups.iter().map(|group| group.items.len() as u32).sum());
         let path = path_for(&name);
         ui.horizontal_wrapped(|ui| {
             let label = ui.label("Name");
@@ -164,7 +164,7 @@ impl Maker {
     }
 
     /// Why no panel can be made of `count` items now.
-    fn why_not(&self, count: Count<Entry, usize>, is_named: bool) -> Option<String> {
+    fn why_not(&self, count: Count<Entry, u32>, is_named: bool) -> Option<String> {
         if !self.sent.is_empty() {
             return Some("The panel is being made".to_owned());
         }
@@ -242,7 +242,9 @@ impl Maker {
                 if is_whole {
                     self.ticked.extend(paths);
                 } else {
-                    paths.for_each(|path| drop(self.ticked.remove(&path)));
+                    for path in paths {
+                        self.ticked.remove(&path);
+                    }
                 }
             }
             for item in &group.items {

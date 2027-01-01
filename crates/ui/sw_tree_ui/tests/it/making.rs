@@ -4,7 +4,6 @@ use crate::{Bench, PANEL_FILE, ROLE, View, click, disabled, scroll_to, type_in};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
-use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{Data as _, PartContentOwned, PartWanted};
 use sw_panel_files::file::PanelFile;

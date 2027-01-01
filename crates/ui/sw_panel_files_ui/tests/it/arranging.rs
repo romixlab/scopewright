@@ -1,7 +1,7 @@
 //! Arranging by hand: a part that is dragged, resized or stepped by key moves in the text of the file, and the rest of the
 //! text stays.
 
-use crate::bench::{PATH, SUPPLY, Window, allow, is_off, open, open_high, put, with_supply, without_line};
+use crate::bench::{PATH, SUPPLY, Window, allow, is_off, open_high, put, with_supply, without_line};
 use egui::accesskit::Toggled;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
