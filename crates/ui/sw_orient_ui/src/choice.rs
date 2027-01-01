@@ -1,7 +1,7 @@
 //! The choice of the model: the built-in body, or a mesh file of the project (TL-385). It is kept with the project, for the lane too.
 
 use crate::reading::Around;
-use egui::{ComboBox, Ui};
+use egui::{ComboBox, Role, Ui, WidgetInfo};
 use sw_api::sw_data_api::{Data as _, SETTING_KEY_MAX, SETTING_VALUE_MAX};
 use sw_api_types::DataRoot;
 use sw_data::track_settings::{model_key, model_value};
@@ -56,7 +56,9 @@ impl Choice {
         let mut chosen = None;
         let list = ui.add_enabled_ui(off.is_none(), |ui| {
             let list = ComboBox::from_id_salt("orientation.model").selected_text(&shown);
-            list.show_ui(ui, |ui| chosen = entries(ui, around, own)).response
+            let list = list.show_ui(ui, |ui| chosen = entries(ui, around, own)).response;
+            list.widget_info(|| WidgetInfo::labeled(Role::ComboBox, list.enabled(), "Model"));
+            list
         });
         Tip::new("Model")
             .value(shown.as_str())

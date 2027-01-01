@@ -3,7 +3,7 @@
 
 use crate::session::TestSession;
 use crate::sound::person_at_held;
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose_far, open_menu};
 use crate::{harness_of, settle};
 use egui_kittest::kittest::Queryable as _;
 use eventfull_orientation::{TrackOrientationsOwned, path_of};
@@ -68,8 +68,7 @@ fn an_orientation_chosen_in_the_lanes_menu_is_the_persons_and_undone_by_one_step
     assert_eq!(commands.next_steps(commands.focused()).undo, None, "nothing was changed yet");
 
     open_menu(&mut h, imu.track);
-    choose(&mut h, ORIENTATION);
-    h.run_steps(2);
+    choose_far(&mut h, ORIENTATION);
     assert_eq!(kept(&commands, imu.track).as_deref(), Some("wxyz, body to world, Z up"));
     assert!(commands.next_steps(commands.focused()).undo.is_some(), "the choice is the person's");
     assert!(h.query_by_label("The lane was not changed").is_none());

@@ -299,8 +299,8 @@ enum Fit {
     Whole,
     /// Without the text.
     NoText,
-    /// The title over the buttons in one row.
-    Row,
+    /// The title over the buttons side by side, in as few lines as they fit.
+    Lines,
     /// The title alone.
     Title,
     /// Not even the title.
@@ -341,16 +341,27 @@ impl Parts {
         }
     }
 
-    /// The size of the buttons side by side.
-    fn side_by_side(&self) -> egui::Vec2 {
-        let gaps = self.gap.x * (self.buttons.len() as f32 - 1.0);
-        let height = self.buttons.iter().map(|b| b.y).fold(0.0, f32::max);
-        egui::vec2(self.buttons.iter().map(|b| b.x).sum::<f32>() + gaps, height)
+    /// The buttons side by side in lines as wide as `room`: how many each line holds, and its size. None where a button alone
+    /// is wider.
+    fn lines(&self, room: f32) -> Option<Vec<(usize, egui::Vec2)>> {
+        let mut lines: Vec<(usize, egui::Vec2)> = Vec::new();
+        for size in &self.buttons {
+            match lines.last_mut() {
+                Some((held, line)) if line.x + self.gap.x + size.x <= room => {
+                    *held += 1;
+                    *line = egui::vec2(line.x + self.gap.x + size.x, line.y.max(size.y));
+                }
+                _ if size.x <= room => lines.push((1, *size)),
+                _ => return None,
+            }
+        }
+        Some(lines)
     }
 
-    /// The height of the title over the buttons side by side.
-    fn row_card(&self, t: &Tokens) -> f32 {
-        self.title.y + t.space.s + self.side_by_side().y
+    /// The height of the title over `lines` of buttons.
+    fn lines_card(&self, t: &Tokens, lines: &[(usize, egui::Vec2)]) -> f32 {
+        let gaps = self.gap.y * lines.len().saturating_sub(1) as f32;
+        self.title.y + t.space.s + gaps + lines.iter().map(|(_, line)| line.y).sum::<f32>()
     }
 
     /// The most of the card that `area` has room for.
@@ -362,8 +373,8 @@ impl Parts {
             Fit::Whole
         } else if bare <= area.y {
             Fit::NoText
-        } else if self.row_card(t) <= area.y && self.side_by_side().x <= area.x {
-            Fit::Row
+        } else if self.lines(area.x).is_some_and(|lines| self.lines_card(t, &lines) <= area.y) {
+            Fit::Lines
         } else if self.title.y <= area.y && self.title.x <= area.x {
             Fit::Title
         } else {
@@ -381,7 +392,7 @@ fn title_text(t: &Tokens, title: &str) -> RichText {
 }
 
 /// What the lane area says while the session has no track: the ways to start, under `title`. With less height it
-/// leaves out its text, then sets its buttons in one row, then keeps the title alone; it never leaves `area`.
+/// leaves out its text, then sets its buttons side by side, then keeps the title alone; it never leaves `area`.
 pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
     let t = Tokens::of_ui(ui);
     let ways = Ways::of(ui.ctx());
@@ -393,7 +404,7 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
             match fit {
                 Fit::Whole => stack(ui, EmptyState::new(title).text(ways.text.as_str()), &ways),
                 Fit::NoText => stack(ui, EmptyState::new(title), &ways),
-                Fit::Row => row(ui, &t, (title, area), (&parts, &ways)),
+                Fit::Lines => side_by_side(ui, &t, (title, area), (&parts, &ways)),
                 Fit::Title => {
                     ui.put(area, egui::Label::new(title_text(&t, title)));
                     None
@@ -431,19 +442,25 @@ fn stack(ui: &mut egui::Ui, card: EmptyState, ways: &Ways) -> Option<String> {
     actions.fold(card, EmptyState::action).show(ui).clicked
 }
 
-/// Draws the title over the buttons in one row, in the middle of `area`; the id of the one clicked.
-fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), (parts, ways): (&Parts, &Ways)) -> Option<String> {
-    let top = area.center().y - parts.row_card(t) / 2.0;
+/// Draws the title over the buttons side by side, in the middle of `area`; the id of the one clicked.
+fn side_by_side(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), (parts, ways): (&Parts, &Ways)) -> Option<String> {
+    let lines = parts.lines(area.width()).unwrap_or_default();
+    let top = area.center().y - parts.lines_card(t, &lines) / 2.0;
     let head = egui::Rect::from_center_size(egui::pos2(area.center().x, top + parts.title.y / 2.0), parts.title);
     ui.put(head, egui::Label::new(title_text(t, title)));
-    let mut at = egui::pos2(area.center().x - parts.side_by_side().x / 2.0, head.bottom() + t.space.s);
+    let mut buttons = ways.all.iter().zip(&parts.buttons);
+    let mut y = head.bottom() + t.space.s;
     let mut clicked = None;
-    for (way, size) in ways.all.iter().zip(&parts.buttons) {
-        let button = ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(way.label.as_str()));
-        if Tip::new(way.label.as_str()).text(way.help.as_str()).show(button).clicked() {
-            clicked = Some(way.id.to_owned());
+    for (held, line) in lines {
+        let mut at = egui::pos2(area.center().x - line.x / 2.0, y);
+        for (way, size) in buttons.by_ref().take(held) {
+            let button = ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(way.label.as_str()));
+            if Tip::new(way.label.as_str()).text(way.help.as_str()).show(button).clicked() {
+                clicked = Some(way.id.to_owned());
+            }
+            at.x += size.x + parts.gap.x;
         }
-        at.x += size.x + parts.gap.x;
+        y += line.y + parts.gap.y;
     }
     clicked
 }

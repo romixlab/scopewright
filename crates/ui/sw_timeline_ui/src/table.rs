@@ -133,6 +133,20 @@ impl Building {
         let last = first.saturating_add(ROWS_MAX as u64).min(end);
         Self { builder, next: first, end, last }
     }
+
+    /// Adds the rows of the events of `reads` up to the place `until`, read as `reading` says.
+    fn read_to(&mut self, until: u64, reading: &Reading, reads: &JoinedReads<'_>) -> Result<(), StoreError> {
+        let mut cells = Cells::default();
+        for item in reads.iter_items(self.next..until)? {
+            let item = item?;
+            reading.decoder.cells(&item.payload, item.flags, &mut cells);
+            let on = |tick: i64| Tick(tick.saturating_add(reading.shift.0));
+            let Some(named) = reads.item(item.ordinal)? else { continue };
+            self.builder.push_item(named, (on(item.start), on(item.end)), &cells);
+        }
+        self.next = until;
+        Ok(())
+    }
 }
 
 impl Shown {
@@ -166,15 +180,7 @@ impl Shown {
         }
         let Some(building) = &mut self.building else { return Ok(false) };
         let until = building.next.saturating_add(READ_PER_FRAME_MAX.get()).min(building.last);
-        let mut cells = Cells::default();
-        for item in reads.iter_items(building.next..until)? {
-            let item = item?;
-            self.reading.decoder.cells(&item.payload, item.flags, &mut cells);
-            let on = |tick: i64| Tick(tick.saturating_add(self.reading.shift.0));
-            let Some(named) = reads.item(item.ordinal)? else { continue };
-            building.builder.push_item(named, (on(item.start), on(item.end)), &cells);
-        }
-        building.next = until;
+        building.read_to(until, &self.reading, &reads)?;
         if until < building.last {
             return Ok(true);
         }

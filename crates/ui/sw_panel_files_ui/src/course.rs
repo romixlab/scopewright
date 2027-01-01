@@ -18,7 +18,7 @@ use ww_si::units::{Item, Sample};
 use ww_si::{Count, Millis};
 
 /// Most samples of a stream in its chart.
-const SAMPLES_MAX: Count<Sample, usize> = Count::new(512);
+const SAMPLES_MAX: Count<Sample, u16> = Count::new(512);
 /// The least width of a chart, which has the rest of its row, and its height.
 const CHART: egui::Vec2 = vec2(160.0, 56.0);
 /// How many of the last values are in sight; the others are scrolled to.
@@ -55,7 +55,7 @@ impl History {
             };
             self.samples.extend(fit::charted_numbers(&value, ty, model).into_iter().map(|number| number as f32));
         }
-        let over = self.samples.len().saturating_sub(SAMPLES_MAX.get());
+        let over = self.samples.len().saturating_sub(usize::from(SAMPLES_MAX.get()));
         drop(self.samples.drain(..over));
         self.seen = came;
     }

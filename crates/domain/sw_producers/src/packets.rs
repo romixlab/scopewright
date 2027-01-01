@@ -20,6 +20,8 @@ use sw_net_items::Frame;
 use wire_weaver::shrink_wrap;
 use ww_api::prelude::*;
 use ww_self::signature::Resolve;
+use ww_si::Count;
+use ww_si::units::Item;
 use ww_tape::{ClockNum, TrackDefOwned, TrackKey, TrackNum, TrackRepeat};
 
 /// The id of the producer in its runs' records.
@@ -185,12 +187,12 @@ impl Producer {
         Ok(())
     }
 
-    /// Writes at most `items_max` of the packets that came late to the input of `reads`, as they come: they lie in the
+    /// Writes at most `most` of the packets that came late to the input of `reads`, as they come: they lie in the
     /// backfill run of the result. How many are left.
-    fn write_late(&mut self, reads: JoinedReads<'_>, items_max: u64) -> Result<u64, Error> {
+    fn write_late(&mut self, reads: JoinedReads<'_>, most: Count<Item, u64>) -> Result<u64, Error> {
         let headers = self.streams.as_ref().map(Streams::headers).transpose()?;
         let late = self.late.late(&self.run)?;
-        self.late.take(late, reads, items_max, |_, item| {
+        self.late.take(late, reads, most.get(), |_, item| {
             let mut walk = headers.as_ref().map(|headers| headers.walk(Tick(item.start))).transpose()?;
             self.out.write(&item, walk.as_mut())
         })
@@ -283,7 +285,7 @@ impl EventsProducer for Producer {
         let left = if end < sealed {
             0
         } else {
-            self.write_late(reads, items_max.saturating_sub(end - first).max(1))?
+            self.write_late(reads, Count::new(items_max.saturating_sub(end - first).max(1)))?
         };
         Ok(Progress { sealed: sealed.saturating_add(left), read: end })
     }
