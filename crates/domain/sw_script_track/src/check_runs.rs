@@ -48,6 +48,8 @@ struct State {
     started: HashMap<EntryRef, Started>,
     /// Those that did not start, as the version of the entry that was read then.
     refused: HashMap<EntryRef, (EntryRef, Why)>,
+    /// Those that were stopped while they waited to start.
+    stopped: HashSet<EntryRef>,
     /// Jobs to cancel.
     to_stop: Vec<(JobId, Connection)>,
     said: HashMap<RunId, Said>,
@@ -60,7 +62,7 @@ struct State {
 pub(crate) struct Before {
     /// Those that waited to be started.
     pub(crate) queued: HashSet<EntryRef>,
-    /// Those that had started, or did not start.
+    /// Those that had started, did not start or were stopped before.
     begun: HashSet<EntryRef>,
 }
 
@@ -74,7 +76,8 @@ impl CheckRuns {
     /// Stops them.
     pub(crate) fn stop(&self) {
         let mut state = locked(&self.state);
-        state.queued.clear();
+        let waited: Vec<_> = state.queued.drain(..).map(|(entry, _)| entry).collect();
+        state.stopped.extend(waited);
         if state.has_task {
             state.to_stop = state.started.values().map(|started| (started.job, started.by)).collect();
         }
@@ -85,6 +88,7 @@ impl CheckRuns {
     pub(crate) fn queue(&self, entries: impl Iterator<Item = EntryRef>, by: Connection) -> bool {
         let mut state = locked(&self.state);
         for entry in entries {
+            state.stopped.remove(&entry);
             if let Some(starting) = state.starting.as_mut().filter(|starting| starting.entry == entry) {
                 starting.is_asked_again = true;
             }
@@ -149,6 +153,11 @@ impl CheckRuns {
         }
     }
 
+    /// Whether the check `entry` was stopped while it waited to start, and not asked for since.
+    pub(crate) fn was_stopped(&self, entry: EntryRef) -> bool {
+        locked(&self.state).stopped.contains(&entry)
+    }
+
     pub(crate) fn started(&self) -> HashMap<EntryRef, Started> {
         locked(&self.state).started.clone()
     }
@@ -168,7 +177,7 @@ impl CheckRuns {
             let state = locked(&self.state);
             Before {
                 queued: state.queued.iter().map(|(entry, _)| *entry).collect(),
-                begun: state.started.keys().chain(state.refused.keys()).copied().collect(),
+                begun: state.started.keys().chain(state.refused.keys()).chain(&state.stopped).copied().collect(),
             }
         };
         (before, read())
@@ -201,6 +210,7 @@ impl CheckRuns {
         let mut state = locked(&self.state);
         state.started.retain(|entry, _| stays(entry));
         state.refused.retain(|entry, _| stays(entry));
+        state.stopped.retain(|entry| stays(entry));
         state.said.retain(|run, _| lanes.iter().any(|part| part.output.run == *run));
     }
 }

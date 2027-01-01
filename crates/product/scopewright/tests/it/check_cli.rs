@@ -64,7 +64,10 @@ mod projects {
     use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _, Tapes as _};
     use sw_commands::Limits;
     use sw_script_api::entries::Entries as _;
-    use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, NewScriptOwned, ScriptUse, Scripts as _};
+    use sw_script_api::{
+        EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, NewScriptOwned, ScriptEntryChangeOwned, ScriptUse,
+        Scripts as _,
+    };
     use sw_script_rhai::Rhai;
     use sw_settings::ScriptsSettings;
     use wire_weaver::CallContext;
@@ -88,6 +91,8 @@ fn analyse(input, settings) {
     }
 }
 "#;
+    /// The script of the check that [saved] switches off.
+    const OFF: &str = "switched off";
     /// Where the samples start on the session's clock.
     const START: Nanos<i64> = Nanos::new(2_000_000_000);
     /// How long they last.
@@ -159,7 +164,19 @@ fn analyse(input, settings) {
                 },
                 settings: short(&format!("{{\"limit\":{limit:?}}}")),
             };
-            block_on(served.scripts().entries().put(&cx, entry)).expect("put");
+            let entry = block_on(served.scripts().entries().put(&cx, entry)).expect("put");
+            if *name == OFF {
+                let off = ScriptEntryChangeOwned::Switch(false);
+                let base = session
+                    .commands()
+                    .script_entries()
+                    .entries
+                    .iter()
+                    .find(|info| info.entry == entry)
+                    .expect("listed")
+                    .version;
+                block_on(served.scripts().entries().change(&cx, entry, base, off)).expect("switched off");
+            }
         }
         let file = home.join("bench.wwt");
         let path = ProjectPathOwned(short(file.to_str().expect("a UTF-8 path")));
@@ -191,6 +208,16 @@ fn analyse(input, settings) {
         assert!(page.contains("Checks of bench") && page.contains("stays &lt;low&gt;"), "{page}");
         assert!(!page.contains("<low>"), "{page}");
         assert_eq!(fs::read(&file).expect("it reads"), before, "the project is as it was");
+    }
+
+    #[test]
+    fn a_check_that_did_not_run_says_why() {
+        let home = tempfile::tempdir().expect("a scratch home");
+        saved(home.path(), &[(OFF, 200.5)]);
+        let ran = check(home.path(), &["bench.wwt"]);
+        assert_eq!(ran.status.code(), Some(1), "no pass: {ran:?}");
+        let out = told(&ran.stdout);
+        assert!(out.contains("it did not run: it is switched off"), "{out}");
     }
 
     #[test]

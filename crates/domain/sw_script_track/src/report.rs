@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 use sw_api_types::{SessionTime, TimeRange};
-use sw_script_api::{CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, ChecksOwned, ScriptErrorOwned};
+use sw_script_api::{CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, ChecksOwned, NotRunWhy, ScriptErrorOwned};
 
 /// The look of the page: it stays readable printed in black and white, where the word beside the colour says it all.
 const STYLE: &str = "body{font:15px/1.5 system-ui,sans-serif;max-width:64rem;margin:2rem auto;padding:0 1rem;color:#111;background:#fff}\
@@ -38,7 +38,7 @@ impl CheckState {
     #[must_use]
     pub const fn of(check: &CheckResultOwned) -> Self {
         match &check.found {
-            CheckFoundOwned::NotRun | CheckFoundOwned::Running | CheckFoundOwned::Unknown(_) => Self::Error,
+            CheckFoundOwned::NotRun { .. } | CheckFoundOwned::Running | CheckFoundOwned::Unknown(_) => Self::Error,
             _ if check.is_stale => Self::Stale,
             CheckFoundOwned::Ok => Self::Ok,
             CheckFoundOwned::Bad { .. } => Self::Failed,
@@ -195,7 +195,7 @@ pub fn found(check: &CheckResultOwned) -> String {
 /// [found], whatever became of the lane it reads.
 fn of_result(check: &CheckResultOwned) -> String {
     match &check.found {
-        CheckFoundOwned::NotRun => "it did not run".to_owned(),
+        CheckFoundOwned::NotRun { why } => format!("it did not run: {}", not_run(*why)),
         CheckFoundOwned::Running => "it still runs".to_owned(),
         CheckFoundOwned::Unknown(_) => "this version does not know what it found".to_owned(),
         _ if check.is_stale => "found in older data, or by an older script or settings".to_owned(),
@@ -207,6 +207,18 @@ fn of_result(check: &CheckResultOwned) -> String {
         CheckFoundOwned::Nothing => "no data there".to_owned(),
         CheckFoundOwned::Error(ScriptErrorOwned { at: Some(at), message }) => format!("line {}: {}", at.line, message.as_str()),
         CheckFoundOwned::Error(ScriptErrorOwned { at: None, message }) => message.as_str().to_owned(),
+    }
+}
+
+/// Why a check did not run, in words that go on a sentence.
+#[must_use]
+pub const fn not_run(why: NotRunWhy) -> &'static str {
+    match why {
+        NotRunWhy::NotAsked => "nobody asked for it since the project was opened",
+        NotRunWhy::Off => "it is switched off",
+        NotRunWhy::Stopped => "it was stopped before its end",
+        NotRunWhy::NoResult => "its run left no result, or the result was removed",
+        NotRunWhy::Unknown(_) => "for a reason this version does not know",
     }
 }
 
@@ -315,7 +327,7 @@ mod tests {
         let error = ScriptErrorOwned { at: None, message: short("no") };
         for found in [
             CheckFoundOwned::Nothing,
-            CheckFoundOwned::NotRun,
+            CheckFoundOwned::NotRun { why: NotRunWhy::NotAsked },
             CheckFoundOwned::Running,
             CheckFoundOwned::Error(error),
             bad("6 V"),

@@ -8,7 +8,7 @@ use crate::check_said::{Said, error, summed};
 use crate::host::{Analysed, TrackHost};
 use sw_analyses_api::ScriptedInfoOwned;
 use sw_api_types::RunId;
-use sw_script_api::{CheckFoundOwned, ScriptInfoOwned, ScriptRevision};
+use sw_script_api::{CheckFoundOwned, NotRunWhy, ScriptInfoOwned, ScriptRevision};
 use sw_scripts::ScriptedSession as _;
 use sw_session_api::{JobId, JobStateOwned};
 
@@ -31,7 +31,9 @@ pub(super) fn judged<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen:
     }
     let made: Vec<_> = seen.parts.iter().copied().filter(|part| part.revision != ScriptRevision(0)).collect();
     if made.is_empty() {
-        let none = seen.script.map_or_else(|| error(NO_SCRIPT), |_| CheckFoundOwned::NotRun);
+        let none = seen
+            .script
+            .map_or_else(|| error(NO_SCRIPT), |_| CheckFoundOwned::NotRun { why: not_run(runs, seen) });
         return (none, false);
     }
     let mut all = Vec::with_capacity(made.len());
@@ -42,6 +44,23 @@ pub(super) fn judged<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen:
         }
     }
     (summed(&all), is_stale::<H>(session, runs, seen))
+}
+
+/// Why the check of `seen`, which has no result and does not run, has none.
+fn not_run(runs: &CheckRuns, seen: &Seen<'_>) -> NotRunWhy {
+    let entry = seen.check.entry;
+    let started = runs.started().get(&entry).map(|started| started.job);
+    let jobs = seen.parts.iter().filter_map(|part| part.job).chain(started);
+    let was_cancelled = |job| seen.analysed.job(job).is_some_and(|job| job.state == JobStateOwned::Cancelled);
+    if !seen.check.is_on {
+        NotRunWhy::Off
+    } else if runs.was_stopped(entry) || jobs.into_iter().any(was_cancelled) {
+        NotRunWhy::Stopped
+    } else if started.is_some() || !seen.parts.is_empty() {
+        NotRunWhy::NoResult
+    } else {
+        NotRunWhy::NotAsked
+    }
 }
 
 /// What the check of `seen` says before its result counts: it runs, did not start or failed.
