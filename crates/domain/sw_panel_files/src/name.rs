@@ -1,7 +1,7 @@
 //! The ids and labels that the window gives what it adds.
 
-use ww_panel::check_id;
 use ww_panel::limits::ID_MAX;
+use ww_panel::{PanelOwned, check_id};
 
 /// The room that the number of an id keeps, as in `voltage-12`.
 const NUMBER_LEN_MAX: usize = 6;
@@ -37,6 +37,11 @@ pub(crate) fn id_of(name: &str) -> String {
 /// What a device with the API `api` is called in a panel: `portwright` for `portwright_api`.
 pub fn device_id(api: &str) -> String {
     id_of(api.strip_suffix("_api").unwrap_or(api))
+}
+
+/// What a device with the API `api` that `panel` does not name yet is called in it.
+pub fn new_device(panel: &PanelOwned, api: &str) -> String {
+    free_id(&device_id(api), |id| panel.uses.iter().any(|entry| entry.id == id))
 }
 
 /// The last name of `path` as a label: `Measured voltage` for `output.measured_voltage`, `Level 2` for `level[2]`.

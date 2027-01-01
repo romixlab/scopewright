@@ -34,6 +34,8 @@ sw_data_ui = { workspace = true }
 sw_plot_ui = { workspace = true }
 # the devices, with the gate and the questions of every device panel
 sw_device_panels = { workspace = true }
+# an item dragged from a device's panel
+sw_fields_ui = { workspace = true }
 sw_lane_ui = { workspace = true }
 sw_live = { workspace = true }
 sw_panels = { workspace = true }

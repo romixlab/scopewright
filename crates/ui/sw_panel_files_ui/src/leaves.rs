@@ -220,6 +220,7 @@ pub(crate) fn send(device: &mut DevicePanel<Items>, ask: Ask) {
             Ok::<_, Failed>(format!("{path}: {answer}."))
         }),
         Ask::Refuse { path, why, .. } => device.refuse(path, &why),
-        Ask::Setting { .. } | Ask::Page { .. } | Ask::Role { .. } | Ask::Allow | Ask::Arrange | Ask::Move(_) => {}
+        Ask::Setting { .. } | Ask::Page { .. } | Ask::Role { .. } | Ask::Allow => {}
+        Ask::Arrange | Ask::Step(_) | Ask::Add { .. } | Ask::Pick(_) | Ask::Inside(_) => {}
     }
 }

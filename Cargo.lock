@@ -12808,6 +12808,7 @@ dependencies = [
  "sw_data_ui",
  "sw_device_panels",
  "sw_fake_supply",
+ "sw_fields_ui",
  "sw_lane_ui",
  "sw_live",
  "sw_panel_files",

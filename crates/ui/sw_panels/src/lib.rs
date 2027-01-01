@@ -32,6 +32,7 @@ mod failed;
 mod home;
 mod kinds;
 mod lanes;
+mod made;
 mod opener;
 mod panel;
 mod project_file;
@@ -59,6 +60,7 @@ pub use kinds::{
     widget_kinds,
 };
 pub use lanes::{LaneHost, LaneLooks};
+pub use made::{MadePanel, take_made, tell_made};
 pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show, work};
 pub use project_file::{put_file, read_file};

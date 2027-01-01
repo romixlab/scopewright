@@ -21,6 +21,8 @@ sets. The permission is kept on this PC, never in the project, and no command gi
 | `allowed` | The list of what the panel sets, and the permission |
 | `draw` | The card, sections, pages and rows |
 | `arrange` | The lock, and a board for each grid and free area |
+| `nest`, `hands` | Which board is arranged and where a part goes; a part picked, removed or dropped (DEV-43) |
+| `palette`, `stock` | The list of parts that can be added, and the APIs of the connected devices for it |
 | `moves` | The steps of the person on their way into the file |
 | `leaves`, `course` | The widget of each part: values and controls, charts and lists |
 

@@ -3,9 +3,11 @@
 //! A board holds places alone. A change is told as the new places of the parts, goes into the text of the file, and comes
 //! back as the panel that the file writes then. So the file stays the one truth, also for an undo.
 
+use crate::nest::name_of;
 use crate::view::PanelView;
 use egui::Id;
 use std::collections::BTreeMap;
+use sw_panel_files::step::Step;
 use sw_panel_files::{Count, Index, KindOwned, NodeIndex, NodeOwned, PanelOwned, Position};
 use ve_board::{Area, Block, Board, Event, Frame, Free, Grid, Kind, Kinds, Place, Pt, Size};
 use ve_board_ui::{BoardView, Editor, Style};
@@ -16,34 +18,42 @@ const GRID_WIDTH_MIN: f32 = 360.0;
 /// Why the widgets of a panel do not act while its parts are arranged.
 pub(crate) const ARRANGING: &str = "The parts are being arranged: switch Arrange off to use them";
 
-/// Why a panel without a grid and a free area has nothing to arrange.
-const NO_PLACES: &str = "This panel has no grid and no free area: its parts stand in the order of its text";
-
 /// New places of parts by their ids: what one step of the person changed.
 pub(crate) type Places = Vec<(String, Position)>;
 
-/// Whether the parts of a panel can be moved now, and its boards. None of it is saved: a panel opens locked.
+/// Whether the parts of a panel are unlocked, its boards, and what the person has in hand. None of it is saved: a panel opens
+/// locked.
 #[derive(Default)]
 pub(crate) struct Arranging {
     is_on: bool,
-    has_places: bool,
-    /// Why the file takes no places now.
+    /// Why the file takes no steps now.
     trouble: Option<String>,
     pub(crate) boards: Boards,
-    /// What was moved since [Self::take_moved].
-    moved: Vec<Places>,
+    /// The part picked last, by its id: a text that changed may number it anew.
+    picked: Option<String>,
+    /// What is arranged inside a part of a board now: another board, or a section.
+    inside: Option<String>,
+    /// What was asked since [Self::take_steps].
+    steps: Vec<Step>,
+    /// The parts whose removal is on its way into the file: a key held down asks once.
+    leaving: Vec<String>,
 }
 
 impl Arranging {
     /// The same for `panel`, which its file writes now in place of `before`.
     pub(crate) fn renewed(self, panel: &PanelOwned, is_same_but_places: bool) -> Self {
-        let has_places = panel.nodes.iter().any(|node| is_board(&node.kind));
         let boards = if is_same_but_places {
             Boards { is_behind: true, ..self.boards }
         } else {
             Boards::default()
         };
-        Self { has_places, is_on: self.is_on && has_places, boards, ..self }
+        let is_there = |id: &String| panel.nodes.iter().any(|node| node.id == *id);
+        Self {
+            boards,
+            picked: self.picked.filter(is_there),
+            inside: self.inside.filter(is_there),
+            ..self
+        }
     }
 
     pub(crate) const fn is_on(&self) -> bool {
@@ -52,10 +62,10 @@ impl Arranging {
 
     /// Why nothing can be arranged now.
     pub(crate) fn why_not(&self) -> Option<&str> {
-        self.trouble.as_deref().or((!self.has_places).then_some(NO_PLACES))
+        self.trouble.as_deref()
     }
 
-    /// Says why the file takes no places now, if so: arranging ends then.
+    /// Says why the file takes no steps now, if so: arranging ends then.
     pub(crate) fn set_trouble(&mut self, trouble: Option<String>) {
         self.is_on &= trouble.is_none();
         self.trouble = trouble;
@@ -64,17 +74,49 @@ impl Arranging {
     /// The person clicked the lock.
     pub(crate) fn switch(&mut self) {
         self.is_on = !self.is_on && self.why_not().is_none();
+        (self.picked, self.inside) = (None, None);
     }
 
-    /// The person moved parts.
-    pub(crate) fn moved(&mut self, places: Places) {
-        self.moved.push(places);
+    /// The id of the part picked last.
+    pub(crate) fn picked(&self) -> Option<&str> {
+        self.picked.as_deref()
+    }
+
+    pub(crate) fn pick(&mut self, id: String) {
+        self.picked = Some(id);
+    }
+
+    /// The id of the board inside a part of another one that is arranged now.
+    pub(crate) fn inside(&self) -> Option<&str> {
+        self.inside.as_deref()
+    }
+
+    /// Goes to the board `inside` a part of another one, or back to those of the panel.
+    pub(crate) fn go_inside(&mut self, inside: Option<String>) {
+        self.picked.clone_from(&inside);
+        self.inside = inside;
+    }
+
+    /// The person asked for `step`.
+    pub(crate) fn step(&mut self, step: Step) {
+        if let Step::Remove(id) = &step {
+            if self.leaving.contains(id) {
+                return;
+            }
+            self.leaving.push(id.clone());
+        }
+        self.steps.push(step);
         self.boards.is_behind = true;
     }
 
-    /// What was moved since the last call, step by step.
-    pub(crate) fn take_moved(&mut self) -> Vec<Places> {
-        core::mem::take(&mut self.moved)
+    /// What was asked since the last call, step by step.
+    pub(crate) fn take_steps(&mut self) -> Vec<Step> {
+        core::mem::take(&mut self.steps)
+    }
+
+    /// The file has every step, or refused it.
+    pub(crate) fn settled(&mut self) {
+        self.leaving.clear();
     }
 }
 
@@ -93,6 +135,11 @@ pub(crate) struct OpenBoard {
 }
 
 impl OpenBoard {
+    /// The sizes that the board is drawn with.
+    pub(crate) fn view_style(&self) -> Style {
+        style_of(self.editor.board())
+    }
+
     /// Lets the person move its blocks, or ends that.
     pub(crate) fn set_editing(&mut self, is_on: bool) {
         // each call lets go of the block in the hand
@@ -110,10 +157,11 @@ impl Boards {
             return Some(open);
         }
         let (kinds, board) = board_of(panel, at)?;
-        let (title, style) = match &board {
-            Board::Grid(grid) => ("Grid", grid_style(grid.columns)),
-            Board::Free(_) => ("Free area", Style::default()),
+        let title = match &board {
+            Board::Grid(_) => "Grid",
+            Board::Free(_) => "Free area",
         };
+        let style = style_of(&board);
         let label = panel.node(at).map(|(node, _)| node.label.as_str()).filter(|label| !label.is_empty());
         let view = BoardView::new(salt)
             .title(label.unwrap_or(title))
@@ -170,12 +218,15 @@ pub(crate) fn is_same_but_places(a: &PanelOwned, b: &PanelOwned) -> bool {
     without(a) == without(b)
 }
 
-const fn is_board(kind: &KindOwned) -> bool {
+pub(crate) const fn is_board(kind: &KindOwned) -> bool {
     matches!(kind, KindOwned::Grid { .. } | KindOwned::Free { .. })
 }
 
-fn grid_style(columns: u32) -> Style {
-    let columns = u16::try_from(columns).unwrap_or(u16::MAX).max(1);
+fn style_of(board: &Board<NodeIndex>) -> Style {
+    let Board::Grid(grid) = board else {
+        return Style::default();
+    };
+    let columns = u16::try_from(grid.columns).unwrap_or(u16::MAX).max(1);
     Style {
         cell_min: GRID_WIDTH_MIN / f32::from(columns),
         ..Style::default()
@@ -218,8 +269,7 @@ fn board_of(panel: &PanelView, at: NodeIndex) -> Option<(Kinds<NodeIndex>, Board
 }
 
 fn kind(at: NodeIndex, part: &NodeOwned) -> Kind<NodeIndex> {
-    let name = if part.label.is_empty() { &part.id } else { &part.label };
-    Kind::new(part.id.as_str(), name.as_str(), at).about(part.help.as_str()).without_settings()
+    Kind::new(part.id.as_str(), name_of(part), at).about(part.help.as_str()).without_settings()
 }
 
 /// How small a part may be made by hand. A file may make it smaller.
@@ -297,8 +347,9 @@ fn position(place: Place) -> Option<Position> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Arranging, NO_PLACES, area, frame, is_same_but_places, places_of, position};
+    use super::{Arranging, area, frame, is_same_but_places, places_of, position};
     use sw_panel_files::file::PanelFile;
+    use sw_panel_files::step::Step;
     use sw_panel_files::{NodeOwned, PanelOwned};
     use ve_board::{Event, Place};
 
@@ -367,9 +418,36 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_without_places_says_so() {
+    fn a_panel_without_places_is_unlocked_too() {
         let plain = panel("panel p title=\"P\" words=1 {\n    text t says=\"Hello\"\n}\n");
-        let arranging = Arranging::default().renewed(&plain, false);
-        assert_eq!(arranging.why_not(), Some(NO_PLACES));
+        let mut arranging = Arranging::default().renewed(&plain, false);
+        assert_eq!(arranging.why_not(), None);
+        arranging.switch();
+        assert!(arranging.is_on(), "parts are added to it and removed");
+    }
+
+    #[test]
+    fn a_part_that_is_gone_is_neither_picked_nor_open() {
+        let mut arranging = Arranging::default().renewed(&panel(PANEL), false);
+        arranging.switch();
+        arranging.go_inside(Some("g".to_owned()));
+        assert_eq!((arranging.picked(), arranging.inside()), (Some("g"), Some("g")));
+        arranging.pick("a".to_owned());
+        let without = PANEL.replace("        text a says=\"A\" column=3 row=2 column-span=4\n", "");
+        let arranging = arranging.renewed(&panel(&without), false);
+        assert_eq!((arranging.picked(), arranging.inside()), (None, Some("g")));
+        assert!(arranging.is_on(), "a step does not lock the parts");
+    }
+
+    #[test]
+    fn a_part_is_removed_once_until_the_file_answers() {
+        let mut arranging = Arranging::default();
+        let remove = || Step::Remove("a".to_owned());
+        arranging.step(remove());
+        arranging.step(remove());
+        assert_eq!(arranging.take_steps(), [remove()]);
+        arranging.settled();
+        arranging.step(remove());
+        assert_eq!(arranging.take_steps(), [remove()], "it was refused, or came back by an undo");
     }
 }

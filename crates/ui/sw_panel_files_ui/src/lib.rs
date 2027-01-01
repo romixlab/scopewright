@@ -12,7 +12,9 @@
 //! - `view`: the panel: its devices, settings and values, and what was asked for.
 //! - `parts`: what each part shows and why it is off, worked out again only when something it depends on moved.
 //! - `draw`, `leaves` and `course`: the widgets.
-//! - `arrange` and `moves`: the boards of its grids and free areas, and how a moved part gets into the text.
+//! - `arrange` and `moves`: the boards of its grids and free areas, and how a step of the person gets into the text.
+//! - `hands` and `nest`: a part that is picked, removed or dropped, and which board is arranged.
+//! - `palette` and `stock`: the list of the parts that can be added, and the APIs of the connected devices for it.
 
 mod allowed;
 mod arrange;
@@ -20,11 +22,15 @@ mod ask;
 mod course;
 mod draw;
 mod entries;
+mod hands;
 mod leaves;
 mod moves;
+mod nest;
+mod palette;
 mod parts;
 mod seats;
 mod settings;
+mod stock;
 mod tile;
 mod view;
 mod widget;

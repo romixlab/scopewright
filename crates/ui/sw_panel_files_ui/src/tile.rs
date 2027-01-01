@@ -11,7 +11,7 @@ use sw_api::sw_api_types::DataPathOwned;
 use sw_commands::Commands;
 use sw_data_ui::{EntryPanel, Followed, InFront, Look, OpenFile, Opened};
 use sw_panel_files::file::{PanelFile, READ_MAX, name_of};
-use sw_panels::{Api, Home};
+use sw_panels::{Api, Home, MadePanel};
 use sw_plot_ui::{Reader, Reading};
 use ve_device::Choice;
 use ve_theme::Tone;
@@ -52,7 +52,9 @@ pub(crate) struct FileTile {
     unread: Option<String>,
     file: PanelFile,
     view: Option<PanelView>,
-    /// The parts that the person moved, on their way into the file.
+    /// What its maker told of a panel made in the window, until its device is known.
+    made: Option<MadePanel>,
+    /// The steps of arranging, on their way into the file.
     moves: Moves,
     /// The file in the viewer of the Data page, once the person looked at it.
     text: Option<EntryPanel>,
@@ -67,6 +69,7 @@ impl FileTile {
         Some(Self {
             followed: Followed::new(api.clone(), reader.clone(), InFront::of(cx)?, path.clone()),
             reading: Reading::new(reader),
+            made: None,
             moves: Moves::new(api.clone(), path.clone()),
             commands,
             api,
@@ -98,7 +101,7 @@ impl FileTile {
             Some(Ok(bytes)) => {
                 self.unread = None;
                 if self.file.take(&bytes) {
-                    self.renew(opening);
+                    self.renew(ctx, opening);
                 }
             }
             Some(Err(why)) => self.unread = Some(why),
@@ -110,6 +113,7 @@ impl FileTile {
             view.arranging.set_trouble(trouble);
             if self.moves.is_settled() {
                 view.settle();
+                view.arranging.settled();
             }
         }
     }
@@ -135,23 +139,46 @@ impl FileTile {
     /// Why the file takes no new places now.
     fn no_places(&self) -> Option<String> {
         if let Some(why) = self.file.trouble() {
-            return Some(format!("The file has an error, so no part can be moved: {}", sw_panels::shown(why)));
+            return Some(format!("The file has an error, so its parts cannot be arranged: {}", sw_panels::shown(why)));
         }
         let is_lost = self.unread.is_some() || matches!(self.there, There::Gone | There::Other);
-        is_lost.then(|| "The file of the panel cannot be read, so no part can be moved".to_owned())
+        is_lost.then(|| "The file of the panel cannot be read, so its parts cannot be arranged".to_owned())
     }
 
     /// Shows the panel that the file writes now.
-    fn renew(&mut self, opening: &Opening<'_>) {
+    fn renew(&mut self, ctx: &egui::Context, opening: &Opening<'_>) {
         let Some(panel) = self.file.panel() else { return };
         let session = (self.commands.clone(), self.api.clone());
-        let view = PanelView::new(session, (&self.name(), Arc::clone(panel)), opening.looks, self.view.take());
+        let before = self.view.take();
+        let is_first = before.is_none();
+        let mut view = PanelView::new(session, (&self.name(), Arc::clone(panel)), opening.looks, before);
+        if is_first && let Some(made) = sw_panels::take_made(ctx, &self.path.0) {
+            view.arranging.switch();
+            self.made = Some(made);
+        }
         self.view = Some(view);
+    }
+
+    /// Has a panel made in the window work with the device that it was made at, where several have its API.
+    fn place_made(&mut self, chosen: &mut Chosen) {
+        let Some((made, view)) = self.made.as_ref().zip(self.view.as_ref()) else {
+            return;
+        };
+        let Some(seat) = view.seats.iter().find(|seat| seat.entry.id == made.device) else {
+            return;
+        };
+        if seat.offers.len() > 1 {
+            chosen.roles.insert(made.device.clone(), made.role.clone());
+        }
+        if !seat.offers.is_empty() {
+            self.made = None;
+        }
     }
 
     /// A frame of the tile.
     pub(crate) fn ui(&mut self, ui: &mut Ui, opening: &Opening<'_>, (face, chosen): (&mut Face, &mut Chosen)) {
         self.poll(ui.ctx(), opening);
+        self.place_made(chosen);
         let faces = Choice::new("Shown", "The panel, or the text of its file", Some(usize::from(*face == Face::Text)))
             .item("Panel", "Draws the panel that the file writes")
             .item("Text", "Shows the file itself");
@@ -163,8 +190,8 @@ impl FileTile {
             Face::Panel => {
                 if let Some(view) = &mut self.view {
                     view.ui(ui, opening, chosen);
-                    for places in view.arranging.take_moved() {
-                        self.moves.ask(places);
+                    for step in view.arranging.take_steps() {
+                        self.moves.ask(step);
                     }
                 }
             }

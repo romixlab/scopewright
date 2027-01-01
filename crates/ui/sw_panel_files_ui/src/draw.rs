@@ -2,10 +2,13 @@
 
 use crate::arrange::{Boards, places_of};
 use crate::ask::Ask;
+use crate::hands::rest;
+use crate::palette::{self, Palette};
 use crate::seats::Seat;
 use crate::view::PanelView;
 use egui::{Label, ScrollArea, Ui};
 use std::collections::BTreeMap;
+use sw_panel_files::step::Step;
 use sw_panel_files::{KindOwned, NodeIndex, NodeOwned};
 use ve_device::{Choice, Number, PanelCard, Section, State, Value, block, row, sign};
 use ve_theme::props::hint;
@@ -31,6 +34,10 @@ pub(crate) struct Drawing<'a> {
     pub(crate) pages: &'a BTreeMap<String, usize>,
     /// The boards of the grids and free areas.
     pub(crate) boards: &'a mut Boards,
+    /// The list of the parts that can be added.
+    pub(crate) palette: &'a mut Palette,
+    /// The item that is dragged is over a board, which takes it.
+    pub(crate) is_over_board: bool,
     pub(crate) asks: Vec<Ask>,
 }
 
@@ -48,6 +55,9 @@ impl Drawing<'_> {
             None => card,
         };
         let shown = card.show(ui, |ui| {
+            if view.arranging.is_on() {
+                block(ui, |ui| palette::ui(ui, self.palette, view, &mut self.asks));
+            }
             if view.seats.iter().next().is_some() {
                 block(ui, |ui| self.devices(ui));
             }
@@ -64,6 +74,7 @@ impl Drawing<'_> {
         if shown.action.is_some() {
             self.asks.push(Ask::Arrange);
         }
+        self.drop_on_panel(ui, shown.response.rect);
     }
 
     /// What the last requests came to: a refusal first.
@@ -109,12 +120,18 @@ impl Drawing<'_> {
 
     fn nodes(&mut self, ui: &mut Ui, nodes: &[NodeIndex], room: Room) {
         for at in nodes {
-            ui.push_id(at.get(), |ui| self.node(ui, *at, room));
+            ui.push_id(at.get(), |ui| {
+                if self.is_in_hand(ui, room) {
+                    self.in_order(ui, *at, room);
+                } else {
+                    self.node(ui, *at, room);
+                }
+            });
         }
     }
 
     /// The node `at` with all in it. The groups nest no deeper than the check of the text allows.
-    fn node(&mut self, ui: &mut Ui, at: NodeIndex, room: Room) {
+    pub(crate) fn node(&mut self, ui: &mut Ui, at: NodeIndex, room: Room) {
         let view = self.view;
         let Some((node, part)) = view.node(at) else { return };
         if part.never().is_some() {
@@ -180,24 +197,31 @@ impl Drawing<'_> {
         let Some(mut open) = self.boards.take(view, at, ui.scope_id()) else {
             return self.nodes(ui, view.children(at), Room::Column);
         };
-        // a board in a part of another one is moved with it: its own parts rest then
-        open.set_editing(view.arranging.is_on() && ui.is_enabled());
+        // a board in a part of another one is moved with it: its own parts rest until the person goes inside
+        open.set_editing(view.is_arranged(at) && ui.is_enabled());
+        let is_resting = view.arranging.is_on() && !open.view.is_editing();
         let shown = open.view.show(ui, &mut open.editor, |ui, part| {
+            // the board around what is arranged: its other parts do not act either
+            if is_resting && !view.is_way_inside(*part.data) {
+                rest(ui);
+            }
             let room = Room::Cell { height: part.rect.height() };
             // a part higher than its place scrolls there: none of it is out of reach
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 self.nodes(ui, core::slice::from_ref(part.data), room);
             });
         });
-        self.boards.put(at, open);
         if !shown.events.is_empty() {
             // without a place that a file can hold it is a step of nothing: the parts go back
-            self.asks.push(Ask::Move(places_of(&shown.events).unwrap_or_default()));
+            self.asks.push(Ask::Step(Step::Place(places_of(&shown.events).unwrap_or_default())));
         }
+        self.blocks(ui, at, &open.view);
+        self.drop_on_board(ui, at, (&open, shown.response.rect));
+        self.boards.put(at, open);
     }
 }
 
-/// `card` with the lock on its head, which lets the person move the parts of the grids and free areas.
+/// `card` with the lock on its head, which lets the person move, add and remove parts.
 fn lock<'a>(card: PanelCard<'a>, view: &PanelView) -> PanelCard<'a> {
     if let Some(why) = view.arranging.why_not() {
         return card.action_off(sign::LOCKED, ARRANGE, why);
@@ -208,8 +232,9 @@ fn lock<'a>(card: PanelCard<'a>, view: &PanelView) -> PanelCard<'a> {
     } else {
         (
             sign::LOCKED,
-            "A click unlocks the parts: drag one to move it, its edges to resize it, or use the arrow keys. \
-             The file of the panel gets each step, and an undo takes it back. The parts do not act meanwhile.",
+            "A click unlocks the parts and lists those that can be added. Drag a part to move it, its edges to resize it, or \
+             use the arrow keys; Delete removes it. An item of a device's panel is dropped here to add it. The file of the \
+             panel gets each step, and an undo takes it back. The parts do not act meanwhile.",
         )
     };
     card.action_switch(sign, (ARRANGE, about), is_on)
