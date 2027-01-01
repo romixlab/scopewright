@@ -122,6 +122,16 @@ pub(crate) fn choose_by_command(bench: &Bench, track: TrackId, choice: SplitChoi
         .expect("chosen");
 }
 
+/// Draws until the lane labelled `lane` shows: what a lane says is computed anew, off the UI's thread, after a choice is kept.
+fn until_drawn(h: &mut Harness<'_, State>, lane: &str) {
+    let started = Instant::now();
+    while h.query_by_label(lane).is_none() {
+        assert!(started.elapsed() < WAIT, "{lane} never came: {:?}", h.state().panel.error());
+        std::thread::yield_now();
+        h.step();
+    }
+}
+
 /// Steps the window until the lanes of `wanted` show.
 #[track_caller]
 fn until(h: &mut Harness<'_, State>, (bench, track): (&Bench, TrackId), wanted: impl Fn(&[String]) -> bool) {
@@ -193,8 +203,8 @@ fn the_menu_of_the_lane_ticks_the_parts_that_show_and_turns_one() {
     assert_eq!(ticked(&h, "mode"), Some(Toggled::True));
     pick(&mut h, "mode");
     until(&mut h, (&bench, track), |paths| !paths.iter().any(|path| path == "mode"));
+    until_drawn(&mut h, "drive: Off, Speed, Hold"); // the others stay
     assert!(h.query_by_label("mode: Idle, Run").is_none(), "its lane is gone");
-    assert!(h.query_by_label("drive: Off, Speed, Hold").is_some(), "the others stay");
 
     h.key_press(egui::Key::Escape);
     settle(&mut h);
