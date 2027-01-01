@@ -12,11 +12,11 @@ use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DELAYS_MAX, DecodeRate, DecoderParamsOwned, LineWireOwned, MISSING_MAX, MissingSourcesOwned,
     SOURCES_MAX, SessionError, SourceDelayOwned, SourceInfoOwned, TakeLayoutOwned,
 };
-use sw_session_host::calls::invalid;
+use sw_session_host::calls::{connection, invalid};
 use sw_session_host::host::blocking;
 use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// The `sources` level of `session`, as [Commands](crate::Commands) serves it.
@@ -43,7 +43,7 @@ pub(super) async fn attach_in(
     (decoder, params): (Decoded, Option<DecoderParamsOwned>),
     (inputs, lines): (Vec<SourceRefOwned>, Vec<LineWireOwned>),
 ) -> Reply<Attached> {
-    let actor = SessionArea::new(process).me(cx)?;
+    let actor = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?.id;
     let devices = streaming(&**process, cx).await;
     let live = devices
         .iter()
