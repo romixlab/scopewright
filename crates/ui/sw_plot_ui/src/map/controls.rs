@@ -3,6 +3,7 @@
 use super::{Choices, Way, axis_of, words};
 use crate::controls::{Act, Fold, Group, Item, Level, Tool, picture};
 use crate::plot::{add_curve, heights, view_group};
+use crate::rows;
 use egui::{Button, Context, Role, ScrollArea, Slider, TextWrapMode, Ui, WidgetInfo};
 use eventfull_dataset::{Axis, GridSource, Parts, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, ColourFit, Fraction, HeldPlace, MapSpec, Scale, Shown};
@@ -12,6 +13,9 @@ use ve_theme::{Tip, UiExt as _};
 
 /// The share of the cells left out at each end of the colours without outliers.
 const OUTLIERS: f64 = 0.02;
+
+/// The shortest a slider gets before the line of them scrolls, in points.
+const SLIDER_LEAST: f32 = 40.0;
 
 /// One entry of a menu.
 struct Choice<T> {
@@ -61,11 +65,11 @@ fn menu<T: PartialEq + Clone>(ui: &mut Ui, names: (&str, &str), now: &T, choices
 }
 
 /// A slider over the places of `axis`, with the value it stands at beside it; the place it was moved to.
-fn place_slider(ui: &mut Ui, (name, about): (&str, &str), axis: &Axis, now: PlaceIndex) -> Option<PlaceIndex> {
+fn place_slider(ui: &mut Ui, slid: &Slid<'_>) -> Option<PlaceIndex> {
+    let (name, about, axis) = (slid.name.as_str(), slid.about, slid.axis);
     let last = axis.count().saturating_sub(1);
-    let mut place = now.get().min(last);
-    let value = axis.at(PlaceIndex::new(place)).unwrap_or(f64::NAN);
-    let value = words::with_unit(&words::number(value), axis.unit());
+    let mut place = slid.now.get().min(last);
+    let value = value_at(axis, PlaceIndex::new(place));
     let slider = Slider::new(&mut place, 0..=last).step_by(1.0).show_value(false).text(name);
     let slider = ui.add_enabled(last > 0, slider);
     let changed = slider.changed();
@@ -191,10 +195,26 @@ pub(super) fn has_places(grid: &dyn GridSource, choices: &Choices) -> bool {
     grid.axes().len() > 2 || choices.cut.is_some()
 }
 
-/// The line of the sliders under the map. A grid may have dozens of axes: it scrolls, so that the map keeps its room.
+/// The line of the sliders under the map, shorter where there are many. A grid may have dozens of axes: then it scrolls, so that
+/// the map keeps its room.
 pub(super) fn places_line(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Choices) {
     let sliders = ScrollArea::horizontal().id_salt("map-sliders").auto_shrink([false, true]);
-    sliders.show(ui, |ui| ui.horizontal(|ui| places(ui, grid, spec, choices)));
+    let all = slid(grid, spec, choices);
+    let width = slider_width(ui, &all, ui.available_width());
+    let draw = |ui: &mut Ui| {
+        ui.spacing_mut().slider_width = width;
+        for slid in all {
+            match place_slider(ui, &slid) {
+                None => {}
+                Some(place) if slid.is_cut => choices.cut = Some(place),
+                Some(place) => {
+                    spec.at.retain(|held| held.axis != slid.axis.name());
+                    spec.at.push(HeldPlace { axis: slid.axis.name().to_owned(), place });
+                }
+            }
+        }
+    };
+    sliders.show(ui, |ui| ui.horizontal(draw));
 }
 
 /// Whether a log scale has a place for all of `axis`: its places rise or fall, so its ends say it.
@@ -285,27 +305,58 @@ pub(super) fn cut_menu(ui: &mut Ui, spec: &MapSpec, choices: &mut Choices) {
     }
 }
 
+/// What a slider under the map is for.
+struct Slid<'a> {
+    name: String,
+    about: &'static str,
+    axis: &'a Axis,
+    now: PlaceIndex,
+    /// Whether it is the place of the cut, not of an axis that is not drawn.
+    is_cut: bool,
+}
+
 /// A slider for each axis that is not drawn, and one for the place of the cut.
-fn places(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Choices) {
-    for axis in grid.axes().iter().filter(|axis| axis.name() != spec.across && axis.name() != spec.up) {
-        let held = spec.at.iter().position(|held| held.axis == axis.name());
-        let now = held.and_then(|held| spec.at.get(held)).map_or(PlaceIndex::new(0), |held| held.place);
-        let about = "The place along this axis that the map is at.";
-        if let Some(place) = place_slider(ui, (&shown_name(axis.name()), about), axis, now) {
-            spec.at.retain(|held| held.axis != axis.name());
-            spec.at.push(HeldPlace { axis: axis.name().to_owned(), place });
-        }
-    }
+fn slid<'a>(grid: &'a dyn GridSource, spec: &MapSpec, choices: &Choices) -> Vec<Slid<'a>> {
+    let held = grid.axes().iter().filter(|axis| axis.name() != spec.across && axis.name() != spec.up);
+    let held = held.map(|axis| Slid {
+        name: shown_name(axis.name()),
+        about: "The place along this axis that the map is at.",
+        axis,
+        now: spec.at.iter().find(|held| held.axis == axis.name()).map_or(PlaceIndex::new(0), |held| held.place),
+        is_cut: false,
+    });
     let other = match choices.cut_along {
         Way::Across => &spec.up,
         Way::Up => &spec.across,
     };
-    if let Some((now, axis)) = choices.cut.zip(axis_of(grid, other)) {
-        let name = format!("Cut at {}", shown_name(axis.name()));
-        if let Some(place) = place_slider(ui, (&name, "Where the cut goes through the map."), axis, now) {
-            choices.cut = Some(place);
-        }
-    }
+    let cut = choices.cut.zip(axis_of(grid, other)).map(|(now, axis)| Slid {
+        name: format!("Cut at {}", shown_name(axis.name())),
+        about: "Where the cut goes through the map.",
+        axis,
+        now,
+        is_cut: true,
+    });
+    held.chain(cut).collect()
+}
+
+/// How long each of `sliders` is so that all stand in `room` with their names and values: as the theme has it, or shorter down
+/// to [SLIDER_LEAST].
+fn slider_width(ui: &Ui, sliders: &[Slid<'_>], room: f32) -> f32 {
+    let most = ui.spacing().slider_width;
+    let gaps = 3.0 * ui.spacing().item_spacing.x;
+    let written = |slid: &Slid<'_>| {
+        let last = PlaceIndex::new(slid.axis.count().saturating_sub(1));
+        // the widest of these, so that a slider keeps its length while it is dragged
+        let values = [PlaceIndex::new(0), slid.now, last].map(|at| rows::label_text(ui, &value_at(slid.axis, at)));
+        rows::label_text(ui, &slid.name) + values.into_iter().fold(0.0, f32::max) + gaps
+    };
+    let texts: f32 = sliders.iter().map(written).sum();
+    ((room - texts) / sliders.len().max(1) as f32).floor().clamp(SLIDER_LEAST.min(most), most)
+}
+
+/// The value of `axis` at `place` with its unit.
+fn value_at(axis: &Axis, place: PlaceIndex) -> String {
+    words::with_unit(&words::number(axis.at(place).unwrap_or(f64::NAN)), axis.unit())
 }
 
 #[cfg(test)]

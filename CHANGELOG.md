@@ -570,6 +570,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The sliders under a map get shorter where there are many, so that they stay in the tile (DATA-10).
 - The button of a folded legend counts the tables that the plot cannot hold: "32 of 40 tables" (DATA-10).
 - The tooltip of an axis shows its whole name and what a click does, also where the chart cuts it (DATA-5).
 - The agents' topic `modules` names the pages of eventfull that show how a module is written (AI-31).

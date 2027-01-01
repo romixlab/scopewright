@@ -264,7 +264,9 @@ fn the_sliders_of_many_axes_stay_in_the_tile() {
     let h = tile(level(names.iter().map(|name| even(name, 0.0, 2)).collect(), f64::from));
     let window = h.ctx.content_rect();
     for name in names.iter().take(5) {
-        assert!(window.contains_rect(h.get_by_label(name).rect()), "the slider of {name}");
+        let slider = h.get_by_label(name).rect();
+        assert!(window.contains_rect(slider), "the slider of {name}");
+        assert!(slider.width() >= 40.0, "the slider of {name} can still be dragged");
     }
     assert!(window.contains_rect(h.get_by_label_contains("Colours: ").rect()));
 }
