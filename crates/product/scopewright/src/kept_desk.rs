@@ -31,6 +31,13 @@ struct Change<'v> {
     go: Vec<SlotId>,
 }
 
+/// The windows of a page, by their numbers.
+struct Windows {
+    grids: BTreeMap<u32, Grid>,
+    /// The tiles that stand in the splits and tabs of each.
+    docked: BTreeMap<u32, BTreeSet<SlotId>>,
+}
+
 impl<'v> Page<'v> {
     fn of(desk: &'v Value) -> Result<Self, Unfit> {
         let desk = desk.as_object().ok_or(Unfit)?;
@@ -48,38 +55,50 @@ impl<'v> Page<'v> {
 
     /// The tiles of each window. Each tile of the page is in one of them.
     fn grids(&self) -> Result<Vec<Grid>, Unfit> {
-        let mut grids = BTreeMap::from([(0, Grid::default())]);
-        let mut docked: BTreeMap<u32, BTreeSet<SlotId>> = BTreeMap::new();
-        for (slot, saved) in &self.slots {
-            let place = saved.get("frame").and_then(|frame| frame.get("placement"));
-            let is = |flag: &str| place.and_then(|place| place.get(flag)).and_then(Value::as_bool) == Some(true);
-            let window = place.and_then(|place| place.get("viewport")).and_then(Value::as_u64).unwrap_or(0);
-            let window = u32::try_from(window).map_err(|_large| Unfit)?;
-            let grid = grids.entry(window).or_insert_with(|| Grid { window: ViewportSlot(window), ..Grid::default() });
-            if is("alone") {
-                grid.alone = Some(*slot);
-            } else if is("floating") {
-                grid.floating.push(*slot);
-            } else {
-                docked.entry(window).or_default().insert(*slot);
-            }
-        }
+        let Windows { mut grids, docked } = self.windows()?;
         for (window, docked) in docked {
-            let tree = if window == 0 {
-                self.desk.get("tree")
-            } else {
-                self.desk.get("extra").and_then(|extra| extra.get(window.to_string()))
-            };
-            let root = Tree::of(tree.ok_or(Unfit)?, &docked)?.root()?;
-            let placed: BTreeSet<SlotId> = root.iter().flat_map(Node::slots).collect();
-            if placed != docked {
-                return Err(Unfit);
-            }
+            let root = self.root(window, &docked)?;
             if let Some(grid) = grids.get_mut(&window) {
                 grid.root = root;
             }
         }
         Ok(grids.into_values().collect())
+    }
+
+    /// The windows, the main one among them, without the trees of the docked tiles.
+    fn windows(&self) -> Result<Windows, Unfit> {
+        let mut windows = Windows {
+            grids: BTreeMap::from([(0, Grid::default())]),
+            docked: BTreeMap::new(),
+        };
+        for (slot, saved) in &self.slots {
+            let place = saved.get("frame").and_then(|frame| frame.get("placement"));
+            let is = |flag: &str| place.and_then(|place| place.get(flag)).and_then(Value::as_bool) == Some(true);
+            let window = place.and_then(|place| place.get("viewport")).and_then(Value::as_u64).unwrap_or(0);
+            let window = u32::try_from(window).map_err(|_large| Unfit)?;
+            let new = || Grid { window: ViewportSlot(window), ..Grid::default() };
+            let grid = windows.grids.entry(window).or_insert_with(new);
+            if is("alone") {
+                grid.alone = Some(*slot);
+            } else if is("floating") {
+                grid.floating.push(*slot);
+            } else {
+                windows.docked.entry(window).or_default().insert(*slot);
+            }
+        }
+        Ok(windows)
+    }
+
+    /// The tree of `window`, which holds all its `docked` tiles.
+    fn root(&self, window: u32, docked: &BTreeSet<SlotId>) -> Result<Option<Node>, Unfit> {
+        let tree = if window == 0 {
+            self.desk.get("tree")
+        } else {
+            self.desk.get("extra").and_then(|extra| extra.get(window.to_string()))
+        };
+        let root = Tree::of(tree.ok_or(Unfit)?, docked)?.root()?;
+        let placed: BTreeSet<SlotId> = root.iter().flat_map(Node::slots).collect();
+        if placed == *docked { Ok(root) } else { Err(Unfit) }
     }
 
     /// An arrangement of the tile `slot` alone, in the main window; `version` is that of the arrangement it is from.
@@ -145,7 +164,11 @@ impl<'v> Tree<'v> {
         if let Some(tabs) = container.get("Tabs") {
             return self.tabs(tabs);
         }
-        let linear = container.get("Linear").ok_or(Unfit)?;
+        self.split(container.get("Linear").ok_or(Unfit)?, depth)
+    }
+
+    /// The split `linear` with all in it, at most `depth` deep.
+    fn split(&self, linear: &Value, depth: u8) -> Result<Option<Node>, Unfit> {
         let shares = linear.get("shares").and_then(|shares| shares.get("shares"));
         let mut parts = Vec::new();
         for part in children(linear)? {
