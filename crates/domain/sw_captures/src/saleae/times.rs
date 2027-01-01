@@ -60,7 +60,9 @@ impl Common {
 
     /// The grid for `channels` channels: one that has every change exactly, where the levels are not too many for it.
     pub fn grid(&self, channels: Count<Channel, u32>) -> Grid {
-        let least = (self.length().get().saturating_mul(channels.get().into())).div_ceil(LEVELS_MAX).max(1);
+        let levels = u128::from(self.length().get()) * u128::from(channels.get());
+        // a length of 64 bits and a count of channels of 32 leave 64 bits of steps
+        let least = u64::try_from(levels.div_ceil(u128::from(LEVELS_MAX))).unwrap_or(u64::MAX).max(1);
         let step = self.step.max(1);
         let fine = (least..=STEP_FINE_MAX).rev().find(|fine| step % fine == 0);
         // the changes lie on the longest step they have in common too
@@ -161,6 +163,10 @@ mod tests {
         // 7 ns alone would be 5e11 samples
         let (step_of_hour, is_exact) = step(&common(&[0, 7], hour), 1);
         assert_eq!((step_of_hour, is_exact), ((839, 1), false));
+        // all the time there is, in as many channels as there may be
+        let longest = common(&[i64::MIN + 1, 0, 7], i64::MAX);
+        let levels = longest.grid(Count::new(256)).at(longest.length()).get() * 256;
+        assert!(levels <= LEVELS_MAX + 256, "{levels} levels");
         // the changes lie on whole milliseconds
         assert_eq!(step(&common(&[0, 1_000_000], hour * 24), 16), ((1_000_000, 1), true));
     }

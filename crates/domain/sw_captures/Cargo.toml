@@ -25,10 +25,12 @@ sw_pcap = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 # the version of the crate of units, as the definitions of the items name it
 ww_self = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "information", "time"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# the samples of a track as a test reads them
+eventfull_feed = { workspace = true }
 eventfull_table_host = { workspace = true }
 eventfull_table_testkit = { workspace = true }
 # writes the session files of the tests

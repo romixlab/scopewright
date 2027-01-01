@@ -147,3 +147,26 @@ async fn write((out, size): (&mut Recording<'_>, Bytes<u64>), channels: &Channel
         (Plan::Levels { .. }, None) => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eventfull_reader_module::api::FileInfoOwned;
+
+    fn is_sure(name: &str, head: &str) -> bool {
+        let file = FileInfoOwned { name: name.to_owned(), size: head.len() as u64 };
+        let head = FileHeadOwned { file, head: head.as_bytes().to_vec() };
+        matches!(Saleae.recognise(&head), Some((Sure::Sure, _)))
+    }
+
+    #[test]
+    fn a_table_of_another_program_is_not_taken_for_an_export() {
+        assert!(is_sure("digital.csv", "Time [s],SDA\n0,1\n0.5,0\n"));
+        assert!(is_sure("analog.csv", "Trigger [s],Time [s],VCC\n0,0.1,3.3\n"), "it has a trigger");
+        assert!(is_sure("anything", "<SALEAE>"));
+        assert!(is_sure("a.sal", "PK"), "it is refused with the way out");
+        for table in ["Time [s],U (V)\n0,3.3\n", "a,b\n1,2\n", ""] {
+            assert!(!is_sure("a.csv", table), "{table:?}");
+        }
+    }
+}

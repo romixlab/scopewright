@@ -10255,6 +10255,7 @@ dependencies = [
 name = "sw_captures"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_feed",
  "eventfull_reader_module",
  "eventfull_table_host",
  "eventfull_table_testkit",
