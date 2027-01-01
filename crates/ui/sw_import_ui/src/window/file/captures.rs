@@ -89,7 +89,12 @@ mod tests {
 
     #[test]
     fn a_capture_is_told_by_its_channels_length_and_rate() {
-        let captures = Captures { digital: 8, analog: 1, length: Nanos::new(1_500_000_000), rate: 24e6 };
+        let captures = Captures {
+            digital: 8,
+            analog: 1,
+            length: Nanos::new(1_500_000_000),
+            rate: 24e6,
+        };
         assert_eq!(says(&captures), "8 digital channels and 1 analog channel, 1.5 s, 24000000 samples a second");
         let curve = Captures { digital: 0, analog: 2, ..captures };
         assert_eq!(says(&curve), "2 analog channels, 1.5 s, 24000000 samples a second");
