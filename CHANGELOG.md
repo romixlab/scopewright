@@ -603,6 +603,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - A screen reader tells the cursors and selections of others over a link (SHR-3).
+- Advice on the three motions of a sensor reaches an agent whole; the answer scrolls into view (TL-386).
 - `session.project.suggest_path` gives agents and scripts a path that `save_as` takes from them as it is (PLAT-8).
 - An analysis of a recording with late events shows how far it got, and a filter lane counts them (TL-300).
 - Bytes an agent, a script or the device tree sends to a UART no longer end with their length (AI-45).

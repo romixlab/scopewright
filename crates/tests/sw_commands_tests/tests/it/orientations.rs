@@ -278,7 +278,7 @@ async fn three_motions_say_how_the_sensor_sits() {
     let mounting = found.right_angled.expect("it sits at right angles");
     let angles = [mounting.roll, mounting.pitch, mounting.yaw].map(|angle| angle.get());
     assert!(
-        angles.iter().zip([0.0, 0.0, 90.0]).all(|(angle, wanted)| (angle - wanted).abs() < 0.01),
+        angles.iter().zip([0.0, 0.0, -90.0]).all(|(angle, wanted)| (angle - wanted).abs() < 0.01),
         "{angles:?}"
     );
     assert!(found.apart.get() < 0.01, "{}", found.apart.get());
@@ -292,5 +292,5 @@ async fn three_motions_say_how_the_sensor_sits() {
         .await
         .expect("set");
     let again = orientations.find_mounting(&agent, track, motions).await.expect("the same motions");
-    assert!((again.measured.yaw.get() - 90.0).abs() < 0.01, "{}", again.measured.yaw.get());
+    assert!((again.measured.yaw.get() + 90.0).abs() < 0.01, "{}", again.measured.yaw.get());
 }

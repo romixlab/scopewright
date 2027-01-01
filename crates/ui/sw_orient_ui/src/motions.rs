@@ -28,6 +28,8 @@ const MOTIONS: [(&str, &str); 3] = [
 pub(crate) struct Mounting {
     at: [Option<SessionTime>; 3],
     found: Asking<MountingFound>,
+    /// The answer that came is not in view yet.
+    is_new: bool,
 }
 
 impl Mounting {
@@ -57,7 +59,13 @@ impl Mounting {
             *slot = Some(shown.at);
             self.ask(asked);
         }
-        self.answers(ui, convention, off)
+        let drawn = ui.scope(|ui| self.answers(ui, convention, off));
+        if self.is_new && self.found.answer().is_some() {
+            self.is_new = false;
+            // in a low window the answer comes below what is in view
+            drawn.response.scroll_to_me(None);
+        }
+        drawn.inner
     }
 
     /// The button of each motion; which was clicked.
@@ -84,6 +92,7 @@ impl Mounting {
         };
         let track = around.track.track;
         let motions = MountingMotions { level, forward, left };
+        self.is_new = true;
         self.found
             .ask(sw_panels::run(api, Spec::read("session.orientations.find_mounting"), move |caller| async move {
                 Ok(caller.session().orientations().find_mounting(&caller.cx(), track, motions).await?)

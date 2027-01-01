@@ -1,7 +1,7 @@
 ---
 id: TL-386
 title: Find the orientation from the data
-status: wip
+status: testing
 summary: The accelerometer and gyroscope of a device rank what its orientation numbers mean; three motions say how the sensor sits.
 related: [TL-384, TL-385, AI-1]
 code:
@@ -26,8 +26,6 @@ agents:
   lacks: Only the Z axis is looked for as up, and nothing is set by itself.
   words: [IMU, quaternion order, Euler order, accelerometer, calibrate, mounting, north east down, aircraft]
 ---
-
-Written, not yet compiled or run.
 
 - "Find orientation from the data…" in a lane's menu opens the large view with the answers; the view has the button too. It is
   offered for a track of 4, 3 or 9 numbers, and for one that says an orientation already.

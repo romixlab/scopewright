@@ -64,26 +64,15 @@ pub enum MotionFault {
     NoTurn(Fault),
 }
 
+/// An agent reads the first 64 bytes of it.
 impl fmt::Display for MotionFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotTilted(by) => write!(
-                f,
-                "between level and tilted forward it turned by {:.0}° only: tilt its nose down by some 45°",
-                by.get()
-            ),
-            Self::NotTurned(by) => write!(
-                f,
-                "between level and turned left it turned by {:.0}° only: hold it level and turn it by some 90° to the left",
-                by.get()
-            ),
-            Self::TiltAstray(by) => write!(
-                f,
-                "the tilt forward went {:.0}° astray: tilt the nose straight down, without turning the thing",
-                by.get()
-            ),
-            Self::TurnAstray(by) => write!(f, "the turn to the left went {:.0}° astray: keep the thing level while it turns", by.get()),
-            Self::TurnedRight => f.write_str("it was turned to the right: turn it to the left, counterclockwise when seen from above"),
+            Self::NotTilted(by) => write!(f, "tilted by {:.0}° only: tilt the nose down by some 45°", by.get()),
+            Self::NotTurned(by) => write!(f, "turned by {:.0}° only: turn it, level, some 90° to the left", by.get()),
+            Self::TiltAstray(by) => write!(f, "tilted {:.0}° astray: tilt the nose straight down", by.get()),
+            Self::TurnAstray(by) => write!(f, "turned {:.0}° astray: keep it level while it turns", by.get()),
+            Self::TurnedRight => f.write_str("turned to the right: turn it to the left, seen from above"),
             Self::NoTurn(fault) => write!(f, "its numbers say no turn: {fault}"),
         }
     }
@@ -334,6 +323,17 @@ mod tests {
         let forward_again = Motions { left: good.forward, ..good };
         assert!(matches!(mounting_of(&forward_again), Err(MotionFault::TurnAstray(_))));
         let said = mounting_of(&forward_again).expect_err("no turn to the left").to_string();
-        assert!(said.contains("keep the thing level"), "{said}");
+        assert!(said.contains("keep it level"), "{said}");
+        let most = Degrees::bounded(180.0);
+        let by = [
+            MotionFault::NotTilted,
+            MotionFault::NotTurned,
+            MotionFault::TiltAstray,
+            MotionFault::TurnAstray,
+        ];
+        for fault in by.map(|fault| fault(most)).into_iter().chain([MotionFault::TurnedRight]) {
+            let said = fault.to_string();
+            assert!(said.len() <= 64, "an agent reads it whole: {said}");
+        }
     }
 }
