@@ -7,13 +7,14 @@ use crate::recording::CLOCK;
 use core::num::NonZeroU16;
 use eventfull_reader_module::api::FoundTrackOwned;
 use eventfull_reader_module::signal::{GapCause, Levels};
+use eventfull_reader_module::tables::{ConditionOwned, ConditionValueOwned};
 use eventfull_reader_module::{EventItems, Recording, Result as ReadResult, failed};
 use std::collections::BTreeSet;
 use sw_capture::{EventsTrack, Tick, Ticks};
 use sw_items::ITEMS;
 use sw_items::logic::{
-    ANALYZER_DIMENSION, LOGIC_LINES_MAX, LOGIC_MARK_LABEL, LOGIC_MARK_PATH, LOGIC_NAME_MAX, LogicLineOwned, LogicMarkOwned, LogicTakeOwned,
-    LogicWayOwned, LogicWhatOwned,
+    ANALYZER_DIMENSION, LOGIC_LENGTH_CONDITION, LOGIC_LINES_MAX, LOGIC_MARK_LABEL, LOGIC_MARK_PATH, LOGIC_NAME_MAX, LOGIC_RATE_CONDITION,
+    LogicLineOwned, LogicMarkOwned, LogicTakeOwned, LogicWayOwned, LogicWhatOwned,
 };
 use sw_items::tape::FILE_DIMENSION;
 use sw_logic::lane_label;
@@ -131,6 +132,22 @@ impl Lane {
             tracks.push(FoundTrackOwned { def, amount: None });
         }
         Ok(tracks)
+    }
+
+    /// Its rate and its length: a bank holds changes alone, so its definition says neither.
+    pub(crate) fn conditions(&self) -> Vec<ConditionOwned> {
+        #[expect(clippy::cast_precision_loss, reason = "numbers to be read")]
+        let float = |ratio: Ratio64| ratio.parts().0 as f64 / ratio.parts().1 as f64;
+        #[expect(clippy::cast_precision_loss, reason = "a number to be read")]
+        let samples = self.samples.get() as f64;
+        let rate = float(self.rate);
+        let said = [(LOGIC_RATE_CONDITION, rate, "Hz"), (LOGIC_LENGTH_CONDITION, samples / rate, "s")];
+        let said = said.into_iter().filter(|(_, value, _)| value.is_finite());
+        let said = said.map(|(name, value, unit)| ConditionOwned {
+            name: name.to_owned(),
+            value: ConditionValueOwned::Number { value, unit: unit.to_owned() },
+        });
+        said.collect()
     }
 
     /// Whether its changes are wanted.

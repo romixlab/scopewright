@@ -61,7 +61,7 @@ impl Channels {
         let (notes, left_out) = told.sentences();
         let recording = RecordingOwned {
             name: file_name,
-            conditions: vec![],
+            conditions: self.lane.as_ref().map(Lane::conditions).unwrap_or_default(),
             start: None,
             about: None,
             clocks: vec![FoundClockOwned { number: CLOCK, clock: sw_pcap::clock() }],
