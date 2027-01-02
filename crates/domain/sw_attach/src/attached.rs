@@ -403,8 +403,12 @@ impl Decoders {
         ends: Ends,
     ) -> std::io::Result<()> {
         let id = following.plan().id;
+        // a recording begun as soon as this answers waits for it from its first item on
+        following.wait_for_it(&**session, false);
         let started = session.tasks().spawn(TASK, Box::pin(decoding::follow(following, first, ends)));
         if started.is_err() {
+            let captures = session.tapes().captures().clone();
+            captures.keeps().detach(captures.store(), &role(id));
             self.forget(&Arc::downgrade(session), id);
         }
         started
