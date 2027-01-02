@@ -600,6 +600,7 @@ mod tests {
             "share.cache_max",
             "share.show_cursors",
             "share.send_cursor",
+            "log.fetch_firmware_files",
         ];
         let sections = [
             "mcp",
@@ -629,6 +630,7 @@ mod tests {
             "live",
             "video",
             "share",
+            "log",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

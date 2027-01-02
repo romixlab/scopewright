@@ -143,6 +143,7 @@ const KEYS: &[(&str, Side)] = &[
     ("share.cache_max", Out),
     ("share.show_cursors", Out),
     ("share.send_cursor", Out),
+    ("log.fetch_firmware_files", Out),
 ];
 
 /// Lays the fields of each group of `from` over those of `to`, as a later settings file does.
@@ -431,6 +432,7 @@ mod tests {
             "data.ask_above",
             "exports.answer_max",
             "exports.path_programs",
+            "log.fetch_firmware_files",
         ] {
             assert_eq!(may_set(key), Err(NotForProjects::Never), "{key}");
         }

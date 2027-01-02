@@ -5,7 +5,7 @@ use crate::sources::Sources;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_log::build_id::BuildId;
-use sw_log::firmware::{Firmware, FirmwareError, Fit};
+use sw_log::firmware::{FILE_MAX, Firmware, FirmwareError, Fit};
 use sw_log::off_thread;
 use sw_log::opened::{Opened, Origin};
 use sw_log::released::{Progress, Released};
@@ -82,6 +82,7 @@ impl Job {
                 let firmware = Firmware::parse(&sw_log::firmware::name_of(path), &elf);
                 self.take(firmware, &elf, |_| (Origin::Picked, Some(path.clone())))
             }
+            Chosen::Bytes { bytes, .. } if bytes.len() as u64 > FILE_MAX.get() => Err(failed(FirmwareError::TooLarge)),
             Chosen::Bytes { name, bytes } => self.take(Firmware::parse(name, bytes), bytes, |_| (Origin::Picked, None)),
         }
     }
