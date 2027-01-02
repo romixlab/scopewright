@@ -7,11 +7,13 @@
 //! sealed yet included, so a run still written is followed as it grows. Once that run ended, [Operator::show_over] shows the result over what the run covers.
 //! [Operator::of_run] finds a result again in a project opened later.
 
+use super::shown::Shown;
 use super::{Recorded, edge, recorded};
-use eventfull_core::{ClockSpan, FactRef, RunId, TrackId};
+use eventfull_core::{ClockSpan, RunId, TrackId};
 use eventfull_series_op::{Error, PRODUCER, Producer};
-use eventfull_store::{Aborted, HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
+use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
 use std::sync::Arc;
+use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Count;
 use ww_si::units::Sample;
 
@@ -34,10 +36,7 @@ pub struct Operator {
     input: TrackId,
     producer: Producer,
     track: TrackId,
-    /// The span of the timeline [Self::show] shows it over; `None`: all of it.
-    range: Option<ClockSpan>,
-    /// The puts that show the result; none before [Self::show].
-    shown: Vec<FactRef>,
+    shown: Shown,
 }
 
 impl core::fmt::Debug for Operator {
@@ -69,8 +68,7 @@ impl Operator {
             input,
             producer,
             track,
-            range,
-            shown: Vec::new(),
+            shown: Shown::new(range),
         })
     }
 
@@ -119,10 +117,7 @@ impl Operator {
     ///
     /// [StoreError] when the store refuses the put.
     pub fn show(&mut self) -> Result<(), StoreError> {
-        if self.shown.is_empty() {
-            self.shown.push(self.store.put(self.run(), &[self.track], self.range, Aborted::Refuse)?);
-        }
-        Ok(())
+        self.shown.show(&self.store, (self.producer.run().id(), self.track))
     }
 
     /// Shows the result over `ranges` of the timeline alone, in place of where it shows now; none leaves it as it is.
@@ -131,15 +126,7 @@ impl Operator {
     ///
     /// [StoreError] when the store refuses a put.
     pub fn show_over(&mut self, ranges: &[ClockSpan]) -> Result<(), StoreError> {
-        if ranges.is_empty() {
-            return Ok(());
-        }
-        let puts = ranges.iter().map(|range| self.store.put(self.run(), &[self.track], Some(*range), Aborted::Refuse));
-        let puts = puts.collect::<Result<Vec<_>, _>>()?;
-        for put in core::mem::replace(&mut self.shown, puts) {
-            self.store.withdraw(put, &[self.track])?;
-        }
-        Ok(())
+        self.shown.show_over(&self.store, (self.producer.run().id(), self.track), ranges)
     }
 
     /// Closes the result's run: what is written is the whole result. A result stopped early closes so too; the caller
@@ -155,10 +142,16 @@ impl Operator {
     /// The result that run `run` of `store` holds; `None` for a run of another producer, or one whose record names no
     /// series input or settings this version reads.
     pub fn of_run(store: &Store, run: RunId) -> Option<Recorded<OperatorSettings>> {
-        let (input, settings) = recorded::input_of::<OperatorSettings>(store, run, PRODUCER)?;
-        let described = store.described(run).ok()?;
-        let track = described.tracks.values().next().map(describe::track_def_id)?;
-        let written = store.read_run(run).ok()?.chain_of(track).sealed_end(track).ok()?.items;
-        Some(Recorded { input, settings, track, written })
+        recorded_series(store, run, PRODUCER)
     }
+}
+
+/// The result of `producer` that run `run` of `store` holds as its one series; `None` for a run of another producer, or
+/// one whose record this version does not read.
+pub(crate) fn recorded_series<S: DeserializeShrinkWrapOwned>(store: &Store, run: RunId, producer: &str) -> Option<Recorded<S>> {
+    let (input, settings) = recorded::input_of::<S>(store, run, producer)?;
+    let described = store.described(run).ok()?;
+    let track = described.tracks.values().next().map(describe::track_def_id)?;
+    let written = store.read_run(run).ok()?.chain_of(track).sealed_end(track).ok()?.items;
+    Some(Recorded { input, settings, track, written })
 }

@@ -1,5 +1,6 @@
 //! The producers over a store: a result follows its input while the input is still written.
 
+mod computed;
 mod edge;
 
 use std::sync::Arc;
