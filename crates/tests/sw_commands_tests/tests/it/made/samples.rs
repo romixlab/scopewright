@@ -59,16 +59,33 @@ pub(super) async fn fill(
 }
 
 /// The numbers and times of `track`, channel `channel`.
-async fn read(bench: &Bench, track: TrackRef, channel: u16) -> Vec<(i64, f64)> {
+pub(crate) async fn read(bench: &Bench, track: TrackRef, channel: u16) -> Vec<(i64, f64)> {
+    read_in(bench, track, channel).await.0
+}
+
+/// [read], with the unit the numbers are in.
+pub(crate) async fn read_in(bench: &Bench, track: TrackRef, channel: u16) -> (Vec<(i64, f64)>, String) {
     let range = TimeRange::new(when(0), when(1_000_000_000_000)).expect("a range");
     let spec = SamplesSpec { track, range, channel, after: None };
     let ((), mut blocks) = bench.served.capture().samples(&Bench::agent(), spec).await.expect("it reads").expect("numbers");
-    let mut all = Vec::new();
+    let (mut all, mut unit) = (Vec::new(), String::new());
     while let Some(block) = futures_lite::StreamExt::next(&mut blocks).await {
         let block = block.expect("a block");
+        block.unit.as_str().clone_into(&mut unit);
         all.extend(starts(&block).into_iter().zip(block.values.iter().copied()));
     }
-    all
+    (all, unit)
+}
+
+/// Series of one run from session time 0 on, each with its name, its unit, its period and its channels, none filled yet.
+pub(crate) async fn empty(bench: &Bench, asked: &[(&str, &str, &str, u16)]) -> Vec<TrackRef> {
+    let of = |(called, unit, period, channels): &(&str, &str, &str, u16)| series(called, unit, sampled(0, period, *channels));
+    make(bench, tracks(None, asked.iter().map(of).collect())).await
+}
+
+/// Appends `values` to `track`, where its samples end or at session time `at` in ns.
+pub(crate) async fn more(bench: &Bench, track: TrackRef, values: &[f64], at: Option<i64>) {
+    fill(bench, track, values, at.map(when)).await.expect("they go on");
 }
 
 /// Two tones on one run, `x` and `y`, a second at 48 kHz, filled in blocks as a script does.

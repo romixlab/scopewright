@@ -348,10 +348,18 @@ fn heat_map(settings: &HeatMapSettingsOwned) -> Said {
     Said { brief, facets }
 }
 
-/// An operator's settings in words: what it takes.
+/// An operator's settings in words: what it makes. An integral says where it starts.
 fn operator(settings: &OperatorSettingsOwned) -> Said {
     let brief = match settings.operator {
         Operator::Channel(channel) => format!("channel {}", channel.get().saturating_add(1)),
+        Operator::Sum(_) => "sum of two tracks".to_owned(),
+        Operator::Difference(_) => "difference of two tracks".to_owned(),
+        Operator::Product(_) => "product of two tracks".to_owned(),
+        Operator::Ratio(_) => "ratio of two tracks".to_owned(),
+        Operator::Scale { factor, offset } => crate::operator::scale_words(factor, offset),
+        Operator::Absolute => "absolute value".to_owned(),
+        Operator::Derivative => "change per second".to_owned(),
+        Operator::Integral => "integral, at 0 anew after a gap".to_owned(),
         Operator::Unknown(_) => return Said { brief: String::new(), facets: Vec::new() },
     };
     Said { facets: vec![Facet::plain("takes", brief.clone())], brief }

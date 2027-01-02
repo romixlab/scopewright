@@ -90,7 +90,7 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
     entries.extend(analyse_entries(captures, track));
     entries.extend(crate::scripted::analyse_entries(store, track, &known.analysis_scripts));
     entries.extend(crate::programmed::analyse_entries(store, track, &known.programs));
-    entries.extend(crate::operator::operator_entries(store, track, &known.operators));
+    entries.extend(crate::operator::operator_entries(captures, track, &known.operators));
     entries
 }
 

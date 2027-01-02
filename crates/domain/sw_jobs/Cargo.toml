@@ -66,6 +66,8 @@ sw_settings = { workspace = true }
 sw_sound = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+# what the unit of a product or a quotient of two tracks is (TL-283)
+ww_quantity = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 # the API snapshots a rate's filter needs (TL-17)
 ww_snapshots = { workspace = true }

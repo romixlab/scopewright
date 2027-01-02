@@ -31,6 +31,7 @@ fn producers() -> Vec<&'static str> {
         crate::packets::KIND.producer,
         crate::burst_groups::KIND.producer,
         crate::operator::KIND.producer,
+        crate::operator::COMPUTED,
         crate::scripted::KIND.producer,
         crate::programmed::KIND.producer,
     ]);
@@ -152,6 +153,12 @@ pub(crate) struct Anew {
 }
 
 impl Anew {
+    /// The run to read in place of `run`: the one written anew, `run` itself where it stays; `None` where its new one did
+    /// not begin.
+    fn now(&self, run: RunId) -> Option<RunId> {
+        self.runs.get(&run).map_or(Some(run), |anew| anew.map(|(_, run)| run))
+    }
+
     /// Notes that the results written to `runs` did not begin because of `error`, one of `producer`.
     fn refuse(&mut self, runs: Vec<RunId>, (producer, error): (&str, CallError<SessionError>)) {
         not_resumed(producer, &error);
@@ -174,29 +181,28 @@ impl Recipes {
         let mut anew = Anew::default();
         while let Some(at) = next(&pending) {
             let recipe = pending.swap_remove(at);
-            let input = anew.runs.get(&recipe.input_run).copied();
-            if input.is_none() && held(&recipe) {
+            let second = second_of(&recipe);
+            let is_anew = |run: RunId| anew.runs.contains_key(&run);
+            let input_anew = is_anew(recipe.input_run);
+            if !input_anew && !second.is_some_and(is_anew) && held(&recipe) {
                 continue;
             }
-            let input_run = match input {
-                None => recipe.input_run,
-                Some(Some((_, run))) => run,
-                Some(None) => {
-                    anew.runs.insert(recipe.run, None);
-                    continue;
-                }
+            let reads = anew.now(recipe.input_run).zip(second.map_or(Some(None), |second| anew.now(second).map(Some)));
+            let Some((input_run, second)) = reads else {
+                anew.runs.insert(recipe.run, None);
+                continue;
             };
-            let mut together = of_one_job(&mut pending, &recipe, |other| input.is_some() || !held(other));
+            let mut together = of_one_job(&mut pending, &recipe, |other| input_anew || !held(other));
+            let input = TrackRef { run: input_run, track: recipe.input_track };
             together.push(recipe);
-            let input = |recipe: &DerivedOwned| TrackRef { run: input_run, track: recipe.input_track };
-            begin(session, (&together, input), &mut anew);
+            begin(session, (&together, (input, second)), &mut anew);
         }
         anew
     }
 }
 
 /// Takes out of `pending` the recipes that run as one job with `recipe`: the `wanted` channels of the same run, as a
-/// split begins them. None for a producer other than the operators.
+/// split begins them. None for a producer other than the channels'.
 fn of_one_job(pending: &mut Vec<DerivedOwned>, recipe: &DerivedOwned, wanted: impl Fn(&DerivedOwned) -> bool) -> Vec<DerivedOwned> {
     if recipe.producer.as_str() != crate::operator::KIND.producer {
         return Vec::new();
@@ -208,19 +214,25 @@ fn of_one_job(pending: &mut Vec<DerivedOwned>, recipe: &DerivedOwned, wanted: im
     pending.extract_if(.., of_run).collect()
 }
 
-/// Begins the results of `recipes`, of one producer over the one input `input` names, and notes in `anew` what came of
-/// it.
-fn begin<H: Host>(session: (&Arc<H>, ActorId), (recipes, input): (&[DerivedOwned], impl Fn(&DerivedOwned) -> TrackRef), anew: &mut Anew) {
+/// The run that the result of `recipe` reads beside its input; `None` for one that reads its input alone.
+fn second_of(recipe: &DerivedOwned) -> Option<RunId> {
+    let is_computed = recipe.producer.as_str() == crate::operator::COMPUTED;
+    is_computed.then(|| crate::operator::second_read(recipe.settings.as_slice())).flatten()
+}
+
+/// Begins the results of `recipes`, of one producer over the one `input`, and beside it a track of run `second` for an
+/// operator of two, and notes in `anew` what came of it.
+fn begin<H: Host>(session: (&Arc<H>, ActorId), (recipes, (input, second)): (&[DerivedOwned], (TrackRef, Option<RunId>)), anew: &mut Anew) {
     let Some(first) = recipes.first() else { return };
     let producer = first.producer.as_str();
-    let begun = if producer == crate::operator::KIND.producer {
+    let begun = if [crate::operator::KIND.producer, crate::operator::COMPUTED].contains(&producer) {
         let settings: Vec<&[u8]> = recipes.iter().map(|recipe| recipe.settings.as_slice()).collect();
-        crate::operator::again(session, input(first), &settings).map(|begun| {
+        crate::operator::again(session, (input, second), (producer, &settings)).map(|begun| {
             let runs = begun.outputs.into_iter().map(|output| output.run).collect();
             (begun.job, runs)
         })
     } else {
-        again(session, first, input(first)).map(|(job, run)| (job, vec![run]))
+        again(session, first, input).map(|(job, run)| (job, vec![run]))
     };
     match begun {
         Ok((job, runs)) => {
@@ -231,9 +243,12 @@ fn begin<H: Host>(session: (&Arc<H>, ActorId), (recipes, input): (&[DerivedOwned
     }
 }
 
-/// The recipe of `pending` to run first: one whose input no other pending recipe writes. `None` once none is left.
+/// The recipe of `pending` to run first: one that reads nothing another pending recipe writes. `None` once none is left.
 fn next(pending: &[DerivedOwned]) -> Option<usize> {
-    let first = pending.iter().position(|recipe| pending.iter().all(|other| other.run != recipe.input_run));
+    let first = pending.iter().position(|recipe| {
+        let second = second_of(recipe);
+        pending.iter().all(|other| other.run != recipe.input_run && Some(other.run) != second)
+    });
     // Recipes that read each other in a ring cannot come from one session; they run as listed.
     first.or_else(|| (!pending.is_empty()).then_some(0))
 }

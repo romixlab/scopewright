@@ -34,7 +34,7 @@ pub(crate) mod whole;
 pub(crate) use begin::{Begun, On, start_all};
 pub(crate) use found::{Found, Recording, found};
 pub use keep::{adopt_unsaved, bound_unsaved};
-pub(crate) use keep::{keep, keep_one};
+pub(crate) use keep::{keep, keep_one, unsaved};
 pub(crate) use leave::leave;
 pub(crate) use span::Window;
 
@@ -111,6 +111,11 @@ pub(crate) trait Producer: Send + 'static {
 
     /// What it wrote so far: bursts, windows.
     fn written(&self) -> u64;
+
+    /// The track it reads beside its input, for one of two (TL-283): its job waits for that one too while it is written.
+    fn second(&self) -> Option<TrackRef> {
+        None
+    }
 
     /// Reads what the input holds sealed since the last step, what its writer sealed meanwhile included, and writes
     /// what it closes, sealed, so the store's readers find it.

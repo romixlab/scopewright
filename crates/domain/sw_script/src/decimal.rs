@@ -390,8 +390,10 @@ fn kept(number: Decimal, unit: &DynUnit, like: &[&DynQuantity]) -> Option<DynQua
     same.or_else(|| number.quantity(unit))
 }
 
-/// The named unit of SI for `dim`: the one of the dimension's own quantity (a watt, no volt-ampere) before others.
-fn named(dim: &DimOwned) -> Option<DynUnit> {
+/// The named unit of SI for `dim`: the one of the dimension's own quantity (a watt, no volt-ampere) before others. `None` where
+/// none has a name.
+#[must_use]
+pub fn named(dim: &DimOwned) -> Option<DynUnit> {
     let units = ww_si::units::ALL.iter().copied().filter_map(|expr| match expr {
         UnitExpr::Named(def) => Some((expr, *def)),
         _ => None,

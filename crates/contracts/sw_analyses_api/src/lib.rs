@@ -344,8 +344,8 @@ pub trait AnalysesApi {
     ///   of an ID range.
     /// - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264):
     ///   CAN frames per ID.
-    /// - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run
-    ///   still recorded until that ends.
+    /// - An operator makes a series of a series track sample by sample (TL-283): one of its channels, its sum
+    ///   or product with a second track, its integral. It follows a run still recorded until that ends.
     /// - A packet lane holds the frames of a capture that pass a display filter (NET-7): the packets of one connection. A
     ///   filter that is none is refused with the place and the reason.
     /// - Groups of bursts read a bursts track and the series it was found in (TL-388): a span per burst with its decay time,
@@ -417,6 +417,47 @@ pub trait AnalysesApi {
     /// computed it.
     #[effect(edit, job)]
     fn set_span(track: TrackId, span: Option<TimeRange>) -> Result<JobId, SessionError>;
+
+    /// Adds series track `second` to series track `track` (TL-283): a track of its own under `track`, over every run
+    /// placed on it, that follows a recording. `second` is read at the times of `track`, straight between its samples;
+    /// where it has a gap or does not reach, the result has a gap. Answers the new track, or the one that does this
+    /// already. Refused with the reason for tracks of two quantities or two clocks, of 2 channels and 3, or that are no
+    /// series of real numbers held in the project.
+    #[effect(edit, job)]
+    fn sum(track: TrackRef, second: TrackId) -> Result<TrackRef, SessionError>;
+
+    /// Takes series track `second` from series track `track` (TL-283), read and refused as [Self::sum] says.
+    #[effect(edit, job)]
+    fn difference(track: TrackRef, second: TrackId) -> Result<TrackRef, SessionError>;
+
+    /// Multiplies series track `track` by series track `second` (TL-283), read as [Self::sum] says; any two units go
+    /// together: volts and amperes give watts.
+    #[effect(edit, job)]
+    fn product(track: TrackRef, second: TrackId) -> Result<TrackRef, SessionError>;
+
+    /// Divides series track `track` by series track `second` (TL-283), read as [Self::sum] says: volts and amperes give
+    /// ohms. Where `second` is 0 the result has a gap.
+    #[effect(edit, job)]
+    fn ratio(track: TrackRef, second: TrackId) -> Result<TrackRef, SessionError>;
+
+    /// Multiplies each value of series track `track` by `factor` and adds `offset`, in the track's unit (TL-283).
+    /// Answers the new track, or the one that does this already.
+    #[effect(edit, job)]
+    fn scale(track: TrackRef, factor: f64, offset: f64) -> Result<TrackRef, SessionError>;
+
+    /// Makes a track of the values of series track `track` without their sign (TL-283).
+    #[effect(edit, job)]
+    fn absolute(track: TrackRef) -> Result<TrackRef, SessionError>;
+
+    /// Makes a track of the change of series track `track` per second (TL-283), from each sample to the next, in its
+    /// unit by seconds. The first sample and the first after a gap have none.
+    #[effect(edit, job)]
+    fn derivative(track: TrackRef) -> Result<TrackRef, SessionError>;
+
+    /// Makes a track of the running integral of series track `track` over time (TL-283), in its unit times seconds:
+    /// amperes give coulombs. It is 0 at the first sample and starts at 0 anew after each gap.
+    #[effect(edit, job)]
+    fn integral(track: TrackRef) -> Result<TrackRef, SessionError>;
 }
 
 /// `Analyses`, the area as an async trait that `sw_commands` implements.
