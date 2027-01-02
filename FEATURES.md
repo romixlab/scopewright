@@ -492,6 +492,11 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [SHR-2 Look at a project of another PC by a link](features/shr/SHR-2-open-shared.md): File, Open link… opens a project shared from another PC to look at; new data comes in while it is recorded there.
 - 🧪 [SHR-3 See who looks at a shared project](features/shr/SHR-3-see-who-looks.md): The owner and the guests of a link see each other's pointer and selection with the name, and may follow each other's view.
 
+## Website (`WEB`)
+
+- 🚧 [WEB-1 Frame of the website](features/web/WEB-1-frame-of-the-website.md): `just site` makes the website's static pages from `site/`, held to the feature files, the release's manifest, their links and their size.
+- 📋 [WEB-2 Publish the website](features/web/WEB-2-publish-the-website.md): A release uploads the website's pages with the web app, the files with a hash in their name first and the pages last.
+
 ## Dropped and superseded
 
 - ❌ [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets. Superseded by DATA-1.

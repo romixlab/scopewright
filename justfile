@@ -64,9 +64,24 @@ web:
 web-serve address:
     cargo run --locked --package sw_web_cli -- serve {{ address }}
 
-# Test the web build in headless Chromium and Firefox, after `just web`; the pictures go to target/web-tests
+# RELEASE is the release's stable.json with stable.json.minisig beside it. FLAGS go to `sw-site build`, such as
+# `--web target/web/manifest.json` or `--preview`.
+# Make the website's pages into target/site, at the tag of the release they offer (WEB-1)
+site release *flags:
+    cargo run --locked --package sw_site_cli -- build --release {{ release }} {{ flags }}
+
+# Make the website's pages as they are now, with the newest stable release, to look at with `just site-serve`
+site-preview:
+    curl -sSfL --create-dirs --output-dir target/site-release --remote-name-all https://github.com/romixlab/scopewright/releases/latest/download/stable.json https://github.com/romixlab/scopewright/releases/latest/download/stable.json.minisig
+    {{ just_executable() }} site target/site-release/stable.json --preview
+
+# Serve target/site, with the app of target/web under it, on one address of this PC until Ctrl+C
+site-serve address:
+    cargo run --locked --package sw_site_cli -- serve {{ address }}
+
+# Test the web build and the website in headless Chromium and Firefox, after `just web`; the pictures go to target/web-tests
 test-web:
-    cargo nextest run --locked --package sw_web_cli --run-ignored only --no-capture
+    cargo nextest run --locked --package sw_web_cli --package sw_site_cli --run-ignored only --no-capture
 
 # Refresh the kittest image snapshots after an intended visual change (then commit tests/snapshots/*.png)
 snapshots:

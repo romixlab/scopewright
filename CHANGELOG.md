@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `just site` makes the website's pages from `site/`, and refuses untrue claims, dead links and oversized pages (WEB-1).
 - A recording not resumed after a replug tells when and why on its lane and in Sources (TL-4).
 - "Record on" there tries again to go on with such a recording, onto the same tracks (TL-4).
 - `session.inputs.record_on` tries such a recording again; `stuck` in `session.inputs.list` says why it stopped (TL-4).

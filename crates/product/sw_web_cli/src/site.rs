@@ -79,7 +79,11 @@ pub fn app_folder(version: &str) -> String {
 }
 
 /// Writes the file `path` under `out`, with its compressed files beside it where it `packs`; its line in the manifest.
-fn write_entry(out: &Path, path: String, bytes: &[u8], packs: bool) -> Result<FileEntry, Error> {
+///
+/// # Errors
+///
+/// [Error::File] for a file that cannot be written.
+pub fn write_entry(out: &Path, path: String, bytes: &[u8], packs: bool) -> Result<FileEntry, Error> {
     write_file(&out.join(&path), bytes)?;
     let [mut gz, mut br] = [None, None];
     if packs {
@@ -150,7 +154,8 @@ fn packed_file(out: &Path, path: &str, packed: &[u8], original: &[u8]) -> Result
 }
 
 /// The SHA-256 of `bytes` in hex.
-fn sha256(bytes: &[u8]) -> String {
+#[must_use]
+pub fn sha256(bytes: &[u8]) -> String {
     let mut hex = String::new();
     for byte in Sha256::digest(bytes) {
         write!(hex, "{byte:02x}").expect("a string takes every write");
@@ -159,7 +164,11 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 /// `bytes` compressed with gzip, the same in every run: no name and no time is in it.
-fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+///
+/// # Errors
+///
+/// None in practice: it writes to memory.
+pub fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
     out.write_all(bytes)?;
     out.finish()

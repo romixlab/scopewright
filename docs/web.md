@@ -29,8 +29,9 @@ is `API_PATHS` in `crates/product/sw_web_cli/src/site.rs`.
 `just web-serve 10.156.97.2:8000` serves the folder on one address of your PC until you press Ctrl+C. It listens on
 that address only. Give the address of the network that the browser and the device share.
 
-The app is at `/run/`. The address `/` has no page in this folder, so this server sends the browser on to `/run/`, with
-everything after the `?`.
+The app is at `/run/`. The address `/` belongs to the website, whose pages
+[site/README.md](../site/README.md) explains. It has no page in this folder, so this server sends the browser on to
+`/run/`, with everything after the `?`.
 
 ## What a server must send
 

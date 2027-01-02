@@ -1,0 +1,47 @@
+[package]
+name = "sw_site_cli"
+description = "Builds the website's static pages from site/, holds them to the feature files, their links and their size, and serves them to look at"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "sw-site"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+jiff = { workspace = true }
+# the changelog as Markdown; its HTML is written here, with an anchor per version
+pulldown-cmark = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# the file server and the compressed files, as for the web build
+sw_web_cli = { workspace = true }
+toml = { workspace = true, features = ["parse"] }
+vc_build = { workspace = true }
+vc_complete = { workspace = true }
+vc_ui = { workspace = true }
+# reads the release's signed manifest, as the app's updater does
+ve_release = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[build-dependencies]
+# the commit that `sw-site --version` names
+vc_build = { workspace = true }
+
+[dev-dependencies]
+# its colours are Color32
+egui = { workspace = true }
+# the browsers that open the front page
+sw_web_testkit = { workspace = true }
+tempfile = { workspace = true }
+# the app's colours, which the pages take over
+ve_theme = { workspace = true }
+
+[lints]
+workspace = true

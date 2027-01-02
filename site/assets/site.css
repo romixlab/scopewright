@@ -1,0 +1,98 @@
+/* The colours are the app's own (ve_theme): a test compares them. */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f6;
+  --surface: #efefef;
+  --surface-raised: #ffffff;
+  --line: #d0d0d0;
+  --line-strong: #a8a8a8;
+  --text: #1a1a1a;
+  --text-muted: #666666;
+  --red: #c8141c;
+  --focus: #4a4a4a;
+  --good: #046e30;
+  --warn: #775403;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f10;
+    --surface: #161617;
+    --surface-raised: #212123;
+    --line: #2a2a2b;
+    --line-strong: #4a4a4a;
+    --text: #ececec;
+    --text-muted: #9a9a9a;
+    --red: #f24c44;
+    --focus: #a8a8a8;
+    --good: #58cd78;
+    --warn: #e4a409;
+  }
+}
+
+@font-face { font-family: "Plex Sans"; font-weight: 400; font-display: swap; src: url("{{asset:plex-sans-400.woff2}}") format("woff2"); }
+@font-face { font-family: "Plex Sans"; font-weight: 600; font-display: swap; src: url("{{asset:plex-sans-600.woff2}}") format("woff2"); }
+@font-face { font-family: "Plex Mono"; font-weight: 400; font-display: swap; src: url("{{asset:plex-mono-400.woff2}}") format("woff2"); }
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto;
+  max-width: 60rem;
+  padding: 0 1.25rem;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 1.0625rem/1.6 "Plex Sans", system-ui, sans-serif;
+}
+h1, h2, h3 { font-weight: 600; line-height: 1.25; text-wrap: balance; }
+h1 { margin: 2.5rem 0 1rem; font-size: clamp(2rem, 6vw, 3rem); }
+h2 { margin: 2.5rem 0 .75rem; font-size: 1.5rem; }
+h3 { margin: 1.5rem 0 .5rem; font-size: 1.0625rem; }
+p, li { max-width: 42rem; }
+img { display: block; }
+a { color: inherit; text-decoration-color: var(--red); text-decoration-thickness: .1em; text-underline-offset: .2em; }
+a:hover { color: var(--red); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+code { font-family: "Plex Mono", ui-monospace, monospace; font-size: .9em; }
+.skip { position: absolute; left: -99rem; }
+.skip:focus { left: 1rem; top: 1rem; padding: .5rem 1rem; background: var(--surface-raised); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 2rem; padding: 1.25rem 0; border-bottom: 1px solid var(--line); }
+nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+nav a { padding: .5rem 0; }
+footer { margin-top: 4rem; padding: 1.25rem 0 2.5rem; border-top: 1px solid var(--line); color: var(--text-muted); font-size: .9375rem; }
+.lead { font-size: 1.25rem; }
+.preview { margin: 1rem 0 0; padding: .75rem 1rem; max-width: none; border: 2px solid var(--warn); }
+
+.command { display: flex; flex-wrap: wrap; border: 1px solid var(--line-strong); background: var(--surface-raised); }
+.command code { flex: 1 1 20rem; min-width: 0; padding: .75rem 1rem; overflow-x: auto; white-space: nowrap; }
+button, .button {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: .5rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+button:hover, .button:hover { border-color: var(--red); color: var(--text); }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+
+.state, .yours { display: inline-block; padding: 0 .5rem; border: 1px solid currentcolor; border-radius: 4px; color: var(--text-muted); font-size: .875rem; font-weight: 400; }
+.state.good { color: var(--good); }
+.state.warn { color: var(--warn); }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; }
+th, td { padding: .5rem 1rem .5rem 0; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { font-weight: 600; }
+
+summary { padding: .5rem 0; cursor: pointer; }
+.versions { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: 0; list-style: none; }
+.changes h2 { padding-top: 1rem; border-top: 1px solid var(--line); }
+.changes time { color: var(--text-muted); font-size: 1rem; font-weight: 400; }
+.changes li { margin-bottom: .25rem; overflow-wrap: anywhere; }
+@media print { header nav, .command button { display: none; } }
