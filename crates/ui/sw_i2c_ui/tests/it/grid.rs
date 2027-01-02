@@ -7,7 +7,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use sw_api::sw_library_api::Library as _;
-use sw_device_panels::PanelApi;
 use sw_fake_device::I2cStep;
 use sw_i2c_ui::{BusState, BusTile, TileBus};
 use sw_panel_testkit::until;
@@ -22,8 +21,8 @@ const NOBODY: u8 = 0x50;
 /// The tile of [BUS], which is on, with the chip at `address` picked.
 fn tile(bench: &Bench, address: u8) -> Harness<'static, BusTile> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let pins = PanelApi::on(&bench.commands, runtime.clone());
-    let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
+    let asking = bench.asking(&runtime);
+    let tile = BusTile::new(bench.api.clone().promises(runtime), asking, ROLE, BUS).expect("a bus");
     let mut h = sw_ui_testkit::settled(vec2(1000.0, 900.0), manual, BusTile::ui, tile);
     until_bus(&mut h, "the bus and its file", |bus| bus.state() != BusState::Reading && bus.file().is_some());
     h.state_mut().bus_mut().pick(Some(at(address)));

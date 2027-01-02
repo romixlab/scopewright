@@ -111,6 +111,8 @@ mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
 #[cfg(not(target_arch = "wasm32"))]
+mod scale;
+#[cfg(not(target_arch = "wasm32"))]
 mod scripted;
 mod scripts;
 mod seats;
@@ -125,6 +127,7 @@ mod stage;
 mod stage_panel;
 mod start_page;
 mod start_script;
+mod stuck;
 mod table;
 mod table_context;
 mod table_heads;
@@ -243,6 +246,9 @@ pub struct TimelinePanel {
     /// Transient: the commentary lane's changes on their way to the session.
     #[serde(skip)]
     sending: Sending,
+    /// Transient: the recordings asked to go on, on their way to the session.
+    #[serde(skip)]
+    record_on: stuck::RecordOn,
     /// Transient: built at the first frame that finds a track in the store.
     #[serde(skip)]
     drawn: Option<Drawn>,
@@ -491,9 +497,7 @@ impl Widget for TimelinePanel {
         let session = self.demo_session(&commands, now, key);
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
-        drawn.marks.send(ui.ctx(), self.api.as_ref());
-        drawn.rows.send(ui.ctx(), self.api.as_ref());
-        drawn.keep.send(ui.ctx(), self.api.as_ref());
+        on_lanes::send(ui.ctx(), self.api.as_ref(), drawn);
         #[cfg(not(target_arch = "wasm32"))]
         drawn.filters.send(ui.ctx(), self.api.as_ref(), &commands);
         let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)), &mut self.scripts.asker);
@@ -525,6 +529,7 @@ impl Widget for TimelinePanel {
         self.start.publish(ui.ctx(), key, || transport::State::of(&drawn.view, drawn.run(now), now.records));
         transport::now::tell(ui.ctx(), key, (commands.focused(), &drawn.view, self.playback.played_without()));
         let (mut chosen, not_drawn) = chosen(ui, shown, card);
+        self.record_on.frame(ui.ctx(), self.api.as_ref(), (&heads, &mut chosen.0));
         let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen);
         hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();

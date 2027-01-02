@@ -11,7 +11,6 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::SbuFunction;
 use sw_api::Caller;
 use sw_commands::Commands;
-use sw_device_panels::PanelApi;
 use sw_fake_device::{FakeI2c, I2cLine, I2cStep};
 use sw_i2c::control::SPEED_MAX;
 use sw_i2c_ui::{BusState, BusTile};
@@ -31,8 +30,8 @@ type Tile = Harness<'static, BusTile>;
 /// The tile of `bus`, drawn until the device was read.
 fn open(commands: &Commands, api: Caller, bus: &str, size: Vec2) -> Tile {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let pins = PanelApi::on(commands, runtime.clone());
-    let tile = BusTile::new(api.promises(runtime), pins, ROLE, bus).expect("a bus");
+    let asking = crate::asking(commands, &runtime);
+    let tile = BusTile::new(api.promises(runtime), asking, ROLE, bus).expect("a bus");
     let mut h = sw_ui_testkit::settled(size, manual, BusTile::ui, tile);
     until(&mut h, "the bus", |h| state(h) != BusState::Reading);
     h

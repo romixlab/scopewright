@@ -3,7 +3,7 @@
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key, Shown};
 use crate::parts::Input;
-use crate::{mode, tracks};
+use crate::{missed, mode, tracks};
 use egui::{CollapsingHeader, Ui};
 use sw_api::sw_devices_api::LABEL_MAX;
 use sw_api::sw_session_api::{
@@ -126,10 +126,11 @@ fn quality(ui: &mut Ui, shown: &Shown, input: Input<'_>) -> Option<Ask> {
         let picked = rate(ui, info, input.off);
         picked.or(bits(ui, info, input.off))
     };
+    let kept = missed::choice(ui, input);
     if let Some(second) = info.second {
         room(ui, shown, second);
     }
-    picked.map(|format| Ask::SetFormat(input.source.source.clone(), format))
+    picked.map(|format| Ask::SetFormat(input.source.source.clone(), format)).or(kept)
 }
 
 /// The rate and bits of an input that tells no other.
@@ -384,6 +385,8 @@ mod tests {
             mode: InputMode::Exclusive,
             sharing: None,
             asks_rates: false,
+            missed: None,
+            stuck: None,
         }
     }
 

@@ -10,6 +10,7 @@ use im_promise::Manual;
 use std::sync::Arc;
 use sw_commands::SettledTasks;
 
+pub mod asked;
 mod gpu;
 
 pub use gpu::GpuRest;

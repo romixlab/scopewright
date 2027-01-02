@@ -4,6 +4,8 @@
 //! `log` lands in the same run, through the bridges. `LOGWEAVER_LOG` selects what is recorded, as
 //! `info,sw_commands=debug`; `RUST_LOG` selects what of `tracing` the console prints. Both are info without it.
 
+mod left;
+
 use exact_units::{Bytes, Secs};
 use logweaver::files::Keep;
 use logweaver::{Echo, FinishError, Logging, PassedWhy, StartError};
@@ -133,7 +135,8 @@ impl Log {
     /// Starts the log under `root`, the app's data folder: `logs/scopewright`, one file a day.
     ///
     /// A second window logs beside the first, in `logs/scopewright_1`. So does a run whose first project cannot be
-    /// read or was begun by a release with another file format: [`Log::notices`].
+    /// read or was begun by a release with another file format: [`Log::notices`]. The projects beside this run's are held to
+    /// the same keep rule, and go whole.
     ///
     /// # Errors
     ///
@@ -151,6 +154,10 @@ impl Log {
             .echo(Echo::to(Level::Info, ToLast))
             .start()
             .map_err(LogError::Start)?;
+        if let Some(own) = logging.path() {
+            let rule = left::Rule { age_max: LOG_AGE_MAX, bytes_max: LOG_SIZE_MAX };
+            left::clear(own, logging.passed_over(), rule, std::time::SystemTime::now());
+        }
         Ok(Self { logging })
     }
 

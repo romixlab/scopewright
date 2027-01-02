@@ -2900,6 +2900,53 @@
         ]
       }
     },
+    "session.inputs.record_on": {
+      "description": "Has the recording of `source` go on, which did not by itself though its device came back (TL-4): `list` tells it as `stuck`. The stream is tried again at once, onto the same tracks; `list` tells how that ends. Refused while nothing of it is stuck: one whose device is away goes on by itself once it is back.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.inputs.set_mode": {
       "description": "Sets how the next recordings of `source` use it (REC-23): alone, or shared with other programs where `list` tells its `sharing`. Kept with the source's device. Refused with [SessionError::Records] while it records, and with [SessionError::NoReading] where it does not offer `mode`.",
       "effects": [
@@ -36729,6 +36776,28 @@
         "asks_rates": {
           "type": "boolean",
           "description": "Whether it tells its rates and bits only once it is asked for them, because that opens a sound card alone for a moment: `choices` is empty until then."
+        },
+        "missed": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/InputFormat"
+            }
+          ],
+          "description": "The rate and bits it was asked for that its device does not offer any more: `format` is used in their place. `None` while it is used as asked, and once `set_format` chose another, also the one in use (REC-22)."
+        },
+        "stuck": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/InputStuck"
+            }
+          ],
+          "description": "Why its recording did not go on though its device came back (TL-4); `None` while it records, waits for its device, or does not record."
         }
       },
       "required": [
@@ -36986,6 +37055,35 @@
       ],
       "description": "Where an input stands now.",
       "title": "InputState"
+    },
+    "InputStuck": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When the last try failed. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What did not open and why, in words. At most 256 bytes of UTF-8."
+        },
+        "is_trying": {
+          "type": "boolean",
+          "description": "Whether it is tried again now."
+        }
+      },
+      "required": [
+        "at",
+        "why",
+        "is_trying"
+      ],
+      "additionalProperties": false,
+      "description": "A recording that waits though its device is there: the stream did not open again.",
+      "title": "InputStuck"
     },
     "InputUser": {
       "type": "object",

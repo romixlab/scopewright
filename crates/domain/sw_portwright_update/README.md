@@ -13,7 +13,11 @@ crate adds three things:
 - the dongles that wait in their bootloader since an update of this run of the app broke: the next try finishes them;
 - errors in words of the app, without Portwright's commands.
 
+`PortwrightFiles` names the released firmware file of the version a dongle runs, which reads its log (LOG-1). The
+address is made of Portwright's repository, the version's numbers and the variant; nothing else of the device gets into
+it. The file is used only after Portwright's checks of the sum, the signature, the version and the variant.
+
 It opens its own connection to the dongle: whoever calls it closes the session's first.
 
-The tests run against Portwright's simulated boards and a release signed with a key of their own. No test reaches USB
-or the network.
+The tests run against Portwright's simulated boards and a release signed with a key of their own. The
+released firmware files come from a server on the loopback address. No test reaches USB or the network.

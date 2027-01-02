@@ -53,6 +53,12 @@ pub trait InputsApi {
     #[effect(edit)]
     fn when_back(source: SourceRef<'i>, then: WhenBack) -> Result<(), SessionError>;
 
+    /// Has the recording of `source` go on, which did not by itself though its device came back (TL-4): `list` tells it
+    /// as `stuck`. The stream is tried again at once, onto the same tracks; `list` tells how that ends. Refused while
+    /// nothing of it is stuck: one whose device is away goes on by itself once it is back.
+    #[effect(edit)]
+    fn record_on(source: SourceRef<'i>) -> Result<(), SessionError>;
+
     /// Sets how the next recordings of `source` use it (REC-23): alone, or shared with other programs where `list`
     /// tells its `sharing`. Kept with the source's device. Refused with [SessionError::Records] while it records, and
     /// with [SessionError::NoReading] where it does not offer `mode`.

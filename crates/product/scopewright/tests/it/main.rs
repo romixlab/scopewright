@@ -12,6 +12,7 @@ mod always;
 mod analysis;
 #[cfg(target_os = "linux")]
 mod apart;
+mod asked;
 mod at_playhead;
 mod audio_input;
 #[cfg(windows)]

@@ -26,6 +26,13 @@ pub(crate) fn pointed(ui: &mut egui::Ui, (commands, api): (&Commands, Option<&Ap
     frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), orientation);
 }
 
+/// Sends what the person changed on the lanes of `drawn` to `api`: the marks, the names of rows and the keep rules.
+pub(crate) fn send(ctx: &egui::Context, api: Option<&Api>, drawn: &mut Drawn) {
+    drawn.marks.send(ctx, api);
+    drawn.rows.send(ctx, api);
+    drawn.keep.send(ctx, api);
+}
+
 impl TimelinePanel {
     /// The entries the panel puts in a lane's menu and in the selection's (TL-255), over the session's store.
     #[cfg(not(target_arch = "wasm32"))]
@@ -44,12 +51,19 @@ impl TimelinePanel {
         (Some(lanes), Some(spans))
     }
 
-    /// What the heads of the session's result lanes and sound tracks hold.
+    /// What the heads of the session's result lanes, sound tracks and stuck recordings hold.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn heads(&self, commands: &Commands) -> Heads {
-        let Some(analyses) = &self.analyses else { return Heads::default() };
+        let waiting = commands.waiting_lanes();
+        let Some(analyses) = &self.analyses else {
+            return Heads { waiting, ..Heads::default() };
+        };
         let heads = analyses.heads(commands.captures().store(), self.wall_zero());
-        Heads { sounds: self.sounds.heads(commands, &self.playback), ..heads }
+        Heads {
+            sounds: self.sounds.heads(commands, &self.playback),
+            waiting,
+            ..heads
+        }
     }
 
     /// Follows the sound tracks of the project `commands` shows, and leaves out of what plays those the person chose not
@@ -71,7 +85,7 @@ impl TimelinePanel {
     }
 
     /// The states of the lanes the store does not tell of: a result that failed, and why (TL-315), or computes
-    /// (TL-361), and a recording that waits for its device (REC-19).
+    /// (TL-361), and a recording that waits for its device (REC-19) or did not go on with it (TL-4).
     pub(crate) fn lane_states(&self, commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
         let waiting = sw_linked_ui::live::waiting(commands);
         #[cfg(not(target_arch = "wasm32"))]
@@ -88,10 +102,10 @@ impl TimelinePanel {
         Vec::new()
     }
 
-    /// The web build analyses nothing: its heads hold nothing.
+    /// The web build analyses nothing: its heads hold the stuck recordings alone.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn heads(&self, _commands: &Commands) -> Heads {
-        Heads::default()
+    pub(crate) fn heads(&self, commands: &Commands) -> Heads {
+        Heads { waiting: commands.waiting_lanes(), ..Heads::default() }
     }
 
     /// The web build puts no entries in a lane's menu or the selection's: it opens no sound file to analyse.

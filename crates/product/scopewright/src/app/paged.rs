@@ -66,13 +66,14 @@ impl App {
         crate::drawing::show(ctx, drawing);
     }
 
-    /// Opens and saves projects as files of the browser page the app runs in (PLAT-6): `files` reads what the person
+    /// Opens and saves projects as files of the browser page the app runs in (PLAT-6), and firmware files for the Log panel: `files` reads what the person
     /// picked through `picker`, writes the files the browser lets the page write and gives back downloads.
     ///
     /// Returns what says whether a project holds unsaved changes, for the page to ask before it closes.
     pub fn use_page(&mut self, picker: Arc<dyn Picker>, files: Arc<dyn sw_commands::PageFiles>) -> impl Fn() -> bool + use<> {
         let commands = self.session.commands().clone();
-        commands.use_page_files(files);
+        commands.use_page_files(Arc::clone(&files));
+        self.open_firmware_from(Arc::clone(&picker), files);
         self.use_picker(picker);
         move || !commands.unfinished().is_empty()
     }

@@ -3,12 +3,22 @@
 use egui::{Event, Key, OutputCommand, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use futures_lite::future::block_on;
 use portwright_api::SbuFunction;
+use std::sync::Arc;
+use sw_actors::{Actors, Settings};
+use sw_api::sw_api_types::RoleOwned;
+use sw_commands::Commands;
+use sw_devices::FakeHub;
+use sw_mock_portwright::MockPortwright;
 use sw_mock_portwright::mock::ResetCause;
-use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
+use sw_panel_testkit::{Bench, Opened, ROLE, shows, snapshot_options, until};
+use sw_session_host::{Clock as _, SystemClock, Threads};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("portwright-info", "device", vec2(420.0, 540.0));
+    let mut h = bench.open("portwright-info", "device", vec2(420.0, 564.0));
     until(&mut h, "the board", |h| shows(h, "board: Portwright B153 rev B, assumed"));
     h
 }
@@ -191,4 +201,78 @@ fn it_keeps_the_last_values_of_a_dongle_that_left() {
     assert!(h.get_by_label("name").accesskit_node().is_disabled());
     bench.plug();
     until(&mut h, "the dongle to be back", |h| !shows(h, "Not connected."));
+}
+
+/// A session whose hub in memory found the dongle and connected it under [ROLE]; the hub, and the key it lists it by.
+fn on_a_hub() -> (Bench, Arc<FakeHub>, String) {
+    let clock = Arc::new(SystemClock::new());
+    let actors = Actors::new("tester", Settings::default(), clock.now()).expect("the person joins");
+    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+    let bench = Bench { commands, mock: MockPortwright::start() };
+    let hub = Arc::new(FakeHub::new());
+    bench.commands.use_hub(hub.clone());
+    let key = hub.plug("portwright", "A000", bench.mock.api());
+    let (api, cx) = (bench.commands.caller(), CallContext::local());
+    let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("a short role"));
+    block_on(async {
+        let devices = api.hub().devices(&cx).await.expect("the hub lists its devices").into_inner();
+        let device = devices.into_iter().find(|device| device.key.0.as_str() == key).expect("it is plugged in");
+        api.hub().bind(&cx, role.clone(), device.key).await.expect("the role is free");
+        api.hub().connect(&cx, role).await.expect("the hub has the device");
+    });
+    (bench, hub, key)
+}
+
+#[test]
+fn it_shows_the_usb_path_and_follows_it() {
+    let (bench, hub, key) = on_a_hub();
+    let mut h = open(&bench);
+    until(&mut h, "the port", |h| shows(h, "USB path: 3-1"));
+    hub.move_to_port(&key, "usb 3-2.4");
+    until(&mut h, "the other port", |h| shows(h, "USB path: 3-2.4"));
+}
+
+#[test]
+fn without_a_device_list_the_usb_path_says_why_it_is_not_there() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    until_told(&mut h, "USB path", "The device list does not say where it is.");
+}
+
+/// The panel of a dongle that crashed and started 32 times.
+fn crashed(bench: &Bench) -> Harness<'static, Opened> {
+    bench.mock.with(|state| {
+        state.last_reset_cause = ResetCause::Watchdog;
+        state.last_reset_message = "usb task did not answer".to_owned();
+        state.boot_count = 32;
+    });
+    let mut h = open(bench);
+    until(&mut h, "the starts", |h| shows(h, "boots: 32"));
+    // not by the pointer: values that still come in can move the button
+    h.get_by_label("Clear").click_accesskit();
+    until(&mut h, "the question", |h| shows(h, "Send this to portwright0?"));
+    h
+}
+
+#[test]
+fn clearing_the_crash_record_asks_first_and_names_the_boots() {
+    let bench = Bench::start();
+    let mut h = crashed(&bench);
+    assert!(shows(&h, "Data on the device is lost."));
+    assert!(shows(&h, "The count of boots goes back to 0 with the crash record."));
+    assert_eq!(bench.mock.with(|state| state.boot_count), 32, "nothing is sent before the yes");
+    h.get_by_label("Send it").click_accesskit();
+    until(&mut h, "the cleared record", |h| shows(h, "boots: 0"));
+    until(&mut h, "the word of it", |h| shows(h, "The crash record is cleared"));
+    assert!(!shows(&h, "usb task did not answer"));
+}
+
+#[test]
+fn a_no_keeps_the_crash_record() {
+    let bench = Bench::start();
+    let mut h = crashed(&bench);
+    h.get_by_label("Cancel").click_accesskit();
+    until(&mut h, "the no", |h| shows(h, "Not sent: cancelled in the panel."));
+    assert!(shows(&h, "usb task did not answer"));
+    assert_eq!(bench.mock.with(|state| state.boot_count), 32);
 }

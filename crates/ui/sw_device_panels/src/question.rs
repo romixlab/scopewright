@@ -1,10 +1,12 @@
 //! The question before a dangerous call of a device's panel (DEV-34). The panel calls on a caller of its own that asks:
 //! a call the policy asks the person about waits, and the panel shows the question at its foot. Cancel is the default,
-//! under Enter and Escape. The device view asks the same way under its rows (DEV-27).
+//! under Enter and Escape. The device view asks the same way under its rows (DEV-27), and a panel that calls its device or
+//! the hub by itself as [OwnQuestions](crate::OwnQuestions) does.
 
 use crate::firmware::UPDATE;
 use egui::style::ScrollAnimation;
 use egui::{Frame, Key, RichText, Ui};
+use std::collections::BTreeMap;
 use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
@@ -37,6 +39,47 @@ const MEANINGS: [(Effects, &str); 5] = [
     (Effects::PERSIST, "The device keeps it, also without power."),
 ];
 
+/// The area of the commands that bind, connect and move the devices.
+const HUB: &str = "hub.";
+
+/// What a command of the hub asks about: it asks only where another project records the device, or where a rule of the
+/// person's own says so.
+const TAKES: &str = "Another project may record a device that this takes: its recording loses it.";
+
+/// Which questions a panel draws: those about what it calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct About<'a> {
+    /// The role of its device; `None` for a panel that lists all of them.
+    role: Option<&'a str>,
+    /// It calls commands of the hub too.
+    hub: bool,
+}
+
+impl<'a> About<'a> {
+    /// Those about calls of the device of `role`, or an update of its firmware.
+    pub(crate) const fn device(role: &'a str) -> Self {
+        Self { role: Some(role), hub: false }
+    }
+
+    /// Those about calls of the device of `role` and commands of the hub that name that role.
+    pub const fn role(role: &'a str) -> Self {
+        Self { role: Some(role), hub: true }
+    }
+
+    /// Those about commands of the hub, whichever role they name.
+    pub const fn hub() -> Self {
+        Self { role: None, hub: true }
+    }
+
+    /// Whether `question` is one of them.
+    fn is(self, question: &ApprovalOwned) -> bool {
+        if question.path.as_str().starts_with(HUB) {
+            return self.hub && self.role.is_none_or(|role| names_role(&question.args, role));
+        }
+        self.role.is_some_and(|role| is_about(question, role))
+    }
+}
+
 /// The command API of a device's panel, on a caller of its own that asks before a dangerous call.
 pub struct PanelApi {
     pub(crate) api: Api,
@@ -66,10 +109,28 @@ impl PanelApi {
         Self { lanes, ..self }
     }
 
+    /// As [Self::of], but a call that only makes the device keep something asks too: for a panel whose controls do not say
+    /// that they do (DEV-27).
+    pub fn asking_all(cx: &ve_widget::context::Context, home: &Home) -> Option<Self> {
+        let session = commands(cx)?;
+        let runtime = api(cx, home)?.runtime().clone();
+        Some(Self::asking_all_on(&session, runtime))
+    }
+
+    /// The API for a panel over `commands`, its calls promises on `runtime`: as [Self::asking_all], for one in no widget.
+    pub fn asking_all_on(commands: &Commands, runtime: Runtime) -> Self {
+        Self::except(commands, runtime, Effects::NONE)
+    }
+
     /// The API for a panel over `commands`, its calls promises on `runtime`: as [Self::of], for one in no widget.
     pub fn on(commands: &Commands, runtime: Runtime) -> Self {
+        Self::except(commands, runtime, UNASKED)
+    }
+
+    /// The API on a caller that asks, but not about a call of which only `unasked` would ask.
+    fn except(commands: &Commands, runtime: Runtime, unasked: Effects) -> Self {
         let lanes = LaneHost::new(commands.clone(), Home::default(), LaneLooks::default());
-        match commands.asking_except(UNASKED) {
+        match commands.asking_except(unasked) {
             Ok(held) => {
                 let asking = Asking::on(held, runtime);
                 Self { api: asking.api().clone(), asking: Ok(asking), lanes }
@@ -83,30 +144,36 @@ impl PanelApi {
     }
 }
 
-/// The questions about the device of one role.
+/// The questions that the calls of a panel wait for.
 pub(crate) struct Questions {
     asking: Result<Asking, String>,
-    role: String,
     open: Vec<ApprovalOwned>,
-    /// The last one answered here: a read on its way may still have it.
-    answered: Option<ApprovalId>,
+    /// Those answered here that the last read still had: a read on its way may have them too.
+    answered: Vec<ApprovalId>,
     /// The one whose Cancel was given the keyboard.
     focused: Option<ApprovalId>,
     /// Why the questions could not be read, or an answer not given.
     failed: Option<String>,
+    /// What a call does besides what its effects say, by its item.
+    also: BTreeMap<&'static str, &'static str>,
 }
 
 impl Questions {
-    /// The questions that calls to the device of `role` wait for, on the caller `asking`.
-    pub(crate) fn new(asking: Result<Asking, String>, role: String) -> Self {
+    /// The questions that calls on the caller `asking` wait for.
+    pub(crate) fn new(asking: Result<Asking, String>) -> Self {
         Self {
             asking,
-            role,
             open: Vec::new(),
-            answered: None,
+            answered: Vec::new(),
             focused: None,
             failed: None,
+            also: BTreeMap::new(),
         }
+    }
+
+    /// From now on a question about a call of `item` also says `what`, which the effects of the call do not tell.
+    pub(crate) fn explain(&mut self, item: &'static str, what: &'static str) {
+        self.also.insert(item, what);
     }
 
     /// Why the panel's calls run without asking; `None` when they ask.
@@ -114,31 +181,38 @@ impl Questions {
         self.asking.as_ref().err().map(String::as_str)
     }
 
+    /// Has the next calls go to the project that the window of `commands` shows now.
+    pub(crate) fn follow(&self, commands: &Commands) {
+        if let Ok(asking) = &self.asking {
+            asking.follow(commands);
+        }
+    }
+
     /// Takes the person's open questions, newest first, as [open] read them.
     pub(crate) fn take(&mut self, open: Result<Vec<ApprovalOwned>, Failed>) {
         match open {
-            Ok(open) => (self.open, self.failed) = (open, None),
+            Ok(open) => {
+                self.answered.retain(|answered| open.iter().any(|question| question.id == *answered));
+                (self.open, self.failed) = (open, None);
+            }
             Err(failed) => self.failed = Some(failed.to_string()),
         }
     }
 
-    /// The oldest question about the device not answered here; none for a panel whose calls do not ask.
-    pub(crate) fn current(&self) -> Option<&ApprovalOwned> {
+    /// The oldest question `about` what the panel calls not answered here; none for a panel whose calls do not ask.
+    pub(crate) fn current(&self, about: About<'_>) -> Option<&ApprovalOwned> {
         self.asking.as_ref().ok()?;
-        self.open
-            .iter()
-            .rev()
-            .find(|question| is_about(question, &self.role) && self.answered.is_none_or(|answered| question.id.0 > answered.0))
+        self.open.iter().rev().find(|question| about.is(question) && !self.answered.contains(&question.id))
     }
 
     /// An answer to the question `id` is on its way.
     pub(crate) fn answering(&mut self, id: ApprovalId) {
-        self.answered = Some(id);
+        self.answered.push(id);
     }
 
     /// The last answer was not given, for `why`: its question shows again if it is still open.
     pub(crate) fn not_answered(&mut self, why: String) {
-        self.answered = None;
+        self.answered.clear();
         self.failed = Some(why);
     }
 
@@ -147,15 +221,16 @@ impl Questions {
         self.failed = None;
     }
 
-    /// Draws the oldest question, if there is one, and gives back the person's answer to it: whether to send.
-    pub(crate) fn ui(&mut self, ui: &mut Ui) -> Option<(ApprovalId, bool)> {
+    /// Draws the oldest question `about` what the panel calls, if there is one, and gives back the person's answer to it: whether to send.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, about: About<'_>) -> Option<(ApprovalId, bool)> {
         if let Some(why) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The question before a request failed: {why}"));
         }
-        let question = self.current().cloned()?;
+        let question = self.current(about).cloned()?;
         let is_new = self.focused != Some(question.id);
         self.focused = Some(question.id);
-        let answer = draw(ui, &question, &self.role, is_new);
+        let also = self.also.get(item(&question, about.role.unwrap_or_default())).copied();
+        let answer = draw(ui, &question, (about, also), is_new);
         answer.map(|send| (question.id, send))
     }
 }
@@ -173,6 +248,13 @@ fn is_named(args: &str, role: &str) -> bool {
     let args = serde_json::from_str::<serde_json::Value>(args).ok();
     let roles = args.as_ref().and_then(|args| args.get("roles")?.as_array());
     roles.is_some_and(|roles| roles.iter().any(|named| named.as_str() == Some(role)))
+}
+
+/// Whether the arguments `args` of a command of the hub, as JSON, name `role`; those that cannot be told may.
+fn names_role(args: &str, role: &str) -> bool {
+    let args = serde_json::from_str::<serde_json::Value>(args).ok();
+    let named = args.as_ref().and_then(|args| args.get("role")?.as_str());
+    named.is_none_or(|named| named == role)
 }
 
 /// The person's open questions, newest first.
@@ -211,16 +293,24 @@ fn refusal(why: &str) -> AnswerOwned {
     AnswerOwned::Refuse { why: MaxLen::new(why.to_owned()).expect("short") }
 }
 
-/// Draws `question` about the device of `role`: what is sent, what follows, Cancel and Send it. A new one scrolls into
-/// view, once, and takes the keyboard to Cancel. Answers whether to send.
-fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Option<bool> {
+/// Draws `question`, one `about` what the panel calls: what is sent, what follows and what it `also` does, Cancel and Send
+/// it. A new one scrolls into view, once, and takes the keyboard to Cancel. Answers whether to send.
+fn draw(ui: &mut Ui, question: &ApprovalOwned, (about, also): (About<'_>, Option<&'static str>), is_new: bool) -> Option<bool> {
     let tokens = ui.tokens();
     let mut answer = None;
     let shown = Frame::group(ui.style()).stroke((1.0, tokens.colors.warn)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(format!("Send this to {role}?")).strong());
+        let is_hub = question.path.as_str().starts_with(HUB);
+        let (title, role) = match about.role.filter(|_| !is_hub) {
+            Some(role) => (format!("Send this to {role}?"), role),
+            None => ("Do this?".to_owned(), ""),
+        };
+        ui.label(RichText::new(title).strong());
         whole(ui, question, &sent(question, role));
-        for meaning in meanings(question.effects) {
+        if is_hub {
+            ui.label(TAKES);
+        }
+        for meaning in meanings(question.effects).chain(also) {
             ui.label(meaning);
         }
         ui.horizontal(|ui| {
@@ -246,11 +336,16 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
 
 /// The item `question` is about and what is sent to it: `meter.reset_totals()`.
 fn sent(question: &ApprovalOwned, role: &str) -> String {
-    let path = question.path.as_str();
-    let item = path.strip_prefix(&format!("devices.{role}.")).unwrap_or(path);
+    let item = item(question, role);
     let args = question.args.as_str();
     let args = args.strip_prefix('{').and_then(|args| args.strip_suffix('}')).unwrap_or(args);
     format!("{item}({args})")
+}
+
+/// The item of the device of `role` that `question` is about: `meter.reset_totals`.
+fn item<'a>(question: &'a ApprovalOwned, role: &str) -> &'a str {
+    let path = question.path.as_str();
+    path.strip_prefix(&format!("devices.{role}.")).unwrap_or(path)
 }
 
 /// What `effects` do, the worst first.
@@ -281,6 +376,14 @@ mod tests {
         assert!(is_named(args, "pw1"));
         assert!(!is_named(args, "pw"));
         assert!(!is_named(r#"{"roles":["pw0""#, "pw0"), "cut arguments name nothing");
+    }
+
+    #[test]
+    fn a_command_of_the_hub_is_about_the_role_it_names() {
+        let args = r#"{"role":"pw0","device":"usb:1"}"#;
+        assert!(names_role(args, "pw0"));
+        assert!(!names_role(args, "pw1"));
+        assert!(names_role(r#"{"role":"pw0""#, "pw1"), "cut arguments may name any: it is shown, never lost");
     }
 
     #[test]

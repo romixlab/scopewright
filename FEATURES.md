@@ -155,7 +155,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-23 A quantity call refused by the B135B](features/dev/DEV-23-a-quantity-call-refused.md): `can[0].set_termination(On(120 Ω))` failed with ArgsDesFailed.
 - ✅ [DEV-24 Values as Rust expressions](features/dev/DEV-24-values-as-rust-expressions.md): Arguments, property values, sink items, answers and stream items read and write as Rust: `Ok(Mode::Power)`, `Some(500)`, `q!(120 Ω)` (`sw_tree/src/value.rs`, wire_weaver CLT-103).
 - ✅ [DEV-25 Effect badges](features/dev/DEV-25-effect-badges.md): Each item shows its effects (wire_weaver API-58) as badges, their meaning on hover.
-- ✅ [DEV-27 Ask before dangerous calls](features/dev/DEV-27-ask-before-dangerous-calls.md): In the view, a person's destructive or permanent call, or one with an effect the app doesn't know, asks first.
+- ✅ [DEV-27 Ask before dangerous calls](features/dev/DEV-27-ask-before-dangerous-calls.md): In the view and the device panels, a person's destructive or permanent call, or one with an effect the app doesn't know, asks first.
 - ✅ [DEV-28 Expand and collapse all](features/dev/DEV-28-expand-and-collapse-all.md): The header folds or unfolds the whole tree; a trait that holds traits does the same for itself and all below it.
 - ✅ [DEV-29 API docs](features/dev/DEV-29-api-docs.md): Each item's doc comment shows above it, a trait's definition docs too; the header's "Docs" switch hides them, saved with the view (`sw_tree_ui/src/docs.rs`).
 - ✅ [DEV-30 Stream controls](features/dev/DEV-30-stream-controls.md): A watched stream shows its rate over the last 2 s and the items lost when the view fell behind.
@@ -295,7 +295,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-280 The tile's light warns only while true](features/tl/TL-280-the-tile-s-light.md): The Timeline tile's yellow light warns only while the analyses cannot be read or a command of this project failed.
 - ✅ [TL-281 A sound card's second take shows beside its first](features/tl/TL-281-a-sound-card-s-second-take.md): A sound card's second take in one session draws while it records, and the first stays visible.
 - 🐛 [TL-282 A recording card's wave trails its newest sample](features/tl/TL-282-a-recording-card-s-wave-trails.md): While a card records, its wave can end before the newest sample while its blocks reach it.
-- ✅ [TL-283 Split channels](features/tl/TL-283-split-channels.md): Operators ▸ Split channels makes a track of each channel of any series of several; they follow a recording and are saved.
+- ✅ [TL-283 Operators on series](features/tl/TL-283-split-channels.md): Operators in a series lane's menu split its channels, or compute a track of it or of two: sum, product, ratio, integral.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): The spectrogram of a series with several channels reads the channel picked in its lane's head or menu.
 - ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, two plays, pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
 - ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, with tones, harmonics, cursors and limits.

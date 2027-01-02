@@ -8,7 +8,7 @@
 
 mod items;
 
-use crate::question::{self, PanelApi, Questions};
+use crate::question::{self, About, PanelApi, Questions};
 use crate::{DeviceCard, LiveFeed, Place};
 use egui::{Color32, Context, Ui};
 use std::borrow::Cow;
@@ -101,7 +101,7 @@ impl<M: Model> DevicePanel<M> {
     pub fn new(panel_api: PanelApi, place: Place) -> Self {
         let PanelApi { api, asking, lanes } = panel_api;
         Self {
-            questions: Questions::new(asking, place.role.clone()),
+            questions: Questions::new(asking),
             feed: following(api.clone(), |kind| {
                 matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Approval(_))
             }),
@@ -186,7 +186,7 @@ impl<M: Model> DevicePanel<M> {
         if self.device.is_some() || self.waiting.len() == self.apart.len() {
             return;
         }
-        if let Some(id) = self.questions.current().map(|question| question.id) {
+        if let Some(id) = self.questions.current(About::device(&self.place.role)).map(|question| question.id) {
             self.answer(id, question::left());
         }
     }
@@ -323,6 +323,12 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
+    /// From now on the question before a call of the item `item` also says `what`: a loss that the effects the device
+    /// declares do not name.
+    pub fn explain(&mut self, item: &'static str, what: &'static str) {
+        self.questions.explain(item, what);
+    }
+
     /// Refuses the request `request` before it is sent: `why` shows at its control and in the foot, as a refusal of the
     /// device does. While one of the same name is on its way, that one's answer is waited for.
     pub fn refuse(&mut self, request: impl Into<Cow<'static, str>>, why: &impl std::fmt::Display) {
@@ -401,6 +407,11 @@ impl<M: Model> DevicePanel<M> {
         self.waiting.iter().any(|waiting| waiting.request == request)
     }
 
+    /// Whether any request waits for its answer: [Self::question] then draws every question about the device.
+    pub const fn is_asking(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
     /// What the last request did, or why it was refused: as the foot of [Self::card] says it.
     pub fn last(&self) -> Option<&Result<String, String>> {
         self.last.as_ref()
@@ -415,7 +426,7 @@ impl<M: Model> DevicePanel<M> {
         if self.waiting.is_empty() {
             return self.questions.rest();
         }
-        if let Some((id, send)) = self.questions.ui(ui) {
+        if let Some((id, send)) = self.questions.ui(ui, About::device(&self.place.role)) {
             self.answer(id, question::said(send));
         }
     }

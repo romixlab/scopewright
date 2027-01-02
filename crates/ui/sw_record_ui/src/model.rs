@@ -193,6 +193,8 @@ pub enum Ask {
     AskRates(SourceRefOwned),
     /// What happens when the device of this input comes back.
     WhenBack(SourceRefOwned, WhenBack),
+    /// Try again to go on with the recording of this input, whose device is back.
+    RecordOn(SourceRefOwned),
     /// Name the device of `role`; `None` removes the name.
     Name {
         /// The role of the device.
@@ -226,6 +228,7 @@ impl Ask {
             Self::SetMode(input, _) => format!("Set how {} is used", called(input.role.0.as_str())),
             Self::AskRates(input) => format!("Ask {} for its rates", called(input.role.0.as_str())),
             Self::WhenBack(input, _) => format!("Set what happens when {} comes back", called(input.role.0.as_str())),
+            Self::RecordOn(input) => format!("Record on from {}", called(input.role.0.as_str())),
             Self::Name { role, .. } => format!("Name {}", called(role)),
             Self::UseAs { role, .. } => format!("Use the device as {}", called(role)),
             Self::Show(_) => "Show it on the timeline".to_owned(),
@@ -360,6 +363,7 @@ async fn set(api: &Caller, ask: Ask) -> Result<(), String> {
         Ask::SetMode(input, mode) => inputs.set_mode(&cx, input, mode).await,
         Ask::AskRates(input) => inputs.ask_rates(&cx, input).await,
         Ask::WhenBack(input, then) => inputs.when_back(&cx, input, then).await,
+        Ask::RecordOn(input) => inputs.record_on(&cx, input).await,
         Ask::Record(_) | Ask::Stop(_) | Ask::Name { .. } | Ask::UseAs { .. } | Ask::Show(_) => {
             return Err("it sets nothing of an input".to_owned());
         }

@@ -95,6 +95,8 @@ pub fn store_rule(rule: &TrackKeepRuleOwned) -> KeepRule {
             StoredKeepDisk::Nothing => KeepOnDisk::Nothing,
             StoredKeepDisk::Everything => KeepOnDisk::Window,
         },
+        // TODO(REC-27): the errors of a decoder that keep what lies around them
+        around: Default::default(),
     }
 }
 
@@ -148,7 +150,7 @@ impl Keeps {
     /// Has `store` hold the track `at` by its rule as it is now.
     fn apply(&self, store: &Store, (run, track): (RunId, TrackId)) -> Result<(), StoreError> {
         let wanted = self.rule(track).map(|rule| store_rule(&rule));
-        let has = store.run_state(run).and_then(|state| state.keep.rule(track).map(|since| since.rule));
+        let has = store.run_state(run).and_then(|state| state.keep.rule(track).map(|since| since.rule.clone()));
         if wanted == has {
             return Ok(());
         }

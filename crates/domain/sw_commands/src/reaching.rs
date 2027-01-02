@@ -1,8 +1,10 @@
 //! The commands that reach past the project of the call, or lose what it holds: they ask the person whatever the policy allows.
 
+use crate::cutting::{self, Saw};
 use crate::process::Process;
 use crate::state::Session;
 use crate::working::{PROJECT_CLOSED, denied};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::Effects;
@@ -66,12 +68,13 @@ const CAPTURING: &str = "traffic.record";
 /// rule or a grant allows; the yes holds for that project (CAM-3).
 const SEEING: &str = "camera.see_frames";
 
-/// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin. They
-/// ask only while another project records.
-const SHARED: [&str; 5] = [
+/// The commands that change what every project shares: how an input is recorded and shown, whether its
+/// recording goes on, a device's name and pin. They ask only while another project records.
+const SHARED: [&str; 6] = [
     "session.sources.lay_out",
     "session.inputs.set_format",
     "session.inputs.set_mode",
+    "session.inputs.record_on",
     "hub.label",
     "hub.pin",
 ];
@@ -208,7 +211,22 @@ fn is_quiet(process: &Process, cx: &CallContext, session: &Session) -> bool {
 
 /// Whether [asks] decides on the call at `path` by what is so as it asks: the command checks that again as it runs.
 pub(crate) fn is_checked(path: &str) -> bool {
-    path == CLOSING || ERASING.contains(&path) || sw_tiling::is_checked(path)
+    path == CLOSING || ERASING.contains(&path) || takes_devices(path) || sw_tiling::is_checked(path)
+}
+
+/// Whether the call at `path` may take devices from the recording of another project.
+fn takes_devices(path: &str) -> bool {
+    TAKING.contains(&path) || path == WAITING || path == SEATING
+}
+
+/// What the call at `path` of the caller of `cx` would cut as things are now: the command cuts nothing else ([cutting]).
+pub(crate) fn seen(process: &Process, cx: &CallContext, path: &str) -> Vec<u8> {
+    if takes_devices(path) {
+        return cutting::roles_mark(&recorded_elsewhere(process, cx));
+    }
+    let ends = path == CLOSING || ERASING.contains(&path);
+    let session = ends.then(|| process.session(cx).ok()).flatten();
+    session.map(|session| cutting::run_mark(&session)).unwrap_or_default()
 }
 
 /// The whole paths of the files that the call at `path` with `args` writes and that agents follow as instructions, for a
@@ -223,28 +241,30 @@ pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args
 }
 
 /// The session of the caller of `cx`, for its call at `path`, one that [is_checked]; a call past no gate has it unasked.
+/// With it the recording that the gate saw there.
 ///
 /// # Errors
 ///
 /// The project the gate let the call run in closed, or it let another one run.
-pub(crate) fn checked(process: &Process, cx: &CallContext, path: &str) -> Result<Arc<Session>, Error> {
+pub(crate) fn checked(process: &Process, cx: &CallContext, path: &str) -> Result<(Arc<Session>, Saw), Error> {
     let leave = locked(&process.bindings).take(&BindingKey::of(cx, Access::Call, path), None, &[]);
     let session = process.session(cx)?;
     match leave {
         Bound::Given(binding) | Bound::Other(binding) if binding.project != Some(session.key()) => Err(denied(PROJECT_CLOSED)),
-        Bound::Given(_) | Bound::Other(_) | Bound::Unasked => Ok(session),
+        Bound::Given(binding) | Bound::Other(binding) => Ok((session, Saw::run(binding.payload))),
+        Bound::Unasked => Ok((session, Saw::ANY)),
     }
 }
 
-/// The roles of the devices that projects other than the caller's record.
+/// The roles of the devices that projects other than the caller's record or start to record.
 fn recorded_elsewhere(process: &Process, cx: &CallContext) -> Vec<String> {
     let own = process.session(cx).ok().map(|session| session.id);
     let sessions = process.sessions().into_iter();
     let others = sessions.filter(|session| Some(session.id) != own && session.recording().load(Ordering::Acquire));
-    others
-        .flat_map(|session| sw_recording::record::recorded(&*session))
-        .map(|source| source.role.0.into_inner())
-        .collect()
+    let recorded = others.flat_map(|session| sw_recording::record::recorded(&*session));
+    let mut roles: BTreeSet<String> = recorded.map(|source| source.role.0.into_inner()).collect();
+    roles.extend(locked(&process.recorders).roles_of_others(own).map(str::to_owned));
+    roles.into_iter().collect()
 }
 
 /// Whether a call of [TAKING] or [WAITING] with `args` reaches a device that another project records: the one under its

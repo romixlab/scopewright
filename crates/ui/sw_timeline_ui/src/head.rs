@@ -1,5 +1,5 @@
 //! What the panel puts on a lane's head ([Heads]): the settings of a result lane, on its facts line, a spectrogram's
-//! channel switch, and the sign, M and S of a sound track.
+//! channel switch, the sign, M and S of a sound track, and the sign of a recording that did not go on.
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::sounds::{self, SoundHead};
@@ -25,6 +25,8 @@ pub(crate) struct Heads {
     /// What each sound track of the project shown does as the timeline plays (FILE-19); the web build plays none.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) sounds: Vec<SoundHead>,
+    /// The lanes whose recording waits for its device, or did not go on with it (TL-4).
+    pub(crate) waiting: Vec<sw_commands::WaitingLane>,
 }
 
 impl Heads {
@@ -34,7 +36,7 @@ impl Heads {
         if !self.sounds.is_empty() {
             return false;
         }
-        self.channels.is_empty()
+        self.channels.is_empty() && !crate::stuck::is_any(&self.waiting)
     }
 
     /// Adds what the head of `track` has to `ui`, a right-to-left row; the lane menu's entry that stands for
@@ -46,7 +48,8 @@ impl Heads {
         let button: Option<String> = None;
         let switch = self.channels.iter().find(|switch| switch.track == track.track);
         let id = switch.and_then(|switch| channel_switch(switch, ui));
-        Some(LaneActionChosen { track, id: button.or(id)? })
+        let clicked = button.or(id).map(|id| LaneActionChosen { track, id });
+        clicked.or(crate::stuck::clicked(&self.waiting, track, ui))
     }
 }
 

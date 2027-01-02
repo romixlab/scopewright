@@ -16,6 +16,7 @@ mod refused;
 mod setup;
 mod states;
 mod strays;
+mod stuck;
 mod wide;
 
 use egui::vec2;

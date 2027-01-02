@@ -1,7 +1,7 @@
 //! The eventfull producers the analyses run over a track of the store: each writes its result as a run of its own.
 //!
 //! [bursts] finds the bursts of a series track; [operator] makes a series of a series track sample by sample, such as one
-//! of its channels; [follow] runs a producer over an events track: the rate ([rate]), the
+//! of its channels; [computed] makes one of the values of one or two, such as their product; [follow] runs a producer over an events track: the rate ([rate]), the
 //! events whose field passes a filter ([filter]), the packets that pass a display filter ([packets]) and their counts per bin of a field ([heat_map]). [burst_groups] runs over the bursts found and the series they lie in. `sw_jobs` runs them
 //! as a session's jobs, the start page's demo runs them in a store of its own. [recorded] finds a result again in a
 //! project opened later. [edge] says how far a result still written is complete. [series] says what a series track
@@ -9,6 +9,7 @@
 
 pub mod burst_groups;
 pub mod bursts;
+pub mod computed;
 pub mod edge;
 pub mod filter;
 pub mod follow;
@@ -18,8 +19,9 @@ pub mod packets;
 pub mod rate;
 pub mod recorded;
 pub mod series;
+mod shown;
 
-// The settings of the packet lanes and of the groups of bursts, which their runs keep, defined in those runs: SOURCE_BUNDLE is made from this crate
+// The settings of the packet lanes, of the groups of bursts and of the computed series, which their runs keep, defined in those runs: SOURCE_BUNDLE is made from this crate
 // when it compiles.
 ww_api::source_bundle!();
 

@@ -19,5 +19,7 @@ agents:
 - A command that takes a bare `TrackId` or `RunId` takes the whole reference of `capture.tracks` too (`sw_mcp/src/refs.rs`).
 - `full` gives the schema with every definition once (`sw_mcp/src/definitions.rs`); two devices' types of one name get
   a number.
+- A whole answer over `mcp.reply_max` leaves out its largest types and names them in `left_out`; `types` with those
+  names gives them.
 - An answer with `Err` carries `means`: the docs of the error with its values filled in (`sw_mcp/src/calls.rs`).
 - A test describes every command in both forms and holds the short one to a size.

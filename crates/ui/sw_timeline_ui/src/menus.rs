@@ -72,6 +72,7 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
             }
         }
     }
+    analyses.ask_scale(ctx);
     if let Some(unsaved) = &chosen.1 {
         analyses.unsaved(unsaved);
     }

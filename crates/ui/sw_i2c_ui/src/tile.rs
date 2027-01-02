@@ -48,14 +48,15 @@ pub struct BusTile {
 }
 
 impl BusTile {
-    /// The tile of the bus at the path `bus` of the device of `role`, over `api`; `pins_api` serves the pins.
+    /// The tile of the bus at the path `bus` of the device of `role`, over `api`; of `asking`, callers that ask, the
+    /// first serves the pins and the second the bus.
     ///
     /// # Errors
     ///
     /// [BadBus] for a role or a path that names no bus.
-    pub fn new(api: Api, pins_api: PanelApi, role: &str, bus: &str) -> Result<Self, BadBus> {
+    pub fn new(api: Api, asking: (PanelApi, PanelApi), role: &str, bus: &str) -> Result<Self, BadBus> {
         Ok(Self {
-            bus: TileBus::new(api, pins_api, role, bus)?,
+            bus: TileBus::new(api, asking, role, bus)?,
             wires: Wires::default(),
             power: Power::default(),
             chips: Chips::default(),

@@ -15,8 +15,8 @@ use crate::program_starts::{self, START, START_SPAN};
 use crate::state::Session;
 use std::sync::Arc;
 use sw_analyses_api::{
-    ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, OFFERS_MAX, PRESETS_MAX,
-    ResultLane, SPLIT_CHANNELS_MAX,
+    ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, OFFERS_MAX, Operator,
+    PRESETS_MAX, ResultLane, SPLIT_CHANNELS_MAX,
 };
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_jobs::Offer;
@@ -60,6 +60,38 @@ impl sw_analyses_api::Analyses for AnalysesLevel<'_> {
     async fn split(&self, cx: &CallContext, track: TrackRef) -> Reply<MaxLen<Vec<TrackRef>, SPLIT_CHANNELS_MAX>> {
         let session = self.area.analysed(cx, track)?;
         sw_jobs::operator::split((&session, self.area.me(cx)?), track)
+    }
+
+    async fn sum(&self, cx: &CallContext, track: TrackRef, second: TrackId) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Sum(second))
+    }
+
+    async fn difference(&self, cx: &CallContext, track: TrackRef, second: TrackId) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Difference(second))
+    }
+
+    async fn product(&self, cx: &CallContext, track: TrackRef, second: TrackId) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Product(second))
+    }
+
+    async fn ratio(&self, cx: &CallContext, track: TrackRef, second: TrackId) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Ratio(second))
+    }
+
+    async fn scale(&self, cx: &CallContext, track: TrackRef, factor: f64, offset: f64) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Scale { factor, offset })
+    }
+
+    async fn absolute(&self, cx: &CallContext, track: TrackRef) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Absolute)
+    }
+
+    async fn derivative(&self, cx: &CallContext, track: TrackRef) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Derivative)
+    }
+
+    async fn integral(&self, cx: &CallContext, track: TrackRef) -> Reply<TrackRef> {
+        self.operated(cx, track, Operator::Integral)
     }
 
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisInfoOwned>, ANALYSES_MAX>> {
@@ -144,6 +176,12 @@ impl sw_analyses_api::Analyses for AnalysesLevel<'_> {
 }
 
 impl AnalysesLevel<'_> {
+    /// Makes a track of series `track` with `operator` (TL-283).
+    fn operated(&self, cx: &CallContext, track: TrackRef, operator: Operator) -> Reply<TrackRef> {
+        let session = self.area.analysed(cx, track)?;
+        sw_jobs::operator::make((&session, self.area.me(cx)?), track, operator)
+    }
+
     /// Starts, for the command at `path`, the analysis `settings` names over lane `lane` of `track`; a new lane covers `span`
     /// alone (TL-255). The checks that read the lane follow it (SCR-13).
     async fn begin(

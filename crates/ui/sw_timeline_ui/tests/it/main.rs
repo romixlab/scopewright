@@ -6,6 +6,7 @@
 
 mod any_series;
 mod ask;
+mod asked;
 mod burst_groups;
 mod bursts;
 mod comments;
@@ -35,6 +36,7 @@ mod marks;
 mod marks_by_hand;
 mod module_entries;
 mod not_recording;
+mod operators;
 mod orientation;
 mod own_types;
 mod packets;

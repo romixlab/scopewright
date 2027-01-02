@@ -36,6 +36,8 @@ code:
   - crates/domain/sw_commands/src/colour.rs
   - crates/ui/sw_timeline_ui/src/lib.rs
   - crates/domain/sw_session_host/src/recorders.rs
+  - crates/domain/sw_recording/src/cuts.rs
+  - crates/domain/sw_commands/src/cutting.rs
   - crates/domain/sw_session/src/stored.rs
   - crates/domain/sw_session/src/run.rs
   - crates/domain/sw_sound_commands/src/sound/mod.rs
@@ -55,6 +57,7 @@ code:
   - crates/domain/sw_session/src/compare.rs
   - crates/ui/sw_timeline_ui/src/compared.rs
 tests:
+  - crates/tests/sw_commands_tests/tests/it/cuts.rs
   - crates/tests/sw_commands_tests/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/quit_ask.rs
   - crates/product/scopewright/tests/it/quitting.rs
@@ -213,6 +216,9 @@ time or by a marker (`sw_session`).
   `sw_timeline_ui/src/lib.rs`). Tests: `scopewright/tests/it/tabs.rs`.
 - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
   at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_session_host/src/recorders.rs`).
+  A close, a removed tape, a change of the devices or a loaded layout ends only a recording that ran when the call was
+  judged; one that began since goes on, and the caller is told to ask again (`sw_commands/src/cutting.rs`,
+  `sw_recording/src/cuts.rs`; test `sw_commands_tests/tests/it/cuts.rs`).
   Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
   feed.
 - Done: each tape is a user item of the project (`sw_items::tape`, wire line w1.4), put at a save and deleted with

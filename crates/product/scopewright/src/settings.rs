@@ -19,7 +19,7 @@ pub type Layered = ve_settings::Layered<sw_settings::Settings>;
 pub(crate) const UPDATE_CHANNEL: &str = "updates.channel";
 
 /// The Settings window's pages: the section of the settings each shows, its title and what it is about.
-const PAGES: [(&str, &str, &str); 7] = [
+const PAGES: [(&str, &str, &str); 8] = [
     ("mcp", "Agents", "How agents reach this app over MCP, and how much one tool call may ask for"),
     (
         "session",
@@ -51,6 +51,7 @@ const PAGES: [(&str, &str, &str); 7] = [
         "Timeline",
         "How the timeline draws its lanes, the levels a spectrogram shows, and the light on what the pointer is over",
     ),
+    ("log", "Device log", "How the firmware file that gives a device's log its words is found"),
 ];
 
 /// Why the person's file can't change `key` of `layered`: a later layer says it. `None` where it can.

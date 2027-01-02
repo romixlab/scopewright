@@ -374,6 +374,7 @@ fn a_remembered_format_the_card_lost_gives_way_to_the_first_choice_and_says_so()
     let (bench, told) = used_at(card_at(&[48_000, 96_000]), asked(192_000, 24));
     assert_eq!(bench.info().format, Some(asked(48_000, 24)), "the first choice");
     assert_eq!(bench.sound.missed(), Some(asked(192_000, 24)), "said before a recording");
+    assert_eq!(bench.info().missed, Some(asked(192_000, 24)), "the input tells it");
     assert!(told.lock().expect("unpoisoned").is_empty(), "not used yet");
 
     drop(bench.sound.open().expect("opens"));
@@ -383,6 +384,7 @@ fn a_remembered_format_the_card_lost_gives_way_to_the_first_choice_and_says_so()
 
     block_on(bench.readings().set_format(asked(48_000, 24))).expect("chosen");
     assert_eq!(bench.sound.missed(), None, "a choice of the person settles it, also of the format in use");
+    assert_eq!(bench.info().missed, None, "the input tells it no more");
     assert_eq!(told.lock().expect("unpoisoned").len(), 1, "the format did not change");
 }
 

@@ -204,6 +204,7 @@ fn shares(bench: &Bench, path: &'static str) -> JoinHandle<Option<ErrorKind>> {
         };
         match path {
             "hub.pin" => served.hub().pin(&agent, role("pw0"), true).await.err()?.kind(),
+            "session.inputs.record_on" => session.inputs().record_on(&agent, source).await.err()?.kind(),
             "session.inputs.set_format" => session.inputs().set_format(&agent, source, format).await.err()?.kind(),
             "session.inputs.set_mode" => session.inputs().set_mode(&agent, source, InputMode::Shared).await.err()?.kind(),
             "session.inputs.when_back" => session.inputs().when_back(&agent, source, WhenBack::Wait).await.err()?.kind(),
@@ -217,8 +218,9 @@ fn shares(bench: &Bench, path: &'static str) -> JoinHandle<Option<ErrorKind>> {
 /// What changes for all projects asks nothing while none records, and asks once another one does.
 #[tokio::test(start_paused = true)]
 async fn an_agent_changes_what_projects_share_unasked_until_another_project_records() {
-    const PATHS: [&str; 6] = [
+    const PATHS: [&str; 7] = [
         "hub.pin",
+        "session.inputs.record_on",
         "session.inputs.set_format",
         "session.inputs.set_mode",
         "session.inputs.when_back",

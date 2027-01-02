@@ -8,6 +8,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A recording that did not go on after a replug says when and why, on its lane and in Sources (TL-4).
+- "Record on" there tries again to go on with such a recording, onto the same tracks (TL-4).
+- `session.inputs.record_on` tries such a recording again; `session.inputs.list` tells in `stuck` why it stopped (TL-4).
+- An input's row names the rate and bits asked for when its card lost them; Set up keeps those in use (REC-22).
+- `session.inputs.list` tells in `missed` the rate and bits an input was asked for and cannot give (REC-22).
+- The Device panel shows the USB path of a Portwright, and Clear forgets its crash record after a question (DEV-2).
+- The Log panel finds the firmware file by build id: in `WW_ELF_PATH`, ww's `[elf] dirs` and the ww cache (LOG-1).
+- "Get it from the release" in the Log panel fetches a Portwright's released firmware file and checks its signature (LOG-1).
+- `log.fetch_firmware_files`, off by default, fetches the released firmware file without a click (LOG-1).
+- A browser page opens a firmware file in the Log panel (LOG-1).
+- The Log panel says where the firmware file was found, and keeps an opened one for the next time (LOG-1).
+- Operators in a lane's menu makes a track of two series: sum, difference, product or ratio, with its unit (TL-283).
+- Operators makes a track scaled and offset, absolute, derived per second or integrated, of any series (TL-283).
+- `session.analyses.sum`, `difference`, `product`, `ratio`, `scale`, `absolute`, `derivative` and `integral` do the same for an agent (TL-283).
 - `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the JSON result (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
 - Settings, Agents shows how full the list of scripts by other PCs' agents is; a person can clear it (AI-32).
@@ -595,6 +609,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The terminal, I2C tile, sound-card set-up and Devices list ask before a dangerous call, at their own place (DEV-27).
 - When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
 - Analyses, filters, charts, decoders and imports share one pool of threads in turns, so short jobs finish early (PLAT-88).
 - Analyses use every core at low priority on Linux and macOS, so the window and recordings stay responsive (PLAT-88).
@@ -642,6 +657,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `describe` with `full` answers for the largest commands too: it names the types it leaves out, `types` gives them. (AI-40)
+- Closing a project, removing a tape or taking a device never cuts a recording that just began: ask again (PLAT-8).
+- A log of an earlier file format goes whole once logs of its age are no longer kept (PLAT-15).
 - Scripts, checks and bench runs on the timeline start only while the caller who asked for them is connected (SCR-13).
 - A film begins and goes on only while the caller who asked for it is connected (PLAT-82).
 - `reports.draft` and `reports.outcome` reach a draft only for the caller who wrote it (PLAT-80).

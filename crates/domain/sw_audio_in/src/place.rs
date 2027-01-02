@@ -112,11 +112,16 @@ fn listed(device: DeviceInfoOwned) -> Listed {
     }
 }
 
-/// Binds `role` to the endpoint of `key` and opens it.
+/// Binds `role` to the endpoint of `key` and opens it, unless the bind did: a recording that waited goes on with an open one.
 pub(crate) async fn bind(api: &Caller, role: String, key: String) -> Result<(), String> {
     let cx = api.cx();
     let role = RoleOwned(MaxLen::new(role).map_err(|e| format!("the role's name is too long: {e:?}"))?);
-    api.hub().bind(&cx, role.clone(), device_key(key)?).await.map_err(|e| e.to_string())?;
+    let key = device_key(key)?;
+    api.hub().bind(&cx, role.clone(), key.clone()).await.map_err(|e| e.to_string())?;
+    let devices = api.hub().devices(&cx).await.map_err(|e| e.to_string())?;
+    if devices.iter().any(|device| device.key == key && device.state == DeviceState::Open) {
+        return Ok(());
+    }
     api.hub().connect(&cx, role).await.map_err(|e| format!("bound, but the endpoint did not open: {e}"))
 }
 

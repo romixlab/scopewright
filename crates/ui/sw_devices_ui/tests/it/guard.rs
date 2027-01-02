@@ -21,7 +21,7 @@ pub(crate) fn connected(plugs: impl FnOnce(&FakeHub)) -> Harness<'static, Device
     plugs(&hub);
     let commands = session_on(hub);
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let panel = DevicesPanel::new(commands.caller().promises(runtime.clone()));
+    let panel = DevicesPanel::new(PanelApi::asking_all_on(&commands, runtime.clone()));
     let ui = move |panel: &mut DevicesPanel, ui: &mut egui::Ui| {
         panel.protect(&|| Some(PanelApi::on(&commands, runtime.clone())));
         panel.ui(ui);

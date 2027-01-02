@@ -104,6 +104,10 @@ impl RecordHost for Process {
         &self.recorders
     }
 
+    fn saw_recorded(&self, cx: &CallContext, path: &str) -> Option<Vec<String>> {
+        crate::cutting::saw_roles(self, cx, path)
+    }
+
     fn lines(&self) -> &Arc<Lines> {
         &self.lines
     }

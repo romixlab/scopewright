@@ -4,7 +4,7 @@
 use crate::drawn::{BUSY, Drawn, STOPS};
 use crate::model::{Ask, Key};
 use crate::parts::{Input, PicturePlace};
-use crate::{delay, inputs, lanes, meter, preview, setup, trouble, verdict};
+use crate::{delay, inputs, lanes, meter, preview, setup, trouble, verdict, wide};
 use egui::{Label, RichText, Role, Sides, Ui, WidgetInfo};
 use sw_api::sw_api_types::SessionSpan;
 use sw_api::sw_session_api::{InputFormat, InputInfoOwned, InputRecording, InputState, RecordBlock, SourceInfoOwned, SourceKind};
@@ -55,6 +55,8 @@ enum Standing {
     /// The program that uses it did not give it up.
     Held,
     Waiting,
+    /// Its device is back, and its recording did not go on.
+    Stuck,
     Absent,
     /// The device lists it and does not have it.
     Lacking,
@@ -79,6 +81,12 @@ impl Standing {
                 "waiting for it",
                 "It recorded as its device went, and goes on once the device is back.",
                 Tone::Warn,
+            ),
+            Self::Stuck => (
+                ph::WARNING,
+                "stopped",
+                "It recorded as its device went, and did not go on though the device is back.",
+                Tone::Crit,
             ),
             Self::Absent => (ph::PLUGS, "not connected", "The computer does not see it.", Tone::Neutral),
             Self::Lacking => (
@@ -114,6 +122,10 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     }
     recorded(ui, drawn, source);
     ask = ask.or(trouble::trouble(ui, drawn, source));
+    // the large view beside the list asks for the input that it shows
+    if !wide::shows(drawn, source) {
+        trouble::question(ui, drawn, source);
+    }
     ask = ask.or(delay::delay(ui, drawn, source));
     if !is_setting && drawn.view.set_up.contains(&key) && !drawn.view.wide.beside() {
         lanes::lanes(ui, drawn, source);
@@ -200,6 +212,10 @@ pub(crate) fn why_not(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Str
     match standing(drawn, source) {
         Standing::Absent => Some(format!("{} is not connected: it records once it is back", device(drawn, source))),
         Standing::Waiting => Some(format!("{} is not connected: its recording goes on once it is back", device(drawn, source))),
+        Standing::Stuck => Some(format!(
+            "{} is back, but its recording did not go on: Record on tries it again",
+            device(drawn, source)
+        )),
         Standing::Held => Some(HELD.to_owned()),
         Standing::Lacking => Some(LACKING.to_owned()),
         Standing::InUse | Standing::Live | Standing::Recording | Standing::Quiet => None,
@@ -224,7 +240,10 @@ fn device<'a>(drawn: &Drawn<'a>, source: &'a SourceInfoOwned) -> &'a str {
 fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
     let now = state_now(drawn, source);
     match now {
-        Some(InputState::Waiting) => return Standing::Waiting,
+        Some(InputState::Waiting) => {
+            let is_stuck = drawn.shown.input(&source.source).is_some_and(|info| info.stuck.is_some());
+            return if is_stuck { Standing::Stuck } else { Standing::Waiting };
+        }
         // a recording whose device went is not one that saves samples
         Some(InputState::Absent) => return Standing::Absent,
         _ if drawn.shown.records(&source.source) => return Standing::Recording,
@@ -406,7 +425,7 @@ fn format_facts(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
 }
 
 /// The rate, and the bits where the input has a choice of them; `None` for a rate past what can be written.
-fn format_text(format: &InputFormat) -> Option<String> {
+pub(crate) fn format_text(format: &InputFormat) -> Option<String> {
     let rate = Fraction::checked_new(i128::from(format.rate.get()), MILLIS_PER_UNIT)?;
     let rate = Format::new().digits(Digits::All).value(rate, &Hertz::EXPR).to_string();
     Some(match format.bits {

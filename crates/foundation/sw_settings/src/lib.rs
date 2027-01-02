@@ -13,6 +13,7 @@ mod calls;
 mod data;
 mod exports;
 mod live;
+mod log;
 mod marker_key;
 mod mcp;
 pub mod project_keys;
@@ -35,6 +36,7 @@ pub use calls::{CallsSettings, SlowFrame};
 pub use data::{DataAsk, DataAsks, DataSettings, PathsMax};
 pub use exports::ExportsSettings;
 pub use live::LiveSettings;
+pub use log::LogSettings;
 pub use marker_key::MarkerKey;
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
@@ -98,6 +100,8 @@ pub struct Settings {
     pub video: VideoSettings,
     /// How a project is shared by link, and how much its guests may take (SHR-1).
     pub share: MustUnderstand<ShareSettings>,
+    /// How the firmware file that reads a device's log is found (LOG-1).
+    pub log: MustUnderstand<LogSettings>,
 }
 
 impl Settings {
@@ -120,6 +124,11 @@ impl Settings {
     /// How projects are shared by link; `None` while the section is held, and nothing is shared then.
     pub fn share(&self) -> Option<&ShareSettings> {
         self.share.get().ok()
+    }
+
+    /// Whether the released firmware file of a device is fetched without a click; not while the section is held.
+    pub fn fetches_firmware_files(&self) -> bool {
+        self.log.get().is_ok_and(|log| log.fetch_firmware_files)
     }
 }
 
@@ -246,6 +255,7 @@ mod tests {
             "share.cache_max",
             "share.show_cursors",
             "share.send_cursor",
+            "log.fetch_firmware_files",
         ];
         assert_eq!(names, expected);
         for key in &keys {
@@ -426,6 +436,17 @@ mod tests {
         assert_eq!(loaded.settings.scripts(), ScriptsSettings::HELD, "a checkout's file sets no rights");
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", never).load().expect("it loads");
         assert_eq!(loaded.settings.scripts().confirm, ConfirmScript::Never, "the person's own file does");
+    }
+
+    #[test]
+    fn only_the_person_lets_firmware_files_be_fetched_by_themselves() {
+        let tool = tool("0.0.0");
+        assert!(!super::Settings::default().fetches_firmware_files(), "off until the person turns it on");
+        let on = "[log]\nfetch_firmware_files = true\n";
+        let loaded = tool.layers().text(Layer::Project, "/p/scopewright.toml", on).load().expect("it loads");
+        assert!(!loaded.settings.fetches_firmware_files(), "a checkout's file sets no rights");
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", on).load().expect("it loads");
+        assert!(loaded.settings.fetches_firmware_files(), "the person's own file does");
     }
 
     #[test]

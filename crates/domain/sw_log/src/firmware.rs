@@ -2,6 +2,7 @@
 //!
 //! The file and the frames come from outside: a frame that cannot be read is an error of that frame alone.
 
+use crate::build_id::BuildId;
 use crate::decode::{self, Frame, Unread};
 use crate::lines::What;
 pub use crate::table::TableError;
@@ -64,6 +65,30 @@ pub enum Fit {
     Unproven,
 }
 
+/// The bytes of the firmware file at `path`, not looked at yet.
+///
+/// # Errors
+///
+/// When it cannot be read or is larger than [`FILE_MAX`].
+#[cfg(not(target_arch = "wasm32"))]
+pub fn bytes_of(path: &std::path::Path) -> Result<Vec<u8>, FirmwareError> {
+    use std::io::Read as _;
+
+    let file = std::fs::File::open(path).map_err(FirmwareError::Io)?;
+    let mut elf = Vec::new();
+    file.take(FILE_MAX.get() + 1).read_to_end(&mut elf).map_err(FirmwareError::Io)?;
+    if elf.len() as u64 > FILE_MAX.get() {
+        return Err(FirmwareError::TooLarge);
+    }
+    Ok(elf)
+}
+
+/// What the file at `path` is called.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn name_of(path: &std::path::Path) -> String {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
+}
+
 /// An opened firmware file.
 #[derive(Debug)]
 pub struct Firmware {
@@ -80,13 +105,8 @@ impl Firmware {
     /// When it cannot be read or is no firmware file with a defmt log.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(path: &std::path::Path) -> Result<Self, FirmwareError> {
-        use std::io::Read as _;
-
-        let file = std::fs::File::open(path).map_err(FirmwareError::Io)?;
-        let mut elf = Vec::new();
-        file.take(FILE_MAX.get() + 1).read_to_end(&mut elf).map_err(FirmwareError::Io)?;
-        let name = path.file_name().unwrap_or(path.as_os_str());
-        Self::parse(&name.to_string_lossy(), &elf)
+        let elf = bytes_of(path)?;
+        Self::parse(&name_of(path), &elf)
     }
 
     /// The firmware of the file `name` that holds `elf`.
@@ -114,6 +134,11 @@ impl Firmware {
     /// The file's name.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The build it is of; `None` when it does not say.
+    pub fn build_id(&self) -> Option<BuildId> {
+        BuildId::of(&self.build_id)
     }
 
     /// Whether it is the file of the firmware that said `info`.

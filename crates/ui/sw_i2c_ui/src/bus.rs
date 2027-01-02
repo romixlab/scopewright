@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_library_api::{RegmapInfoOwned, UsualChipOwned};
 use sw_api::sw_session_api::ChangeKind;
-use sw_device_panels::{DevicePanel, PanelApi, Place};
+use sw_device_panels::{About, DevicePanel, OwnQuestions, PanelApi, Place};
 use sw_i2c::Reply;
 use sw_i2c::bench::BusFile;
 use sw_i2c::control::{BusAnswer, BusRequest};
@@ -90,6 +90,9 @@ enum Done {
 /// The bus of a tile, shared by its pieces.
 pub struct TileBus {
     api: Api,
+    /// The caller of its requests to the bus, and the questions before a dangerous one: a device may declare that a request
+    /// resets it or loses data (DEV-27).
+    asks: OwnQuestions,
     bus: Bus,
     feed: Feed<Done, Failed, Changes>,
     /// Makes the panel of the pins once the device turned out to be a Portwright.
@@ -125,17 +128,19 @@ pub struct TileBus {
 }
 
 impl TileBus {
-    /// The bus at the path `bus` ("i2c\[0\]") of the device of `role`, over `api`; `pins_api` serves the pins.
+    /// The bus at the path `bus` ("i2c\[0\]") of the device of `role`, over `api`; `pins_api` serves the pins and `bus_api`, a
+    /// caller that asks, the bus.
     ///
     /// # Errors
     ///
     /// [BadBus] for a role or a path that names no bus.
-    pub fn new(api: Api, pins_api: PanelApi, role: &str, bus: &str) -> Result<Self, BadBus> {
+    pub fn new(api: Api, (pins_api, bus_api): (PanelApi, PanelApi), role: &str, bus: &str) -> Result<Self, BadBus> {
         let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Data);
         Ok(Self {
             bus: Bus::new(role, bus)?,
             feed: sw_panels::following(api.clone(), shows),
             api,
+            asks: OwnQuestions::new(bus_api),
             pins_api: Some(pins_api),
             pins: None,
             line: None,
@@ -167,6 +172,7 @@ impl TileBus {
     /// Takes what came since the last frame and sends what waits. First in each frame; it never blocks.
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.answers.clear();
+        self.asks.poll(ctx, self.sent.is_some());
         let (role, bus) = (self.bus.role().to_owned(), self.bus.path().to_owned());
         let (api, file, turn) = (&self.api, BusFile::path(&self.bus), self.file_turn);
         let load = move |api| {
@@ -187,6 +193,18 @@ impl TileBus {
         }
         self.send_next();
         self.keep_changes();
+    }
+
+    /// Draws the question before a dangerous request to the bus, or to the pins: each at one place.
+    pub(crate) fn question(&mut self, ui: &mut egui::Ui) {
+        if let Some((pins, _)) = &mut self.pins {
+            pins.question(ui);
+            // that shows every question about the device
+            if pins.is_asking() {
+                return;
+            }
+        }
+        self.asks.ui(ui, About::role(self.bus.role()), self.sent.is_some());
     }
 
     /// Asks the bus for `request`, after those that wait: they are sent one at a time, in order. [Self::answer] has what
@@ -452,7 +470,7 @@ impl TileBus {
             let why = self.state().why_not().unwrap_or_default();
             return self.answered(ticket, Err(Refusal::plain(why)), None);
         };
-        let api = &self.api;
+        let api = self.asks.api();
         let send = |api| {
             sw_panels::answered(async move {
                 let (answer, lines) = calls::send(api, line, request).await;

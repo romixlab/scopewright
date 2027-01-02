@@ -9,7 +9,6 @@ use futures_lite::future::block_on;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_api::sw_data_api::{Data as _, NewPartOwned, PART_BYTES_MAX, PartContentOwned};
 use sw_api::sw_library_api::{Library as _, RegmapOrigin};
-use sw_device_panels::PanelApi;
 use sw_fake_device::I2cStep;
 use sw_i2c::bench::BusFile;
 use sw_i2c::control::{self, BusRequest, SPEED_PRESET};
@@ -28,8 +27,8 @@ const ADDED: &str = "0x4a";
 /// The tile of [BUS], its bus and its file read.
 fn open(bench: &Bench) -> Harness<'static, BusTile> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let pins = PanelApi::on(&bench.commands, runtime.clone());
-    let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
+    let asking = bench.asking(&runtime);
+    let tile = BusTile::new(bench.api.clone().promises(runtime), asking, ROLE, BUS).expect("a bus");
     let mut h = sw_ui_testkit::settled(vec2(900.0, 1600.0), manual, BusTile::ui, tile);
     until_bus(&mut h, "the bus and its file", |bus| bus.state() != BusState::Reading && bus.file().is_some());
     h

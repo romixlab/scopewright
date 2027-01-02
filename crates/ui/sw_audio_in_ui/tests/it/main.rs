@@ -5,6 +5,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
 mod details;
+mod questions;
 mod set_up;
 mod toasts;
 
@@ -51,6 +52,7 @@ fn db(level: f32) -> Gain {
 /// A session of the person with the fake card `endpoint` under [`ROLE`], its library in a scratch folder.
 struct Bench {
     api: sw_api::Caller,
+    commands: Commands,
     /// The session's background work, which each frame of the harness waits for.
     tasks: Arc<SettledTasks>,
     _root: tempfile::TempDir,
@@ -73,7 +75,7 @@ impl Bench {
         let key = DeviceKeyOwned(MaxLen::new(format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}")).expect("short"));
         block_on(api.hub().bind(&cx, role.clone(), key)).expect("the card is found");
         block_on(api.hub().connect(&cx, role)).expect("bound");
-        Self { api, tasks, _root: root }
+        Self { api, commands, tasks, _root: root }
     }
 
     /// The card as an agent reads it.

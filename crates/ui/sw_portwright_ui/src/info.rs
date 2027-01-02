@@ -1,9 +1,12 @@
 //! The Device panel: which dongle it is, the name and notes the person gave it, its firmware, last reset and counters
 //! (DEV-2).
 
+mod plugged;
+
 use crate::board::{BOARD, HEADER, PLUG, contact_tone};
 use crate::pins::sbu_said;
 use egui::{Label, Ui};
+use plugged::Plugged;
 use portwright_api::DataPath;
 use sw_device_panels::{DevicePanel, DeviceView};
 use sw_panels::Failed;
@@ -25,10 +28,17 @@ sw_device_panels::role_panel! {
 const NAME: &str = "device.label.name";
 const NOTES: &str = "device.label.notes";
 
+/// The call that clears the record of the last reset, and what the question before it says besides the data lost.
+const CLEAR: &str = "device.last_reset.clear";
+const CLEAR_ALSO: &str = "The count of boots goes back to 0 with the crash record.";
+
 /// The items a line shows.
 const BOARD_INFO: &str = "device.board.BOARD";
 const FIRMWARE: &str = "device.firmware.FIRMWARE";
 const LAST_RESET: &str = "device.last_reset.last_reset";
+
+/// What the line with the place says of itself.
+const PLACE_ABOUT: &str = "Where it is plugged in: on USB the bus, then the port of each hub on the way. From the list of devices.";
 
 /// How large the picture of the board is drawn, points a millimetre, in a tile of the usual width and at most.
 const PICTURE_SCALES: (f32, f32) = (2.0, 6.0);
@@ -50,17 +60,22 @@ enum Ask {
     Name(String),
     /// These notes on it.
     Notes(String),
+    /// Forget the last crash and the count of starts.
+    Clear,
 }
 
-/// The Device panel; the fields keep what is being typed, so it keeps nothing.
+/// The Device panel; the fields keep what is being typed, so it keeps only where the dongle is plugged in.
 #[derive(Default)]
-struct InfoView;
+struct InfoView {
+    plugged: Plugged,
+}
 
 impl DeviceView for InfoView {
     type Model = Info;
     type Ask = Ask;
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Info>) -> Vec<Ask> {
+        self.plugged.poll(ui.ctx(), device.api(), &device.place().role);
         let mut asks = Vec::new();
         device.card(ui).show(ui, |ui| {
             block(ui, |ui| {
@@ -74,9 +89,11 @@ impl DeviceView for InfoView {
                     });
                 });
                 board(ui, device);
+                let (name, place) = self.plugged.line();
+                line(ui, (name, PLACE_ABOUT), place, self.plugged.state(device.state()));
             });
             firmware(ui, device);
-            last_reset(ui, device);
+            last_reset(ui, device, &mut asks);
             counters(ui, device);
         });
         asks
@@ -87,6 +104,7 @@ impl DeviceView for InfoView {
         let (request, text, max) = match ask {
             Ask::Name(name) => (NAME, name, info.name_max()),
             Ask::Notes(notes) => (NOTES, notes, info.notes_max()),
+            Ask::Clear => return clear(device),
         };
         let kept = if info.is_label_kept() {
             "Kept in the dongle."
@@ -213,28 +231,46 @@ fn firmware(ui: &mut Ui, device: &DevicePanel<Info>) {
     });
 }
 
-/// Why it last reset, how often it started, and what is left of a crash.
-fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
-    let info = device.model();
-    Section::new(sign::RESET, "Last reset").show(ui, |ui| {
-        let state = match device.known(LAST_RESET) {
-            State::Ready if info.has_failed() => State::warning("failure", "The dongle did not restart on purpose."),
-            state => state,
-        };
-        let about = "Why the dongle last started again.";
-        line(ui, ("cause", about), info.reset_words().map(str::to_owned), state);
-        let starts = info.starts.boots.map(|boots| i64::from(boots.get()));
-        let about = "How often the dongle started since the count was last cleared.";
-        let value = Value::new("boots", about, Number::count(starts, "")).digits_width(0.0);
-        row(ui, "boots", |ui| ui.add(value.state(device.known("device.last_reset.boot_count"))));
-        if let Some(crash) = info.crash() {
-            let about = "What the firmware saved of its last crash.";
-            // greyed with the other values once the dongle is gone
-            let state = device.state();
-            let shown = ui.add_enabled(state == State::Ready, Label::new(crash));
-            Tip::new("Last crash").text(about).off_because(state.why()).show(shown);
-        }
+/// Has the dongle forget its last crash and how often it started. The question before it says both.
+fn clear(device: &mut DevicePanel<Info>) {
+    device.explain(CLEAR, CLEAR_ALSO);
+    device.send(CLEAR, |device| async move {
+        device.call::<_, ()>(CLEAR, &()).await?;
+        Ok("The crash record is cleared, and the count of boots starts at 0.".to_owned())
     });
+}
+
+/// Why it last reset, how often it started, and what is left of a crash. The button in its head clears all of it.
+fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
+    let info = device.model();
+    let about = "Clears the crash record in the dongle, and sets the count of boots to 0. It asks first.";
+    let button = PanelButton::new("Clear", about).state(device.state_of(CLEAR));
+    let (cleared, ()) = Section::new(sign::RESET, "Last reset").show_with(
+        ui,
+        |ui| ui.add(button),
+        |ui| {
+            let state = match device.known(LAST_RESET) {
+                State::Ready if info.has_failed() => State::warning("failure", "The dongle did not restart on purpose."),
+                state => state,
+            };
+            let about = "Why the dongle last started again.";
+            line(ui, ("cause", about), info.reset_words().map(str::to_owned), state);
+            let starts = info.starts.boots.map(|boots| i64::from(boots.get()));
+            let about = "How often the dongle started since the count was last cleared.";
+            let value = Value::new("boots", about, Number::count(starts, "")).digits_width(0.0);
+            row(ui, "boots", |ui| ui.add(value.state(device.known("device.last_reset.boot_count"))));
+            if let Some(crash) = info.crash() {
+                let about = "What the firmware saved of its last crash.";
+                // greyed with the other values once the dongle is gone
+                let state = device.state();
+                let shown = ui.add_enabled(state == State::Ready, Label::new(crash));
+                Tip::new("Last crash").text(about).off_because(state.why()).show(shown);
+            }
+        },
+    );
+    if cleared.clicked() {
+        asks.push(Ask::Clear);
+    }
 }
 
 /// How much room the counters of the firmware take.

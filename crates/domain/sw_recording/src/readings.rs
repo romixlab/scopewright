@@ -10,6 +10,7 @@ mod recording;
 
 use self::listed::{closed_card, not_told, open_inputs, waiting_input, with_recording};
 use self::recording::{Kept, Running, recording_of, running_in};
+use crate::cuts::Cut;
 use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::HubArea;
 use crate::sources::{closed_cards, connect_closed, device_key, opened, readings_of, slot_of_source, streaming_under};
@@ -35,6 +36,8 @@ use ww_si::{Millis, Nanos};
 
 /// Why an input of a device that is away is not read or set.
 const AWAY: &str = "the device of this input is not connected";
+/// Why a recording is not tried again.
+const NOT_STUCK: &str = "no recording of this input failed to go on; one whose device is away goes on once it is back";
 /// Why an input whose device is there gives no reading.
 const ENDED: &str = "the stream of this input ended before it gave a reading";
 /// Why a time between readings is refused.
@@ -211,7 +214,10 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
         told.extend(process.outside_inputs().await.into_iter().map(|(info, _)| listed::outside(&**process, info)));
         for away in process.inputs().away() {
             match told.iter_mut().find(|(info, _)| info.source == away.info.source) {
-                Some((info, _)) => info.state = InputState::Waiting,
+                Some((info, _)) => {
+                    info.state = InputState::Waiting;
+                    info.stuck = away.stuck;
+                }
                 None => told.push(waiting_input(&**process, away)),
             }
         }
@@ -285,6 +291,14 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
         Ok(())
     }
 
+    async fn record_on(&self, _cx: &CallContext, source: SourceRefOwned) -> Reply<()> {
+        if !self.process.inputs().record_on(&source) {
+            return Err(invalid(0, NOT_STUCK));
+        }
+        self.process.note(ChangeKind::Sources);
+        Ok(())
+    }
+
     async fn watch_register(
         &self,
         cx: &CallContext,
@@ -310,7 +324,10 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
             return Err(invalid(1, "this build does not know this choice"));
         }
         let process = self.process;
+        let cut = Cut::begun(&**process, cx, "session.inputs.when_back");
         let key = bound_key(process, cx, &source).await?;
+        // a wait that ends may end the recording of another project
+        let _taken = cut.take(Some(&[source.role.0.as_str()]))?;
         if !process.inputs().set_when_back(&key, then) {
             return Err(too_many(WHEN_BACK_MAX));
         }

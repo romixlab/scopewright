@@ -6,7 +6,7 @@
 //! never opens it alone (REC-23).
 
 use super::format;
-use super::{Card, SessionNow, clipped, sharing};
+use super::{Card, SessionNow, SoundInput as _, clipped, sharing};
 use crate::readings::{InputReadings, ReadingsError};
 use eventfull_audio_in::{
     Activity, AudioInput, Format, HolderOwned, Mode, Period, Presence, RefusalOwned, SameDeviceOwned, SessionOwned, StateOwned, UserOwned,
@@ -134,6 +134,9 @@ where
             },
             sharing: endpoint.as_ref().and_then(|endpoint| sharing(endpoint, levels)),
             asks_rates: !self.card.tells_rates(),
+            // the system chooses the format of a card it shares
+            missed: self.card.missed().filter(|_| !self.card.is_shared()),
+            stuck: None,
         })
     }
 

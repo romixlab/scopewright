@@ -208,7 +208,8 @@ pub(crate) struct Asked {
     /// A device call that acts on hardware, or a command that sends on a bus: it gets an act.
     acting: bool,
     key: BindingKey,
-    /// The bytes a device call carries, which its device must get; for one that may start a program its [mark](sending::mark).
+    /// The bytes a device call carries, which its device must get; for one that may start a program its [mark](sending::mark), for
+    /// one that ends a recording what it saw ([reaching::seen]).
     payload: Vec<u8>,
     /// It leaves what let it run: a device call for its device to compare, a [reaching::is_checked] one for
     /// [reaching::checked], one that may start a program for its command to look at again ([sending]), one that opens a camera
@@ -290,7 +291,10 @@ impl Asked {
         let on_hardware = is_on_hardware(resource, role.is_some() || sends_on.is_some());
         let acting = on_hardware && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
+        // before it is judged, so that the question is about all of it
+        let seen = reaching::seen(process, cx, &path);
         let asks = asks(process, cx, (resource, &path, args));
+        let seen = if asks == Asks::EachTime { seen } else { Vec::new() };
         let by_itself = by_itself(process, cx, (&path, args), rights_here(resource, asks != Asks::No, is_on_a_persons_run));
         let on_data = data::asks::ruled(&**process, cx, (&path, args)).map_err(Error::denied)?;
         let shown = data::shown::Shown::of(&**process, cx, (&path, args), (on_data, &instructions));
@@ -298,7 +302,7 @@ impl Asked {
         let finds_leave = is_for_slot || is_bound(on_hardware.then_some(declared), &path, &instructions);
         let bound = shown.is_bound(&path, finds_leave);
         let opens_a_camera = camera_leave::mark(&path, args);
-        let marks = [&*shown.mark, opens_a_camera.as_deref().unwrap_or_default().as_bytes()];
+        let marks = [&*shown.mark, opens_a_camera.as_deref().unwrap_or_default().as_bytes(), &seen];
         let payload = [payload(resource, role.is_some()), marks.concat()].concat();
         let asked = Asked {
             project,

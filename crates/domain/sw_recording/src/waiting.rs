@@ -7,6 +7,7 @@ use crate::host::RecordedSession;
 pub use crate::state::lanes::Lanes;
 use crate::state::waits::Away;
 use sw_api_types::{SessionId, SourceRefOwned, TrackId};
+use sw_session_api::InputStuckOwned;
 use sw_session_host::recorders::source_ref;
 use ww_si::Nanos;
 
@@ -19,6 +20,10 @@ pub struct WaitingLane {
     pub device: String,
     /// When the wait began, in UTC.
     pub since: Nanos<i64>,
+    /// The source it records.
+    pub source: SourceRefOwned,
+    /// Why it did not go on though its device came back (TL-4).
+    pub stuck: Option<InputStuckOwned>,
 }
 
 impl Lanes {
@@ -48,8 +53,14 @@ pub fn lanes_of(session: SessionId, away: Vec<Away>) -> Vec<WaitingLane> {
         let Some(on) = away.lanes.filter(|lanes| lanes.session == session) else {
             continue;
         };
-        let device = away.info.source.role.0.to_string();
-        lanes.extend(on.tracks.into_iter().map(|track| WaitingLane { track, device: device.clone(), since: on.since }));
+        let (source, stuck) = (away.info.source, away.stuck);
+        lanes.extend(on.tracks.into_iter().map(|track| WaitingLane {
+            track,
+            device: source.role.0.to_string(),
+            since: on.since,
+            source: source.clone(),
+            stuck: stuck.clone(),
+        }));
     }
     lanes
 }

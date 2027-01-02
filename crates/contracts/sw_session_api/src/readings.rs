@@ -177,6 +177,23 @@ pub struct InputInfo<'i> {
     /// Whether it tells its rates and bits only once it is asked for them, because that opens a sound card alone for a
     /// moment: `choices` is empty until then.
     pub asks_rates: bool,
+    /// The rate and bits it was asked for that its device does not offer any more: `format` is used in their place.
+    /// `None` while it is used as asked, and once `set_format` chose another, also the one in use (REC-22).
+    pub missed: Option<InputFormat>,
+    /// Why its recording did not go on though its device came back (TL-4); `None` while it records, waits for its
+    /// device, or does not record.
+    pub stuck: Option<InputStuck<'i>>,
+}
+
+/// A recording that waits though its device is there: the stream did not open again.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct InputStuck<'i> {
+    /// When the last try failed.
+    pub at: SessionTime,
+    /// What did not open and why, in words.
+    pub why: MaxLen<&'i str, INPUT_WHY_MAX>,
+    /// Whether it is tried again now.
+    pub is_trying: bool,
 }
 
 /// How a recording uses its input.

@@ -16,6 +16,26 @@ use ww_api::prelude::MaxLen;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaimId(u64);
 
+/// Devices that a call takes from [Recorders]: to let them go once it ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TakingId(u64);
+
+/// Devices that a call is taking: no other session claims a stream of them meanwhile.
+struct Taking {
+    id: TakingId,
+    /// The session of the call, if it has one.
+    session: Option<SessionId>,
+    /// The roles of the devices; `None` for every one.
+    roles: Option<Vec<String>>,
+}
+
+impl Taking {
+    /// Whether it takes the device of `source`.
+    fn has(&self, source: &SourceRefOwned) -> bool {
+        self.roles.as_ref().is_none_or(|roles| roles.iter().any(|role| *role == *source.role.0))
+    }
+}
+
 /// Some streams one session records.
 struct Claim {
     id: ClaimId,
@@ -37,6 +57,8 @@ impl Claim {
 #[derive(Default)]
 pub struct Recorders {
     claims: Vec<Claim>,
+    /// As many as calls that take a device run.
+    takings: Vec<Taking>,
     next: u64,
 }
 
@@ -53,7 +75,15 @@ impl Recorders {
         every: bool,
     ) -> Result<(ClaimId, Vec<SourceRefOwned>), SessionId> {
         self.claims.retain(Claim::holds);
-        let holder = |source: &SourceRefOwned| self.claims.iter().find(|claim| claim.sources.contains(source)).map(|claim| claim.session);
+        let holder = |source: &SourceRefOwned| {
+            let claimed = self.claims.iter().find(|claim| claim.sources.contains(source)).map(|claim| claim.session);
+            claimed.or_else(|| {
+                self.takings
+                    .iter()
+                    .filter(|taking| taking.has(source))
+                    .find_map(|taking| taking.session.filter(|of| *of != session))
+            })
+        };
         let mut free = Vec::with_capacity(wanted.len());
         let mut taken = None;
         for source in wanted {
@@ -69,8 +99,7 @@ impl Recorders {
             return Err(other);
         }
         debug_assert!(self.claims.len() < SESSIONS_MAX * SOURCES_MAX, "a claim holds at least one stream");
-        let id = ClaimId(self.next);
-        self.next = self.next.wrapping_add(1);
+        let id = ClaimId(self.next_id());
         self.claims.push(Claim {
             id,
             session,
@@ -79,6 +108,43 @@ impl Recorders {
             starting: true,
         });
         Ok((id, free))
+    }
+
+    /// The number of the next claim or taking.
+    const fn next_id(&mut self) -> u64 {
+        let id = self.next;
+        self.next = id.wrapping_add(1);
+        id
+    }
+
+    /// Takes the devices under `roles`, or every one with `None`, for a call of `session` that cuts what others record of
+    /// them, which it may for the roles of `seen`. Until [Self::taken] no other session claims a stream of them.
+    ///
+    /// # Errors
+    ///
+    /// The session that records one not in `seen`, or starts to.
+    pub fn take(&mut self, session: Option<SessionId>, roles: Option<&[&str]>, seen: &[String]) -> Result<TakingId, SessionId> {
+        let id = TakingId(self.next_id());
+        let roles = roles.map(|roles| roles.iter().map(|role| (*role).to_owned()).collect());
+        let taking = Taking { id, session, roles };
+        let is_cut = |source: &SourceRefOwned| taking.has(source) && !seen.iter().any(|role| *role == *source.role.0);
+        let mut others = self.claims.iter().filter(|claim| Some(claim.session) != session && claim.holds());
+        if let Some(other) = others.find(|claim| claim.sources.iter().any(is_cut)) {
+            return Err(other.session);
+        }
+        self.takings.push(taking);
+        Ok(id)
+    }
+
+    /// The call of `taking` ended: its devices may be recorded again.
+    pub fn taken(&mut self, taking: TakingId) {
+        self.takings.retain(|held| held.id != taking);
+    }
+
+    /// The roles whose streams sessions other than `own` record or start to record.
+    pub fn roles_of_others(&self, own: Option<SessionId>) -> impl Iterator<Item = &str> {
+        let others = self.claims.iter().filter(move |claim| Some(claim.session) != own && claim.holds());
+        others.flat_map(|claim| &claim.sources).map(|source| source.role.0.as_str())
     }
 
     /// The streams of `claim` started: the claim holds while its session records.
@@ -157,6 +223,26 @@ mod tests {
             Ok(vec![source("uart")]),
             "A stopped"
         );
+    }
+
+    #[test]
+    fn a_device_is_taken_only_from_a_recording_that_was_seen_and_recorded_by_no_other_meanwhile() {
+        let mut recorders = Recorders::default();
+        let (a, b) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (starting, _) = recorders.claim(A, &a, &[source("uart")], false).expect("free");
+        assert_eq!(recorders.take(Some(B), Some(&["pw0"]), &[]), Err(A), "it starts");
+        assert_eq!(recorders.take(Some(B), None, &[]), Err(A), "every device");
+        recorders.take(Some(B), Some(&["pw1"]), &[]).expect("another device");
+        let own = recorders.take(Some(A), Some(&["pw0"]), &[]).expect("its own recording");
+        recorders.taken(own);
+        assert_eq!(recorders.roles_of_others(Some(B)).collect::<Vec<_>>(), ["pw0"]);
+
+        let taking = recorders.take(Some(B), Some(&["pw0"]), &["pw0".to_owned()]).expect("seen");
+        recorders.release(starting);
+        assert_eq!(recorders.claim(A, &a, &[source("uart")], false), Err(B), "B takes the device");
+        assert!(recorders.claim(B, &b, &[source("i2c")], false).is_ok(), "B's own recording");
+        recorders.taken(taking);
+        assert!(recorders.claim(A, &a, &[source("uart")], false).is_ok(), "the call ended");
     }
 
     #[test]
