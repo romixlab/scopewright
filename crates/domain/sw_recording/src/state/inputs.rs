@@ -143,7 +143,7 @@ impl Inputs {
         let mut waits = locked(&self.waits);
         let id = waits.next;
         waits.next += 1;
-        waits.waiting.push(Waiting { id, away, stop });
+        waits.waiting.push(Waiting { id, away, stop, ask: None });
         Wait { waits: Arc::clone(&self.waits), id, stopped }
     }
 
@@ -155,6 +155,28 @@ impl Inputs {
     /// The same sources, as they are told while their device is away.
     pub fn away(&self) -> Vec<Away> {
         locked(&self.waits).waiting.iter().map(|wait| wait.away.clone()).collect()
+    }
+
+    /// Has the recording of `source` tried again, which did not go on though its device is there; whether there is one.
+    pub(crate) fn record_on(&self, source: &SourceRefOwned) -> bool {
+        let ask = {
+            let mut waits = locked(&self.waits);
+            let Some(wait) = waits.waiting.iter_mut().find(|wait| wait.away.info.source == *source) else {
+                return false;
+            };
+            let Some(stuck) = &mut wait.away.stuck else { return false };
+            if stuck.is_trying {
+                return true;
+            }
+            stuck.is_trying = true;
+            wait.ask.clone()
+        };
+        // outside the lock: what it wakes looks at the waits
+        if let Some(mut ask) = ask {
+            // full: it is asked already
+            ask.try_send(()).ok();
+        }
+        true
     }
 
     /// Ends the waits of the sources `ended` names.

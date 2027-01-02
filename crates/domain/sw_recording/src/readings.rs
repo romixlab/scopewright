@@ -35,6 +35,8 @@ use ww_si::{Millis, Nanos};
 
 /// Why an input of a device that is away is not read or set.
 const AWAY: &str = "the device of this input is not connected";
+/// Why a recording is not tried again.
+const NOT_STUCK: &str = "no recording of this input failed to go on; one whose device is away goes on once it is back";
 /// Why an input whose device is there gives no reading.
 const ENDED: &str = "the stream of this input ended before it gave a reading";
 /// Why a time between readings is refused.
@@ -211,7 +213,10 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
         told.extend(process.outside_inputs().await.into_iter().map(|(info, _)| listed::outside(&**process, info)));
         for away in process.inputs().away() {
             match told.iter_mut().find(|(info, _)| info.source == away.info.source) {
-                Some((info, _)) => info.state = InputState::Waiting,
+                Some((info, _)) => {
+                    info.state = InputState::Waiting;
+                    info.stuck = away.stuck;
+                }
                 None => told.push(waiting_input(&**process, away)),
             }
         }
@@ -281,6 +286,14 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
     async fn ask_rates(&self, cx: &CallContext, source: SourceRefOwned) -> Reply<()> {
         let input = self.connected(cx, &source).await?.ok_or_else(|| Error::unavailable(AWAY))?;
         input.readings.ask_rates().await.map_err(refused)?;
+        self.process.note(ChangeKind::Sources);
+        Ok(())
+    }
+
+    async fn record_on(&self, _cx: &CallContext, source: SourceRefOwned) -> Reply<()> {
+        if !self.process.inputs().record_on(&source) {
+            return Err(invalid(0, NOT_STUCK));
+        }
         self.process.note(ChangeKind::Sources);
         Ok(())
     }

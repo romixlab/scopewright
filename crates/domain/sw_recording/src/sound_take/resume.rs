@@ -215,6 +215,7 @@ impl<H: RecordHost> Keeper<H> {
             info: away_sound(process, &self.card.role, &self.wanted(process), channels),
             format: self.card.input.input_format(),
             lanes: self.lanes(),
+            stuck: None,
         }
     }
 

@@ -12,12 +12,16 @@ use sw_commands::Commands;
 use sw_panels::shown_name;
 use ve_basics::Repainter;
 
-/// The lanes whose recording waits for its device, each with the device and since when (REC-19).
+/// The lanes whose recording waits for its device, each with the device and since when (REC-19); one that did not go on
+/// though the device is back, with why (TL-4).
 pub fn waiting(commands: &Commands) -> impl Iterator<Item = (LaneTrack, LaneState)> {
     commands.waiting_lanes().into_iter().map(|lane| {
-        let state = LaneState::Waiting {
-            device: shown_name(&lane.device),
-            since: sw_panels::clock::time_of_day(lane.since),
+        let state = match &lane.stuck {
+            Some(stuck) => LaneState::Failed { reason: stuck.why.as_str().to_owned() },
+            None => LaneState::Waiting {
+                device: shown_name(&lane.device),
+                since: sw_panels::clock::time_of_day(lane.since),
+            },
         };
         (lane.track.into(), state)
     })

@@ -20,6 +20,7 @@ mod lanes;
 mod level;
 mod list;
 mod meter;
+mod missed;
 mod missing;
 mod mode;
 mod model;

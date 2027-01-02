@@ -60,6 +60,8 @@ fn silent(source: SourceRefOwned, (state, scale): (InputState, InputScaleOwned),
         mode: InputMode::Exclusive,
         sharing: None,
         asks_rates: false,
+        missed: None,
+        stuck: None,
     }
 }
 
@@ -114,6 +116,7 @@ pub(super) fn waiting_input<H: RecordHost>(process: &H, away: Away) -> (InputInf
         format: away.format,
         listens_when_asked: is_card,
         mode: kept_mode(process, &key),
+        stuck: away.stuck,
         ..info
     };
     (info, kept)

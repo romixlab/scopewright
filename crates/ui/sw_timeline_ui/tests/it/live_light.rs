@@ -1,5 +1,6 @@
 //! A lane's light says "live: being recorded" while its track takes what comes, and goes out once it stopped, though
-//! the recording's run is written on until the project is saved (TL-362). While its device is away it says "waiting".
+//! the recording's run is written on until the project is saved (TL-362). While its device is away it says "waiting". One
+//! that does not go on once the device is back says so, with a sign that tries again (TL-4).
 
 use crate::session::TestSession;
 use crate::{State, harness_stepped};
@@ -7,9 +8,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_audio_in::{FakeEndpoint, FakeStep, UMC202HD_ID};
 use eventfull_view::status::LaneState;
+use std::sync::Arc;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_api::sw_session_api::{InputState, Inputs as _, Session as _};
+use sw_fake_device::{FakePortwright, Refusing};
 use sw_record_testkit::{BUS, Bench, POWER, SOUND, source};
 use sw_timeline_ui::TimelinePanel;
 use ww_api::prelude::MaxLen;
@@ -145,6 +148,41 @@ fn a_stream_says_it_waits_for_its_device_until_a_stop() {
     until_waiting(&bench, &mut h, &[]);
     until_live(&bench, &mut h, &[]);
     assert!(is_written(&bench), "the run is open until a save");
+}
+
+/// The sign of a recording that did not go on.
+const STOPPED: &str = "Recording stopped: record on";
+
+/// A device that is back and opens no stream: the lane says why nothing is recorded, and a click on its sign tries again.
+#[test]
+fn a_stream_that_did_not_go_on_says_why_and_goes_on_by_a_click() {
+    let bench = Bench::new();
+    records(&bench, vec![current()]);
+    let mut h = timeline(&bench);
+    until_live(&bench, &mut h, &["plug.current"]);
+    bench.commands.unmount(POWER);
+    until_waiting(&bench, &mut h, &["plug.current"]);
+    assert!(h.query_by_label(STOPPED).is_none(), "it goes on by itself");
+
+    let back = Arc::new(FakePortwright::new());
+    let refusing = Arc::new(Refusing::new(back.clone(), "the meter is off"));
+    bench.commands.mount(POWER, refusing.clone()).expect("a role of its own");
+    bench.until("the sign", |_| {
+        h.step();
+        h.query_by_label(STOPPED).is_some()
+    });
+    let failed = said(&bench, &h, |state| matches!(state, LaneState::Failed { .. }));
+    let [(name, LaneState::Failed { reason })] = failed.as_slice() else {
+        panic!("one lane: {failed:?}")
+    };
+    assert_eq!(name, "plug.current");
+    assert!(reason.contains("did not open in 5 tries") && reason.contains("the meter is off"), "{reason}");
+
+    refusing.allow();
+    back.plug().measure(Fixed::new(130));
+    h.get_by_label(STOPPED).click();
+    until_live(&bench, &mut h, &["plug.current"]);
+    assert!(h.query_by_label(STOPPED).is_none(), "nothing is left to try");
 }
 
 /// A take ends when its card goes: what is recorded is whole.

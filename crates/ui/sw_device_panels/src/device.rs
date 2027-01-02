@@ -323,6 +323,12 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
+    /// From now on the question before a call of the item `item` also says `what`: a loss that the effects the device
+    /// declares do not name.
+    pub fn explain(&mut self, item: &'static str, what: &'static str) {
+        self.questions.explain(item, what);
+    }
+
     /// Refuses the request `request` before it is sent: `why` shows at its control and in the foot, as a refusal of the
     /// device does. While one of the same name is on its way, that one's answer is waited for.
     pub fn refuse(&mut self, request: impl Into<Cow<'static, str>>, why: &impl std::fmt::Display) {

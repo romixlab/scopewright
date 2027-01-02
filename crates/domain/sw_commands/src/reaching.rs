@@ -66,12 +66,13 @@ const CAPTURING: &str = "traffic.record";
 /// rule or a grant allows; the yes holds for that project (CAM-3).
 const SEEING: &str = "camera.see_frames";
 
-/// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin. They
-/// ask only while another project records.
-const SHARED: [&str; 5] = [
+/// The commands that change what every project shares: how an input is recorded and shown, whether its
+/// recording goes on, a device's name and pin. They ask only while another project records.
+const SHARED: [&str; 6] = [
     "session.sources.lay_out",
     "session.inputs.set_format",
     "session.inputs.set_mode",
+    "session.inputs.record_on",
     "hub.label",
     "hub.pin",
 ];

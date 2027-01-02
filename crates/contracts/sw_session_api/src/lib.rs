@@ -71,12 +71,13 @@ pub use missing::MissingSourcesOwned;
 pub use missing::{MISSING_MAX, MISSING_WHY_MAX, MissingCause, MissingSources};
 pub use readings::{
     ChannelReading, INPUT_CHOICES_MAX, INPUT_USERS_MAX, INPUT_WHY_MAX, InputBlock, InputChoice, InputFormat, InputInfo, InputMode,
-    InputRate, InputRecording, InputScale, InputSharing, InputState, InputUser, READING_CHANNELS_MAX, READING_MAX, READING_MIN,
+    InputRate, InputRecording, InputScale, InputSharing, InputState, InputStuck, InputUser, READING_CHANNELS_MAX, READING_MAX, READING_MIN,
     READINGS_SOURCES_MAX, SourceReading, WhenBack,
 };
 #[cfg(feature = "std")]
 pub use readings::{
-    ChannelReadingOwned, InputChoiceOwned, InputInfoOwned, InputScaleOwned, InputSharingOwned, InputUserOwned, SourceReadingOwned,
+    ChannelReadingOwned, InputChoiceOwned, InputInfoOwned, InputScaleOwned, InputSharingOwned, InputStuckOwned, InputUserOwned,
+    SourceReadingOwned,
 };
 #[cfg(feature = "std")]
 pub use stray::StrayRunOwned;
