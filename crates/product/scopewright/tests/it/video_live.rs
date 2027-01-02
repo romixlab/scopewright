@@ -24,7 +24,7 @@ use wire_weaver::prelude::MaxLen;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_si::{Bytes, Count, Millis, Nanos, Percent};
 
-use crate::keep::{step_on, until, while_drawn};
+use crate::keep::{FRAMES_MAX, step_on, until, while_drawn};
 use crate::lasso::{run_script, screens};
 use crate::project_layout::on_files;
 use crate::settled::TestSession;
@@ -44,6 +44,12 @@ pub(crate) const HOW: Filming = Filming {
 
 /// How far the pictures of a film are apart as these tests look at them.
 const LOOK: Duration = Duration::from_millis(100);
+
+/// The pictures that wait at most between the window and the file: those of the reel and those of the film's thread.
+const WAITING_MAX: u32 = 10;
+
+/// How far a step of the harness moves the app's clock.
+const STEP: Duration = Duration::from_millis(250);
 
 /// How far a colour may be off after the encoder.
 const OFF_MAX: u8 = 40;
@@ -226,6 +232,10 @@ pub(crate) fn film_until(
         let is_made = matches!(film.state, ClipStateOwned::Filming | ClipStateOwned::Paused | ClipStateOwned::Rendering(_));
         assert!(is_made, "{what}: the film ended before that: {film:?}");
         step_on(h, &mut frames);
+        if frames > FRAMES_MAX {
+            // a film writes to the disk for each second of its time: the app's clock may not run away from a slow disk
+            std::thread::sleep(STEP);
+        }
     }
 }
 
@@ -471,7 +481,10 @@ fn a_terminal_opened_over_a_filmed_area_is_grey_for_an_agent() {
     // the start page of an agent, in a tab over the red tile
     let terminal = open(&mut h, &session, Box::new(AgentWidget::default()));
     arrange(&mut h, &session, put(terminal, WidgetPlace::Tab, red));
-    h.run_steps(12);
+    for clip in [seen, blanked] {
+        // past the pictures that were drawn before it opened and still wait for the disk
+        go_on(&mut h, &session, clip, WAITING_MAX);
+    }
     for clip in [seen, blanked] {
         stop(&mut h, &session, clip);
     }
@@ -481,6 +494,11 @@ fn a_terminal_opened_over_a_filmed_area_is_grey_for_an_agent() {
     let last = |all: &[MovieFrame], colour| part(all.last().expect("a picture"), colour);
     assert!(first(&seen) > 0.9, "the person saw the red tile: {}", first(&seen));
     assert!(first(&blanked) > 0.9, "so did the agent: {}", first(&blanked));
+    for (n, frame) in blanked.iter().enumerate() {
+        // the blue tile moves into the area for a moment; the rest is the edge between the two
+        let (paints, grey) = (part(frame, RED) + part(frame, BLUE), part(frame, GREY));
+        assert!(paints > 0.94 || grey > 0.99, "picture {n} of the agent shows the terminal: {paints}, {grey}");
+    }
     assert!(last(&blanked, GREY) > 0.99, "all grey for the agent: {}", last(&blanked, GREY));
     assert!(last(&seen, GREY) < 0.9, "seen by the person: {}", last(&seen, GREY));
     assert!(last(&seen, RED) < 0.1, "the terminal, not the red tile: {}", last(&seen, RED));
