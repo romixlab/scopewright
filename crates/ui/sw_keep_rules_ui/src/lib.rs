@@ -70,7 +70,7 @@ impl Rules {
 }
 
 /// The keep rules of a timeline.
-pub(crate) struct KeepRules {
+pub struct KeepRules {
     rules: Rules,
     /// When they were read, on egui's clock, and the version of the project then.
     read: Option<(Duration, u64)>,
@@ -80,8 +80,8 @@ pub(crate) struct KeepRules {
     sent: Started<()>,
 }
 
-impl KeepRules {
-    pub(crate) fn new() -> Self {
+impl Default for KeepRules {
+    fn default() -> Self {
         Self {
             rules: Rules::default(),
             read: None,
@@ -90,9 +90,11 @@ impl KeepRules {
             sent: Started::new(),
         }
     }
+}
 
+impl KeepRules {
     /// The entries `rest` of a lane's menu and the one of its keep rule.
-    pub(crate) fn on_lanes(&self, commands: Commands, rest: Option<LaneActions>) -> LaneActions {
+    pub fn on_lanes(&self, commands: Commands, rest: Option<LaneActions>) -> LaneActions {
         let rules = self.rules.clone();
         Box::new(move |lane| {
             let mut entries = rest.as_ref().map(|rest| rest(lane)).unwrap_or_default();
@@ -102,7 +104,7 @@ impl KeepRules {
     }
 
     /// Reads the rules and how they stand, where that is due. Call it before the timeline draws.
-    pub(crate) fn follow(&mut self, ctx: &Context, commands: &Commands) {
+    pub fn follow(&mut self, ctx: &Context, commands: &Commands) {
         let now = Duration::from_secs_f64(ctx.input(|input| input.time).max(0.0));
         let version = commands.captures().store().project().version();
         let is_due = self.read.is_none_or(|(at, of)| of != version || now.saturating_sub(at) >= READ_EVERY);
@@ -120,19 +122,19 @@ impl KeepRules {
     }
 
     /// Whether no track has a rule, so no head says anything of one.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.rules.held().infos.is_empty()
     }
 
     /// Adds the sign of the rule of `track` to `ui`, the row of its head; the entry of the lane's menu that a click stands for. A rule
     /// at work has the sign of the timeline itself, so none is added here.
-    pub(crate) fn sign(&self, track: LaneTrack, ui: &mut Ui) -> Option<LaneActionChosen> {
+    pub fn sign(&self, track: LaneTrack, ui: &mut Ui) -> Option<LaneActionChosen> {
         let info = self.rules.of(track).filter(|info| info.works != KeepWorks::Now)?;
         sign::show(&info, ui).then(|| LaneActionChosen { track, id: EDIT.to_owned() })
     }
 
     /// Opens the dialog where that was `chosen`; else gives it back. Call it after the timeline drew.
-    pub(crate) fn chosen(&mut self, ctx: &Context, commands: &Commands, chosen: Option<LaneActionChosen>) -> Option<LaneActionChosen> {
+    pub fn chosen(&mut self, ctx: &Context, commands: &Commands, chosen: Option<LaneActionChosen>) -> Option<LaneActionChosen> {
         if chosen.as_ref().is_none_or(|chosen| chosen.id != EDIT) {
             return chosen;
         }
@@ -147,7 +149,7 @@ impl KeepRules {
     }
 
     /// Draws the dialog while it is open.
-    pub(crate) fn show(&mut self, ctx: &Context) {
+    pub fn show(&mut self, ctx: &Context) {
         let Some(dialog) = &mut self.dialog else { return };
         let info = self.rules.held().infos.iter().find(|info| info.track == dialog.track).cloned();
         match dialog.show(ctx, info.as_ref(), !self.sent.is_empty() || self.change.is_some()) {
@@ -161,7 +163,7 @@ impl KeepRules {
     }
 
     /// Sends what waits over `api` and takes the answer; never blocks.
-    pub(crate) fn send(&mut self, ctx: &Context, api: Option<&Api>) {
+    pub fn send(&mut self, ctx: &Context, api: Option<&Api>) {
         if let Some(call) = self.change.take() {
             let started = match api {
                 Some(api) => {

@@ -21,7 +21,7 @@ code:
   - crates/domain/sw_scripts/src/names.rs
   - crates/domain/sw_session/src/old_scripts.rs
   - crates/ui/sw_script_ui/src/tile.rs
-  - crates/product/scopewright/src/script_cli.rs
+  - crates/product/sw_script_cli/src
 tests:
   - crates/domain/sw_link/tests/it/script.rs
   - crates/domain/sw_script_process/tests/it/main.rs

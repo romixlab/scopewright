@@ -167,6 +167,7 @@ pub(crate) async fn send(api: Caller, call: Call) -> Done {
     Done { call, result }
 }
 
+// spirit-level: allow(function-complexity) one command per call, a split would scatter them
 async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
     let (cx, scripts) = (api.cx(), api.scripts());
     let entries = scripts.entries();

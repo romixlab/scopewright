@@ -9,21 +9,12 @@ const PIVOT_MIN: f64 = 1e-13;
 
 /// The inverse of `of`, a symmetric matrix with a diagonal above 0; None where it has none.
 pub(crate) fn inverse<const N: usize>(of: &Square<N>) -> Option<Square<N>> {
-    let mut scale = [0.0; N];
-    for (at, scale) in scale.iter_mut().enumerate() {
-        let own = of[at][at];
-        if !(own.is_finite() && own > 0.0) {
-            return None;
-        }
-        *scale = 1.0 / libm::sqrt(own);
-    }
+    let scale = scales(of)?;
     let mut left = *of;
+    scale_by(&mut left, &scale);
     let mut right = [[0.0; N]; N];
-    for row in 0..N {
-        right[row][row] = 1.0;
-        for column in 0..N {
-            left[row][column] *= scale[row] * scale[column];
-        }
+    for (row, cells) in right.iter_mut().enumerate() {
+        cells[row] = 1.0;
     }
     for at in 0..N {
         // the matrix is positive: its own diagonal serves as the pivot
@@ -37,12 +28,30 @@ pub(crate) fn inverse<const N: usize>(of: &Square<N>) -> Option<Square<N>> {
         }
         clear(&mut left, &mut right, at);
     }
+    scale_by(&mut right, &scale);
+    Some(right)
+}
+
+/// What gives `of` ones on its diagonal; None where a number there is not above 0.
+fn scales<const N: usize>(of: &Square<N>) -> Option<[f64; N]> {
+    let mut scale = [0.0; N];
+    for (at, scale) in scale.iter_mut().enumerate() {
+        let own = of[at][at];
+        if !(own.is_finite() && own > 0.0) {
+            return None;
+        }
+        *scale = 1.0 / libm::sqrt(own);
+    }
+    Some(scale)
+}
+
+/// Multiplies each number of `matrix` by the scales of its row and its column.
+fn scale_by<const N: usize>(matrix: &mut Square<N>, scale: &[f64; N]) {
     for row in 0..N {
         for column in 0..N {
-            right[row][column] *= scale[row] * scale[column];
+            matrix[row][column] *= scale[row] * scale[column];
         }
     }
-    Some(right)
 }
 
 /// Takes row `at` off all others, so that their column `at` is 0.

@@ -12,8 +12,8 @@
 //!   waits for it.
 //! - The pool's threads run at [low priority](lower_priority), so the system takes their core the moment another thread
 //!   of the app wants it.
-//! - What a recording calls here is the waker of a job that waits for its samples: it puts the job in line, under a lock
-//!   held for a few instructions and never while work runs.
+//! - A recording calls one thing of this crate, the waker of a job that waits for its samples. It puts the job in line,
+//!   under a lock held for a few instructions and never while work runs.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod crew;

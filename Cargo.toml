@@ -482,6 +482,7 @@ sw_capture_api = { path = "crates/contracts/sw_capture_api", default-features = 
 sw_clock = { path = "crates/domain/sw_clock" }
 sw_delay = { path = "crates/domain/sw_delay" }
 sw_track_defs = { path = "crates/domain/sw_track_defs" }
+sw_keep_rules_ui = { path = "crates/ui/sw_keep_rules_ui" }
 sw_keeps = { path = "crates/domain/sw_keeps" }
 sw_session_clock = { path = "crates/domain/sw_session_clock" }
 sw_project_file = { path = "crates/domain/sw_project_file" }
@@ -545,6 +546,7 @@ sw_library = { path = "crates/domain/sw_library" }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
 sw_producers = { path = "crates/domain/sw_producers" }
 sw_script = { path = "crates/domain/sw_script" }
+sw_script_cli = { path = "crates/product/sw_script_cli" }
 sw_script_engine = { path = "crates/foundation/sw_script_engine" }
 sw_script_process = { path = "crates/domain/sw_script_process" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
@@ -610,7 +612,7 @@ sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_dissect = { path = "crates/foundation/sw_dissect", default-features = false }
 sw_lines = { path = "crates/foundation/sw_lines", default-features = false }
 sw_describe = { path = "crates/foundation/sw_describe" }
-sw_burst_maths = { path = "crates/foundation/sw_burst_maths" }
+sw_burst_maths = { path = "crates/domain/sw_burst_maths" }
 sw_filter = { path = "crates/foundation/sw_filter" }
 sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }

@@ -156,8 +156,11 @@ fn told(range: TimeRange, (is_any, is_kept, is_gone): (bool, bool, bool)) -> Res
     if !is_kept {
         return Err("the rule let go of all of it already");
     }
-    let seconds = Duration::from_nanos(range.end.raw().saturating_sub(range.start.raw()).unsigned_abs()).as_secs_f64();
-    Ok(is_gone.then(|| format!("The selected {seconds:.3} s are kept, but for what the rule had let go of already")))
+    let length = Duration::from_nanos(range.end.raw().saturating_sub(range.start.raw()).unsigned_abs());
+    Ok(is_gone.then(|| {
+        let length = length.as_secs_f64();
+        format!("The selected {length:.3} s are kept, but for what the rule had let go of already")
+    }))
 }
 
 #[cfg(test)]

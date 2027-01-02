@@ -36,9 +36,9 @@ pub use eventfull_series_op::Error;
 pub const PRODUCER: &str = "scopewright_operator";
 
 /// Samples of the first input one read takes at most, and about those of the second around them.
-const READ_SAMPLES: u64 = 1 << 16;
+const READ_SAMPLES: Count<Sample, u64> = Count::new(1 << 16);
 /// Samples of the first input one step takes at most, so that a job reports progress and stops between steps.
-const STEP_SAMPLES: u64 = 1 << 20;
+const STEP_SAMPLES: Count<Sample, u64> = Count::new(1 << 20);
 
 /// What a computed series' samples are made of.
 #[derive_shrink_wrap(borrowed, owned, derive(Debug, Clone, Copy, PartialEq), ww_repr = u4)]
@@ -208,6 +208,16 @@ fn beside(first: &Source, second: Source) -> Result<Source, Error> {
     Ok(second)
 }
 
+/// The second track `other` of `store` at work beside `first`; a unit that the result takes over from it goes into
+/// `options`.
+fn opened(store: &Arc<Store>, first: &Source, Other { run, track }: Other, options: &mut RunOptions) -> Result<Second, Error> {
+    let held = store.read_run(run)?;
+    let reader = held.chain_of(track);
+    let other = beside(first, real(Source::of(reader, track).map_err(Error::Input)?)?)?;
+    eventfull_follow::carry(&other.def, &reader.described().bundles, options);
+    Ok(Second::of(store, run, other, held))
+}
+
 /// From a sample of `source` to the next, in seconds; 1 on a clock that counts no time, for an operator that needs none.
 fn step_of(source: &Source, op: Op) -> Result<f64, Error> {
     match source.clock.ticks_per_second() {
@@ -245,16 +255,7 @@ impl Computed {
         let source = real(Source::of(reader, input).map_err(Error::Input)?)?;
         // a unit that the result takes over is defined in its input's run
         eventfull_follow::carry(&source.def, &reader.described().bundles, &mut options);
-        let second = match settings.second {
-            Some(Other { run, track }) => {
-                let held = store.read_run(run)?;
-                let reader = held.chain_of(track);
-                let other = beside(&source, real(Source::of(reader, track).map_err(Error::Input)?)?)?;
-                eventfull_follow::carry(&other.def, &reader.described().bundles, &mut options);
-                Some(Second::of(store, run, other, held))
-            }
-            None => None,
-        };
+        let second = settings.second.map(|other| opened(store, &source, other, &mut options)).transpose()?;
         let wide = channels(&source).max(second.as_ref().map_or(1, |second| channels(&second.source)));
         let maths = Maths::new((settings.op, settings.gains), step_of(&source, settings.op)?, wide);
         let inputs = ((input_run, &source), second.as_ref().map(|second| (second.run, &second.source)));
@@ -301,17 +302,12 @@ impl Computed {
     ///
     /// [Error] when an input cannot be read or a sample not written.
     pub fn step(&mut self) -> Result<OperatorRead, Error> {
-        if let Some(second) = &mut self.second {
-            second.refresh(&self.store)?;
-        }
-        if let Some(error) = self.store.refresh_held(&mut self.held).failed {
-            return Err(error.into());
-        }
+        self.refresh()?;
         let track = self.source.track;
         let held = self.held.chain_of(track).sealed_end(track)?.items;
         let settled = self.second.as_ref().map(Second::settled).transpose()?.flatten();
         let (timeline, _damage) = self.held.chain_of(track).series_timeline(track)?;
-        let most = held.min(self.next.saturating_add(STEP_SAMPLES));
+        let most = held.min(self.next.saturating_add(STEP_SAMPLES.get()));
         while self.next < most {
             match self.place(&timeline, settled) {
                 Place::At(stretch, end) => self.take(&timeline, &stretch, end.min(most))?,
@@ -320,6 +316,14 @@ impl Computed {
             }
         }
         Ok(OperatorRead { read: Count::new(self.next), held: Count::new(held) })
+    }
+
+    /// Takes in what the writers of both inputs added since the last step.
+    fn refresh(&mut self) -> Result<(), Error> {
+        if let Some(second) = &mut self.second {
+            second.refresh(&self.store)?;
+        }
+        self.store.refresh_held(&mut self.held).failed.map_or(Ok(()), |error| Err(error.into()))
     }
 
     /// Where the next sample lies, and how far one read goes from there: to the tick `settled` while the second grows.
@@ -340,17 +344,18 @@ impl Computed {
             let until = TickSpan::new(Tick(i64::MIN), Tick(tick.saturating_add(1)));
             eventfull_follow::within(&stretch, timeline.period(), until).1
         });
-        let end = to.min(settled).min(self.next.saturating_add(self.read_samples()));
+        let end = to.min(settled).min(self.next.saturating_add(self.read_samples().get()));
         if end <= self.next { Place::None } else { Place::At(stretch, end) }
     }
 
     /// Samples of the first input one read takes: fewer where the second has more in the same time.
-    fn read_samples(&self) -> u64 {
+    fn read_samples(&self) -> Count<Sample, u64> {
         let Some(second) = &self.second else { return READ_SAMPLES };
         let ((n, d), (second_n, second_d)) = (self.source.period.parts(), second.source.period.parts());
         let [n, d, second_n, second_d] = [n, d, second_n, second_d].map(u128::from);
-        let samples = (u128::from(READ_SAMPLES) * n).saturating_mul(second_d) / d.saturating_mul(second_n).max(1);
-        u64::try_from(samples).unwrap_or(READ_SAMPLES).clamp(1, READ_SAMPLES)
+        let samples = (u128::from(READ_SAMPLES.get()) * n).saturating_mul(second_d) / d.saturating_mul(second_n).max(1);
+        let most = READ_SAMPLES.get();
+        Count::new(u64::try_from(samples).unwrap_or(most).clamp(1, most))
     }
 
     /// Reads the samples of `stretch` from the next one to `end`, and writes what they make.
@@ -360,13 +365,13 @@ impl Computed {
         let batch = &mut self.batch;
         batch.clear();
         let mut take = |first: u64, numbers: &[f64]| {
-            batch.items.extend((first..).take(numbers.len() / width));
+            batch.items.extend((first..).take(numbers.len() / width).map(ItemNum::new));
             batch.first.extend(numbers.iter().map(|number| scaled(*number, zero, scale)));
         };
         self.held.chain_of(track).visit_numbers(track, self.next..end, &mut self.bufs, &mut take)?;
         for &sample in &self.batch.items {
-            let tick = stretch.grid.tick(timeline.period(), ItemNum::new(sample)).ok_or(Error::Tick { sample })?;
-            self.batch.ticks.push(tick);
+            let tick = stretch.grid.tick(timeline.period(), sample).ok_or(Error::Tick { sample: sample.get() })?;
+            self.batch.ticks.push(Tick(tick));
         }
         if let Some(second) = &mut self.second {
             second.at(&self.batch.ticks, &mut self.batch.second)?;

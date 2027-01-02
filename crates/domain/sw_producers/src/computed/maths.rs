@@ -47,18 +47,7 @@ impl Maths {
         let mut has_value = false;
         for (channel, (out, state)) in out.iter_mut().zip(&mut self.channels).enumerate() {
             let (a, b) = (of(first, channel), of(second, channel) * gains.second);
-            let value = gains.result
-                * match op {
-                    Op::Sum => a + b,
-                    Op::Difference => a - b,
-                    Op::Product => a * b,
-                    Op::Ratio => a / b,
-                    Op::Scale { factor, offset } => a.mul_add(factor, offset),
-                    Op::Absolute => a.abs(),
-                    Op::Derivative => state.slope(a, step),
-                    Op::Integral => state.area(a, step),
-                    Op::Unknown(_) => f64::NAN,
-                };
+            let value = gains.result * state.value(op, (a, b), step);
             *out = if value.is_finite() { value } else { f64::NAN };
             has_value |= value.is_finite();
         }
@@ -67,6 +56,21 @@ impl Maths {
 }
 
 impl Channel {
+    /// What `op` makes of the channel's value `a` and the second track's `b`, `step` seconds after the sample before.
+    fn value(&mut self, op: Op, (a, b): (f64, f64), step: f64) -> f64 {
+        match op {
+            Op::Sum => a + b,
+            Op::Difference => a - b,
+            Op::Product => a * b,
+            Op::Ratio => a / b,
+            Op::Scale { factor, offset } => a.mul_add(factor, offset),
+            Op::Absolute => a.abs(),
+            Op::Derivative => self.slope(a, step),
+            Op::Integral => self.area(a, step),
+            Op::Unknown(_) => f64::NAN,
+        }
+    }
+
     /// The change from the value before to `value`, per second; none at the first.
     fn slope(&mut self, value: f64, step: f64) -> f64 {
         let before = core::mem::replace(&mut self.before, value);

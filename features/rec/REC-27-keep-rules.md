@@ -13,8 +13,7 @@ code:
   - crates/domain/sw_commands/src/session/keep_rules.rs
   - crates/domain/sw_commands/src/session/keep_rules
   - crates/domain/sw_commands/src/keep_told.rs
-  - crates/ui/sw_timeline_ui/src/keep_rules.rs
-  - crates/ui/sw_timeline_ui/src/keep_rules
+  - crates/ui/sw_keep_rules_ui/src
   - crates/product/scopewright/src/keep_now.rs
 tests:
   - crates/domain/sw_capture/tests/it/keep.rs

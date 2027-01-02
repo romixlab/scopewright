@@ -12,7 +12,7 @@ use wire_weaver::shrink_wrap::prelude::UNib32;
 use ww_si::Magnitude;
 use ww_tape::summary::{SeriesStats, SeriesSummarySpec};
 use ww_tape::{
-    ClockNum, DimensionOwned, Element, ElementDesc, GridDefOwned, ItemsOwned, SeriesGrid, TrackDefOwned, TrackKey, TrackKindOwned,
+    ClockNum, DimensionOwned, Element, ElementDesc, GridDefOwned, ItemNum, ItemsOwned, SeriesGrid, TrackDefOwned, TrackKey, TrackKindOwned,
     TrackNum, TrackRepeat, TypeRefOwned,
 };
 
@@ -25,9 +25,9 @@ const BASE_SHIFT: u8 = 6;
 #[derive(Debug, Default)]
 pub(super) struct Batch {
     /// The number of each sample in the input.
-    pub(super) items: Vec<u64>,
+    pub(super) items: Vec<ItemNum>,
     /// The tick of each.
-    pub(super) ticks: Vec<i64>,
+    pub(super) ticks: Vec<Tick>,
     /// The first input's values, every channel of a sample, sample after sample.
     pub(super) first: Vec<f64>,
     /// The second's, the same way; empty for an operator of one track.
@@ -121,11 +121,11 @@ impl Output {
         let (firsts, seconds) = (batch.first.len() / samples, batch.second.len() / samples);
         let of = |values: &[f64], width: usize, at: usize| at * width..(at * width + width).min(values.len());
         for (at, (&item, &tick)) in batch.items.iter().zip(&batch.ticks).enumerate() {
-            if !self.after.is_some_and(|(last, next)| next == item && last.same_grid(&grid)) {
+            if !self.after.is_some_and(|(last, next)| next == item.get() && last.same_grid(&grid)) {
                 self.maths.restart();
                 self.starts = true;
             }
-            self.after = Some((grid, item.saturating_add(1)));
+            self.after = Some((grid, item.get().saturating_add(1)));
             let first = batch.first.get(of(&batch.first, firsts, at)).unwrap_or_default();
             let second = batch.second.get(of(&batch.second, seconds, at)).unwrap_or_default();
             if !self.maths.sample(first, second, &mut self.sample) {
@@ -134,7 +134,7 @@ impl Output {
             }
             if self.starts {
                 self.hand_over()?;
-                self.series.restart(Tick(tick), Magnitude::ONE)?;
+                self.series.restart(tick, Magnitude::ONE)?;
                 self.starts = false;
             }
             self.made.extend_from_slice(&self.sample);
@@ -143,7 +143,7 @@ impl Output {
         self.hand_over()?;
         // complete up to the last sample read, one that made none too
         if let Some(edge) = batch.ticks.last() {
-            self.run.cover_to(&self.clock, Tick(*edge));
+            self.run.cover_to(&self.clock, *edge);
         }
         Ok(())
     }

@@ -2,13 +2,15 @@
 
 use crate::level::rms;
 use alloc::vec::Vec;
+use exact_units::Count;
+use exact_units::units::Sample;
 
 /// Blocks of a pulse without a ring.
 const PULSE_BLOCKS: f64 = 64.0;
 /// The most blocks of a ring: more half periods share one.
 const RING_BLOCKS_MAX: f64 = 200.0;
 /// The fewest samples in a block of a ring: fewer do not see a half period whole.
-const RING_SAMPLES_MIN: f64 = 4.0;
+const RING_SAMPLES_MIN: Count<Sample, u8> = Count::new(4);
 
 /// The height of a signal over blocks of equal length.
 pub(crate) struct Envelope {
@@ -28,7 +30,7 @@ impl Envelope {
         let (block, gain) = match ring {
             Some(ring) => {
                 let half = 0.5 / ring;
-                let halves = libm::ceil(long / half / RING_BLOCKS_MAX).max(libm::ceil(RING_SAMPLES_MIN / half));
+                let halves = libm::ceil(long / half / RING_BLOCKS_MAX).max(libm::ceil(f64::from(RING_SAMPLES_MIN.get()) / half));
                 (half * halves.max(1.0), core::f64::consts::SQRT_2)
             }
             None => ((long / PULSE_BLOCKS).max(1.0), 1.0),

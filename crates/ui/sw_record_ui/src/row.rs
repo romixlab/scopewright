@@ -202,12 +202,8 @@ pub(crate) fn why_not(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Str
     if inputs::is_camera(&source.source) {
         return drawn.parts.why_not(source);
     }
-    match source.blocked {
-        Some(RecordBlock::Arguments) => return Some(ARGUMENTS.to_owned()),
-        Some(RecordBlock::WireLine) => return Some(WIRE_LINE.to_owned()),
-        Some(RecordBlock::NotOnDevice) => return Some(LACKING.to_owned()),
-        Some(RecordBlock::Unknown(_)) => return Some(NEWER.to_owned()),
-        None => {}
+    if let Some(block) = source.blocked {
+        return Some(blocked(block).to_owned());
     }
     match standing(drawn, source) {
         Standing::Absent => Some(format!("{} is not connected: it records once it is back", device(drawn, source))),
@@ -219,6 +215,16 @@ pub(crate) fn why_not(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Str
         Standing::Held => Some(HELD.to_owned()),
         Standing::Lacking => Some(LACKING.to_owned()),
         Standing::InUse | Standing::Live | Standing::Recording | Standing::Quiet => None,
+    }
+}
+
+/// Why an input with `block` never records.
+const fn blocked(block: RecordBlock) -> &'static str {
+    match block {
+        RecordBlock::Arguments => ARGUMENTS,
+        RecordBlock::WireLine => WIRE_LINE,
+        RecordBlock::NotOnDevice => LACKING,
+        RecordBlock::Unknown(_) => NEWER,
     }
 }
 

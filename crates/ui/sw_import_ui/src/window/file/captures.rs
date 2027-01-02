@@ -2,28 +2,67 @@
 
 use super::words::{counted, number};
 use egui::Ui;
-use eventfull_reader_api::{Amount, FoundOwned, FoundTrackOwned};
+use eventfull_reader_api::{Amount, FoundOwned, FoundTrackOwned, RecordingOwned};
+use eventfull_table_api::ConditionValueOwned;
+use sw_items::logic::{LOGIC_LENGTH_CONDITION, LOGIC_RATE_CONDITION};
 use ve_theme::Tip;
 use ve_theme::props::hint;
 use ww_si::Nanos;
 use ww_tape::samples::Scalar;
-use ww_tape::{GridDefOwned, ItemsOwned, TrackKindOwned};
+use ww_tape::{ItemsOwned, TrackKindOwned};
 
 /// The channels in a file of a logic analyzer.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(super) struct Captures {
     /// The digital channels, which share a lane.
     digital: u32,
     /// The analog channels, each a curve.
     analog: u32,
+    /// How it was sampled; `None` where the reader does not say it.
+    sampled: Option<Sampled>,
+}
+
+/// How a capture was sampled.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Sampled {
     /// From the first sample to the last, without the pauses.
     length: Nanos<u64>,
     /// The samples a second.
     rate: f64,
 }
 
+impl Sampled {
+    /// Over `seconds`, `rate` times a second; `None` for what can be neither.
+    fn of(seconds: f64, rate: f64) -> Option<Self> {
+        let is_sound = seconds.is_finite() && seconds >= 0.0 && rate.is_finite() && rate > 0.0;
+        is_sound.then(|| Self { length: Nanos::new((seconds * 1e9).round() as u64), rate })
+    }
+
+    /// As the samples of `track` lie.
+    fn of_samples(track: &FoundTrackOwned) -> Option<Self> {
+        let (TrackKindOwned::Series(grid), Some(Amount::Stated(samples) | Amount::About(samples))) = (&track.def.kind, track.amount) else {
+            return None;
+        };
+        let (num, den) = grid.period.parts();
+        let period = num as f64 / den as f64 * 1e-9;
+        Self::of(samples as f64 * period, period.recip())
+    }
+
+    /// As the reader says it of `recording`: a bank of signals holds changes, no samples.
+    fn of_conditions(recording: &RecordingOwned) -> Option<Self> {
+        let said = |name: &str| {
+            let condition = recording.conditions.iter().find(|condition| condition.name == name)?;
+            let ConditionValueOwned::Number { value, .. } = condition.value else {
+                return None;
+            };
+            Some(value)
+        };
+        Self::of(said(LOGIC_LENGTH_CONDITION)?, said(LOGIC_RATE_CONDITION)?)
+    }
+}
+
 /// The channels in what was `found`; `None` for a file of another kind. A sound says what it is made of, and its numbers have
-/// no unit.
+/// no unit. A simulation says its scopes, and has signals of several bits.
 pub(super) fn of(found: &FoundOwned) -> Option<Captures> {
     let [recording] = found.recordings.as_slice() else {
         return None;
@@ -31,48 +70,42 @@ pub(super) fn of(found: &FoundOwned) -> Option<Captures> {
     if recording.about.is_some() || !found.parts.is_empty() {
         return None;
     }
-    let (mut digital, mut analog, mut shape) = (0, 0, None);
-    for (track, grid) in recording.tracks.iter().filter_map(|track| Some((track, series(track)?))) {
-        match &track.def.items {
-            ItemsOwned::Numbers { element, .. } if element.scalar() == Scalar::Bool => digital += grid.channels.0,
-            ItemsOwned::Numbers { unit: Some(_), .. } => analog += 1,
-            _ => return None,
+    let mut captures = Captures::default();
+    for track in &recording.tracks {
+        match (&track.def.kind, &track.def.items) {
+            (TrackKindOwned::Series(grid), ItemsOwned::Numbers { element, .. }) if element.scalar() == Scalar::Bool => {
+                captures.digital += grid.channels.0;
+            }
+            (TrackKindOwned::Series(_), ItemsOwned::Numbers { unit: Some(_), .. }) => captures.analog += 1,
+            (TrackKindOwned::Levels(bank), _) if bank.signals.iter().all(|signal| signal.width.0 == 1) => {
+                captures.digital += bank.signals.len() as u32;
+            }
+            (TrackKindOwned::Series(_) | TrackKindOwned::Levels(_), _) => return None,
+            _ => {}
         }
-        shape = shape.or(track.amount.map(|amount| (amount, grid)));
+        captures.sampled = captures.sampled.or_else(|| Sampled::of_samples(track));
     }
-    let (amount, grid) = shape?;
-    let (Amount::Stated(samples) | Amount::About(samples)) = amount else {
-        return None;
-    };
-    let (num, den) = grid.period.parts();
-    let period = num as f64 / den as f64 * 1e-9;
-    Some(Captures {
-        digital,
-        analog,
-        length: Nanos::new((samples as f64 * period * 1e9).round() as u64),
-        rate: period.recip(),
-    })
+    captures.sampled = Sampled::of_conditions(recording).or(captures.sampled);
+    (captures.digital + captures.analog > 0).then_some(captures)
 }
 
-fn series(track: &FoundTrackOwned) -> Option<&GridDefOwned> {
-    match &track.def.kind {
-        TrackKindOwned::Series(grid) => Some(grid),
-        _ => None,
-    }
-}
-
-/// Its channels, length and rate: `8 digital channels and 2 analog channels, 1.5 s, 24000000 samples a second`.
+/// Its channels, length and rate: `8 digital channels and 2 analog channels, 1.5 s, 24000000 samples a second`. The channels
+/// alone where the reader says no more.
 fn says(captures: &Captures) -> String {
     let kinds = [(captures.digital, "digital channel"), (captures.analog, "analog channel")];
     let kinds = kinds.into_iter().filter(|(many, _)| *many > 0).map(|(many, name)| counted(many.into(), name));
-    let length = captures.length.get() as f64 / 1e9;
     let kinds = kinds.collect::<Vec<_>>().join(" and ");
-    format!("{kinds}, {} s, {} samples a second", number(length), number(captures.rate.round()))
+    let Some(Sampled { length, rate }) = captures.sampled else {
+        return kinds;
+    };
+    let length = length.get() as f64 / 1e9;
+    format!("{kinds}, {} s, {} samples a second", number(length), number(rate.round()))
 }
 
 /// Draws the `captures`.
 pub(super) fn show(ui: &mut Ui, captures: &Captures) {
-    let about = "What the reader finds: the channels, the time from the first sample to the last, and the samples a second";
+    let about = "What the reader finds: the channels, the time from the first sample to the last, and the samples a second. Where \
+                 an export has the times of the changes and no rate, it is the rate with a sample at every change";
     Tip::new("The capture").text(about).show(ui.strong("The file is a capture of a logic analyzer"));
     ui.label(says(captures));
     if captures.digital > 0 {
@@ -86,15 +119,84 @@ pub(super) fn show(ui: &mut Ui, captures: &Captures) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eventfull_table_api::ConditionOwned;
+    use ww_api::prelude::UNib32;
+    use ww_tape::bank::{LevelsDefOwned, SignalDefOwned, SignalLevels};
+    use ww_tape::{ClockNum, TrackDefOwned, TrackNum, TrackRepeat, track_key};
+
+    /// What a reader found: `tracks`, sampled for `length_s` at `rate` where it says so.
+    fn found(tracks: Vec<FoundTrackOwned>, sampled: Option<(f64, f64)>) -> FoundOwned {
+        let condition = |name: &str, value| ConditionOwned {
+            name: name.to_owned(),
+            value: ConditionValueOwned::Number { value, unit: String::new() },
+        };
+        let said = |(length, rate)| vec![condition(LOGIC_LENGTH_CONDITION, length), condition(LOGIC_RATE_CONDITION, rate)];
+        let recording = RecordingOwned {
+            name: "a capture".to_owned(),
+            conditions: sampled.map(said).unwrap_or_default(),
+            start: None,
+            about: None,
+            clocks: vec![],
+            bundles: vec![],
+            tracks,
+        };
+        FoundOwned { recordings: vec![recording], ..FoundOwned::default() }
+    }
+
+    /// A bank of signals, each of so many wires.
+    fn bank(widths: &[u32]) -> FoundTrackOwned {
+        let signal = |width: &u32| SignalDefOwned {
+            width: UNib32(*width),
+            levels: SignalLevels::Two,
+            type_name: String::new(),
+            value_names: UNib32(0),
+        };
+        let levels = LevelsDefOwned {
+            signals: widths.iter().map(signal).collect(),
+            scopes: vec![],
+            names: vec![],
+            value_names: vec![],
+            early: 0,
+        };
+        let def = TrackDefOwned {
+            number: TrackNum::new(1),
+            key: track_key(0, &[]),
+            clock: ClockNum::new(1),
+            dimensions: vec![],
+            items: ItemsOwned::RawBytes,
+            label: "logic:0".to_owned(),
+            repeat: TrackRepeat::Stream,
+            kind: TrackKindOwned::Levels(levels),
+            owner: [0; 32],
+            relations: vec![],
+            defined_twice: false,
+        };
+        FoundTrackOwned { def, amount: None }
+    }
+
+    #[test]
+    fn a_bank_is_told_with_the_rate_and_length_its_reader_says() {
+        let captures = of(&found(vec![bank(&[1, 1, 1])], Some((3.5e-6, 2e6)))).expect("a capture");
+        assert_eq!(says(&captures), "3 digital channels, 3.5e-6 s, 2000000 samples a second");
+    }
+
+    #[test]
+    fn a_bank_without_a_rate_is_told_by_its_channels_alone() {
+        for sampled in [None, Some((1.0, 0.0)), Some((f64::NAN, 1e6))] {
+            let captures = of(&found(vec![bank(&[1, 1])], sampled)).expect("a capture");
+            assert_eq!(says(&captures), "2 digital channels");
+        }
+    }
+
+    #[test]
+    fn a_bank_with_vectors_is_of_no_logic_analyzer() {
+        assert_eq!(of(&found(vec![bank(&[1, 8])], Some((1.0, 1e6)))), None);
+        assert_eq!(of(&found(vec![], None)), None);
+    }
 
     #[test]
     fn a_capture_is_told_by_its_channels_length_and_rate() {
-        let captures = Captures {
-            digital: 8,
-            analog: 1,
-            length: Nanos::new(1_500_000_000),
-            rate: 24e6,
-        };
+        let captures = Captures { digital: 8, analog: 1, sampled: Sampled::of(1.5, 24e6) };
         assert_eq!(says(&captures), "8 digital channels and 1 analog channel, 1.5 s, 24000000 samples a second");
         let curve = Captures { digital: 0, analog: 2, ..captures };
         assert_eq!(says(&curve), "2 analog channels, 1.5 s, 24000000 samples a second");

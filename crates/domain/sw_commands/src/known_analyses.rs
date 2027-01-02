@@ -42,6 +42,7 @@ pub(crate) fn known(process: &Process, session: &Session) -> sw_jobs::Known {
 }
 
 /// Drops the result lane `lane` of an analysis of `kind` over `track`, with every part of it.
+// spirit-level: allow(function-complexity) one call per kind, a split would scatter them
 pub(crate) fn drop_lane(session: &Session, (track, kind, lane): (TrackRef, AnalysisKind, ResultLane)) -> Reply<()> {
     match kind {
         AnalysisKind::Spectrogram => drop_spectrogram(session, (track, lane)),

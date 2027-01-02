@@ -220,6 +220,7 @@ im_promise = { workspace = true, features = ["tokio"] }
 # how long an agent's program may take to end with the app (AI-25)
 ve_pty = { workspace = true }
 # `scopewright script`: a script checked and tried on the demo without a window (SCR-1)
+sw_script_cli = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
 sw_session_clock = { workspace = true }
 futures-lite = { workspace = true }
@@ -265,7 +266,7 @@ sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)
 eventfull_reader_module = { workspace = true }
 eventfull_step_module = { workspace = true }
-# the tiles of examples/windows_apart.rs and tiles_apart.rs, which count their frames (PLAT-8)
+# a tile of the tests in a window that is filmed (PLAT-82)
 typetag = { workspace = true }
 ve_widget = { workspace = true }
 # the calls of a test's window, settled before each frame

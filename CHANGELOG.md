@@ -8,10 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- A recording that did not go on after a replug says when and why, on its lane and in Sources (TL-4).
+- A recording not resumed after a replug tells when and why on its lane and in Sources (TL-4).
 - "Record on" there tries again to go on with such a recording, onto the same tracks (TL-4).
-- `session.inputs.record_on` tries such a recording again; `session.inputs.list` tells in `stuck` why it stopped (TL-4).
-- An input's row names the rate and bits asked for when its card lost them; Set up keeps those in use (REC-22).
+- `session.inputs.record_on` tries such a recording again; `stuck` in `session.inputs.list` says why it stopped (TL-4).
+- An input's row names the rate and bits its card lost; Set up keeps those in use (REC-22).
 - `session.inputs.list` tells in `missed` the rate and bits an input was asked for and cannot give (REC-22).
 - The Device panel shows the USB path of a Portwright, and Clear forgets its crash record after a question (DEV-2).
 - The Log panel finds the firmware file by build id: in `WW_ELF_PATH`, ww's `[elf] dirs` and the ww cache (LOG-1).
@@ -22,14 +22,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Operators in a lane's menu makes a track of two series: sum, difference, product or ratio, with its unit (TL-283).
 - Operators makes a track scaled and offset, absolute, derived per second or integrated, of any series (TL-283).
 - `session.analyses.sum`, `difference`, `product`, `ratio`, `scale`, `absolute`, `derivative` and `integral` do the same for an agent (TL-283).
-- `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
+- `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the JSON result (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
-- Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).
+- Settings, Agents shows how full the list of scripts by other PCs' agents is; a person can clear it (AI-32).
 - `analysis.threads` sets how many threads the analyses share, all by default; a change needs no restart (PLAT-88).
 - A Settings row shows, sets and removes the project's value where it may have one, and says which holds (DATA-11).
 - `scopewright config show --project PATH|NAME` prints what holds in a project and where each value comes from (DATA-11).
-- "When an item matches…" in a lane's menu marks the item, tells you, stops the recording or runs a script (SCR-15).
-- A lane's head shows whether its scripts for an item are armed and how often they fired, with their switch (SCR-15).
+- "When an item matches…" in a lane's menu marks it, tells you, stops the recording or runs a script (SCR-15).
+- A lane's head shows whether its scripts for an item are armed, how often they fired, and their switch (SCR-15).
 - `scripts.entries.put` takes `OnItem`: a recording's items that match a filter start the script, within a limit (SCR-15).
 - A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
 - `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
@@ -38,13 +38,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.bands.get` and `show` tell where a track's uncertainty band comes from, and turn it on or off (TL-387).
 - "Keep rule..." in a lane's menu holds only a recorded track's newest data, and all of it around errors (REC-27).
 - A keep rule can hold the data around warnings too; its dialog says what counts as an error (REC-27).
-- Shift+K keeps what just happened on every track under a keep rule; the command palette has "Keep the selection" too (REC-27).
-- A lane shows its kept stretches as bars: a click goes to the error, a right click lets one go (REC-27).
+- Shift+K keeps what just happened on tracks under a keep rule; the command palette has "Keep the selection" (REC-27).
+- A lane shows kept stretches as bars: a click goes to the error, a right click lets one go (REC-27).
 - A lane's head tells what its keep rule holds, what went and which decoder holds data back (REC-27).
 - A keep rule works in a project file too: what goes is deleted from the disk (REC-27).
 - An older Scopewright refuses a project file recorded under a keep rule (REC-27).
 - A shared link gives guests the tracks recorded under a keep rule (SHR-1).
-- The dialog of a keep rule says what the disk holds and how much room the track takes at most (REC-27).
+- The dialog of a keep rule says what the disk holds and the most room the track takes (REC-27).
 - `session.keep_rules.list`, `set`, `clear` and `keep` read, change and use the keep rules of tracks (REC-27).
 - `session.keep_rules.keep_recent` keeps what just happened, `kept` lists kept stretches and `let_go` lets one go (REC-27).
 - The edge timing and the bathtub of one signal of a bank; the channel names the signal (TL-375).
@@ -90,7 +90,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Imported captures keep each digital change at its exact time, and show an unknown level as not known (FILE-39).
 - Rows of an imported capture bear the names of its channels, also beyond 32 channels (LA-4).
 - An import says when lanes of an earlier import of the same file stay beside it (FILE-38, FILE-39).
-- VCD, FST and GHW files open as one bank of their signals: tens of thousands, up to 65,535 bits each (FILE-38, FILE-40).
+- VCD, FST, GHW files open as one bank: tens of thousands of signals, up to 65,535 bits (FILE-38, FILE-40).
 - A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).
 - A simulation with steps of 1 fs longer than 2 h 34 min is refused, with the limit named (FILE-38).
 - FST files of GTKWave, Verilator and other simulators open on the timeline, and their scopes can be picked (FILE-40).
@@ -614,7 +614,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The timeline says whom it follows; moving it by hand pauses that, one click goes on or ends it (AI-5).
 - `view.following` tells whom the person follows, `view.pause_follow` pauses it as a hand on the timeline does (AI-5).
 - The step "Decay of bursts" gives each burst's decay time with its error, ring frequency and fit quality (DATA-27).
-- The step "Groups of bursts" puts bursts alike in size or shape into groups, as many as asked or proposed (DATA-27).
+- The step "Groups of bursts" puts bursts alike in size or shape into groups, as asked or proposed (DATA-27).
 - A bursts lane's menu offers "Groups of bursts": a lane with each burst's decay and ring, coloured by group (TL-388).
 - `session.analyses.start` takes `BurstGroups`, with what bursts are compared by and how many groups (TL-388).
 - The settings `analysis.burst_groups.save` and `added` say whether groups of bursts are saved and computed by themselves (TL-388).
@@ -671,6 +671,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).
+- The trigger line and the field that renames a row stand at the rows of a capture stored as a bank (LA-4).
 - `describe` with `full` answers for the largest commands too: it names the types it leaves out, `types` gives them. (AI-40)
 - Closing a project, removing a tape or taking a device never cuts a recording that just began: ask again (PLAT-8).
 - A log of an earlier file format goes whole once logs of its age are no longer kept (PLAT-15).

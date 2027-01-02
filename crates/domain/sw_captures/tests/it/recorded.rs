@@ -2,7 +2,7 @@
 
 use eventfull_feed::SampleValues;
 use eventfull_reader_module::Module;
-use eventfull_reader_module::tables::JobErrorOwned;
+use eventfull_reader_module::tables::{ConditionValueOwned, JobErrorOwned};
 use eventfull_table_host::{FeedLink, RunError};
 use eventfull_table_testkit::{RecordedTrack, Whole, read_whole};
 use sw_items::logic::{LOGIC_MARK_LABEL, LogicMarkOwned, LogicWhatOwned};
@@ -133,6 +133,16 @@ pub fn names(whole: &Whole) -> (Vec<(u8, String)>, (i64, i64)) {
 pub fn left_out(whole: &Whole) -> Vec<&str> {
     let left = whole.found.left_out.iter().chain(&whole.rest.left_out);
     left.map(|left| left.text.as_str()).collect()
+}
+
+/// The numbers the reader says of the recording, each with its name and unit.
+pub fn conditions(whole: &Whole) -> Vec<(&str, f64, &str)> {
+    let said = whole.found.recordings.iter().flat_map(|recording| &recording.conditions);
+    said.map(|condition| match &condition.value {
+        ConditionValueOwned::Number { value, unit } => (condition.name.as_str(), *value, unit.as_str()),
+        other => panic!("{} is no number: {other:?}", condition.name),
+    })
+    .collect()
 }
 
 /// What is to be known of the file, in sentences.

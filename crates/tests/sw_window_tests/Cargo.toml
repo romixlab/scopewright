@@ -1,0 +1,39 @@
+[package]
+name = "sw_window_tests"
+description = "The tests of the app in several OS windows: how often each draws, in a headless compositor"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The app and its windows are drawn by the examples alone, for the tests of windows apart run on Linux (PLAT-8)
+[dev-dependencies]
+eframe = { workspace = true, features = ["wgpu", "wayland"] }
+futures-lite = { workspace = true }
+scopewright = { workspace = true }
+serde = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_data = { workspace = true, features = ["test-support"] }
+sw_demo_dongle = { workspace = true }
+sw_devices = { workspace = true }
+sw_settings = { workspace = true }
+sw_sound = { workspace = true }
+sw_sound_testkit = { workspace = true }
+sw_timeline_ui = { workspace = true }
+tempfile = { workspace = true }
+typetag = { workspace = true }
+vc_settings = { workspace = true }
+ve_app = { workspace = true }
+ve_native = { workspace = true, features = ["wgpu"] }
+ve_widget = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

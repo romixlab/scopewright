@@ -127,7 +127,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_usb_items`](crates/contracts/sw_usb_items) | contracts | The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
 | [`sw_address`](crates/foundation/sw_address) | foundation | The link to a place in a recording as text: project, track, time, item and layout, written and read, and which path in one may be opened |
-| [`sw_burst_maths`](crates/foundation/sw_burst_maths) | foundation | The mathematics of bursts: how one decays, whether it rings, its shape, and the groups of bursts that are alike, with the same bits on every PC |
 | [`sw_client`](crates/foundation/sw_client) | foundation | Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile |
 | [`sw_compute`](crates/foundation/sw_compute) | foundation | The one pool all analysis work runs on: as many cores as the machine has or a setting says, at low priority, in turns between the jobs |
 | [`sw_dbc`](crates/foundation/sw_dbc) | foundation | DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units |
@@ -155,6 +154,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_areas`](crates/domain/sw_areas) | domain | The areas a person drew around in a window: their pictures, who holds and who may see one, and what a comment on one keeps of it |
 | [`sw_attach`](crates/domain/sw_attach) | domain | Decoders attached to the sources of a session: attaching, detaching, how fast they decode, and their tracks as sources |
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
+| [`sw_burst_maths`](crates/domain/sw_burst_maths) | domain | The mathematics of bursts: how one decays, whether it rings, its shape, and the groups of bursts that are alike, with the same bits on every PC |
 | [`sw_calls`](crates/domain/sw_calls) | domain | What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run |
 | [`sw_camera`](crates/domain/sw_camera) | domain | Recorded cameras: which track is one, the frame at a time and the ones beside it, where frames are missing, how its packets are told |
 | [`sw_camera_in`](crates/domain/sw_camera_in) | domain | The cameras of this PC as inputs: listed without opening one, opened by a leave alone, previewed, set up and recorded beside the signals |
@@ -287,6 +287,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The tile of an I2C bus: its power, chips, registers and transactions |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection, driven by the shared view, and the value of every track at the playhead |
+| [`sw_keep_rules_ui`](crates/ui/sw_keep_rules_ui) | ui | The keep rules of the tracks: the dialog that sets one, its entry in a lane's menu, and the sign on a lane's head |
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |
 | [`sw_linked_ui`](crates/ui/sw_linked_ui) | ui | What the views of a project's tracks share: one view context, the project each follows, the names of lanes, and what a view offers the export window |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
@@ -330,6 +331,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
 | [`sw_raman`](crates/product/sw_raman) | product | Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift |
 | [`sw_scene_ui`](crates/product/sw_scene_ui) | product | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
+| [`sw_script_cli`](crates/product/sw_script_cli) | product | The command `scopewright script`: checks a script and tries it on the demo dongle, in a session of its own without a window |
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
@@ -359,4 +361,5 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_traffic_tests`](crates/tests/sw_traffic_tests) | tests | The end-to-end tests of live traffic: the module program, a made helper, the gate and the panel together |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 | [`sw_web_testkit`](crates/tests/sw_web_testkit) | tests | The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas |
+| [`sw_window_tests`](crates/tests/sw_window_tests) | tests | The tests of the app in several OS windows: how often each draws, in a headless compositor |
 <!-- /spirit-level:crates -->

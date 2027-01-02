@@ -39,27 +39,37 @@ pub(crate) fn word(entry: &ScriptEntryInfoOwned, told: Told<'_>) -> Option<(Stri
     if !is_armed(entry) {
         return None;
     }
+    if let Some(counted) = fired(entry, told) {
+        return Some(counted);
+    }
     let (word, look) = match &entry.state {
         ScriptEntryStateOwned::Failed { .. } => ("failed", Look::Fails),
         ScriptEntryStateOwned::Refused { .. } => ("failed to start", Look::Fails),
-        ScriptEntryStateOwned::Armed { fired, .. } => return Some((format!("waiting, fired {}", times(*fired)), Look::Live)),
-        ScriptEntryStateOwned::Watching { is_on: true, fired, missed, trouble, .. } => {
-            let look = if trouble.is_some() || missed.get() > 0 {
-                Look::Warns
-            } else {
-                Look::Live
-            };
-            return Some((format!("armed, fired {}", times(*fired)), look));
-        }
-        ScriptEntryStateOwned::Watching { is_on: false, fired, .. } if !is_off(entry, told) && !waits_for_yes(entry, told) => {
-            return Some((format!("waits for a recording, fired {} in the last", times(*fired)), Look::Quiet));
-        }
         ScriptEntryStateOwned::Running(_) => ("runs", Look::Runs),
         ScriptEntryStateOwned::Ending(_) => ("ending", Look::Runs),
         ScriptEntryStateOwned::Waiting => ("waits for a free place", Look::Warns),
         _ => at_rest(entry, told),
     };
     Some((word.to_owned(), look))
+}
+
+/// The words for `entry` while it waits for what it looks for, or did in the last recording, with how often it fired.
+fn fired(entry: &ScriptEntryInfoOwned, told: Told<'_>) -> Option<(String, Look)> {
+    match &entry.state {
+        ScriptEntryStateOwned::Armed { fired, .. } => Some((format!("waiting, fired {}", times(*fired)), Look::Live)),
+        ScriptEntryStateOwned::Watching { is_on: true, fired, missed, trouble, .. } => {
+            let look = if trouble.is_some() || missed.get() > 0 {
+                Look::Warns
+            } else {
+                Look::Live
+            };
+            Some((format!("armed, fired {}", times(*fired)), look))
+        }
+        ScriptEntryStateOwned::Watching { is_on: false, fired, .. } if !is_off(entry, told) && !waits_for_yes(entry, told) => {
+            Some((format!("waits for a recording, fired {} in the last", times(*fired)), Look::Quiet))
+        }
+        _ => None,
+    }
 }
 
 /// The words for `entry` while its script does not run, and did not fail.
@@ -135,13 +145,16 @@ fn watched(state: &ScriptEntryStateOwned) -> String {
         "So it went in the last recording".to_owned()
     };
     if left_out.get() > 0 {
-        why += &format!(". Left out {}: it may not act more often", matches(u64::from(left_out.get())));
+        why += &format!(
+            ". Left out {}: it may not act more often",
+            counted(Count::new(u64::from(left_out.get())), ("match", "matches"))
+        );
     }
     if behind.get() > 0 {
         why += &format!(". It is {behind:#} behind the recording");
     }
     if missed.get() > 0 {
-        why += &format!(". {} went from memory before it looked at them", items(missed.get()));
+        why += &format!(". {} went from memory before it looked at them", counted(*missed, ("item", "items")));
     }
     if let Some(trouble) = trouble {
         why += &format!(". {}", trouble.as_str());
@@ -149,26 +162,15 @@ fn watched(state: &ScriptEntryStateOwned) -> String {
     why
 }
 
-fn matches(count: u64) -> String {
-    if count == 1 {
-        "1 match".to_owned()
-    } else {
-        format!("{count} matches")
-    }
-}
-
-fn items(count: u64) -> String {
-    if count == 1 {
-        "1 item".to_owned()
-    } else {
-        format!("{count} items")
-    }
-}
-
 fn times(count: Count<Item, u32>) -> String {
+    counted(Count::new(u64::from(count.get())), ("time", "times"))
+}
+
+/// `count` in words, with the word for `one` or for `many`.
+fn counted(count: Count<Item, u64>, (one, many): (&str, &str)) -> String {
     match count.get() {
-        1 => "1 time".to_owned(),
-        count => format!("{count} times"),
+        1 => format!("1 {one}"),
+        count => format!("{count} {many}"),
     }
 }
 

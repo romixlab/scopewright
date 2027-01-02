@@ -94,6 +94,12 @@ pub fn context(commands: Commands, runtime: Runtime, (ctx, render_state): (egui:
     Context::new(Box::new(Shared { commands, runtime, ctx, render_state }))
 }
 
+/// What `read` takes of what the widgets' context `cx` holds; `None` when `cx` was not made by [context], or while
+/// something writes it.
+fn shared<T>(cx: &Context, read: impl FnOnce(&Shared) -> T) -> Option<T> {
+    cx.user.try_read().ok()?.downcast_ref::<Shared>().map(read)
+}
+
 /// Runs the calls `make` builds on a caller of `api`'s root, in `api`'s context, as one promise on `api`'s runtime, as
 /// `spec` says: a panel's read of several calls, or a command of its model. `make` builds them again for each try.
 pub fn run<T, M, F>(api: &Api, spec: Spec<Failed>, mut make: M) -> Promise<T, Failed>
@@ -134,29 +140,24 @@ pub fn caller(api: &Api) -> Caller {
 ///
 /// `None` when `cx` was not made by [context], or while something writes it.
 pub fn api(cx: &Context, home: &Home) -> Option<Api> {
-    let user = cx.user.try_read().ok()?;
-    user.downcast_ref::<Shared>()
-        .map(|shared| shared.commands.caller().promises(shared.runtime.with_wake(home.wake())))
+    shared(cx, |shared| shared.commands.caller().promises(shared.runtime.with_wake(home.wake())))
 }
 
 /// The session's commands in the widgets' context `cx`.
 ///
 /// `None` when `cx` was not made by [context], or while something writes it.
 pub fn commands(cx: &Context) -> Option<Commands> {
-    let user = cx.user.try_read().ok()?;
-    user.downcast_ref::<Shared>().map(|shared| shared.commands.clone())
+    shared(cx, |shared| shared.commands.clone())
 }
 
 /// The window of the shell that made the widgets' context `cx`, and how it draws: where a widget is until it moves.
 fn window_of(cx: &Context) -> Option<(egui::Context, Option<RenderState>)> {
-    let user = cx.user.try_read().ok()?;
-    user.downcast_ref::<Shared>().map(|shared| (shared.ctx.clone(), shared.render_state.clone()))
+    shared(cx, |shared| (shared.ctx.clone(), shared.render_state.clone()))
 }
 
 /// What the calls of the widgets in the context `cx` run on.
 fn runtime_of(cx: &Context) -> Option<Runtime> {
-    let user = cx.user.try_read().ok()?;
-    user.downcast_ref::<Shared>().map(|shared| shared.runtime.clone())
+    shared(cx, |shared| shared.runtime.clone())
 }
 
 /// A panel's command API on a caller of its own that asks the person's questions where the panel shows them
@@ -210,9 +211,7 @@ impl std::fmt::Debug for Asking {
 ///
 /// [sw_commands::AskingError] when too many are open, or the context's caller is no person.
 pub fn asking(cx: &Context, home: &Home) -> Option<Result<Asking, sw_commands::AskingError>> {
-    let user = cx.user.try_read().ok()?;
-    let shared = user.downcast_ref::<Shared>()?;
-    Some(Asking::of(&shared.commands, shared.runtime.with_wake(home.wake())))
+    shared(cx, |shared| Asking::of(&shared.commands, shared.runtime.with_wake(home.wake())))
 }
 
 #[cfg(test)]

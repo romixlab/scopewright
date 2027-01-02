@@ -27,7 +27,7 @@ use ww_api::prelude::*;
 use ww_self::signature::Resolve;
 use ww_si::exact_units::Range;
 use ww_si::exact_units::prefix::Centi;
-use ww_si::exact_units::units::{Item, Ratio};
+use ww_si::exact_units::units::{Item, Ratio, Sample};
 use ww_si::{Count, Fixed};
 use ww_tape::{ClockNum, Ends, TrackDefOwned, TrackKey, TrackNum, TrackRepeat};
 
@@ -40,7 +40,7 @@ pub const BURSTS_MAX: usize = 100_000;
 /// Most bursts one call measures, so that a job reports progress and stops between calls.
 const CALL_BURSTS_MAX: u64 = 256;
 /// A call stops once it has read this many samples.
-const CALL_SAMPLES_MAX: usize = 1 << 22;
+const CALL_SAMPLES_MAX: Count<Sample, u32> = Count::new(1 << 22);
 
 /// The bursts of a bursts track being measured and grouped.
 pub type BurstGroups = Follow<Producer>;
@@ -271,6 +271,14 @@ impl Producer {
     }
 }
 
+/// Has the run carry the types of this repository's items, once.
+fn carry_items(options: &mut RunOptions) {
+    let items = &sw_items::ITEMS;
+    if options.bundles.iter().all(|(hash, _)| hash != items.hash) {
+        options.bundles.push((items.hash.to_vec(), items.bundle.to_vec()));
+    }
+}
+
 impl EventsProducer for Producer {
     type Settings = Settings;
     type Error = Error;
@@ -299,10 +307,7 @@ impl EventsProducer for Producer {
         let (series, found) = found.ok_or(Error::NotBursts)?;
         let signal = Signal::open(store, series, found.channel)?;
 
-        let items = &sw_items::ITEMS;
-        if options.bundles.iter().all(|(hash, _)| hash != items.hash) {
-            options.bundles.push((items.hash.to_vec(), items.bundle.to_vec()));
-        }
+        carry_items(&mut options);
         let range = settings.span.map(|span| ClockSpan { clock: clock.key(), span });
         // this repository's commit is not known to a crate of it
         let krate = eventfull_follow::producer_crate!(crate, "");
@@ -364,7 +369,7 @@ impl EventsProducer for Producer {
         // items a run kept in memory dropped are gone: on from the first held
         self.next = self.next.max(reads.first().unwrap_or(self.next));
         self.signal.refresh()?;
-        let mut left = CALL_SAMPLES_MAX;
+        let mut left = CALL_SAMPLES_MAX.get() as usize;
         let mut stopped = self.measure(&mut left, false)?;
         if stopped == Stopped::Done {
             let most = self.next.saturating_add(items_max.min(CALL_BURSTS_MAX));

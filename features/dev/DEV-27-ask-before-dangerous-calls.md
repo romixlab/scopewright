@@ -17,6 +17,7 @@ tests:
   - crates/ui/sw_audio_in_ui/tests/it/questions.rs
   - crates/ui/sw_devices_ui/tests/it/questions.rs
   - crates/ui/sw_timeline_ui/tests/it/asked.rs
+  - crates/ui/sw_keep_rules_ui/tests/it/asked.rs
   - crates/product/scopewright/tests/it/asked.rs
 related: [AI-3]
 agents:

@@ -145,6 +145,14 @@ impl Line {
     }
 }
 
+/// Refuses the places of column `at`, in the unit `places`, where the axis is in another; `why` says so of both units.
+pub(crate) fn same_unit((places, axis): (&str, &str), at: ColumnAt, why: impl FnOnce(&str, &str) -> String) -> Result<()> {
+    if places == axis {
+        return Ok(());
+    }
+    Err(unfit(Place::Column(at), why(places, axis)))
+}
+
 /// Why the curve cannot be used, told at a column.
 pub(crate) fn refused(at: ColumnAt, error: impl Display) -> JobErrorOwned {
     unfit(Place::Column(at), sentence(error))

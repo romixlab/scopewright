@@ -8,7 +8,7 @@ experimental = ["setup-scripts"]
 command = ["sh", "-c", "echo LIBGL_ALWAYS_SOFTWARE=1 >> \"$NEXTEST_ENV\""]
 
 [[profile.default.scripts]]
-filter = "package(sw_timeline_ui) | package(sw_audio_in_ui) | package(scopewright) | package(sw_lane_ui) | package(sw_portwright_ui) | package(sw_gpio_ui) | package(sw_decode_ui) | package(sw_devices_ui) | package(sw_log_ui) | package(sw_script_ui)"
+filter = "package(sw_timeline_ui) | package(sw_audio_in_ui) | package(scopewright) | package(sw_window_tests) | package(sw_lane_ui) | package(sw_portwright_ui) | package(sw_gpio_ui) | package(sw_decode_ui) | package(sw_devices_ui) | package(sw_log_ui) | package(sw_script_ui)"
 setup = "software-gl"
 
 # A run shows every failing test, not the first: a full check that stops early hides the next failure.

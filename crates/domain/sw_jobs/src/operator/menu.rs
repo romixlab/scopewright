@@ -71,8 +71,8 @@ pub fn chosen(id: &str) -> Option<Operator> {
         DERIVATIVE => Some(Operator::Derivative),
         INTEGRAL => Some(Operator::Integral),
         _ => TWO.iter().find_map(|two| {
-            let second = u64::from_str_radix(id.strip_prefix(two.prefix)?, 16).ok()?;
-            Some((two.of)(TrackId(second)))
+            let second = TrackId(u64::from_str_radix(id.strip_prefix(two.prefix)?, 16).ok()?);
+            Some((two.of)(second))
         }),
     }
 }

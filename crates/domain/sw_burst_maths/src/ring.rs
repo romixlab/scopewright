@@ -2,11 +2,13 @@
 
 use alloc::vec::Vec;
 use eventfull_dsp::{Complex, Fft};
+use exact_units::Count;
+use exact_units::units::Sample;
 
 /// The fewest samples a ring is looked for in.
-const SAMPLES_MIN: usize = 16;
+const SAMPLES_MIN: Count<Sample, u32> = Count::new(16);
 /// The most: of a longer burst the first ones, which are the strongest.
-const SAMPLES_MAX: usize = 1 << 18;
+const SAMPLES_MAX: Count<Sample, u32> = Count::new(1 << 18);
 /// The fewest periods a ring has.
 const PERIODS_MIN: f64 = 3.0;
 /// The least place of the line over its half width: below it a pulse is no ring.
@@ -25,8 +27,8 @@ struct Spectrum {
 
 /// The frequency of the ring of `after`, the samples from the peak on, in periods a sample; None where it does not ring.
 pub(crate) fn ring(after: &[f64], noise: f64) -> Option<f64> {
-    let samples = after.get(..after.len().min(SAMPLES_MAX))?;
-    if samples.len() < SAMPLES_MIN {
+    let samples = after.get(..after.len().min(SAMPLES_MAX.get() as usize))?;
+    if samples.len() < SAMPLES_MIN.get() as usize {
         return None;
     }
     let long = samples.len() as f64;
@@ -43,14 +45,14 @@ pub(crate) fn ring(after: &[f64], noise: f64) -> Option<f64> {
 }
 
 impl Spectrum {
-    /// The spectrum of `samples` over their largest, with as many zeros after them at least; None where all are 0.
-    fn of(samples: &[f64]) -> Option<Self> {
-        let scale = samples.iter().fold(0.0_f64, |most, v| most.max(v.abs()));
+    /// The spectrum of `signal` over its largest value, with as many zeros after it at least; None where all are 0.
+    fn of(signal: &[f64]) -> Option<Self> {
+        let scale = signal.iter().fold(0.0_f64, |most, v| most.max(v.abs()));
         if scale <= 0.0 {
             return None;
         }
-        let points = (samples.len() * 2).next_power_of_two();
-        let mut values: Vec<Complex> = samples.iter().map(|v| Complex { re: (v / scale) as f32, im: 0.0 }).collect();
+        let points = (signal.len() * 2).next_power_of_two();
+        let mut values: Vec<Complex> = signal.iter().map(|v| Complex { re: (v / scale) as f32, im: 0.0 }).collect();
         values.resize(points, Complex::default());
         Fft::new(points).run(&mut values);
         let half = values.iter().take(points / 2 + 1);

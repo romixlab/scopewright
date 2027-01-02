@@ -1,0 +1,39 @@
+[package]
+name = "sw_script_cli"
+description = "The command `scopewright script`: checks a script and tries it on the demo dongle, in a session of its own without a window"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+clap = { workspace = true }
+exact_units = { workspace = true, features = ["time"] }
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true }
+sw_commands = { workspace = true }
+# the pretend dongle a script is tried on (PLAT-10)
+sw_demo_dongle = { workspace = true }
+sw_devices = { workspace = true }
+sw_script_api = { workspace = true, features = ["local"] }
+# the language of scripts, which checks them here, and the process each one runs in
+sw_script_process = { workspace = true }
+sw_script_rhai = { workspace = true }
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+# Ctrl-C and the time limit of a run
+tokio = { workspace = true, features = ["rt-multi-thread", "signal", "time"] }
+vc_ui = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
+
+[lints]
+workspace = true
