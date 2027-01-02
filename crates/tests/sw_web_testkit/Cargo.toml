@@ -16,7 +16,7 @@ serde_json = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
-wire_weaver_client = { workspace = true }
+wire_weaver_client = { workspace = true, features = ["in_process"] }
 exact_units = { workspace = true, features = ["serde", "time"] }
 
 [lints]
