@@ -359,4 +359,5 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_traffic_tests`](crates/tests/sw_traffic_tests) | tests | The end-to-end tests of live traffic: the module program, a made helper, the gate and the panel together |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 | [`sw_web_testkit`](crates/tests/sw_web_testkit) | tests | The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas |
+| [`sw_window_tests`](crates/tests/sw_window_tests) | tests | The tests of the app in several OS windows: how often each draws, in a headless compositor |
 <!-- /spirit-level:crates -->

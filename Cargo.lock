@@ -15271,6 +15271,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_window_tests"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eframe",
+ "futures-lite",
+ "scopewright",
+ "serde",
+ "sw_api",
+ "sw_capture",
+ "sw_commands",
+ "sw_data",
+ "sw_demo_dongle",
+ "sw_devices",
+ "sw_settings",
+ "sw_sound",
+ "sw_sound_testkit",
+ "sw_timeline_ui",
+ "tempfile",
+ "typetag",
+ "vc_settings",
+ "ve_app",
+ "ve_native",
+ "ve_widget",
+ "wire_weaver",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_worker"
 version = "0.37.0-beta.2"
 dependencies = [
