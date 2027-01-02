@@ -71,9 +71,30 @@ pub struct Known {
     pub recording: Option<RunId>,
 }
 
+/// Whether a lane's entries hold those that name another track beside the lane's: XY with and the operators of two. Their
+/// lists look at every series of the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Partners {
+    /// One entry per track.
+    Listed,
+    /// None of them.
+    LeftOut,
+}
+
+/// The entries [of] gives but those that name another track, whose lists look at every series of the project: for a
+/// lane whose menu is not open.
+pub fn alone(captures: &Captures, track: TrackId, about: (&Known, Option<TimeRange>)) -> Vec<Offer> {
+    offered(captures, (track, Partners::LeftOut), about)
+}
+
 /// The entries the lane of `track` offers, in `captures`: a result's own settings, its span's entries (TL-361) and
 /// Remove where `track` is one, `selection` the span selected, and the Analyse and Operators submenus' entries, those that do not apply to `track`'s kind off with the reason.
-pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Option<TimeRange>)) -> Vec<Offer> {
+pub fn of(captures: &Captures, track: TrackId, about: (&Known, Option<TimeRange>)) -> Vec<Offer> {
+    offered(captures, (track, Partners::Listed), about)
+}
+
+/// What [of] gives, with the entries that name another track as `partners` says.
+fn offered(captures: &Captures, (track, partners): (TrackId, Partners), (known, selection): (&Known, Option<TimeRange>)) -> Vec<Offer> {
     let store = captures.store();
     let mut entries = own_entries(known, store, track);
     let runs = runs_over(store, track);
@@ -87,10 +108,10 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
     entries.extend(holds(sw_camera::is_camera).then(crate::camera::entry));
     entries.extend(crate::recompute::entry(store, known, track));
     entries.extend(crate::respan::offers(captures, track, (known, selection)));
-    entries.extend(analyse_entries(captures, track));
+    entries.extend(analyse_entries(captures, (track, partners)));
     entries.extend(crate::scripted::analyse_entries(store, track, &known.analysis_scripts));
     entries.extend(crate::programmed::analyse_entries(store, track, &known.programs));
-    entries.extend(crate::operator::operator_entries(captures, track, &known.operators));
+    entries.extend(crate::operator::operator_entries(captures, (track, partners), &known.operators));
     entries
 }
 
@@ -112,7 +133,11 @@ pub fn span_offers(
         }
         let covered = covers(captures, *track, span);
         let of_programs = crate::programmed::analyse_entries(captures.store(), *track, programs);
-        let applies = analyse_entries(captures, *track).into_iter().chain(of_programs).filter(|entry| entry.off.is_none());
+        // none of those that name another track runs over a span
+        let applies = analyse_entries(captures, (*track, Partners::LeftOut))
+            .into_iter()
+            .chain(of_programs)
+            .filter(|entry| entry.off.is_none());
         let analyses = applies.filter_map(|entry| span_entry(entry, &over, *track));
         entries.extend(analyses.map(|entry| Offer {
             menu: menu.clone(),
@@ -316,7 +341,7 @@ fn no_events(store: &Store, track: TrackId) -> Option<&'static str> {
 /// Heat map, Table and Histogram of events, Groups of bursts. Those of another kind of lane are off, saying which lane
 /// takes them; none for a track the store does not show. One the lane has already is offered again: another result lane
 /// beside it (TL-249).
-fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
+fn analyse_entries(captures: &Captures, (track, partners): (TrackId, Partners)) -> Vec<Offer> {
     let store = captures.store();
     if runs_over(store, track).is_empty() {
         return Vec::new();
@@ -329,7 +354,9 @@ fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
         entries.push(applied(crate::spectrum::analyse_entry(), off));
     }
     entries.push(applied(bursts::analyse_entry(), off));
-    entries.extend(crate::xy::analyse_entries(captures, track));
+    if partners == Partners::Listed {
+        entries.extend(crate::xy::analyse_entries(captures, track));
+    }
     let off = no_events(store, track);
     let events = [
         rate::analyse_entry(),

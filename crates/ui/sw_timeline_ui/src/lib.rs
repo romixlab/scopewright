@@ -90,6 +90,8 @@ mod notes;
 mod on_lanes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
+mod open_menu;
+#[cfg(not(target_arch = "wasm32"))]
 mod operators;
 mod packet_rows;
 #[cfg(not(target_arch = "wasm32"))]

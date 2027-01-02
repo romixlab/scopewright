@@ -11,6 +11,7 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use sw_api::sw_analyses_api::Operator;
+use sw_api_types::TrackRef;
 use sw_timeline_ui::TimelinePanel;
 use ww_si::Nanos;
 
@@ -25,13 +26,12 @@ fn choose_entry(h: &mut Harness<'_, State>, label: &str) {
     h.run_steps(2);
 }
 
-#[test]
-fn a_lane_is_multiplied_with_another_picked_by_name_and_one_that_does_not_fit_is_off() {
-    let dir = tempfile::tempdir().expect("a scratch folder");
+/// A window over a sound in `dir` split into its two channels, and the tracks of those.
+fn split_sound(dir: &std::path::Path) -> (Harness<'static, State>, TestSession, [TrackRef; 2]) {
     let (actors, clock) = person_at_held();
     let commands = TestSession::new(actors, clock);
     let frames: Vec<i64> = sw_sound_testkit::saw(16).take(8_000).flat_map(|v| [v / 2, -v / 2]).collect();
-    let track = opened_channels(&commands, dir.path(), (RATE, 2), &frames, Nanos::new(0));
+    let track = opened_channels(&commands, dir, (RATE, 2), &frames, Nanos::new(0));
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, track);
@@ -43,7 +43,41 @@ fn a_lane_is_multiplied_with_another_picked_by_name_and_one_that_does_not_fit_is
         let takes = |operator: Operator| matches!(operator, Operator::Channel(takes) if takes.get() == channel);
         channels.iter().find(|part| takes(part.settings.operator)).expect("a channel").output
     };
-    let (left, right) = (of(0), of(1));
+    (h, commands, [of(0), of(1)])
+}
+
+#[test]
+fn only_the_lane_whose_menu_is_open_lists_the_other_tracks() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, _commands, [left, right]) = split_sound(dir.path());
+    let listed = |h: &Harness<'_, State>| h.state().panel.partners_listed().get();
+    h.run_steps(2);
+    let before = listed(&h);
+    h.run_steps(10);
+    assert_eq!(listed(&h), before, "no menu is open");
+    assert!(h.state().panel.head_rect(right.track).is_some(), "more lanes are on screen");
+
+    open_menu(&mut h, left.track);
+    for menu in ["XY with", "Sum with", "Difference to", "Product with", "Ratio to"] {
+        assert!(h.query_by_label(menu).is_some(), "{menu} is there");
+    }
+    let open = listed(&h);
+    assert!(open > before, "its menu lists them");
+    h.step();
+    assert_eq!(listed(&h), open + 1, "one lane of those on screen does");
+
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label("Product with").is_none(), "the menu is closed");
+    let closed = listed(&h);
+    h.run_steps(10);
+    assert_eq!(listed(&h), closed, "and nothing lists them any more");
+}
+
+#[test]
+fn a_lane_is_multiplied_with_another_picked_by_name_and_one_that_does_not_fit_is_off() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, [left, right]) = split_sound(dir.path());
 
     open_menu(&mut h, left.track);
     choose_far(&mut h, "Product with");
@@ -56,8 +90,8 @@ fn a_lane_is_multiplied_with_another_picked_by_name_and_one_that_does_not_fit_is
     assert_eq!((product.input, product.second), (left, Some(right)));
     assert!(h.state().panel.lane_rect(product.output.track).is_some(), "it is drawn");
 
+    // a lane's menu opens with the list that was open in it last
     open_menu(&mut h, left.track);
-    choose_far(&mut h, "Product with");
     let label = format!("{} · channel 2", sw_sound::LABEL);
     let entry = h.get_by_role_and_label(Role::Button, &label);
     assert!(entry.accesskit_node().is_disabled(), "the lane has that track already");

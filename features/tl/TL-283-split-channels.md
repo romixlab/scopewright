@@ -36,6 +36,8 @@ agents:
 - Done: a split made before is found again. Only the channels removed since are made anew.
 - Done: of two tracks their sum, difference, product or ratio. The menu lists the other series by name, those of the same
   clock first; one that does not go with the lane is off and says why.
+- Done: the entries that name another series, XY with among them, are made for the lane whose menu is open alone
+  (`open_menu.rs`): each list looks at every series of the project.
 - Done: the second track is read at the times of the first, straight between its samples. Where it has a gap or does not
   reach, and where a ratio divides by 0, the result has a gap.
 - Done: of one track its values scaled and moved, their absolute value, the change per second and the integral. An

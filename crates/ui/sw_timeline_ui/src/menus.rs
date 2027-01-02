@@ -47,6 +47,7 @@ pub(crate) fn run(
 fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): (&egui::Ui, Session<'_>), chosen: &Chosen, drawn: &Drawn) {
     let (ctx, (commands, heads, _)) = (ui.ctx(), session);
     let store = drawn.captures.store();
+    analyses.open_menu.follow(ui, &drawn.timeline);
     analyses.poll(ctx);
     toasts::show(ctx);
     let over_span = chosen.2.as_ref().map(|(id, _)| id.as_str());

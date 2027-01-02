@@ -7,6 +7,8 @@ use eventfull_view::absence::Absence;
 use eventfull_view::comments::CommentView;
 use eventfull_view::status::LaneState;
 use sw_api_types::TrackId;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_api_types::ww_si::{Count, units::Item};
 use sw_capture::{Tick, TickSpan};
 
 impl TimelinePanel {
@@ -90,6 +92,13 @@ impl TimelinePanel {
     /// The lines a hovered head drew in the last frame to the lanes it derives from and those derived from it.
     pub fn lineage_links(&self) -> &[eventfull_timeline::widget::LinkDrawn] {
         self.drawn.as_ref().map_or(&[], |drawn| drawn.timeline.lineage_links())
+    }
+
+    /// How many times a lane's menu listed the other tracks a lane is drawn against or computed with, since the panel was
+    /// made: each such list looks at every series of the project.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn partners_listed(&self) -> Count<Item, u64> {
+        self.analyses.as_ref().map_or(Count::new(0), |analyses| analyses.open_menu.listed())
     }
 
     /// Whether the last frame drew what the store holds, its reads done.

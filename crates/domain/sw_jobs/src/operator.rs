@@ -13,6 +13,7 @@ mod units;
 
 use crate::analysis::{self, Entry, Kind, On, Window, start_all};
 use crate::offer::{OPERATORS, Offer, remove};
+use crate::offers::Partners;
 use crate::work::{Host, Reply, bounded, settings_refused};
 use eventfull_series_op::{Error as OpError, InputError};
 use kind::Running;
@@ -394,9 +395,9 @@ pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
 }
 
 /// The Operators entries of the lane of `track`, given the session's operators `known`: Split channels, off with the
-/// reason where there is nothing to split or the lane is no series, and those that compute; none for a track the store
-/// does not show.
-pub(crate) fn operator_entries(captures: &Captures, track: TrackId, known: &[OperatorInfoOwned]) -> Vec<Offer> {
+/// reason where there is nothing to split or the lane is no series, and those that compute, those of two tracks as
+/// `partners` says; none for a track the store does not show.
+pub(crate) fn operator_entries(captures: &Captures, (track, partners): (TrackId, Partners), known: &[OperatorInfoOwned]) -> Vec<Offer> {
     let store = captures.store();
     if analysis::runs_over(store, track).is_empty() {
         return Vec::new();
@@ -420,7 +421,7 @@ pub(crate) fn operator_entries(captures: &Captures, track: TrackId, known: &[Ope
         menu: vec![OPERATORS.to_owned()],
         checked: None,
     };
-    core::iter::once(split).chain(menu::entries(captures, track, known)).collect()
+    core::iter::once(split).chain(menu::entries(captures, (track, partners), known)).collect()
 }
 
 /// Why `track`, read as `input`, is not split now; `None` when it can be.
