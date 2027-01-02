@@ -528,7 +528,7 @@ sw_gpio_ui = { path = "crates/ui/sw_gpio_ui" }
 sw_i2c = { path = "crates/domain/sw_i2c" }
 sw_i2c_ui = { path = "crates/ui/sw_i2c_ui" }
 sw_import_csv = { path = "crates/domain/sw_import_csv" }
-sw_import_labspec = { path = "crates/domain/sw_import_labspec" }
+sw_import_labspec = { path = "crates/formats/sw_import_labspec" }
 sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
@@ -618,9 +618,9 @@ sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_mcap = { path = "crates/domain/sw_mcap" }
-sw_waves = { path = "crates/domain/sw_waves" }
+sw_waves = { path = "crates/formats/sw_waves" }
 sw_captures = { path = "crates/domain/sw_captures" }
-sw_pcap = { path = "crates/domain/sw_pcap" }
+sw_pcap = { path = "crates/formats/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
 sw_portwright_update = { path = "crates/domain/sw_portwright_update" }
@@ -663,10 +663,10 @@ sw_module_form = { path = "crates/ui/sw_module_form" }
 sw_module_menus = { path = "crates/ui/sw_module_menus" }
 sw_recipe_ui = { path = "crates/ui/sw_recipe_ui" }
 sw_step_ui = { path = "crates/ui/sw_step_ui" }
-sw_ogg = { path = "crates/domain/sw_ogg" }
+sw_ogg = { path = "crates/formats/sw_ogg" }
 sw_sound = { path = "crates/domain/sw_sound" }
-sw_sound_reader = { path = "crates/domain/sw_sound_reader" }
-sw_sound_files = { path = "crates/domain/sw_sound_files" }
+sw_sound_reader = { path = "crates/formats/sw_sound_reader" }
+sw_sound_files = { path = "crates/formats/sw_sound_files" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_analyses_api = { path = "crates/contracts/sw_analyses_api", default-features = false }
 sw_exports_api = { path = "crates/contracts/sw_exports_api", default-features = false }
