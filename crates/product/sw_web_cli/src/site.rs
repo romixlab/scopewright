@@ -26,6 +26,9 @@ pub const MANIFEST: &str = "manifest.json";
 /// December 2026: it stops a build that took in something by accident, not one that grew by its features.
 pub const BROTLI_MAX: Bytes<u64> = Bytes::new(32 * 1024 * 1024);
 
+/// The start page of the app in the folder, at the address `/run/` of its site. The address `/` is the website's.
+pub const START_PAGE: &str = "run/index.html";
+
 /// The start page of the app's own site.
 const INDEX: &str = include_str!("../site/index.html");
 
@@ -108,7 +111,7 @@ pub fn write(out: &Path, version: &str, libraries: BTreeMap<String, String>, mod
     let mut files = vec![
         (format!("{app}/scopewright.js"), module.to_vec()),
         (format!("{app}/scopewright_bg.wasm"), wasm.to_vec()),
-        ("index.html".to_owned(), index.into_bytes()),
+        (START_PAGE.to_owned(), index.into_bytes()),
         (icon, ICON.to_vec()),
     ];
     for api in API_PATHS {

@@ -9,7 +9,7 @@ mod saving;
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
-use sw_web_cli::{API_PATHS, Error, MANIFEST, Manifest, Server, libraries, write};
+use sw_web_cli::{API_PATHS, Error, MANIFEST, Manifest, START_PAGE, Server, libraries, write};
 
 const LOCAL: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0);
 
@@ -60,7 +60,7 @@ fn files_of_a_version_have_compressed_ones_beside_them_and_start_pages_have_none
     assert_eq!(unpacked, MODULE);
     assert_eq!(module.gzip.as_ref().map(|packed| packed.bytes), Some(gzip.len() as u64));
     assert_eq!(module.brotli.as_ref().map(|packed| packed.bytes), Some(brotli.len() as u64));
-    for path in ["index.html", "ui/portwright-0.13/scopewright.js", "app/1.2.3/scopewright_bg.wasm"] {
+    for path in [START_PAGE, "ui/portwright-0.13/scopewright.js", "app/1.2.3/scopewright_bg.wasm"] {
         assert_eq!((&file(path).gzip, &file(path).brotli), (&None, &None), "{path}");
         assert!(!folder.path().join(format!("{path}.br")).exists(), "{path}");
     }
@@ -103,12 +103,59 @@ fn a_page_of_another_host_may_ask_for_the_app_first() {
 fn the_start_page_takes_a_device_in_its_address() {
     let (folder, _) = folder();
     let server = Server::start(LOCAL, folder.path()).expect("a free port");
-    let (head, body) = ask(&server, "GET /?device=ws%3A%2F%2F10.0.0.1%2Fww");
+    let (head, body) = ask(&server, "GET /run/?device=ws%3A%2F%2F10.0.0.1%2Fww");
     assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
-    assert!(body.contains("import(\"./app/1.2.3/scopewright.js\")"), "{body}");
-    assert!(body.contains("href=\"./app/1.2.3/icon.png\""), "{body}");
+    assert!(body.contains("import(\"../app/1.2.3/scopewright.js\")"), "{body}");
+    assert!(body.contains("href=\"../app/1.2.3/icon.png\""), "{body}");
     let (head, _) = ask(&server, "HEAD /app/1.2.3/icon.png");
     assert!(head.starts_with("HTTP/1.1 200 OK") && head.contains("Content-Type: image/png"), "{head}");
+}
+
+/// The start page lies at `/run/`: the address `/` is the website's.
+#[test]
+fn the_start_page_is_under_run_alone() {
+    let (folder, manifest) = folder();
+    let pages: Vec<_> = manifest
+        .files
+        .iter()
+        .filter(|file| file.path.ends_with(".html"))
+        .map(|file| file.path.as_str())
+        .collect();
+    assert_eq!(pages, ["run/index.html"]);
+    assert!(!folder.path().join("index.html").exists(), "the root is left to the website");
+}
+
+/// Released Portwright firmware sends Chromium to `/?device=...`, so the root leads on with what it was asked.
+#[test]
+fn the_root_leads_to_the_start_page_with_what_it_was_asked() {
+    let (folder, _) = folder();
+    let server = Server::start(LOCAL, folder.path()).expect("a free port");
+    for (asked, leads_to) in [
+        ("/", "/run/"),
+        ("/?demo=arm", "/run/?demo=arm"),
+        ("/?device=ws%3A%2F%2F10.0.0.1%2Fww", "/run/?device=ws%3A%2F%2F10.0.0.1%2Fww"),
+        ("/run", "/run/"),
+        ("/run?project=/shared/bench.wwt", "/run/?project=/shared/bench.wwt"),
+    ] {
+        let (head, _) = ask(&server, &format!("GET {asked}"));
+        assert!(head.starts_with("HTTP/1.1 302 "), "{asked}: {head}");
+        assert!(head.lines().any(|line| line == format!("Location: {leads_to}")), "{asked}: {head}");
+    }
+}
+
+#[test]
+fn a_website_over_the_app_has_the_root_but_not_a_devices_visit() {
+    let (app, _) = folder();
+    let site = tempfile::tempdir().expect("a scratch folder");
+    std::fs::write(site.path().join("index.html"), "the front page").expect("a written page");
+    std::fs::write(site.path().join("404.html"), "the missing page").expect("a written page");
+    let server = Server::over(LOCAL, &[site.path(), app.path()]).expect("a free port");
+    assert_eq!(ask(&server, "GET /").1, "the front page");
+    assert!(ask(&server, "GET /?device=ws://10.0.0.1/ww").0.contains("Location: /run/?device=ws://10.0.0.1/ww"));
+    assert!(ask(&server, "GET /run/").1.contains("Scopewright"), "the app lies under the site");
+    let (head, body) = ask(&server, "GET /nowhere/");
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+    assert_eq!(body, "the missing page");
 }
 
 #[test]
@@ -117,10 +164,12 @@ fn nothing_outside_the_folder_is_served() {
     let inside = folder.path().join("app");
     let server = Server::start(LOCAL, &inside).expect("a free port");
     for path in [
-        "/../index.html",
-        "/%2e%2e/index.html",
+        "/../run/index.html",
+        "/../run/",
+        "//run",
+        "/%2e%2e/run/index.html",
         "//etc/passwd",
-        "/1.2.3/../../index.html",
+        "/1.2.3/../../run/index.html",
         "index.html",
     ] {
         let (head, _) = ask(&server, &format!("GET {path}"));

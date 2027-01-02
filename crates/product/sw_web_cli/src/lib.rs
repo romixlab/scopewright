@@ -13,4 +13,4 @@ pub use error::Error;
 pub use pack::libraries;
 pub use pack::pack;
 pub use serve::{Server, WORKERS};
-pub use site::{API_PATHS, BROTLI_MAX, FileEntry, LIBRARIES, MANIFEST, Manifest, Packed, app_folder, write};
+pub use site::{API_PATHS, BROTLI_MAX, FileEntry, LIBRARIES, MANIFEST, Manifest, Packed, START_PAGE, app_folder, write};

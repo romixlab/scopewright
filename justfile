@@ -86,7 +86,7 @@ release-files:
 # The site of the web build (PLAT-6) and its entry points. The upload key lies outside the repo: SCOPEWRIGHT_WEB_KEY holds
 # its path, or the ssh config names it for the host. A path of a Portwright API moves only to a build whose
 # portwright_api is that version or newer.
-web-site := "--web-host scopewright.vhrd.tech --web-user sw-site --web-key-env SCOPEWRIGHT_WEB_KEY --web-entry index.html --web-entry 'ui/portwright-{api}/scopewright.js=portwright_api' --web-entry 'ui/b135-{api}/scopewright.js'"
+web-site := "--web-host scopewright.vhrd.tech --web-user sw-site --web-key-env SCOPEWRIGHT_WEB_KEY --web-entry run/index.html --web-entry 'ui/portwright-{api}/scopewright.js=portwright_api' --web-entry 'ui/b135-{api}/scopewright.js'"
 
 # ve-release from the vhrd_egui commit Cargo.lock pins, as in the release workflow
 _release-tools:
