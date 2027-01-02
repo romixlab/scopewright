@@ -33,7 +33,9 @@ use crate::making;
 pub use analyses::KEEP_TASK;
 pub use fields::TrackFields;
 pub(crate) use fields::unit_of_number;
-pub(crate) use keep_rules::{decoded_tracks, infos as keep_rules_of, lacks as lacks_keep_rule, recorded_tracks};
+pub(crate) use keep_rules::{
+    decoded_tracks, infos as keep_rules_of, lacks as lacks_keep_rule, readers_of as keep_readers_of, recorded_tracks,
+};
 pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of, source as filter_source_of};
 pub(crate) use looks::lane_decoders;
 pub use tapes::FILE_OPEN_TASK;

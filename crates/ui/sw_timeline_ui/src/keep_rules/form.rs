@@ -20,17 +20,20 @@ const MARGIN_FIRST: Nanos<i64> = Nanos::new(10_000_000);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum What {
     Errors,
+    /// Errors too.
+    Warnings,
     Kind,
     Markers,
 }
 
 impl What {
-    pub(super) const ALL: [Self; 3] = [Self::Errors, Self::Kind, Self::Markers];
+    pub(super) const ALL: [Self; 4] = [Self::Errors, Self::Warnings, Self::Kind, Self::Markers];
 
     /// It in the list of choices.
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Errors => "Errors",
+            Self::Warnings => "Errors and warnings",
             Self::Kind => "Items of a kind",
             Self::Markers => "Markers",
         }
@@ -63,6 +66,7 @@ impl Around {
     fn of(around: &KeepAroundOwned) -> Self {
         let (what, kind) = match &around.items {
             KeepItemsOwned::Errors => (What::Errors, String::new()),
+            KeepItemsOwned::Warnings => (What::Warnings, String::new()),
             KeepItemsOwned::Kind(kind) => (What::Kind, kind.as_str().to_owned()),
             KeepItemsOwned::Markers => (What::Markers, String::new()),
             // of a newer version: the person names a kind before the rule is set again
@@ -80,6 +84,7 @@ impl Around {
     fn asked(&self) -> Result<KeepAroundOwned, String> {
         let items = match self.what {
             What::Errors => KeepItemsOwned::Errors,
+            What::Warnings => KeepItemsOwned::Warnings,
             What::Markers => KeepItemsOwned::Markers,
             What::Kind => {
                 let kind = self.kind.trim();
@@ -146,6 +151,52 @@ impl Form {
     }
 }
 
+/// What counts as an error, where `form` names errors or warnings: what the decoders attached, `readers`, mark as one.
+pub(super) fn what_counts(form: &Form, readers: &[String]) -> Option<String> {
+    let names = |what| form.around.iter().any(|around| around.what == what);
+    let what = match (names(What::Errors), names(What::Warnings)) {
+        (false, false) => return None,
+        (true, false) => "An error",
+        (_, true) => "An error or a warning",
+    };
+    Some(if readers.is_empty() {
+        "No decoder is attached to this track, so nothing yields errors yet. Attach one, and the data around its errors stays.".to_owned()
+    } else {
+        format!("{what} is what a decoder attached to this track marks as one: {}.", readers.join(", "))
+    })
+}
+
+/// What the disk holds of a track under the rule of `form`, in a project that `lies_in_file` or in memory.
+pub(super) fn on_disk(form: &Form, lies_in_file: bool) -> &'static str {
+    match (lies_in_file, form.disk) {
+        (true, KeepDisk::Nothing) => "This project lies in a file, so a rule that wants nothing on the disk has no effect: all of the track stays.",
+        (true, _) => {
+            "This project lies in a file: it holds the newest data and the kept parts, and what goes is deleted from the disk. Only a Scopewright that knows of keep rules opens the file again, not an older one."
+        }
+        (false, _) => "This project lies in memory, so nothing is on the disk until you save it. Only a Scopewright that knows of keep rules opens that file, not an older one.",
+    }
+}
+
+/// How much room a track under the rule of `form` takes at most, in memory or on the disk.
+pub(super) fn room(form: &Form) -> String {
+    let past = form.wait_max.get().saturating_add(form.kept_max.get());
+    let Some(window) = form.bytes else {
+        let past = bytes(Count::new(past));
+        return format!("It takes what the track records in that time, and up to {past} more that waits or is kept. Give a size too to limit it.");
+    };
+    let most = window.get().saturating_add(past).saturating_add(on_its_way(window).get());
+    format!("It takes about {} at most, in memory or on the disk.", bytes(Count::new(most)))
+}
+
+/// What of a track may be past a newest part of `window` and on its way out: whole pieces go, a batch of them at once, and two are
+/// not full or not gone yet.
+fn on_its_way(window: Count<Byte, u64>) -> Count<Byte, u64> {
+    /// The least and the most bytes of a piece in a file, as the store cuts them.
+    const PIECE: (u64, u64) = (1 << 20, 64 << 20);
+    let piece = (window.get() / 32).clamp(PIECE.0, PIECE.1);
+    Count::new((window.get() / 4).max(piece).saturating_add(2 * piece))
+}
+
 /// The rule the dialog offers for a track that has none: the newest minute, and 10 ms around each error.
 pub(super) fn first() -> KeepRuleOwned {
     let form = Form {
@@ -172,6 +223,7 @@ pub(super) fn brief(rule: &KeepRuleOwned) -> String {
     };
     let name = |around: &KeepAroundOwned| match &around.items {
         KeepItemsOwned::Errors => "errors".to_owned(),
+        KeepItemsOwned::Warnings => "errors and warnings".to_owned(),
         KeepItemsOwned::Kind(kind) => kind.as_str().to_owned(),
         KeepItemsOwned::Markers => "markers".to_owned(),
         KeepItemsOwned::Unknown(_) => "items only a newer version knows".to_owned(),
@@ -214,9 +266,48 @@ mod tests {
             ..Around::first()
         });
         form.around.push(Around { what: What::Markers, ..Around::first() });
+        form.around.push(Around { what: What::Warnings, ..Around::first() });
         let rule = form.asked().expect("a rule");
         assert_eq!(Form::of(&rule), form);
-        assert_eq!(brief(&rule), "the newest 60 s, at most 5 B, and around errors, 0x50, markers");
+        assert_eq!(brief(&rule), "the newest 60 s, at most 5 B, and around errors, 0x50, markers, errors and warnings");
+    }
+
+    #[test]
+    fn what_counts_as_an_error_names_the_decoders_or_that_there_is_none() {
+        let mut form = Form::of(&first());
+        let uart = ["decoder-1 UART".to_owned()];
+        let told = what_counts(&form, &uart).expect("it names errors");
+        assert_eq!(told, "An error is what a decoder attached to this track marks as one: decoder-1 UART.");
+        assert!(what_counts(&form, &[]).expect("still").contains("nothing yields errors yet"));
+        form.around[0].what = What::Warnings;
+        assert!(what_counts(&form, &uart).expect("warnings").starts_with("An error or a warning"));
+        form.around[0].what = What::Markers;
+        assert_eq!(what_counts(&form, &[]), None, "a person sets markers");
+    }
+
+    #[test]
+    fn the_room_it_takes_is_told_once_a_size_bounds_it() {
+        let mut form = Form::of(&first());
+        // 64 MiB wait at most, and 256 MiB are kept
+        assert!(room(&form).contains("up to 320 MiB more"), "{}", room(&form));
+        form.bytes = Some(Count::new(320 << 20));
+        // a batch of 80 MiB and two pieces of 10 MiB
+        assert_eq!(room(&form), "It takes about 740 MiB at most, in memory or on the disk.");
+        form.bytes = Some(Count::new(1 << 20));
+        assert!(room(&form).contains("324 MiB"), "a piece has 1 MiB at least: {}", room(&form));
+    }
+
+    #[test]
+    fn what_the_disk_holds_is_told_for_a_file_and_for_memory() {
+        let mut form = Form::of(&first());
+        assert!(on_disk(&form, false).contains("nothing is on the disk until you save it"));
+        for disk in [KeepDisk::KeptWhileRecording, KeepDisk::Everything] {
+            form.disk = disk;
+            let told = on_disk(&form, true);
+            assert!(told.contains("the newest data and the kept parts") && told.contains("not an older one"), "{told}");
+        }
+        form.disk = KeepDisk::Nothing;
+        assert!(on_disk(&form, true).contains("has no effect"));
     }
 
     #[test]

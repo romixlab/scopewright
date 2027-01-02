@@ -2,6 +2,7 @@
 
 mod convert;
 mod held;
+mod kept;
 
 use self::convert::{stored, told};
 use super::{Reply, edit_in};
@@ -10,16 +11,16 @@ use crate::process::Process;
 use crate::state::Session;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sw_api_types::{LookupError, RunId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{EntryRef, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_items::keep_rule::TrackKeepRuleOwned;
-use sw_keeps::takes_rule;
+use sw_keeps::{lets_go_by, takes_rule};
 use sw_session::{ItemError, Tapes};
 use sw_session_api::{
-    ChangeKind, KEEP_RULES_MAX, KEEP_WHY_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleInfoOwned,
-    KeepRuleOwned, KeepWorks, KeptByHand, SessionError,
+    ChangeKind, KEEP_MARGIN_MAX, KEEP_RULES_MAX, KEEP_WHY_MAX, KEPT_LISTED_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned,
+    KeepRuleInfoOwned, KeepRuleOwned, KeepWorks, KeptByHand, KeptStretchInfoOwned, SessionError,
 };
 use sw_session_host::calls::{invalid, too_many, wrong_state};
 use wire_weaver::CallContext;
@@ -49,21 +50,21 @@ pub(crate) fn infos(session: &Session) -> Vec<KeepRuleInfoOwned> {
 /// `rule` with what it did.
 fn info(tapes: &Tapes, rule: &TrackKeepRuleOwned) -> KeepRuleInfoOwned {
     let captures = tapes.captures();
-    let works = works(tapes, rule.track);
+    let works = works(tapes, rule);
     let held = held::newest(captures, rule.track);
     KeepRuleInfoOwned { track: rule.track, rule: told(rule), works, held }
 }
 
-/// Whether a rule of `track` lets go of data now.
-fn works(tapes: &Tapes, track: TrackId) -> KeepWorks {
-    let captures = tapes.captures();
-    if !captures.lets_go() {
+/// Whether `rule` lets go of data now.
+fn works(tapes: &Tapes, rule: &TrackKeepRuleOwned) -> KeepWorks {
+    let (captures, track) = (tapes.captures(), rule.track);
+    let store = captures.store();
+    if !lets_go_by(store, rule) {
         return KeepWorks::OnDisk;
     }
     if !tapes.keep_runs(track).is_empty() {
         return KeepWorks::Now;
     }
-    let store = captures.store();
     let is_recorded = sw_jobs::runs_over(store, track).into_iter().any(|run| store.is_written(run) && tapes.grows(run));
     if is_recorded {
         KeepWorks::AfterThisRecording
@@ -94,6 +95,14 @@ fn is_computed(captures: &Captures, lane: TrackRef) -> bool {
 /// The tracks of `captures` that decoders made, each with its decoder and name.
 pub(crate) fn decoded_tracks(captures: &Captures) -> Vec<(TrackId, String)> {
     tracks_named(captures, |_, def| sw_decode::decoded_by(def).map(|(role, output)| format!("{role} {output}")))
+}
+
+/// The decoders attached that read `track` of `captures` or what is made of it, by name: those whose errors a rule keeps it around.
+pub(crate) fn readers_of(captures: &Captures, track: TrackId) -> Vec<String> {
+    let store = captures.store();
+    let described = sw_chart_tracks::lane_of(store, track).and_then(|lane| store.described(lane.run).ok());
+    let def = described.as_ref().and_then(|described| described.track_by_id(track));
+    def.map(|def| captures.keeps().names_of_readers(def)).unwrap_or_default()
 }
 
 /// Every track of the recordings of `tapes`, with its name.
@@ -133,6 +142,9 @@ fn check(captures: &Captures, rule: &KeepRuleOwned) -> Reply<()> {
     if matches!(rule.hung, KeepHung::Unknown(_)) || matches!(rule.full, KeepFull::Unknown(_)) || matches!(rule.disk, KeepDisk::Unknown(_)) {
         return no("a choice of the rule is not known to this version");
     }
+    if rule.disk == KeepDisk::Nothing && captures.lies_in_file() {
+        return no("the project lies in a file, where all that stays is on the disk: `disk` cannot be `Nothing`");
+    }
     rule.around.iter().try_for_each(|around| check_around(captures, around))
 }
 
@@ -141,6 +153,9 @@ fn check_around(captures: &Captures, around: &KeepAroundOwned) -> Reply<()> {
     let no = |why: &str| Err(invalid(1, why));
     if around.before.get() < 0 || around.after.get() < 0 {
         return no("a time before or after an item is at least 0");
+    }
+    if around.before > KEEP_MARGIN_MAX || around.after > KEEP_MARGIN_MAX {
+        return no("a time before or after an item is at most an hour");
     }
     if matches!(around.items, KeepItemsOwned::Unknown(_)) {
         return no("the items are not known to this version");
@@ -220,5 +235,43 @@ impl sw_session_api::keep_rules::KeepRules for KeepRulesLevel<'_> {
         }
         let gone = kept.gone.iter().map(|hole| hole.bytes.get()).fold(0, u64::saturating_add);
         Ok(KeptByHand { is_kept: kept.entry.is_some(), gone: Count::new(gone) })
+    }
+
+    async fn keep_recent(&self, cx: &CallContext) -> Reply<MaxLen<Vec<EntryRef>, KEEP_RULES_MAX>> {
+        let session = self.process.session(cx)?;
+        let who = session.who(cx)?;
+        let made = session.edit_as(&who, |tapes, by| tapes.keep_recent(by));
+        let made = made.map_err(|error: ItemError| Error::internal(error.to_string()))?;
+        let Some(made) = made else {
+            return Err(wrong_state("no track is recorded under a keep rule: nothing would go"));
+        };
+        if made.is_empty() {
+            return Err(wrong_state("nothing is recorded yet"));
+        }
+        for entry in &made {
+            session.note(ChangeKind::Entry(*entry));
+        }
+        MaxLen::new(made).map_err(|_more| too_many(KEEP_RULES_MAX))
+    }
+
+    async fn kept(
+        &self,
+        cx: &CallContext,
+        track: TrackId,
+        from: Option<SessionTime>,
+    ) -> Reply<MaxLen<Vec<KeptStretchInfoOwned>, KEPT_LISTED_MAX>> {
+        let session = self.process.session(cx)?;
+        let captures = session.tapes().captures().clone();
+        if sw_chart_tracks::lane_of(captures.store(), track).is_none() {
+            let lookup = LookupError::UnknownTrack;
+            return Err(CallError::Api(SessionError::Lookup { lookup }));
+        }
+        Ok(MaxLen::new(kept::listed(&captures, track, from)).expect("at most KEPT_LISTED_MAX"))
+    }
+
+    async fn let_go(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
+        let session = self.process.session(cx)?;
+        edit_in(&session, cx, Args::FIRST, |tapes, by| tapes.let_go(by, entry))?;
+        Ok(())
     }
 }

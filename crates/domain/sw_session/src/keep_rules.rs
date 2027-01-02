@@ -1,6 +1,8 @@
 //! The keep rules of the tracks (REC-27): a user item of the project per track that has one. A rule is an entry of the actor who set
 //! it, and undoes like one. The store follows it while it records: what a rule let go of no undo brings back.
 
+mod by_hand;
+
 use crate::items::{Editor, ItemError, markers};
 use crate::one_each::{self, items_read};
 use crate::tapes::Tapes;

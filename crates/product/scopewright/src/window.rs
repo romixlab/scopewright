@@ -35,6 +35,7 @@ use crate::dbc::DbcFiles;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::example_data::PutExampleData;
 use crate::inputs::Inputs;
+use crate::keep_now::KeepNow;
 use crate::links::Links;
 use crate::own_tabs::{BESIDE_SHARE, Desks};
 use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
@@ -93,6 +94,7 @@ pub(crate) struct Window {
     storage_page: StoragePage,
     /// Undo and Redo of the project in front.
     undo: UndoMenu,
+    keep_now: KeepNow,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
     /// The links to places that the window opens (PLAT-86).
@@ -190,6 +192,7 @@ impl Window {
             project_settings: ProjectSettingsPage::new(commands, caller.clone()),
             storage_page: StoragePage::new(caller.clone()),
             undo: UndoMenu::new(commands, caller.clone()),
+            keep_now: KeepNow::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
             links: Links::new(commands, caller.clone()),
             sharing: Sharing::new(commands, caller.clone()),
@@ -252,7 +255,7 @@ impl Window {
         if let Some(why) = self.undo.poll(ctx) {
             self.warn(why);
         }
-        for why in self.example_data.poll(ctx) {
+        for why in self.keep_now.poll(ctx).into_iter().chain(self.example_data.poll(ctx)) {
             self.warn(why);
         }
         for why in self.starts.poll(ctx) {
@@ -364,6 +367,7 @@ impl Window {
         self.follow_demo(ui.ctx());
         self.enable_actions();
         self.undo.check(ui.ctx(), &mut self.shell);
+        self.keep_now.check(ui.ctx(), &mut self.shell);
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));

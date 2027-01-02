@@ -21,7 +21,7 @@ agents:
 ---
 
 - File, Share by a link… opens the Share panel. A link is made for the saved project in front. It gives the whole project
-  file with its `.files` folder, never other files; projects it refers to are not shared.
+  file with its `.files` folder and the track folders in it, never other files; projects it refers to are not shared.
 - The app serves the link itself, over iroh (`ww_iroh`). Nothing is uploaded, and the link works while the app runs. A
   guest reads through `sw_share_guest_api` alone: say a name, list the files, read ranges of them, tell where it looks (SHR-3).
 - Each newcomer is asked about, and the switch for it is always on for a whole project file. The name is what guests call

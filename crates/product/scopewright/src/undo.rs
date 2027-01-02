@@ -24,7 +24,7 @@ const REDO: &str = "edit.redo";
 /// The two entries of the Edit menu, which name what they are about.
 const MENU: &str = "edit.changes";
 /// The scope of their keys, off while a plot takes them.
-const SCOPE: &str = "project";
+pub(crate) const SCOPE: &str = "project";
 /// Most presses that wait for the one before.
 const WAITS_MAX: usize = 32;
 

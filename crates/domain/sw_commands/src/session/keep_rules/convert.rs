@@ -17,6 +17,7 @@ pub(super) fn stored(track: TrackId, rule: KeepRuleOwned) -> TrackKeepRuleOwned 
             KeepItemsOwned::Errors => StoredKeepItemsOwned::Errors,
             KeepItemsOwned::Kind(kind) => StoredKeepItemsOwned::Kind(kind),
             KeepItemsOwned::Markers => StoredKeepItemsOwned::Markers,
+            KeepItemsOwned::Warnings => StoredKeepItemsOwned::Warnings,
             KeepItemsOwned::Unknown(other) => StoredKeepItemsOwned::Unknown(other),
         },
         on: around.on,
@@ -54,6 +55,7 @@ pub(super) fn told(rule: &TrackKeepRuleOwned) -> KeepRuleOwned {
             StoredKeepItemsOwned::Errors => KeepItemsOwned::Errors,
             StoredKeepItemsOwned::Kind(kind) => KeepItemsOwned::Kind(kind.clone()),
             StoredKeepItemsOwned::Markers => KeepItemsOwned::Markers,
+            StoredKeepItemsOwned::Warnings => KeepItemsOwned::Warnings,
             StoredKeepItemsOwned::Unknown(other) => KeepItemsOwned::Unknown(*other),
         },
         on: around.on,
@@ -101,18 +103,26 @@ mod tests {
             around(KeepItemsOwned::Errors),
             around(KeepItemsOwned::Kind(kind)),
             around(KeepItemsOwned::Markers),
+            around(KeepItemsOwned::Warnings),
         ];
         let rule = KeepRuleOwned {
             age: Some(Nanos::new(60)),
             bytes: Some(Count::new(5)),
             wait_max: Count::new(6),
             kept_max: Count::new(7),
-            around: MaxLen::new(all).expect("three"),
+            around: MaxLen::new(all).expect("four"),
             hung: KeepHung::StopRecording,
             full: KeepFull::KeepNewest,
             overview: false,
             disk: KeepDisk::Everything,
         };
         assert_eq!(told(&stored(TrackId(9), rule.clone())), rule);
+    }
+
+    /// A margin that the command takes is one the store takes.
+    #[test]
+    fn the_longest_margin_is_that_of_the_store() {
+        let stores = sw_api_types::eventfull_core::KEEP_MARGIN_MAX.get();
+        assert_eq!(u64::try_from(sw_session_api::KEEP_MARGIN_MAX.get()), Ok(stores));
     }
 }

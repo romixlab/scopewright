@@ -110,6 +110,9 @@ impl KeepRules {
             let infos = commands.keep_rules();
             *self.rules.held() = Held { infos, offs: BTreeMap::new() };
             self.read = Some((now, version));
+            if let Some(dialog) = &mut self.dialog {
+                dialog.read_by(commands.keep_readers(dialog.track), commands.captures().lies_in_file());
+            }
         }
         if self.rules.held().infos.iter().any(|info| info.works == KeepWorks::Now) {
             ctx.request_repaint_after(READ_EVERY);
@@ -121,9 +124,10 @@ impl KeepRules {
         self.rules.held().infos.is_empty()
     }
 
-    /// Adds the sign of the rule of `track` to `ui`, the row of its head; the entry of the lane's menu that a click stands for.
+    /// Adds the sign of the rule of `track` to `ui`, the row of its head; the entry of the lane's menu that a click stands for. A rule
+    /// at work has the sign of the timeline itself, so none is added here.
     pub(crate) fn sign(&self, track: LaneTrack, ui: &mut Ui) -> Option<LaneActionChosen> {
-        let info = self.rules.of(track)?;
+        let info = self.rules.of(track).filter(|info| info.works != KeepWorks::Now)?;
         sign::show(&info, ui).then(|| LaneActionChosen { track, id: EDIT.to_owned() })
     }
 
@@ -134,11 +138,10 @@ impl KeepRules {
         }
         let lane = chosen?.track;
         let name = commands.track_label(lane.track).unwrap_or_else(|| "the track".to_owned());
-        self.dialog = Some(Dialog::new(
-            (lane.track, name),
-            self.rules.of(lane).map(|info| info.rule),
-            commands.decoded_tracks(),
-        ));
+        let rule = self.rules.of(lane).map(|info| info.rule);
+        let mut dialog = Dialog::new((lane.track, name), rule, commands.decoded_tracks());
+        dialog.read_by(commands.keep_readers(lane.track), commands.captures().lies_in_file());
+        self.dialog = Some(dialog);
         ctx.request_repaint();
         None
     }

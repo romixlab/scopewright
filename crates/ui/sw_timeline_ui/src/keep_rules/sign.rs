@@ -60,7 +60,7 @@ pub(super) fn told(info: &KeepRuleInfoOwned) -> String {
         KeepWorks::Now => "At work in the recording that runs.",
         KeepWorks::NextRecording => "Begins with the next recording of the track.",
         KeepWorks::AfterThisRecording => "The recording that runs began without the rule and keeps all: it begins with the next one.",
-        KeepWorks::OnDisk => "The project lies on the disk, where nothing is let go of yet: all of the track stays.",
+        KeepWorks::OnDisk => "The rule cannot work in the project's file, so all of the track stays: it wants nothing on the disk, or the project moved there as memory ran short.",
         KeepWorks::Unknown(_) => "Whether it works only a newer version can tell.",
     };
     let held = info.held.as_ref().map(state).unwrap_or_default();
@@ -93,6 +93,9 @@ pub(super) fn state(held: &KeepHeldOwned) -> String {
     if held.not_kept.get() > 0 {
         lines.push(format!("{} places were to be kept and are not: gone already, or no room.", held.not_kept.get()));
     }
+    if held.writes_window {
+        lines.push("The newest data lies on the disk too, as the project is in a file.".to_owned());
+    }
     if held.is_stopped {
         lines.push("The recording stopped, as a decoder was too far behind.".to_owned());
     }
@@ -121,6 +124,7 @@ mod tests {
             not_kept: Count::new(0),
             readers: MaxLen::new(Vec::new()).expect("none"),
             is_stopped: false,
+            writes_window: false,
         }
     }
 
@@ -137,6 +141,13 @@ mod tests {
         assert_eq!(word(&info(KeepWorks::Now, Some(behind))), "behind");
         let stopped = KeepHeldOwned { is_stopped: true, ..held() };
         assert_eq!(word(&info(KeepWorks::NextRecording, Some(stopped))), "stopped");
+    }
+
+    #[test]
+    fn the_tooltip_says_that_the_newest_data_is_on_the_disk() {
+        let on_disk = KeepHeldOwned { writes_window: true, ..held() };
+        let told = told(&info(KeepWorks::Now, Some(on_disk)));
+        assert!(told.contains("The newest data lies on the disk too"), "{told}");
     }
 
     #[test]
@@ -157,6 +168,7 @@ mod tests {
             told.contains("Holds 20 MiB of newest data and 64 KiB around 2 places. 100 MiB went for good."),
             "{told}"
         );
+        assert!(!told.contains("on the disk"), "{told}");
         assert!(told.contains("12 MiB wait for decoder-1 UART, which failed"), "{told}");
     }
 }
