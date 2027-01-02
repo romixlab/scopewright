@@ -15,6 +15,7 @@ use crate::stage::{allowed, start_for};
 use crate::track::{By, NotStarted, Track, ended};
 use std::collections::VecDeque;
 use std::sync::Arc;
+use sw_actors::Arrival;
 use sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
 use sw_lane_filter::{Watch, Watched};
 use sw_script_api::{EntryPlace, EntrySkipped, SCRIPT_RUNS_MAX, ScriptEntryStateOwned, ScriptRunId, ScriptsError};
@@ -81,6 +82,8 @@ pub(crate) struct Waiters(Vec<Waiter>);
 pub(crate) struct Of {
     pub(crate) run: RunId,
     pub(crate) by: By,
+    /// Which caller on that connection: another one may have its number by the time an item matches.
+    pub(crate) arrival: Arrival,
 }
 
 impl Waiters {
@@ -235,7 +238,7 @@ impl Waiter {
         }
         let Some(at) = self.due.pop_front() else { return };
         let met = self.met(at);
-        match start_for(host, session, track, &met, of.by).await {
+        match start_for(host, session, track, &met, (of.by, Some(of.arrival))).await {
             Ok(run) => {
                 self.run = Some(run);
                 track.began(&met, Ok(run));

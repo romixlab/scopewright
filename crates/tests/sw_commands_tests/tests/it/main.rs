@@ -206,6 +206,8 @@ struct TokioClock {
     zero: Instant,
     /// Session time 0 in UTC.
     wall_zero: Tick,
+    /// The test's runtime: a script sleeps on a thread of its own, which has none.
+    test: Option<tokio::runtime::Handle>,
 }
 
 /// When a bench's session starts in UTC: 2026-12-17 00:00.
@@ -223,6 +225,7 @@ impl Clock for TokioClock {
 
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
         let nanos = u64::try_from(at.raw()).unwrap_or(0);
+        let _test = self.test.as_ref().map(tokio::runtime::Handle::enter);
         Box::pin(tokio::time::sleep_until(self.zero + Duration::from_nanos(nanos)))
     }
 }
@@ -351,7 +354,11 @@ impl Bench {
         wall_zero: Tick,
         make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands,
     ) -> Self {
-        let clock = Arc::new(TokioClock { zero: Instant::now(), wall_zero });
+        let clock = Arc::new(TokioClock {
+            zero: Instant::now(),
+            wall_zero,
+            test: tokio::runtime::Handle::try_current().ok(),
+        });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let joining = Joining {
             name: "claude-code",

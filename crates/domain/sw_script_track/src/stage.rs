@@ -10,7 +10,7 @@ use crate::list::{Held, held};
 use crate::stretch;
 use crate::track::{By, NotStarted, Track};
 use std::sync::{Arc, Mutex, Weak};
-use sw_actors::{Connection, ProjectKey};
+use sw_actors::{Arrival, Connection, ProjectKey};
 use sw_api_types::{ActorId, ActorKind, SessionTime};
 use sw_script_api::{ENTRIES_MAX, EntrySkipped, ScriptRunId, ScriptsError};
 use sw_scripts::{Entering, Look, Prepared, ScriptHost, ScriptedSession as _};
@@ -197,22 +197,43 @@ async fn start<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &A
     let Some(by) = track.by() else {
         return Err(NotStarted::Refused("who asked to play is gone".to_owned()));
     };
-    start_for(host, session, track, met, by).await
+    start_for(host, session, track, met, (by, None)).await
 }
 
-/// Starts the script of `met` for `by`.
+/// Whether the caller that `by` names is still the one of `arrival`, and was not stopped since.
+///
+/// # Errors
+///
+/// That it is not: nobody else's rights stand in for theirs.
+fn still_here<H: TrackHost>(host: &H, by: By, arrival: Arrival) -> Result<(), NotStarted> {
+    let gone = |why: &str| Err(NotStarted::Refused(why.to_owned()));
+    if host.actors().arrival(by.connection) != Some(arrival) {
+        return gone("who began the recording is gone");
+    }
+    match host.actors().me(by.connection) {
+        Ok(me) if !me.stopped => Ok(()),
+        _ => gone("who began the recording was stopped"),
+    }
+}
+
+/// Starts the script of `met` for `by`: with an arrival, only while that very caller is there.
 pub(crate) async fn start_for<H: TrackHost>(
     host: &Arc<H>,
     session: &Arc<H::Session>,
     track: &Arc<Track>,
     met: &Met,
-    by: By,
+    (by, arrival): (By, Option<Arrival>),
 ) -> Result<ScriptRunId, NotStarted> {
+    let is_here = || arrival.map_or(Ok(()), |arrival| still_here(&**host, by, arrival));
+    is_here()?;
     let area = EntriesArea::new(host);
     let entry = entry_of::<H>(session, met).ok_or(NotStarted::Skipped(EntrySkipped::Changed))?;
     let why = Mutex::new(None);
     let is_there = || track.is_there(met).then_some(()).ok_or(NotStarted::Left);
-    let may = |look: &Look| match is_there().and_then(|()| allowed(&area, session, (by, met), (&entry, look))) {
+    let may = |look: &Look| match is_here()
+        .and_then(|()| is_there())
+        .and_then(|()| allowed(&area, session, (by, met), (&entry, look)))
+    {
         Ok(()) => true,
         Err(refused) => {
             *locked(&why) = Some(refused);
