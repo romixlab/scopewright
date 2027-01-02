@@ -118,3 +118,6 @@ mod video_render;
 mod video_voice;
 mod ways_in;
 mod windows;
+
+/// The package's program, which the examples lie beside.
+pub(crate) const PROGRAM: &str = env!("CARGO_BIN_EXE_scopewright");

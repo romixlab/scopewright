@@ -152,8 +152,8 @@ type Counts = BTreeMap<String, f64>;
 
 /// The example `name` with `args` after a folder for its projects; its lines.
 fn app(runtime: &Path, display: &str, (name, args): (&str, &[&str])) -> (Running, Receiver<Counts>) {
-    // beside the app's binary: the test's own path may be in a build folder of its own
-    let examples = Path::new(env!("CARGO_BIN_EXE_scopewright")).with_file_name("examples");
+    // beside the package's program: the test's own path may be in a build folder of its own
+    let examples = Path::new(crate::PROGRAM).with_file_name("examples");
     let folder = runtime.join("projects");
     std::fs::create_dir(&folder).expect("a folder for the projects");
     let mut command = apart(examples.join(name), runtime);
