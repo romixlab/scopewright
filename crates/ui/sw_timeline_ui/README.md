@@ -40,3 +40,5 @@ Another view gives the timelines of its project a lane with `give_lane`, such as
 The lane shows in every window as long as the view holds it.
 
 A series lane of several channels offers Operators ▸ Split channels: a lane per channel under it, saved with the project.
+Operators also makes a lane of the series alone, such as its integral, or of it and another picked from a list, such as
+their product.
