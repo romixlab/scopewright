@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Log panel finds the firmware file by build id: in `WW_ELF_PATH`, ww's `[elf] dirs` and the ww cache (LOG-1).
+- "Get it from the release" in the Log panel fetches a Portwright's released firmware file and checks its signature (LOG-1).
+- `log.fetch_firmware_files`, off by default, fetches the released firmware file without a click (LOG-1).
+- A browser page opens a firmware file in the Log panel (LOG-1).
+- The Log panel says where the firmware file was found, and keeps an opened one for the next time (LOG-1).
 - `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
 - Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).
