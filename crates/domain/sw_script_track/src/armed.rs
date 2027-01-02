@@ -88,10 +88,14 @@ fn begin<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &Arc<Tra
     let Some(before) = track.armed.begin(run) else { return };
     // those of a recording whose end nobody told
     stop_runs(host, before);
+    // read before who it is: a caller that comes in between is another one
+    let arrival = host.actors().arrival(by);
     let by = whose(&**host, by).filter(|_| track.off().is_none() && !entries::<H>(session).is_empty());
-    let Some(by) = by else { return track.armed.stop() };
+    let (Some(by), Some(arrival)) = (by, arrival) else {
+        return track.armed.stop();
+    };
     let began = host.clock().now();
-    let work = follow(Arc::downgrade(host), session.key(), (run, by, began));
+    let work = follow(Arc::downgrade(host), session.key(), (Of { run, by, arrival }, began));
     if let Err(error) = host.tasks().spawn(ARM_TASK, Box::pin(work)) {
         track.armed.stop();
         for entry in entries::<H>(session) {
@@ -172,8 +176,9 @@ struct Pending {
 
 /// Starts the scripts of the recording `of.0` for `of.1`, those without a place as one comes free, until it ended. Those that
 /// wait for an item judge all it holds then, and start what is still due.
-async fn follow<H: TrackHost>(host: Weak<H>, project: ProjectKey, (run, by, began): (RunId, By, SessionTime)) {
-    let Some(mut pending) = armed(&host, project, (Of { run, by }, began)).await else {
+async fn follow<H: TrackHost>(host: Weak<H>, project: ProjectKey, (of, began): (Of, SessionTime)) {
+    let run = of.run;
+    let Some(mut pending) = armed(&host, project, (of, began)).await else {
         return;
     };
     loop {
@@ -187,9 +192,9 @@ async fn follow<H: TrackHost>(host: Weak<H>, project: ProjectKey, (run, by, bega
         if is_over {
             unstarted(&*session, &track, std::mem::take(&mut pending.places));
         } else {
-            start_waiting(&host, &session, &track, (run, by), &mut pending.places).await;
+            start_waiting(&host, &session, &track, of, &mut pending.places).await;
         }
-        let is_done = !watch((&host, &session), &track, Of { run, by }, &mut pending.waiters).await;
+        let is_done = !watch((&host, &session), &track, of, &mut pending.waiters).await;
         if is_over && is_done {
             return;
         }
@@ -288,13 +293,8 @@ fn unstarted<S: ScriptedSession>(session: &S, track: &Track, waiting: VecDeque<M
 }
 
 /// Starts of `waiting` as many as there are free places among the runs.
-async fn start_waiting<H: TrackHost>(
-    host: &Arc<H>,
-    session: &Arc<H::Session>,
-    track: &Arc<Track>,
-    (run, by): (RunId, By),
-    waiting: &mut VecDeque<Met>,
-) {
+async fn start_waiting<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &Arc<Track>, of: Of, waiting: &mut VecDeque<Met>) {
+    let run = of.run;
     while host.scripting().runs.running(None).len() < SCRIPT_RUNS_MAX {
         if track.off().is_some() || !track.armed.goes_on(run) {
             // switched off, or stopped: none of them starts in this recording any more
@@ -311,7 +311,7 @@ async fn start_waiting<H: TrackHost>(
             continue;
         }
         track.armed.set(run, entry, Place::Starts);
-        match start_for(host, session, track, &met, by).await {
+        match start_for(host, session, track, &met, (of.by, Some(of.arrival))).await {
             Ok(started) => began(host, track, (run, &met), started),
             Err(NotStarted::Full) => {
                 track.armed.set(run, entry, Place::Waits);

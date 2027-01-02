@@ -1,23 +1,24 @@
 //! Entries whose scripts an item of a recording starts (SCR-15): once or so often in a minute, and with whose rights.
 
-use crate::Bench;
 use crate::can_project::{FRAMES, adapter, records};
 use crate::lane_filters::frames_of;
 use crate::project::at;
 use crate::reads::span;
 use crate::record::sources;
 use crate::scripts::{person, text};
+use crate::{AGENT, Bench};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use sw_actors::Joining;
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
-use sw_api_types::{TapeRun, TrackId};
+use sw_api_types::{ActorKind, Face, TapeRun, TrackId};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_can_bus::FakeCanBus;
 use sw_script_api::entries::Entries as _;
 use sw_script_api::{
-    EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryStateOwned, ScriptRunStateOwned, ScriptUse,
-    Scripts as _,
+    EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryStateOwned, ScriptRunOwned, ScriptRunStateOwned,
+    ScriptUse, Scripts as _,
 };
 use sw_script_rhai::Rhai;
 use sw_session_api::{Project as _, Session as _};
@@ -152,7 +153,9 @@ async fn the_first_match_of_a_recording_starts_the_script_once() {
     counts(&bench, true, (1, 0)).await;
     ran(&bench, 1).await;
     let said: Vec<_> = bench.commands.take_notices().into_iter().map(|notice| (notice.by, notice.text)).collect();
-    assert_eq!(said, [(Bench::person_id(), "seen".to_owned())], "it counts as done by who armed it");
+    let script = only_run(&bench).await;
+    assert_eq!(script.started_by, Bench::person_id(), "it runs for who armed it, with that one's rights");
+    assert_eq!(said, [(script.actor, "seen".to_owned())], "a script acts under its own name");
 
     for at in 12..15 {
         receives(&device, at, WANTED);
@@ -219,11 +222,7 @@ async fn a_project_that_is_opened_arms_nothing() {
 async fn an_agents_trigger_asks_as_the_agent_would() {
     let (bench, device, track) = bench().await;
     put(&bench, "devices.pw0.plug.vbus_cycle(q(\"500 ms\"));", (&wanted(track), EntryPasses::Once)).await;
-    let spec = RecordSpecOwned {
-        sources: Some(sources("nb0", &[FRAMES])),
-        onto: RecordOntoOwned::Gathering,
-    };
-    bench.served.capture().record(&Bench::agent(), spec).await.expect("an agent may record");
+    record_as_agent(&bench).await;
     counts(&bench, true, (0, 0)).await;
     receives(&device, 10, WANTED);
 
@@ -237,12 +236,55 @@ async fn an_agents_trigger_asks_as_the_agent_would() {
         turn(from).await;
     };
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].actor, Bench::agent_id());
+    let script = only_run(&bench).await;
+    assert_eq!(script.started_by, Bench::agent_id(), "it runs for who armed it, with that one's rights");
+    assert_eq!(asked[0].actor, script.actor, "the question names the script");
     assert_eq!(bench.device.cycles().len(), 0, "nothing is done before the answer");
     bench.approve_next().await;
     while bench.device.cycles().is_empty() {
         turn(from).await;
     }
+    ran(&bench, 1).await;
+    stop(&bench).await;
+    no_newcomer_stands_in(&bench, &device).await;
+}
+
+/// The agent arms the entry again and leaves, and another caller gets the number of its connection: a match starts nothing.
+async fn no_newcomer_stands_in(bench: &Bench, device: &FakeCanBus) {
+    record_as_agent(bench).await;
+    counts(bench, true, (0, 0)).await;
+    let actors = bench.commands.actors();
+    actors.leave(AGENT);
+    let newcomer = Joining {
+        name: "other",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    actors.join(AGENT, &newcomer, bench.commands.now()).expect("the number is free");
+    receives(device, 20, WANTED);
+    let from = Instant::now();
+    while !matches!(state(bench), ScriptEntryStateOwned::Refused { .. }) {
+        turn(from).await;
+    }
+    ran(bench, 1).await;
+    assert_eq!(bench.device.cycles().len(), 1, "nobody else's rights stand in");
+}
+
+/// The agent records the frames.
+async fn record_as_agent(bench: &Bench) {
+    let spec = RecordSpecOwned {
+        sources: Some(sources("nb0", &[FRAMES])),
+        onto: RecordOntoOwned::Gathering,
+    };
+    bench.served.capture().record(&Bench::agent(), spec).await.expect("an agent may record");
+}
+
+/// The one run there was.
+async fn only_run(bench: &Bench) -> ScriptRunOwned {
+    let mut runs = bench.served.scripts().runs(&Bench::person()).await.expect("readable").into_inner();
+    assert_eq!(runs.len(), 1, "one run: {runs:?}");
+    runs.remove(0)
 }
 
 #[tokio::test(start_paused = true)]

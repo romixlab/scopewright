@@ -44,6 +44,9 @@ written: a mark, a notice and a stop of the recording come with the app. Any pro
 - A recording by the person starts only what the person agreed to on this PC: the script, the track, the condition and the
   limit. A project that is opened arms nothing. A recording by an agent runs it with the agent's rights, and each command asks
   as if the agent called it.
+- What the script does stands under its own name, and its run names who began the recording. It gets that one's rights and never
+  more. When that caller left or was stopped, a match starts nothing and the entry says why, also when a new caller got its
+  connection.
 
 Missing: an item cannot start a recording, because only a recording arms the entry. That needs a watch on a source that is not
 recorded.
