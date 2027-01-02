@@ -82,6 +82,10 @@ pub trait RecordHost: Send + Sync + 'static {
     /// The streams each session records.
     fn recorders(&self) -> &Mutex<Recorders>;
 
+    /// The roles whose devices the gate saw other sessions record as it let run the call at `path` of the caller of `cx`, taken
+    /// out; `None` for a call past no gate.
+    fn saw_recorded(&self, cx: &CallContext, path: &str) -> Option<Vec<String>>;
+
     /// The line each UART port was last set to.
     fn lines(&self) -> &Arc<Lines>;
 

@@ -23,6 +23,8 @@ ve_widget = { workspace = true }
 sw_audio_in = { workspace = true }
 # the session's commands and the runner of the panel's requests
 sw_panels = { workspace = true }
+# the questions before a dangerous call of a card
+sw_device_panels = { workspace = true }
 # what all OS windows show alike
 # what a sound card adds to the Record panel
 sw_record_ui = { workspace = true }

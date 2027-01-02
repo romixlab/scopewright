@@ -192,6 +192,8 @@ sw_demo_dongle = { workspace = true }
 # The log is a folder of files, and the console prints what libraries report through tracing (PLAT-15)
 exact_units = { workspace = true, features = ["time", "information"] }
 logweaver = { workspace = true }
+# why a log project does not read: of another format, or damaged
+eventfull_store = { workspace = true }
 logweaver_log = { workspace = true }
 logweaver_tracing = { workspace = true }
 # `scopewright chart` (AI-43)

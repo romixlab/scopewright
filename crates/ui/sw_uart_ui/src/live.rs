@@ -9,6 +9,7 @@ use egui::{Context, Ui};
 use std::sync::Arc;
 use sw_api::sw_devices_api::DeviceState;
 use sw_commands::Commands;
+use sw_device_panels::PanelApi;
 use sw_panels::Api;
 use sw_uart::kept::Options;
 use sw_uart::line::default_config;
@@ -56,12 +57,12 @@ pub(crate) struct Live {
 }
 
 impl Live {
-    /// The terminal of the port `port` of the device of `role`; `is_chosen` when the person opened it just now.
-    pub(crate) fn new(api: &Api, (role, port): (&str, &str), is_chosen: bool, open: Arc<()>) -> Self {
+    /// The terminal of the port `port` of the device of `role`, its requests to the port on the caller `asks`; `is_chosen` when the person opened it just now.
+    pub(crate) fn new((api, asks): (&Api, PanelApi), (role, port): (&str, &str), is_chosen: bool, open: Arc<()>) -> Self {
         Self {
             role: role.to_owned(),
             port: port.to_owned(),
-            panel: TerminalPanel::for_tile(api.clone(), role.to_owned(), port.to_owned()),
+            panel: TerminalPanel::for_tile(asks, role.to_owned(), port.to_owned()),
             kept_as: None,
             kept_line: None,
             options: Options::default(),

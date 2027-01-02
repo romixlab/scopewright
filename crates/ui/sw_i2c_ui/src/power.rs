@@ -136,9 +136,7 @@ impl Power {
             self.rows(ui, bus, &seen);
         }
         self.outcome(ui, bus);
-        if let Some((pins, _)) = bus.pins() {
-            pins.question(ui);
-        }
+        bus.question(ui);
     }
 
     fn rows(&mut self, ui: &mut Ui, bus: &mut TileBus, seen: &Seen) {

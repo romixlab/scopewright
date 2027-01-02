@@ -12,6 +12,7 @@ pub use crate::state::bench::{Bench, Listed};
 pub use aside::{Aside, bound, is_final};
 pub(crate) use held::{hold, kept};
 
+use crate::cuts::Cut;
 use crate::host::RecordHost;
 use crate::marks;
 use std::sync::Arc;
@@ -333,10 +334,14 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
         MaxLen::new(bindings).map_err(|_| limit(ROLES_MAX))
     }
 
-    async fn bind(&self, _cx: &CallContext, role: RoleOwned, device: DeviceKeyOwned) -> Reply<()> {
+    async fn bind(&self, cx: &CallContext, role: RoleOwned, device: DeviceKeyOwned) -> Reply<()> {
+        let cut = Cut::begun(&**self.process, cx, "hub.bind");
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?.found;
         let device = found.iter().find(|found| found.key == *device.0).ok_or(CallError::Api(HubError::UnknownDevice))?;
+        let leaves = role_of(&**self.process, &device.key);
+        let reached = [Some(role.0.as_str()), leaves.as_deref()];
+        let _taken = cut.take(Some(&reached.into_iter().flatten().collect::<Vec<_>>()))?;
         let missing = held::missing(&**self.process, &role.0, device);
         if let Some(missing) = &missing {
             self.replace(port.as_ref(), &role.0, missing, device).await?;
@@ -370,15 +375,19 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
         kept.map_err(|error| Error::unavailable(format!("named until the app closes, not kept: {error}")).into())
     }
 
-    async fn connect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
+    async fn connect(&self, cx: &CallContext, role: RoleOwned) -> Reply<()> {
+        let cut = Cut::begun(&**self.process, cx, "hub.connect");
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
+        let _taken = cut.take(Some(&[role.0.as_str()]))?;
         open(self.process, port.as_ref(), &key).await
     }
 
-    async fn disconnect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
+    async fn disconnect(&self, cx: &CallContext, role: RoleOwned) -> Reply<()> {
+        let cut = Cut::begun(&**self.process, cx, "hub.disconnect");
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
+        let _taken = cut.take(Some(&[role.0.as_str()]))?;
         aside::close(&**self.process, port.as_ref(), &key).await
     }
 
@@ -389,7 +398,8 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
         answered(&**self.process, &key, port.identify(&key).await)
     }
 
-    async fn move_to(&self, _cx: &CallContext, role: RoleOwned, to: DeviceRoute) -> Result<(), CallError<MoveErrorOwned>> {
+    async fn move_to(&self, cx: &CallContext, role: RoleOwned, to: DeviceRoute) -> Result<(), CallError<MoveErrorOwned>> {
+        let cut = Cut::begun(&**self.process, cx, "hub.move_to");
         if matches!(to, DeviceRoute::Unknown(_)) {
             return Err(CallError::Api(MoveErrorOwned::UnknownRoute));
         }
@@ -397,10 +407,12 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
         let port = self.port().map_err(hub)?;
         let key = self.device_of(port.as_ref(), &role.0).await.map_err(hub)?;
         aside::check(&**self.process, &key).map_err(hub)?;
+        let _taken = cut.take(Some(&[role.0.as_str()]))?;
         port.move_to(&key, to).await.map_err(move_error)
     }
 
-    async fn remove(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
+    async fn remove(&self, cx: &CallContext, role: RoleOwned) -> Reply<()> {
+        let _taken = Cut::begun(&**self.process, cx, "hub.remove").take(Some(&[role.0.as_str()]))?;
         let removed = change(&**self.process, |bench| bench.roles.remove(&role.0).map(|()| Seating::of(&bench.roles)));
         Ok(seat(self.process, &removed.map_err(roles_error)?).map_err(mount_error)?)
     }

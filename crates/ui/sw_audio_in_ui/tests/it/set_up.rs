@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_audio_in::{Card, Reach};
-use sw_audio_in_ui::{Knobs, SoundParts};
+use sw_audio_in_ui::{Knobs, PanelApi, SoundParts};
 use sw_record_testkit::{Bench, SOUND, source};
 use sw_record_ui::{Input, InputParts as _, LevelControl};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
@@ -76,7 +76,7 @@ fn drawn(bench: &Bench, shows: Shows, with: impl FnOnce(SoundParts) -> SoundPart
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
     let samples = source(SOUND, sw_audio_in::read::SAMPLES);
     let source = bench.sources().into_iter().find(|listed| listed.source == samples).expect("the card is listed");
-    let parts = with(SoundParts::new(bench.api.clone().promises(runtime)));
+    let parts = with(SoundParts::new(PanelApi::asking_all_on(&bench.commands, runtime)));
     let host = Host { parts, source, off: None, shows };
     let mut h = sw_ui_testkit::settled_with(vec2(720.0, 900.0), (manual, bench.tasks.clone()), Host::ui, host);
     h.run_steps(6);

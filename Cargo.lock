@@ -9943,6 +9943,7 @@ dependencies = [
  "sw_api",
  "sw_audio_in",
  "sw_commands",
+ "sw_device_panels",
  "sw_devices",
  "sw_panels",
  "sw_paths",
@@ -15070,6 +15071,7 @@ dependencies = [
  "sw_actors",
  "sw_api",
  "sw_commands",
+ "sw_device_panels",
  "sw_devices",
  "sw_fake_device",
  "sw_panels",
@@ -15099,9 +15101,12 @@ dependencies = [
  "egui-wgpu",
  "egui_kittest",
  "im_promise",
+ "sw_actors",
+ "sw_api",
  "sw_commands",
  "sw_fake_device",
  "ve_theme",
+ "ww_self",
 ]
 
 [[package]]

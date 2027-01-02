@@ -33,6 +33,16 @@ impl Asking {
         self.commands.caller()
     }
 
+    /// Has the next calls go to the session that the window of `window` shows now; one that waits stays with its own.
+    pub fn follow(&self, window: &Commands) {
+        self.commands.process.with_sessions(|sessions| {
+            let shown = sessions.id_of(window.caller);
+            if sessions.id_of(self.connection) != shown {
+                sessions.bind(self.connection, shown, false);
+            }
+        });
+    }
+
     /// The connection.
     pub fn connection(&self) -> ConnectionId {
         ConnectionId(self.connection.0)

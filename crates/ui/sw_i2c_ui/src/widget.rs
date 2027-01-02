@@ -55,8 +55,8 @@ impl Widget for I2cWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
         self.tile = sw_panels::api(cx, &self.home)
-            .zip(PanelApi::of(cx, &self.home))
-            .map(|(api, pins)| BusTile::new(api, pins, &self.role, &self.bus));
+            .zip(PanelApi::of(cx, &self.home).zip(PanelApi::asking_all(cx, &self.home)))
+            .map(|(api, asking)| BusTile::new(api, asking, &self.role, &self.bus));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {

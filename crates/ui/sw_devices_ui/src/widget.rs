@@ -34,7 +34,7 @@ pub struct DevicesWidget {
 impl Widget for DevicesWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
-        self.panel = sw_panels::api(cx, &self.home).map(DevicesPanel::new);
+        self.panel = sw_device_panels::PanelApi::asking_all(cx, &self.home).map(DevicesPanel::new);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {

@@ -10,6 +10,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorMatch, AnswerOwned, Decision, DeviceMatchOwned, Effects, PolicyOwned, RuleOwned};
 use sw_commands::ConnectionError;
 use sw_fake_device::{StoreCalls, vbus_path};
+use sw_session_api::Session as _;
 use wire_weaver::call::{Error, ErrorKind};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -165,4 +166,19 @@ async fn an_agent_cannot_pass_as_an_asking_caller() {
     let bench = Bench::new();
     let refused = bench.commands.on(ConnectionId(AGENT.0)).asking().expect_err("an agent's connection");
     assert_eq!(refused, ConnectionError::Join(JoinError::NotAPerson));
+}
+
+/// A panel keeps its asking caller while its window goes to another project: the calls go to the one the window shows.
+#[tokio::test(start_paused = true)]
+async fn an_asking_caller_follows_its_window_to_another_project() {
+    let bench = Bench::new();
+    let asking = bench.commands.asking().expect("the person's");
+    let cx = CallContext::local().with_connection(asking.connection());
+    let b = crate::moved::second_session(&bench).await;
+    bench.served.session().attach(&Bench::person(), b).await.expect("open");
+    asking.follow(&bench.commands);
+    let erase = call(&bench, cx, "erase");
+    let approval = bench.pending().await.remove(0);
+    assert_eq!(approval.session, Some(b), "the question is of the project that the window shows");
+    erase.abort();
 }

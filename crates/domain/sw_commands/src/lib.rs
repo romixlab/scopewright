@@ -37,6 +37,7 @@ mod commands;
 mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
+mod cutting;
 mod data_host;
 mod decoders;
 mod default_colour;

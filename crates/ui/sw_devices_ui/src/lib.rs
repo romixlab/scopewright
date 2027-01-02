@@ -2,8 +2,9 @@
 //! label, serial number, firmware, state and route; find one by its LEDs, connect, disconnect and move it (DEV-9).
 //!
 //! Every action is a `hub` command, sent through the gate as the person at the window, the way an agent's calls go;
-//! the panel never changes the domain itself. It reads the devices again when the session's change feed tells that
-//! they or the roles changed (DEV-12): a device plugged in, unplugged, or the hub going away. [DevicesWidget] puts the
+//! the panel never changes the domain itself. One that takes a device from the recording of another project asks first,
+//! above the list (DEV-27). It reads the devices again when the session's change feed tells that they or the roles
+//! changed (DEV-12): a device plugged in, unplugged, or the hub going away. [DevicesWidget] puts the
 //! panel in the app's tiles.
 // the levels of the commands nest deeper than the default of 128
 #![recursion_limit = "256"]
@@ -26,7 +27,7 @@ use std::collections::BTreeSet;
 use sw_across::Across;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_api::sw_session_api::ChangeKind;
-use sw_device_panels::PanelApi;
+use sw_device_panels::{About, OwnQuestions, PanelApi};
 use sw_module_menus::Entry;
 use sw_panels::{Changes, Failed};
 use ve_basics::calls::im_promise::{Failure, Promise, Spec};
@@ -134,7 +135,9 @@ impl Asks {
 
 /// The Devices panel.
 pub struct DevicesPanel {
-    api: Api,
+    /// The caller of its commands, and the questions before one that takes a device from the recording of another project
+    /// (DEV-27).
+    asks: OwnQuestions,
     feed: Feed<Done, Failed, Changes>,
     shown: Option<Shown>,
     unread: Option<Unread>,
@@ -154,11 +157,12 @@ fn shows(kind: &ChangeKind) -> bool {
 }
 
 impl DevicesPanel {
-    /// A panel over `api`, the command API behind its gate.
-    pub fn new(api: Api) -> Self {
+    /// A panel over `api`, the command API behind its gate on a caller that asks.
+    pub fn new(api: PanelApi) -> Self {
+        let asks = OwnQuestions::new(api);
         Self {
-            feed: sw_panels::following(api.clone(), shows),
-            api,
+            feed: sw_panels::following(asks.api().clone(), shows),
+            asks,
             shown: None,
             unread: None,
             failed: None,
@@ -196,7 +200,8 @@ impl DevicesPanel {
 
     /// Takes the answers of finished reads and commands, and reads when something changed.
     fn poll(&mut self, ctx: &egui::Context) {
-        let api = &self.api;
+        self.asks.poll(ctx, self.feed.commands_waiting() > 0);
+        let api = self.asks.api();
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("hub.read"), model::read)) {
             if matches!(&done, Ok(Done::Sent { result: Ok(()), .. })) {
                 Across::of(ctx).give(Problem(None));
@@ -217,7 +222,16 @@ impl DevicesPanel {
     /// Draws the list and its notices, then sends what was asked in it.
     fn draw(&mut self, ui: &mut Ui) {
         let mut asks = Asks::default();
-        let Self { feed, shown, unread, failed, busy, guards, entries, .. } = self;
+        let Self {
+            asks: questions,
+            feed,
+            shown,
+            unread,
+            failed,
+            busy,
+            guards,
+            entries,
+        } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -233,6 +247,7 @@ impl DevicesPanel {
         if let Some(unread) = unread {
             ve_theme::props::notice(ui, unread.tone(), unread.to_string());
         }
+        questions.ui(ui, About::hub(), feed.commands_waiting() > 0);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match shown {
             Some(shown) => {
                 list::devices(ui, (shown, guards, entries), busy, &mut asks);
@@ -254,7 +269,7 @@ impl DevicesPanel {
 
     fn send(&mut self, ask: Ask) {
         let Ask { command, what, key } = ask;
-        let (api, named, keyed) = (&self.api, what.clone(), key.clone());
+        let (api, named, keyed) = (self.asks.api(), what.clone(), key.clone());
         let send = move |api| model::send(api, command.clone(), named.clone(), keyed.clone());
         match self.feed.send(|| sw_panels::run(api, Spec::command("hub.send"), send)) {
             Ok(()) => {

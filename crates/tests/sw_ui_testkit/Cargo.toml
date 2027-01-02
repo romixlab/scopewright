@@ -10,6 +10,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# which effects a person is asked about, and the model of the commands that have them
+sw_actors = { workspace = true }
+sw_api = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
 egui = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 egui-wgpu = { workspace = true }

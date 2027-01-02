@@ -16,6 +16,7 @@ use crate::attaching::enter;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::attaching::leaving;
 use crate::closing;
+use crate::cutting::Saw;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::making::make;
 #[cfg(not(target_arch = "wasm32"))]
@@ -159,20 +160,22 @@ pub(crate) async fn end_shared(process: &Process, id: SessionId) -> Reply<()> {
     let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) else {
         return Ok(());
     };
-    end(process, &CallContext::local(), session, true).await
+    end(process, &CallContext::local(), (session, Saw::ANY), true).await
 }
 
 /// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module. Its scripts end
-/// first, while they are still bound to it, then what was allowed or asked for it; a refused close changes nothing.
+/// first, while they are still bound to it, then what was allowed or asked for it; a refused close changes nothing. Refused too
+/// where a recording began since the gate judged the call.
 pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
     let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
-    let session = reaching::checked(process, cx, path)?;
-    end(process, cx, session, discard).await
+    let checked = reaching::checked(process, cx, path)?;
+    end(process, cx, checked, discard).await
 }
 
-/// Ends `session` as [close] does for the caller of `cx`.
-async fn end(process: &Process, cx: &CallContext, session: Arc<Session>, discard: bool) -> Reply<()> {
+/// Ends `session` as [close] does for the caller of `cx`, with the recording that it `saw`.
+async fn end(process: &Process, cx: &CallContext, (session, saw): (Arc<Session>, Saw), discard: bool) -> Reply<()> {
     closing::may_close(&session, discard)?;
+    saw.lets(sw_recording::record::running(&*session))?;
     let key = session.key();
     let _nothing_binds = session.closes();
     let _none_starts = sw_scripts::end_of(process, cx, &session).await?;
@@ -184,7 +187,7 @@ async fn end(process: &Process, cx: &CallContext, session: Arc<Session>, discard
     closing::may_close(&session, discard)?;
     let left = sw_scripts::left_by(process, &session);
     let widgets = layouts::widgets_of(process, &session);
-    process.end_project(&session);
+    process.end_project_if(&session, |tapes| saw.lets(tapes.recording().map(|(at, _)| at)))?;
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         closing::close(&session, discard, After::Untitled)?;
         layouts::close_widgets(process, &widgets);

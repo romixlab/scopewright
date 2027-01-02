@@ -12,7 +12,7 @@ use exact_units::Nanos;
 use futures_lite::future::block_on;
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_audio_in::Act;
-use sw_audio_in_ui::SoundParts;
+use sw_audio_in_ui::{PanelApi, SoundParts};
 use sw_record_ui::{Input, InputParts as _};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 
@@ -60,7 +60,7 @@ const COUNTERS: [&str; 8] = [
 const RECORDS: &str = "this recording runs. Stop it first.";
 
 /// The parts of the sound cards and the one input they draw.
-struct Drawn {
+pub(crate) struct Drawn {
     parts: SoundParts,
     source: SourceInfoOwned,
     off: Option<&'static str>,
@@ -77,16 +77,17 @@ fn source(bench: &Bench) -> SourceInfoOwned {
 }
 
 /// The details of the card of `bench`, `off` saying why nothing changes now, drawn until the card was read.
-fn details(bench: &Bench, off: Option<&'static str>) -> Harness<'static, Drawn> {
+pub(crate) fn details(bench: &Bench, off: Option<&'static str>) -> Harness<'static, Drawn> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
     let drawn = Drawn {
-        parts: SoundParts::new(bench.api.clone().promises(runtime)),
+        parts: SoundParts::new(PanelApi::asking_all_on(&bench.commands, runtime)),
         source: source(bench),
         off,
     };
     let ui = |drawn: &mut Drawn, ui: &mut egui::Ui| {
         drawn.parts.poll(ui.ctx(), &[&drawn.source]);
         let input = Input { source: &drawn.source, info: None, off: drawn.off };
+        drawn.parts.question(ui, input);
         drawn.parts.details(ui, input);
     };
     let mut h = bench.settled(NARROW, manual, ui, drawn);

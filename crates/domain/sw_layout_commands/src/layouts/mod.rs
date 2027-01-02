@@ -35,6 +35,7 @@ use sw_layouts_api::{
     PANEL_LANES_MAX, PanelLaneLook, PanelLaneOwned, WidgetPlace, XyGrid, XyScreen, XyTube,
 };
 use sw_paths::Folders;
+use sw_recording::cuts::Cut;
 use sw_recording::{RecordedSession as _, hub};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
@@ -342,11 +343,14 @@ impl<H: LayoutHost> sw_layouts_api::Layouts for LayoutsArea<'_, H> {
     }
 
     async fn load(&self, cx: &CallContext, name: Name) -> Reply<()> {
+        let cut = Cut::begun(&**self.process, cx, "layouts.load");
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
         let me = self.process.actors().me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         crate::tour::before_load(self.process, cx, me.id).await?;
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
+        // any device may get another role
+        let _taken = cut.take(None)?;
         hub::want(&**self.process, &wanted).map_err(roles_error)?;
         hub::rearrange(self.process).map_err(|e| Error::internal(e.to_string()))?;
         let shell = layout.shell.clone();

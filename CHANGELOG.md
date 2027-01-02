@@ -609,6 +609,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The terminal, I2C tile, sound-card set-up and Devices list ask before a dangerous call, at their own place (DEV-27).
 - When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
 - Analyses, filters, charts, decoders and imports share one pool of threads in turns, so short jobs finish early (PLAT-88).
 - Analyses use every core at low priority on Linux and macOS, so the window and recordings stay responsive (PLAT-88).
@@ -656,6 +657,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Closing a project, removing a tape or taking a device never cuts a recording that just began: ask again (PLAT-8).
+- A log of an earlier file format goes whole once logs of its age are no longer kept (PLAT-15).
 - Scripts, checks and bench runs on the timeline start only while the caller who asked for them is connected (SCR-13).
 - A film begins and goes on only while the caller who asked for it is connected (PLAT-82).
 - `reports.draft` and `reports.outcome` reach a draft only for the caller who wrote it (PLAT-80).

@@ -71,6 +71,10 @@ pub trait InputParts: Send {
     /// What is wrong with `input` that only this part knows, the worst first; empty while all is well.
     fn trouble(&self, input: Input<'_>) -> Vec<Trouble>;
 
+    /// Draws the question before a dangerous call of the part about `input`, while one waits for the person's answer (DEV-27).
+    /// It shows with the input, also while Set up and the details are closed.
+    fn question(&mut self, _ui: &mut Ui, _input: Input<'_>) {}
+
     /// Does `action`, the [Help::action] the person clicked beside a trouble of `input`.
     fn act(&mut self, input: Input<'_>, action: &'static str);
 

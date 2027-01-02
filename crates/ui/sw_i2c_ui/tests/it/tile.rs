@@ -4,7 +4,6 @@ use crate::{BUS, Bench, CHIP, ROLE, at};
 use egui::vec2;
 use egui_kittest::Harness;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
-use sw_device_panels::PanelApi;
 use sw_fake_device::{I2cLine, I2cStep};
 use sw_i2c::Reply;
 use sw_i2c::control::{self, BusAnswer, BusRequest, FREE_PULSES, SPEED_PRESET};
@@ -23,10 +22,10 @@ fn tile(bench: &Bench) -> Harness<'static, BusTile> {
     open(bench)
 }
 
-fn open(bench: &Bench) -> Harness<'static, BusTile> {
+pub(crate) fn open(bench: &Bench) -> Harness<'static, BusTile> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let pins = PanelApi::on(&bench.commands, runtime.clone());
-    let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
+    let asking = bench.asking(&runtime);
+    let tile = BusTile::new(bench.api.clone().promises(runtime), asking, ROLE, BUS).expect("a bus");
     let mut h = sw_ui_testkit::settled(vec2(760.0, 400.0), manual, BusTile::ui, tile);
     // the project's files are read on a thread of their own
     until_bus(&mut h, "the bus and its file", |bus| bus.state() != BusState::Reading);
@@ -45,7 +44,7 @@ fn ask(h: &mut Harness<'_, BusTile>, request: BusRequest) -> Answered {
     h.state().bus().answer(ticket).expect("it came").clone()
 }
 
-fn state(h: &Harness<'_, BusTile>) -> BusState {
+pub(crate) fn state(h: &Harness<'_, BusTile>) -> BusState {
     h.state().bus().state()
 }
 
