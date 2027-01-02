@@ -622,6 +622,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - The terminal, I2C tile, sound-card set-up and Devices list ask before a dangerous call, at their own place (DEV-27).
+- A project of many series draws its timeline faster: only an open lane menu lists the other series (TL-283).
 - When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
 - Analyses, filters, charts, decoders and imports share one pool of threads in turns, so short jobs finish early (PLAT-88).
 - Analyses use every core at low priority on Linux and macOS, so the window and recordings stay responsive (PLAT-88).

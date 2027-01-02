@@ -82,6 +82,8 @@ pub(crate) struct Analyses {
     known: Arc<Mutex<Known>>,
     /// The span selected in the timeline as of the last frame, shared with the menus it draws.
     selection: Arc<Mutex<Option<TimeRange>>>,
+    /// The lane whose menu is open, shared with the menus the timeline draws.
+    pub(crate) open_menu: crate::open_menu::OpenMenu,
     /// The results whose job failed and why, from the last read; `None` before the first of the store.
     jobs_failed: Option<Vec<(TrackId, JobId, String)>>,
     warning: Warning,
@@ -124,6 +126,7 @@ impl Analyses {
             api,
             known: Arc::default(),
             selection: Arc::default(),
+            open_menu: crate::open_menu::OpenMenu::default(),
             jobs_failed: None,
             warning: Warning::default(),
             scale: None,
@@ -136,9 +139,11 @@ impl Analyses {
         *self.selection.lock().unwrap_or_else(PoisonError::into_inner) = range.and_then(session_span);
     }
 
-    /// The entries of a lane's menu over the session `commands` shows, for [eventfull_timeline::widget::Timeline::set_lane_actions].
+    /// The entries of a lane's menu over the session `commands` shows, for [eventfull_timeline::widget::Timeline::set_lane_actions];
+    /// those that name another track only while that menu is open.
     pub(crate) fn actions(&self, commands: Commands) -> LaneActions {
         let (known, selection) = (Arc::clone(&self.known), Arc::clone(&self.selection));
+        let open_menu = self.open_menu.clone();
         Box::new(move |lane| {
             let selection = *selection.lock().unwrap_or_else(PoisonError::into_inner);
             let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
@@ -150,7 +155,12 @@ impl Analyses {
             } else {
                 LaneInput::Events
             };
-            crate::lane_entries::drawn(sw_jobs::offers::of(&captures, lane.track, (&known, selection)), holds)
+            let offers = if open_menu.lists(lane) {
+                sw_jobs::offers::of
+            } else {
+                sw_jobs::offers::alone
+            };
+            crate::lane_entries::drawn(offers(&captures, lane.track, (&known, selection)), holds)
         })
     }
 
