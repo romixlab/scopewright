@@ -18,7 +18,9 @@ fn listing(panel: &str) -> (Bench, Window) {
     (bench, h)
 }
 
+/// Clicks the button `label` once it is there: the list is made anew after the file changed.
 fn click(h: &mut Window, label: &str) {
+    until(h, label, |h| shows(h, label));
     h.get_by_label(label).click_accesskit();
     h.run_steps(2);
 }

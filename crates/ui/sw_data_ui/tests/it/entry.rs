@@ -573,7 +573,8 @@ fn the_menu_of_a_table_offers_the_steps_of_every_module_in_use() {
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Steps").click();
         h.run_steps(4);
         assert!(h.query_by_label("Lab filters").is_some() && h.query_by_label("a program").is_some());
-        h.get_by_label(choose).click();
+        // the menu of two modules is longer than the window
+        h.get_by_label(choose).click_accesskit();
         h.run_steps(4);
         h.state_mut().take_wish()
     };
