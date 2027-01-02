@@ -152,6 +152,7 @@ pub fn list<H: Host>(session: &H) -> Vec<BurstsInfo> {
 }
 
 /// What `session.analyses.list` says of `entry`.
+// spirit-level: allow(near-duplicate-fns) each kind's info is its own contract type, the burst groups' alike in shape
 fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
     BurstsInfo {
         input: entry.input,

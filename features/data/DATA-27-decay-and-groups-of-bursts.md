@@ -6,10 +6,10 @@ summary: Steps on a table that fit the decay of each burst of a curve and put bu
 code:
   - crates/domain/sw_steps/src/decay
   - crates/domain/sw_steps/src/groups.rs
-  - crates/foundation/sw_burst_maths/src
+  - crates/domain/sw_burst_maths/src
 tests:
   - crates/domain/sw_steps/tests/it/bursts.rs
-  - crates/foundation/sw_burst_maths/tests/it
+  - crates/domain/sw_burst_maths/tests/it
 related: [DATA-16, DATA-20, TL-388]
 agents:
   area: data

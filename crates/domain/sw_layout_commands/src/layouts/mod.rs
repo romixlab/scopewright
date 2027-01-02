@@ -211,6 +211,15 @@ impl<'a, H: LayoutHost> LayoutsArea<'a, H> {
         locked(self.process.arranger()).clone()
     }
 
+    /// Arranges the app's shell as `shell`, where a layout has one and the app gave an arranger.
+    fn arrange(&self, shell: Arrangement) {
+        if let Some(arranger) = self.arranger()
+            && !shell.is_null()
+        {
+            arranger.arrange(shell);
+        }
+    }
+
     /// Takes the shell's arrangement into the current layout, waiting at most [ARRANGEMENT_WAIT_MAX].
     async fn take_arrangement(&self) -> Reply<()> {
         let Some(arranger) = self.arranger() else { return Ok(()) };
@@ -357,11 +366,7 @@ impl<H: LayoutHost> sw_layouts_api::Layouts for LayoutsArea<'_, H> {
         self.current().loaded(name, layout);
         // this is the layout as it came now
         *locked(self.process.layout_texts()) = LayoutTexts::default();
-        if let Some(arranger) = self.arranger()
-            && !shell.is_null()
-        {
-            arranger.arrange(shell);
-        }
+        self.arrange(shell);
         self.changed();
         Ok(())
     }

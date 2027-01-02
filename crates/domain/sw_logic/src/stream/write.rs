@@ -3,7 +3,7 @@
 //! A capture's writer goes through an import, which nothing shows until its end. This one writes as a recording does.
 
 use crate::Lane;
-use crate::bank::{Turns, channels_of, lane_def, pieces};
+use crate::bank::{Channels, Turns, channels_of, lane_def, pieces};
 use crate::rate::{period, tick};
 use core::fmt;
 use sw_capture::eventfull_store::describe::track_def_id;
@@ -13,7 +13,7 @@ use sw_items::ITEMS;
 use sw_items::logic::{ANALYZER_DIMENSION, LOGIC_MARK_LABEL, LOGIC_MARK_PATH, LogicMarkOwned, LogicTakeOwned, LogicWhatOwned};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::exact_units::Ratio64;
-use ww_si::units::{Channel, Sample};
+use ww_si::units::Sample;
 use ww_si::{Count, Index, Nanos};
 use ww_tape::levels::{GapCause, Planes};
 use ww_tape::{TrackDefOwned, TrackRepeat};
@@ -92,7 +92,7 @@ pub struct StreamWriter {
     clock: ClockKey,
     open: FactRef,
     start: i64,
-    channels: Count<Channel, u32>,
+    channels: Channels,
     /// The time from one sample to the next, in nanoseconds.
     period: Ratio64,
     /// The first sample written.
@@ -121,6 +121,7 @@ impl StreamWriter {
     }
 
     fn shown(captures: &Captures, (nonce, clock): (u64, ClockKey), lane: &Lane<'_>, period: Ratio64) -> Result<Self, StreamError> {
+        let channels = channels_of(lane).ok_or(StreamError::Shape)?;
         let mut capture = captures.begin_file(nonce, clock, None)?;
         let run = capture.id();
         let shown = add_tracks(&mut capture, lane).and_then(|(bank, marks, tracks)| {
@@ -131,13 +132,13 @@ impl StreamWriter {
             Ok((bank, marks, tracks, open)) => Ok(Self {
                 capture,
                 bank,
-                turns: Turns::new(channels_of(lane)),
+                turns: Turns::new(channels),
                 marks,
                 tracks,
                 clock,
                 open,
                 start: lane.start.raw(),
-                channels: channels_of(lane),
+                channels,
                 period,
                 first: None,
                 next: 0,

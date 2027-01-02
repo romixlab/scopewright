@@ -10,6 +10,8 @@ code:
 tests:
   - crates/foundation/sw_compute/tests/it
   - crates/tests/sw_commands_tests/tests/it/derived.rs
+agents:
+  inside: how the app shares the cores between its own jobs; the person sets the number of threads
 ---
 
 - Done: one pool for the process, with as many threads as the machine runs at once. `analysis.threads` sets a count instead, for

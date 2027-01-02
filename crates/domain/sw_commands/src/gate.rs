@@ -294,7 +294,7 @@ impl Asked {
         // before it is judged, so that the question is about all of it
         let seen = reaching::seen(process, cx, &path);
         let asks = asks(process, cx, (resource, &path, args));
-        let seen = if asks == Asks::EachTime { seen } else { Vec::new() };
+        let seen = Some(seen).filter(|_| asks == Asks::EachTime).unwrap_or_default();
         let by_itself = by_itself(process, cx, (&path, args), rights_here(resource, asks != Asks::No, is_on_a_persons_run));
         let on_data = data::asks::ruled(&**process, cx, (&path, args)).map_err(Error::denied)?;
         let shown = data::shown::Shown::of(&**process, cx, (&path, args), (on_data, &instructions));

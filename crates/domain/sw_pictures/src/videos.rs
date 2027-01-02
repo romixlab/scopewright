@@ -249,12 +249,17 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
         self.process.actors().arrived(connection(cx)).ok_or_else(|| Error::denied(CALLER_LEFT))
     }
 
+    /// Who asks for a film: their connection, themselves, and the clips they see.
+    fn asked_by(&self, cx: &CallContext) -> Reply<(Arrived, ActorId, Looks)> {
+        let caller = self.caller(cx)?;
+        let me = self.me(cx)?;
+        Ok((caller, me.id, looks_of(&me)))
+    }
+
     /// Films `of` for `viewer`, with the voice of a card where one is given; the number of its clip once its first frame came.
     async fn film(&self, cx: &CallContext, (of, viewer): (FilmOf, Viewer), (how, voice): (Filming, Option<String>)) -> Reply<ClipId> {
         let videographer = self.videographer()?;
-        let caller = self.caller(cx)?;
-        let me = self.me(cx)?;
-        let looks = looks_of(&me);
+        let (caller, by, looks) = self.asked_by(cx)?;
         let (project, session) = self.process.fixed_of(cx)?;
         let wanted = FilmWanted {
             session: session.id(),
@@ -268,7 +273,7 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
             folder: self.folder(looks)?,
             at: self.wall_now(),
         };
-        let new = NewClip { by: me.id, job: None, stays: looks == Looks::Person };
+        let new = NewClip { by, job: None, stays: looks == Looks::Person };
         let teller = self.process.studio().clips.begin(new).map_err(CallError::Api)?;
         let film = Making { clip: teller.clip(), caller, project, job: None };
         self.process.studio().films.add(&self.process.studio().clips, film);
@@ -475,13 +480,11 @@ impl<H: PictureHost> Videos for VideoArea<'_, H> {
     async fn render(&self, cx: &CallContext, what: SceneOwned, how: Rendering) -> Reply<Rendered> {
         check_rendering(&what, &how)?;
         let videographer = self.videographer()?;
-        let caller = self.caller(cx)?;
-        let me = self.me(cx)?;
-        let looks = looks_of(&me);
+        let (caller, by, looks) = self.asked_by(cx)?;
         let (project, session) = self.process.fixed_of(cx)?;
         let scene = self.renderable(&session, what, &how)?;
         let folder = self.folder(looks)?;
-        let (teller, job, stop) = self.begun(&session, (me.id, looks))?;
+        let (teller, job, stop) = self.begun(&session, (by, looks))?;
         let film = Making { clip: teller.clip(), caller, project, job: Some(job) };
         self.process.studio().films.add(&self.process.studio().clips, film);
         let wanted = RenderWanted {

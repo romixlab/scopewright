@@ -6,9 +6,11 @@ use crate::matrix::inverse;
 use crate::measure::top;
 use crate::ring::ring;
 use alloc::vec::Vec;
+use exact_units::Count;
+use exact_units::units::Sample;
 
 /// The fewest samples after the peak that tell a level.
-const SAMPLES_MIN: usize = 64;
+const SAMPLES_MIN: Count<Sample, u8> = Count::new(64);
 /// Parts a pulse is cut into.
 const PARTS: usize = 64;
 /// The rates searched, per length of the pulse. A slower one cannot be told from a line, which has no level to fall to.
@@ -29,7 +31,7 @@ pub(crate) fn inside(burst: &[f64]) -> Level {
     let middle = median(burst.to_vec());
     let values: Vec<f64> = burst.iter().map(|v| v - middle).collect();
     let after = burst.get(top(&values).0..).unwrap_or_default();
-    if after.len() < SAMPLES_MIN {
+    if after.len() < usize::from(SAMPLES_MIN.get()) {
         return Level::default();
     }
     let about = mean(after);
@@ -63,6 +65,18 @@ fn of_pulse(after: &[f64]) -> Level {
 fn falls_to(means: &[f64]) -> Option<(f64, f64)> {
     let rate_at = |place: f64| RATE_MIN * libm::pow(RATE_MAX / RATE_MIN, place);
     let left = |place: f64| line(means, rate_at(place)).map_or(f64::INFINITY, |line| line.rest);
+    let rate = rate_at(least(left)?);
+    let line = line(means, rate)?;
+    let [height_error, error] = line.errors(means, rate)?;
+    let about = mean(means);
+    let spread: f64 = means.iter().map(|v| (v - about) * (v - about)).sum();
+    let is_form = line.rest <= LEFT_MIN * spread || neighbours(line.residuals(means, rate)) <= LIKENESS_MAX;
+    let is_there = line.height.abs() > SURE * height_error && line.level.abs() > SURE * error;
+    (is_form && is_there).then_some((line.level, error))
+}
+
+/// The place from 0 to 1 where `left` is least; None where that is an end.
+fn least(left: impl Fn(f64) -> f64) -> Option<f64> {
     let step = 1.0 / f64::from(TRIES);
     let mut best = (f64::INFINITY, 0);
     for at in 0..=TRIES {
@@ -83,14 +97,7 @@ fn falls_to(means: &[f64]) -> Option<(f64, f64)> {
             low += third;
         }
     }
-    let rate = rate_at(0.5 * (low + high));
-    let line = line(means, rate)?;
-    let [height_error, error] = line.errors(means, rate)?;
-    let about = mean(means);
-    let spread: f64 = means.iter().map(|v| (v - about) * (v - about)).sum();
-    let is_form = line.rest <= LEFT_MIN * spread || neighbours(line.residuals(means, rate)) <= LIKENESS_MAX;
-    let is_there = line.height.abs() > SURE * height_error && line.level.abs() > SURE * error;
-    (is_form && is_there).then_some((line.level, error))
+    Some(0.5 * (low + high))
 }
 
 /// The middle of each part, the whole length 1, and how far a fall of `rate` has come there.

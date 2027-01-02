@@ -185,6 +185,7 @@ pub(super) fn channel_wire(settings: OperatorSettings) -> Option<(ResultLane, Op
 }
 
 /// The lane and the wire's settings for those of a computed result; `None` for settings the wire cannot say.
+// spirit-level: allow(function-complexity) one arm per operator, a split would scatter them
 pub(super) fn computed_wire(settings: SettingsOwned) -> Option<(ResultLane, OperatorSettingsOwned)> {
     let second = settings.second.map(|second| second.track);
     let operator = match settings.op {

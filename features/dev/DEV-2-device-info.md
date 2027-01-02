@@ -14,7 +14,7 @@ media:
 related: [LOG-1, PLAT-75]
 agents:
   area: devices
-  can: Show a Portwright's board, USB path, firmware and last reset, clear its crash record, keep a name and notes in it.
+  can: Show a Portwright's board, USB path, firmware and last reset, clear its crash record, keep its name and notes.
   reach: [layouts.open_widget#portwright-info, hub.connect]
   lacks: It does not show the values of the counters.
   words: [crash, serial number, info]

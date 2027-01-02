@@ -23,7 +23,17 @@ pub(crate) fn start(api: Caller, store: &Store, (track, id): (TrackId, &str)) ->
 
 /// The call that makes a track of series track `input` with `operator`, said in words, as a call to send.
 pub(crate) fn made(api: Caller, input: TrackRef, operator: Operator) -> (String, Call) {
-    let what = match operator {
+    let what = name(operator).to_owned();
+    let call = {
+        let what = what.clone();
+        async move { Done::Sent { what, result: make(&api, input, operator).await } }
+    };
+    (what, Box::pin(call))
+}
+
+/// `operator` in the words of its entry.
+const fn name(operator: Operator) -> &'static str {
+    match operator {
         Operator::Sum(_) => "Sum",
         Operator::Difference(_) => "Difference",
         Operator::Product(_) => "Product",
@@ -33,30 +43,25 @@ pub(crate) fn made(api: Caller, input: TrackRef, operator: Operator) -> (String,
         Operator::Derivative => "Derivative",
         Operator::Integral => "Integral",
         Operator::Channel(_) | Operator::Unknown(_) => "Operator",
+    }
+}
+
+/// Sends the command that makes a track of `input` with `operator`.
+async fn make(api: &Caller, input: TrackRef, operator: Operator) -> Result<(), String> {
+    let (cx, session) = (api.cx(), api.session());
+    let analyses = session.analyses();
+    let result = match operator {
+        Operator::Sum(second) => analyses.sum(&cx, input, second).await,
+        Operator::Difference(second) => analyses.difference(&cx, input, second).await,
+        Operator::Product(second) => analyses.product(&cx, input, second).await,
+        Operator::Ratio(second) => analyses.ratio(&cx, input, second).await,
+        Operator::Scale { factor, offset } => analyses.scale(&cx, input, factor, offset).await,
+        Operator::Absolute => analyses.absolute(&cx, input).await,
+        Operator::Derivative => analyses.derivative(&cx, input).await,
+        Operator::Integral => analyses.integral(&cx, input).await,
+        Operator::Channel(_) | Operator::Unknown(_) => return Err("the menu makes no such track".to_owned()),
     };
-    let call = async move {
-        let (cx, session) = (api.cx(), api.session());
-        let analyses = session.analyses();
-        let result = match operator {
-            Operator::Sum(second) => analyses.sum(&cx, input, second).await,
-            Operator::Difference(second) => analyses.difference(&cx, input, second).await,
-            Operator::Product(second) => analyses.product(&cx, input, second).await,
-            Operator::Ratio(second) => analyses.ratio(&cx, input, second).await,
-            Operator::Scale { factor, offset } => analyses.scale(&cx, input, factor, offset).await,
-            Operator::Absolute => analyses.absolute(&cx, input).await,
-            Operator::Derivative => analyses.derivative(&cx, input).await,
-            Operator::Integral => analyses.integral(&cx, input).await,
-            Operator::Channel(_) | Operator::Unknown(_) => {
-                let result = Err("the menu makes no such track".to_owned());
-                return Done::Sent { what: what.to_owned(), result };
-            }
-        };
-        Done::Sent {
-            what: what.to_owned(),
-            result: result.map(drop).map_err(|e| e.to_string()),
-        }
-    };
-    (what.to_owned(), Box::pin(call))
+    result.map(drop).map_err(|e| e.to_string())
 }
 
 /// The call that splits series track `input` into a track per channel, said in words, as a call to send.

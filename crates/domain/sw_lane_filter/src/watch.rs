@@ -19,7 +19,7 @@ use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
 /// Most items judged by one look: one that has more to do says so, and is asked again.
-const LOOK_ITEMS_MAX: u64 = 16_384;
+const LOOK_ITEMS_MAX: Count<Item, u64> = Count::new(16_384);
 
 /// A condition on a track of a recording, as far as it was judged.
 #[derive(Debug)]
@@ -86,7 +86,7 @@ impl Watch {
         if let Some(from) = moved.map_err(|error| error.to_string())? {
             self.judge_again(from);
         }
-        let end = numbers.end.min(self.next.saturating_add(LOOK_ITEMS_MAX));
+        let end = numbers.end.min(self.next.saturating_add(LOOK_ITEMS_MAX.get()));
         let mut found = Watched::default();
         if self.next < end {
             let judged = self.judge((&store, &opened), self.next..end)?;

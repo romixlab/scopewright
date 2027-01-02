@@ -62,7 +62,7 @@ pub(crate) struct OnHeads<'a> {
     /// The scripts that wait for an item of a lane (SCR-15).
     pub(crate) waits: &'a sw_script_track_ui::OnHeads,
     /// The keep rules of the tracks (REC-27).
-    pub(crate) keep: &'a crate::keep_rules::KeepRules,
+    pub(crate) keep: &'a sw_keep_rules_ui::KeepRules,
     /// The entry of a lane's menu that the click stands for.
     pub(crate) clicked: Option<LaneActionChosen>,
 }

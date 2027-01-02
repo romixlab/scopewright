@@ -57,7 +57,7 @@ impl<'t> Cuts<'t> {
     }
 
     fn size(&self, at: usize) -> usize {
-        self.tree.get(at).map_or(0, |bunch| bunch.size)
+        self.tree.get(at).map_or(0, |bunch| bunch.size.get() as usize)
     }
 
     /// The halves of bunch `at` where both are large enough to be groups.

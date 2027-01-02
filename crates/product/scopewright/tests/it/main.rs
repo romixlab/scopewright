@@ -10,8 +10,6 @@ mod agents;
 mod agents_socket;
 mod always;
 mod analysis;
-#[cfg(target_os = "linux")]
-mod apart;
 mod asked;
 mod at_playhead;
 mod audio_input;
@@ -42,7 +40,6 @@ mod export_modules;
 mod first_device;
 mod guide;
 mod guide_cli;
-mod headless;
 mod import;
 mod import_menu;
 mod inspector;

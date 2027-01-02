@@ -66,7 +66,7 @@ tests:
   - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/product/scopewright/tests/it/opens_still.rs
   - crates/product/scopewright/tests/it/windows.rs
-  - crates/product/scopewright/tests/it/apart.rs
+  - crates/tests/sw_window_tests/tests/it/apart.rs
   - crates/tests/sw_commands_tests/tests/it/windows.rs
   - crates/tests/sw_commands_tests/tests/it/sessions.rs
   - crates/tests/sw_commands_tests/tests/it/layouts.rs
@@ -191,11 +191,11 @@ time or by a marker (`sw_session`).
   ten times a second, and still decides when play ends (`sw_timeline_ui/src/transport/unseen.rs`). Test:
   `sw_timeline_ui/tests/it/popped_out.rs`. A project's window is an app of
   its own (`scopewright/src/project_app.rs`); the main app orders things of it and hears from it over channels
-  (`project_window.rs`, `app/windows.rs`). Test: `scopewright/tests/it/apart.rs`, in a headless sway, skipped where sway
+  (`project_window.rs`, `app/windows.rs`). Test: `sw_window_tests/tests/it/apart.rs`, in a headless sway, skipped where sway
   or a GPU is missing. Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test
   `scopewright/tests/it/windows.rs`).
 - Measured in a headless sway with the main window hidden, draws a second of the popped-out tile and its longest gap
-  (`scopewright/tests/it/apart.rs`); the main window ticks 10 times a second and draws nothing:
+  (`sw_window_tests/tests/it/apart.rs`); the main window ticks 10 times a second and draws nothing:
 
   | Tile | Main window | Draws | Gap |
   |---|---|---|---|

@@ -183,24 +183,24 @@ pub(super) fn on_disk(form: &Form, lies_in_file: bool) -> &'static str {
 
 /// How much room a track under the rule of `form` takes at most, in memory or on the disk.
 pub(super) fn room(form: &Form) -> String {
-    let past = form.wait_max.get().saturating_add(form.kept_max.get());
+    let past = form.wait_max.saturating_add(form.kept_max);
     let Some(window) = form.bytes else {
-        let past = bytes(Count::new(past));
+        let past = bytes(past);
         return format!(
-            "It takes what the track records in that time, and up to {past} more that waits or is kept. Give a size too to limit it."
+            "It takes what the track records in that time, plus what waits or is kept, {past} at most. Give a size too to limit it."
         );
     };
-    let most = window.get().saturating_add(past).saturating_add(on_its_way(window).get());
-    format!("It takes about {} at most, in memory or on the disk.", bytes(Count::new(most)))
+    let most = window.saturating_add(past).saturating_add(on_its_way(window));
+    format!("It takes about {} at most, in memory or on the disk.", bytes(most))
 }
 
 /// What of a track may be past a newest part of `window` and on its way out: whole pieces go, a batch of them at once, and two are
 /// not full or not gone yet.
 fn on_its_way(window: Count<Byte, u64>) -> Count<Byte, u64> {
     /// The least and the most bytes of a piece in a file, as the store cuts them.
-    const PIECE: (u64, u64) = (1 << 20, 64 << 20);
-    let piece = (window.get() / 32).clamp(PIECE.0, PIECE.1);
-    Count::new((window.get() / 4).max(piece).saturating_add(2 * piece))
+    const PIECE: (Count<Byte, u64>, Count<Byte, u64>) = (Count::new(1 << 20), Count::new(64 << 20));
+    let piece = (window / 32).clamp(PIECE.0, PIECE.1);
+    (window / 4).max(piece).saturating_add(piece * 2)
 }
 
 /// The rule the dialog offers for a track that has none: the newest minute, and 10 ms around each error.
@@ -295,7 +295,7 @@ mod tests {
     fn the_room_it_takes_is_told_once_a_size_bounds_it() {
         let mut form = Form::of(&first());
         // 64 MiB wait at most, and 256 MiB are kept
-        assert!(room(&form).contains("up to 320 MiB more"), "{}", room(&form));
+        assert!(room(&form).contains("plus what waits or is kept, 320 MiB at most"), "{}", room(&form));
         form.bytes = Some(Count::new(320 << 20));
         // a batch of 80 MiB and two pieces of 10 MiB
         assert_eq!(room(&form), "It takes about 740 MiB at most, in memory or on the disk.");

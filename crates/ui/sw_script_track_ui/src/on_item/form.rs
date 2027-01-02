@@ -59,7 +59,7 @@ pub(crate) struct Around<'a> {
 pub(crate) struct Form {
     /// The entry it changes; `None` makes a new one.
     entry: Option<EntryRef>,
-    /// Where the flag of a new one stands; `None` for now.
+    /// Where the flag of a new one stands; `None`: at the moment it is made.
     at: Option<SessionTime>,
     waits: Waits,
     line: FilterLine,
@@ -203,7 +203,7 @@ impl Form {
                 None
             }
             None => {
-                ui.muted_label("Reading what its items have...");
+                ui.muted_label("Reading what its items have\u{2026}");
                 None
             }
         };
@@ -283,7 +283,7 @@ impl Form {
         ui.horizontal(|ui| {
             let each = ui.radio_value(&mut is_once, false, "At each match, at most");
             Tip::new("At each match").text("What comes more often is counted and does nothing").show(each);
-            let mut shown = self.per_minute.get(); // spirit-level: allow(C0036) a field takes a plain number
+            let mut shown = self.per_minute.get();
             let field = DragValue::new(&mut shown).range(1..=ACTS_PER_MINUTE_MAX.get());
             let field = ui.add_enabled(!is_once, field);
             let off = is_once.then_some("Choose \"At each match\" first");

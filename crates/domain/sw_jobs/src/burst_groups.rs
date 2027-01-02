@@ -8,6 +8,7 @@ use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
 use crate::offer::{ANALYSE, Offer, choice, remove};
 use crate::work::{Host, Reply};
+use std::str::FromStr;
 use std::sync::Arc;
 use sw_analyses_api::{
     BURST_GROUPS_MAX, BurstGroupsInfo, BurstGroupsSettings, BurstSizes, BurstsAlike, GroupCount, GroupLeast, GroupReach, ResultLane,
@@ -73,7 +74,6 @@ pub fn list<H: Host>(session: &H) -> Vec<BurstGroupsInfo> {
 }
 
 /// What `session.analyses.list` says of `entry`.
-// spirit-level: allow(near-duplicate-fns) each kind's info is its own contract type, the rate's alike in shape
 fn info(entry: &Entry<BurstGroupsSettings>) -> BurstGroupsInfo {
     BurstGroupsInfo {
         input: entry.input,
@@ -326,28 +326,38 @@ fn decay_choices(now: BurstGroupsSettings) -> Vec<Offer> {
 /// The settings a lane with `settings` has after entry `id` of it is chosen; `None` for the id of another entry.
 pub fn changed(settings: BurstGroupsSettings, id: &str) -> Option<BurstGroupsSettings> {
     let (kind, value) = id.strip_prefix(PREFIX)?.split_once('.')?;
-    match (kind, value) {
-        ("by", value) => {
-            let what = Compared::ALL.into_iter().find(|what| what.words().0 == value)?;
-            Some(switched(settings, what))
+    match kind {
+        "by" => {
+            let what = Compared::ALL.into_iter().find(|what| what.words().0 == value);
+            what.map(|what| switched(settings, what))
         }
-        ("groups", "proposed") => Some(BurstGroupsSettings { groups: None, ..settings }),
-        ("groups", groups) => {
-            let groups = GroupCount::try_new(groups.parse().ok()?).ok()?;
-            Some(BurstGroupsSettings { groups: Some(groups), ..settings })
+        "groups" => {
+            let groups = or_proposed(value, |groups| GroupCount::try_new(groups).ok());
+            groups.map(|Asked(groups)| BurstGroupsSettings { groups, ..settings })
         }
-        ("least", "proposed") => Some(BurstGroupsSettings { least: None, ..settings }),
-        ("least", least) => {
-            let least = GroupLeast::try_new(least.parse().ok()?).ok()?;
-            Some(BurstGroupsSettings { least: Some(least), ..settings })
+        "least" => {
+            let least = or_proposed(value, |least| GroupLeast::try_new(least).ok());
+            least.map(|Asked(least)| BurstGroupsSettings { least, ..settings })
         }
-        ("reach", reach) => {
-            let reach = GroupReach::try_new(reach.parse().ok()?).ok()?;
-            Some(BurstGroupsSettings { reach, ..settings })
+        "reach" => {
+            let reach = value.parse().ok().and_then(|reach| GroupReach::try_new(reach).ok());
+            reach.map(|reach| BurstGroupsSettings { reach, ..settings })
         }
-        ("decay", terms) => Some(BurstGroupsSettings { second: terms == "two", ..settings }),
+        "decay" => Some(BurstGroupsSettings { second: value == "two", ..settings }),
         _ => None,
     }
+}
+
+/// A number the person asked for; `None` where the proposed one is taken.
+struct Asked<T>(Option<T>);
+
+/// What the end `value` of an entry's id asks for, its number read by `of`; `None` where that takes no such number.
+fn or_proposed<N: FromStr, T>(value: &str, of: impl FnOnce(N) -> Option<T>) -> Option<Asked<T>> {
+    if value == "proposed" {
+        return Some(Asked(None));
+    }
+    let number = value.parse().ok().and_then(of)?;
+    Some(Asked(Some(number)))
 }
 
 impl FollowKind for Producer {

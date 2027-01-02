@@ -251,8 +251,7 @@ fn about_search(ui: &mut Ui, device: &DevicePanel<Log>, looked: Option<&Looked>)
         notice(ui, Tone::Warn, problem);
     }
     if !folded.is_empty() {
-        let header = format!("{} more places were not searched", folded.len());
-        ve_basics::fold_rest(ui, "sw_log_ui-problems", header, |ui| {
+        ve_basics::fold_rest(ui, "sw_log_ui-problems", format!("{} more places were not searched", folded.len()), |ui| {
             for problem in folded {
                 notice(ui, Tone::Warn, problem);
             }

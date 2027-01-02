@@ -4,7 +4,7 @@ title: Groups of bursts
 status: wip
 summary: A lane under a bursts lane shows each burst with its decay time and ring frequency, coloured by the group of bursts it is like.
 code:
-  - crates/foundation/sw_burst_maths/src
+  - crates/domain/sw_burst_maths/src
   - crates/contracts/sw_items/src/burst_group.rs
   - crates/contracts/sw_analyses_api/src/burst_groups.rs
   - crates/domain/sw_producers/src/burst_groups
@@ -13,7 +13,7 @@ code:
   - crates/ui/sw_timeline_ui/src/burst_groups.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/burst_groups.rs
-  - crates/foundation/sw_burst_maths/tests/it
+  - crates/domain/sw_burst_maths/tests/it
 related: [TL-15, DATA-27]
 agents:
   area: analyse

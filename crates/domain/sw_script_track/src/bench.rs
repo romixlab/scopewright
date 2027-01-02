@@ -118,25 +118,32 @@ pub(crate) async fn start<H: TrackHost>(area: &EntriesArea<'_, H>, cx: &CallCont
     track.bench.tell(|told| told.run = Some(run));
     let bench = BenchRun {
         host: Arc::clone(area.host),
-        session: Arc::clone(&session),
-        track: Arc::clone(&track),
+        session,
+        track,
         claim: Some(claim),
         project,
         by,
-        api: api.clone(),
+        api,
         run,
         zero: later(since, LEAD),
         late_max,
         steps,
     };
-    if let Err(error) = area.host.tasks().spawn(BENCH_TASK, Box::pin(bench.go())) {
-        track.bench.tell(|told| told.state = failed(&error.to_string()));
-        session.note(ChangeKind::Scripts);
-        // the spawn's error is the one to tell; a recording that goes on shows in the window
-        api.capture().stop(&api.cx(), None).await.ok();
-        return Err(Error::unavailable(format!("the bench run did not start: {error}")).into());
-    }
-    Ok(())
+    launch(bench).await
+}
+
+/// Starts the task of `bench`. Where that fails, the run says so and its recording ends.
+async fn launch<H: TrackHost>(bench: BenchRun<H>) -> Reply<()> {
+    let (host, session) = (Arc::clone(&bench.host), Arc::clone(&bench.session));
+    let (track, api) = (Arc::clone(&bench.track), bench.api.clone());
+    let Err(error) = host.tasks().spawn(BENCH_TASK, Box::pin(bench.go())) else {
+        return Ok(());
+    };
+    track.bench.tell(|told| told.state = failed(&error.to_string()));
+    session.note(ChangeKind::Scripts);
+    // the spawn's error is the one to tell; a recording that goes on shows in the window
+    api.capture().stop(&api.cx(), None).await.ok();
+    Err(Error::unavailable(format!("the bench run did not start: {error}")).into())
 }
 
 /// For whom the run that `cx` asks for goes, and who that is. A script ends before the run does, so its run is that of who

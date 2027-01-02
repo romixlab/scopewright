@@ -5,12 +5,15 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use exact_units::Count;
+use exact_units::units::Item;
 
 /// A bunch of points: one point, or two bunches joined.
 #[derive(Debug, Clone)]
 pub(crate) struct Bunch {
     centre: Vec<f64>,
-    pub(crate) size: usize,
+    /// How many points.
+    pub(crate) size: Count<Item, u32>,
     pub(crate) halves: Option<[usize; 2]>,
     /// What the join added to the squared distances from the centre.
     pub(crate) cost: f64,
@@ -29,7 +32,12 @@ pub(crate) fn squared(a: &[f64], b: &[f64], weights: &[f64]) -> f64 {
 impl Tree {
     /// The hierarchy of `points`.
     pub(crate) fn of(points: &[&[f64]], weights: &[f64]) -> Self {
-        let single = |point: &&[f64]| Bunch { centre: point.to_vec(), size: 1, halves: None, cost: 0.0 };
+        let single = |point: &&[f64]| Bunch {
+            centre: point.to_vec(),
+            size: Count::new(1),
+            halves: None,
+            cost: 0.0,
+        };
         let mut tree = Self { bunches: points.iter().map(single).collect() };
         // the bunches not joined yet, rising
         let mut open: Vec<usize> = (0..points.len()).collect();
@@ -85,7 +93,7 @@ impl Tree {
         let own = self.get(of)?;
         let cost = |other: usize| {
             let other = self.get(other)?;
-            let (a, b) = (own.size as f64, other.size as f64);
+            let (a, b) = (f64::from(own.size.get()), f64::from(other.size.get()));
             Some(squared(&own.centre, &other.centre, weights) * (a * b / (a + b)))
         };
         let mut best = before.and_then(|before| Some((before, cost(before)?)));
@@ -102,11 +110,11 @@ impl Tree {
     fn join(&mut self, halves: [usize; 2], cost: f64) -> usize {
         let [a, b] = halves.map(|half| self.get(half).cloned());
         if let (Some(a), Some(b)) = (a, b) {
-            let (many_a, many_b) = (a.size as f64, b.size as f64);
+            let (many_a, many_b) = (f64::from(a.size.get()), f64::from(b.size.get()));
             let middle = |(x, y): (&f64, &f64)| (x * many_a + y * many_b) / (many_a + many_b);
             self.bunches.push(Bunch {
                 centre: a.centre.iter().zip(&b.centre).map(middle).collect(),
-                size: a.size + b.size,
+                size: a.size.saturating_add(b.size),
                 halves: Some(halves),
                 cost,
             });

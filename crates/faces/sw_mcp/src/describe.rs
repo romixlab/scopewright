@@ -43,16 +43,11 @@ struct Asked<'a> {
 impl<'a> Asked<'a> {
     fn of(args: &'a JsonObject, limits: &McpSettings) -> Result<Self, FaceError> {
         const WHICH: FaceError = FaceError::Request("`describe` takes `path`, a string, or `paths`, a list of them");
-        const TYPES: FaceError = FaceError::Request("`types` is a list of names and goes with `full`");
         let is_full = match args.get("full") {
             None | Some(Value::Null) => false,
             Some(full) => full.as_bool().ok_or(FaceError::Request("`full` is true or false"))?,
         };
-        let types = match args.get("types") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(types)) if is_full => types.iter().map(Value::as_str).collect::<Option<_>>().ok_or(TYPES)?,
-            Some(_) => return Err(TYPES),
-        };
+        let types = types_alone(args, is_full)?;
         let (paths, is_list) = match (args.get("path"), args.get("paths")) {
             (Some(Value::String(path)), None) => (vec![path.as_str()], false),
             (None, Some(Value::Array(paths))) => (paths.iter().map(Value::as_str).collect::<Option<_>>().ok_or(WHICH)?, true),
@@ -62,6 +57,16 @@ impl<'a> Asked<'a> {
             return Err(FaceError::Count { of: "paths", max: limits.batch_max });
         }
         Ok(Self { paths, is_list, is_full, types })
+    }
+}
+
+/// The types `args` ask for alone, which goes with a whole answer (`is_full`); none for the commands themselves.
+fn types_alone(args: &JsonObject, is_full: bool) -> Result<Vec<&str>, FaceError> {
+    const TYPES: FaceError = FaceError::Request("`types` is a list of names and goes with `full`");
+    match args.get("types") {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(types)) if is_full => types.iter().map(Value::as_str).collect::<Option<_>>().ok_or(TYPES),
+        Some(_) => Err(TYPES),
     }
 }
 

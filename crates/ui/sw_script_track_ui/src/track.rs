@@ -108,15 +108,7 @@ impl ScriptTrack {
         }
         self.laned = Some(stores);
         if self.known.follow(&stage) || is_new {
-            let list = self.known.list().filter(|list| !list.entries.is_empty()).cloned();
-            let has_lane = list.is_some();
-            lock(&self.shared).checks = self.known.checks().cloned();
-            lock(&self.shared).waiting = on_item::waiting(self.known.entries());
-            let had_lane = std::mem::replace(&mut lock(&self.shared).list, list).is_some();
-            if is_new || has_lane != had_lane {
-                let lane = has_lane.then(|| Box::new(ScriptsLane::new(Arc::clone(&self.shared))) as Box<dyn LaneView>);
-                timeline.set_view(SCRIPTS_VIEW, lane);
-            }
+            self.renew_lane(timeline, is_new);
         }
         let is_menu = stage.ctx.input(|input| input.pointer.secondary_clicked()) || egui::Popup::is_any_open(stage.ctx);
         self.needs.follow(&stage, is_menu);
@@ -139,6 +131,20 @@ impl ScriptTrack {
         (left.offered, left.report, left.missing) = (offered, report, missing);
         left.records = stage.commands.records();
         left.no_scripts = stage.commands.no_scripts();
+    }
+
+    /// Gives the lane what the session said of the entries, and `timeline` the lane where there are any; one that `is_new` has
+    /// none yet.
+    fn renew_lane(&self, timeline: &mut Timeline, is_new: bool) {
+        let list = self.known.list().filter(|list| !list.entries.is_empty()).cloned();
+        let has_lane = list.is_some();
+        lock(&self.shared).checks = self.known.checks().cloned();
+        lock(&self.shared).waiting = on_item::waiting(self.known.entries());
+        let had_lane = std::mem::replace(&mut lock(&self.shared).list, list).is_some();
+        if is_new || has_lane != had_lane {
+            let lane = has_lane.then(|| Box::new(ScriptsLane::new(Arc::clone(&self.shared))) as Box<dyn LaneView>);
+            timeline.set_view(SCRIPTS_VIEW, lane);
+        }
     }
 
     /// Takes the entry a lane's menu `chose` when it puts a script, at the time `clicked` or for an item of the lane; gives back
@@ -281,6 +287,7 @@ impl ScriptTrack {
         }
     }
 
+    // spirit-level: allow(function-complexity) one act per choice, a split would scatter them
     fn do_asked(&mut self, stage: Stage<'_>, asked: Ask) {
         match asked {
             Ask::Open(script) => open::open(stage.ctx, stage.commands.focused(), script),
@@ -381,18 +388,21 @@ impl ScriptTrack {
                         self.unsent(&call);
                     }
                 }
-                Err(why) => {
-                    sw_panels::notice::raise(stage.ctx, "The session did not answer", why.to_string());
-                    if let Some(form) = &mut self.form {
-                        form.refuse("the session did not answer".to_owned());
-                    }
-                    if let Some(card) = &mut self.card {
-                        card.is_sent = false;
-                    }
-                }
+                Err(why) => self.unanswered(stage.ctx, why.to_string()),
             }
         }
         went_on
+    }
+
+    /// Says `why` the session did not answer, and lets the form and the card send again.
+    fn unanswered(&mut self, ctx: &egui::Context, why: String) {
+        sw_panels::notice::raise(ctx, "The session did not answer", why);
+        if let Some(form) = &mut self.form {
+            form.refuse("the session did not answer".to_owned());
+        }
+        if let Some(card) = &mut self.card {
+            card.is_sent = false;
+        }
     }
 
     /// `call` was made; the play that waited for it.

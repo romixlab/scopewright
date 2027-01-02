@@ -254,7 +254,7 @@ fn sign_word(entries: &[ScriptEntryInfoOwned], told: Told<'_>) -> (String, Look)
     if entries.iter().any(|entry| armed::waits_for_yes(entry, told)) {
         return ("your yes?".to_owned(), Look::Warns);
     }
-    let (mut is_armed, mut fired) = (false, 0_u64); // spirit-level: allow(C0036) a sum for a text
+    let (mut is_armed, mut fired) = (false, 0_u64);
     for entry in entries {
         if let ScriptEntryStateOwned::Watching { is_on, fired: times, .. } = &entry.state {
             is_armed |= *is_on;

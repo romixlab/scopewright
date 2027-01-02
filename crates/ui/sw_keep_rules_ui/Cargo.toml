@@ -1,0 +1,31 @@
+[package]
+name = "sw_keep_rules_ui"
+description = "The keep rules of the tracks: the dialog that sets one, its entry in a lane's menu, and the sign on a lane's head"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the menu entries and the head of a lane
+eventfull_timeline = { workspace = true }
+# the calls that set and clear a rule, as an agent makes them
+sw_api = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the lanes, and whether the project lies in a file
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
+ww_api = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# the dangerous calls of the sources
+sw_ui_testkit = { workspace = true }
+
+[lints]
+workspace = true
