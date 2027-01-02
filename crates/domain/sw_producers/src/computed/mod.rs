@@ -23,7 +23,6 @@ use maths::Maths;
 use output::{Batch, Output};
 use second::{Second, channels};
 use std::sync::Arc;
-use wire_weaver::shrink_wrap;
 use ww_api::prelude::*;
 use ww_si::Count;
 use ww_si::exact_units::Ratio64;
