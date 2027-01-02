@@ -126,7 +126,11 @@ fn store_around(around: &StoredKeepAroundOwned) -> Option<KeepAround> {
     };
     // an older version saved longer margins than the store takes; one below zero is none
     let margin = |time: i64| Nanos::new(u64::try_from(time).unwrap_or(0).min(KEEP_MARGIN_MAX.get()));
-    Some(KeepAround { what, before: margin(around.before.get()), after: margin(around.after.get()) })
+    Some(KeepAround {
+        what,
+        before: margin(around.before.get()),
+        after: margin(around.after.get()),
+    })
 }
 
 /// Whether a rule can let go of a track such as `def`: one of events, samples or a bank of signals, not of values that hold until the next.

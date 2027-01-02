@@ -169,11 +169,15 @@ pub(super) fn what_counts(form: &Form, readers: &[String]) -> Option<String> {
 /// What the disk holds of a track under the rule of `form`, in a project that `lies_in_file` or in memory.
 pub(super) fn on_disk(form: &Form, lies_in_file: bool) -> &'static str {
     match (lies_in_file, form.disk) {
-        (true, KeepDisk::Nothing) => "This project lies in a file, so a rule that wants nothing on the disk has no effect: all of the track stays.",
+        (true, KeepDisk::Nothing) => {
+            "This project lies in a file, so a rule that wants nothing on the disk has no effect: all of the track stays."
+        }
         (true, _) => {
             "This project lies in a file: it holds the newest data and the kept parts, and what goes is deleted from the disk. Only a Scopewright that knows of keep rules opens the file again, not an older one."
         }
-        (false, _) => "This project lies in memory, so nothing is on the disk until you save it. Only a Scopewright that knows of keep rules opens that file, not an older one.",
+        (false, _) => {
+            "This project lies in memory, so nothing is on the disk until you save it. Only a Scopewright that knows of keep rules opens that file, not an older one."
+        }
     }
 }
 
@@ -182,7 +186,9 @@ pub(super) fn room(form: &Form) -> String {
     let past = form.wait_max.get().saturating_add(form.kept_max.get());
     let Some(window) = form.bytes else {
         let past = bytes(Count::new(past));
-        return format!("It takes what the track records in that time, and up to {past} more that waits or is kept. Give a size too to limit it.");
+        return format!(
+            "It takes what the track records in that time, and up to {past} more that waits or is kept. Give a size too to limit it."
+        );
     };
     let most = window.get().saturating_add(past).saturating_add(on_its_way(window).get());
     format!("It takes about {} at most, in memory or on the disk.", bytes(Count::new(most)))

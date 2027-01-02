@@ -67,8 +67,8 @@ pub enum Rights {
     Policy,
     /// It changes who may do what (set a policy, grant, answer, resume): a person's runs, anyone else's is refused.
     Gives,
-    /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
-    /// the policy allows it, and each time: no grant covers it.
+    /// It reaches past the caller's own project: it asks a person even where the policy allows it, and each time: no grant
+    /// covers it. A person's asks where the caller shows its own questions, such as a panel, and is ruled as any call elsewhere.
     Asks,
     /// It sends something out or loses it, by a program that is not the app's (DATA-26): it asks as [Self::Asks] does, and a person's
     /// asks too. Where the question of a person's would show nowhere, the call is refused: it never runs unasked.

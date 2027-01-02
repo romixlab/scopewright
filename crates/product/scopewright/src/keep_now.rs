@@ -107,13 +107,7 @@ impl KeepNow {
         }
         let rules = self.commands.keep_rules();
         let is_at_work = rules.iter().any(|rule| rule.works == KeepWorks::Now);
-        self.read = Some(Read {
-            session,
-            version,
-            at,
-            is_any: !rules.is_empty(),
-            is_at_work,
-        });
+        self.read = Some(Read { session, version, at, is_any: !rules.is_empty(), is_at_work });
         is_at_work
     }
 

@@ -55,12 +55,7 @@ fn rule(track: TrackId, hung: StoredKeepHung) -> TrackKeepRuleOwned {
 #[test]
 fn the_store_is_told_of_errors_and_warnings_alone() {
     const HOUR: i64 = 3_600_000 * MS;
-    let around = |items, on, before| StoredKeepAroundOwned {
-        items,
-        on,
-        before: Nanos::new(before),
-        after: Nanos::new(2 * MS),
-    };
+    let around = |items, on, before| StoredKeepAroundOwned { items, on, before: Nanos::new(before), after: Nanos::new(2 * MS) };
     let asked = vec![
         around(StoredKeepItemsOwned::Errors, None, 1),
         // a project of an older version may ask for more than the store takes
@@ -79,7 +74,11 @@ fn the_store_is_told_of_errors_and_warnings_alone() {
     let hour = 3_600_000_000_000;
     assert_eq!(
         told,
-        [(AroundWhat::Errors, 1, after), (AroundWhat::Warnings, hour, after), (AroundWhat::Errors, 0, after)]
+        [
+            (AroundWhat::Errors, 1, after),
+            (AroundWhat::Warnings, hour, after),
+            (AroundWhat::Errors, 0, after)
+        ]
     );
 }
 
@@ -92,10 +91,7 @@ fn raw_id() -> TrackId {
 
 /// A store whose track [RAW] has the rule, a decoder attached to it, and the run that holds it.
 fn recording() -> (Captures, Capture, EventsWriter, TrackId) {
-    recording_in(
-        Captures::in_memory(session(1, NOW)).expect("a store in memory"),
-        StoredKeepDisk::KeptWhileRecording,
-    )
+    recording_in(Captures::in_memory(session(1, NOW)).expect("a store in memory"), StoredKeepDisk::KeptWhileRecording)
 }
 
 /// [recording] in the store of `captures`, by a rule that wants `disk` of the track on the disk.
@@ -216,8 +212,7 @@ fn in_a_project_file_the_old_data_goes_too() {
     for (disk, writes_window) in [(StoredKeepDisk::KeptWhileRecording, true), (StoredKeepDisk::Everything, false)] {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let path = dir.path().join("long.wwt");
-        let (captures, run, mut events, track) =
-            recording_in(Captures::open(&path, 1, session(1, NOW)).expect("a new project file"), disk);
+        let (captures, run, mut events, track) = recording_in(Captures::open(&path, 1, session(1, NOW)).expect("a new project file"), disk);
         captures.keeps().detach(captures.store(), READER.0);
         assert!(captures.lies_in_file());
         assert_eq!(captures.keeps().writes_window((run.id(), track)), writes_window, "{disk:?}");
@@ -253,7 +248,10 @@ fn a_rule_changed_to_nothing_on_the_disk_ends_in_a_file() {
     let (captures, run, _events, track) = recording_in(captures, StoredKeepDisk::KeptWhileRecording);
     let at = (run.id(), track);
     assert!(captures.store().keep_rule(at).is_some());
-    let nothing = TrackKeepRuleOwned { disk: StoredKeepDisk::Nothing, ..rule(track, StoredKeepHung::DropAndTell) };
+    let nothing = TrackKeepRuleOwned {
+        disk: StoredKeepDisk::Nothing,
+        ..rule(track, StoredKeepHung::DropAndTell)
+    };
     captures.keeps().follow(captures.store(), BTreeMap::from([(track, nothing)])).expect("no error");
     assert!(captures.store().keep_rule(at).is_none(), "all stays from now on");
     assert!(!captures.keeps().writes_window(at));

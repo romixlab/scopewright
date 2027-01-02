@@ -19,8 +19,8 @@ use sw_items::keep_rule::TrackKeepRuleOwned;
 use sw_keeps::{lets_go_by, takes_rule};
 use sw_session::{ItemError, Tapes};
 use sw_session_api::{
-    ChangeKind, KEEP_MARGIN_MAX, KEEP_RULES_MAX, KEEP_WHY_MAX, KEPT_LISTED_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned,
-    KeepRuleInfoOwned, KeepRuleOwned, KeepWorks, KeptByHand, KeptStretchInfoOwned, SessionError,
+    ChangeKind, KEEP_MARGIN_MAX, KEEP_RULES_MAX, KEEP_WHY_MAX, KEPT_LISTED_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung,
+    KeepItemsOwned, KeepRuleInfoOwned, KeepRuleOwned, KeepWorks, KeptByHand, KeptStretchInfoOwned, SessionError,
 };
 use sw_session_host::calls::{invalid, too_many, wrong_state};
 use wire_weaver::CallContext;

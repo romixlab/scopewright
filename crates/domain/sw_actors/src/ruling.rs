@@ -166,9 +166,11 @@ fn settled(decided: policy::Decided, rights: Rights) -> policy::Decided {
     }
 }
 
-/// `decided`, or a question where `call` of a `kind` with `effects` asks each time.
-fn asked_first(decided: policy::Decided, call: &Call<'_>, (kind, effects): (ActorKind, Effects)) -> policy::Decided {
-    let is_asked = kind != ActorKind::Person || call.rights == Rights::AsksAnyone;
+/// `decided`, or a question where `call` of an actor of `kind` with `effects` asks each time. A person is asked where the caller
+/// shows its own questions (DEV-27).
+fn asked_first(state: &State, decided: policy::Decided, call: &Call<'_>, (kind, effects): (ActorKind, Effects)) -> policy::Decided {
+    let shows = || call.rights == Rights::Asks && state.registry.unasked_on(call.connection).is_some();
+    let is_asked = kind != ActorKind::Person || call.rights == Rights::AsksAnyone || shows();
     let asks = call.asks_each_time() && is_asked && decided.decision == Decision::Allow;
     if asks {
         policy::Decided { decision: Decision::Ask, asked: effects, ..decided }
@@ -252,7 +254,7 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
     // A script keeps the questions of the policy: the setting is about agents themselves.
     let by_itself = || settled(policy::decide(&state.rules, &actor, call.device, effects), call.rights);
     let decided = script.map_or_else(by_itself, |script| script.decided);
-    let decided = asked_first(decided, call, (actor.kind, effects));
+    let decided = asked_first(state, decided, call, (actor.kind, effects));
     let unseen = unseen(state, &actor, call, effects, decided.asked);
     match decided.decision {
         Decision::Allow if call.reads.is_none() => allow(),

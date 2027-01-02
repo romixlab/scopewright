@@ -14,9 +14,9 @@ use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, Not
 use sw_decode_uart_lines::CHARACTERS;
 use sw_fake_device::ReceivedOwned;
 use sw_session_api::{
-    History as _, Project as _, KEEP_KEPT_DEFAULT, KEEP_MARGIN_MAX, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung, KeepItemsOwned,
-    KeepRuleInfoOwned, KeepRuleOwned, KeepRules as _, KeepWorks, KeptByHand, KeptByOwned,
-    KeptStretchInfoOwned, Session as _, SessionError, Sources as _,
+    History as _, KEEP_KEPT_DEFAULT, KEEP_MARGIN_MAX, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung,
+    KeepItemsOwned, KeepRuleInfoOwned, KeepRuleOwned, KeepRules as _, KeepWorks, KeptByHand, KeptByOwned, KeptStretchInfoOwned,
+    Project as _, Session as _, SessionError, Sources as _,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
@@ -316,7 +316,14 @@ async fn the_track_of_a_decoder_takes_no_rule() {
 
 /// The stretches kept of `track` that start at `from` or later.
 async fn kept(bench: &Bench, track: TrackId, from: Option<SessionTime>) -> Vec<KeptStretchInfoOwned> {
-    bench.served.session().keep_rules().kept(&Bench::person(), track, from).await.expect("listed").into_inner()
+    bench
+        .served
+        .session()
+        .keep_rules()
+        .kept(&Bench::person(), track, from)
+        .await
+        .expect("listed")
+        .into_inner()
 }
 
 async fn keep_recent(bench: &Bench) -> Result<Vec<EntryRef>, CallError<SessionError>> {
@@ -369,7 +376,9 @@ async fn the_stretch_of_a_decoder_names_it_and_a_later_start_lists_less() {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     let all = kept(&bench, track, None).await;
-    let [first, second] = all.as_slice() else { panic!("one for each error: {all:?}") };
+    let [first, second] = all.as_slice() else {
+        panic!("one for each error: {all:?}")
+    };
     assert!(matches!(&first.by, KeptByOwned::Decoder(name) if name.as_str() == "decoder-1 Finder"), "{first:?}");
     assert!(first.range.start < second.range.start, "the oldest first");
     assert_eq!(kept(&bench, track, Some(second.range.start)).await, std::slice::from_ref(second));

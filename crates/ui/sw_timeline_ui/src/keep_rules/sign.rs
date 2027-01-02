@@ -60,7 +60,9 @@ pub(super) fn told(info: &KeepRuleInfoOwned) -> String {
         KeepWorks::Now => "At work in the recording that runs.",
         KeepWorks::NextRecording => "Begins with the next recording of the track.",
         KeepWorks::AfterThisRecording => "The recording that runs began without the rule and keeps all: it begins with the next one.",
-        KeepWorks::OnDisk => "The rule cannot work in the project's file, so all of the track stays: it wants nothing on the disk, or the project moved there as memory ran short.",
+        KeepWorks::OnDisk => {
+            "The rule cannot work in the project's file, so all of the track stays: it wants nothing on the disk, or the project moved there as memory ran short."
+        }
         KeepWorks::Unknown(_) => "Whether it works only a newer version can tell.",
     };
     let held = info.held.as_ref().map(state).unwrap_or_default();

@@ -39,6 +39,24 @@ fn a_person_is_asked_each_time_whatever_they_leave_out() {
     assert!(matches!(actors.rule(&edit, at(3)), Ruling::Allow { .. }), "another call asks as before");
 }
 
+/// A call that cuts the recording of another project, such as a disconnect of its device (DEV-27).
+#[test]
+fn a_panel_that_shows_its_questions_asks_a_person_what_asks_each_time() {
+    let cutting = |connection| Call { connection, path: "hub.disconnect", ..cuts() };
+    let actors = bench();
+    actors.also_asking_on(Connection::LOCAL, ASKING, Effects::NONE).expect("a panel joins");
+    for second in [1, 2] {
+        let id = held(&actors.rule(&cutting(ASKING), at(second)));
+        actors.answer(Connection::LOCAL, id, AnswerOwned::Once, at(second)).expect("it waits");
+    }
+    let unasked = Call { rights: Rights::Policy, ..cutting(ASKING) };
+    assert!(matches!(actors.rule(&unasked, at(3)), Ruling::Allow { .. }), "the policy lets a person do it");
+    assert!(
+        matches!(actors.rule(&cutting(Connection::LOCAL), at(4)), Ruling::Allow { .. }),
+        "no question would show there"
+    );
+}
+
 #[test]
 fn a_persons_call_whose_question_shows_nowhere_is_refused() {
     let why = refusal(asking().rule(&sends(Connection::LOCAL), at(1)));

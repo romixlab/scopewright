@@ -45,7 +45,9 @@ fn stop(session: &TestSession) {
 
 fn kept(session: &TestSession, track: TrackId) -> Vec<KeptStretchInfoOwned> {
     let served = session.served();
-    block_on(served.session().keep_rules().kept(&CallContext::local(), track, None)).expect("listed").into_inner()
+    block_on(served.session().keep_rules().kept(&CallContext::local(), track, None))
+        .expect("listed")
+        .into_inner()
 }
 
 /// The app over a console that has a rule of a minute, the device and its track.
@@ -121,7 +123,9 @@ fn shift_k_keeps_what_just_happened_once_and_ctrl_z_takes_it_back() {
     until(&mut h, "the stretch", |_| !kept(&session, track).is_empty());
     h.run_steps(8);
     let all = kept(&session, track);
-    let [stretch] = all.as_slice() else { panic!("the app and the timeline both took the key: {all:?}") };
+    let [stretch] = all.as_slice() else {
+        panic!("the app and the timeline both took the key: {all:?}")
+    };
     assert_eq!(stretch.by, KeptByOwned::Hand);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     until(&mut h, "the undo", |_| kept(&session, track).is_empty());

@@ -196,14 +196,10 @@ impl Dialog {
         let form = &mut self.form;
         ui.strong("On the disk");
         let about = "A project in memory writes nothing by itself. One in a file holds the newest data there too, and what goes is deleted from the disk.";
-        choice(
-            ui,
-            &mut form.disk,
-            KeepDisk::KeptWhileRecording,
-            ("The kept parts, while recording to disk", about),
-        );
+        choice(ui, &mut form.disk, KeepDisk::KeptWhileRecording, ("The kept parts, while recording to disk", about));
         let nothing = ui.add_enabled(!self.lies_in_file, RadioButton::new(form.disk == KeepDisk::Nothing, "Nothing"));
-        let tip = Tip::new("Nothing").text("This track is never written by itself. Once the project lies in a file, all of the track stays.");
+        let tip =
+            Tip::new("Nothing").text("This track is never written by itself. Once the project lies in a file, all of the track stays.");
         let off = self.lies_in_file.then_some("The project lies in a file, where all that stays is on the disk.");
         if tip.off_because(off).show(nothing).clicked() {
             form.disk = KeepDisk::Nothing;
