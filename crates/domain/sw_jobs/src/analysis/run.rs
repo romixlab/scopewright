@@ -151,7 +151,7 @@ async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &
         };
         // what the input holds past the end of a second track still written is read once that gets there
         let grows = grows || (lags && !stepped.all);
-        let phase = if stepped.all && grows { FOLLOWING } else { kind.phase };
+        let phase = phase(kind, (stepped.all, grows));
         session.work().jobs().progress(job.id, stepped.done.unbounded(), phase);
         let stuck = before.replace(stepped.read) == Some(stepped.read);
         match after(grows, (stepped.all, stuck))? {
@@ -161,6 +161,11 @@ async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &
             After::More => sw_compute::next_turn().await,
         }
     }
+}
+
+/// What a job of `kind` says it does after a round that read `all` the input holds, over a run that `grows` still or not.
+fn phase<S>(kind: &Kind<S>, (all, grows): (bool, bool)) -> &'static str {
+    if all && grows { FOLLOWING } else { kind.phase }
 }
 
 /// What follows a round that read `all` the input holds, or that got no further than the one before (`stuck`), over a
