@@ -1,8 +1,8 @@
 //! What a call asks for, as an export of the track is asked and as a table's run keeps it.
 
-use eventfull_time::Ticks;
+use eventfull_time::Tick;
 use sw_api_types::{DataPathOwned, SessionTime, TimeRange, TrackRef};
-use sw_capture::Captures;
+use sw_capture::{Captures, ClockPlace};
 use sw_data_api::{DeriveWhatOwned, NewDerivedOwned};
 use sw_exports_api::{ExportWhatOwned, ItemsExport, SeriesExportOwned, SpectrumExportOwned};
 use sw_items::derived_table::{DerivedTableOwned, DerivedWhatOwned, DerivedWindow};
@@ -70,12 +70,13 @@ fn text<const FROM: usize, const TO: usize>(text: &MaxLen<String, FROM>) -> Opti
 #[must_use]
 pub fn span_now(captures: &Captures, made: &DerivedTableOwned) -> TimeRange {
     let lane = captures.store().timeline().and_then(|timeline| timeline.track(made.track)).ok();
-    let shift = lane.and_then(|lane| lane.clock).and_then(|clock| captures.placement().shift(clock));
+    let place = lane.and_then(|lane| lane.clock).and_then(|clock| captures.placement().place(clock));
     // a track that is gone, or has no place on the session's clock, leaves the times as they were
-    let Ticks(shift) = shift.unwrap_or(Ticks(made.shift.get()));
+    let then = ClockPlace::starting_at(Tick(made.shift.get()));
+    let place = place.unwrap_or(then);
     let moved = |at: Nanos<i64>| {
-        let on_track = at.get().saturating_sub(made.shift.get());
-        SessionTime::new(Nanos::new(on_track.saturating_add(shift)))
+        let on_track = then.search_floor(Tick(at.get()));
+        SessionTime::new(Nanos::new(place.to_session(on_track).0))
     };
     TimeRange { start: moved(made.start), end: moved(made.end) }
 }

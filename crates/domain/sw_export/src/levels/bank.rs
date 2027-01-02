@@ -1,14 +1,14 @@
 //! The levels of a bank of signals, a line of the export for each wire.
 
 use super::{Change, Changes};
+use crate::OpenError;
 use crate::lane::bank::{Shown, reader, shown, source};
-use crate::{OpenError, lane};
 use eventfull_export_host::api::Level;
 use eventfull_store::{Store, StoreError};
-use eventfull_time::{Tick, TickSpan, Ticks};
+use eventfull_time::{Tick, TickSpan};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
-use sw_capture::{Captures, TrackId};
+use sw_capture::{Captures, ClockPlace, TrackId};
 use sw_reader::{SignalStep, TrackSource, signal_path};
 use ww_si::Count;
 use ww_si::units::Item;
@@ -88,8 +88,8 @@ struct Reading {
 pub(super) struct BankLevels {
     store: Arc<Store>,
     track: TrackId,
-    /// From the bank's clock to the session's.
-    shift: Ticks,
+    /// Where the bank's clock sits on the session's.
+    place: ClockPlace,
     /// The number of the bank's first line among those of the export.
     first: usize,
     /// The place of each line of the bank by its name.
@@ -113,8 +113,8 @@ impl BankLevels {
     ) -> Result<Self, OpenError> {
         let timeline = captures.store().timeline().map_err(OpenError::Store)?;
         let lane = timeline.track(track).map_err(OpenError::Store)?;
-        let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
-        let own = lane::moved(span, Ticks(shift.0.saturating_neg()));
+        let place = lane.clock.and_then(|clock| captures.placement().place(clock)).unwrap_or(ClockPlace::SESSION);
+        let own = place.search_ticks(span);
         let mut lines = HashMap::new();
         let mut unrecorded = Vec::new();
         for (place, wire) in wires(bank).enumerate() {
@@ -125,7 +125,7 @@ impl BankLevels {
         Ok(Self {
             store: Arc::clone(captures.store()),
             track,
-            shift,
+            place,
             first,
             lines,
             unrecorded,
@@ -203,7 +203,7 @@ impl BankLevels {
     /// The change of `line` to `level` at `at` of the bank's clock.
     fn change(&self, at: Tick, (line, level): (usize, Level)) -> Change {
         Change {
-            at: at.0.saturating_add(self.shift.0),
+            at: self.place.to_session(at).0,
             signal: self.first + line,
             level,
         }

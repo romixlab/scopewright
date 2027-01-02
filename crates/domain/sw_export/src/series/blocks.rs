@@ -56,7 +56,11 @@ fn inputs(captures: &Captures, layout: &Layout, track: TrackId) -> Result<Vec<(R
         match inputs.last_mut().filter(|_| next == Some((piece.run, samples.start))) {
             Some((input, _)) => input.end_item = items.end,
             None => inputs.push((
-                RecordedInput { first_item: items.start, end_item: items.end, shift: run.shift.0 },
+                RecordedInput {
+                    first_item: items.start,
+                    end_item: items.end,
+                    shift: run.place.zero().0,
+                },
                 StoreTrack {
                     number: TrackNum::new(1),
                     run: run.id,

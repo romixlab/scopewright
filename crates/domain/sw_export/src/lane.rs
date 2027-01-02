@@ -9,9 +9,9 @@ use crate::OpenError;
 use bank::BankChanges;
 use core::num::NonZeroUsize;
 use eventfull_store::{Cursor, HoleWhy, StoreError, TimelineItem, TimelineTrack, describe};
-use eventfull_time::{Tick, TickSpan, Ticks};
+use eventfull_time::{Tick, TickSpan};
 use std::collections::VecDeque;
-use sw_capture::{CaptureError, Captures, RunId, TrackId};
+use sw_capture::{CaptureError, Captures, ClockPlace, RunId, TrackId};
 use ww_tape::{ItemsOwned, TrackDefOwned, TrackKindOwned};
 
 /// Most items and holes read from the store at once.
@@ -57,8 +57,8 @@ pub(crate) struct LaneReader {
     cursor: Cursor,
     /// The changes of a bank of signals, which the cursor does not give; `None` for a lane of items.
     changes: Option<BankChanges>,
-    /// From the track's clock to the session's.
-    shift: Ticks,
+    /// Where the track's clock sits on the session's.
+    place: ClockPlace,
     /// The stretches no run shows over, in order, not given yet.
     uncovered: VecDeque<TickSpan>,
     /// Read and not given yet, in order.
@@ -97,25 +97,25 @@ pub(crate) fn is_bank(def: &TrackDefOwned) -> bool {
 /// [CaptureError::Store] when the timeline does not read, or `track` is a series.
 pub(crate) fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Result<LaneReader, CaptureError> {
     let lane = captures.store().timeline()?.track(track)?;
-    let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
-    let own = span.map(|span| moved(span, Ticks(shift.0.saturating_neg())));
+    let place = lane.clock.and_then(|clock| captures.placement().place(clock)).unwrap_or(ClockPlace::SESSION);
+    let own = span.map(|span| place.search_ticks(span));
     let cursor = lane.cursor(own)?;
     let reach = own.or_else(|| lane.layers.iter().filter_map(|layer| layer.reach).reduce(TickSpan::hull));
     let reach = reach.unwrap_or_else(|| TickSpan::instant(Tick(0)));
-    let uncovered: VecDeque<_> = uncovered(&lane, reach).map(|span| moved(span, shift)).collect();
-    let open_until = open_end(&lane, reach).map(|end| moved(TickSpan::instant(end), shift).start());
+    let uncovered: VecDeque<_> = uncovered(&lane, reach).map(|span| place.span_to_session(span)).collect();
+    let open_until = open_end(&lane, reach).map(|end| place.to_session(end));
     let is_bank = lane_def(captures, track)?.is_some_and(|def| is_bank(&def));
     let changes = is_bank.then(|| BankChanges::new(captures.store(), track, bank::shown(&lane, reach)));
     Ok(LaneReader {
         cursor,
         changes,
-        shift,
+        place,
         uncovered,
         ready: VecDeque::new(),
         open_until,
         last: None,
         tail: None,
-        span: moved(reach, shift),
+        span: place.span_to_session(reach),
         done: false,
     })
 }
@@ -128,8 +128,8 @@ pub(crate) fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) 
 /// As [lane].
 pub(crate) fn run_spans(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Result<Vec<(RunId, TickSpan)>, CaptureError> {
     let lane = captures.store().timeline()?.track(track)?;
-    let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
-    let own = span.map(|span| moved(span, Ticks(shift.0.saturating_neg())));
+    let place = lane.clock.and_then(|clock| captures.placement().place(clock)).unwrap_or(ClockPlace::SESSION);
+    let own = span.map(|span| place.search_ticks(span));
     let reach = own.or_else(|| lane.layers.iter().filter_map(|layer| layer.reach).reduce(TickSpan::hull));
     let Some(reach) = reach else { return Ok(Vec::new()) };
     let mut runs: Vec<(RunId, TickSpan)> = Vec::new();
@@ -140,7 +140,7 @@ pub(crate) fn run_spans(captures: &Captures, track: TrackId, span: Option<TickSp
             None => runs.push((owner.run, part.span)),
         }
     }
-    Ok(runs.into_iter().map(|(run, span)| (run, moved(span, shift))).collect())
+    Ok(runs.into_iter().map(|(run, span)| (run, place.span_to_session(span))).collect())
 }
 
 /// From the first tick that `track` shows of any run to just past the last, in session time; `None` where it shows none.
@@ -192,7 +192,7 @@ impl LaneReader {
         };
         // Late items may be missing in a backfill's hole, but those that are there hold.
         let holes = batch.holes.iter().filter(|hole| !matches!(hole.why, HoleWhy::Backfill(_)));
-        let mut read: Vec<_> = holes.map(|hole| LaneEntry::Missing(moved(hole.span, self.shift))).collect();
+        let mut read: Vec<_> = holes.map(|hole| LaneEntry::Missing(self.place.span_to_session(hole.span))).collect();
         read.extend(batch.items.into_iter().map(|item| LaneEntry::Item(self.placed(item))));
         // stable: a hole stays before the items that start with it
         read.sort_by_key(LaneEntry::start);
@@ -204,15 +204,15 @@ impl LaneReader {
     fn read_changes(&mut self) -> Result<(), StoreError> {
         // all the cursor tells of a bank is where nothing was recorded, which no change is needed for
         while let Some(batch) = self.cursor.next_batch(BATCH_MAX)? {
-            self.uncovered.extend(batch.holes.iter().map(|hole| moved(hole.span, self.shift)));
+            self.uncovered.extend(batch.holes.iter().map(|hole| self.place.span_to_session(hole.span)));
             self.uncovered.make_contiguous().sort_by_key(|hole| hole.start());
         }
         let read = self.changes.as_mut().map(|changes| changes.next_batch()).transpose()?.unwrap_or_default();
         if read.is_empty() {
             self.end();
         }
-        let shift = self.shift;
-        let placed = |item: LaneItem| LaneEntry::Item(LaneItem { span: moved(item.span, shift), ..item });
+        let place = self.place;
+        let placed = |item: LaneItem| LaneEntry::Item(LaneItem { span: place.span_to_session(item.span), ..item });
         self.give(read.into_iter().map(placed).collect());
         Ok(())
     }
@@ -247,7 +247,7 @@ impl LaneReader {
         let span = TickSpan::new(start, Tick(item.end)).unwrap_or_else(|| TickSpan::instant(start));
         LaneItem {
             run: item.layer,
-            span: moved(span, self.shift),
+            span: self.place.span_to_session(span),
             flags: item.flags,
             payload: item.payload,
         }
@@ -267,12 +267,6 @@ fn open_end(lane: &TimelineTrack, range: TickSpan) -> Option<Tick> {
     let mut open = lane.layers.iter().filter(|layer| layer.run == last.run);
     let is_open = open.any(|layer| layer.range.is_some_and(|range| range.span.end() == Tick(i64::MAX)));
     is_open.then_some(range.end())
-}
-
-/// `span` moved by `by`, held within the ticks a clock has.
-pub(crate) fn moved(span: TickSpan, by: Ticks) -> TickSpan {
-    let at = |tick: Tick| Tick(tick.0.saturating_add(by.0));
-    TickSpan::new(at(span.start()), at(span.end())).expect("both ends move the same way")
 }
 
 /// Several lanes read as one, in order of time. Each is read in pieces, one entry of it waiting.

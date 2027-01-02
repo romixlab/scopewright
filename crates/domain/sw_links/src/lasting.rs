@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sw_address::{Clock, ClockId, Place, Span, Time, Track};
 use sw_api_types::{ItemRef, LookupError, SessionId, SessionTime, TargetOwned, TimeRange, TrackRef};
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{Captures, ClockKey, Ticks};
+use sw_capture::{Captures, ClockKey, ClockPlace, Tick};
 use sw_session::{Mover, Run, Tape};
 use sw_session_api::ChangeKind;
 use sw_track_reads::TrackHost as _;
@@ -33,8 +33,11 @@ pub fn place_in<H: LinkHost>(host: &H, session: SessionId, (name, target): (&str
         [track] => Some(*track),
         _ => None,
     };
-    let (clock, shift) = track.and_then(|track| run_clock(captures, track)).unwrap_or_else(|| utc(captures));
-    let off_session = |range: TimeRange| moved(range, shift.0.checked_neg()?);
+    let (clock, on) = track.and_then(|track| run_clock(captures, track)).unwrap_or_else(|| utc(captures));
+    let off_session = |range: TimeRange| {
+        let tick = |at: SessionTime| on.tick_floor(Tick(at.raw()));
+        span_of(tick(range.start)?, tick(range.end)?)
+    };
     let time = Time {
         clock,
         at: (!spot.is_whole).then(|| off_session(spot.range)).flatten(),
@@ -181,18 +184,21 @@ fn times_of<H: LinkHost>(
     notes: &mut Vec<String>,
 ) -> (Option<TimeRange>, Option<TimeRange>) {
     let captures = &look.captures;
-    let shift = match time.clock {
+    let place = match time.clock {
         Clock::Utc => Some(utc(captures).1),
         Clock::Run(ClockId(key)) => {
-            let of_track = || track.and_then(|track| run_clock(captures, track)).map(|(_, shift)| shift);
-            captures.placement().shift(ClockKey(key)).or_else(of_track)
+            let of_track = || track.and_then(|track| run_clock(captures, track)).map(|(_, place)| place);
+            captures.placement().place(ClockKey(key)).or_else(of_track)
         }
     };
-    let Some(shift) = shift else {
+    let Some(place) = place else {
         notes.push("The project does not know the clock of the link's time".to_owned());
         return (None, None);
     };
-    let on_session = |span: Span| moved(range_of(span), shift.0).map(range_of);
+    let on_session = |span: Span| {
+        let at = |at: Nanos<i64>| place.checked_to_session(Tick(at.get()));
+        span_of(at(span.from())?, at(span.to())?).map(range_of)
+    };
     let (at, view) = (time.at.and_then(on_session), time.view.and_then(on_session));
     if at.is_some() != time.at.is_some() {
         notes.push("The time of the link lies beyond any recording".to_owned());
@@ -209,21 +215,22 @@ fn range_of(span: Span) -> TimeRange {
     }
 }
 
-/// `range` with `by` added to both ends; `None` past the ends of a clock.
-fn moved(range: TimeRange, by: i64) -> Option<Span> {
-    let at = |at: SessionTime| at.raw().checked_add(by).map(Nanos::new);
-    Span::new(at(range.start)?, at(range.end)?)
+/// The span of a link from `start` to `end`.
+fn span_of(start: Tick, end: Tick) -> Option<Span> {
+    Span::new(Nanos::new(start.0), Nanos::new(end.0))
 }
 
-/// The clock of the run of `track`, and what to add to a time on it for the session's; `None` for a run on no placed clock.
-fn run_clock(captures: &Captures, track: TrackRef) -> Option<(Clock, Ticks)> {
+/// The clock of the run of `track`, and where it sits on the session's; `None` for a run on no placed clock.
+fn run_clock(captures: &Captures, track: TrackRef) -> Option<(Clock, ClockPlace)> {
     let place = captures.place_of(track.run).ok()??;
-    Some((Clock::Run(ClockId(place.clock.0)), place.shift))
+    // TODO(FILE-38): S8 writes the times of a clock of other steps, until then such a link tells UTC
+    let at = place.at.of_nanoseconds("a link").ok()?;
+    Some((Clock::Run(ClockId(place.clock.0)), at))
 }
 
-/// UTC, and what to add to a time on it for the session's.
-fn utc(captures: &Captures) -> (Clock, Ticks) {
-    (Clock::Utc, Ticks(captures.session().wall_zero().0.saturating_neg()))
+/// UTC, and where it sits on the session's clock.
+fn utc(captures: &Captures) -> (Clock, ClockPlace) {
+    (Clock::Utc, ClockPlace::starting_at(Tick(captures.session().wall_zero().0.saturating_neg())))
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ use sw_data::tables::{Place, StoreSink, data_error, open, write_grid_held, write
 use sw_data_api::{ColumnNameOwned, DataError, DiskError, EntryChangeOwned, LimitOwned, PathError};
 use sw_items::ITEMS_CRATE;
 use sw_items::table_source::TABLE_SOURCE_PATH;
+use sw_session_clock::ClockPlace;
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
@@ -116,8 +117,8 @@ pub(crate) struct Target<'a> {
     pub(crate) room: &'a Room,
 }
 
-/// What a clock of the project that is copied from adds to its ticks, in ns, to tell the time of the session.
-pub(crate) type Shift<'a> = &'a dyn Fn(ClockKey) -> Option<i64>;
+/// Where a clock of the project that is copied from sits on the session's.
+pub(crate) type PlaceOf<'a> = &'a dyn Fn(ClockKey) -> Option<ClockPlace>;
 
 /// Asked now and then whether the copy goes on.
 pub(crate) type Go<'a> = &'a mut dyn FnMut() -> ControlFlow<()>;
@@ -145,11 +146,11 @@ impl Dataset {
 
     /// Copies its cells, conditions, limits and note, and the name of its file. Times become numbers in s. Nothing is at the
     /// target where it is refused or stopped.
-    pub(crate) fn copy(&self, mut to: Target<'_>, shift: Shift<'_>, go: Go<'_>) -> Result<(), Not> {
+    pub(crate) fn copy(&self, mut to: Target<'_>, place_of: PlaceOf<'_>, go: Go<'_>) -> Result<(), Not> {
         to.maker.record.application.clone_from(&self.file);
         let note = self.note.clone();
         match &self.data {
-            OpenDataset::Table(rows) => table(rows, (note, &self.limits), to, shift, go),
+            OpenDataset::Table(rows) => table(rows, (note, &self.limits), to, place_of, go),
             OpenDataset::Grid(quantities) => grid(quantities, note, to, go),
         }
     }
@@ -160,10 +161,10 @@ fn table(
     rows: &StoredRows,
     (note, limits): (String, &[StoredLimitOwned]),
     to: Target<'_>,
-    shift: Shift<'_>,
+    place_of: PlaceOf<'_>,
     go: Go<'_>,
 ) -> Result<(), Not> {
-    let table = Seconds::new(rows, shift).map_err(|error| data_error(&error))?;
+    let table = Seconds::new(rows, place_of).map_err(|error| data_error(&error))?;
     let place = Place {
         path: to.path.to_owned(),
         conditions: rows.conditions().clone(),

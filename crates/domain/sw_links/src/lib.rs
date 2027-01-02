@@ -484,8 +484,8 @@ impl<'a, H: LinkHost> Look<'a, H> {
     /// When `item` starts and ends in session time; `None` for one its track does not hold.
     fn times(&self, item: ItemRef) -> Option<(i64, i64)> {
         let run = self.track_of(item).run;
-        let own = self.session.tapes().run(run).map(|(_, run)| (run.place().shift.0, run.snapshot()));
-        let Some((shift, written)) = own else {
+        let own = self.session.tapes().run(run).map(|(_, run)| (run.place().at, run.snapshot()));
+        let Some((place, written)) = own else {
             return sw_compare::attached_item(&self.captures, item).ok()?.map(|(start, end)| (start.0, end.0));
         };
         let store = self.captures.store();
@@ -494,7 +494,8 @@ impl<'a, H: LinkHost> Look<'a, H> {
             None => RunWithLate::kept(store, run).ok()?,
         };
         let times = run.times_of(item).ok()??;
-        Some((times.start.saturating_add(shift), times.end.saturating_add(shift)))
+        let on_session = |at: i64| place.to_session(Tick(at)).0;
+        Some((on_session(times.start), on_session(times.end)))
     }
 
     /// Comment or marker `entry`, as the open project that holds it lists it; `None` for one of a compared project whose

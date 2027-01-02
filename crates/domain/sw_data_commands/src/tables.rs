@@ -149,8 +149,8 @@ pub(crate) async fn rows(process: &impl DataHost, cx: &CallContext, query: RowQu
     };
     let read = move || {
         rows_at(&store, query.at.path.0.as_str(), &query, &|clock, tick| {
-            let shift = placement.shift(clock)?;
-            Some(SessionTime::new(Nanos::new(tick.0.checked_add(shift.0)?)))
+            let at = placement.place(clock)?.checked_to_session(tick)?;
+            Some(SessionTime::new(Nanos::new(at.0)))
         })
     };
     blocking(&**session.tasks(), TABLE_TASK, read).await?.map_err(CallError::Api)

@@ -1,10 +1,12 @@
 //! A table whose times are numbers: the clock of a recording is known in its own project alone.
 
+use crate::copied::PlaceOf;
 use core::ops::Range;
-use eventfull_core::ClockKey;
 use eventfull_dataset::{
     Column, ColumnIndex, ColumnKind, Columns, Conditions, DatasetError, Page, RowCount, RowIndex, TableSource, TableState, Values,
 };
+use eventfull_time::Tick;
+use sw_session_clock::ClockPlace;
 
 /// Nanoseconds in a second.
 const SECOND: f64 = 1e9;
@@ -13,29 +15,29 @@ const SECOND: f64 = 1e9;
 pub(crate) struct Seconds<'a> {
     table: &'a dyn TableSource,
     columns: Columns,
-    /// What is added to the ticks of each column, in the order of the columns; `None` for one of another kind.
-    shifts: Vec<Option<i64>>,
+    /// Where the clock of each column sits on the session's, in the order of the columns; `None` for one of another kind.
+    places: Vec<Option<ClockPlace>>,
 }
 
 impl<'a> Seconds<'a> {
-    /// `table`, a time as the seconds since the zero that `shift` leads its clock to: the start of the session. A clock
-    /// without a shift is told in its own seconds.
-    pub(crate) fn new(table: &'a dyn TableSource, shift: &dyn Fn(ClockKey) -> Option<i64>) -> Result<Self, DatasetError> {
+    /// `table`, a time as the seconds since the start of the session, on which `place_of` tells where its clock sits. A clock
+    /// without a place is told in its own seconds.
+    pub(crate) fn new(table: &'a dyn TableSource, place_of: PlaceOf<'_>) -> Result<Self, DatasetError> {
         let mut columns = Vec::new();
-        let mut shifts = Vec::new();
+        let mut places = Vec::new();
         for column in table.columns().iter() {
             match column.kind {
                 ColumnKind::Time(clock) => {
                     columns.push(Column { role: column.role.clone(), ..Column::number(&column.name, "s") });
-                    shifts.push(Some(shift(clock).unwrap_or(0)));
+                    places.push(Some(place_of(clock).unwrap_or(ClockPlace::SESSION)));
                 }
                 _ => {
                     columns.push(column.clone());
-                    shifts.push(None);
+                    places.push(None);
                 }
             }
         }
-        Ok(Self { table, columns: Columns::new(columns)?, shifts })
+        Ok(Self { table, columns: Columns::new(columns)?, places })
     }
 }
 
@@ -59,11 +61,11 @@ impl TableSource for Seconds<'_> {
     fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
         let page = self.table.rows(columns, rows)?;
         let told = page.columns().iter().map(|(at, values)| {
-            let shift = usize::try_from(at.get()).ok().and_then(|at| self.shifts.get(at).copied().flatten());
-            let values = match (values, shift) {
-                (Values::Times(ticks), Some(shift)) => {
-                    let second = |tick: i64| tick.saturating_add(shift) as f64 / SECOND;
-                    Values::Numbers(ticks.iter().map(|tick| tick.map_or(f64::NAN, |tick| second(tick.0))).collect())
+            let place = usize::try_from(at.get()).ok().and_then(|at| self.places.get(at).copied().flatten());
+            let values = match (values, place) {
+                (Values::Times(ticks), Some(place)) => {
+                    let second = |tick: Tick| place.to_session(tick).0 as f64 / SECOND;
+                    Values::Numbers(ticks.iter().map(|tick| tick.map_or(f64::NAN, |tick| second(tick))).collect())
                 }
                 _ => values.clone(),
             };
@@ -79,6 +81,7 @@ mod tests {
     use eventfull_core::ClockKey;
     use eventfull_dataset::{Column, ColumnIndex, ColumnKind, Columns, Conditions, HeldTable, TableSource as _, Values};
     use eventfull_time::Tick;
+    use sw_session_clock::ClockPlace;
 
     #[test]
     fn a_time_is_told_in_seconds_of_the_session() {
@@ -86,8 +89,8 @@ mod tests {
         let cells = vec![Values::Times(vec![Some(Tick(500_000_000)), None]), Values::Numbers(vec![1.0, 2.0])];
         let columns = Columns::new(columns).expect("two columns");
         let table = HeldTable::new(columns, Conditions::default(), cells).expect("a table");
-        let shift = |clock: ClockKey| (clock == ClockKey(7)).then_some(1_000_000_000);
-        let told = Seconds::new(&table, &shift).expect("the same columns");
+        let place_of = |clock: ClockKey| (clock == ClockKey(7)).then(|| ClockPlace::starting_at(Tick(1_000_000_000)));
+        let told = Seconds::new(&table, &place_of).expect("the same columns");
         let at = told.columns().get(ColumnIndex::new(0)).expect("the first");
         assert_eq!((at.name.as_str(), at.unit.symbol()), ("at", "s"));
 

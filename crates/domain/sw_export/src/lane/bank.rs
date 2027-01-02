@@ -5,10 +5,10 @@
 
 use super::{BATCH_MAX, LaneItem};
 use eventfull_store::{Store, StoreError, TimelineTrack};
-use eventfull_time::{Tick, TickSpan, Ticks};
+use eventfull_time::{Tick, TickSpan};
 use std::collections::VecDeque;
 use std::sync::Arc;
-use sw_capture::{RunId, TrackId};
+use sw_capture::{ClockPlace, RunId, TrackId};
 use sw_reader::{PlacedItem, ReadError, TrackReader, TrackSource};
 
 /// What a run shows of a bank, on the bank's clock.
@@ -27,9 +27,10 @@ pub(crate) fn source(store: &Store, run: RunId) -> Result<TrackSource, StoreErro
 /// The bank `track` of `source` on its own clock; `None` where the run has no such track.
 pub(crate) fn reader(source: &TrackSource, track: TrackId) -> Result<Option<TrackReader<'_>>, StoreError> {
     // no change of a bank comes late
-    TrackReader::open(source, track, Ticks(0), usize::MAX).map_err(|error| match error {
+    TrackReader::open(source, track, ClockPlace::SESSION, usize::MAX).map_err(|error| match error {
         ReadError::Store(error) => error,
         ReadError::TooManyLate { .. } => unreachable!("no number of late items is over the limit"),
+        ReadError::Steps(_) => unreachable!("the clock of the session counts nanoseconds"),
     })
 }
 

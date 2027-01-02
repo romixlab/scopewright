@@ -21,9 +21,9 @@ use eventfull_export_host::api::{
 };
 use eventfull_export_host::{Source, SourceError};
 use eventfull_store::StoreError;
-use eventfull_time::{Tick, TickSpan, Ticks};
+use eventfull_time::{Tick, TickSpan};
 use sw_api_types::{RunId, TrackId};
-use sw_capture::Captures;
+use sw_capture::{Captures, ClockPlace};
 use sw_exports_api::{ExportRefused, SeriesExportOwned};
 use sw_reader::{SamplePiece, SampleReader, SamplesError, is_numbers, unit_of};
 use ww_si::Count;
@@ -121,8 +121,8 @@ struct Run {
     samples: SampleReader,
     /// How far off its values may be, sample for sample, where the app kept that.
     deviations: Option<SampleReader>,
-    /// Ticks to add to the run's clock to stand on the session's.
-    shift: Ticks,
+    /// Where the run's clock sits on the session's.
+    place: ClockPlace,
 }
 
 /// Unbroken samples of one run, at one scale.
@@ -166,7 +166,7 @@ fn not_laid(error: SamplesError) -> OpenError {
         SamplesError::Store(error) => OpenError::Store(error),
         SamplesError::Damaged(damage) => OpenError::Store(StoreError::Damaged(damage)),
         SamplesError::TooManyPieces { .. } => OpenError::Refused(ExportRefused::Unfit),
-        SamplesError::NoFile => OpenError::Samples(error),
+        SamplesError::NoFile | SamplesError::Steps(_) => OpenError::Samples(error),
         _ => OpenError::NotSeries,
     }
 }
@@ -175,18 +175,20 @@ impl Run {
     /// What run `id` holds of `track`.
     fn open(captures: &Captures, id: RunId, track: TrackId) -> Result<Self, OpenError> {
         let place = captures.place_of(id).map_err(OpenError::Lane)?.ok_or(OpenError::NotSeries)?;
+        // TODO(FILE-38): S7 writes samples of other steps
+        let place = place.at.of_nanoseconds("an export").map_err(|steps| OpenError::Lane(steps.into()))?;
         let samples = SampleReader::open(captures.store(), id, track).map_err(not_laid)?;
         Ok(Self {
             id,
             samples,
             deviations: spread::deviations(captures, id, track)?,
-            shift: place.shift,
+            place,
         })
     }
 
     /// The pieces of its samples that lie in `part` of the session's clock, added to `pieces` as run `run`.
     fn pieces_in(&self, run: usize, part: TickSpan, pieces: &mut Vec<Piece>) -> Result<(), OpenError> {
-        let found = self.samples.pieces(part, self.shift).map_err(not_laid)?;
+        let found = self.samples.pieces(part, self.place).map_err(not_laid)?;
         if pieces.len().saturating_add(found.len()) > sw_reader::PIECES_MAX {
             return Err(OpenError::Refused(ExportRefused::Unfit));
         }

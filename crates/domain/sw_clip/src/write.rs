@@ -7,7 +7,7 @@ use core::ops::Range;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{Capture, Tick, Ticks};
+use sw_capture::{Capture, ClockPlace, Tick};
 use sw_capture_api::CaptureError;
 use sw_reader::{ALL_TIME, PlacedItem};
 use sw_session::CopyWriter;
@@ -53,8 +53,8 @@ fn write_bank(mut writer: CopyWriter, sources: &[Source], range: &Range<Tick>, g
     runs.sort_by_cached_key(|run| run.signals_from());
     for run in runs {
         let Some(bank) = writer.bank() else { break };
-        let to_clip = Ticks(on_clip(Tick(0), range.start).0);
-        let is_whole = run.copy_signals(bank, range, (to_clip, &|| go_on(gone).is_ok()));
+        let clip = ClockPlace::starting_at(range.start);
+        let is_whole = run.copy_signals(bank, range, (clip, &|| go_on(gone).is_ok()));
         if !is_whole.map_err(|error| not_written(&error.into()))? {
             go_on(gone)?;
         }
@@ -190,7 +190,7 @@ struct Gaps {
 impl Gaps {
     /// Those of `source` that reach into `range`; one without an end lasts until the source comes back.
     fn of(source: &Source, range: &Range<Tick>) -> Self {
-        let on_session = |at: Tick| Tick(at.0.saturating_add(source.taken.placed.shift.0));
+        let on_session = |at: Tick| source.taken.placed.place.to_session(at);
         let gaps = source.taken.copy.gaps().iter();
         let gaps = gaps.map(|&(from, to)| (on_session(from), to.map(|to| on_session(to).min(range.end))));
         let reaching = gaps.filter(|(from, to)| *from < range.end && to.is_none_or(|to| to > range.start));

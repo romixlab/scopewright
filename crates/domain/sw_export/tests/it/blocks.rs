@@ -172,8 +172,8 @@ fn runs_on_shifted_clocks_keep_their_place() {
         let path = dir.path().join(format!("{nonce}.wav"));
         Clip { rate: RATE, bytes: 2 }.wav(&path, samples).expect("the clip written");
         let taken = take_in(&Importer::in_place(), &captures, nonce, &path, ("tones.wav", at)).expect("the clip on a track");
-        let shift = captures.place_of(taken.run).expect("readable").expect("a place").shift;
-        assert_ne!(shift.0, 0, "its clock is not the session's");
+        let place = captures.place_of(taken.run).expect("readable").expect("a place").at;
+        assert_ne!(place.zero().0, 0, "its clock is not the session's");
         taken
     };
     let first = clip(1, &[100, -100, 200, -200], START);

@@ -1,6 +1,6 @@
 //! Entries of a project copied to this PC, for every project.
 
-use crate::copied::{self, Dataset, Maker, Not, NotCopied, Room, Shift, Target};
+use crate::copied::{self, Dataset, Maker, Not, NotCopied, PlaceOf, Room, Target};
 use crate::error::{disk, io, path, store as store_error};
 use crate::held;
 use crate::pc::{self, KEPT};
@@ -178,11 +178,11 @@ impl Keeping {
     pub fn write(
         self,
         (maker, room): (&Maker, &Room),
-        shift: Shift<'_>,
+        place_of: PlaceOf<'_>,
         tell: &mut dyn FnMut(Permille<u16>) -> ControlFlow<()>,
     ) -> Result<(), NotCopied> {
         let all = self.sets.len() + 1;
-        let whole = self.sets_beside((maker, room), shift, &mut |done| tell(share(done, all)))?;
+        let whole = self.sets_beside((maker, room), place_of, &mut |done| tell(share(done, all)))?;
         if let Some(files) = &self.files {
             room.check(files.size()).map_err(|why| refused("files", why, 0))?;
             files.write(&mut |_part| tell(share(self.sets.len(), all))).map_err(|not| match not {
@@ -198,12 +198,12 @@ impl Keeping {
     fn sets_beside(
         &self,
         of: (&Maker, &Room),
-        shift: Shift<'_>,
+        place_of: PlaceOf<'_>,
         tell: &mut dyn FnMut(usize) -> ControlFlow<()>,
     ) -> Result<Vec<TempPath>, NotCopied> {
         let mut whole = Vec::with_capacity(self.sets.len());
         for (at, set) in self.sets.iter().enumerate() {
-            let written = beside(set, of, shift, &mut || tell(at));
+            let written = beside(set, of, place_of, &mut || tell(at));
             whole.push(written.map_err(|not| match not {
                 Not::Stopped => NotCopied::Stopped,
                 Not::Why(why) => refused(&set.from, why, 0),
@@ -245,7 +245,7 @@ impl Keeping {
 }
 
 /// The table or the grid `set` in a project file of its own beside its place, whole; it goes as the answer is dropped.
-fn beside(set: &One<Dataset>, (maker, room): (&Maker, &Room), shift: Shift<'_>, go: copied::Go<'_>) -> Result<TempPath, Not> {
+fn beside(set: &One<Dataset>, (maker, room): (&Maker, &Room), place_of: PlaceOf<'_>, go: copied::Go<'_>) -> Result<TempPath, Not> {
     let folder = pc::folder_for(&set.place)?;
     // a folder of its own: the store makes the file, and what it needs beside it goes too
     let aside = tempfile::Builder::new().prefix(".kept-").tempdir_in(folder).map_err(|error| io(&error))?;
@@ -261,7 +261,7 @@ fn beside(set: &One<Dataset>, (maker, room): (&Maker, &Room), shift: Shift<'_>, 
         maker: Maker { by: nobody, record: maker.record.clone() },
         room,
     };
-    set.what.copy(to, shift, go)?;
+    set.what.copy(to, place_of, go)?;
     made.close().map_err(|error| store_error(&error))?;
     // out of its folder, which goes with all else in it
     let whole = tempfile::Builder::new()
