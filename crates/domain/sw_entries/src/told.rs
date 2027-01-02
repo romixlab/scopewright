@@ -82,7 +82,7 @@ fn of_call(call: &CallOwned) -> String {
         },
         CallOwned::EditItems(edits) => of_items(&edits.edits),
         CallOwned::DeleteItem(_) => "remove a note".to_owned(),
-        other => of_attached(other).unwrap_or_else(|| of_timeline(other)).to_owned(),
+        other => of_attached(other).or_else(|| of_run(other)).unwrap_or_else(|| of_timeline(other)).to_owned(),
     }
 }
 
@@ -97,16 +97,23 @@ fn of_attached(call: &CallOwned) -> Option<&'static str> {
     }
 }
 
-/// What `call` did to the runs and clocks of the timeline.
+/// What `call` did to a run as a whole; `None` for one on anything else.
+fn of_run(call: &CallOwned) -> Option<&'static str> {
+    match call {
+        CallOwned::Put(_) => Some("show a run"),
+        CallOwned::Withdraw(_) => Some("hide a run"),
+        CallOwned::DeleteRun(_) => Some("remove a run"),
+        CallOwned::RestoreRun(_) => Some("bring back a run"),
+        _ => None,
+    }
+}
+
+/// What `call` did to the stretches, files and clocks of the timeline.
 fn of_timeline(call: &CallOwned) -> &'static str {
     match call {
-        CallOwned::Put(_) => "show a run",
-        CallOwned::Withdraw(_) => "hide a run",
         CallOwned::Cut(_) => "cut a stretch",
         CallOwned::Keep(_) => "bring back a part of a cut",
         CallOwned::ShowPuts(puts) => of_shown(puts),
-        CallOwned::DeleteRun(_) => "remove a run",
-        CallOwned::RestoreRun(_) => "bring back a run",
         CallOwned::KeptStretch(_) => "keep a stretch of a recording",
         CallOwned::HoldKept(hold) => of_hold(hold.held),
         CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
