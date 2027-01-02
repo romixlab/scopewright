@@ -1,16 +1,21 @@
 //! A lane whose stream ends and is opened again, its device's clock followed, against a store in memory.
 
-use super::*;
-use crate::{Capture, Captures, EventsTrack, RunId, TrackId};
 use core::sync::atomic::{AtomicI64, Ordering};
 use futures_channel::mpsc::{Sender, channel};
 use futures_lite::future::{block_on, poll_once};
+use std::sync::{Arc, Mutex};
+use sw_capture::{Capture, Captures, EventsTrack, RunId, Tick, TrackId};
 use sw_clock::ClockFollower;
+use sw_clock::DeviceClock;
 use sw_delay::Delay;
+use sw_device_capture::{Input, Items, Recorder, RecorderTask};
 use sw_session_clock::SessionClock;
+use wire_weaver::call::ItemStream;
 use wire_weaver::observe::ObserveEnd;
-use wire_weaver::stream::Cause;
+use wire_weaver::observe::Observed;
+use wire_weaver::stream::{Cause, Positioned, Run as Delivered, Session};
 use ww_si::Nanos;
+use ww_si::Second;
 use ww_tape::TrackRepeat;
 
 const SECOND: i64 = 1_000_000_000;
@@ -57,9 +62,10 @@ impl Bench {
     fn of(repeat: TrackRepeat, items: Items, clock: Option<DeviceClock>) -> Self {
         let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
-        let def = TEXT.def((1, capture.clock), repeat, &[]);
-        let track = crate::describe::track_def_id(&def);
-        let writer = capture.writer.add_events_track(&def).expect("a track");
+        let (run, clock_number) = capture.writer();
+        let def = TEXT.def((1, clock_number.get()), repeat, &[]);
+        let track = eventfull_store::describe::track_def_id(&def);
+        let writer = run.add_events_track(&def).expect("a track");
         let now = Arc::new(AtomicI64::new(0));
         let told = now.clone();
         let input = Input {
@@ -428,7 +434,7 @@ fn items_stand_where_the_followed_clock_says() {
     let items = Items::Kept {
         items: Box::new(Items::Positioned(items)),
         again: Box::new(|| Box::pin(core::future::ready(None))),
-        clock: Arc::new(move || Some(*crate::locked(&told))),
+        clock: Arc::new(move || Some(*told.lock().expect("no test panics with it"))),
     };
     let mut bench = Bench::new(items, Some(start));
     send.try_send(Ok(taken(Second::milli(1_000_u32), 1))).expect("it is recorded");
@@ -437,7 +443,7 @@ fn items_stand_where_the_followed_clock_says() {
     // The device's clock is 1 ms behind after 10 s. The clock makes up for it by the next reading, 10 s later.
     let read = Tick(10 * SECOND + 1_000_000);
     let clock = ClockFollower::new(start).read(Nanos::new(10_000_000_000), read, read);
-    *crate::locked(&followed) = clock.expect("a reading that counts");
+    *followed.lock().expect("no test panics with it") = clock.expect("a reading that counts");
     send.try_send(Ok(taken(Second::milli(20_000_u32), 2))).expect("it is recorded");
     bench.turn(20 * SECOND + 2_000_000);
     assert_eq!(bench.items(), [(SECOND, vec![1]), (20 * SECOND + 2_000_000, vec![2])]);

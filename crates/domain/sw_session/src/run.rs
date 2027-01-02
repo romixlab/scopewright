@@ -6,7 +6,8 @@ use crate::made::{ITEM_HEAD_BYTES, MadeTracks};
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, OpenSeries, RunSnapshot, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunWithLate, Tick, TickSpan};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, FactRef, RunWithLate, Tick, TickSpan};
+use sw_device_capture::{DeviceSource, Recorder};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use sw_session_clock::RunPlace;
 use ww_api::prelude::MaxLen;
@@ -334,7 +335,7 @@ impl Run {
 
     /// Seals what its recorders hold: see [Tapes::seal_recording](crate::Tapes::seal_recording).
     pub(crate) fn seal_recorders(&self) -> Result<(), CaptureError> {
-        self.live.iter().try_for_each(|live| live.recorder.seal())
+        Ok(self.live.iter().try_for_each(|live| live.recorder.seal())?)
     }
 
     /// Leaves the store: its writer aborted, its puts withdrawn and the run hidden. Its bytes stay until the project

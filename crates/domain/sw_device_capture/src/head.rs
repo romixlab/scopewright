@@ -6,7 +6,7 @@
 //! device's time 0 lies: at the device's boot where its clock was read and the item then stands near its arrival, else
 //! so that the item stands at its arrival. Every later item of the session stands at that zero plus its time.
 
-use crate::Tick;
+use eventfull_time::Tick;
 use sw_clock::DeviceClock;
 use ww_si::{Nanos, Overflow, Prefix, Rounding, Second};
 

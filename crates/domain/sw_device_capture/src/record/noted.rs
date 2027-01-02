@@ -2,7 +2,7 @@
 //! a sample of it once in a while.
 
 use super::Now;
-use crate::Tick;
+use eventfull_time::Tick;
 use sw_clock::DeviceClock;
 use sw_delay::{Meter, Sample, Taken};
 

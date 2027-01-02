@@ -182,6 +182,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_demo_dongle`](crates/domain/sw_demo_dongle) | domain | The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web |
 | [`sw_derived`](crates/domain/sw_derived) | domain | Tables made from a span of a recorded track: its events, its samples, a histogram or a spectrum, as a job that names its source |
 | [`sw_describers`](crates/domain/sw_describers) | domain | The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program |
+| [`sw_device_capture`](crates/domain/sw_device_capture) | domain | The streams of devices as tracks: what a device stream is on a track, and the recorder that writes its items |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind, the updates of a session |
 | [`sw_entries`](crates/domain/sw_entries) | domain | The entries of a project as its commands tell them: listed by path, searched and sorted, each with its size and its state |

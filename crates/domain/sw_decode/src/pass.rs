@@ -10,10 +10,11 @@ use crate::running::{Host, Running};
 use core::fmt;
 use std::sync::Arc;
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{CaptureError, Captures, ClockPlace, OtherSteps, RunId, TrackId};
+use sw_capture::{CaptureError, Captures, ClockPlace, RunId, TrackId};
 use sw_decode_api::DecoderKind;
 use sw_describe::Describers;
 use sw_link::{EngineError, StepOwned, WorkOwned};
+use sw_session_clock::OtherSteps;
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Nanos, Permille};
 

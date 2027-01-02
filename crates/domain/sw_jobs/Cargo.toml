@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+sw_session_clock = { workspace = true }
 # a job that waits for its input to grow is woken when it is asked to stop (TL-300)
 atomic-waker = { workspace = true }
 # The bursts of a series track found as events (TL-15)
@@ -77,7 +78,6 @@ ww_tape = { workspace = true, features = ["std"] }
 [dev-dependencies]
 # a camera made up in memory, for the menu of its lane
 sw_camera = { workspace = true, features = ["test-support"] }
-sw_session_clock = { workspace = true }
 
 [lints]
 workspace = true

@@ -1,9 +1,9 @@
 //! A device stream, or an observed property, as a track: its key and layout from the device's API, its items as the device sent them.
 
 use crate::DeviceOrigin;
-use crate::Tick;
 use crate::batched::TimedEntries;
 use crate::stamp::stamp_of;
+use eventfull_time::Tick;
 use std::sync::Arc;
 use sw_clock::Stamp;
 use sw_devices::{DeviceStream, ElementKey, Feed, StreamsError, item_type_at, stream_at};
@@ -199,13 +199,21 @@ impl DeviceSource {
 
     /// The device's API as a run carries it, and the hash of those bytes, which names it there: another than the
     /// device's where the API was completed since the device told it.
-    pub(crate) fn bundle(&self) -> Result<(Vec<u8>, Vec<u8>), DeviceTrackError> {
+    ///
+    /// # Errors
+    ///
+    /// [DeviceTrackError::Bundle] when the API does not encode.
+    pub fn bundle(&self) -> Result<(Vec<u8>, Vec<u8>), DeviceTrackError> {
         let bytes = self.api.to_ww_bytes_owned().map_err(DeviceTrackError::Bundle)?;
         Ok((bundle_hash(&bytes), bytes))
     }
 
     /// The definition of its track, number `number` of a run, on clock `clock` of the run, its API named by `hash`.
-    pub(crate) fn def(&self, number: u32, clock: u32, hash: &[u8]) -> Result<TrackDefOwned, DeviceTrackError> {
+    ///
+    /// # Errors
+    ///
+    /// [DeviceTrackError] when the API does not tell the track.
+    pub fn def(&self, number: u32, clock: u32, hash: &[u8]) -> Result<TrackDefOwned, DeviceTrackError> {
         let Self { role, api, stream, module, .. } = self;
         let keys: Vec<(usize, &[u8])> = stream.keys.iter().map(|key| (key.at, key.key.as_slice())).collect();
         let key = key_in_bundle(api, &stream.path, &keys).map_err(DeviceTrackError::Name)?;

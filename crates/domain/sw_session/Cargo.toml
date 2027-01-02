@@ -23,6 +23,7 @@ eventfull_feed = { workspace = true }
 eventfull_feed_api = { workspace = true, features = ["std"] }
 eventfull_reader_api = { workspace = true, features = ["local", "sink"] }
 sw_capture = { workspace = true }
+sw_device_capture = { workspace = true }
 sw_delay = { workspace = true }
 # what a comparison attaches, and where it lies (PLAT-32)
 sw_compare = { workspace = true }

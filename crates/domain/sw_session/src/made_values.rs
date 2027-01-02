@@ -5,10 +5,10 @@ use crate::made::{MadePayload, NewKind, NewMade, NewSeries};
 use crate::made_blocks::{PlainElement, PlainSeries};
 use core::num::{NonZeroU16, NonZeroU32};
 use sw_api_types::cut_text;
-use sw_capture::TrackShape;
 use sw_capture_api::{
     MADE_CHANNELS_MAX, MADE_PERIOD_MAX, MADE_PERIOD_MIN, MadeItemOwned, MadeValueOwned, NewTrackOwned, SampledOwned, TrackKind,
 };
+use sw_device_capture::TrackShape;
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, UNIT_MAX, Verdict};
 use ww_api::prelude::{DeserializeShrinkWrap as _, MaxLen, SerializeShrinkWrapOwned as _};
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity, same_quantity, whole_number};

@@ -16,15 +16,14 @@
 
 mod kept;
 mod noted;
-#[cfg(test)]
-mod tests;
 
 use crate::batched::{Entry, TimedEntries};
 use crate::head::HeadClock;
-use crate::{CaptureError, DeviceSource, Extent, Tick};
+use crate::{DeviceSource, Extent};
 use core::pin::Pin;
 use core::task::{Context, Poll};
 use eventfull_store::{EventsWriter, ItemRule, Refused, StoreError};
+use eventfull_time::Tick;
 use futures_channel::oneshot;
 use kept::Kept;
 use logweaver_marks::Text;
@@ -214,8 +213,8 @@ impl Recorder {
     ///
     /// # Errors
     ///
-    /// [CaptureError::Store] when a chunk cannot be written; the tracks before it are sealed.
-    pub fn seal(&self) -> Result<(), CaptureError> {
+    /// [StoreError] when a chunk cannot be written; the tracks before it are sealed.
+    pub fn seal(&self) -> Result<(), StoreError> {
         for (_, slot) in &self.slots {
             if let Some(track) = crate::locked(slot).as_mut() {
                 track.writer.seal()?;

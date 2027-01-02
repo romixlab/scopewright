@@ -28,10 +28,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_actors::ProjectKey;
 use sw_api_types::{LookupError, SourceRefOwned, TapeRun};
-use sw_capture::{DeviceSource, Now, OpenStream, Tick};
+use sw_capture::Tick;
 use sw_capture_api::{
     CaptureError, RECORD_SOURCES_MAX, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned, RecordStartedOwned, RefusedSourceOwned,
 };
+use sw_device_capture::{DeviceSource, Now, OpenStream};
 use sw_devices::{DeviceStream, Feed};
 use sw_session::{Joins, Stopped, TapeError, Tapes};
 use sw_session_api::{ChangeKind, WhenBack};

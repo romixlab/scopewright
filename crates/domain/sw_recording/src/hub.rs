@@ -17,7 +17,7 @@ use crate::host::RecordHost;
 use crate::marks;
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
-use sw_capture::DeviceOrigin;
+use sw_device_capture::DeviceOrigin;
 use sw_devices::{
     Found, HubPort, Listing, MoveRefusal, PortError, Presence, RolesError, Serial, SlotModule, Sound, Sources, Wanted, slots_of,
 };

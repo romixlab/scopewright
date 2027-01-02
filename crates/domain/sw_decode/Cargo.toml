@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+sw_session_clock = { workspace = true }
 # what a track says of its items
 eventfull_core = { workspace = true, features = ["std"] }
 # the signals of a bank, and the lines picked of them
@@ -36,7 +37,6 @@ ww_si = { workspace = true, features = ["std", "time", "counting"] }
 [dev-dependencies]
 # a track with an item that came late
 sw_late_testkit = { workspace = true }
-sw_session_clock = { workspace = true }
 
 [lints]
 workspace = true

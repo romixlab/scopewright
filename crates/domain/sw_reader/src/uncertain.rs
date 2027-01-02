@@ -10,7 +10,8 @@
 use eventfull_store::describe::{Described, track_def_id};
 use eventfull_view::series::LaneDigits;
 use std::collections::BTreeMap;
-use sw_capture::{DeviceSource, RunId, TrackId};
+use sw_capture::{RunId, TrackId};
+use sw_device_capture::DeviceSource;
 use ww_tape::{RelationDefOwned, RelationIndex, RelationTarget, RelationValues, TrackDefOwned};
 
 /// The name of the relation from a series of deviations to the means they belong to.

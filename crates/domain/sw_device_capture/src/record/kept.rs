@@ -2,9 +2,9 @@
 //! clock is followed.
 
 use super::{Backfill, Items, Lane, Taken, Turn, Untimed, not_written};
-use crate::Tick;
 use crate::head::HeadClock;
 use core::task::{Context, Poll};
+use eventfull_time::Tick;
 use std::sync::Arc;
 use sw_clock::DeviceClock;
 use wire_weaver::call::{BoxFuture, Error};

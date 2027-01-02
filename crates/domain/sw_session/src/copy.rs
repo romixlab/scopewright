@@ -7,7 +7,8 @@ use sw_capture::eventfull_store::describe::is_grid;
 use sw_capture::eventfull_store::{
     BankOptions, BankWriter, EventsWriter, Instants, Refused, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter, describe,
 };
-use sw_capture::{Capture, CaptureError, RunId, Tick, TickSpan, TrackHints, TrackId, bundle_hash};
+use sw_capture::{Capture, CaptureError, RunId, Tick, TickSpan, TrackHints, TrackId};
+use sw_device_capture::bundle_hash;
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Byte;
 use ww_si::{Count, Magnitude};

@@ -13,6 +13,7 @@ publish = false
 # the meter's API, as a device tells it
 futures-lite = { workspace = true }
 sw_capture = { workspace = true }
+sw_device_capture = { workspace = true }
 sw_devices = { workspace = true }
 sw_fake_device = { workspace = true }
 sw_session_clock = { workspace = true }

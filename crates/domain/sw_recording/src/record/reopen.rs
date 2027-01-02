@@ -25,7 +25,7 @@ use futures_lite::Stream;
 use futures_lite::future::or;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, SessionSpan, SourceRefOwned};
-use sw_capture::Items;
+use sw_device_capture::Items;
 use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
 use sw_jobs::Host as _;

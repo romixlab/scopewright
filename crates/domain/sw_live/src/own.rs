@@ -5,7 +5,7 @@
 
 use crate::OwnValue;
 use std::sync::{Arc, OnceLock};
-use sw_capture::bundle_hash;
+use sw_device_capture::bundle_hash;
 use sw_devices::{DeviceStream, Feed};
 use wire_weaver::by_path::encode;
 use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned as _;

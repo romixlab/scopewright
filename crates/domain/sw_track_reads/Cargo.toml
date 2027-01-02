@@ -22,6 +22,7 @@ logweaver_marks = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_device_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_delay = { workspace = true }
 sw_describe = { workspace = true }

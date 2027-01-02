@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+sw_session_clock = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
 # the symbol of a series' unit
 eventfull_field = { workspace = true }
@@ -19,6 +20,7 @@ eventfull_view = { workspace = true }
 # an item's value as text and as a number with its unit
 serde_json = { workspace = true }
 sw_capture = { workspace = true }
+sw_device_capture = { workspace = true }
 # the chunks of a series decoded side by side (SCR-11, PLAT-88)
 sw_compute = { workspace = true }
 sw_describe = { workspace = true }
@@ -36,7 +38,6 @@ ww_tape = { workspace = true, features = ["std"] }
 # the item type the tests' tracks name
 sw_items = { workspace = true, features = ["std"] }
 sw_project_file = { workspace = true }
-sw_session_clock = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]
