@@ -25,6 +25,7 @@ mod keep_rules;
 mod lane_export;
 mod lane_filters;
 mod lane_order;
+mod lanes_arranged;
 mod lead;
 mod levels;
 mod linked;

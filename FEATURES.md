@@ -334,6 +334,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [TL-386 Find the orientation from the data](features/tl/TL-386-find-orientation.md): The accelerometer and gyroscope of a device rank what its orientation numbers mean; three motions say how the sensor sits.
 - 🚧 [TL-387 A value with its uncertainty](features/tl/TL-387-uncertainty-band.md): A value tells how far off it may be and who says so, in the Inspector, commands and exports; a lane band is planned.
 - 🚧 [TL-388 Groups of bursts](features/tl/TL-388-groups-of-bursts.md): A lane under a bursts lane shows each burst with its decay time and ring frequency, coloured by the group of bursts it is like.
+- 🚧 [TL-389 Lanes arranged by command](features/tl/TL-389-lanes-arranged-by-command.md): Commands order, size, hide and pin the lanes of the timeline, and put a logic recording among the other lanes.
 
 ## Decoding (`DEC`)
 

@@ -34,6 +34,7 @@ mod analyse;
 #[cfg(not(target_arch = "wasm32"))]
 mod analysis_calls;
 mod app_bar;
+mod arranged;
 mod ask;
 #[cfg(not(target_arch = "wasm32"))]
 mod burst_groups;

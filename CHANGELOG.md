@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `session.lanes` orders, sizes, hides and pins the lanes of the timeline, also of one that is open (TL-389).
+- `session.lanes.place` puts the lane of a logic recording above, below or between the other lanes (TL-389).
 - `view.show` and `view.glide` answer whether the timeline goes there, and why not when nothing moves (AI-5).
 - `just site` makes the website's pages from `site/`, and refuses untrue claims, dead links and oversized pages (WEB-1).
 - A recording not resumed after a replug tells when and why on its lane and in Sources (TL-4).

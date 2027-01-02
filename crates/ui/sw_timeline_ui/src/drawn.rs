@@ -84,9 +84,11 @@ pub(crate) struct Drawn {
     looks: u64,
     /// The lanes that a value of any type splits into (TL-381).
     pub(crate) splits: sw_field_views_ui::Splits,
+    /// The edits of how its lanes are arranged (TL-389).
+    arranged: crate::arranged::Taken,
     /// The lanes that other views give it (FILE-36).
     given: crate::given_lanes::GivenLanes,
-    /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
+    /// Draws the window again when a look answered (SCR-12), or lanes were chosen or arranged (TL-381, TL-389).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
     pub(crate) marked: Vec<LaneTrack>,
@@ -200,6 +202,7 @@ impl Drawn {
         timeline.set_decoders(Arc::new(commands.lane_decoders()));
         let marks = crate::marks::Marks::default();
         let splits = sw_field_views_ui::Splits::new(commands);
+        let arranged = crate::arranged::Taken::new(commands);
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| splits.on_lanes(commands.clone(), rest));
         #[cfg(not(target_arch = "wasm32"))]
@@ -246,6 +249,7 @@ impl Drawn {
             drawn: false,
             looks,
             splits,
+            arranged,
             given: crate::given_lanes::GivenLanes::default(),
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
@@ -408,6 +412,7 @@ impl Drawn {
         self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
         self.marks.follow(&self.captures, &mut self.timeline);
+        self.arranged.take(commands, (&self.captures, &self.timeline), &mut self.layout);
         self.follow_looks(ui, commands);
         self.splits.take(commands, &mut self.layout);
         self.given.follow(ui.ctx(), commands.focused(), &mut self.timeline);
@@ -432,8 +437,9 @@ impl Drawn {
     /// what may run or a name changed.
     fn follow_looks(&mut self, ui: &egui::Ui, commands: &Commands) {
         let looks = commands.looks_revision();
-        let orientation = self.layout.arrangement.orientation;
-        let is_renamed = self.rows.follow(ui, &self.captures, &mut self.timeline, (&self.view, self.lanes_area, orientation));
+        let is_renamed = self
+            .rows
+            .follow(ui, &self.captures, &mut self.timeline, (&self.view, self.lanes_area, &self.layout));
         if looks != self.looks || is_renamed {
             self.looks = looks;
             self.timeline.set_decoders(Arc::new(self.rows.decoders(commands)));

@@ -13,6 +13,7 @@ pub mod inputs;
 pub mod jobs;
 pub mod keep_rules;
 pub mod lane_filters;
+pub mod lanes;
 pub mod logic;
 pub mod looks;
 pub mod orientations;
@@ -32,6 +33,7 @@ pub use inputs::*;
 pub use jobs::*;
 pub use keep_rules::*;
 pub use lane_filters::*;
+pub use lanes::*;
 pub use logic::*;
 pub use looks::*;
 pub use orientations::*;
@@ -903,6 +905,9 @@ pub trait SessionApi {
 
     /// The band of uncertainty around the curve of a track.
     ww_impl!(bands: BandsApi);
+
+    /// How the lanes of the timeline are arranged: their order, size, and which show and are pinned.
+    ww_impl!(lanes: LanesApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

@@ -86,6 +86,7 @@ mod lane_filters;
 mod lane_list;
 mod lane_sounds;
 mod lanes;
+mod lanes_arranged;
 mod lasting_links;
 mod layout_text;
 mod layouts;

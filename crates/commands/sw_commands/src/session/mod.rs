@@ -16,6 +16,7 @@ mod history;
 mod jobs;
 mod keep_rules;
 mod lane_filters;
+mod lanes;
 mod logic;
 mod looks;
 mod of_track;
@@ -320,6 +321,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn bands(&self) -> bands::BandsLevel<'_> {
         bands::BandsLevel::new(self.process)
+    }
+
+    type Lanes<'a>
+        = lanes::LanesLevel<'a>
+    where
+        Self: 'a;
+
+    fn lanes(&self) -> lanes::LanesLevel<'_> {
+        lanes::LanesLevel::new(self.process)
     }
 
     type Splits<'a>
