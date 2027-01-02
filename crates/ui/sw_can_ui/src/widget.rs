@@ -80,6 +80,15 @@ impl CanWidget {
         self.track.is_none() && (self.role.is_empty() || self.bus.is_empty())
     }
 
+    /// Shows the recorded track when the source it was opened on is the bus of a log, which no device has.
+    fn become_track(&mut self) {
+        let found = self.panel.as_ref().and_then(CanPanel::log_track);
+        if let Some(track) = found {
+            (self.track, self.panel) = (Some(Bound::from(track)), None);
+            self.sections.signals = true;
+        }
+    }
+
     /// Follows the project of the track and makes the panel anew when the track lies in another store.
     fn follow_track(&mut self, track: Bound) {
         self.follow.look(self.commands.as_ref(), Some(track.track().run), &mut self.panel);
@@ -110,13 +119,17 @@ impl Widget for CanWidget {
         let (role, bus, shown, sections) = (self.role.clone(), self.bus.clone(), self.shown, self.sections);
         self.home = sw_panels::Home::of(cx);
         self.api = sw_panels::api(cx, &self.home);
+        self.commands = sw_panels::commands(cx);
+        self.follow.init(cx, &self.home);
         if self.track.is_some() {
             // the panel comes once the project of the track is found
-            self.commands = sw_panels::commands(cx);
-            self.follow.init(cx, &self.home);
             return;
         }
-        self.panel = self.api.clone().map(|api| CanPanel::new(api, role, bus, shown).with_sections(sections));
+        let logs = self.commands.clone();
+        self.panel = self
+            .api
+            .clone()
+            .map(|api| CanPanel::new(api, role, bus, shown).with_sections(sections).with_logs(logs));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -143,6 +156,7 @@ impl Widget for CanWidget {
         if self.is_blank() {
             return;
         }
+        self.become_track();
         if let Some(track) = self.track {
             self.follow_track(track);
         }

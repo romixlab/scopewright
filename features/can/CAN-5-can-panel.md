@@ -25,5 +25,6 @@ agents:
 - Frames as they came hold still while scrolled up; a button goes back to the end.
 - The panel shows the state of the bus, its error counters and its bit rate, read only.
 - It opens on a recorded track too, such as a bus of a log, without a device: from the menu of the lane or by a DBC file dropped
-  there. Sending, timers, Clear and the state of the bus are off there and say why. The layout keeps it.
+  there. A source that names the file and bus of a log opens its track. Sending, timers, Clear and the state of the bus
+  are off there and say why. The layout keeps it.
 - Missing: the errors of the bus in the panel. Filter, order and open folds last until the app closes.

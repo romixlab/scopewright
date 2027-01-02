@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{RunId, WidgetSourceOwned};
+use sw_api::sw_api_types::{RoleOwned, RunId, SourceRefOwned, WidgetSourceOwned};
 use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobStateOwned, Jobs as _, Session as _, Spill, Tapes as _};
 use sw_can_ui::{CAN_BUS, RecordedBus, bring_into, buses_of};
 use sw_panel_testkit::{Bench, Opened, shows, until};
@@ -90,6 +90,22 @@ fn a_log_shows_its_frames_and_says_why_it_sends_none() {
 
     h.get_by_label("As they came").click();
     until(&mut h, "the frames as they came", |h| shows(h, "0.020000  0x7FF"));
+}
+
+#[test]
+fn a_log_opened_by_its_file_and_bus_shows_its_frames() {
+    let (bench, _bus) = logged("can0");
+    let kind = sw_panels::widget_kind(CAN_BUS).expect("the kind is linked");
+    // as `layouts.open_widget` takes the source that the lists of sources name
+    let named = WidgetSourceOwned::Device(SourceRefOwned {
+        role: RoleOwned(MaxLen::new("drive.log".to_owned()).expect("short")),
+        path: MaxLen::new("can0".to_owned()).expect("short"),
+    });
+    let mut h = bench.show((kind.spawn)(Some(&named)), vec2(900.0, 900.0));
+    until(&mut h, "the frames of the bus", |h| shows(h, "0x100") && shows(h, "0x7FF"));
+    assert!(!shows(&h, "0x200"), "the other bus has a track of its own");
+    assert!(!shows(&h, "No device is connected"), "no device is asked for");
+    assert!(shows(&h, "drive.log can0") && is_off(&h, "Send"));
 }
 
 #[test]

@@ -49,6 +49,8 @@ enum Closing {
 /// One CAN bus of the device of one role, or a recorded track of frames.
 pub struct CanPanel {
     api: Api,
+    /// The session, whose project in front is asked for a log when no device has the role.
+    commands: Option<Commands>,
     /// The track, in place of the bus of a device.
     recorded: Option<Recorded>,
     role: String,
@@ -100,12 +102,16 @@ impl CanPanel {
         (recorded, kept): (Option<Recorded>, Result<String, &'static str>),
         shown: Shown,
     ) -> Self {
-        let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
+        let feed = sw_panels::following(api.clone(), |kind| {
+            // a log that opens may hold the bus that no device has
+            matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Tapes)
+        });
         Self {
             feed,
             timers: Timers::new(sw_panels::bus_source(&role, &bus)),
             kept: Kept::new(api.clone(), kept),
             api,
+            commands: None,
             recorded,
             role,
             bus,
@@ -131,6 +137,21 @@ impl CanPanel {
     pub fn with_sections(mut self, sections: Sections) -> Self {
         self.sections = sections;
         self
+    }
+
+    /// The panel that looks for its bus in the logs of `commands`' project in front when no device has its role.
+    #[must_use]
+    pub fn with_logs(mut self, commands: Option<Commands>) -> Self {
+        self.commands = commands;
+        self
+    }
+
+    /// The recorded track that is the bus it was opened on, as no device has its role: [Self::of_track] shows it.
+    pub fn log_track(&self) -> Option<TrackRef> {
+        match self.reached {
+            Some(Ok(Reach::Log(track))) => Some(track),
+            _ => None,
+        }
     }
 
     /// Which of its sections are open.
@@ -184,13 +205,14 @@ impl CanPanel {
         self.window = Some(ctx.clone());
         let (api, role, bus) = (&self.api, self.role.clone(), self.bus.clone());
         let is_recorded = self.recorded.is_some();
+        let commands = self.commands.clone();
         let load = move |api| {
-            let (role, bus) = (role.clone(), bus.clone());
+            let (commands, named) = (commands.clone(), (role.clone(), bus.clone()));
             sw_panels::answered(async move {
                 if is_recorded {
                     return Done::Loaded(Ok(Reach::Absent));
                 }
-                request::load(api, role, bus).await
+                request::load(api, commands, named).await
             })
         };
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("can.load"), load)) {
@@ -278,7 +300,7 @@ impl CanPanel {
     fn loaded(&mut self, reached: Result<Reach, String>) {
         let paths = |reached: &Result<Reach, String>| match reached {
             Ok(Reach::Up(bus)) => Some((bus.target.clone(), bus.rx.clone(), bus.status.clone())),
-            Ok(Reach::Absent) | Err(_) => None,
+            Ok(Reach::Absent | Reach::Log(_)) | Err(_) => None,
         };
         let now = paths(&reached);
         if now.is_none() || now != self.reached.as_ref().and_then(paths) {
@@ -372,6 +394,7 @@ impl CanPanel {
                 return drop(ve_theme::props::notice(ui, Tone::Crit, format!("{role} {bus} cannot be reached: {why}")));
             }
             Some(Ok(Reach::Absent)) => return drop(ui.label(format!("No device is connected as {role}."))),
+            Some(Ok(Reach::Log(_))) => return drop(ui.muted_label(format!("Opening the recorded frames of {role} {bus}…"))),
             Some(Ok(Reach::Up(up))) => up,
         };
         self.status.ui(ui, up);
