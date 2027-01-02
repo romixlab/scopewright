@@ -5,13 +5,13 @@ use crate::head::Heads;
 use core::time::Duration;
 use egui::{Button, Context, RichText, Role, Ui, WidgetInfo};
 use eventfull_timeline::widget::LaneActionChosen;
+use sw_api::sw_api_types::ww_si::Millis;
 use sw_api::sw_session_api::InputStuckOwned;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::WaitingLane;
 use sw_panels::{Api, Failed, Started};
 use ve_theme::icons::ph;
 use ve_theme::{Tip, Tokens};
-use ww_si::Millis;
 
 /// The entry that a click on the sign stands for.
 const RECORD_ON: &str = "recording.record_on";

@@ -3119,11 +3119,14 @@ name = "sw_log"
 version = "0.37.0-beta.2"
 dependencies = [
  "defmt-parser",
+ "futures-channel",
  "jiff",
  "object",
+ "serde",
  "serde_json",
  "sw_describe",
  "sw_tree",
+ "toml",
  "wire_weaver",
  "ww_log",
  "ww_si",
