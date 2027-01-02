@@ -10,7 +10,7 @@ use sw_commands::Sharer as _;
 use sw_settings::{Bytes, ShareSettings, ShareUpload};
 use sw_share::testing::{Dialled, Silent};
 use sw_share_api::{GuestPresence, ShareError};
-use sw_share_guest_api::{ByteRange, Generation, GuestError, SharedFileOwned};
+use sw_share_guest_api::{ByteRange, Generation, GuestError, KnockOwned, SharedFileOwned};
 use wire_weaver::call::CallError;
 use ww_iroh::{CloseReason, DialError};
 use ww_si::Millis;
@@ -141,12 +141,31 @@ async fn a_request_has_as_many_ranges_and_bytes_as_the_owner_set() {
     assert_eq!(most.bytes.len(), 1_024);
     assert_eq!(read(vec![range(0, 1); 1_025]).await, Err(Ok(GuestError::TooMuch)));
     assert_eq!(read(vec![range(0, (4 << 20) + 1)]).await, Err(Ok(GuestError::TooMuch)));
+    assert_eq!(read(vec![range(0, (255 << 10) + 1)]).await, Err(Ok(GuestError::TooMuch)));
     assert_eq!(read(vec![range(0, u32::MAX); 1_024]).await, Err(Ok(GuestError::TooMuch)));
     let past = u32::try_from(file.end.get() + 1).expect("a small file");
     assert_eq!(read(vec![range(0, past)]).await, Err(Ok(GuestError::OutOfRange)), "past the final end");
     assert_eq!(read(vec![range(u64::MAX, 1)]).await, Err(Ok(GuestError::OutOfRange)));
     assert_eq!(read(vec![range(0, 0)]).await, Err(Ok(GuestError::OutOfRange)));
     assert_eq!(read(Vec::new()).await, Err(Ok(GuestError::OutOfRange)));
+}
+
+/// As many bytes as the owner's PC says with its yes come in one answer, also where its settings allow more.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_longest_answer_the_owner_allows_goes_out() {
+    let pc = Pc::within(ShareSettings { answer_max: Bytes::new(4 << 20), ..ShareSettings::default() });
+    let (share, link) = pc.link().await;
+    let guest = pc.guest((share, &link), "Ada").await;
+    let Ok(KnockOwned::Welcome { limits, .. }) = guest.knock("Ada").await else {
+        panic!("it is let in")
+    };
+    let file = project(&guest).await;
+    let (most, whole) = (limits.len_max.get(), u32::try_from(file.end.get()).expect("a small file"));
+    let (times, rest) = (most / whole, most % whole);
+    let mut ranges = vec![range(0, whole); usize::try_from(times).expect("few")];
+    ranges.extend((rest > 0).then(|| range(0, rest)));
+    let answer = guest.read("project.wwt", file.generation, ranges).await.expect("it goes out");
+    assert_eq!(answer.bytes.len(), usize::try_from(most).expect("it fits"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

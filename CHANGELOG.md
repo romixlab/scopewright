@@ -670,6 +670,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).
 - `describe` with `full` answers for the largest commands too: it names the types it leaves out, `types` gives them. (AI-40)
 - Closing a project, removing a tape or taking a device never cuts a recording that just began: ask again (PLAT-8).
 - A log of an earlier file format goes whole once logs of its age are no longer kept (PLAT-15).

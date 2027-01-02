@@ -28,9 +28,14 @@ use ww_iroh::{Answer, Bounds, Gate, GateError, KeyAnswer, Refused, same_secret};
 const CONNECTIONS_PER_GUEST_MAX: u16 = 2;
 /// Streams one connection may have at once; the guest's app uses one.
 const STREAMS_MAX: u16 = 2;
-/// The bounds of [ShareSettings::answer_max]: a block of a file and a list of files fit, and the answer fits the longest
-/// message a guest takes.
-const ANSWER_MAX: (Bytes<u64>, Bytes<u64>) = (Bytes::new(sw_share_guest_api::READ_LEN_MIN.get() as u64), Bytes::new(7 << 20));
+/// What an answer holds beside the bytes read.
+const ANSWER_HEAD_MAX: Bytes<u64> = Bytes::new(1 << 10);
+/// The bounds of [ShareSettings::answer_max]. A connection has one longest message for both ways, and this PC takes none over
+/// [sw_share_guest_api::REQUEST_LEN_MAX], so a longer answer would not go out.
+const ANSWER_MAX: (Bytes<u64>, Bytes<u64>) = (
+    Bytes::new(sw_share_guest_api::READ_LEN_MIN.get() as u64),
+    Bytes::new(sw_share_guest_api::REQUEST_LEN_MAX.get() as u64 - ANSWER_HEAD_MAX.get()),
+);
 /// Longest sleep between two looks at the clocks.
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 

@@ -203,7 +203,7 @@ fn config_show_names_the_origin_of_each_value() {
         "share.proof_wait = 10  # default".to_owned(),
         "share.requests_max = 16  # default".to_owned(),
         "share.ranges_max = 1024  # default".to_owned(),
-        "share.answer_max = 4194304  # default".to_owned(),
+        "share.answer_max = 261120  # default".to_owned(),
         r#"share.upload = "half"  # default"#.to_owned(),
         "share.name_max = 32  # default".to_owned(),
         "share.cache_max = 2147483648  # default".to_owned(),
