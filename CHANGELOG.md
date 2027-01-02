@@ -676,6 +676,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- No control of the Share panel is cut at the left panel's usual width (SHR-1).
 - A CAN panel opened by a log's file and bus shows its frames instead of "No device is connected" (CAN-5).
 - A panel stays in Arrange while its file is rewritten; a shown file never mixes two versions (DEV-43).
 - A saved project whose file does not open again is shown open to read, and the save says so (REC-27).

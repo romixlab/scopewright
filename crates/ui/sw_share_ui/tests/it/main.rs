@@ -22,6 +22,11 @@ type Panel = Harness<'static, SharePanel>;
 
 /// The panel over `links`, or over none where the app shares nothing.
 fn panel(links: Option<&Arc<MadeUp>>) -> Panel {
+    panel_of(links, 520.0)
+}
+
+/// [panel], `width` wide.
+fn panel_of(links: Option<&Arc<MadeUp>>, width: f32) -> Panel {
     let clock = Arc::new(SystemClock::new());
     let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
@@ -35,7 +40,7 @@ fn panel(links: Option<&Arc<MadeUp>>) -> Panel {
         panel.ui(ui, Some(&ShareSettings::default()));
         panel.dialog_ui(ui.ctx());
     };
-    let mut h = sw_ui_testkit::settled(vec2(520.0, 900.0), manual, ui, SharePanel::new(&commands, api));
+    let mut h = sw_ui_testkit::settled(vec2(width, 900.0), manual, ui, SharePanel::new(&commands, api));
     h.run_steps(4);
     h
 }
@@ -62,6 +67,26 @@ fn it_says_what_a_guest_sees_and_why_an_unsaved_project_is_not_shared() {
     }
     assert!(h.get_by_role_and_label(Role::Button, "Make a link").accesskit_node().is_disabled());
     assert!(h.get_by_role_and_label(Role::Button, "End all links").accesskit_node().is_disabled());
+}
+
+#[test]
+fn at_the_usual_width_of_the_left_panel_no_control_is_cut() {
+    let width = ve_theme::Tokens::default().chrome.side_panel_default;
+    let links = Arc::new(MadeUp::default());
+    links.set(vec![share(1, SharePhase::Live, vec![])], vec![]);
+    let h = panel_of(Some(&links), width);
+    let controls = [
+        "Goes on after a close or a restart",
+        "Ask me about each newcomer",
+        "Guests see each other",
+        "Until I end it",
+        "Make a link",
+        "End all links",
+    ];
+    for control in controls {
+        let rect = h.get_by_label(control).rect();
+        assert!(rect.left() >= 0.0 && rect.right() <= width, "{control} at {rect} in a panel {width} wide");
+    }
 }
 
 #[test]

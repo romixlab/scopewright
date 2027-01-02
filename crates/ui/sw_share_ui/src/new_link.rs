@@ -13,6 +13,9 @@ use ww_si::Secs;
 /// The lives offered beside the one of the settings.
 const LIVES: [Secs<u32>; 3] = [Secs::new(3_600), Secs::new(4 * 3_600), Secs::new(24 * 3_600)];
 
+/// The switch of a link that is kept. A switch is one line: a longer one is cut at the left panel's usual width.
+const GOES_ON: &str = "Goes on after a close or a restart";
+
 /// What the person chose for the next link; `None`: as the settings say.
 #[derive(Default)]
 pub(crate) struct NewLink {
@@ -52,8 +55,8 @@ impl NewLink {
             self.life = Some(life);
         }
         let mut is_kept = self.kept.unwrap_or(settings.keep);
-        let kept = Switch::new(&mut is_kept, "Goes on after the project is closed or the app restarts").tooltip(
-            "On: the link comes back when Scopewright starts again, until its time is over or you end it. Off: closing the project or \
+        let kept = Switch::new(&mut is_kept, GOES_ON).tooltip(
+            "On: the link outlives the project's close and comes back when Scopewright starts again, until its time is over or you end it. Off: closing the project or \
              the app ends it",
         );
         if ui.add(kept).changed() {
