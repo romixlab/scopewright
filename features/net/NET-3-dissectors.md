@@ -24,5 +24,5 @@ A dissector is one file of `sw_dissect` and one line in its list. It claims its 
 - Done: Ethernet, VLAN, ARP, IPv4, IPv6 with its extension headers, ICMP, ICMPv6, TCP and UDP.
 - Bytes that no dissector claims show as data.
 - A layer has a lane once a packet has it; so have the connections and the troubles. The tracks without an item stay on the
-  list of `capture.tracks` (`DecoderKind::showing_found`). Test: `sw_commands_tests/tests/it/packets.rs`.
+  list of `capture.tracks` with their output in the name (`DecoderKind::showing_found`, `TrackNames`). Test: `sw_commands_tests/tests/it/packets.rs`.
 - A cut or damaged frame shows what was read; the `troubles` track says what is wrong and where.

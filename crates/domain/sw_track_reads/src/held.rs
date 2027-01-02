@@ -14,7 +14,7 @@ use std::sync::Arc;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeId, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::{Described, is_grid, track_def_id};
 use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError, Tracks};
-use sw_capture::{ClockKey, ClockPlace, DEVICE_DIMENSION, DeviceSource, StoreNote, Tick, TrackShape, is_taken_off};
+use sw_capture::{ClockKey, ClockPlace, DEVICE_DIMENSION, DeviceSource, StoreNote, Tick, TrackNames, TrackShape, is_taken_off};
 use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
 use sw_describe::Describers;
 use sw_devices::Feed;
@@ -220,6 +220,7 @@ impl Held {
         }
         let computed_from = self.inputs_of(run.id);
         let names = self.store.clock_names();
+        let called = TrackNames::of(&described);
         let mut found: Vec<(u8, Found)> = Vec::with_capacity(described.tracks.len());
         // the numbers of a feed beside the track it filled, which the store reads for itself
         let mut own: BTreeSet<TrackId> = described.own_tracks().collect();
@@ -243,7 +244,7 @@ impl Held {
             let info = TrackInfoOwned {
                 track: TrackRef { run: run.id, track: id },
                 source: source_of(def, source.as_ref()),
-                name: name(self.lanes.get(id).map_or(def.label.as_str(), |lane| lane.display.as_str())),
+                name: name(&called.name(self.lanes.get(id), def)),
                 file: run.file.as_deref().map(name),
                 computed_from: MaxLen::new(computed_from.clone()).expect("cut to COMPUTED_FROM_MAX"),
                 kind: kind_of(def, source.as_ref()),

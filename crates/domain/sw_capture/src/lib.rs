@@ -59,6 +59,7 @@ pub use events::EventsTrack;
 pub use finish::Unwritten;
 pub use in_file::{FILE_ROLE, path_in_file};
 pub use kept_off::{is_kept_off, is_taken_off, runs_on_timeline};
+pub use lanes::TrackNames;
 pub use late::{RunWithLate, home_of};
 pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
