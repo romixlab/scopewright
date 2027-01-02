@@ -370,6 +370,7 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
         at_limit: if captures.drops() { AtLimit::DropOldest } else { AtLimit::Stop },
         dropped: held.map_or(Bytes::new(0), |held| held.dropped),
         full_in: full_in.filter(|_| held.is_some() && !on_disk(&captures)),
+        unwritten: crate::finishing::unwritten(session, &captures),
     }
 }
 

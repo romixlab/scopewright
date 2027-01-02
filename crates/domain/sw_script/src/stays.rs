@@ -149,6 +149,7 @@ pub const STAYS: &[&str] = &[
     "session.project.close",
     "session.project.delete_off_timeline",
     "session.project.discard_and_close",
+    "session.project.give_up_unwritten",
     "session.project.off_timeline",
     "session.project.storage",
     "session.reset_demo",

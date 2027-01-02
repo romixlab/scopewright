@@ -69,7 +69,7 @@ struct State {
     attached: BTreeMap<String, Attached>,
     /// The tracks in pieces of their own of the runs written: those a rule can let go of.
     alone: Vec<(RunId, TrackId)>,
-    /// Those of them whose newest part lies on the disk too, where the rule asks for the kept parts alone.
+    /// Those of them whose newest part goes to the disk as it is recorded.
     writes_window: BTreeSet<(RunId, TrackId)>,
     early: Vec<Early>,
 }
@@ -153,8 +153,8 @@ impl Keeps {
         self.state().alone.contains(&at)
     }
 
-    /// Whether the disk holds the newest part of the track `at`, where its rule asks for the kept parts alone: so the store said
-    /// when it took the rule.
+    /// Whether the newest part of the track `at` goes to the disk as it is recorded, as the store said when it took the rule. Else
+    /// it is in RAM alone until its run closes.
     pub fn writes_window(&self, at: (RunId, TrackId)) -> bool {
         self.state().writes_window.contains(&at)
     }

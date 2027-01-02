@@ -10626,6 +10626,7 @@ dependencies = [
  "eventfull_reader_module",
  "eventfull_show_api",
  "eventfull_step_module",
+ "eventfull_store",
  "eventfull_table_program",
  "eventfull_table_testkit",
  "eventfull_time",

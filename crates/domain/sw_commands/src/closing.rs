@@ -63,7 +63,7 @@ fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Repl
 }
 
 /// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save, its
-/// runs too; `captures`, when given, replace the tapes. The store they lay in closes.
+/// runs too; `captures`, when given, replace the tapes. The store they lay in closes, once the disk has all of its runs.
 fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Reply<()> {
     // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
     #[cfg(not(target_arch = "wasm32"))]
@@ -73,6 +73,9 @@ fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Re
     tapes.stop_recording(now);
     session.settled(&tapes);
     tapes.close_runs(now).map_err(tape_error)?;
+    // [crate::finishing::settle] wrote it already; what came since may still be refused, and the session keeps its store then
+    let ended = tapes.captures().finish();
+    ended.map_err(|error| crate::finishing::refused(session, tapes.captures(), &error))?;
     if saved {
         tapes.take_back().map_err(|e| io("taken back", &e))?;
         tapes.drop_unsaved_runs().map_err(tape_error)?;
@@ -91,7 +94,7 @@ fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Re
 
 /// The store in RAM of a new untitled project of `session`, on a clock of its own, never the one the project it
 /// held before leaves behind: the two could not be compared else (PLAT-35).
-fn fresh(session: &Session) -> Reply<Captures> {
+pub(crate) fn fresh(session: &Session) -> Reply<Captures> {
     let limits = *locked(&session.limits);
     let wall_zero = session.clock.wall_zero();
     let generation = session.stores.load(Ordering::Acquire);

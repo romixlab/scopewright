@@ -50,9 +50,9 @@ const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 /// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), takes what every project uses for good
 /// (DATA-8), takes the guard off a device (SCR-10), says how the window plays, whom
 /// the view follows (AI-5), what this PC plays by itself (SCR-13), which scripts hold text of an agent on
-/// another PC (AI-32), or who looks at a project from another PC (SHR-1). The reads
+/// another PC (AI-32), loses data that the disk refuses (REC-27), or who looks at a project from another PC (SHR-1). The reads
 /// of `share` are among them: a link is its secret, and what guests call themselves is for no agent to follow.
-const PERSON_ONLY: [(&str, &str); 29] = [
+const PERSON_ONLY: [(&str, &str); 30] = [
     ("share", "list"),
     ("share", "start"),
     ("share", "link"),
@@ -77,6 +77,7 @@ const PERSON_ONLY: [(&str, &str); 29] = [
     ("scripts", "far_texts"),
     ("scripts", "clear_far_texts"),
     ("scripts.start", "set"),
+    ("session.project", "give_up_unwritten"),
     ("view", "follow"),
     ("view", "next"),
     ("view", "pause_follow"),

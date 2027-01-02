@@ -17,6 +17,7 @@ use crate::attaching::enter;
 use crate::attaching::leaving;
 use crate::closing;
 use crate::cutting::Saw;
+use crate::finishing;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::making::make;
 #[cfg(not(target_arch = "wasm32"))]
@@ -164,8 +165,8 @@ pub(crate) async fn end_shared(process: &Process, id: SessionId) -> Reply<()> {
 }
 
 /// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module. Its scripts end
-/// first, while they are still bound to it, then what was allowed or asked for it; a refused close changes nothing. Refused too
-/// where a recording began since the gate judged the call.
+/// first, while they are still bound to it, then what was allowed or asked for it; a refused close changes nothing, but one a full
+/// disk refuses ended the scripts and the recording (REC-27). Refused too where a recording began since the gate judged the call.
 pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
     let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
     let checked = reaching::checked(process, cx, path)?;
@@ -184,6 +185,9 @@ async fn end(process: &Process, cx: &CallContext, (session, saw): (Arc<Session>,
         return Ok(());
     }
     // Its scripts took their time: nothing has changed when it is refused now.
+    closing::may_close(&session, discard)?;
+    // what a keep rule holds in RAM: the disk may refuse it, and the session stays then
+    finishing::settle(&session, &saw, discard).await?;
     closing::may_close(&session, discard)?;
     let left = sw_scripts::left_by(process, &session);
     let widgets = layouts::widgets_of(process, &session);

@@ -221,6 +221,19 @@ impl Project {
         self.read_only = false;
     }
 
+    /// The session shows the project open to read from now on.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn only_read(&mut self) {
+        self.read_only = true;
+    }
+
+    /// The session goes on untitled. The project's files stay as they are, an untitled one's too: the next start offers it back.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn leave_behind(&mut self) {
+        self.scratch = None;
+        self.settle(None, None);
+    }
+
     /// Goes on in `opened`, the file it was just opened from. One of the untitled folder stays untitled: Save asks for
     /// a name, never writes there. One another process writes (`read_only`) is that process's scratch file, never this
     /// session's to remove.

@@ -7,6 +7,8 @@
 //! person discards closes before the quit, so a recording not saved is on its tape in the file, also when nobody could
 //! be asked, as after a SIGTERM.
 
+use crate::cutting::Saw;
+use crate::finishing;
 use crate::process::Process;
 use crate::project::Project;
 use crate::project::close;
@@ -17,18 +19,20 @@ use std::sync::atomic::Ordering;
 use sw_api::sw_api_types::SessionId;
 use sw_capture::Captures;
 use sw_session::Tapes;
+use sw_session_api::SessionError;
 use sw_session_host::lock::locked;
+use wire_weaver::call::CallError;
 
 /// An open session a quit asks about or waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unfinished {
     /// The session.
     pub session: SessionId,
-    /// Whether a save of it runs, so it may have nothing unsaved at its end.
+    /// Whether a save of it or the write of its last data runs, so it may have nothing unsaved at its end.
     pub saving: bool,
 }
 
-/// The open sessions with unsaved changes or a save that runs, oldest first.
+/// The open sessions with unsaved changes, a save that runs, or data that the disk has not got yet (REC-27), oldest first.
 pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
     let mut left = Vec::new();
     for session in process.sessions() {
@@ -37,11 +41,23 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
         // no disk to save to
         #[cfg(target_arch = "wasm32")]
         let saving = false;
-        if saving || session.info().unsaved {
+        let unwritten = session.tapes().captures().unwritten();
+        let saving = saving || unwritten.is_some_and(|unwritten| unwritten.is_writing);
+        if saving || unwritten.is_some() || session.info().unsaved {
             left.push(Unfinished { session: session.id, saving });
         }
     }
     left
+}
+
+/// Ends the recordings and the runs of every open session with a keep rule, and writes what they hold in RAM only, before a
+/// quit: afterwards [quit] has nothing to wait for. Fails at the first session whose disk refuses it, which is named and loses
+/// nothing: the person decides, or the app stays open.
+pub(crate) async fn finish(process: &Process) -> Result<(), (SessionId, CallError<SessionError>)> {
+    for session in process.sessions() {
+        finishing::settle(&session, &Saw::ANY, false).await.map_err(|error| (session.id, error))?;
+    }
+    Ok(())
 }
 
 /// Ends every open session of `process`, one after the other. A spill or a save that runs goes on to its end first, as
@@ -117,6 +133,7 @@ fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'
     let captures = tapes.captures().clone();
     session.swapped(&tapes);
     drop(tapes);
+    last_written(&captures);
     let Some(project) = project.filter(|project| project.untitled_now()) else {
         return leave(&captures);
     };
@@ -127,6 +144,17 @@ fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'
     leave(&captures);
     if dropped {
         project.drop_scratch();
+    }
+}
+
+/// Writes what the ended runs of `captures` hold in RAM only. The process ends and nobody can be asked any more, so what the
+/// disk refuses ends as a hole that says so, and the log tells how much.
+fn last_written(captures: &Captures) {
+    let Err(error) = captures.finish() else { return };
+    marks::project_failed("finished", &error);
+    match captures.give_up(|_| true) {
+        Ok(lost) => logweaver_marks::warn!(name: "project.data_lost", "{bytes} bytes the disk refused were lost", bytes = lost.get()),
+        Err(error) => marks::project_failed("finished", &error),
     }
 }
 

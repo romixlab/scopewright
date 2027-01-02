@@ -16,6 +16,7 @@
 //! ([crate::joining]): at a save once no recording runs, and before a copy. At such a save a store that moved from memory to the
 //! project's file is opened from there too, as only then a keep rule works in it ([joining::opened_in_place]).
 
+use crate::finishing;
 use crate::joining;
 use crate::project::{self, NO_FILES, Saved};
 use crate::spilling::Claim;
@@ -49,6 +50,7 @@ pub const TASK: &str = "sw-save";
 /// The steps of a save, as its job shows them, and how far each is into it.
 const STORING: (&str, u16) = ("storing the tapes", 0);
 const SEALING: (&str, u16) = ("sealing the project", 200);
+const WRITING: (&str, u16) = ("writing what was in RAM only", 250);
 const MOVING: (&str, u16) = ("moving the project", 400);
 const COPYING: (&str, u16) = ("copying the project", 400);
 const JOINING: (&str, u16) = ("joining the project's pieces into one file", 300);
@@ -187,14 +189,15 @@ pub(crate) async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId),
     let captures = session.change_tapes(|tapes| stored(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
+    written(session, job, &captures).await?;
     if joining::is_folder(&captures) && session.tapes().recording().is_none() {
         step(session, job, JOINING).await;
         joining::join(session, &captures)?;
         sw_jobs::recipes::resume((session, actor));
     }
-    joining::opened_in_place(session, (job, actor));
+    let again = joining::opened_in_place(session, (job, actor));
     state::moved(session);
-    Ok(())
+    again
 }
 
 /// Saves the project to the new project file `file` and goes on in it. A copy of a project on disk takes its finished
@@ -219,9 +222,9 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), (file, layo
     if let Some(project) = locked(&session.project).as_mut() {
         project.settle(Some(saved), None);
     }
-    joining::opened_in_place(session, (job, actor));
+    let again = joining::opened_in_place(session, (job, actor));
     state::moved(session);
-    Ok(())
+    again
 }
 
 /// Stores the tapes of `session`, which lie in RAM or spilled, seals them, and moves them to a new project file `to`,
@@ -251,6 +254,7 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     let captures = session.change_tapes(|tapes| closed(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
+    written(session, job, &captures).await?;
     let captures = joined(session, job, captures).await?;
     step(session, job, COPYING).await;
     let mut copy = project::copied(&captures, to, app_session)?;
@@ -262,7 +266,7 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
         // Written to during the copy: the copy misses it.
         drop(copy);
         sw_data_commands::end_all(session);
-        copy = copied_again(&mut tapes, (session.clock.now(), &recipes), to, app_session)?;
+        copy = copied_again((session, &mut tapes), &recipes, to, app_session)?;
     }
     let mut copied = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
     let left = tapes.captures().clone();
@@ -277,12 +281,13 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     Ok(())
 }
 
-/// Removes the copy at `to`, closes the runs of `tapes` at `now`, stores them and `recipes`, seals them and copies
+/// Removes the copy at `to`, closes the runs of `tapes`, those of `session`, stores them and `recipes`, seals them and copies
 /// their project to `to` again.
-fn copied_again(tapes: &mut Tapes, (now, recipes): (SessionTime, &Recipes), to: &Path, app_session: u64) -> Reply<Captures> {
+fn copied_again((session, tapes): (&Session, &mut Tapes), recipes: &Recipes, to: &Path, app_session: u64) -> Reply<Captures> {
     project::discard(to);
-    let captures = closed(tapes, now, recipes)?;
+    let captures = closed(tapes, session.clock.now(), recipes)?;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
+    captures.finish().map_err(|error| finishing::refused(session, &captures, &error))?;
     project::copied(&captures, to, app_session)
 }
 
@@ -295,6 +300,15 @@ async fn joined(session: &Session, job: JobId, captures: Captures) -> Reply<Capt
     step(session, job, JOINING).await;
     joining::join(session, &captures)?;
     Ok(session.tapes().captures().clone())
+}
+
+/// Writes what the ended runs of `captures` hold in RAM only (REC-27). The tapes are stored and sealed by then, so a disk
+/// without room for this fails a save that kept all the rest.
+async fn written(session: &Session, job: JobId, captures: &Captures) -> Reply<()> {
+    if captures.unwritten().is_some() {
+        step(session, job, WRITING).await;
+    }
+    finishing::finish(session, captures).await
 }
 
 /// Closes the runs of `tapes` at `now`, then stores them and `recipes` as [stored] does.

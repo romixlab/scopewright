@@ -150,9 +150,14 @@ pub struct Session {
     /// The space left on the disk of its data (REC-1).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) disk: crate::disk::Disk,
+    /// The next so many opens of its project in place fail, for a test of what follows then ([crate::joining]).
+    #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+    pub(crate) opens_fail: std::sync::atomic::AtomicU32,
     /// Whether the store closes as soon as files are deleted from it, for a test of what fails then ([crate::freeing]).
     #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
     pub(crate) closes_after_freeing: AtomicBool,
+    /// The room that its disk lacked as it last refused what ended runs hold in RAM ([crate::finishing]).
+    pub(crate) missing: Mutex<Option<sw_settings::Bytes>>,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -276,6 +281,9 @@ impl Session {
             moves: crate::moves::Moves::default(),
             #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
             closes_after_freeing: AtomicBool::new(false),
+            #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+            opens_fail: std::sync::atomic::AtomicU32::new(0),
+            missing: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             takes: sw_recording::sound_take::Takes::default(),
             #[cfg(not(target_arch = "wasm32"))]

@@ -70,6 +70,7 @@ mod fake_tiler;
 #[cfg(feature = "test-support")]
 mod fake_videographer;
 mod far_reads;
+mod finishing;
 mod firmware_host;
 mod following;
 #[cfg(not(target_arch = "wasm32"))]

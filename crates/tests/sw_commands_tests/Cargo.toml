@@ -83,6 +83,7 @@ eventfull_query = { workspace = true }
 # how items are shown, as a look answers (SCR-12)
 eventfull_time = { workspace = true }
 eventfull_show_api = { workspace = true, features = ["std"] }
+eventfull_store = { workspace = true, features = ["fakes"] }
 eventfull_view = { workspace = true }
 eventfull_table_testkit = { workspace = true }
 # how a lane reads a recorded channel (ADC-1)

@@ -14,6 +14,8 @@ use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// The `project` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct ProjectLevel<'a> {
@@ -89,6 +91,10 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
 
     async fn storage(&self, cx: &CallContext) -> Reply<StorageOwned> {
         Ok(self.process.session(cx)?.storage())
+    }
+
+    async fn give_up_unwritten(&self, cx: &CallContext, seen: Count<Byte, u64>) -> Reply<Count<Byte, u64>> {
+        crate::finishing::give_up(&*self.process.session(cx)?, seen).await
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]

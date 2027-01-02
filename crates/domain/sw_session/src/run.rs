@@ -289,7 +289,7 @@ impl Run {
     }
 
     /// Ends it at `now` and closes its writer; whether its end was set by this. The store ends a run only once its
-    /// lanes' writers are gone.
+    /// lanes' writers are gone. What the run holds in memory only is left to [Captures::finish].
     pub(crate) fn close(&mut self, now: SessionTime) -> Result<bool, CaptureError> {
         let Some(capture) = self.capture.take() else { return Ok(false) };
         if let Some(who) = &mut self.who {
@@ -303,7 +303,7 @@ impl Run {
         let ended = self.end.is_none();
         self.end.get_or_insert(now);
         self.hold_items();
-        capture.close()?;
+        capture.end()?;
         Ok(ended)
     }
 
