@@ -7,7 +7,7 @@ use crate::server::tool;
 use crate::{FaceError, Oversized, Root, json_text, short};
 use rmcp::model::{JsonObject, Tool as McpTool, ToolAnnotations};
 use serde_json::{Map, Value, json};
-use sw_settings::McpSettings;
+use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::CallContext;
 use ww_json::schema::DIALECT;
 use ww_self::ApiItemKindOwned;
@@ -22,7 +22,8 @@ pub(crate) fn describe_tool(limits: &McpSettings, read: ToolAnnotations) -> McpT
             "properties": {
                 "path": { "type": "string", "description": "One command's path." },
                 "paths": { "type": "array", "items": { "type": "string" }, "maxItems": limits.batch_max, "description": "Several, in one answer." },
-                "full": { "type": "boolean", "description": "Every field and error with its docs, as JSON Schema." }
+                "full": { "type": "boolean", "description": "Every field and error with its docs, as JSON Schema." },
+                "types": { "type": "array", "items": { "type": "string" }, "description": "With `full`: these types alone, such as an answer's `left_out`." }
             }
         }),
         read,
@@ -35,14 +36,22 @@ struct Asked<'a> {
     /// `paths` was given: the answer is a list, of one command too.
     is_list: bool,
     is_full: bool,
+    /// The types asked for alone; empty for the commands themselves.
+    types: Vec<&'a str>,
 }
 
 impl<'a> Asked<'a> {
     fn of(args: &'a JsonObject, limits: &McpSettings) -> Result<Self, FaceError> {
         const WHICH: FaceError = FaceError::Request("`describe` takes `path`, a string, or `paths`, a list of them");
+        const TYPES: FaceError = FaceError::Request("`types` is a list of names and goes with `full`");
         let is_full = match args.get("full") {
             None | Some(Value::Null) => false,
             Some(full) => full.as_bool().ok_or(FaceError::Request("`full` is true or false"))?,
+        };
+        let types = match args.get("types") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(types)) if is_full => types.iter().map(Value::as_str).collect::<Option<_>>().ok_or(TYPES)?,
+            Some(_) => return Err(TYPES),
         };
         let (paths, is_list) = match (args.get("path"), args.get("paths")) {
             (Some(Value::String(path)), None) => (vec![path.as_str()], false),
@@ -52,11 +61,12 @@ impl<'a> Asked<'a> {
         if paths.is_empty() || paths.len() > limits.batch_max.get() {
             return Err(FaceError::Count { of: "paths", max: limits.batch_max });
         }
-        Ok(Self { paths, is_list, is_full })
+        Ok(Self { paths, is_list, is_full, types })
     }
 }
 
-/// The commands `args` name, each type they share told once.
+/// The commands `args` name, each type they share told once. A whole answer over the limit leaves out its largest types and
+/// names them, and `types` asks for those.
 pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, limits: &McpSettings) -> Result<Value, FaceError> {
     let asked = Asked::of(args, limits)?;
     let mut told = Vec::with_capacity(asked.paths.len());
@@ -66,6 +76,10 @@ pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, l
         let target = catalogue::resolve(root, cx, path).await?;
         told.push(command(&target, asked.is_full, (&mut named, &mut defs))?);
     }
+    if !asked.types.is_empty() {
+        let out = json!({ "$schema": DIALECT, "$defs": defs.only(&asked.types)? });
+        return fitting(out, limits);
+    }
     let mut out = if asked.is_list {
         Map::from_iter([("commands".to_owned(), told.into_iter().map(Value::Object).collect())])
     } else {
@@ -73,12 +87,40 @@ pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, l
     };
     if asked.is_full {
         out.insert("$schema".to_owned(), json!(DIALECT));
-        out.insert("$defs".to_owned(), Value::Object(defs.into_map()));
         named.write_errors(&mut out);
+        let (defs, left_out) = within(defs.into_map(), size_of(&Value::Object(out.clone())), limits);
+        out.insert("$defs".to_owned(), Value::Object(defs));
+        if !left_out.is_empty() {
+            out.insert(LEFT_OUT.to_owned(), json!(left_out));
+        }
     } else {
         named.write_types(&mut out);
     }
-    let out = Value::Object(out);
+    fitting(Value::Object(out), limits)
+}
+
+/// The names of the types a whole answer has no room for.
+const LEFT_OUT: &str = "left_out";
+
+/// Those of `defs` that fit in an answer beside what already takes `taken`, and the names of the others: the largest go first,
+/// as few as will do.
+fn within(mut defs: Map<String, Value>, taken: ReplySize, limits: &McpSettings) -> (Map<String, Value>, Vec<String>) {
+    let mut left_out = Vec::new();
+    let room = |defs: &Map<String, Value>, left_out: &[String]| {
+        let all = json!({ "$defs": defs, LEFT_OUT: left_out });
+        taken.get().saturating_add(size_of(&all).get()) <= limits.reply_max.get()
+    };
+    while !defs.is_empty() && !room(&defs, &left_out) {
+        let largest = defs.iter().max_by_key(|(_, schema)| size_of(schema)).map(|(name, _)| name.clone());
+        let Some(name) = largest else { break };
+        defs.shift_remove(&name);
+        left_out.push(name);
+    }
+    (defs, left_out)
+}
+
+/// `out`, where it is within the limit.
+fn fitting(out: Value, limits: &McpSettings) -> Result<Value, FaceError> {
     let size = size_of(&out);
     if size > limits.reply_max {
         return Err(FaceError::TooBig { what: Oversized::Reply, size, max: limits.reply_max });

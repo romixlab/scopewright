@@ -85,6 +85,32 @@ async fn a_reply_over_the_limit_is_refused_and_a_page_ends_before_it() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_description_over_the_limit_names_the_types_it_leaves_out_and_types_gives_them() {
+    let of = |types: Option<Value>| json!({ "path": "capture.items", "full": true, "types": types });
+    let whole = Bench::new().await.ok("describe", of(None)).await;
+    assert!(whole.get("left_out").is_none(), "all of it fits");
+    let all = whole["$defs"].as_object().expect("definitions");
+
+    let reply_max = ReplySize::new(whole.to_string().len() as u64 * 3 / 4);
+    let bench = Bench::with(McpSettings { reply_max, ..McpSettings::default() }).await;
+    let cut = bench.ok("describe", of(None)).await;
+    assert!(cut.to_string().len() as u64 <= reply_max.get());
+    let left_out = cut["left_out"].as_array().expect("names").clone();
+    let told = cut["$defs"].as_object().expect("definitions");
+    assert!(!left_out.is_empty() && told.len() + left_out.len() == all.len(), "{left_out:?}");
+    for name in left_out {
+        let one = bench.ok("describe", of(Some(json!([name])))).await;
+        let name = name.as_str().expect("a name");
+        assert_eq!(one["$defs"][name], all[name], "{name}");
+    }
+
+    let unknown = bench.error("describe", of(Some(json!(["NoSuchType"])))).await;
+    assert!(unknown.contains("names a type"), "{unknown}");
+    let short = bench.error("describe", json!({ "path": "capture.items", "types": ["A"] })).await;
+    assert!(short.contains("goes with `full`"), "{short}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_list_of_no_entries_is_refused() {
     let bench = Bench::new().await;
     let refused = bench.error("list", json!({ "limit": 0 })).await;

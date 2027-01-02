@@ -1,5 +1,6 @@
 //! The definitions the schemas of one answer share: each type once, under a name of its own.
 
+use crate::FaceError;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -40,6 +41,17 @@ impl Definitions {
 
     pub(crate) fn get(&self, name: &str) -> Option<&Value> {
         self.0.get(name)
+    }
+
+    /// Those called `names` alone.
+    ///
+    /// # Errors
+    ///
+    /// None is called so.
+    pub(crate) fn only(&self, names: &[&str]) -> Result<Map<String, Value>, FaceError> {
+        let of = |name: &&str| Some(((*name).to_owned(), self.get(name)?.clone()));
+        let found = names.iter().map(of).collect::<Option<_>>();
+        found.ok_or(FaceError::Request("`types` names a type that the commands of `path` or `paths` do not have"))
     }
 
     pub(crate) fn into_map(self) -> Map<String, Value> {
