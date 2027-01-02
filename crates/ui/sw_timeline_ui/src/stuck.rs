@@ -42,7 +42,9 @@ fn sign(waiting: &[WaitingLane], track: LaneTrack, ui: &mut Ui) -> bool {
     let sign = ui.add_enabled(!stuck.is_trying, button);
     let label = format!("Recording {word}: record on");
     sign.widget_info(|| WidgetInfo::labeled(Role::Button, !stuck.is_trying, label.as_str()));
-    let sign = Tip::new("The recording did not go on").text(told(lane, stuck)).show(sign);
+    let says = told(lane, stuck);
+    let tip = Tip::new("The recording did not go on").text(says.as_str());
+    let sign = tip.off_because(stuck.is_trying.then_some(says.as_str())).show(sign);
     ui.spacing_mut().button_padding = kept;
     sign.clicked()
 }
@@ -110,7 +112,9 @@ impl RecordOn {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::kittest::Queryable as _;
     use sw_api_types::{RoleOwned, SessionTime, SourceRefOwned, TrackId};
+    use ve_basics::calls::im_promise::{self, Runtime, Wake};
     use ww_api::prelude::MaxLen;
     use ww_si::Nanos;
 
@@ -139,6 +143,19 @@ mod tests {
         assert!(text.starts_with("Nothing was recorded since 01:00:00 UTC. pw0 is back, but rx"), "{text}");
         assert!(text.contains("5 tries: off.") && text.ends_with("onto this track."), "{text}");
         assert!(told(&lane(None), &stuck(true)).ends_with("being tried again now."));
+    }
+
+    #[test]
+    fn a_sign_that_cannot_be_clicked_says_that_it_is_off_and_why() {
+        let track = LaneTrack::from(TrackId(1));
+        let (_runtime, manual) = Runtime::manual(Wake::None, im_promise::Settings::default());
+        let draw = move |_: &mut (), ui: &mut Ui| {
+            sign(&[lane(Some(stuck(true)))], track, ui);
+        };
+        let mut h = sw_ui_testkit::settled(egui::vec2(400.0, 200.0), manual, draw, ());
+        h.get_by_label("Recording trying: record on").hover();
+        h.run_steps(60);
+        assert!(h.query_by_label_contains("Off: Nothing was recorded since").is_some(), "its card gives the reason");
     }
 
     #[test]
