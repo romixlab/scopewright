@@ -699,6 +699,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A late click on "1 call waits" opens the Agents window: the entry keeps its place for 10 s (PLAT-72).
 - Clear in the message list takes away the line of a call that was approved, refused or expired (AI-3).
 - A CAN panel opened by a log's file and bus shows its frames instead of "No device is connected" (CAN-5).
+- A change made just before a project closes is asked about; "Close failed" does not show for it (PLAT-8).
+- A change made while a saved project closes is not lost: the close is refused and the project stays open (PLAT-8).
 - A panel stays in Arrange while its file is rewritten; a shown file never mixes two versions (DEV-43).
 - A saved project whose file does not open again is shown open to read, and the save says so (REC-27).
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).

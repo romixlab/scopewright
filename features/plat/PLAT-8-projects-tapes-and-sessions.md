@@ -19,6 +19,7 @@ code:
   - crates/foundation/sw_settings/src/session.rs
   - crates/commands/sw_commands/src/process.rs
   - crates/commands/sw_commands/src/opening.rs
+  - crates/commands/sw_commands/src/closing.rs
   - crates/commands/sw_commands/src/open_refused.rs
   - crates/commands/sw_commands/src/following.rs
   - crates/commands/sw_commands/src/read_only.rs
@@ -60,6 +61,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/cuts.rs
   - crates/tests/sw_commands_tests/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/quit_ask.rs
+  - crates/product/scopewright/tests/it/close_changed.rs
   - crates/product/scopewright/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/stop.rs
   - crates/product/scopewright/tests/it/tabs.rs
@@ -133,8 +135,9 @@ time or by a marker (`sw_session`).
   the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a
   comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log has
   `session.spilled`. The File menu has Save (Ctrl+S; for an untitled session it asks as Save as does, PLAT-67), Save as… (Ctrl+Shift+S, FILE-12), Open projects folder, Recent and Close session (Ctrl+W). Closing
-  the session with unsaved changes asks Save, Discard or Cancel (plain buttons), the app's one modal. A recording
-  stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
+  the session with unsaved changes asks Save, Discard or Cancel (plain buttons), the app's one modal. A
+  change the window had not read yet, or one between the save and the close, is asked about the same way, never an error.
+  A recording stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
   of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
   closing the window waits for the save's end (`sw_session_ui/src/keep/`). The message of a save that failed turns neutral
   and offers nothing once a later save of that project works (`scopewright/src/window/messages.rs`).
@@ -236,7 +239,7 @@ time or by a marker (`sw_session`).
   takes it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
   `sw_commands/src/extract.rs`).
 - A save without a recording closes the tapes' runs, and the next act opens a new run on tape 1. A close is
-  refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
+  refused while changes are unsaved, one made while it closes too (`sw_commands/src/closing.rs`). The timeline draws the focused session's store (`Commands::stores`).
 - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
   track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
   `session.threads.user_items` lists them. A discard of a saved project takes back the entries since its last save.

@@ -117,7 +117,7 @@ pub(crate) fn texts(h: &Harness<'static, Settled>) -> String {
 
 /// The app over a session with unsaved data, the ask not open. A save asks the save dialog, which takes the free
 /// name it suggests.
-fn app_with_data(session: &TestSession) -> Harness<'static, Settled> {
+pub(crate) fn app_with_data(session: &TestSession) -> Harness<'static, Settled> {
     with_data(session);
     let mut h = app_on(session.clone());
     h.state_mut().app_mut().use_picker(Arc::new(crate::open::TakesSuggested));
@@ -191,7 +191,7 @@ fn filled_red(h: &Harness<'static, Settled>, label: &str) -> bool {
 }
 
 /// Whether some node of `h` has a label holding `text`.
-fn shows(h: &Harness<'static, Settled>, text: &str) -> bool {
+pub(crate) fn shows(h: &Harness<'static, Settled>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 

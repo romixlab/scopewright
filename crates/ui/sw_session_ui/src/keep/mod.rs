@@ -29,7 +29,7 @@ use ve_basics::calls::im_promise::Failure;
 use ve_theme::Tone;
 use ww_si::Millis;
 
-pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, QuitAnswer};
+pub use ask::{ASK_CANCEL, ASK_CHANGED, ASK_DISCARD, ASK_SAVE, ASK_TITLE, QuitAnswer};
 pub use bar::{SPILLED, STORAGE};
 pub use full::{ASK_ELSEWHERE, ASK_FULL_TITLE, ASK_TRY_AGAIN, ask_lose, ask_lose_for_good};
 pub(crate) use model::shows;
@@ -286,20 +286,8 @@ impl Keeper {
         };
         match done {
             Done::Read(shown) => {
-                let was_full = self.shown.as_ref().is_some_and(|old| old.storage.full);
-                if shown.storage.full && !was_full {
-                    let text = bar::full_text(&shown.storage);
-                    self.notice(Tone::Warn, text);
-                }
-                self.notice_spill(&shown);
-                self.notice_limit(&shown);
-                self.read_error = None;
                 let close = self.closing.take_if(|id| *id == shown.info.id).is_some();
-                if self.session() != Some(shown.info.id) {
-                    // typed for the session shown before
-                    self.path = None;
-                }
-                self.shown = Some(shown);
+                self.show(shown);
                 if close {
                     self.fire(CLOSE);
                 }
@@ -310,6 +298,23 @@ impl Keeper {
             }
             Done::Sent { command, of, result } => self.sent(command, (of, result)),
         }
+    }
+
+    /// Takes `shown`, the session as just read, with the notices of what changed since the read before.
+    fn show(&mut self, shown: Shown) {
+        let was_full = self.shown.as_ref().is_some_and(|old| old.storage.full);
+        if shown.storage.full && !was_full {
+            let text = bar::full_text(&shown.storage);
+            self.notice(Tone::Warn, text);
+        }
+        self.notice_spill(&shown);
+        self.notice_limit(&shown);
+        self.read_error = None;
+        if self.session() != Some(shown.info.id) {
+            // typed for the session shown before
+            self.path = None;
+        }
+        self.shown = Some(shown);
     }
 
     /// The command `command` was answered with `result`, for the session `of`; a save that worked is told by [Self::take_saved].
@@ -343,15 +348,13 @@ impl Keeper {
     }
 
     /// A command ended, a save one of session `of`: the ask goes on to its next step, else a save or a failure is a notice.
-    fn answered(&mut self, command: Command, (of, result): (Option<SessionId>, Result<(), Refusal>)) {
+    fn answered(&mut self, command: Command, (of, mut result): (Option<SessionId>, Result<(), Refusal>)) {
         if self.ask.as_ref().is_some_and(|ask| ask.waits_for(&command)) {
             return self.ask_answered(command, result);
         }
-        // the disk has no room: the ask says what there is to choose, as before a close with unsaved changes
-        if matches!((&result, &command), (Err(why), Command::Close { .. }) if why.is_full)
-            && let Some(id) = self.session()
+        if let (Err(why), Command::Close { .. }) = (&mut result, &command)
+            && self.asks_about(why)
         {
-            self.ask = Some(Ask::new(id, false));
             return;
         }
         match (result.map_err(|why| why.text), &command) {
@@ -363,6 +366,24 @@ impl Keeper {
             (Ok(()), Command::Close { .. } | Command::Spill | Command::GiveUp(_)) => {}
             (Err(error), _) => self.failed(&command, of, &error),
         }
+    }
+
+    /// Opens the ask where a close was refused for `why` and the person has a choice: the disk has no room, or the session
+    /// changed after the read that showed it saved. Whether it did.
+    fn asks_about(&mut self, why: &mut Refusal) -> bool {
+        // the window may show another session by now: that one is not what was to close
+        let changed = why.unsaved.take_if(|now| self.session().is_none_or(|id| id == now.info.id));
+        if changed.is_none() && !why.is_full {
+            return false;
+        }
+        if let Some(now) = changed {
+            self.show(*now);
+        }
+        let Some(id) = self.session() else { return false };
+        if self.ask.is_none() {
+            self.ask = Some(Ask::new(id, false));
+        }
+        true
     }
 
     /// Tells that `command`, a save one of session `of`, failed with `error`.

@@ -21,6 +21,7 @@ mod camera_preview;
 mod chart_cli;
 mod charts;
 mod check_cli;
+mod close_changed;
 mod closed_tiles;
 mod config_project;
 mod data_import;
