@@ -29,7 +29,7 @@ impl Captures {
         let place = self.place_of(run).ok().flatten()?;
         let judge = |track: TrackId| Some((track, self.keeps.judge(&self.store, (run, track), (role, name))?));
         let judges: Vec<_> = alone.into_iter().filter_map(judge).collect();
-        (!judges.is_empty()).then(|| KeepReader::new(self.keeps.clone(), judges, place.shift))
+        (!judges.is_empty()).then(|| KeepReader::new(self.keeps.clone(), judges, place.at))
     }
 }
 

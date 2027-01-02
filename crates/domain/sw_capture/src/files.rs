@@ -68,6 +68,7 @@ impl Captures {
         let wall = at.0.checked_add(self.session.wall_zero().0);
         let from = wall.and_then(|wall| wall.checked_add(SEGMENT_FROM.0));
         let from = from.ok_or(CaptureError::Unplaced(clock))?;
+        // TODO(FILE-38): S2 places a file's clock with the length of its step
         sw_session_clock::put_anchor(&self.store, &ClockMap::offset(clock, WALL_CLOCK, SEGMENT_FROM, Tick(from)))?;
         self.replace_placement()
     }

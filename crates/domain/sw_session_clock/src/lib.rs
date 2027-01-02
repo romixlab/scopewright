@@ -3,14 +3,19 @@
 //! Each session counts its own host clock from its start, under a key of its own ([SessionClock]), and anchors it to
 //! UTC ([WALL_CLOCK]): every run carries the map, and the project holds it as a manual segment from the session's
 //! open on. A project opened again places the runs of earlier sessions on the session's clock through those anchors
-//! ([Placement]), so tapes of different days do not overlap.
+//! ([Placement]), so tapes of different days do not overlap. A tick goes onto the session's clock and back through the
+//! place of its clock alone ([ClockPlace]).
 //!
 //! A project saved before has its runs on [HOST_CLOCK] and no anchor. Its anchor is estimated once from the file's
 //! time, which is when its last run ended at the latest ([is_estimated]).
 
+mod clock_place;
+
+pub use clock_place::{ClockPlace, OtherSteps};
+
 use eventfull_core::{CallOwned, ClockRef, PutMapSegment, RunId};
 use eventfull_store::{ClockGraph, ClockNames, Store, StoreError};
-use eventfull_time::{At, Clock, ClockError, ClockKey, ClockMap, ClockOrigin, MapSegment, Rate, Rounding, Tick, Ticks};
+use eventfull_time::{Clock, ClockError, ClockKey, ClockMap, ClockOrigin, MapSegment, Rate, Tick};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use ww_si::Magnitude;
@@ -98,10 +103,10 @@ pub fn is_estimated(clock: ClockKey) -> bool {
     clock == HOST_CLOCK
 }
 
-/// Where the clocks of a project's runs sit on the session's clock: the ticks to add to one of theirs.
+/// Where the clocks of a project's runs sit on the session's clock.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Placement {
-    shifts: BTreeMap<ClockKey, Ticks>,
+    places: BTreeMap<ClockKey, ClockPlace>,
     names: Arc<ClockNames>,
 }
 
@@ -113,26 +118,25 @@ impl Placement {
 
     /// The same places by `names`, which know the runs begun since.
     pub fn renamed(&self, names: Arc<ClockNames>) -> Self {
-        let shifts = self.shifts.iter().map(|(clock, shift)| (names.renamed(*clock, &self.names), *shift)).collect();
-        Self { shifts, names }
+        let places = self.places.iter().map(|(clock, place)| (names.renamed(*clock, &self.names), *place)).collect();
+        Self { places, names }
     }
 
-    /// [Self::shift] of the clock that `clock`, as a comment or a marker keeps it, means; `None` also for one of a
+    /// [Self::place] of the clock that `clock`, as a comment or a marker keeps it, means; `None` also for one of a
     /// recording that the project does not know.
-    pub fn shift_of(&self, clock: ClockRef) -> Option<Ticks> {
-        self.shift(self.names.resolve(clock)?)
+    pub fn place_of(&self, clock: ClockRef) -> Option<ClockPlace> {
+        self.place(self.names.resolve(clock)?)
     }
 
-    /// The ticks to add to a tick of `clock` to place it on the session's clock; `None` for a clock with no route to
-    /// it.
-    pub fn shift(&self, clock: ClockKey) -> Option<Ticks> {
-        self.shifts.get(&clock).copied()
+    /// Where `clock` sits on the session's clock; `None` for a clock with no route to it.
+    pub fn place(&self, clock: ClockKey) -> Option<ClockPlace> {
+        self.places.get(&clock).copied()
     }
 
     /// Each clock placed, as a map onto `session`, the session's own: that one has none.
     pub fn maps(&self, session: ClockKey) -> Vec<ClockMap> {
-        let others = self.shifts.iter().filter(|(clock, _)| **clock != session);
-        others.map(|(clock, shift)| ClockMap::offset(*clock, session, Tick(0), Tick(shift.0))).collect()
+        let others = self.places.iter().filter(|(clock, _)| **clock != session);
+        others.map(|(clock, place)| place.map(*clock, session)).collect()
     }
 }
 
@@ -141,14 +145,14 @@ impl Placement {
 pub struct RunPlace {
     /// The clock its tracks count.
     pub clock: ClockKey,
-    /// The ticks to add to a tick of it to place it on the session's clock.
-    pub shift: Ticks,
+    /// Where that clock sits on the session's.
+    pub at: ClockPlace,
 }
 
 impl RunPlace {
     /// Where a run of the session itself sits on `clock`, the session's: where it counts.
     pub fn own(clock: ClockKey) -> Self {
-        Self { clock, shift: Ticks(0) }
+        Self { clock, at: ClockPlace::SESSION }
     }
 
     /// Whether the place is estimated ([is_estimated]).
@@ -189,19 +193,19 @@ pub fn place(store: &Store, session: SessionClock, file_time: Option<Tick>) -> R
 /// [StoreError] when the graph or a run cannot be read.
 pub fn place_read(store: &Store, session: SessionClock, file_time: Option<Tick>) -> Result<Placement, StoreError> {
     let graph = store.clock_graph()?;
-    let on_session = |wall: Tick| Ticks(wall.0.saturating_sub(session.wall_zero.0));
-    let mut shifts = BTreeMap::from([(session.key, Ticks(0))]);
+    let mut places = BTreeMap::from([(session.key, ClockPlace::SESSION)]);
     for clock in graph.clocks().filter(|clock| *clock != WALL_CLOCK) {
-        if let Ok(on) = graph.convert(At::new(clock, Tick(0)), WALL_CLOCK, Rounding::NearestEven) {
-            shifts.insert(clock, on_session(on.mapped.at.tick));
+        if let Some(on_wall) = clock_on(&graph, clock, WALL_CLOCK) {
+            places.insert(clock, on_wall.seen_from(session.wall_zero));
         }
     }
     if let (false, Some(file_time)) = (graph.has_path(HOST_CLOCK, WALL_CLOCK), file_time)
         && let Some(end) = host_end(store)?
     {
-        shifts.insert(HOST_CLOCK, on_session(Tick(file_time.0.saturating_sub(end.0))));
+        let on_wall = ClockPlace::starting_at(Tick(file_time.0.saturating_sub(end.0)));
+        places.insert(HOST_CLOCK, on_wall.seen_from(session.wall_zero));
     }
-    Ok(Placement { shifts, names: Arc::clone(graph.names()) })
+    Ok(Placement { places, names: Arc::clone(graph.names()) })
 }
 
 /// Puts the one segment of `map` as the project's own.
@@ -243,24 +247,28 @@ fn host_end(store: &Store) -> Result<Option<Tick>, StoreError> {
 
 /// Where each clock of `graph` sits on `session`'s clock.
 pub fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
-    let mut shifts = BTreeMap::from([(session, Ticks(0))]);
+    let mut places = BTreeMap::from([(session, ClockPlace::SESSION)]);
     for clock in graph.clocks().filter(|clock| *clock != WALL_CLOCK) {
-        if let Some(on) = zero_on(graph, clock, session) {
-            shifts.insert(clock, Ticks(on.0));
+        if let Some(place) = place_on(graph, clock, session) {
+            places.insert(clock, place);
         }
     }
-    Placement { shifts, names: Arc::clone(graph.names()) }
+    Placement { places, names: Arc::clone(graph.names()) }
 }
 
-/// Where tick 0 of `clock` is on `session`'s clock; `None` without a route.
+/// Where `clock` sits on `onto`, any clock of `graph`, whose ticks stand for session times then; `None` without a route from
+/// its tick 0.
+pub fn clock_on(graph: &ClockGraph, clock: ClockKey, onto: ClockKey) -> Option<ClockPlace> {
+    ClockPlace::of_segment(graph.route(clock, onto).ok()?.map.segment_at(Tick(0))?)
+}
+
+/// Where `clock` is on `session`'s clock; `None` without a route.
 ///
 /// A session's map starts at the Unix epoch. A clock that counts the time of day has its tick 0 there too, and just
 /// before it once the PC's clock was set forward: the first segment then goes on backward.
-fn zero_on(graph: &ClockGraph, clock: ClockKey, session: ClockKey) -> Option<Tick> {
-    let route = graph.route(clock, session).ok()?;
-    if let Ok(on) = route.convert(At::new(clock, Tick(0)), Rounding::NearestEven) {
-        return Some(on.mapped.at.tick);
-    }
-    let first = route.map.segments().first().filter(|first| first.a0() > Tick(0))?;
-    first.map_line(Tick(0), Rounding::NearestEven)
+fn place_on(graph: &ClockGraph, clock: ClockKey, session: ClockKey) -> Option<ClockPlace> {
+    clock_on(graph, clock, session).or_else(|| {
+        let map = graph.route(clock, session).ok()?.map;
+        ClockPlace::of_segment(map.segments().first().filter(|first| first.a0() > Tick(0))?)
+    })
 }

@@ -4,7 +4,10 @@ The clocks of a project's sessions: each session's own, anchored to UTC, and whe
 it (PLAT-19).
 
 - `SessionClock`: a session's host clock, under a key of its own, and where its tick 0 is on UTC (`WALL_CLOCK`).
-- `Placement`: the ticks to add to a tick of each clock of a project to place it on the session's clock.
+- `ClockPlace`: where a clock sits on the session's, opaque: its ticks go to session times and back by named conversions
+  alone, rounded as the name says. A session time the run does not count has no tick. `of_nanoseconds` refuses a clock of
+  other steps, with the reason.
+- `Placement`: the place of each clock of a project.
 - `RunPlace`: where one run sits on the session's clock.
 - `place`: anchors a session in a store and places the runs there; `place_read` does so in a store opened to read.
 - `HOST_CLOCK`: the clock of a project saved before each session had its own; its place is estimated
