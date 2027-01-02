@@ -40,7 +40,14 @@ pub trait Describe: Send + Sync {
     /// payload that is no item of [Self::kind].
     fn describe(&self, payload: &[u8], flags: u32, digits: u8) -> Option<Description>;
 
-    /// What a lane of its items holds: the line in the lane's head. `None`, by default, shows the type's name there.
+    /// The labels of the item of `payload` where its line does not fit, longest first: the line cut shorter and shorter. A
+    /// lane takes the [short one](Description::short) only after them. None, by default.
+    fn shortened(&self, _payload: &[u8]) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// What a lane of its items holds: the line in the lane's head. `None`, by default, says their kind alone
+    /// there: `events`.
     fn holds(&self) -> Option<Holds> {
         None
     }
@@ -74,6 +81,18 @@ pub trait Describe: Send + Sync {
 #[must_use]
 pub fn meaning(fields: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
     fields.iter().find(|(field, _)| *field == name).map(|(_, meaning)| *meaning)
+}
+
+/// The most pieces of an item that [starts] begins with: more than the widest label of a lane holds.
+const LABEL_PIECES_MAX: usize = 48;
+
+/// Ever shorter starts of `pieces`, such as the bytes of an item, down to the first one alone: what [Describe::shortened] cuts a
+/// label to. Each is about an eighth shorter than the one before, so a long item has few; none is all of `pieces`.
+pub fn starts<T>(pieces: &[T]) -> impl Iterator<Item = &[T]> {
+    let shorter = |kept: &[T]| kept.len().saturating_sub((kept.len() / 8).max(1));
+    let most = shorter(pieces).min(LABEL_PIECES_MAX);
+    let first = pieces.get(..most).filter(|first| !first.is_empty());
+    std::iter::successors(first, move |kept| kept.get(..shorter(kept)).filter(|next| !next.is_empty()))
 }
 
 /// What a lane of one type of items holds.
@@ -317,6 +336,16 @@ impl Describers {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_starts_of_an_item_shrink_to_its_first_piece() {
+        let lengths = |pieces: &[u8]| starts(pieces).map(<[u8]>::len).collect::<Vec<_>>();
+        assert_eq!(lengths(&[0; 5]), [4, 3, 2, 1], "a short one loses a piece at a time");
+        assert_eq!(lengths(&[0; 20])[..3], [18, 16, 14]);
+        assert_eq!(lengths(&[0; 512]).first(), Some(&LABEL_PIECES_MAX), "a label holds no more");
+        assert_eq!(lengths(&[0; 512]).last(), Some(&1));
+        assert!(lengths(&[0]).is_empty() && lengths(&[]).is_empty(), "nothing is left to cut");
+    }
 
     struct Lengths;
 

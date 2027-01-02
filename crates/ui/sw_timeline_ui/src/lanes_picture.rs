@@ -272,7 +272,7 @@ impl Lanes {
             lanes,
             view,
             layout,
-            facts: Facts::new(Arc::clone(commands.describers())),
+            facts: Facts::of_session(commands),
             passes: 0,
         }
     }

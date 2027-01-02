@@ -677,6 +677,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A lane's head says its unit, rate or source, never a type name such as `f64`, also during a zoom (TL-320).
+- Lanes of one name, such as two I2C buses, begin their second line with what tells them apart (TL-320).
+- The lane of a DBC signal names the signal and its unit under `value` (TL-320, CAN-6).
+- An SPI transfer on a narrow span shows as many of its bytes as fit, not only how many (SPI-1, SPI-2).
+- A UART chunk on a narrow span shows as much of its text as fits, not only its length (UART-2).
 - A panel stays in Arrange while its file is rewritten; a shown file never mixes two versions (DEV-43).
 - A saved project whose file does not open again is shown open to read, and the save says so (REC-27).
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).

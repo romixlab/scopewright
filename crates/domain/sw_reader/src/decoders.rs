@@ -1,7 +1,7 @@
 //! How the timeline draws an item its type's [Describe] tells (AI-20): the act of the Who track (AI-8), the
 //! transaction of a bus's I2C track (I2C-2), a UART's received chunk (UART-2), a burst of a bursts lane (TL-15) and a
 //! CAN bus's received frame (CAN-2).
-//! Its label is the line, what `capture.items` gives an agent, and its colour the class. Its card is titled by what it
+//! Its label is the line, what `capture.items` gives an agent, or as much of it as fits, and its colour the class. Its card is titled by what it
 //! is, with its key value at the right and its main rows first; what the title says is no row. Its cells are its fields, for the event table (TL-18), and its numbers those fields that count, for the
 //! histogram (TL-19) and a rate's filter (TL-17).
 
@@ -48,6 +48,9 @@ impl Decoder for Described {
             return;
         };
         out.list_str(&told.line);
+        for label in self.0.shortened(payload) {
+            out.list_str(&label);
+        }
         if !told.short.is_empty() {
             out.list_str(&told.short);
         }
@@ -169,6 +172,11 @@ mod tests {
             Some(told)
         }
 
+        fn shortened(&self, payload: &[u8]) -> Vec<String> {
+            // one of them tells of more than its number
+            if payload == [7] { vec!["one…".to_owned()] } else { Vec::new() }
+        }
+
         fn has_rows(&self) -> bool {
             true
         }
@@ -181,11 +189,14 @@ mod tests {
     #[test]
     fn an_item_is_labelled_by_its_line_then_its_short_label_and_coloured_by_its_class() {
         let decoder = Described(Arc::new(Bytes));
-        let mut texts = Texts::default();
-        let start = texts.list_start();
-        decoder.labels(&[3], 0, 3, &mut texts);
-        let labels: Vec<_> = texts.list(texts.list_since(start)).map(str::to_owned).collect();
-        assert_eq!(labels, ["one 3", "3"]);
+        let labels = |byte: u8| {
+            let mut texts = Texts::default();
+            let start = texts.list_start();
+            decoder.labels(&[byte], 0, 3, &mut texts);
+            texts.list(texts.list_since(start)).map(str::to_owned).collect::<Vec<_>>()
+        };
+        assert_eq!(labels(3), ["one 3", "3"]);
+        assert_eq!(labels(7), ["one 7", "one…", "7"], "what it is cut to comes before the short label");
         assert_eq!(decoder.category(&[3], 0), Some(1));
         assert_eq!(decoder.category(&[2], 0), Some(0));
         assert_eq!(decoder.category(&[2, 2], 0), None, "a payload that is no item has no class");

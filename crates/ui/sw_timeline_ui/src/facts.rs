@@ -1,28 +1,38 @@
 //! What each lane's head says on its facts line (TL-320): a result lane its settings, a lane of a type the app knows
-//! what its items are, an imported sound what its file said. Any other lane keeps eventfull's own line, a series' rate
-//! and channels or an item's type.
+//! what its items are, an imported sound what its file said, any other numbers their unit and rate. No line names a type of
+//! the code. Lanes of one name begin with what their sources tell them apart by.
 
-use eventfull_timeline::widget::{ComputedOver, HeadFact, HeadFacts, Timeline};
+mod apart;
+mod units;
+mod words;
+
+use eventfull_timeline::widget::{ComputedOver, HeadFacts, Timeline};
+use eventfull_view::decode::Decoders;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sw_api::sw_api_types::eventfull_core::ItemsOwned;
-use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts};
+use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, Tracks};
 use sw_capture::{Tick, TickSpan};
+use sw_commands::Commands;
 use sw_describe::Describers;
 use sw_jobs::heads::Head;
 
-/// The dimension that names the bus a track's items are of.
-const BUS_DIMENSION: &str = "bus";
+use words::{BETWEEN, Reader, Words};
 
 /// The facts a timeline was given, so that only what changed is given again.
 #[derive(Debug, Default)]
 pub(crate) struct Facts {
     /// Tell what the items of each type are.
     describers: Arc<Describers>,
+    /// Read the units that only an item tells.
+    decoders: Arc<Decoders>,
     /// The version of the tracks [Self::known] was read at.
     version: Option<u64>,
     /// What the lanes of the tracks say by their items.
-    known: BTreeMap<LaneTrack, HeadFacts>,
+    known: BTreeMap<LaneTrack, Words>,
+    /// The unit of each lane of a number whose item was read, empty for a plain number.
+    units: BTreeMap<LaneTrack, String>,
+    /// The lanes of numbers whose item was not read yet.
+    unread: Vec<LaneTrack>,
     /// What the result lanes said when last given.
     results: Vec<Head>,
     /// What each lane's head was given.
@@ -35,36 +45,49 @@ impl Facts {
         Self { describers, ..Self::default() }
     }
 
+    /// The facts of a timeline over the session of `commands`, none given yet.
+    pub(crate) fn of_session(commands: &Commands) -> Self {
+        Self {
+            describers: Arc::clone(commands.describers()),
+            decoders: Arc::new(commands.item_decoders()),
+            ..Self::default()
+        }
+    }
+
+    /// `last`, those of the timeline that `timeline` goes on for: its heads say at its first frame what the last one's said,
+    /// and all is read again once its tracks are. Without them, [Self::of_session] of `commands`.
+    pub(crate) fn going_on(last: Option<Self>, timeline: &mut Timeline, commands: &Commands) -> Self {
+        let Some(last) = last else { return Self::of_session(commands) };
+        for (lane, facts) in &last.given {
+            timeline.set_head_facts(*lane, Some(facts.clone()));
+        }
+        Self { version: None, ..last }
+    }
+
     /// Gives `timeline`, over `store`, what its lanes say, `results` those of the result lanes, and the span a result
     /// lane covers alone, outside which it is drawn as not computed (TL-361); whether anything
     /// changed, so the next frame draws it.
     pub(crate) fn give(&mut self, timeline: &mut Timeline, store: &Store, results: &[Head]) -> bool {
-        let version = timeline.tracks().version();
-        if self.version == Some(version) && self.results == results {
+        let tracks = Arc::clone(timeline.tracks());
+        let is_new = self.version != Some(tracks.version());
+        if is_new {
+            self.version = Some(tracks.version());
+            // a track may have got its first item since
+            self.units.retain(|lane, unit| !unit.is_empty() && tracks.field(*lane).is_some());
+            let fields = tracks.facts().map(|track| track.lane()).filter(|lane| tracks.field(*lane).is_some());
+            self.unread = fields.filter(|lane| !self.units.contains_key(lane)).collect();
+        }
+        let is_told = self.read_units(timeline, (store, &tracks));
+        if !is_new && !is_told && self.results == results {
             return false;
         }
-        if self.version != Some(version) {
-            self.version = Some(version);
-            let tracks = timeline.tracks();
-            // a graph of a number in the items says what eventfull knows of it
-            self.known = tracks
-                .stored_tracks()
-                .filter_map(|track| Some((track.lane(), of(store, &self.describers, track)?)))
-                .collect();
+        if is_new || is_told {
+            self.known = self.read(store, &tracks);
         }
         let computed = results.iter().filter_map(computed_over).collect();
         timeline.set_computed_over(computed);
         self.results = results.to_vec();
-        let mut now = self.known.clone();
-        now.extend(results.iter().map(|head| {
-            let facts = HeadFacts {
-                text: head.text.clone(),
-                title: head.title.clone(),
-                rows: rows(head.rows.iter().cloned()),
-                note: head.note.clone(),
-            };
-            (LaneTrack::from(head.track), facts)
-        }));
+        let now = self.said(store, &tracks);
         let gone = self.given.keys().filter(|lane| !now.contains_key(lane));
         for lane in gone {
             timeline.set_head_facts(*lane, None);
@@ -76,6 +99,69 @@ impl Facts {
         self.given = now;
         changed
     }
+
+    /// Reads the units of the lanes that `timeline` draws a value on for the first time; whether there were any.
+    fn read_units(&mut self, timeline: &Timeline, (store, tracks): (&Store, &Tracks)) -> bool {
+        let drawn = units::drawn(timeline, self.unread.iter());
+        if drawn.is_empty() {
+            return false;
+        }
+        self.unread.retain(|lane| !drawn.contains(lane));
+        self.units.extend(units::read(store, &self.decoders, (tracks, drawn)));
+        true
+    }
+
+    /// What the lanes of `tracks` say by their items. One whose run does not read now says what it said before.
+    fn read(&self, store: &Store, tracks: &Tracks) -> BTreeMap<LaneTrack, Words> {
+        let reader = self.reader(store, tracks);
+        let words = |track: &TrackFacts| {
+            let before = || self.known.get(&track.lane()).cloned();
+            reader.words(track).or_else(before).unwrap_or_else(|| words::unread(track))
+        };
+        tracks.facts().map(|track| (track.lane(), words(track))).collect()
+    }
+
+    /// What the head of each lane says: what the lane is known to hold or how it was made, after what tells it from the others
+    /// of its name.
+    fn said(&self, store: &Store, tracks: &Tracks) -> BTreeMap<LaneTrack, HeadFacts> {
+        let mut words = self.known.clone();
+        words.extend(self.results.iter().map(|head| (LaneTrack::from(head.track), of_result(head))));
+        let mut apart = apart::apart(&words, &self.reader(store, tracks));
+        let said = |(lane, words): (LaneTrack, Words)| {
+            let text = line(apart.remove(&lane).unwrap_or_default(), &words);
+            (lane, HeadFacts { text, ..words.card })
+        };
+        words.into_iter().map(said).collect()
+    }
+
+    fn reader<'a>(&'a self, store: &'a Store, tracks: &'a Tracks) -> Reader<'a> {
+        Reader { store, tracks, describers: &self.describers, units: &self.units }
+    }
+}
+
+/// The line of a head: what tells the lane apart, what it holds and what follows, each once.
+fn line(apart: Vec<String>, words: &Words) -> String {
+    let mut told: Vec<&str> = Vec::new();
+    for fact in apart.iter().chain([&words.what]).chain(&words.more) {
+        if !fact.is_empty() && !told.contains(&fact.as_str()) {
+            told.push(fact);
+        }
+    }
+    told.join(BETWEEN)
+}
+
+/// What a result lane says: its settings.
+fn of_result(head: &Head) -> Words {
+    Words {
+        what: head.text.clone(),
+        more: Vec::new(),
+        card: HeadFacts {
+            title: head.title.clone(),
+            rows: words::rows(head.rows.iter().cloned()),
+            note: head.note.clone(),
+            ..HeadFacts::default()
+        },
+    }
 }
 
 /// The span the lane of `head` covers alone, with its words; `None` for one over its whole track.
@@ -85,34 +171,17 @@ fn computed_over(head: &Head) -> Option<(LaneTrack, ComputedOver)> {
     Some((head.track.into(), ComputedOver { span, text: text.clone() }))
 }
 
-/// What the lane of `track` in `store` says by its items, told by `describers`, or by its file; none for a type the app
-/// says nothing of.
-fn of(store: &Store, describers: &Describers, track: &TrackFacts) -> Option<HeadFacts> {
-    let described = store.described(track.run).ok()?;
-    match &described.track_by_id(track.id)?.items {
-        ItemsOwned::Numbers { .. } => {
-            let source = sw_sound::source_of(described.run.as_ref()?)?;
-            Some(HeadFacts {
-                text: sw_sound::facts_text(&source),
-                title: "Sound".to_owned(),
-                rows: rows(sw_sound::source_text(&source).file),
-                note: "As the file or the sound card said it.".to_owned(),
-            })
-        }
-        ItemsOwned::ShrinkWrap(item) | ItemsOwned::WireWeaver { item: Some(item), .. } => {
-            let holds = describers.of(item.krate.crate_id.as_str(), item.path.as_str())?.holds()?;
-            let bus = track.dimensions.iter().find(|(name, _)| name == BUS_DIMENSION);
-            let text = match bus.filter(|(_, bus)| !track.path.contains(bus)) {
-                Some((_, bus)) => format!("{} · {bus}", holds.text),
-                None => holds.text.to_owned(),
-            };
-            Some(HeadFacts { text, note: holds.hover.to_owned(), ..HeadFacts::default() })
-        }
-        _ => None,
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// `named`, name and value each, as a card's rows.
-fn rows(named: impl IntoIterator<Item = (String, String)>) -> Vec<HeadFact> {
-    named.into_iter().map(|(name, value)| HeadFact { name, value, unit: String::new() }).collect()
+    #[test]
+    fn a_line_says_each_fact_once() {
+        let words = Words {
+            what: "A".to_owned(),
+            more: vec!["1 kS/s".to_owned(), "left".to_owned()],
+            ..Words::default()
+        };
+        assert_eq!(line(vec!["left".to_owned(), String::new()], &words), "left \u{b7} A \u{b7} 1 kS/s");
+    }
 }

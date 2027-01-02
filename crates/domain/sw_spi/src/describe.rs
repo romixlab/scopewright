@@ -49,6 +49,14 @@ impl Describe for FrameDescriber {
         Some(FIELDS)
     }
 
+    fn shortened(&self, payload: &[u8]) -> Vec<String> {
+        let Ok(frame) = SpiFrameOwned::from_ww_bytes_owned(payload) else {
+            return Vec::new();
+        };
+        let (out, back): (&[u8], &[u8]) = (&frame.mosi, &frame.miso);
+        crate::cut::shortened(&[("out", hex(out)), ("in", hex(back))])
+    }
+
     fn holds(&self) -> Option<Holds> {
         Some(Holds {
             text: "SPI frames",
@@ -88,8 +96,12 @@ impl Describe for FrameDescriber {
 
 /// `bytes` in hex, a space between two: `9F 00`.
 fn spaced(bytes: &[u8]) -> String {
-    let pairs: Vec<String> = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
-    pairs.join(" ")
+    hex(bytes).join(" ")
+}
+
+/// Each of `bytes` in hex.
+fn hex(bytes: &[u8]) -> Vec<String> {
+    bytes.iter().map(|byte| format!("{byte:02X}")).collect()
 }
 
 /// `bytes` in hex, the middle of a long run left out: `01 02 03 04 05 06 … 0F 10`.
@@ -135,6 +147,20 @@ mod tests {
         ];
         assert_eq!(rows, expected);
         assert!(FrameDescriber.describe(&[], 0, 3).is_none(), "no bytes are no frame");
+    }
+
+    #[test]
+    fn a_frame_keeps_as_many_bytes_as_fit() {
+        let bytes = |side: &[u8]| MaxLen::new(side.to_vec()).expect("at most 512 bytes");
+        let frame = SpiFrameOwned {
+            end: Second::micro(5_u32),
+            truncated: false,
+            mosi: bytes(&[0x9F, 0, 0]),
+            miso: bytes(&[0xFF, 0xEF, 0x40]),
+        };
+        let cut = FrameDescriber.shortened(&frame.to_ww_bytes_owned().expect("the frame encodes"));
+        assert_eq!(cut[..2], ["out 9F 00…, in FF EF…", "out 9F…, in FF…"]);
+        assert!(FrameDescriber.shortened(&[]).is_empty(), "no bytes are no frame");
     }
 
     #[test]

@@ -24,6 +24,7 @@ mod idle;
 mod keep_rules;
 mod lane_export;
 mod lane_filters;
+mod lane_heads;
 mod lane_order;
 mod lead;
 mod levels;

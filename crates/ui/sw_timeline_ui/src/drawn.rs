@@ -132,6 +132,8 @@ pub(crate) struct Held {
     moved: bool,
     replay: transport::Replay,
     run_end: Tick,
+    /// What its lanes' heads said; `None` before a first timeline.
+    facts: Option<Facts>,
 }
 
 impl Held {
@@ -148,6 +150,7 @@ impl Held {
             moved: false,
             replay: transport::Replay::default(),
             run_end: Tick(commands.now().raw()),
+            facts: None,
         })
     }
 
@@ -189,7 +192,7 @@ impl Drawn {
         let captures = commands.captures();
         let key = captures.clock().key();
         let held = held.map_or_else(|| Held::new(commands, ctx), Ok)?;
-        let Held { view, moved, replay, run_end } = held;
+        let Held { view, moved, replay, run_end, facts } = held;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         // a tile that shows another project stays the active one
@@ -217,6 +220,7 @@ impl Drawn {
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(splits.noted(notes::lane_notes(Arc::clone(captures.store()), commands.clone()))));
         write_by(&mut timeline, commands, (key, sending));
+        let facts = Facts::going_on(facts, &mut timeline, commands);
         let lanes = crate::xy::gpu_lanes(ctx, window).map(ModelLanes::new);
         let lane_folds = LaneFolds::given(ctx);
         let (layout, kept) = compared::Kept::of(commands, ("session", lane_folds));
@@ -242,7 +246,7 @@ impl Drawn {
             folds: None,
             fallen,
             lane_folds,
-            facts: Facts::new(Arc::clone(commands.describers())),
+            facts,
             drawn: false,
             looks,
             splits,
@@ -265,8 +269,8 @@ impl Drawn {
 
     /// Its view, for a timeline that goes on with it.
     pub(crate) fn into_held(self) -> Held {
-        let Self { view, moved, replay, run_end, .. } = self;
-        Held { view, moved, replay, run_end }
+        let Self { view, moved, replay, run_end, facts, .. } = self;
+        Held { view, moved, replay, run_end, facts: Some(facts) }
     }
 
     /// Puts it, new, where `places` keep it, as far as `put` says.

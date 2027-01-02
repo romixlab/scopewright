@@ -107,6 +107,12 @@ fn the_menu_of_an_imported_lane_leads_to_a_lane_of_a_signal() {
     assert!(!has_track(&session, SPEED), "a tick alone puts nothing on the timeline");
     click(&mut h, "Show on the timeline");
     until(&mut h, "the lane of the signal", |_| has_track(&session, SPEED));
+    // TL-320: its name is only `value`, so the line under it says whose, with the unit of the file
+    let whose = format!("{SPEED} \u{b7} ");
+    until(&mut h, "the head of the lane names the signal and its unit", |h| {
+        h.query_all_by_label_contains(&whose).next().is_some()
+    });
+    assert!(!says(&h, "SignalQuantity"), "no head names a type");
 }
 
 #[test]
