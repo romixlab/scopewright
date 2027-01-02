@@ -4,7 +4,7 @@
 
 use libfuzzer_sys::fuzz_target;
 
-#[path = "../../crates/domain/sw_waves/tests/it/fuzzed.rs"]
+#[path = "../../crates/formats/sw_waves/tests/it/fuzzed.rs"]
 mod fuzzed;
 
 fuzz_target!(|data: &[u8]| {

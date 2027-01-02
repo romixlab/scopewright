@@ -18,7 +18,7 @@ The helper takes a closed list of arguments, which [`sw_os_traffic`](../../found
 | `--times kernel` or `card` | The clock that gives the times |
 | `--reach own` or `all` | With `all`, packets for other computers are taken too (promiscuous mode) |
 
-The output has to be a pipe. It carries a pcapng file, so [`sw_pcap`](../../domain/sw_pcap) reads a live capture as it reads a file. The helper stops when its input ends or its output is no longer read.
+The output has to be a pipe. It carries a pcapng file, so [`sw_pcap`](../../formats/sw_pcap) reads a live capture as it reads a file. The helper stops when its input ends or its output is no longer read.
 
 ## What it can do after the start
 

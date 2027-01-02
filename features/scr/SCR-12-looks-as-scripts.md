@@ -10,7 +10,7 @@ code:
   - crates/domain/sw_looks/src/lib.rs
   - crates/domain/sw_session/src/looks.rs
   - crates/contracts/sw_session_api/src/looks.rs
-  - crates/domain/sw_commands/src/session/looks.rs
+  - crates/commands/sw_commands/src/session/looks.rs
   - crates/ui/sw_timeline_ui/src/lane_looks.rs
 tests:
   - crates/domain/sw_script_rhai/tests/it/looks.rs

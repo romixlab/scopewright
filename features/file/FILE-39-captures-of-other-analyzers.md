@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_captures/src
   - crates/domain/sw_session/src/recorded_items.rs
   - crates/domain/sw_readers/src/importers.rs
-  - crates/domain/sw_sound_commands/src/items_file.rs
+  - crates/commands/sw_sound_commands/src/items_file.rs
   - crates/ui/sw_import_ui/src/window/file/captures.rs
 tests:
   - crates/domain/sw_captures/tests/it

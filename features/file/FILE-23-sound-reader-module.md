@@ -4,19 +4,19 @@ title: Sound files as a module of readers
 status: wip
 summary: Sound files of every format, and raw samples, are read by a module behind the reader contract, as recordings.
 code:
-  - crates/domain/sw_sound_reader/src
-  - crates/domain/sw_sound_files/src/told.rs
-  - crates/domain/sw_sound_files/src/written.rs
-  - crates/domain/sw_sound_files/src/source.rs
-  - crates/domain/sw_sound_files/src/said.rs
+  - crates/formats/sw_sound_reader/src
+  - crates/formats/sw_sound_files/src/told.rs
+  - crates/formats/sw_sound_files/src/written.rs
+  - crates/formats/sw_sound_files/src/source.rs
+  - crates/formats/sw_sound_files/src/said.rs
   - crates/domain/sw_sound/src/import
   - crates/domain/sw_data/src/import/recordings.rs
   - crates/domain/sw_data/src/import/in_turns.rs
   - crates/domain/sw_session_host/src/page.rs
   - crates/ui/sw_import_ui/src/window/file/sound.rs
 tests:
-  - crates/domain/sw_sound_reader/tests/it
-  - crates/domain/sw_sound_files/tests/it/fuzzed.rs
+  - crates/formats/sw_sound_reader/tests/it
+  - crates/formats/sw_sound_files/tests/it/fuzzed.rs
   - crates/product/sw_worker/tests/it/sounds.rs
   - crates/tests/sw_commands_tests/tests/it/import_undo.rs
   - crates/product/scopewright/tests/it/data_import.rs

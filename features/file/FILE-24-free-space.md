@@ -5,7 +5,7 @@ status: done
 summary: The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 code:
   - crates/contracts/sw_session_api/src/project.rs
-  - crates/domain/sw_commands/src/freeing.rs
+  - crates/commands/sw_commands/src/freeing.rs
   - crates/domain/sw_session/src/space.rs
   - crates/domain/sw_capture/src/remove.rs
   - crates/product/scopewright/src/storage_page.rs

@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_devices/src/protection.rs
   - crates/domain/sw_devices/src/lifecycle.rs
   - crates/domain/sw_devices/src/levels.rs
-  - crates/domain/sw_commands/src/level_choice.rs
+  - crates/commands/sw_commands/src/level_choice.rs
   - crates/ui/sw_devices_ui/src/guard.rs
   - crates/ui/sw_device_panels/src/question.rs
   - crates/foundation/sw_guide/guide/devices.md

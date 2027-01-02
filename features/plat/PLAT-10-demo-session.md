@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_demo_dongle/src/script.rs
   - crates/domain/sw_demo_dongle/src/mount.rs
   - crates/domain/sw_devices/src/demo.rs
-  - crates/domain/sw_commands/src/demo_dongle.rs
+  - crates/commands/sw_commands/src/demo_dongle.rs
 tests:
   - crates/domain/sw_demo_dongle/tests/it/main.rs
   - crates/domain/sw_devices/tests/it/demo.rs

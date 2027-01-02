@@ -5,7 +5,7 @@ status: done
 summary: In the view and the device panels, a person's destructive or permanent call, or one with an effect the app doesn't know, asks first.
 code:
   - crates/domain/sw_actors/src/ruling.rs
-  - crates/domain/sw_commands/src/asking.rs
+  - crates/commands/sw_commands/src/asking.rs
   - crates/ui/sw_tree_ui/src/question.rs
   - crates/ui/sw_device_panels/src/own.rs
   - crates/tests/sw_ui_testkit/src/asked.rs

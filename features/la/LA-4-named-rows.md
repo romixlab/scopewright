@@ -8,8 +8,8 @@ code:
   - crates/ui/sw_timeline_ui/src/logic_rows/banks.rs
   - crates/ui/sw_timeline_ui/src/logic_rows/naming.rs
   - crates/domain/sw_track_defs/src/lib.rs
-  - crates/domain/sw_commands/src/logic_takes.rs
-  - crates/domain/sw_commands/src/session/logic.rs
+  - crates/commands/sw_commands/src/logic_takes.rs
+  - crates/commands/sw_commands/src/session/logic.rs
   - crates/domain/sw_session/src/row_names.rs
   - crates/contracts/sw_items/src/row_name.rs
 tests:

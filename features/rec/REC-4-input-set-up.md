@@ -6,7 +6,7 @@ summary: "Set up holds what an input can be told before a recording: its name, i
 code:
   - crates/ui/sw_record_ui/src/setup.rs
   - crates/ui/sw_record_ui/src/parts.rs
-  - crates/domain/sw_commands/src/source_names.rs
+  - crates/commands/sw_commands/src/source_names.rs
 tests:
   - crates/ui/sw_record_ui/tests/it/setup.rs
   - crates/tests/sw_commands_tests/tests/it/sound_card.rs

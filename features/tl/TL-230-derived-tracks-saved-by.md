@@ -9,8 +9,8 @@ code:
   - crates/domain/sw_jobs/src/recipes.rs
   - crates/foundation/sw_settings/src/analysis.rs
   - crates/domain/sw_jobs/src/analysis/keep.rs
-  - crates/domain/sw_commands/src/saving.rs
-  - crates/domain/sw_commands/src/memory.rs
+  - crates/commands/sw_commands/src/saving.rs
+  - crates/commands/sw_commands/src/memory.rs
   - crates/domain/sw_capture/src/shown.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs

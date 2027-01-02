@@ -5,12 +5,12 @@ status: wip
 summary: An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
 code:
   - crates/contracts/sw_charts_api
-  - crates/domain/sw_charts
-  - crates/domain/sw_commands/src/charts.rs
+  - crates/commands/sw_charts
+  - crates/commands/sw_commands/src/charts.rs
   - crates/foundation/sw_guide/guide/charts.md
   - crates/product/scopewright/src/chart_cli.rs
 tests:
-  - crates/domain/sw_charts/tests/it
+  - crates/commands/sw_charts/tests/it
   - crates/tests/sw_commands_tests/tests/it/charts.rs
   - crates/product/scopewright/tests/it/chart_cli.rs
 related: [AI-9, AI-31, AI-33, DATA-21]

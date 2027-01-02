@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_modules/src
   - crates/domain/sw_programs/src
   - crates/domain/sw_export_programs/src
-  - crates/domain/sw_commands/src/export_programs.rs
+  - crates/commands/sw_commands/src/export_programs.rs
   - crates/product/scopewright/src/export_modules
 tests:
   - crates/domain/sw_programs/src/tests

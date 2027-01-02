@@ -1,7 +1,7 @@
 //! Where digital channels go: a bank with a signal for each of them, which shows as one lane, and a mark that names them, as
 //! a capture of a device puts them.
 //!
-//! This is the only module that defines and writes digital channels: [Lane] says what they are, [Changes] writes them.
+//! This is the only module that defines and writes digital channels: [Lane] says what they are, `Changes` writes them.
 
 use crate::recording::CLOCK;
 use core::num::NonZeroU16;

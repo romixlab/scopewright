@@ -5,7 +5,7 @@ status: done
 summary: The values the open panels follow lie on tracks in memory for about 2 min, bounded by a setting, and are never saved.
 code:
   - crates/domain/sw_live
-  - crates/domain/sw_commands/src/live.rs
+  - crates/commands/sw_commands/src/live.rs
   - crates/foundation/sw_settings/src/live.rs
 tests:
   - crates/domain/sw_live/tests/it/main.rs

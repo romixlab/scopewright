@@ -8,7 +8,7 @@ code:
   - crates/ui/sw_timeline_ui/src/play.rs
   - crates/contracts/sw_view_api/src/lib.rs
   - crates/domain/sw_session/src/view.rs
-  - crates/domain/sw_commands/src/view.rs
+  - crates/commands/sw_commands/src/view.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/past_lane.rs
   - crates/ui/sw_timeline_ui/tests/it/transport.rs

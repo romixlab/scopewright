@@ -4,8 +4,8 @@ title: "File menu: Save as…, projects folder, Recent"
 status: done
 summary: The File menu saves through the system's dialog, shows the projects folder, and lists recent saved and autosaved projects to open.
 code:
-  - crates/domain/sw_commands/src/recent.rs
-  - crates/domain/sw_commands/src/opened_elsewhere.rs
+  - crates/commands/sw_commands/src/recent.rs
+  - crates/commands/sw_commands/src/opened_elsewhere.rs
   - crates/ui/sw_session_ui/src/projects
   - crates/ui/sw_session_ui/src/open/native.rs
 tests:

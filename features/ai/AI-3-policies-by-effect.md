@@ -4,8 +4,8 @@ title: Policies by effect
 status: done
 summary: Per actor, device and effect, a command runs, asks or is refused.
 code:
-  - crates/domain/sw_commands/src/gate.rs
-  - crates/domain/sw_commands/src/reaching.rs
+  - crates/commands/sw_commands/src/gate.rs
+  - crates/commands/sw_commands/src/reaching.rs
   - crates/domain/sw_actors/src/refusals.rs
   - crates/ui/sw_actors_ui/src/waiting.rs
 tests:

@@ -7,8 +7,8 @@ code:
   - crates/foundation/sw_address/src/lib.rs
   - crates/foundation/sw_address/src/read.rs
   - crates/foundation/sw_address/src/path.rs
-  - crates/domain/sw_links/src/lasting.rs
-  - crates/domain/sw_commands/src/lasting.rs
+  - crates/commands/sw_links/src/lasting.rs
+  - crates/commands/sw_commands/src/lasting.rs
   - crates/ui/sw_timeline_ui/src/copy_link.rs
   - crates/ui/sw_areas_ui/src/menu.rs
   - crates/product/scopewright/src/links.rs

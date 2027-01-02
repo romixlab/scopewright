@@ -4,7 +4,7 @@ title: Demo project
 status: done
 summary: The empty timeline's *Try the demo* stops the loop and opens every scene as an untitled project to explore, each scene a tape.
 code:
-  - crates/domain/sw_commands/src/demo.rs
+  - crates/commands/sw_commands/src/demo.rs
   - crates/domain/sw_demo/src/project.rs
   - crates/ui/sw_timeline_ui/src/hints.rs
   - crates/product/scopewright/src/own_tabs.rs
@@ -29,7 +29,7 @@ The pretend Portwright that comes with it is PLAT-10. The robot demo, which `ses
 - Done: `session.demo` makes a session named Demo whose store carries the CAN frames' bundle, writes each scene
   whole on a tape of its own, one after another, then starts the spectrogram, the 8 filter lanes and the heat map as
   the caller's jobs and opens the XY view of the PWM outputs; the empty session left closes
-  (`crates/domain/sw_commands/src/demo.rs`, `crates/domain/sw_demo/src/project.rs`; the button in
+  (`crates/commands/sw_commands/src/demo.rs`, `crates/domain/sw_demo/src/project.rs`; the button in
   `crates/ui/sw_timeline_ui/src/hints.rs`). Closed, its session takes the name untitled again
   (`Session::forget_name`; test `sw_commands_tests/tests/it/demo.rs`). The caller moves to it once its scenes are written, so the
   timeline opens on their span as on any project's (`Commands::runs_span`; test `scopewright/tests/it/opens_still.rs`). Its Close ends the

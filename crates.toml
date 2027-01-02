@@ -30,9 +30,19 @@ desc = "What every feature builds on and none owns: paths per release channel, t
 allow = ["contracts", "foundation"]
 licence = "MIT OR Apache-2.0"
 
+[layers.formats]
+desc = "Files of other programs: one reader per format, with every limit an untrusted file needs. It knows no capture and no session"
+allow = ["contracts", "foundation", "formats"]
+licence = "MIT OR Apache-2.0"
+
 [layers.domain]
 desc = "Devices, capture into tracks, the decoder host and one model crate per bus or device: no egui"
-allow = ["contracts", "foundation", "domain"]
+allow = ["contracts", "foundation", "formats", "domain"]
+licence = "MIT OR Apache-2.0"
+
+[layers.commands]
+desc = "What the commands of the app do: one crate per area of the command API over the domain crates, and the crate that serves them all. No egui"
+allow = ["contracts", "foundation", "formats", "domain", "commands"]
 licence = "MIT OR Apache-2.0"
 
 [layers.decoders]
@@ -42,22 +52,22 @@ licence = "MIT OR Apache-2.0"
 
 [layers.ui]
 desc = "egui panels over the domain crates; a panel never sees a decoder crate"
-allow = ["contracts", "foundation", "domain", "ui"]
+allow = ["contracts", "foundation", "formats", "domain", "commands", "ui"]
 licence = "MIT OR Apache-2.0"
 
 [layers.faces]
 desc = "Ways in from outside the window: the MCP face and the headless host. No egui"
-allow = ["contracts", "foundation", "domain", "faces"]
+allow = ["contracts", "foundation", "formats", "domain", "commands", "faces"]
 licence = "MIT OR Apache-2.0"
 
 [layers.product]
 desc = "What ships: the app, the decoder worker. They choose which panels and decoders are linked"
-allow = ["contracts", "foundation", "domain", "decoders", "ui", "faces", "product"]
+allow = ["contracts", "foundation", "formats", "domain", "commands", "decoders", "ui", "faces", "product"]
 licence = "MIT OR Apache-2.0"
 
 [layers.tests]
 desc = "Test support, reached by dev-dependencies only: a fake device, the headless UI harness"
-allow = ["contracts", "foundation", "domain", "decoders", "ui", "faces", "tests"]
+allow = ["contracts", "foundation", "formats", "domain", "commands", "decoders", "ui", "faces", "tests"]
 licence = "MIT OR Apache-2.0"
 
 # A crate must never reach these, directly or through others: the worker and the headless host run without a window.
@@ -125,6 +135,14 @@ sw_pcb = { layer = "foundation", wasm = true, desc = "Pictures of circuit boards
 sw_robot = { layer = "foundation", wasm = true, desc = "The tree of a robot: its parts, joints, limits and shapes, and the place of every part from the values of the joints", deps = [] }
 sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
 
+# --- formats: files of other programs (FILE)
+sw_ogg = { layer = "formats", wasm = true, desc = "Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted", deps = ["sw_sound_testkit"] }
+sw_sound_files = { layer = "formats", wasm = true, desc = "Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out", deps = ["sw_items", "sw_ogg", "sw_sound_testkit"] }
+sw_sound_reader = { layer = "formats", wasm = true, desc = "The readers of sound files, WAV, FLAC, MP3, M4A and more, and of raw samples, as a module behind the reader contract", deps = ["sw_items", "sw_sound_files", "sw_sound_testkit"] }
+sw_import_labspec = { layer = "formats", wasm = true, desc = "Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through", deps = [] }
+sw_pcap = { layer = "formats", wasm = true, desc = "pcap and pcapng files read into a track of frames", deps = ["sw_net_items", "sw_items"] }
+sw_waves = { layer = "formats", wasm = true, desc = "The waveforms of simulations and logic analyzers: VCD, FST and GHW files read into a bank of their signals, and how their items are told", deps = ["sw_can_items", "sw_describe", "sw_items", "sw_pcap"] }
+
 # --- domain: devices (DEV)
 sw_devices = { layer = "domain", wasm = true, desc = "Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves", deps = ["sw_fake_box", "sw_api", "sw_settings", "sw_tree"] }
 sw_tree = { layer = "domain", wasm = true, desc = "A device's interface tree from introspection: call any method, read and write any property, watch any stream", deps = ["sw_fake_box", "sw_api"] }
@@ -142,7 +160,7 @@ sw_capture = { layer = "domain", wasm = true, desc = "A capture: the eventfull r
 sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine", deps = ["sw_lines", "sw_reader", "sw_decode_api", "sw_can_items", "sw_items", "sw_capture", "sw_keeps", "sw_describe", "sw_link", "sw_session_clock", "sw_late_testkit", "sw_compute"] }
 sw_attach = { layer = "domain", wasm = true, desc = "Decoders attached to the sources of a session: attaching, detaching, how fast they decode, and their tracks as sources", deps = ["sw_api_types", "sw_capture", "sw_keeps", "sw_decode", "sw_describe", "sw_items", "sw_jobs", "sw_script", "sw_script_api", "sw_session", "sw_session_api", "sw_session_host", "sw_compute"] }
 
-# --- domain: sessions, actors and commands (PLAT, AI)
+# --- domain: sessions and actors (PLAT, AI)
 sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_api_types", "sw_capture_api", "sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_compare", "sw_describe", "sw_devices", "sw_decode", "sw_layouts", "sw_delay", "sw_session_clock", "sw_item_text", "sw_late_testkit"] }
 sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC", deps = ["sw_actors_api", "sw_api_types", "sw_paths"] }
 sw_agent = { layer = "domain", wasm = true, desc = "Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life", deps = ["sw_api_types"] }
@@ -154,23 +172,11 @@ sw_chart_tracks = { layer = "domain", wasm = true, desc = "Charts of recorded tr
 sw_track_reads = { layer = "domain", wasm = true, desc = "The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows", deps = ["sw_actors", "sw_api_types", "sw_capture", "sw_capture_api", "sw_describe", "sw_devices", "sw_items", "sw_reader", "sw_session", "sw_session_host", "sw_session_clock", "sw_delay"] }
 sw_turns = { layer = "domain", wasm = true, desc = "How a track says an orientation, and how its thing stands at a time", deps = ["sw_api_types", "sw_capture", "sw_capture_api", "sw_session_api", "sw_track_reads"] }
 sw_questions = { layer = "domain", wasm = true, desc = "The answers of capture.ask as an agent can afford them: evenly spaced rows as columns, tones over time, a size limit with a cursor, rounded numbers", deps = [] }
-sw_clip = { layer = "domain", wasm = true, desc = "The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own", deps = ["sw_api_types", "sw_capture", "sw_capture_api", "sw_reader", "sw_session", "sw_session_host", "sw_settings", "sw_track_reads"] }
 sw_areas = { layer = "domain", wasm = true, desc = "The areas a person drew around in a window: their pictures, who holds and who may see one, and what a comment on one keeps of it", deps = ["sw_agent", "sw_api_types", "sw_areas_api", "sw_capture", "sw_items", "sw_picture_api", "sw_session", "sw_session_api", "sw_session_host", "sw_tiling", "sw_view_api"] }
 sw_video = { layer = "domain", wasm = true, desc = "Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets", deps = ["sw_api_types", "sw_devices", "sw_picture_api", "sw_session_api"] }
-sw_links = { layer = "domain", wasm = true, desc = "The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent", deps = ["sw_actors", "sw_address", "sw_agent", "sw_api_types", "sw_areas", "sw_capture", "sw_compare", "sw_capture_api", "sw_items", "sw_jobs", "sw_reader", "sw_session", "sw_session_api", "sw_session_host", "sw_track_reads", "sw_view_api", "sw_late_testkit"] }
-sw_library = { layer = "domain", wasm = true, desc = "The library as the commands serve it: the decoders and register maps the app knows, the pictures of boards, and the I2C lists saved per bus", deps = ["sw_actors", "sw_api_types", "sw_attach", "sw_capture", "sw_data", "sw_data_api", "sw_decode", "sw_i2c", "sw_library_api", "sw_pcb", "sw_portwright", "sw_regmap", "sw_script_api", "sw_scripts", "sw_session", "sw_session_host"] }
-sw_pictures = { layer = "domain", wasm = true, desc = "Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes", deps = ["sw_actors", "sw_agent", "sw_api_types", "sw_areas", "sw_capture", "sw_devices", "sw_jobs", "sw_paths", "sw_picture_api", "sw_poses", "sw_session", "sw_session_api", "sw_session_host", "sw_sound", "sw_tiling", "sw_video"] }
 sw_compare = { layer = "domain", wasm = true, desc = "The projects a comparison attaches: where each lies in time, how they line up, and what of theirs shows", deps = ["sw_capture", "sw_session_clock", "sw_late_testkit"] }
-sw_calls = { layer = "domain", wasm = true, desc = "What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run", deps = ["sw_actors", "sw_api_types", "sw_data", "sw_session_host"] }
-sw_data_commands = { layer = "domain", wasm = true, desc = "The data area of the command API: the entries, tables, files, imports, steps, recipes, settings and places of a project, and which of its calls ask the person", deps = ["sw_actors", "sw_agent", "sw_api", "sw_api_types", "sw_calls", "sw_capture", "sw_data", "sw_data_api", "sw_data_jobs", "sw_derived", "sw_describe", "sw_entries", "sw_export", "sw_export_programs", "sw_exports_api", "sw_imports", "sw_items", "sw_jobs", "sw_layouts_api", "sw_module_entries", "sw_modules", "sw_paths", "sw_places", "sw_recipes", "sw_script_api", "sw_scripts", "sw_session", "sw_session_api", "sw_session_host", "sw_settings", "sw_step_tries"] }
-sw_sound_commands = { layer = "domain", wasm = true, desc = "Sound files taken into a session: found by path, read as a job onto a tape of their own or an earlier file's track, dated, and taken out again", deps = ["sw_actors", "sw_api_types", "sw_calls", "sw_capture", "sw_data", "sw_export_programs", "sw_imports", "sw_net_items", "sw_items", "sw_jobs", "sw_modules", "sw_paths", "sw_session", "sw_session_api", "sw_session_host", "sw_settings", "sw_sound", "sw_sound_files"] }
-sw_layout_commands = { layer = "domain", wasm = true, desc = "The layouts area of the command API: saved layouts, the widgets and tiles of the windows, XY views and panel lanes, and what a tour of scripts changes of them", deps = ["sw_actors", "sw_agent", "sw_api_types", "sw_calls", "sw_capture", "sw_devices", "sw_devices_api", "sw_export_programs", "sw_jobs", "sw_layouts", "sw_layouts_api", "sw_looks", "sw_paths", "sw_recording", "sw_session", "sw_session_api", "sw_session_host", "sw_tiling", "sw_view_api"] }
-sw_commands = { layer = "domain", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_actors", "sw_actors_api", "sw_adc", "sw_address", "sw_agent", "sw_analyses_api", "sw_api", "sw_api_types", "sw_areas", "sw_areas_api", "sw_attach", "sw_calls", "sw_camera", "sw_camera_api", "sw_camera_in", "sw_can", "sw_capture", "sw_track_defs", "sw_keeps", "sw_capture_api", "sw_chart_board", "sw_chart_tracks", "sw_charts", "sw_clip", "sw_compare", "sw_data", "sw_data_api", "sw_data_commands", "sw_data_jobs", "sw_dbc", "sw_decode", "sw_delay", "sw_demo", "sw_describe", "sw_describers", "sw_devices", "sw_devices_api", "sw_dfu", "sw_entries", "sw_export_programs", "sw_exports_api", "sw_filter", "sw_i2c", "sw_imports", "sw_items", "sw_jobs", "sw_lane_filter", "sw_lane_split", "sw_layout_commands", "sw_layouts", "sw_layouts_api", "sw_library", "sw_links", "sw_live", "sw_logic", "sw_logic_commands", "sw_looks", "sw_mesh", "sw_module_entries", "sw_modules", "sw_net", "sw_net_api", "sw_panel_commands", "sw_paths", "sw_picture_api", "sw_pictures", "sw_pipelines", "sw_poses", "sw_poses_api", "sw_programs", "sw_project_file", "sw_questions", "sw_reader", "sw_recording", "sw_regmap", "sw_report_api", "sw_robot", "sw_script", "sw_script_api", "sw_script_track", "sw_scripts", "sw_session", "sw_session_api", "sw_session_clock", "sw_session_host", "sw_settings", "sw_share_api", "sw_sound", "sw_sound_commands", "sw_sound_take", "sw_sound_testkit", "sw_spi", "sw_spi_commands", "sw_tiling", "sw_track_reads", "sw_traffic", "sw_traffic_api", "sw_tree", "sw_turns", "sw_uart", "sw_updates_api", "sw_video", "sw_view_api", "sw_compute"] }
 sw_describers = { layer = "domain", wasm = true, desc = "The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program", deps = ["sw_can", "sw_describe", "sw_gpio", "sw_i2c", "sw_jobs", "sw_logic", "sw_portwright", "sw_script", "sw_session", "sw_sound", "sw_spi", "sw_uart", "sw_net", "sw_camera", "sw_waves"] }
 sw_project_reader = { layer = "domain", wasm = true, desc = "A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written", deps = ["sw_api_types", "sw_capture", "sw_describe", "sw_describers", "sw_reader", "sw_session", "sw_sound", "sw_session_clock"] }
-sw_charts = { layer = "domain", wasm = true, desc = "A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG", deps = ["sw_actors", "sw_capture_api", "sw_charts_api", "sw_session_api", "sw_session_host", "sw_api_types", "sw_capture", "sw_chart_board", "sw_chart_tracks", "sw_layouts_api", "sw_chart_tables"] }
-sw_scripts = { layer = "domain", wasm = true, desc = "The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end", deps = ["sw_actors", "sw_api_types", "sw_attach", "sw_data", "sw_items", "sw_script", "sw_script_api", "sw_session", "sw_session_api", "sw_session_host", "sw_settings"] }
-sw_script_track = { layer = "domain", wasm = true, desc = "The scripts tied to places of a project's timeline: when play starts each, what the person agreed to, and how each went", deps = ["sw_actors", "sw_api", "sw_api_types", "sw_capture", "sw_capture_api", "sw_demo", "sw_items", "sw_lane_filter", "sw_script", "sw_script_api", "sw_scripts", "sw_session", "sw_analyses_api", "sw_session_api", "sw_session_host", "sw_view_api", "sw_late_testkit"] }
 sw_looks = { layer = "domain", wasm = true, desc = "The looks of the open projects at work: scripts that show the items of tracks, each on a thread of its own, their answers kept", deps = ["sw_api_types", "sw_can", "sw_capture", "sw_decode_api", "sw_items", "sw_script", "sw_script_api", "sw_session_host", "sw_session_clock"] }
 sw_lane_filter = { layer = "domain", wasm = true, desc = "The filters of lanes at work: what each kind of track offers a filter, and the items of a lane judged on a thread of its own while it is recorded", deps = ["sw_api_types", "sw_can", "sw_can_items", "sw_capture", "sw_capture_api", "sw_dbc", "sw_filter", "sw_looks", "sw_net", "sw_net_items", "sw_reader", "sw_script", "sw_session_host", "sw_track_reads", "sw_compute"] }
 sw_recording = { layer = "domain", wasm = true, desc = "The devices under the roles and what is recorded of them: the hub area, sources, inputs and their readings, recordings, sound takes, and going on once a device is back", deps = ["sw_actors", "sw_adc", "sw_api", "sw_api_types", "sw_can", "sw_camera_api", "sw_camera_take", "sw_capture", "sw_capture_api", "sw_devices", "sw_devices_api", "sw_dfu", "sw_firmware_api", "sw_i2c", "sw_items", "sw_jobs", "sw_portwright", "sw_regmap", "sw_session", "sw_session_api", "sw_session_host", "sw_sound", "sw_sound_take", "sw_take", "sw_track_reads", "sw_tree", "sw_uart", "sw_delay"] }
@@ -207,12 +213,7 @@ sw_portwright_farm = { layer = "domain", wasm = true, desc = "Many Portwright do
 # --- domain: later areas (CAN, FILE, NET)
 sw_can = { layer = "domain", wasm = true, desc = "CAN buses: frames on a track, send, periodic messages", deps = ["sw_devices", "sw_capture", "sw_describe", "sw_can_items", "sw_session_clock"] }
 sw_logic = { layer = "domain", wasm = true, desc = "Logic analyzers: what one is asked for and what fits it, its raw words and transitions as levels, and a capture as digital lanes with the place of its trigger", deps = ["sw_api_types", "sw_capture", "sw_describe", "sw_items", "sw_session", "sw_track_defs"] }
-sw_logic_commands = { layer = "domain", wasm = true, desc = "The logic analyzer over the command API: a capture as a job, from arming the device to its lanes on the timeline", deps = ["sw_actors", "sw_api_types", "sw_calls", "sw_capture", "sw_devices", "sw_items", "sw_jobs", "sw_logic", "sw_recording", "sw_session", "sw_session_api", "sw_session_host", "sw_tree"] }
 sw_spi = { layer = "domain", wasm = true, desc = "SPI buses: the frames a monitor saw and the transfers of a track, told as text", deps = ["sw_describe", "sw_items"] }
-sw_spi_commands = { layer = "domain", wasm = true, desc = "SPI buses over the command API: a bus watched as a job, and transfers sent", deps = ["sw_api_types", "sw_recording", "sw_session_api", "sw_spi", "sw_actors", "sw_calls", "sw_capture", "sw_devices", "sw_items", "sw_jobs", "sw_session", "sw_session_host", "sw_tree"] }
-sw_ogg = { layer = "domain", wasm = true, desc = "Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted", deps = ["sw_sound_testkit"] }
-sw_sound_files = { layer = "domain", wasm = true, desc = "Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out", deps = ["sw_items", "sw_ogg", "sw_sound_testkit"] }
-sw_sound_reader = { layer = "domain", wasm = true, desc = "The readers of sound files, WAV, FLAC, MP3, M4A and more, and of raw samples, as a module behind the reader contract", deps = ["sw_items", "sw_sound_files", "sw_sound_testkit"] }
 sw_sound = { layer = "domain", wasm = true, desc = "Sound files of any format written onto a series track of a tape with what the file says of itself, and such a track read back as sound to play", deps = ["sw_capture", "sw_describe", "sw_items", "sw_sound_files", "sw_compute"] }
 sw_take = { layer = "domain", wasm = true, desc = "What every take on a thread of its own shares, a sound card's, a camera's or live traffic's: its stop and its end, the notices it keeps, the pauses between tries", deps = ["sw_api_types"] }
 sw_sound_take = { layer = "domain", wasm = true, desc = "A sound card's capture stream recorded onto a run of its own, on a thread of its own", deps = ["sw_devices", "sw_take"] }
@@ -220,7 +221,6 @@ sw_camera_take = { layer = "domain", wasm = true, desc = "A camera's frames reco
 sw_camera_in = { layer = "domain", wasm = true, desc = "The cameras of this PC as inputs: listed without opening one, opened by a leave alone, previewed, set up and recorded beside the signals", deps = ["sw_actors", "sw_api_types", "sw_camera_api", "sw_camera_take", "sw_capture", "sw_capture_api", "sw_recording", "sw_session_api", "sw_take"] }
 sw_data = { layer = "domain", wasm = true, desc = "What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out", deps = ["sw_api_types", "sw_data_api", "sw_import_csv", "sw_items", "sw_link", "sw_process", "sw_modules"] }
 sw_import_csv = { layer = "domain", wasm = true, desc = "Tables and captures from CSV files: what a file looks like is guessed with a reason, shown and corrected, then read in columns", deps = ["sw_capture", "sw_items"] }
-sw_import_labspec = { layer = "domain", wasm = true, desc = "Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through", deps = [] }
 sw_readers = { layer = "domain", wasm = true, desc = "The readers of files that come with the app: CSV, LabSpec .ngs, sound, network captures, CAN logs, waveforms and the captures of other logic analyzers, each behind the reader contract", deps = ["sw_api_types", "sw_can", "sw_captures", "sw_import_csv", "sw_import_labspec", "sw_items", "sw_mcap", "sw_pcap", "sw_sound_files", "sw_sound_reader", "sw_sound_testkit", "sw_waves"] }
 sw_steps = { layer = "domain", wasm = true, desc = "The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing, a fit of bands, the decay of bursts and their groups, each behind the step contract", deps = ["sw_burst_maths", "sw_step_run"] }
 sw_step_run = { layer = "domain", wasm = true, desc = "A step of any module run on tables in memory, with its progress, a stop and a limit of memory", deps = [] }
@@ -235,17 +235,31 @@ sw_step_tries = { layer = "domain", wasm = true, desc = "A step tried on a table
 sw_module_entries = { layer = "domain", wasm = true, desc = "The entries that the modules in use put into the app's menus: what each fits, what it runs, and why it is off", deps = ["sw_capture", "sw_data_api", "sw_export", "sw_modules", "sw_session_clock", "sw_step_tries"] }
 sw_modules = { layer = "domain", wasm = true, desc = "The modules in use, of every contract: what each offers, and how one is started, the app's own or a program", deps = ["sw_readers", "sw_steps"] }
 sw_programs = { layer = "domain", wasm = true, desc = "The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one", deps = ["sw_actors", "sw_api_types", "sw_modules", "sw_paths", "sw_session_host"] }
-sw_pcap = { layer = "domain", wasm = true, desc = "pcap and pcapng files read into a track of frames", deps = ["sw_net_items", "sw_items"] }
 sw_mcap = { layer = "domain", wasm = true, desc = "MCAP files: the container, the export format and the reader that makes tracks of its messages", deps = ["sw_api_types", "sw_can", "sw_can_items", "sw_dbc", "sw_items", "sw_pcap"] }
-sw_waves = { layer = "domain", wasm = true, desc = "The waveforms of simulations and logic analyzers: VCD, FST and GHW files read into a bank of their signals, and how their items are told", deps = ["sw_can_items", "sw_describe", "sw_items", "sw_pcap"] }
 sw_captures = { layer = "domain", wasm = true, desc = "The captures of other logic analyzers: sigrok session files and the exports of Saleae Logic 2, read into a bank of their digital channels and curves in volts", deps = ["sw_capture", "sw_items", "sw_logic", "sw_pcap", "sw_track_defs"] }
 sw_net = { layer = "domain", wasm = true, desc = "Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told", deps = ["sw_api_types", "sw_capture", "sw_capture_api", "sw_describe", "sw_dissect", "sw_net_items", "sw_usb_items", "sw_net_api", "sw_reader", "sw_session_host", "sw_track_reads", "sw_filter", "sw_late_testkit"] }
 sw_poses = { layer = "domain", wasm = true, desc = "Pose sets: the joints of a robot of the project bound to tracks, their text, and the pose at a time", deps = ["sw_actors", "sw_api_types", "sw_capture", "sw_data", "sw_data_api", "sw_mesh", "sw_poses_api", "sw_robot", "sw_track_reads"] }
 sw_panel_files = { layer = "domain", wasm = true, desc = "Panels as KDL files of a project: the last good text, what each part is bound to, whether it fits the device, and the list of what it may set", deps = ["sw_settings", "sw_tree"] }
-sw_panel_commands = { layer = "domain", wasm = true, desc = "The panels area of the command API: lists and checks the panel files of a project, reads what their parts show, and sets or calls by a part", deps = ["sw_actors", "sw_api", "sw_api_types", "sw_capture", "sw_data", "sw_data_api", "sw_panel_files", "sw_panels_api", "sw_session_host", "sw_settings", "sw_tree"] }
 sw_camera = { layer = "domain", wasm = true, desc = "Recorded cameras: which track is one, the frame at a time and the ones beside it, where frames are missing, how its packets are told", deps = ["sw_api_types", "sw_camera_api", "sw_capture", "sw_capture_api", "sw_describe", "sw_reader", "sw_track_reads", "sw_session_clock"] }
 sw_traffic_source = { layer = "domain", desc = "Live traffic of this PC as the source of a module: packets as the items that a capture file gives, with its settings and its filter", deps = ["sw_net_items", "sw_os_traffic", "sw_pcap"] }
 sw_traffic = { layer = "domain", wasm = true, desc = "Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs", deps = ["sw_actors", "sw_api_types", "sw_capture_api", "sw_modules", "sw_os_traffic", "sw_pipelines", "sw_recording", "sw_session_host", "sw_take", "sw_traffic_api"] }
+
+# --- commands: one crate per area of the command API (AI-1)
+sw_clip = { layer = "commands", wasm = true, desc = "The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own", deps = ["sw_api_types", "sw_capture", "sw_capture_api", "sw_reader", "sw_session", "sw_session_host", "sw_settings", "sw_track_reads"] }
+sw_links = { layer = "commands", wasm = true, desc = "The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent", deps = ["sw_actors", "sw_address", "sw_agent", "sw_api_types", "sw_areas", "sw_capture", "sw_compare", "sw_capture_api", "sw_items", "sw_jobs", "sw_reader", "sw_session", "sw_session_api", "sw_session_host", "sw_track_reads", "sw_view_api", "sw_late_testkit"] }
+sw_library = { layer = "commands", wasm = true, desc = "The library as the commands serve it: the decoders and register maps the app knows, the pictures of boards, and the I2C lists saved per bus", deps = ["sw_actors", "sw_api_types", "sw_attach", "sw_capture", "sw_data", "sw_data_api", "sw_decode", "sw_i2c", "sw_library_api", "sw_pcb", "sw_portwright", "sw_regmap", "sw_script_api", "sw_scripts", "sw_session", "sw_session_host"] }
+sw_pictures = { layer = "commands", wasm = true, desc = "Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes", deps = ["sw_actors", "sw_agent", "sw_api_types", "sw_areas", "sw_capture", "sw_devices", "sw_jobs", "sw_paths", "sw_picture_api", "sw_poses", "sw_session", "sw_session_api", "sw_session_host", "sw_sound", "sw_tiling", "sw_video"] }
+sw_calls = { layer = "commands", wasm = true, desc = "What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run", deps = ["sw_actors", "sw_api_types", "sw_data", "sw_session_host"] }
+sw_data_commands = { layer = "commands", wasm = true, desc = "The data area of the command API: the entries, tables, files, imports, steps, recipes, settings and places of a project, and which of its calls ask the person", deps = ["sw_actors", "sw_agent", "sw_api", "sw_api_types", "sw_calls", "sw_capture", "sw_data", "sw_data_api", "sw_data_jobs", "sw_derived", "sw_describe", "sw_entries", "sw_export", "sw_export_programs", "sw_exports_api", "sw_imports", "sw_items", "sw_jobs", "sw_layouts_api", "sw_module_entries", "sw_modules", "sw_paths", "sw_places", "sw_recipes", "sw_script_api", "sw_scripts", "sw_session", "sw_session_api", "sw_session_host", "sw_settings", "sw_step_tries"] }
+sw_sound_commands = { layer = "commands", wasm = true, desc = "Sound files taken into a session: found by path, read as a job onto a tape of their own or an earlier file's track, dated, and taken out again", deps = ["sw_actors", "sw_api_types", "sw_calls", "sw_capture", "sw_data", "sw_export_programs", "sw_imports", "sw_net_items", "sw_items", "sw_jobs", "sw_modules", "sw_paths", "sw_session", "sw_session_api", "sw_session_host", "sw_settings", "sw_sound", "sw_sound_files"] }
+sw_layout_commands = { layer = "commands", wasm = true, desc = "The layouts area of the command API: saved layouts, the widgets and tiles of the windows, XY views and panel lanes, and what a tour of scripts changes of them", deps = ["sw_actors", "sw_agent", "sw_api_types", "sw_calls", "sw_capture", "sw_devices", "sw_devices_api", "sw_export_programs", "sw_jobs", "sw_layouts", "sw_layouts_api", "sw_looks", "sw_paths", "sw_recording", "sw_session", "sw_session_api", "sw_session_host", "sw_tiling", "sw_view_api"] }
+sw_commands = { layer = "commands", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_actors", "sw_actors_api", "sw_adc", "sw_address", "sw_agent", "sw_analyses_api", "sw_api", "sw_api_types", "sw_areas", "sw_areas_api", "sw_attach", "sw_calls", "sw_camera", "sw_camera_api", "sw_camera_in", "sw_can", "sw_capture", "sw_track_defs", "sw_keeps", "sw_capture_api", "sw_chart_board", "sw_chart_tracks", "sw_charts", "sw_clip", "sw_compare", "sw_data", "sw_data_api", "sw_data_commands", "sw_data_jobs", "sw_dbc", "sw_decode", "sw_delay", "sw_demo", "sw_describe", "sw_describers", "sw_devices", "sw_devices_api", "sw_dfu", "sw_entries", "sw_export_programs", "sw_exports_api", "sw_filter", "sw_i2c", "sw_imports", "sw_items", "sw_jobs", "sw_lane_filter", "sw_lane_split", "sw_layout_commands", "sw_layouts", "sw_layouts_api", "sw_library", "sw_links", "sw_live", "sw_logic", "sw_logic_commands", "sw_looks", "sw_mesh", "sw_module_entries", "sw_modules", "sw_net", "sw_net_api", "sw_panel_commands", "sw_paths", "sw_picture_api", "sw_pictures", "sw_pipelines", "sw_poses", "sw_poses_api", "sw_programs", "sw_project_file", "sw_questions", "sw_reader", "sw_recording", "sw_regmap", "sw_report_api", "sw_robot", "sw_script", "sw_script_api", "sw_script_track", "sw_scripts", "sw_session", "sw_session_api", "sw_session_clock", "sw_session_host", "sw_settings", "sw_share_api", "sw_sound", "sw_sound_commands", "sw_sound_take", "sw_sound_testkit", "sw_spi", "sw_spi_commands", "sw_tiling", "sw_track_reads", "sw_traffic", "sw_traffic_api", "sw_tree", "sw_turns", "sw_uart", "sw_updates_api", "sw_video", "sw_view_api", "sw_compute"] }
+sw_charts = { layer = "commands", wasm = true, desc = "A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG", deps = ["sw_actors", "sw_capture_api", "sw_charts_api", "sw_session_api", "sw_session_host", "sw_api_types", "sw_capture", "sw_chart_board", "sw_chart_tracks", "sw_layouts_api", "sw_chart_tables"] }
+sw_scripts = { layer = "commands", wasm = true, desc = "The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end", deps = ["sw_actors", "sw_api_types", "sw_attach", "sw_data", "sw_items", "sw_script", "sw_script_api", "sw_session", "sw_session_api", "sw_session_host", "sw_settings"] }
+sw_script_track = { layer = "commands", wasm = true, desc = "The scripts tied to places of a project's timeline: when play starts each, what the person agreed to, and how each went", deps = ["sw_actors", "sw_api", "sw_api_types", "sw_capture", "sw_capture_api", "sw_demo", "sw_items", "sw_lane_filter", "sw_script", "sw_script_api", "sw_scripts", "sw_session", "sw_analyses_api", "sw_session_api", "sw_session_host", "sw_view_api", "sw_late_testkit"] }
+sw_logic_commands = { layer = "commands", wasm = true, desc = "The logic analyzer over the command API: a capture as a job, from arming the device to its lanes on the timeline", deps = ["sw_actors", "sw_api_types", "sw_calls", "sw_capture", "sw_devices", "sw_items", "sw_jobs", "sw_logic", "sw_recording", "sw_session", "sw_session_api", "sw_session_host", "sw_tree"] }
+sw_spi_commands = { layer = "commands", wasm = true, desc = "SPI buses over the command API: a bus watched as a job, and transfers sent", deps = ["sw_api_types", "sw_recording", "sw_session_api", "sw_spi", "sw_actors", "sw_calls", "sw_capture", "sw_devices", "sw_items", "sw_jobs", "sw_session", "sw_session_host", "sw_tree"] }
+sw_panel_commands = { layer = "commands", wasm = true, desc = "The panels area of the command API: lists and checks the panel files of a project, reads what their parts show, and sets or calls by a part", deps = ["sw_actors", "sw_api", "sw_api_types", "sw_capture", "sw_data", "sw_data_api", "sw_panel_files", "sw_panels_api", "sw_session_host", "sw_settings", "sw_tree"] }
 
 # --- decoders
 sw_decode_net = { layer = "decoders", no_std = true, wasm = true, desc = "Network packets: the headers of each layer, the connections and what is wrong, decoded from captured frames", deps = ["sw_decode_api", "sw_dissect", "sw_net_items"] }
@@ -427,7 +441,7 @@ eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", role = "ui
 eventfull_query = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_view = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_time = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
-eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", role = "formats" }
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_dsp = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
@@ -446,7 +460,7 @@ eventfull_call_module = { git = "https://github.com/vhrdtech/eventfull", role = 
 eventfull_call_program = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_call_trial = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
-eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", role = "formats" }
 eventfull_curve = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_dataset_blocks = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_testalloc = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
@@ -455,7 +469,7 @@ eventfull_feed = { git = "https://github.com/vhrdtech/eventfull", role = "domain
 eventfull_feed_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_feed_store = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_reader_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
-eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", role = "formats" }
 eventfull_step_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_pipeline = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_pipeline_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
@@ -491,7 +505,7 @@ logweaver_tracing = { git = "https://github.com/romixlab/logweaver", role = "pro
 # reads the feature files in a test of the guide
 sl_features = { git = "https://github.com/romixlab/spirit_level", role = "foundation" }
 exact_units = { git = "https://github.com/romixlab/exact_units", role = "contracts" }
-ww_tape = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
+ww_tape = { git = "https://github.com/vhrdtech/ww_tape", role = "formats" }
 ww_tape_remote = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
 ww_iroh = { git = "https://github.com/romixlab/ww_iroh", role = "faces" }
 ww_tape_fs = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }

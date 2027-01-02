@@ -5,8 +5,8 @@ status: wip
 summary: Every action on hardware, with its actor, on the timeline next to what followed.
 code:
   - crates/domain/sw_session/src/tapes.rs
-  - crates/domain/sw_commands/src/acting.rs
-  - crates/domain/sw_commands/src/slot_acts.rs
+  - crates/commands/sw_commands/src/acting.rs
+  - crates/commands/sw_commands/src/slot_acts.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/held.rs
   - crates/tests/sw_commands_tests/tests/it/moved.rs
