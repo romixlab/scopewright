@@ -12780,6 +12780,7 @@ dependencies = [
  "egui_kittest",
  "eventfull_headless",
  "eventfull_orientation",
+ "eventfull_view",
  "futures-lite",
  "im_promise",
  "inventory",

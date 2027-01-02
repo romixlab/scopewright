@@ -3,12 +3,15 @@
 use core::num::{NonZeroU16, NonZeroU32};
 use egui::{Id, Pos2, Rect, UiBuilder, pos2, vec2};
 use egui_kittest::Harness;
+use eventfull_view::LayoutOwned;
+use eventfull_view::icons::LaneForm;
 use futures_lite::future::block_on;
 use im_promise::{Runtime, Settings, Wake};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{Session as _, ViewLayoutOwned};
 use sw_api::sw_view_api::View as _;
-use sw_api_types::{CursorId, SessionTime, TrackRef};
+use sw_api_types::{CursorId, SessionTime, TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TickSpan, TrackHints};
 use sw_orient_ui::OrientationWidget;
 use sw_panel_testkit::{Bench, HeldClock};
@@ -16,6 +19,8 @@ use sw_timeline_ui::TimelinePanel;
 use ve_widget::Widget as _;
 use ve_widget::context::Context;
 use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::Nanos;
 use ww_tape::{Element, Magnitude};
 
@@ -72,7 +77,19 @@ pub(crate) fn recorded() -> (Bench, TrackRef) {
     (bench, TrackRef { run, track })
 }
 
-/// A session with two sensors of one label on two devices, both of which turn alike.
+/// The lanes of `tracks` draw icons, as a person chooses in their menus: a lane left as its kind draws lines and no model.
+fn draw_icons(bench: &Bench, tracks: [TrackId; 2]) {
+    let mut layout = LayoutOwned::new("session");
+    for track in tracks {
+        layout.lane_mut(track).form = LaneForm::Icons;
+    }
+    let bytes = layout.to_ww_bytes_owned().expect("encodes");
+    let layout = ViewLayoutOwned { bytes: MaxLen::new(bytes).expect("a small layout") };
+    let served = bench.commands.clone().served();
+    block_on(served.session().set_layout(&CallContext::local(), layout)).expect("kept");
+}
+
+/// A session with two sensors of one label on two devices, both of which turn alike, each drawn as icons on its lane.
 pub(crate) fn twins() -> (Bench, [TrackRef; 2]) {
     let bench = Bench::start_on_clock(Arc::new(HeldClock::at(Nanos::new(NOW * MILLISECOND))));
     let captures = bench.commands.captures();
@@ -99,6 +116,7 @@ pub(crate) fn twins() -> (Bench, [TrackRef; 2]) {
     for track in tracks {
         sw_turns::keep(captures.store(), captures.actor(), track, sw_turns::wxyz()).expect("kept");
     }
+    draw_icons(&bench, tracks);
     (bench, tracks.map(|track| TrackRef { run, track }))
 }
 
