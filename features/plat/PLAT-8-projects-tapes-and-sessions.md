@@ -19,6 +19,7 @@ code:
   - crates/foundation/sw_settings/src/session.rs
   - crates/commands/sw_commands/src/process.rs
   - crates/commands/sw_commands/src/opening.rs
+  - crates/commands/sw_commands/src/closing.rs
   - crates/commands/sw_commands/src/open_refused.rs
   - crates/commands/sw_commands/src/following.rs
   - crates/commands/sw_commands/src/read_only.rs
@@ -238,7 +239,7 @@ time or by a marker (`sw_session`).
   takes it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
   `sw_commands/src/extract.rs`).
 - A save without a recording closes the tapes' runs, and the next act opens a new run on tape 1. A close is
-  refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
+  refused while changes are unsaved, one made while it closes too (`sw_commands/src/closing.rs`). The timeline draws the focused session's store (`Commands::stores`).
 - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
   track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
   `session.threads.user_items` lists them. A discard of a saved project takes back the entries since its last save.
