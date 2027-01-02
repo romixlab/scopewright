@@ -90,7 +90,8 @@ async fn a_decoder_reads_a_channel_of_an_imported_capture() {
         bytes: MaxLen::new(params.encode()).expect("short parameters"),
     };
     let (id, wires) = (MaxLen::new("uart".to_owned()).expect("a short id"), MaxLen::new(vec![wire]).expect("one line"));
-    let sources = bench.served.session().sources();
+    let session = bench.served.session();
+    let sources = session.sources();
     sources.attach_lines(&Bench::person(), id, wires, params).await.expect("it attaches");
     let told = characters(&bench, 2).await;
     let told: Vec<&str> = told.iter().map(|(_, line)| line.as_str()).collect();
@@ -104,7 +105,8 @@ async fn an_imported_capture_goes_out_as_vcd_and_as_csv_with_its_names() {
     for format in ["vcd", "csv"] {
         let to = bench.root.path().join(format!("out.{format}"));
         let target = path(to.to_str().expect("text"));
-        let exports = bench.served.session().exports();
+        let session = bench.served.session();
+        let exports = session.exports();
         let job = exports
             .start(&Bench::person(), what.clone(), id(format), settings(""), target, MaxLen::default())
             .await;
