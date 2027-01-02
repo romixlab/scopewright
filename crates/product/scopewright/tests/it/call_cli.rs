@@ -275,7 +275,7 @@ mod in_the_app {
         let mut app = app(&home, "bench");
         // the yes first: after a no the app holds the same question of any program back for a while, and refuses it at once
         let (ran, said) = app.asked(&home, &[ASKS, r#"{"name": "renamed"}"#], &AnswerOwned::Once);
-        assert_eq!(json(&ran), Value::Null);
+        assert_eq!(json(&ran), Value::Array(Vec::new()), "nothing to give, as the tools of agents tell it");
         assert_eq!(said.len(), 1, "one line, however long it waits: {said:?}");
         let open = app.result(&home, &["session.list"]);
         assert!(names(&open).contains(&"renamed"), "{open}");

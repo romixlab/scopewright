@@ -25782,11 +25782,11 @@
         },
         "reach": {
           "type": "string",
-          "x-min": "10 e-1",
-          "x-max": "1000 e-1",
-          "description": "The greatest distance of a burst to its group; one farther from every group is in none. A quantity of Ratio, written as text with its unit: `5 e-1`, in whole e-1 (stored as u16), from 10 e-1 to 1000 e-1. Any unit and prefix that converts exactly is accepted too. A plain number is taken as e-1.",
+          "x-min": "100 %",
+          "x-max": "10000 %",
+          "description": "The greatest distance of a burst to its group; one farther from every group is in none. A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u16), from 100 % to 10000 %. Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
           "x-quantity": "fixed",
-          "x-unit": "e-1",
+          "x-unit": "%",
           "x-storage": "u16"
         }
       },
