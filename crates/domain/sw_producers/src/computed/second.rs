@@ -22,7 +22,7 @@ pub(super) struct Second {
 struct Points {
     /// Values a sample holds: one a channel.
     channels: usize,
-    ticks: Vec<i64>,
+    ticks: Vec<Tick>,
     /// Every channel's value, sample after sample.
     values: Vec<f64>,
     /// Whether the sample follows on the one before, with no gap between.
@@ -62,7 +62,7 @@ impl Second {
     }
 
     /// The values of every channel at each of `ticks`, in rising order, in `out`: NaN in a gap and where it does not reach.
-    pub(super) fn at(&mut self, ticks: &[i64], out: &mut Vec<f64>) -> Result<(), Error> {
+    pub(super) fn at(&mut self, ticks: &[Tick], out: &mut Vec<f64>) -> Result<(), Error> {
         out.clear();
         self.read_around(ticks)?;
         let mut next = 0;
@@ -74,7 +74,7 @@ impl Second {
     }
 
     /// Reads the samples from the last at or before the first of `ticks` to the first at or after the last.
-    fn read_around(&mut self, ticks: &[i64]) -> Result<(), Error> {
+    fn read_around(&mut self, ticks: &[Tick]) -> Result<(), Error> {
         self.points.clear();
         let (Some(&from), Some(&to)) = (ticks.first(), ticks.last()) else {
             return Ok(());
@@ -83,7 +83,7 @@ impl Second {
         let (timeline, _damage) = chain.series_timeline(self.source.track)?;
         let zero = zero_of(&self.source.element);
         let stretches = timeline.stretches();
-        let starts = |stretch: &SeriesStretch| stretch.grid.tick(timeline.period(), stretch.first_item);
+        let starts = |stretch: &SeriesStretch| stretch.grid.tick(timeline.period(), stretch.first_item).map(Tick);
         // the last stretch that starts at or before the first tick
         let first = stretches.partition_point(|stretch| starts(stretch).is_some_and(|at| at <= from)).saturating_sub(1);
         let mut before: Option<&SeriesStretch> = None;
@@ -106,12 +106,12 @@ impl Second {
 }
 
 /// The samples of `stretch` from the last at or before `from` to the first at or after `to`.
-fn around(timeline: &SeriesTimeline, stretch: &SeriesStretch, (from, to): (i64, i64)) -> core::ops::Range<u64> {
-    let first_after = |tick: i64| {
-        let span = TickSpan::new(Tick(tick), Tick(i64::MAX));
+fn around(timeline: &SeriesTimeline, stretch: &SeriesStretch, (from, to): (Tick, Tick)) -> core::ops::Range<u64> {
+    let first_after = |tick: Tick| {
+        let span = TickSpan::new(tick, Tick(i64::MAX));
         eventfull_follow::within(stretch, timeline.period(), span).0
     };
-    let start = first_after(from.saturating_add(1)).saturating_sub(1).max(stretch.first_item.get());
+    let start = first_after(Tick(from.0.saturating_add(1))).saturating_sub(1).max(stretch.first_item.get());
     let end = first_after(to).saturating_add(1).min(stretch.end_item.get());
     start..end.max(start)
 }
@@ -143,7 +143,7 @@ impl Points {
             let Some(tick) = stretch.grid.tick(timeline.period(), ItemNum::new(item)) else {
                 return;
             };
-            self.ticks.push(tick);
+            self.ticks.push(Tick(tick));
             self.values.extend(sample.iter().map(|number| value(*number)));
             self.joined.push(is_joined);
             is_joined = true;
@@ -157,7 +157,7 @@ impl Points {
     }
 
     /// Adds to `out` every channel's value at `tick`, where sample `next` is the first after it.
-    fn between(&self, next: usize, tick: i64, out: &mut Vec<f64>) {
+    fn between(&self, next: usize, tick: Tick, out: &mut Vec<f64>) {
         let before = next.checked_sub(1).and_then(|at| Some((*self.ticks.get(at)?, self.sample(at))));
         let after = self
             .ticks
@@ -180,8 +180,8 @@ impl Points {
     clippy::cast_precision_loss,
     reason = "the distance of two neighbouring samples, a share of which is taken"
 )]
-fn part(from: i64, to: i64) -> f64 {
-    to.saturating_sub(from) as f64
+fn part(from: Tick, to: Tick) -> f64 {
+    to.0.saturating_sub(from.0) as f64
 }
 
 #[cfg(test)]
@@ -192,7 +192,7 @@ mod tests {
     fn points() -> Points {
         Points {
             channels: 1,
-            ticks: vec![0, 10, 40, 50],
+            ticks: [0, 10, 40, 50].map(Tick).to_vec(),
             values: vec![1.0, 3.0, 7.0, 5.0],
             joined: vec![false, true, false, true],
         }
@@ -201,7 +201,7 @@ mod tests {
     /// The value at `tick`, where sample `next` is the first after it.
     fn at(next: usize, tick: i64) -> Option<f64> {
         let mut out = Vec::new();
-        points().between(next, tick, &mut out);
+        points().between(next, Tick(tick), &mut out);
         out.first().copied().filter(|value| value.is_finite())
     }
 
