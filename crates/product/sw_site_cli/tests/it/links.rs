@@ -49,15 +49,21 @@ fn what_would_ask_another_server_or_run_in_the_page_fails() {
 
 #[test]
 fn a_style_or_script_that_asks_another_server_or_keeps_something_fails() {
-    for (file, more) in [
-        ("site.css", "p { background: url(https://example.org/x.png); }"),
-        ("site.css", "@import \"more.css\";"),
-        ("site.js", "document.cookie = \"seen=1\";"),
-        ("site.js", "navigator.sendBeacon(\"/count\");"),
-        ("site.js", "fetch(\"https://example.org/count\");"),
+    for (kind, more) in [
+        ("styles", "p { background: url(https://example.org/x.png); }"),
+        ("styles", "@import \"more.css\";"),
+        ("scripts", "document.cookie = \"seen=1\";"),
+        ("scripts", "navigator.sendBeacon(\"/count\");"),
+        ("scripts", "fetch(\"https://example.org/count\");"),
     ] {
         let mut sources = sources();
-        sources.assets.get_mut(file).expect("the file").extend_from_slice(more.as_bytes());
+        let files = if kind == "styles" {
+            &mut sources.styles
+        } else {
+            &mut sources.scripts
+        };
+        let file = if kind == "styles" { "base.css" } else { "base.js" };
+        files.get_mut(file).expect("the file").push_str(more);
         let found = problems(&sources);
         let [line] = &found[..] else { panic!("{more}: {found:?}") };
         assert!(line.starts_with("/assets/site-"), "{more}: {line}");

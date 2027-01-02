@@ -22,11 +22,17 @@ pub(crate) struct Addresses<'a> {
     pages: BTreeMap<&'a str, BTreeSet<&'a str>>,
     /// The addresses of the files the pages load.
     assets: BTreeSet<&'a str>,
+    /// Why no page may link to some of the pages yet, by their addresses.
+    unlisted: &'a BTreeMap<String, String>,
 }
 
 impl<'a> Addresses<'a> {
-    /// The addresses of `pages`, each with its HTML, and of `assets`.
-    pub(crate) fn of(pages: &'a BTreeMap<String, String>, assets: impl Iterator<Item = &'a str>) -> Self {
+    /// The addresses of `pages`, each with its HTML, and of `assets`; those of `unlisted` are for no link.
+    pub(crate) fn of(
+        pages: &'a BTreeMap<String, String>,
+        assets: impl Iterator<Item = &'a str>,
+        unlisted: &'a BTreeMap<String, String>,
+    ) -> Self {
         let ids = |html: &'a str| {
             let tags = tags(html);
             tags.iter().filter_map(|tag| tag.get("id")).collect()
@@ -34,6 +40,7 @@ impl<'a> Addresses<'a> {
         Self {
             pages: pages.iter().map(|(address, html)| (address.as_str(), ids(html))).collect(),
             assets: assets.collect(),
+            unlisted,
         }
     }
 
@@ -72,7 +79,7 @@ impl<'a> Addresses<'a> {
             ("link", "href") if tag.get("rel") == Some("canonical") => {
                 (value != format!("{ORIGIN}{at}")).then(|| format!("its canonical address is {value}"))
             }
-            (_, "src" | "href" | "poster" | "data") => self.load(value),
+            (_, "src" | "href" | "poster" | "data" | "data-film") => self.load(value),
             (_, "srcset") => value.split(',').filter_map(|one| one.split_whitespace().next()).find_map(|one| self.load(one)),
             _ => None,
         }
@@ -94,6 +101,9 @@ impl<'a> Addresses<'a> {
         let Some(ids) = self.pages.get(address) else {
             return Some(format!("the link {href} leads to no page"));
         };
+        if let Some(why) = self.unlisted.get(address).filter(|_| address != at) {
+            return Some(format!("the link {href} leads to a page that is not listed yet: {why}"));
+        }
         let is_lost = id.is_some_and(|id| !ids.contains(id));
         is_lost.then(|| format!("the link {href} leads to no id of that page"))
     }

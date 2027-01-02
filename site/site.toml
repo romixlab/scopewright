@@ -1,0 +1,16 @@
+# What every page loads, each list put together into one file in this order.
+styles = [
+    "tokens.css",
+    "fonts.css",
+    "base.css",
+    "frame.css",
+    "text.css",
+    "controls.css",
+    "live.css",
+    "facts.css",
+    "figures.css",
+    "trace.css",
+    "run.css",
+    "pages.css",
+]
+scripts = ["base.js", "frame.js", "run.js"]

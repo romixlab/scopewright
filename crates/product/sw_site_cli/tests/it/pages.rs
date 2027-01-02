@@ -12,9 +12,11 @@ fn each_address_has_its_page_and_the_apps_addresses_stay_free() {
             "404.html",
             "changes/index.html",
             "download/index.html",
+            "i2c/index.html",
             "index.html",
             "robots.txt",
-            "sitemap.xml"
+            "sitemap.xml",
+            "zoom/index.html"
         ]
     );
 }
@@ -23,10 +25,12 @@ fn each_address_has_its_page_and_the_apps_addresses_stay_free() {
 fn the_first_lines_of_each_page_are_there() {
     let site = site();
     for (path, heading) in [
-        ("index.html", "Find out what happened first"),
+        ("index.html", "What your device did, all on <em>one clock</em>"),
         ("download/index.html", "Get Scopewright"),
         ("changes/index.html", "What changed"),
         ("404.html", "No such page"),
+        ("i2c/index.html", "I2C, from two wires to the <em>name of a register</em>"),
+        ("zoom/index.html", "From eight hours to one <em>femtosecond</em>"),
     ] {
         assert!(text(&site, path).contains(&format!("<h1>{heading}</h1>")), "{path}");
         assert!(!text(&site, path).contains("{{"), "{path}: a value is not written");
@@ -37,7 +41,7 @@ fn the_first_lines_of_each_page_are_there() {
 fn search_engines_get_every_page_but_the_missing_one() {
     let site = site();
     let sitemap = text(&site, "sitemap.xml");
-    for address in ["/", "/download/", "/changes/"] {
+    for address in ["/", "/download/", "/changes/", "/i2c/"] {
         assert!(
             sitemap.contains(&format!("<loc>https://scopewright.vhrd.tech{address}</loc>")),
             "{address}: {sitemap}"
@@ -57,7 +61,7 @@ fn a_file_gets_another_name_when_its_content_changes() {
     let first = site();
     assert_eq!(first.files, site().files, "the same sources make the same site");
     let mut sources = sources();
-    sources.assets.get_mut("site.css").expect("the style").extend_from_slice(b"p { margin: 0; }\n");
+    sources.styles.get_mut("base.css").expect("the style").push_str("p { margin: 0; }\n");
     let second = made(&sources).expect("a site");
     assert_ne!(style(&first), style(&second));
     assert!(text(&second, "index.html").contains(&style(&second)), "the pages load the new one");
@@ -80,6 +84,35 @@ fn hashed_files_have_compressed_ones_beside_them_and_pages_have_none() {
         assert!(!is_packed || file.path.starts_with("assets/"), "{}", file.path);
         assert!(is_packed || !file.path.ends_with(".css"), "{}", file.path);
     }
+}
+
+#[test]
+fn an_unlisted_page_is_made_but_no_page_leads_to_it() {
+    let site = site();
+    assert!(text(&site, "zoom/index.html").contains("content=\"noindex\""));
+    assert!(!text(&site, "sitemap.xml").contains("/zoom/"));
+    let found = crate::problems(&crate::with("<a href=\"/zoom/\">x</a>"));
+    let [line] = &found[..] else { panic!("{found:?}") };
+    assert!(line.starts_with("/download/: the link /zoom/ "), "{line}");
+}
+
+#[test]
+fn a_file_that_no_page_has_fails() {
+    let mut sources = sources();
+    sources.styles.insert("old.css".to_owned(), "p { margin: 0; }".to_owned());
+    sources.scripts.insert("live/old.js".to_owned(), "f();".to_owned());
+    sources.sections.insert("i2c/old.html".to_owned(), "<p>x</p>".to_owned());
+    sources.pictures.insert("old.avif".to_owned(), b"x".to_vec());
+    let found = crate::problems(&sources);
+    for wanted in [
+        "site/styles/old.css: no page has it",
+        "site/scripts/live/old.js: no page has it",
+        "site/pages/i2c/old.html: its page does not have it",
+        "site/pictures/old.avif: no page shows it",
+    ] {
+        assert!(found.iter().any(|line| line == wanted), "{wanted}: {found:?}");
+    }
+    assert_eq!(found.len(), 4, "{found:?}");
 }
 
 #[test]

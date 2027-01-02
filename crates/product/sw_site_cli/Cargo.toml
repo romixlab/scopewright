@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { workspace = true }
+exact_units = { workspace = true, features = ["counting", "serde", "time"] }
 jiff = { workspace = true }
 # the changelog as Markdown; its HTML is written here, with an anchor per version
 pulldown-cmark = { workspace = true }

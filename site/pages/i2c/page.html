@@ -1,0 +1,29 @@
++++
+title = "Scopewright for I2C: scan, registers by name, and calls on a timeline"
+description = "Scan an I2C bus, read and write registers by name and bit, and see every call on one timeline with UART, CAN, and power. Free, for Linux and Windows."
+path = "/i2c/"
+scripts = [
+  "figures.js",
+  "live/parts.js",
+  "live/numbers.js",
+  "live/story.js",
+  "live/timeline.js",
+  "live/lanes.js",
+  "live/registers.js",
+  "live/i2c-call.js",
+  "live/start.js",
+]
++++
+{{section hero}}
+{{trace signal="bus" from="26" to="70" net="SDA"}}
+{{section calls}}
+{{section bus}}
+{{section registers}}
+{{section over-time}}
+{{trace signal="analog" from="70" to="34" net="CH0"}}
+{{section wires}}
+{{trace signal="bus" from="34" to="62" net="SCL"}}
+{{section steps}}
+{{section files}}
+{{section script}}
+{{section state}}

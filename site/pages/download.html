@@ -3,18 +3,19 @@ title = "Download Scopewright for Linux and Windows"
 description = "Install Scopewright on Linux or Windows 11, or open the smaller version in a browser. With sizes, checksums, updates, and removal."
 path = "/download/"
 +++
+<section class="page">
+<p class="lab plain">Download</p>
 <h1>Get Scopewright</h1>
 <p class="lead">Version {{version}}, released on {{published}}. <a href="/changes/#v{{version}}">See what changed</a>.</p>
-
-<section id="linux" data-system="linux">
-<h2>Linux <span class="state good" data-claim="works PLAT-51">Works</span> <span class="yours" hidden>Your system</span></h2>
+</section>
+<section class="ch system" id="linux" data-system="linux">
+{{label x86_64 and ARM64}}
+<h2>Linux</h2>
+<p class="states works"><span class="st" data-claim="works PLAT-51">Works</span> <span class="yours" hidden>Your system</span></p>
 <p>The script installs Scopewright into your home folder, without root rights. It compares the package with its checksum before it unpacks it.</p>
-<div class="command">
-<code id="install">{{install}}</code>
-<button type="button" data-copy="install" hidden>Copy</button>
-</div>
+<div class="cmd"><code id="install">{{install}}</code><button type="button" class="need-js" data-copy>Copy</button></div>
 <p>You can also download a package and unpack it yourself.</p>
-<div class="wide"><table>
+<div class="tbl"><table>
 <thead><tr><th>Package</th><th>Size</th><th>SHA-256</th></tr></thead>
 <tbody>
 <tr><td><a href="{{x86_64-unknown-linux-gnu.url}}">x86_64</a></td><td>{{x86_64-unknown-linux-gnu.size}}</td><td><code>{{x86_64-unknown-linux-gnu.sha256}}</code></td></tr>
@@ -22,34 +23,38 @@ path = "/download/"
 </tbody>
 </table></div>
 </section>
-
-<section id="windows" data-system="windows">
-<h2>Windows 11 <span class="state good" data-claim="works PLAT-43">Works</span> <span class="yours" hidden>Your system</span></h2>
-<p><a class="button" href="{{installer.url}}">Download {{installer.file}}</a></p>
-<p>The installer needs no administrator. It is newer than the app itself: <span class="state warn" data-claim="young PLAT-52">Young</span>. Its checksum is beside it on the <a href="https://github.com/romixlab/scopewright/releases/tag/v{{version}}">page of the release</a>.</p>
+<section class="ch system" id="windows" data-system="windows">
+{{label x86_64}}
+<h2>Windows 11</h2>
+<p class="states works"><span class="st" data-claim="works PLAT-43">Works</span> <span class="yours" hidden>Your system</span></p>
+<p><a class="b pri" href="{{installer.url}}">Download {{installer.file}}</a></p>
+<p>The installer needs no administrator. It is newer than the app itself: <span class="young"><span class="st" data-claim="young PLAT-52">Young</span></span>. Its checksum is beside it on the <a href="https://github.com/romixlab/scopewright/releases/tag/v{{version}}">page of the release</a>.</p>
 <p>The package holds the same app without an installer.</p>
-<div class="wide"><table>
+<div class="tbl"><table>
 <thead><tr><th>Package</th><th>Size</th><th>SHA-256</th></tr></thead>
 <tbody>
 <tr><td><a href="{{x86_64-pc-windows-msvc.url}}">x86_64</a></td><td>{{x86_64-pc-windows-msvc.size}}</td><td><code>{{x86_64-pc-windows-msvc.sha256}}</code></td></tr>
 </tbody>
 </table></div>
 </section>
-
-<section id="browser">
-<h2>Browser <span class="state warn" data-claim="young PLAT-6">Young</span></h2>
+<section class="ch system" id="browser">
+{{label Nothing to install}}
+<h2>Browser</h2>
+<p class="states young"><span class="st" data-claim="young PLAT-6">Young</span></p>
 <p>A smaller version of the app runs in a browser, without an installation. It has no sound cards, USB devices, scripts, or agents.</p>
-<p><a class="button" href="/run/">Open it in this browser</a></p>
+<p><a class="b pri" href="/run/" data-run>Open it in this browser</a></p>
 </section>
-
-<section id="macos" data-system="macos">
-<h2>macOS <span class="state" data-claim="planned PLAT-5">Planned</span> <span class="yours" hidden>Your system</span></h2>
-<p>No package yet.</p>
+<section class="ch system" id="macos" data-system="macos">
+{{label Later}}
+<h2>macOS</h2>
+<p class="states planned"><span class="st" data-claim="planned PLAT-5">Planned</span> <span class="yours" hidden>Your system</span></p>
+<p>There is no package yet. Until then, a browser on a Mac shows the smaller version.</p>
 </section>
-
-<section id="updates">
+<section class="ch system" id="updates">
+{{label Afterwards}}
 <h2>Updates and removal</h2>
 <p data-claim="works PLAT-48">The app looks for a newer release when it starts and once a day, downloads it, and offers a restart. The version number in the top bar opens a menu that checks at once or goes back to an earlier release.</p>
 <p>To remove the app on Linux, run <code>scopewright self uninstall</code>. On Windows, use the list of installed apps in the system settings. Your projects stay in the folder <code>Scopewright</code> of your home folder.</p>
 <p>All versions are on the <a href="https://github.com/romixlab/scopewright/releases">releases page</a>.</p>
+<p>Scopewright is free software under the MIT license or the Apache License 2.0. The typeface of this site is IBM Plex, under the <a href="{{asset:plex-license.txt}}">Open Font License</a>.</p>
 </section>

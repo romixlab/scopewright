@@ -7,6 +7,8 @@ mod command_line;
 mod forward;
 mod links;
 mod pages;
+mod parts;
+mod pictures;
 mod release;
 mod sizes;
 
@@ -20,9 +22,15 @@ fn root() -> PathBuf {
 }
 
 /// The repository's own pages, as of the release that the tests keep: the checks for a real publication hold then.
+/// Each picture is a stand-in, so that a clone without the files of Git LFS passes too.
 fn sources() -> Sources {
     let sources = Sources::read(&root()).expect("the sources are in the repository");
-    Sources { version: release().version.to_string(), ..sources }
+    let pictures = sources.pictures.keys().map(|name| (name.clone(), format!("the picture {name}").into_bytes()));
+    Sources {
+        version: release().version.to_string(),
+        pictures: pictures.collect(),
+        ..sources
+    }
 }
 
 /// The manifest of Scopewright 0.36.1, as it was published.

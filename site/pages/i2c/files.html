@@ -1,0 +1,18 @@
+<section class="ch" id="files">
+{{label Files}}
+<h2>What it reads from other programs</h2>
+<div class="tbl" tabindex="0" role="region" aria-label="Files that can be read">
+<table>
+<thead>
+<tr><th scope="col">Program</th><th scope="col">File</th><th scope="col">What arrives</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">sigrok and PulseView</th><td><code>.sr</code>, session version 2</td><td>Digital channels with names and rate, analog channels as curves in volts</td></tr>
+<tr><th scope="row">Saleae Logic 2</th><td>Raw data exported as Binary or as CSV</td><td>Digital and analog channels. The program’s own <code>.sal</code> file is not documented, so it is refused, and the message names the export to use</td></tr>
+<tr><th scope="row">Simulators</th><td><code>.vcd</code>, <code>.fst</code>, <code>.ghw</code></td><td>Each signal as a lane, which the decoder can take as SCL or SDA</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note2">A capture can have 256 digital and 256 analog channels. Decoded tables of other programs are not taken over: Scopewright decodes the levels again.</p>
+{{facts captures waves vcdout}}
+</section>

@@ -30,6 +30,11 @@ static CLAIMABLE: [Claimable; 4] = [
     Claimable { name: "planned", label: "Planned", status: "planned" },
 ];
 
+/// What a visitor reads for the state `name`; nothing for one that no page may claim, which the check refuses.
+pub(crate) fn label(name: &str) -> &'static str {
+    CLAIMABLE.iter().find(|state| state.name == name).map_or("", |state| state.label)
+}
+
 /// The id and the status in the front matter of a feature's file.
 pub(crate) fn state_of(file: &str) -> Option<(String, String)> {
     let front = file.strip_prefix("---\n")?.split_once("\n---")?.0;

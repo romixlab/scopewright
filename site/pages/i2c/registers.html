@@ -1,0 +1,13 @@
+<section class="ch" id="registers">
+<div class="split r">
+{{turn part="regs" of="registers" alt="Registers with their bits" caption="Four registers of a made-up chip. Click a bit to write it" app="Registers of a chip in the app, by name and bit"}}
+<div class="tx">
+{{label Registers}}
+<h2>Write a bit, not a number</h2>
+<p>With a register map, the bytes of a chip have names, units, and bits. Click a bit, and the app writes the register and reads it back. “Take back” returns to the value that is in the chip. A bit that the chip reserves cannot be written.</p>
+<p>“Read all” takes neighbours in one transfer of up to 32 bytes. If the chip refuses that, each register is read alone.</p>
+<p>A chip without a map shows its bytes as a grid. Name the ones you know, and they become a map: a text file that goes with the project.</p>
+{{facts registers regmaps}}
+</div>
+</div>
+</section>

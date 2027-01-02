@@ -14396,6 +14396,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "clap",
  "egui",
+ "exact_units",
  "jiff",
  "pulldown-cmark",
  "serde",

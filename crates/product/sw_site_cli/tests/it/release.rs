@@ -29,7 +29,7 @@ fn the_installer_has_the_name_that_its_build_gives_it() {
 #[test]
 fn the_install_command_is_the_one_of_the_readme() {
     let site = site();
-    let command = "<code id=\"install\">curl -sSfL https://github.com/romixlab/scopewright/releases/latest/download/install.sh | sh</code>";
+    let command = ">curl -sSfL https://github.com/romixlab/scopewright/releases/latest/download/install.sh | sh</code>";
     for page in ["index.html", "download/index.html"] {
         assert!(text(&site, page).contains(command), "{page}");
     }
@@ -57,11 +57,19 @@ fn a_release_of_another_version_needs_a_preview_and_each_page_says_so() {
         wrong,
         ["release: the release is 0.36.1 and these sources are 0.37.0: build from the tag of the release"]
     );
+    let made = site();
     let preview = build(&other, &release(), None, true).expect("a preview");
-    for page in ["index.html", "download/index.html", "changes/index.html", "404.html"] {
+    for page in [
+        "index.html",
+        "download/index.html",
+        "changes/index.html",
+        "i2c/index.html",
+        "zoom/index.html",
+        "404.html",
+    ] {
         assert!(text(&preview, page).contains("This is a preview of the website."), "{page}");
         assert!(text(&preview, page).contains("content=\"noindex\""), "{page}");
-        assert!(!text(&site(), page).contains("This is a preview"), "{page}");
+        assert!(!text(&made, page).contains("This is a preview"), "{page}");
     }
     assert!(text(&preview, "robots.txt").contains("Disallow: /\n"));
 }
@@ -75,9 +83,12 @@ fn a_web_build_has_to_be_of_the_release_and_have_the_start_page() {
     };
     let (same, other) = (web("0.36.1"), web("0.36.0"));
     assert!(build(&sources(), &release(), Some(&same), false).is_ok());
-    let told = |web| build(&sources(), &release(), Some(web), false).expect_err("refused").to_string();
-    assert!(told(&other).contains("is of version 0.36.0, and the release is 0.36.1"));
+    let told = |web| match build(&sources(), &release(), Some(web), false) {
+        Err(Error::Problems(problems)) => problems.into_iter().map(|problem| problem.what).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(told(&other), ["is of version 0.36.0, and the release is 0.36.1"]);
     let mut without = same;
     without.files.retain(|file| file.path != sw_web_cli::START_PAGE);
-    assert!(told(&without).contains("has no run/index.html"));
+    assert_eq!(told(&without), ["has no run/index.html, where the pages lead to"]);
 }

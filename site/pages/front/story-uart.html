@@ -1,0 +1,12 @@
+<section class="ch" id="c-term" data-at="1" data-n="A second">
+<div class="split r up">
+{{turn part="term" of="uart" alt="A serial terminal. The speaker reports a drift of 2304 ppb, and that the trim was written" caption="The serial port of the speaker. Type into it" app="The serial lane of the speaker, decoded from its level"}}
+<div class="tx">
+{{label UART | 1 s}}
+<h2>The speaker says that all is well</h2>
+<p>Plover knows about the drift. At the start of each stream it measures how fast the sender runs, and tells its own clock to follow. This is called the trim.</p>
+<p>Ask it yourself. It answers over a serial port, as it would in the terminal of the app, where each line also lands on the timeline.</p>
+{{facts serial log}}
+</div>
+</div>
+</section>

@@ -1,0 +1,128 @@
+/* The board trace between two chapters. It is drawn while the page scrolls. */
+
+.trace + .ch {
+  border-top-color: transparent;
+}
+
+.trace + .ch::before,
+.trace + .ch::after {
+  display: none;
+}
+
+.trace {
+  --y: 46px;
+  --c: 14px;
+  --w: 2px;
+  position: relative;
+  height: 96px;
+  border-top: 0;
+  contain: layout style;
+}
+
+.trace-wire {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 -10% calc((1 - var(--p, 1)) * 100%) -10%);
+}
+
+.tr {
+  position: absolute;
+  background: var(--sig);
+}
+
+.tr-a {
+  left: var(--from);
+  top: 0;
+  width: var(--w);
+  margin-left: -1px;
+  height: calc(var(--y) - var(--c));
+}
+
+.tr-b {
+  left: var(--to);
+  top: calc(var(--y) + var(--c));
+  bottom: 0;
+  width: var(--w);
+  margin-left: -1px;
+}
+
+.tr-run {
+  top: var(--y);
+  height: var(--w);
+  margin-top: -1px;
+  left: calc(var(--lo) + var(--c));
+  right: calc(100% - var(--hi) + var(--c));
+}
+
+.tr-c1,
+.tr-c2 {
+  width: calc(var(--c) * 1.4142 + var(--w));
+  height: var(--w);
+  margin: -1px 0 0 -1px;
+  transform-origin: 1px 50%;
+}
+
+.tr-c1 {
+  left: var(--from);
+  top: calc(var(--y) - var(--c));
+}
+
+.trace-r .tr-c1 {
+  transform: rotate(45deg);
+}
+
+.trace-l .tr-c1 {
+  transform: rotate(135deg);
+}
+
+.trace-r .tr-c2 {
+  left: calc(var(--to) - var(--c));
+  top: var(--y);
+  transform: rotate(45deg);
+}
+
+.trace-l .tr-c2 {
+  left: calc(var(--to) + var(--c));
+  top: var(--y);
+  transform: rotate(135deg);
+}
+
+.via {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 3px solid var(--sig);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.via-top {
+  left: var(--from);
+  top: -6px;
+}
+
+.via-bottom {
+  left: var(--to);
+  bottom: -6px;
+}
+
+.trace-label {
+  position: absolute;
+  top: var(--y);
+  left: calc((var(--lo) + var(--hi)) / 2);
+  transform: translate(-50%, -50%);
+  padding: 0.2em 0.6em;
+  background: var(--bg);
+  border: 1px solid var(--sig);
+  border-radius: 2px;
+  font: 500 0.8125rem/1.1 var(--code);
+  letter-spacing: 0.06em;
+  color: var(--mut);
+  white-space: nowrap;
+}
+
+.via-bottom,
+.trace-label {
+  opacity: clamp(0, calc((var(--p, 1) - 0.8) * 5), 1);
+}

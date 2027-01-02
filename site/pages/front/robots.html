@@ -1,0 +1,16 @@
+<section class="ch" id="robots" data-at="5" data-n="What moves">
+<div class="head">
+<div>
+{{label Robots | 5 s}}
+<h2>A robot stands where its data says</h2>
+</div>
+<div class="tx2">
+<p>A robot stands in the pose of the playhead, and its joints are bound to lanes. The outline shows where it was told to be. Drag the lanes, and the arm follows. At 5 s the elbow loses 15°.</p>
+<p>The same playhead moves the cameras, the bus frames, and the logs beside it.</p>
+</div>
+</div>
+{{turn part="arm" of="robot" height="170px" alt="A robot arm beside a see-through outline of its setpoint, above two lanes" caption="Measured pose, and the setpoint as an outline" app="A robot in the pose of the playhead"}}
+{{film of="arm-robot" caption="The belt of the elbow slips, and the arm parts from its setpoint. Below it stands the error of the worst joint"}}
+{{shot of="operator" caption="Wanted minus measured is a lane that the app calculates. It jumps where the belt slips"}}
+{{facts robot ghost operators mcap}}
+</section>

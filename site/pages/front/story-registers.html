@@ -1,0 +1,12 @@
+<section class="ch" id="c-regs" data-at="0.0001" data-n="One bus write">
+<div class="split">
+<div class="tx">
+{{label I2C | 100 µs}}
+<h2>Asked for, and not in use</h2>
+<p>The processor sends the trim to an FPGA over I2C, two wires with a clock and data. The write is right, and the chip says so. Yet the register beside it, the value in use, stands at zero.</p>
+<p>Click the bits to write another value. If you try often enough, one write in five gets through. That is the worst kind of fault: a restart sometimes cures it.</p>
+{{facts i2c logic chains}}
+</div>
+{{turn part="regs" of="registers" alt="Registers with their bits. TRIM_WANTED is 0x0900 and TRIM_IN_USE is zero" caption="Four registers of the speaker, and the write on the bus" app="The I2C tile with the registers of a chip, by name and bit"}}
+</div>
+</section>

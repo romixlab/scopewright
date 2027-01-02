@@ -1,0 +1,63 @@
+<section class="ch" id="protocols">
+<div class="head">
+<div>
+{{label Protocols}}
+<h2>Every bus on the same timeline</h2>
+</div>
+<div class="tx2">
+<p>Each call, frame, and byte is an item with its time, and you can click it. What came first is then a matter of looking, also between a CAN frame and an I2C write.</p>
+<p>Some of it needs a device that is connected to the wires. Files of other programs open without one.</p>
+</div>
+</div>
+<div class="cards">
+<article class="card" data-signal="bus">
+{{shot of="i2c"}}
+<div>
+<h3><a href="/i2c/">I2C</a></h3>
+<p>Scan the bus, write registers by name, and see each call from request to answer.</p>
+{{facts i2c registers}}
+</div>
+</article>
+<article class="card" data-signal="bus">
+{{shot of="spi"}}
+<div>
+<h3>SPI</h3>
+<p>Transfers from four logic lines, word by word, in all four modes. Send your own and see what comes back.</p>
+{{facts spi spisend}}
+</div>
+</article>
+<article class="card" data-signal="bus">
+{{shot of="uartcard"}}
+<div>
+<h3>UART</h3>
+<p>A terminal for each serial port, with every received byte also on the timeline.</p>
+{{facts serial}}
+</div>
+</article>
+<article class="card" data-signal="can">
+{{shot of="can"}}
+<div>
+<h3>CAN</h3>
+<p>Frames by identifier, signals by name with a DBC file, and logs of other tools.</p>
+{{facts canlog canlive}}
+</div>
+</article>
+<article class="card" data-signal="power">
+{{shot of="pd"}}
+<div>
+<h3>USB Power Delivery</h3>
+<p>What charger and device offer, ask, and agree on, message by message.</p>
+{{facts pd}}
+</div>
+</article>
+<article class="card" data-signal="usb">
+{{shot of="packets"}}
+<div>
+<h3>Network and USB packets</h3>
+<p>Captures of Wireshark and tcpdump beside the signals that the packets cause.</p>
+{{facts net netlive}}
+</div>
+</article>
+</div>
+{{taken i2c spi uartcard can pd packets}}
+</section>

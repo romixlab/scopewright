@@ -92,7 +92,7 @@ fn tag_end(text: &str) -> Option<usize> {
 }
 
 /// The attributes of a tag: `name`, or `name="value"` with double quotes.
-fn attributes_of(text: &str) -> Result<Vec<(&str, &str)>, String> {
+pub(crate) fn attributes_of(text: &str) -> Result<Vec<(&str, &str)>, String> {
     let mut found = Vec::new();
     let mut rest = text.trim();
     while !rest.is_empty() {

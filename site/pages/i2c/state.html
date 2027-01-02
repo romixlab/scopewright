@@ -1,0 +1,28 @@
+<section class="ch" id="state">
+{{label State}}
+<h2>What is ready, and what is not</h2>
+<div class="get">
+<div>
+<ul class="fl">
+{{fact-list i2c}}
+</ul>
+</div>
+<div>
+<h3>Not there yet</h3>
+<ul class="plain">
+<li>A bus in use by another chip shows its calls only through a logic analyzer or a file.</li>
+<li>The byte grid does not know chips whose register addresses have two bytes.</li>
+<li>A timer reads only chips at addresses from 0x08 to 0x77.</li>
+<li>The lane does not say who sent a call: you, a script, or an AI agent.</li>
+</ul>
+<h3 class="gap-l">Other protocols</h3>
+<p>The pages for UART, CAN, SPI, and network packets follow this one. Until then, the <a href="/#protocols">front page</a> shows each in short.</p>
+<h3 class="gap-l">Get it</h3>
+<p>Free and open source, for Linux and Windows.</p>
+<div class="cmd">
+<code>{{install}}</code><button type="button" class="need-js" data-copy>Copy</button></div>
+<div class="bar">
+<a class="b" href="/download/#windows">Windows 11</a></div>
+</div>
+</div>
+</section>

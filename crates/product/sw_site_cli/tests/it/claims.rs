@@ -5,7 +5,7 @@ use crate::{problems, site, sources, text, with};
 #[test]
 fn a_page_that_says_works_of_an_unfinished_feature_fails() {
     let mut sources = sources();
-    let file = sources.features.iter_mut().find(|file| file.contains("\nid: PLAT-51\n")).expect("the feature");
+    let file = sources.features.values_mut().find(|file| file.contains("\nid: PLAT-51\n")).expect("the feature");
     *file = file.replacen("\nstatus: done\n", "\nstatus: wip\n", 1);
     assert_eq!(problems(&sources), ["download.html: says \"Works\" of PLAT-51, whose status is wip and not done"]);
 }
@@ -47,6 +47,6 @@ fn a_claim_holds_for_all_that_is_inside_its_element() {
 fn a_visitor_gets_no_claims() {
     let site = site();
     let page = text(&site, "download/index.html");
-    assert!(page.contains("<span class=\"state good\">Works</span>"), "{page}");
+    assert!(page.contains("<span class=\"st\">Works</span>"), "{page}");
     assert!(!page.contains("data-claim"), "{page}");
 }

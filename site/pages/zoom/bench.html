@@ -1,0 +1,15 @@
+<section class="ch" id="bench">
+<div class="head">
+<div>
+{{label Test bench | 8 ns}}
+<h2>A test bench, to the femtosecond</h2>
+</div>
+<div class="tx2">
+<p>Here are two clocks of an FPGA that do not know each other. One side raises a request for 8 ns, and the other looks every 40.69 ns. Move the request and see when it is missed.</p>
+<p>Then go to the edge. The simulator counts in femtoseconds, and the waveform keeps every one of them.</p>
+</div>
+</div>
+{{live part="sim" class="bleed" height="clamp(340px,38vw,460px)" alt="Waveforms of the FPGA: a short request between two edges of the audio clock" caption="Five signals of the FPGA. Drag them, or zoom with plus and minus"}}
+<p class="note">This page shows more than the app can do today. VCD, FST, and GHW files are read exactly to the femtosecond, the time is kept with each item, and the ruler draws that fine. The timeline still places items at whole nanoseconds.</p>
+{{facts waves captures vcdout compare}}
+</section>

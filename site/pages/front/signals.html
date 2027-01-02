@@ -1,0 +1,14 @@
+<section class="ch" id="signals" data-at="0.00003" data-n="One transfer">
+<div class="head">
+<div>
+{{label Signals | 30 µs}}
+<h2>From four wires to a temperature</h2>
+</div>
+<div class="tx2">
+<p>Levels come from a logic analyzer, from a capture of another program, or from a simulation. A decoder reads the words, and a short script of your own turns them into a value. Each step is a lane, so you can see where a wrong number began.</p>
+<p>Here a sensor is read a thousand times a second. Look at one transfer or at all of them, then read the bits in the wrong order.</p>
+</div>
+</div>
+{{turn part="signals" of="logic" class="bleed" height="clamp(340px,36vw,440px)" alt="Four wires of an SPI bus, the word decoded from them, and a lane with the temperature" caption="Four wires, one decoder, one value" app="SPI read from logic lanes"}}
+{{facts logic spi captures waves chains vcdout}}
+</section>
