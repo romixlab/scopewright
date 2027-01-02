@@ -3,12 +3,12 @@
 //! The counts are atomics the pass adds to; reading them takes no lock and never holds the decoder back. The time comes
 //! from the session's clock, so a test may stand it still.
 
-use crate::pass::DecodeError;
+use crate::pass::{DecodeError, decoded_at};
 use core::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use sw_capture::eventfull_store::{EventItem, JoinedReads};
-use sw_capture::{Captures, RunId, RunWithLate, TrackId};
+use sw_capture::{Captures, RunId, RunWithLate, Tick, TrackId};
 use sw_link::WorkOwned;
 use ww_si::units::Byte;
 use ww_si::{Count, Nanos, Permille};
@@ -285,10 +285,10 @@ pub fn arrived(
     (run, tracks): (RunId, &[TrackId]),
     (now, decoded_to): (Nanos<i64>, Option<Nanos<i64>>),
 ) -> Result<Arrived, DecodeError> {
-    let shift = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?.shift.0;
+    let place = decoded_at(captures, run)?;
     // the ticks of the run
-    let now = now.get().saturating_sub(shift);
-    let done = decoded_to.map(|to| to.get().saturating_sub(shift));
+    let now = place.search_floor(Tick(now.get())).0;
+    let done = decoded_to.map(|to| place.search_floor(Tick(to.get())).0);
     let store = captures.store();
     let Some(live) = store.snapshot()?.runs.remove(&run) else {
         return closed(captures, (run, tracks), done);

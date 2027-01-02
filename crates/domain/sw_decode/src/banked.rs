@@ -9,7 +9,7 @@ use eventfull_signal::{Repeats, SignalRead, Step, Wire, joined, pick};
 use eventfull_signal_store::{BankSignals, OpenError, RunSignals};
 use std::sync::Arc;
 use sw_capture::eventfull_store::{Store, StoreError};
-use sw_capture::{RunId, Tick, TickSpan, Ticks, TrackId};
+use sw_capture::{ClockPlace, RunId, Tick, TickSpan, TrackId};
 use sw_lines::Levels;
 use ww_si::units::Item;
 use ww_si::{Count, Index};
@@ -48,8 +48,8 @@ pub(crate) fn ticks_held(store: &Store, (run, track): (RunId, TrackId)) -> Resul
 /// The channels of a bank in use, joined into one signal.
 pub(crate) struct Banked {
     signal: Arc<dyn SignalRead>,
-    /// From the clock of the run to the session's.
-    shift: Ticks,
+    /// Where the clock of the run sits on the session's.
+    place: ClockPlace,
     /// The first tick at which every channel is known.
     begin: Option<Tick>,
     extent: Extent,
@@ -64,28 +64,27 @@ impl Banked {
         store: &Store,
         (run, track): (RunId, TrackId),
         (levels, channels): (&LevelsDefOwned, &[usize]),
-        shift: Ticks,
+        place: ClockPlace,
     ) -> Result<Self, LevelsError> {
         let bank = RunSignals::open(store, run)?.bank(store, track)?;
         let signal = joined(&parts_of(&bank, levels, channels)?)?;
         Ok(Self {
             begin: begin_of(&*signal)?,
             signal,
-            shift,
+            place,
             extent: ticks_held(store, (run, track))?,
             early: Some(levels.early).filter(|early| *early > 0),
         })
     }
 
     /// The time of `tick` on the session's clock.
-    const fn time(&self, tick: i64) -> i64 {
-        tick.saturating_add(self.shift.0)
+    fn time(&self, tick: i64) -> i64 {
+        self.place.to_session(Tick(tick)).0
     }
 
     /// The ticks of the run from the time `from` up to `to`; `None` when there are none.
     fn ticks(&self, (from, to): (i64, i64)) -> Option<TickSpan> {
-        let tick = |time: i64| Tick(time.saturating_sub(self.shift.0));
-        TickSpan::new(tick(from), tick(to)).filter(|_| from < to)
+        TickSpan::new(Tick(from), Tick(to)).filter(|_| from < to).and_then(|span| self.place.ticks(span))
     }
 }
 
@@ -220,6 +219,6 @@ impl LevelReads for Banked {
     }
 
     fn held(&self, to: i64) -> (Count<Item, u64>, Count<Item, u64>) {
-        (self.extent.before(to.saturating_sub(self.shift.0)), self.extent.len())
+        (self.extent.before(self.place.search_ceil(Tick(to)).0), self.extent.len())
     }
 }

@@ -6,7 +6,7 @@ use eventfull_signal::{SignalRead, joined_mapped};
 use eventfull_signal_store::{BankSignals, RunSignals};
 use std::sync::Arc;
 use sw_capture::eventfull_store::Store;
-use sw_capture::{ClockKey, ClockMap, RunId, Tick, Ticks, TrackId};
+use sw_capture::{ClockKey, ClockPlace, RunId, TrackId};
 use ww_si::Index;
 use ww_si::units::Channel;
 
@@ -15,28 +15,28 @@ use ww_si::units::Channel;
 pub struct BankTake {
     bank: BankSignals,
     onto: ClockKey,
-    shift: Ticks,
+    place: ClockPlace,
 }
 
 impl BankTake {
-    /// Opens the bank `track` of `run` in `store`, its times given on the clock `onto`, `shift` after those of the run.
+    /// Opens the bank `track` of `run` in `store`, its times given on the clock `onto`, where that of the run sits at `place`.
     ///
     /// # Errors
     ///
     /// [LevelsError] when the run does not read or has no such bank.
-    pub fn open(store: &Store, (run, track): (RunId, TrackId), (onto, shift): (ClockKey, Ticks)) -> Result<Self, LevelsError> {
+    pub fn open(store: &Store, (run, track): (RunId, TrackId), (onto, place): (ClockKey, ClockPlace)) -> Result<Self, LevelsError> {
         let bank = RunSignals::open(store, run)?.bank(store, track)?;
-        Ok(Self { bank, onto, shift })
+        Ok(Self { bank, onto, place })
     }
 
     /// Signal `channel` of the bank.
     fn signal(&self, channel: Index<Channel, u16>) -> Result<Arc<dyn SignalRead>, LevelsError> {
         let signal: Arc<dyn SignalRead> = Arc::new(self.bank.signal(Index::new(u32::from(channel.get())))?);
         let clock = signal.info().clock;
-        if clock == self.onto && self.shift == Ticks(0) {
+        if clock == self.onto && self.place == ClockPlace::SESSION {
             return Ok(signal);
         }
-        let map = ClockMap::offset(clock, self.onto, Tick(0), Tick(self.shift.0));
+        let map = self.place.map(clock, self.onto);
         Ok(joined_mapped(&[(signal, map)], self.onto)?)
     }
 }
