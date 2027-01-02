@@ -3,7 +3,7 @@
 
 use super::form::{brief, bytes};
 use egui::{Button, RichText, Role, Ui, WidgetInfo, vec2};
-use sw_api::sw_session_api::{KeepHeldOwned, KeepRuleInfoOwned, KeepWorks};
+use sw_api::sw_session_api::{KeepDisk, KeepHeldOwned, KeepRuleInfoOwned, KeepWorks};
 use ve_theme::icons::ph;
 use ve_theme::{Tip, Tokens};
 
@@ -60,8 +60,11 @@ pub(super) fn told(info: &KeepRuleInfoOwned) -> String {
         KeepWorks::Now => "At work in the recording that runs.",
         KeepWorks::NextRecording => "Begins with the next recording of the track.",
         KeepWorks::AfterThisRecording => "The recording that runs began without the rule and keeps all: it begins with the next one.",
+        KeepWorks::OnDisk if info.rule.disk == KeepDisk::Nothing => {
+            "The project lies in a file and the rule wants nothing on the disk, so all of the track stays: choose another way to the disk."
+        }
         KeepWorks::OnDisk => {
-            "The rule cannot work in the project's file, so all of the track stays: it wants nothing on the disk, or the project moved there as memory ran short."
+            "The project moved from memory to a file while it recorded, so all of the track stays: save it once nothing is recorded, and the rule works."
         }
         KeepWorks::Unknown(_) => "Whether it works only a newer version can tell.",
     };

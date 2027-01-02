@@ -334,6 +334,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_raman`](crates/product/sw_raman) | product | Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift |
 | [`sw_scene_ui`](crates/product/sw_scene_ui) | product | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
 | [`sw_script_cli`](crates/product/sw_script_cli) | product | The command `scopewright script`: checks a script and tries it on the demo dongle, in a session of its own without a window |
+| [`sw_site_cli`](crates/product/sw_site_cli) | product | Builds the website's static pages from site/, holds them to the feature files, their links and their size, and serves them to look at |
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |

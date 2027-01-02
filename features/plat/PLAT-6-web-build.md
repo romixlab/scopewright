@@ -44,6 +44,8 @@ agents:
   embeds, all of ww_stdlib: a page has no cache on disk and fetches none. A device that describes no API is a warning.
 - The bundle is built as a `cdylib` alone. Cargo turns LTO off for a crate built as a library too, and without LTO the
   linker drops the registrations of the panels.
+- The start page lies at `/run/`; the address `/` belongs to the website. Released Portwright firmware sends Chromium to
+  `/?device=...`, so the root leads such a visit on to `/run/` with its query. `sw-web serve` leads every visit of `/` there.
 - A project opens from a file the person picks, or with `?project=` from the page's own server. `#scopewright:place?…` shows a
   place in it (PLAT-86). The session lives in the page's memory.
 - Where the browser has file pickers (Chromium, on https or localhost), Save as writes the file chosen in its dialog, and

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "app": "scopewright",
+  "channel": "stable",
+  "serial": 52,
+  "version": "0.36.1",
+  "commit": "b35138384d3331808db4fc68b6260c5be4fd7311",
+  "published": "2026-12-25T04:14:48Z",
+  "notes_url": "https://github.com/romixlab/scopewright/blob/v0.36.1/CHANGELOG.md",
+  "targets": {
+    "aarch64-unknown-linux-gnu": {
+      "url": "https://github.com/romixlab/scopewright/releases/download/v0.36.1/scopewright-0.36.1-aarch64-unknown-linux-gnu.tar.gz",
+      "size": 72881688,
+      "sha256": "da224cc2524e65ee770180c3bdf8a323e83a1554e310fccd728a5c22e2bc6797"
+    },
+    "x86_64-pc-windows-msvc": {
+      "url": "https://github.com/romixlab/scopewright/releases/download/v0.36.1/scopewright-0.36.1-x86_64-pc-windows-msvc.zip",
+      "size": 57909675,
+      "sha256": "af44fd50265274beeece84d202ad5fdec0ec82307c1736ec1863129ad6d67b99"
+    },
+    "x86_64-unknown-linux-gnu": {
+      "url": "https://github.com/romixlab/scopewright/releases/download/v0.36.1/scopewright-0.36.1-x86_64-unknown-linux-gnu.tar.gz",
+      "size": 72033280,
+      "sha256": "a11b2ab1e70a8e8311845088a5ab88d6a821955e43f6f78dd7c5d785d5daf71e"
+    }
+  }
+}

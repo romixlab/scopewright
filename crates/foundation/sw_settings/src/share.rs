@@ -35,7 +35,7 @@ pub struct ShareSettings {
     pub requests_max: NonZeroUsize,
     /// Most ranges of a file that one request may ask for.
     pub ranges_max: NonZeroUsize,
-    /// Most bytes in one answer to a guest, at most 7 MiB; less than 64 KiB counts as 64 KiB.
+    /// Most bytes in one answer to a guest, at most 255 KiB; less than 64 KiB counts as 64 KiB.
     #[schemars(with = "u64")]
     pub answer_max: Bytes,
     /// How fast this PC sends to all guests together: `"half"` of the upload it measures (the default), so your own calls go on, or
@@ -66,7 +66,7 @@ impl Default for ShareSettings {
             proof_wait: Secs::new(10),
             requests_max: count(16),
             ranges_max: count(1024),
-            answer_max: Bytes::new(4 << 20),
+            answer_max: Bytes::new(255 << 10),
             upload: ShareUpload::Half,
             name_max: count(32),
             cache_max: Bytes::new(2 << 30),

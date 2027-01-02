@@ -30,6 +30,8 @@ const WRONG: &str = "wrong";
 /// Bytes of a chunk of text; one comes each [STEP].
 const CHUNK: usize = 32 << 10;
 const STEP: Duration = Duration::from_millis(12);
+/// Looks at what is kept before a test gives up.
+const LOOKS_MAX: usize = 100;
 /// The chunks of a recording that lets go of data: 50 MiB over 19 s.
 const CHUNKS: u64 = 1_600;
 /// The one of them that is wrong, 6 s in.
@@ -375,6 +377,13 @@ async fn the_stretch_of_a_decoder_names_it_and_a_later_start_lists_less() {
         bench.device.consoles()[0].receive(WRONG);
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
+    // an item without one after it is read once a late one would have come
+    for _ in 0..LOOKS_MAX {
+        if kept(&bench, track, None).await.len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     let all = kept(&bench, track, None).await;
     let [first, second] = all.as_slice() else {
         panic!("one for each error: {all:?}")
@@ -405,4 +414,32 @@ async fn a_rule_works_in_a_project_file_unless_it_wants_nothing_there() {
     recorded(&bench, tape, 1).await;
     let held = held(&bench).await;
     assert!(held.writes_window, "the newest part is on the disk: {held:?}");
+}
+
+/// A save while it records moves the project to its file, where the rule waits for a save that finds nothing recorded.
+#[tokio::test(start_paused = true)]
+async fn a_rule_of_a_project_saved_while_it_records_works_after_the_next_save() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let bench = Bench::on_files();
+    let track = known_track(&bench).await;
+    set(&bench, track, rule()).await.expect("set");
+    attach(&bench, "finder", &[CONSOLE]).await.expect("it attaches");
+    record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    let session = bench.served.session();
+    let file = crate::project::at(&kept.path().join("moved.wwt"));
+    session.project().save_as(&Bench::person(), file).await.expect("saved");
+    let works = |infos: Vec<KeepRuleInfoOwned>| infos.into_iter().map(|info| info.works).collect::<Vec<_>>();
+    assert_eq!(works(listed(&bench).await), [KeepWorks::OnDisk], "the recording went on as its store moved");
+
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    // the decoder comes to the end of the recording
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    session.project().save(&Bench::person()).await.expect("saved again");
+    assert_eq!(works(listed(&bench).await), [KeepWorks::NextRecording]);
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    bench.device.consoles()[0].receive("hello");
+    recorded(&bench, tape, 1).await;
+    let held = held(&bench).await;
+    let readers: Vec<&str> = held.readers.iter().map(|reader| reader.name.as_str()).collect();
+    assert_eq!(readers, ["decoder-1 Finder"], "it waits for the decoder in the file too: {held:?}");
 }

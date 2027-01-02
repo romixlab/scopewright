@@ -187,7 +187,7 @@ pub enum KeepWorks {
     /// The recording that runs began without the rule and holds the track whole: the rule begins with the next one.
     AfterThisRecording,
     /// The track is held whole, as the rule cannot work in files: it wants nothing on the disk and the project lies in one, or the
-    /// project was moved from memory to a file as memory ran short.
+    /// project moved from memory to a file while something was written: saved again once nothing is, the rule works.
     OnDisk,
 }
 

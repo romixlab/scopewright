@@ -10,7 +10,7 @@ use sw_web_testkit::{Backend, Kind};
 const APP: &str = "export default async () => { await fetch(\"/started\"); };";
 
 /// A page with the site in it. It tells of what the site's page says once that is no longer the first text.
-const AROUND: &str = r#"<!doctype html><iframe src="/"></iframe><script>
+const AROUND: &str = r#"<!doctype html><iframe src="/run/"></iframe><script>
 const look = setInterval(() => {
   const text = frames[0].document.getElementById("loading")?.textContent ?? "";
   if (text.includes("inside another page")) {
@@ -23,7 +23,7 @@ const look = setInterval(() => {
 /// Serves the start page, [`APP`] and [`AROUND`]; the paths asked for, as they come.
 fn serve() -> (String, Receiver<String>) {
     let (folder, _) = crate::folder();
-    let index = std::fs::read_to_string(folder.path().join("index.html")).expect("the start page");
+    let index = std::fs::read_to_string(folder.path().join(sw_web_cli::START_PAGE)).expect("the start page");
     let listener = TcpListener::bind(crate::LOCAL).expect("a free port");
     let url = format!("http://{}", listener.local_addr().expect("a bound listener"));
     let (asked, paths) = channel();
@@ -47,7 +47,7 @@ fn answer(mut stream: TcpStream, index: &str, asked: &Sender<String>) -> std::io
     }
     let path = request.split_ascii_whitespace().nth(1).unwrap_or_default();
     let (kind, body) = match path {
-        "/" => ("text/html", index),
+        "/run/" => ("text/html", index),
         "/around" => ("text/html", AROUND),
         _ if path.starts_with("/app/") => ("text/javascript", APP),
         _ => ("text/plain", ""),
@@ -78,7 +78,7 @@ fn ends(path: &str) -> Option<String> {
 #[test]
 #[ignore = "needs a browser: just test-web"]
 fn the_site_starts_in_a_tab_and_not_inside_another_page() {
-    let Some(alone) = ends("/") else { return };
+    let Some(alone) = ends("/run/") else { return };
     assert_eq!(alone, "/started");
     assert_eq!(ends("/around").as_deref(), Some("/refused"));
 }

@@ -90,3 +90,7 @@ title = "Cameras"
 [[area]]
 id = "SHR"
 title = "Sharing"
+
+[[area]]
+id = "WEB"
+title = "Website"

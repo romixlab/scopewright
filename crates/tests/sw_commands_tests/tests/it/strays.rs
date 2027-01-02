@@ -29,6 +29,14 @@ pub(crate) async fn saved(bench: &Bench, file: &Path) {
 pub(crate) async fn killed(file: &Path) -> Bench {
     let left = file.with_file_name("left.wwt");
     std::fs::copy(file, &left).expect("copied");
+    // its long streams lie in the folder beside it
+    if let Ok(streams) = std::fs::read_dir(file.with_extension("files")) {
+        let folder = left.with_extension("files");
+        std::fs::create_dir(&folder).expect("a folder");
+        for stream in streams.map(|stream| stream.expect("an entry")) {
+            std::fs::copy(stream.path(), folder.join(stream.file_name())).expect("copied");
+        }
+    }
     let again = Bench::on_files();
     again.served.session().open(&Bench::person(), at(&left)).await.expect("opened");
     again

@@ -82,7 +82,8 @@ async fn a_quit_after_a_project_was_left_closes_the_one_open_now() {
     let before = std::fs::read(&left).expect("the file");
     cycle(&bench).await;
     session.project().save_as(&cx, at(&now)).await.expect("saved");
-    assert!(!closed(&now), "open");
+    record(&bench, of_pw0(&["plug.current"])).await.expect("recording");
+    assert!(!closed(&now), "open while it records");
 
     bench.commands.quit();
     assert!(closed(&now));

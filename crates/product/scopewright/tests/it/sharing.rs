@@ -74,8 +74,8 @@ fn file_menu(h: &mut App, entry: &str) {
     h.run_steps(2);
 }
 
-/// Puts a track of four samples on the timeline of `session`.
-fn on_the_timeline(session: &TestSession) {
+/// Puts a track of `samples` on the timeline of `session`.
+fn on_the_timeline(session: &TestSession, samples: &[i16]) {
     let captures = session.commands().captures();
     let clock = captures.file_clock(1);
     let mut capture = captures.begin_file(1, clock, None).expect("a run");
@@ -88,7 +88,7 @@ fn on_the_timeline(session: &TestSession) {
         scale: Magnitude::ONE,
     };
     let (_, mut writer) = capture.add_series(&series, Tick(0), TrackHints::default()).expect("a track");
-    writer.push_samples(&[0_i16, 1_000, -1_000, 0]).expect("written");
+    writer.push_samples(samples).expect("written");
     writer.seal().expect("sealed");
     drop(writer);
     let run = capture.id();
@@ -123,12 +123,17 @@ struct Two {
     _folders: [tempfile::TempDir; 2],
 }
 
-/// Shares a project from one app and opens it in the other, as the two persons do it.
+/// [two_apps_with] a short track.
 fn two_apps() -> Two {
+    two_apps_with(&[0, 1_000, -1_000, 0])
+}
+
+/// Shares a project with a track of `samples` from one app and opens it in the other, as the two persons do it.
+fn two_apps_with(samples: &[i16]) -> Two {
     let (here, there) = (tempfile::tempdir().expect("a folder"), tempfile::tempdir().expect("another"));
     let (mut owner, shared) = started(here.path(), [1; 16]);
     let (mut guest, opened) = started(there.path(), [2; 16]);
-    on_the_timeline(&shared);
+    on_the_timeline(&shared, samples);
     let file = here.path().join("projects/bench.wwt");
     let path = ProjectPathOwned(MaxLen::new(file.to_str().expect("text").to_owned()).expect("short"));
     block_on(shared.served().session().project().save_as(&CallContext::local(), path)).expect("saved");
@@ -199,6 +204,35 @@ fn a_link_opens_in_a_second_app_with_the_same_lanes_until_its_owner_ends_it() {
     for h in [owner, guest] {
         h.state().app_mut().session().commands().quit();
     }
+}
+
+/// A project larger than the longest message of a link opens, and the guest reads all of its samples at once (SHR-1).
+#[test]
+fn a_long_recording_reaches_the_guest_whole() {
+    // noise, which does not pack: 2 MiB, where one answer holds 255 KiB
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let noise = core::iter::repeat_with(|| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        i16::from_le_bytes([state.to_le_bytes()[0], state.to_le_bytes()[1]])
+    });
+    let samples: Vec<i16> = noise.take(1 << 20).collect();
+    let two = two_apps_with(&samples);
+    let captures = two.opened.commands().captures();
+    let (_, track) = lanes(&two.opened)[0];
+    let run = captures
+        .lanes()
+        .expect("the store reads")
+        .facts()
+        .find(|lane| lane.id == track)
+        .expect("listed")
+        .run;
+    let held = captures.store().read_run(run).expect("the run reads");
+    let read = held.chain_of(track).samples::<i16>(track, None);
+    let read: Vec<i16> = read.expect("the link brings them").runs.into_iter().flat_map(|run| run.values).collect();
+    assert!(read == samples, "each sample as it was recorded");
+    quit(two);
 }
 
 #[test]

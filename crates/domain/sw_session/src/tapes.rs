@@ -144,11 +144,12 @@ impl Tapes {
     /// Goes on from `before`, the same session's tapes in the store it leaves: the runs begun next take nonces none of
     /// its runs had, as its unsaved results may come along, and what scripts and agents added stays counted. An edit
     /// made after the store's last cut can be undone here still, so the clips come along: an undo takes one off the tapes,
-    /// and a redo brings back one that was off them already.
+    /// and a redo brings back one that was off them already. What is recorded next waits for the decoders attached (REC-27).
     pub fn go_on_from(&mut self, before: &mut Self) {
         self.next_nonce = self.next_nonce.max(before.next_nonce);
         self.clips = core::mem::take(&mut before.clips);
         self.added = core::mem::take(&mut before.added);
+        self.captures.keeps().attached_as(before.captures.keeps());
     }
 
     /// The tapes read again from a project another process writes ([Captures::open_read]), as it has them now.

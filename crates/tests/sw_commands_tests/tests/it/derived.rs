@@ -64,6 +64,8 @@ async fn saved_with(settings: AnalysisSettings, file: &Path) -> (SpectrogramInfo
         assert!(grew >= held, "the session's RAM counts the unsaved run: {grew} of {held}");
     }
     session.project().save_as(&cx, at(file)).await.expect("saved");
+    // the project goes on in the store of its file
+    let store = bench.commands.captures().store().clone();
     assert!(shows(&store, made.output.run), "its lane still shows after the save");
     (made, held)
 }

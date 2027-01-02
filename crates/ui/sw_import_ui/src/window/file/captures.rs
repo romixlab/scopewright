@@ -1,13 +1,13 @@
 //! What a file of a logic analyzer holds, for the person to see before it is taken in (FILE-39).
 
 use super::words::{counted, number};
+use core::time::Duration;
 use egui::Ui;
 use eventfull_reader_api::{Amount, FoundOwned, FoundTrackOwned, RecordingOwned};
 use eventfull_table_api::ConditionValueOwned;
 use sw_items::logic::{LOGIC_LENGTH_CONDITION, LOGIC_RATE_CONDITION};
 use ve_theme::Tip;
 use ve_theme::props::hint;
-use ww_si::Nanos;
 use ww_tape::samples::Scalar;
 use ww_tape::{ItemsOwned, TrackKindOwned};
 
@@ -26,16 +26,15 @@ pub(super) struct Captures {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Sampled {
     /// From the first sample to the last, without the pauses.
-    length: Nanos<u64>,
+    length: Duration,
     /// The samples a second.
     rate: f64,
 }
 
 impl Sampled {
-    /// Over `seconds`, `rate` times a second; `None` for what can be neither.
-    fn of(seconds: f64, rate: f64) -> Option<Self> {
-        let is_sound = seconds.is_finite() && seconds >= 0.0 && rate.is_finite() && rate > 0.0;
-        is_sound.then(|| Self { length: Nanos::new((seconds * 1e9).round() as u64), rate })
+    /// Over `length`, `rate` times a second; `None` where it can be no rate.
+    fn of(length: Duration, rate: f64) -> Option<Self> {
+        (rate.is_finite() && rate > 0.0).then_some(Self { length, rate })
     }
 
     /// As the samples of `track` lie.
@@ -45,7 +44,7 @@ impl Sampled {
         };
         let (num, den) = grid.period.parts();
         let period = num as f64 / den as f64 * 1e-9;
-        Self::of(samples as f64 * period, period.recip())
+        Self::of(Duration::try_from_secs_f64(samples as f64 * period).ok()?, period.recip())
     }
 
     /// As the reader says it of `recording`: a bank of signals holds changes, no samples.
@@ -57,7 +56,7 @@ impl Sampled {
             };
             Some(value)
         };
-        Self::of(said(LOGIC_LENGTH_CONDITION)?, said(LOGIC_RATE_CONDITION)?)
+        Self::of(Duration::try_from_secs_f64(said(LOGIC_LENGTH_CONDITION)?).ok()?, said(LOGIC_RATE_CONDITION)?)
     }
 }
 
@@ -98,8 +97,7 @@ fn says(captures: &Captures) -> String {
     let Some(Sampled { length, rate }) = captures.sampled else {
         return kinds;
     };
-    let length = length.get() as f64 / 1e9;
-    format!("{kinds}, {} s, {} samples a second", number(length), number(rate.round()))
+    format!("{kinds}, {} s, {} samples a second", number(length.as_secs_f64()), number(rate.round()))
 }
 
 /// Draws the `captures`.
@@ -196,7 +194,11 @@ mod tests {
 
     #[test]
     fn a_capture_is_told_by_its_channels_length_and_rate() {
-        let captures = Captures { digital: 8, analog: 1, sampled: Sampled::of(1.5, 24e6) };
+        let captures = Captures {
+            digital: 8,
+            analog: 1,
+            sampled: Sampled::of(Duration::from_millis(1_500), 24e6),
+        };
         assert_eq!(says(&captures), "8 digital channels and 1 analog channel, 1.5 s, 24000000 samples a second");
         let curve = Captures { digital: 0, analog: 2, ..captures };
         assert_eq!(says(&curve), "2 analog channels, 1.5 s, 24000000 samples a second");

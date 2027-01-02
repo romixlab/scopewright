@@ -345,9 +345,9 @@ impl Pass {
                 counting.decoded(feeds, self.inputs.taken());
             }
             self.running = Some(running);
-            if let Some(keeping) = &mut self.keeping {
-                keeping.read_to(self.inputs.taken());
-            }
+            self.tell_read();
+        } else if let Some(now) = grows.filter(|_| !fed) {
+            self.tell_quiet(now);
         }
         // its end counts the time of the whole step
         drop(counting);
@@ -359,6 +359,20 @@ impl Pass {
             read: progress.read,
             refused: self.refused,
         })
+    }
+
+    /// The data read so far waits for the decoder no more.
+    fn tell_read(&mut self) {
+        if let Some(keeping) = &mut self.keeping {
+            keeping.read_to(self.inputs.taken());
+        }
+    }
+
+    /// Nothing came by `now`, while the inputs' run goes on.
+    fn tell_quiet(&mut self, now: Nanos<i64>) {
+        if let Some(keeping) = &mut self.keeping {
+            keeping.quiet_to(now);
+        }
     }
 
     /// Ends the decoder and closes its tracks, which stay with what it made.

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+{{first}}
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+{{head}}<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{address}}">
+<link rel="icon" href="{{asset:icon-small.svg}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{asset:site.css}}">
+<script src="{{asset:site.js}}" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+{{preview}}
+<header>
+<a class="logo" href="/"><picture>
+<source media="(prefers-color-scheme: dark)" srcset="{{asset:wordmark-dark.svg}}">
+<img src="{{asset:wordmark.svg}}" width="181" height="32" alt="Scopewright, front page">
+</picture></a>
+<nav aria-label="Pages">
+<a href="/download/">Download</a>
+<a href="/changes/">Changes</a>
+<a href="https://github.com/romixlab/scopewright">Source on GitHub</a>
+</nav>
+</header>
+<main id="content">
+{{content}}
+</main>
+<footer>
+<p>Scopewright is free software under the MIT or the Apache 2.0 license.</p>
+<p>The fonts are IBM Plex under the <a href="{{asset:plex-license.txt}}">Open Font License</a>.</p>
+</footer>
+</body>
+</html>
