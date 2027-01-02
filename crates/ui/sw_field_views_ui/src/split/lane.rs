@@ -346,9 +346,9 @@ impl LaneView for PartLane {
         };
         Some(ViewHit {
             span: TickSpan::new(band.from, band.to),
-            items: Vec::new(),
             title,
             lines,
+            ..ViewHit::default()
         })
     }
 }

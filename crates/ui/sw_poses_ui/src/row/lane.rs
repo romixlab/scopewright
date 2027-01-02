@@ -216,9 +216,9 @@ impl LaneView for RowLane {
         };
         Some(ViewHit {
             span: TickSpan::new(tick, tick),
-            items: Vec::new(),
             title: format!("{} at {}", self.name, sw_panels::clock::text(cell.at)),
             lines,
+            ..ViewHit::default()
         })
     }
 }
