@@ -25,7 +25,7 @@ const ENTRY: &str = "Keep rule...";
 const SET: &str = "Set the rule";
 const OFF: &str = "Take the rule off";
 /// A window with room for the dialog.
-const TALL: [f32; 2] = [1_000.0, 900.0];
+const TALL: [f32; 2] = [1_000.0, 1_000.0];
 
 /// The rules of the session.
 fn rules(commands: &TestSession) -> Vec<(TrackId, KeepRuleOwned)> {
@@ -80,6 +80,8 @@ fn a_rule_is_set_changed_and_taken_off_in_the_dialog() {
         h.query_by_label_contains("nothing yields errors yet").is_some(),
         "no decoder is attached, and the row of errors is there all the same"
     );
+    assert!(h.query_by_label_contains("This project lies in memory").is_some(), "what the disk holds");
+    assert!(h.query_by_label_contains("Give a size too to limit it").is_some(), "how much room it takes");
     for label in ["Stop the recording", "Keep the newest", "Keep a thin overview of it", "Nothing"] {
         h.get_by_label(label).click();
         h.run_steps(2);

@@ -4,7 +4,7 @@
 use crate::{CaptureError, Captures};
 use eventfull_core::{RunId, TrackId};
 use eventfull_store::describe::track_def_id;
-use sw_keeps::{KeepReader, Keeps, in_memory, takes_rule};
+use sw_keeps::{KeepReader, Keeps, lies_in_file, takes_rule};
 use ww_tape::TrackDefOwned;
 
 impl Captures {
@@ -13,9 +13,9 @@ impl Captures {
         &self.keeps
     }
 
-    /// Whether the data lies in memory alone, where a keep rule lets go of it: a store in a file holds every track whole.
-    pub fn lets_go(&self) -> bool {
-        in_memory(&self.store)
+    /// Whether the data lies in files, where a keep rule cannot ask for nothing on the disk.
+    pub fn lies_in_file(&self) -> bool {
+        lies_in_file(&self.store)
     }
 
     /// What the decoder `role`, its judges named `name`, tells the tracks `tracks` of `run` it reads: what of them to keep, and how
@@ -38,7 +38,7 @@ impl crate::Capture {
     /// [Self::keep_by_rule] is called once it is added.
     pub fn has_rule(&self, def: &TrackDefOwned) -> bool {
         let store = self.store.upgrade();
-        takes_rule(def) && self.keeps.rule(track_def_id(def)).is_some() && store.is_some_and(|store| in_memory(&store))
+        takes_rule(def) && store.is_some_and(|store| self.keeps.is_at_work_in(&store, track_def_id(def)))
     }
 
     /// Puts the track `def`, just added in pieces of its own, under its keep rule.

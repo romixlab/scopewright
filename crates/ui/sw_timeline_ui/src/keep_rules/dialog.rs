@@ -1,9 +1,9 @@
 //! The dialog of a track's keep rule (REC-27): what always stays, what stays around, and the four settings of the rule.
 
 use super::calls::Call;
-use super::form::{AGE_FIRST, Around, BYTES_FIRST, Form, What, first, what_counts};
+use super::form::{AGE_FIRST, Around, BYTES_FIRST, Form, What, first, on_disk, room, what_counts};
 use super::sign;
-use egui::{Button, ComboBox, Context, DragValue, Id, Response, TextEdit, Ui};
+use egui::{Button, ComboBox, Context, DragValue, Id, RadioButton, Response, TextEdit, Ui};
 use sw_api::sw_session_api::{
     KEEP_AROUND_MAX, KEEP_KIND_MAX, KEEP_MARGIN_MAX, KeepDisk, KeepFull, KeepHung, KeepRuleInfoOwned, KeepRuleOwned,
 };
@@ -23,8 +23,6 @@ const MILLI: f64 = 1e6;
 /// The longest time and the largest size typed: a day, a TiB.
 const TIME_MAX: Nanos<i64> = Nanos::new(86_400_000_000_000);
 const MIB_MAX: u64 = 1 << 20;
-/// What a setting says that is kept with the rule and does nothing so far.
-const NOT_YET: &str = "Saved with the rule. It has no effect yet";
 
 /// What became of the dialog in a frame.
 pub(super) enum Went {
@@ -45,6 +43,8 @@ pub(super) struct Dialog {
     decoded: Vec<(TrackId, String)>,
     /// The decoders attached to the track, by name.
     readers: Vec<String>,
+    /// The project lies in a file, which holds all that stays.
+    lies_in_file: bool,
     /// Why the session refused the rule.
     refused: Option<String>,
 }
@@ -59,13 +59,15 @@ impl Dialog {
             form: Form::of(&rule.unwrap_or_else(first)),
             decoded,
             readers: Vec::new(),
+            lies_in_file: false,
             refused: None,
         }
     }
 
-    /// Takes `readers` for the decoders attached to the track now.
-    pub(super) fn read_by(&mut self, readers: Vec<String>) {
+    /// Takes `readers` for the decoders attached to the track now, and whether the project `lies_in_file`.
+    pub(super) fn read_by(&mut self, readers: Vec<String>, lies_in_file: bool) {
         self.readers = readers;
+        self.lies_in_file = lies_in_file;
     }
 
     /// Says `why` the session did not take the rule.
@@ -183,22 +185,33 @@ impl Dialog {
         ui.strong("What went");
         let check = ui.checkbox(&mut form.overview, "Keep a thin overview of it");
         Tip::new("Thin overview")
-            .text(format!("A few values for each stretch that went. {NOT_YET}."))
+            .text("A few values for each stretch that went. Saved with the rule. It has no effect yet.")
             .show(check);
 
+        self.disk(ui);
+    }
+
+    /// What of it the disk holds, and how much room that takes.
+    fn disk(&mut self, ui: &mut Ui) {
+        let form = &mut self.form;
         ui.strong("On the disk");
-        let about = format!("What stays around items is written while the session is recorded to disk. {NOT_YET}.");
+        let about = "A project in memory writes nothing by itself. One in a file holds the newest data there too, and what goes is deleted from the disk.";
         choice(
             ui,
             &mut form.disk,
             KeepDisk::KeptWhileRecording,
-            ("The kept parts, while recording to disk", &about),
+            ("The kept parts, while recording to disk", about),
         );
-        let about = format!("Nothing of this track is written by itself. {NOT_YET}.");
-        choice(ui, &mut form.disk, KeepDisk::Nothing, ("Nothing", &about));
-        let about = format!("The newest part too: all of the track is written once. {NOT_YET}.");
-        choice(ui, &mut form.disk, KeepDisk::Everything, ("The newest data too", &about));
-        ui.muted_label("The overview and the disk have no effect yet: a project on the disk keeps all of the track.");
+        let nothing = ui.add_enabled(!self.lies_in_file, RadioButton::new(form.disk == KeepDisk::Nothing, "Nothing"));
+        let tip = Tip::new("Nothing").text("This track is never written by itself. Once the project lies in a file, all of the track stays.");
+        let off = self.lies_in_file.then_some("The project lies in a file, where all that stays is on the disk.");
+        if tip.off_because(off).show(nothing).clicked() {
+            form.disk = KeepDisk::Nothing;
+        }
+        let about = "In a project file the newest data and the kept parts are on the disk, and what goes is deleted from it.";
+        choice(ui, &mut form.disk, KeepDisk::Everything, ("The newest data too", about));
+        ui.muted_label(on_disk(form, self.lies_in_file));
+        ui.muted_label(room(form));
     }
 
     fn buttons(&self, ui: &mut Ui, is_busy: bool) -> Went {

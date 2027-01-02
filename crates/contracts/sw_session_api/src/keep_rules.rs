@@ -97,7 +97,7 @@ pub struct KeepRule<'i> {
     pub full: KeepFull,
     /// A thin overview of what goes stays: a few values for each stretch. Saved with the rule; it has no effect yet.
     pub overview: bool,
-    /// What of the track is written to disk. Saved with the rule; it has no effect yet: a project on the disk keeps all of it.
+    /// What of the track is written to disk.
     pub disk: KeepDisk,
 }
 
@@ -149,13 +149,18 @@ pub enum KeepFull {
 }
 
 /// What of a track with a rule is written to disk.
+///
+/// A project in memory writes nothing by itself. One in a file writes all it records, and deletes from the disk what the rule lets
+/// go of: the newest part, what waits and what is kept lie there, and no more. A file recorded under a rule opens only in a
+/// Scopewright that knows of rules.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum KeepDisk {
-    /// What is kept, while the session is recorded to disk. Without that nothing is written by itself.
+    /// What is kept, while the session is recorded to disk. A project in a file holds the newest part there too, which
+    /// `KeepHeld::writes_window` tells.
     KeptWhileRecording,
-    /// Nothing.
+    /// Nothing: for a project in memory. Refused in a project that lies in a file; a rule set before it did has no effect there.
     Nothing,
-    /// The newest part too: all of the track is written once.
+    /// The newest part too.
     Everything,
 }
 
@@ -181,7 +186,8 @@ pub enum KeepWorks {
     NextRecording,
     /// The recording that runs began without the rule and holds the track whole: the rule begins with the next one.
     AfterThisRecording,
-    /// The project lies on the disk, where nothing is let go of yet: the track is held whole.
+    /// The track is held whole, as the rule cannot work in files: it wants nothing on the disk and the project lies in one, or the
+    /// project was moved from memory to a file as memory ran short.
     OnDisk,
 }
 
@@ -210,6 +216,8 @@ pub struct KeepHeld<'i> {
     pub readers: MaxLen<RefVec<'i, KeepReader<'i>>, KEEP_READERS_MAX>,
     /// The recording stopped, as a reader hung and the rule says to stop then.
     pub is_stopped: bool,
+    /// The newest part lies on the disk too, though the rule asks for the kept parts alone: the project is in a file.
+    pub writes_window: bool,
 }
 
 /// A reader of a track with a rule, such as a decoder: data goes only once each has read it.

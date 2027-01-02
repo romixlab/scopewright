@@ -74,6 +74,7 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 
 A long recording can hold only its newest part: `session.keep_rules.set` gives a track a time or a size, and what it stays whole
 around, such as `Errors` of a decoder. The rest goes for good, so ask the person first. `session.keep_rules.list` tells what went.
+In a project file it goes from the disk too, and an older Scopewright no longer opens that file.
 
 When something just went wrong on a track under such a rule, call `session.keep_rules.keep_recent` at once: it keeps all that the
 newest parts hold. `session.keep_rules.kept` lists what of a track is kept, by whom and why. `session.keep_rules.let_go` takes an

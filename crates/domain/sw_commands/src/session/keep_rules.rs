@@ -16,7 +16,7 @@ use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_items::keep_rule::TrackKeepRuleOwned;
-use sw_keeps::takes_rule;
+use sw_keeps::{lets_go_by, takes_rule};
 use sw_session::{ItemError, Tapes};
 use sw_session_api::{
     ChangeKind, KEEP_MARGIN_MAX, KEEP_RULES_MAX, KEEP_WHY_MAX, KEPT_LISTED_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned,
@@ -50,21 +50,21 @@ pub(crate) fn infos(session: &Session) -> Vec<KeepRuleInfoOwned> {
 /// `rule` with what it did.
 fn info(tapes: &Tapes, rule: &TrackKeepRuleOwned) -> KeepRuleInfoOwned {
     let captures = tapes.captures();
-    let works = works(tapes, rule.track);
+    let works = works(tapes, rule);
     let held = held::newest(captures, rule.track);
     KeepRuleInfoOwned { track: rule.track, rule: told(rule), works, held }
 }
 
-/// Whether a rule of `track` lets go of data now.
-fn works(tapes: &Tapes, track: TrackId) -> KeepWorks {
-    let captures = tapes.captures();
-    if !captures.lets_go() {
+/// Whether `rule` lets go of data now.
+fn works(tapes: &Tapes, rule: &TrackKeepRuleOwned) -> KeepWorks {
+    let (captures, track) = (tapes.captures(), rule.track);
+    let store = captures.store();
+    if !lets_go_by(store, rule) {
         return KeepWorks::OnDisk;
     }
     if !tapes.keep_runs(track).is_empty() {
         return KeepWorks::Now;
     }
-    let store = captures.store();
     let is_recorded = sw_jobs::runs_over(store, track).into_iter().any(|run| store.is_written(run) && tapes.grows(run));
     if is_recorded {
         KeepWorks::AfterThisRecording
@@ -141,6 +141,9 @@ fn check(captures: &Captures, rule: &KeepRuleOwned) -> Reply<()> {
     }
     if matches!(rule.hung, KeepHung::Unknown(_)) || matches!(rule.full, KeepFull::Unknown(_)) || matches!(rule.disk, KeepDisk::Unknown(_)) {
         return no("a choice of the rule is not known to this version");
+    }
+    if rule.disk == KeepDisk::Nothing && captures.lies_in_file() {
+        return no("the project lies in a file, where all that stays is on the disk: `disk` cannot be `Nothing`");
     }
     rule.around.iter().try_for_each(|around| check_around(captures, around))
 }

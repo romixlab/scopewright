@@ -26,7 +26,7 @@ agents:
   area: record
   can: Hold only the newest part of a recorded track, and all of it around errors or other items.
   reach: [session.keep_rules]
-  lacks: A project in a file on disk keeps the whole track.
+  lacks: The thin overview of what went is not kept yet.
   words: [ring buffer, retention, drop, memory]
 ---
 
@@ -48,13 +48,26 @@ Four settings belong to the rule:
   recording stops.
 - The kept parts are full, at 256 MiB at first: the first ones stay, or the newest.
 - A thin overview of what went, on at first. It is saved with the rule and has no effect yet.
-- What is written to disk while the session is recorded there. It is saved with the rule and has no effect yet.
+- What is on the disk. The dialog says it in plain words, with the most room that the track takes.
+
+On the disk:
+
+- A project in memory writes nothing by itself. A project in a file writes all it records, and deletes what the rule lets go of.
+- The file holds the newest data and the kept parts. So "The kept parts, while recording to disk" and "The newest data too" do
+  the same there, and the dialog and `writes_window` of `session.keep_rules.list` say so.
+- "Nothing" is for a project in memory. In a file it is off, and the command refuses it. A rule that said so before the project
+  was saved has no effect there: the head says `no effect`, and all of the track stays.
+- The room has a limit once the rule has a size: that size, what may wait, what may be kept and the pieces on their way out. By
+  a time alone it is what the track records in that time.
+- Only a Scopewright that knows of keep rules opens a file recorded under one. The dialog says it, and an older one refuses the
+  file as a project of a newer Scopewright (PLAT-8).
+- A project shared by a link gives the guests the files of such a track, and tells which ones went (SHR-1).
 
 How it shows:
 
 - While the rule is at work, the head of the lane tells the newest part, how many stretches are kept and how much room they take.
   A warning colours it. Its card tells which decoder holds data back, and a click keeps what just happened.
-- While it is not, the head says `next time` or `stopped`, and a click opens the dialog.
+- While it is not, the head says `next time`, `no effect` or `stopped`, and a click opens the dialog.
 - Each kept stretch is a thin bar at the edge of the lane. Its card says who asked for it and why. A click goes to the error, a
   right click opens a menu that lets it go. A fine line shows where the newest part ends.
 - What went draws as a hole of the lane, which says that the rule let it go and why.
@@ -70,7 +83,7 @@ Keeping by hand:
 
 Limits:
 
-- A rule lets go of data in memory alone. A project in a file on disk keeps all of the track.
+- A project that moved from memory to a file by itself, as memory ran short, lets go of nothing until it is opened anew.
 - A rule begins with a recording. One set while the track records begins with the next, unless that recording began under a
   rule. Changing or clearing it takes effect at once.
 - Values that hold until the next, such as levels and states, take no rule.

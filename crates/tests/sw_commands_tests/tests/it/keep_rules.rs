@@ -14,7 +14,7 @@ use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, Not
 use sw_decode_uart_lines::CHARACTERS;
 use sw_fake_device::ReceivedOwned;
 use sw_session_api::{
-    History as _, KEEP_KEPT_DEFAULT, KEEP_MARGIN_MAX, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung, KeepItemsOwned,
+    History as _, Project as _, KEEP_KEPT_DEFAULT, KEEP_MARGIN_MAX, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung, KeepItemsOwned,
     KeepRuleInfoOwned, KeepRuleOwned, KeepRules as _, KeepWorks, KeptByHand, KeptByOwned,
     KeptStretchInfoOwned, Session as _, SessionError, Sources as _,
 };
@@ -373,4 +373,27 @@ async fn the_stretch_of_a_decoder_names_it_and_a_later_start_lists_less() {
     assert!(matches!(&first.by, KeptByOwned::Decoder(name) if name.as_str() == "decoder-1 Finder"), "{first:?}");
     assert!(first.range.start < second.range.start, "the oldest first");
     assert_eq!(kept(&bench, track, Some(second.range.start)).await, std::slice::from_ref(second));
+}
+
+/// In a project file a rule is at work and says that the newest part lies there too; one that wants nothing on the disk is refused.
+#[tokio::test(start_paused = true)]
+async fn a_rule_works_in_a_project_file_unless_it_wants_nothing_there() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let bench = Bench::on_files();
+    let track = known_track(&bench).await;
+    let nothing = KeepRuleOwned { disk: KeepDisk::Nothing, ..rule() };
+    set(&bench, track, nothing.clone()).await.expect("the project lies in memory");
+    let file = crate::project::at(&kept.path().join("long.wwt"));
+    bench.served.session().project().save_as(&Bench::person(), file).await.expect("saved");
+    let [info] = listed(&bench).await.try_into().expect("one rule");
+    assert_eq!(info.works, KeepWorks::OnDisk, "the rule cannot work in a file: {info:?}");
+
+    set(&bench, track, rule()).await.expect("set");
+    let error = set(&bench, track, nothing).await.expect_err("the project lies in a file");
+    assert!(error.to_string().contains("lies in a file"), "{error}");
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    bench.device.consoles()[0].receive("hello");
+    recorded(&bench, tape, 1).await;
+    let held = held(&bench).await;
+    assert!(held.writes_window, "the newest part is on the disk: {held:?}");
 }

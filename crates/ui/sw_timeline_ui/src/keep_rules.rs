@@ -111,7 +111,7 @@ impl KeepRules {
             *self.rules.held() = Held { infos, offs: BTreeMap::new() };
             self.read = Some((now, version));
             if let Some(dialog) = &mut self.dialog {
-                dialog.read_by(commands.keep_readers(dialog.track));
+                dialog.read_by(commands.keep_readers(dialog.track), commands.captures().lies_in_file());
             }
         }
         if self.rules.held().infos.iter().any(|info| info.works == KeepWorks::Now) {
@@ -140,7 +140,7 @@ impl KeepRules {
         let name = commands.track_label(lane.track).unwrap_or_else(|| "the track".to_owned());
         let rule = self.rules.of(lane).map(|info| info.rule);
         let mut dialog = Dialog::new((lane.track, name), rule, commands.decoded_tracks());
-        dialog.read_by(commands.keep_readers(lane.track));
+        dialog.read_by(commands.keep_readers(lane.track), commands.captures().lies_in_file());
         self.dialog = Some(dialog);
         ctx.request_repaint();
         None

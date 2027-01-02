@@ -166,6 +166,37 @@ pub(super) fn what_counts(form: &Form, readers: &[String]) -> Option<String> {
     })
 }
 
+/// What the disk holds of a track under the rule of `form`, in a project that `lies_in_file` or in memory.
+pub(super) fn on_disk(form: &Form, lies_in_file: bool) -> &'static str {
+    match (lies_in_file, form.disk) {
+        (true, KeepDisk::Nothing) => "This project lies in a file, so a rule that wants nothing on the disk has no effect: all of the track stays.",
+        (true, _) => {
+            "This project lies in a file: it holds the newest data and the kept parts, and what goes is deleted from the disk. Only a Scopewright that knows of keep rules opens the file again, not an older one."
+        }
+        (false, _) => "This project lies in memory, so nothing is on the disk until you save it. Only a Scopewright that knows of keep rules opens that file, not an older one.",
+    }
+}
+
+/// How much room a track under the rule of `form` takes at most, in memory or on the disk.
+pub(super) fn room(form: &Form) -> String {
+    let past = form.wait_max.get().saturating_add(form.kept_max.get());
+    let Some(window) = form.bytes else {
+        let past = bytes(Count::new(past));
+        return format!("It takes what the track records in that time, and up to {past} more that waits or is kept. Give a size too to limit it.");
+    };
+    let most = window.get().saturating_add(past).saturating_add(on_its_way(window).get());
+    format!("It takes about {} at most, in memory or on the disk.", bytes(Count::new(most)))
+}
+
+/// What of a track may be past a newest part of `window` and on its way out: whole pieces go, a batch of them at once, and two are
+/// not full or not gone yet.
+fn on_its_way(window: Count<Byte, u64>) -> Count<Byte, u64> {
+    /// The least and the most bytes of a piece in a file, as the store cuts them.
+    const PIECE: (u64, u64) = (1 << 20, 64 << 20);
+    let piece = (window.get() / 32).clamp(PIECE.0, PIECE.1);
+    Count::new((window.get() / 4).max(piece).saturating_add(2 * piece))
+}
+
 /// The rule the dialog offers for a track that has none: the newest minute, and 10 ms around each error.
 pub(super) fn first() -> KeepRuleOwned {
     let form = Form {
@@ -252,6 +283,31 @@ mod tests {
         assert!(what_counts(&form, &uart).expect("warnings").starts_with("An error or a warning"));
         form.around[0].what = What::Markers;
         assert_eq!(what_counts(&form, &[]), None, "a person sets markers");
+    }
+
+    #[test]
+    fn the_room_it_takes_is_told_once_a_size_bounds_it() {
+        let mut form = Form::of(&first());
+        // 64 MiB wait at most, and 256 MiB are kept
+        assert!(room(&form).contains("up to 320 MiB more"), "{}", room(&form));
+        form.bytes = Some(Count::new(320 << 20));
+        // a batch of 80 MiB and two pieces of 10 MiB
+        assert_eq!(room(&form), "It takes about 740 MiB at most, in memory or on the disk.");
+        form.bytes = Some(Count::new(1 << 20));
+        assert!(room(&form).contains("324 MiB"), "a piece has 1 MiB at least: {}", room(&form));
+    }
+
+    #[test]
+    fn what_the_disk_holds_is_told_for_a_file_and_for_memory() {
+        let mut form = Form::of(&first());
+        assert!(on_disk(&form, false).contains("nothing is on the disk until you save it"));
+        for disk in [KeepDisk::KeptWhileRecording, KeepDisk::Everything] {
+            form.disk = disk;
+            let told = on_disk(&form, true);
+            assert!(told.contains("the newest data and the kept parts") && told.contains("not an older one"), "{told}");
+        }
+        form.disk = KeepDisk::Nothing;
+        assert!(on_disk(&form, true).contains("has no effect"));
     }
 
     #[test]
