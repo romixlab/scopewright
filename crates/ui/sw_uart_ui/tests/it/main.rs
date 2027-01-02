@@ -108,6 +108,9 @@ fn frame(panel: &mut TerminalPanel, ui: &mut egui::Ui) {
 
 /// Most frames a test waits for a condition: far more than a request through the session's threads takes.
 const STEPS_MAX: usize = 10_000;
+/// How long a waiting test leaves the processor to the session's threads between two frames: frames alone may all be drawn
+/// before a thread gets its turn on a busy PC.
+const TURN: std::time::Duration = std::time::Duration::from_millis(1);
 
 /// Runs frames until `done` holds, `what` naming it when it never does.
 fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -> bool) {
@@ -116,6 +119,7 @@ fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -
             return;
         }
         h.step();
+        std::thread::sleep(TURN);
     }
     panic!("{what}: not within {STEPS_MAX} frames");
 }
