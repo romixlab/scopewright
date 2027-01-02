@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_turns/src
   - crates/domain/sw_track_reads/src/extents.rs
   - crates/domain/sw_track_reads/src/numbers.rs
-  - crates/commands/sw_commands/src/session/orientations.rs
+  - crates/commands/sw_pose_commands/src/orientations.rs
   - crates/commands/sw_commands/src/turns.rs
   - crates/ui/sw_orient_ui/src
   - crates/ui/sw_timeline_ui/src/find_asked.rs
