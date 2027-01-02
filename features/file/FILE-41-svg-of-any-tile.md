@@ -21,9 +21,9 @@ tests:
 related: [FILE-15, AI-33, AI-34, CAM-3]
 agents:
   area: views
-  can: Save a tile, a lane, the whole timeline, an XY view or the window as an SVG file in which parts have names.
+  can: Save what a picture shows, or the window, as an SVG with named parts.
   reach: [picture.save, picture.save_window]
-  lacks: A file has one theme; the other one is a second file.
+  lacks: A file holds one theme.
   words: [SVG, vector, website, report, manual, tooltip]
 ---
 

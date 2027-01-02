@@ -24,7 +24,7 @@ tests:
 related: [FILE-41, AI-34, CAM-3]
 agents:
   area: views
-  can: Take a picture of a tile, a lane, the whole timeline, an XY view, a robot or the window, with its text.
+  can: Take a picture of a tile, a lane, the timeline, an XY view, a robot or the window, with its text.
   reach: [picture.tiles, picture.take, picture.window, picture.save]
   words: [screenshot, PNG, see]
 ---
