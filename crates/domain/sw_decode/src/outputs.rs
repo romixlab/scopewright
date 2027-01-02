@@ -9,7 +9,7 @@ use crate::tracks::{DECODER_DIMENSION, OUTPUT_DIMENSION, decoded_by};
 use std::collections::VecDeque;
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{Capture, Captures, EventsTrack, FactRef, RunId, Tick, TickSpan, TrackHints, TrackId};
-use sw_decode_api::Shape;
+use sw_decode_api::{Lanes, Shape};
 use sw_link::{EngineError, PutOwned};
 
 /// The run a pass writes, shown while it does.
@@ -17,7 +17,9 @@ pub(crate) struct Outputs {
     capture: Capture,
     /// By the decoder's list.
     writers: Vec<Writer>,
-    /// The put that shows it from its first item on, once it has one.
+    /// Which of them have a lane.
+    lanes: Lanes,
+    /// Where it shows, from its first item on, once it has one.
     shown: Option<Shown>,
 }
 
@@ -92,7 +94,8 @@ impl Writer {
 
 /// Where a run shows.
 struct Shown {
-    put: FactRef,
+    /// Its puts so far, each with the tracks it shows.
+    puts: Vec<(FactRef, Vec<TrackId>)>,
     first: Tick,
     /// The latest end of its items.
     last: Tick,
@@ -101,7 +104,12 @@ struct Shown {
 impl Outputs {
     /// Begins a run told by `nonce` with a track for each output of `recipe`; its record names the tracks `read`.
     pub(crate) fn begin(captures: &Captures, recipe: &Recipe, read: (RunId, &[TrackId]), nonce: u64) -> Result<Self, DecodeError> {
-        let mut capture = begin_run(captures, read, nonce)?;
+        let lanes = recipe.kind.lanes;
+        let mut capture = match lanes {
+            Lanes::Every => begin_run(captures, read, nonce)?,
+            // while it is written, a run shows each of its tracks by itself, unless it is kept back
+            Lanes::WithItems => begin_run(&captures.keeping_back(), read, nonce)?,
+        };
         let mut writers = Vec::new();
         for output in recipe.kind.about.outputs.iter() {
             let Some(items) = output.item.defined else {
@@ -128,7 +136,7 @@ impl Outputs {
                 breaks: VecDeque::new(),
             });
         }
-        Ok(Self { capture, writers, shown: None })
+        Ok(Self { capture, writers, lanes, shown: None })
     }
 
     pub(crate) fn run(&self) -> RunId {
@@ -144,7 +152,8 @@ impl Outputs {
         }
     }
 
-    /// Writes `puts`, and shows the run from its first item on.
+    /// Writes `puts`, and shows the run from its first item on: each of its tracks, or each once it has an item, as its
+    /// decoder asks.
     pub(crate) fn write(&mut self, captures: &Captures, puts: &[PutOwned]) -> Result<(), DecodeError> {
         for put in puts {
             let start = Tick(put.start.get());
@@ -155,33 +164,54 @@ impl Outputs {
                 .get_mut(usize::from(put.port))
                 .ok_or(EngineError::UnknownOutput("a port it lacks".to_owned()))?;
             writer.write((start, end), &put.item)?;
-            if let Some(shown) = &mut self.shown {
-                shown.last = shown.last.max(end);
-            } else {
-                let put = captures.show_open(self.run(), &self.tracks(), (captures.clock().key(), start))?;
-                self.shown = Some(Shown { put, first: start, last: end });
+            let track = writer.track;
+            let shown = self.shown.get_or_insert(Shown { puts: Vec::new(), first: start, last: end });
+            shown.last = shown.last.max(end);
+            let has_lane = match self.lanes {
+                Lanes::Every => !shown.puts.is_empty(),
+                Lanes::WithItems => shown.puts.iter().any(|(_, tracks)| tracks.contains(&track)),
+            };
+            if !has_lane {
+                let first = shown.first;
+                self.show(captures, (track, first))?;
             }
         }
         Ok(())
     }
 
-    /// Ends the run and shows it over what it holds alone.
+    /// Shows `track`, which has an item, from `first` on, and with it each other where every track has a lane.
+    fn show(&mut self, captures: &Captures, (track, first): (TrackId, Tick)) -> Result<(), DecodeError> {
+        let tracks = match self.lanes {
+            Lanes::Every => self.tracks(),
+            Lanes::WithItems => vec![track],
+        };
+        let put = captures.show_open(self.run(), &tracks, (captures.clock().key(), first))?;
+        if let Some(shown) = &mut self.shown {
+            shown.puts.push((put, tracks));
+        }
+        Ok(())
+    }
+
+    /// Ends the run and shows it over what it holds alone, by one put.
     pub(crate) fn close(self, captures: &Captures) -> Result<(), DecodeError> {
-        let (run, tracks) = (self.run(), self.tracks());
+        let run = self.run();
         drop(self.writers);
         self.capture.close()?;
-        let Some(Shown { put, first, last }) = self.shown else {
+        let Some(Shown { puts, first, last }) = self.shown else {
             return Ok(());
         };
+        let tracks: Vec<TrackId> = puts.iter().flat_map(|(_, tracks)| tracks).copied().collect();
         // the end of a span is past its last tick
         if let Some(span) = TickSpan::new(first, Tick(last.0.saturating_add(1))) {
             captures.show_over(run, &tracks, (captures.clock().key(), span))?;
         }
-        captures.withdraw(put, &tracks)?;
+        for (put, tracks) in puts {
+            captures.withdraw(put, &tracks)?;
+        }
         Ok(())
     }
 
-    /// Its tracks, by the decoder's list.
+    /// Its tracks, by the decoder's list, those without a lane too.
     pub(crate) fn tracks(&self) -> Vec<TrackId> {
         self.writers.iter().map(|writer| writer.track).collect()
     }

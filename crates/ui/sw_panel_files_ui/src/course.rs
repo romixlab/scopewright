@@ -37,7 +37,7 @@ pub(crate) struct History {
 impl History {
     /// Takes the values that `seat` sent of `path` since the last call.
     pub(crate) fn follow(&mut self, seat: &Seat, path: &str, fit: &Fit) {
-        let (Some(device), Some(model), Some(ty)) = (&seat.device, &seat.model, &fit.ty) else {
+        let (Some(device), Some(model), Some(place)) = (&seat.device, &seat.model, &fit.place) else {
             return;
         };
         let items = device.model();
@@ -50,10 +50,11 @@ impl History {
             *self = Self::default();
         }
         for value in items.after(path, self.seen) {
-            let Ok(value) = fit::decoded(value.bytes(), ty, model) else {
+            let Ok(value) = place.read(value.bytes(), model) else {
                 continue;
             };
-            self.samples.extend(fit::charted_numbers(&value, ty, model).into_iter().map(|number| number as f32));
+            self.samples
+                .extend(fit::charted_numbers(&value, &place.ty, model).into_iter().map(|number| number as f32));
         }
         let over = self.samples.len().saturating_sub(usize::from(SAMPLES_MAX.get()));
         drop(self.samples.drain(..over));
@@ -115,11 +116,13 @@ impl Drawing<'_> {
             (Some((device, path)), Bound::Item(fit)) if !fit.is_stream => {
                 let item = LiveItem { role: device.place().role.clone(), name: path.to_owned() };
                 let refused = device.missing(path);
-                PanelLane::new(&lane_name(node), &item)
-                    .about(&part.about)
-                    .size(size)
-                    .refused(refused)
-                    .show(ui, device.lanes());
+                let name = lane_name(node);
+                let lane = PanelLane::new(&name, &item).about(&part.about).size(size).refused(refused);
+                let lane = match fit.place.as_ref().and_then(|place| place.field.as_deref()) {
+                    Some(field) => lane.field(field),
+                    None => lane,
+                };
+                lane.show(ui, device.lanes());
             }
             _ => {
                 let samples: Vec<f32> = part.history.samples.iter().copied().collect();
@@ -138,7 +141,7 @@ impl Drawing<'_> {
             ui.add(Value::new(&node.label, &part.about, Number::text(None::<String>, "")).state(state));
             return;
         };
-        let (Some(device), Some(ty)) = (&seat.device, &fit.ty) else {
+        let (Some(device), Some(place)) = (&seat.device, &fit.place) else {
             return;
         };
         let values: Vec<_> = device.model().after(path, Count::new(0)).collect();
@@ -154,7 +157,7 @@ impl Drawing<'_> {
                 .auto_shrink([false, true]);
             area.show_rows(ui, ROW, values.len(), |ui, rows| {
                 for value in values.iter().rev().skip(rows.start).take(rows.len()) {
-                    let text = match fit::decoded(value.bytes(), ty, model) {
+                    let text = match place.read(value.bytes(), model) {
                         Ok(value) => fit::text_of(&value, fit, None, model),
                         Err(why) => why,
                     };

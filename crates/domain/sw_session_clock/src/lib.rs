@@ -218,17 +218,30 @@ pub fn place_read(store: &Store, session: SessionClock, file_time: Option<Tick>)
 ///
 /// When `map` has no segment; a map made by an offset has one.
 pub fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
+    store.call(anchor_call(map))?;
+    Ok(())
+}
+
+/// Where the segment of a file's clock starts: 2^62 ns, about 146 years, before the file's first sample. Every file
+/// clock's segment starts there and no other does, so a move puts the segment in place of the one before.
+pub const FILE_SEGMENT_FROM: Tick = Tick(i64::MIN / 2);
+
+/// The call that puts the one segment of `map` as the project's own: [put_anchor] makes it as the app, an edit as its actor.
+///
+/// # Panics
+///
+/// When `map` has no segment; a map made by an offset has one.
+pub fn anchor_call(map: &ClockMap) -> CallOwned {
     let segment: MapSegment = *map.segments().first().expect("an offset map has one segment");
     // the store writes the clocks with their runs
-    store.call(CallOwned::PutMapSegment(PutMapSegment {
+    CallOwned::PutMapSegment(PutMapSegment {
         from: map.from(),
         to: map.to(),
         segment,
         one_way: false,
         from_run: None,
         to_run: None,
-    }))?;
-    Ok(())
+    })
 }
 
 /// The latest tick any run reaches on [HOST_CLOCK]: 0 for runs that reach none; `None` when no run has a track on it.

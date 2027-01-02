@@ -47,6 +47,8 @@ values, fields, switches, buttons and charts of devices, and settings of the pro
 - Places: in `grid columns=` a part has `column= row= column-span= row-span=`, from 1; in `free area-width= area-height=`
   `x= y= width= height=` in points. The person moves, adds and removes parts by hand too, which changes the file: read it before you write.
 - Show: `text says=`, `reading of=`, `status of=`, `progress of= min= max=`, `chart of= span=`, `table of=`.
+- A part that shows names a field of a struct by its path too: `psu.limits.over`. A control sets a whole value only.
+- A chart draws any number, also one that the app has to read again each second.
 - Set: `field to=`, `slider to= min= max=`, `switch to=`, `choice to=`. `button does=` calls a method without arguments.
 - A number carries its unit, `(mV)10`, and converts to that of the item.
 - `setting` takes a key that a project may set, with `-` for each dot.

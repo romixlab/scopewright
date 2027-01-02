@@ -125,7 +125,7 @@ pub type Arrangement = serde_json::Value;
 pub struct NamedRole {
     /// The role: "pw0", "bench-left".
     pub role: String,
-    /// The product it takes: "portwright".
+    /// The product it takes: "portwright"; empty for a device that tells none.
     pub product: String,
     /// The serial number of the one device it takes; `None` takes any device of the product.
     #[serde(default)]
@@ -133,9 +133,9 @@ pub struct NamedRole {
 }
 
 impl NamedRole {
-    /// Whether the role is one a session can take: a valid name, a product and a serial that fit.
+    /// Whether the role is one a session can take: a valid name, and a product and a serial that fit.
     fn is_valid(&self) -> bool {
-        let product = !self.product.is_empty() && self.product.len() <= PRODUCT_MAX;
+        let product = self.product.len() <= PRODUCT_MAX;
         let pin = self.pin.as_ref().is_none_or(|serial| !serial.is_empty() && serial.len() <= SERIAL_MAX);
         role_is_valid(&self.role) && product && pin
     }
@@ -328,9 +328,10 @@ mod tests {
             Layout::parse(text.as_bytes())
         };
         assert!(file(r#"{"role":"pw0","product":"portwright"}"#).is_ok(), "a role without a pin");
+        assert!(file(r#"{"role":"pw0","product":""}"#).is_ok(), "the device of a role may tell no product");
         for bad in [
             r#"{"role":"../pw0","product":"portwright"}"#,
-            r#"{"role":"pw0","product":""}"#,
+            r#"{"role":"","product":""}"#,
             r#"{"role":"pw0","product":"portwright","pin":""}"#,
         ] {
             assert!(matches!(file(bad), Err(FormatError::BadRole)), "{bad}");

@@ -214,6 +214,23 @@ async fn a_capture_opens_as_packets_headers_and_connections() {
     assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
+/// The decoder has a track for each layer it knows. Those of layers that no packet has stay on the list and take no room on
+/// the timeline.
+#[tokio::test(start_paused = true)]
+async fn a_layer_that_no_packet_has_gets_no_lane() {
+    let bench = Bench::new();
+    let file = bench.root.path().join("dump.pcap");
+    capture(&file, &[(datagram(false, b"ping"), 46), (datagram(true, b"pong!"), 47)]);
+    opened(&bench, &file).await;
+    let has_lane = async |name: &str| !crate::onto::layers(&bench, track(&bench, name).await.track).is_empty();
+    for name in ["packets", "ethernet", "ipv4", "udp", "connections"] {
+        assert!(has_lane(name).await, "{name} holds items");
+    }
+    for name in ["vlan", "arp", "ipv6", "icmp", "tcp", "usb", "troubles"] {
+        assert!(!has_lane(name).await, "{name} holds nothing");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn packets_are_read_by_a_filter_and_one_in_full() {
     let bench = Bench::new();

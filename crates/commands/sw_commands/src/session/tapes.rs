@@ -1,20 +1,18 @@
 //! `session.tapes`: the tapes of the caller's session, and the files opened onto them.
 
-use super::{Reply, SessionArea, tape_info};
+use super::{Reply, SessionArea, own_date, tape_info};
 use crate::process::Process;
 use crate::reaching;
 use std::sync::Arc;
 use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
-use sw_session::TapeError;
+use sw_session::{ItemError, TapeError, Tapes};
 use sw_session_api::{
-    EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile,
-    STRAYS_MAX, SessionError, Spill, StrayRunOwned, TAPES_MAX, TapeInfoOwned,
+    ChangeKind, EXTRACT_TRACKS_MAX, FAR_FILES_MAX, FarFilesOwned, FileOpened, FilePathOwned, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX,
+    OntoStart, OntoTrackOwned, OpenedFile, STRAYS_MAX, SessionError, Spill, StrayRunOwned, TAPES_MAX, TapeInfoOwned,
 };
 use sw_session_host::calls::{invalid, tape_error};
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
-#[cfg(target_arch = "wasm32")]
-use wire_weaver::call::Error;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// The name of the look a command of the tapes takes at a file it names, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
@@ -42,6 +40,25 @@ impl<'a> TapesLevel<'a> {
         let tasks = Arc::clone(&process.tasks);
         sw_session_host::host::blocking(&*tasks, FILE_OPEN_TASK, move || work(&process, &cx)).await?
     }
+}
+
+/// The files of `tapes` that stand far from its other runs, as `session.tapes.far_files` lists them; `now` is where a run
+/// still written has come to.
+fn far_files(tapes: &Tapes, now: SessionTime) -> Vec<FarFilesOwned> {
+    let wall_zero = tapes.captures().session().wall_zero();
+    let listed = tapes.far_files(now).into_iter().take(FAR_FILES_MAX).map(|mut far| {
+        let first = far.runs.first().and_then(|run| tapes.run(*run)).map(|(_, run)| run);
+        far.runs.truncate(MOVE_RUNS_MAX);
+        FarFilesOwned {
+            name: first.and_then(sw_session::Run::file).and_then(|name| MaxLen::new(name.to_owned()).ok()),
+            start: far.start,
+            own_date: first.and_then(|run| own_date(run, wall_zero)),
+            away: far.away,
+            near: far.near,
+            runs: MaxLen::new(far.runs).expect("at most MOVE_RUNS_MAX are left"),
+        }
+    });
+    listed.collect()
 }
 
 impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
@@ -140,11 +157,25 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     }
 
     async fn move_runs(&self, cx: &CallContext, runs: MaxLen<Vec<RunId>, MOVE_RUNS_MAX>, start: SessionTime) -> Reply<()> {
-        let moved = self.area.session(cx)?.change_tapes(|tapes| tapes.move_file_runs(&runs, start));
-        moved.map_err(|error| match error {
-            TapeError::Unknown | TapeError::Unmovable => CallError::Api(SessionError::NotFileRun),
-            other => tape_error(other),
-        })
+        let session = self.area.session(cx)?;
+        let who = session.who(cx)?;
+        let moved = session.edit_as(&who, |tapes, by| tapes.move_files(by, (&runs, start)).map_err(ItemError::Tape));
+        let entries = moved.map_err(|error| match error {
+            ItemError::Tape(TapeError::Unknown | TapeError::Unmovable) => CallError::Api(SessionError::NotFileRun),
+            ItemError::Tape(other) => tape_error(other),
+            other => Error::internal(other.to_string()).into(),
+        })?;
+        for entry in entries {
+            session.note(ChangeKind::Entry(entry));
+        }
+        Ok(())
+    }
+
+    async fn far_files(&self, cx: &CallContext) -> Reply<MaxLen<Vec<FarFilesOwned>, FAR_FILES_MAX>> {
+        let session = self.area.session(cx)?;
+        let now = session.clock.now();
+        let found = far_files(&session.tapes(), now);
+        Ok(MaxLen::new(found).expect("at most FAR_FILES_MAX are listed"))
     }
 
     async fn remove(&self, cx: &CallContext, tape: TapeId) -> Reply<()> {

@@ -53,6 +53,7 @@ impl Tapes {
         (pool, origin): (&mut BTreeMap<RunId, Run>, &mut BTreeMap<RunId, TapeId>),
     ) {
         let placement = self.captures().placement();
+        let wall_zero = self.captures().session().wall_zero();
         for off in &mut self.off {
             let held = core::mem::take(&mut off.runs).into_iter();
             let held = held.filter(|run| state.runs.get(&run.id()).is_some_and(|held| !held.hidden));
@@ -69,8 +70,7 @@ impl Tapes {
                 let RunPlace { clock, at } = run.place();
                 if let Some(now) = placement.place(clock).filter(|now| *now != at) {
                     // moved meanwhile, as the clock of a run is that of its copy too
-                    run.replace(RunPlace { clock, at: now });
-                    run.dated = None;
+                    run.move_to(RunPlace { clock, at: now }, wall_zero);
                 }
                 origin.insert(run.id(), off.id());
                 pool.insert(run.id(), run);

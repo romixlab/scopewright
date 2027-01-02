@@ -71,7 +71,7 @@ pub struct DeviceEntry {
     pub api: String,
     /// What the panel says of it.
     pub help: String,
-    /// The full names of the items the panel uses, each once.
+    /// The full names of the items and the fields of items the panel uses, each once.
     pub items: Arc<[String]>,
 }
 

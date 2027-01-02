@@ -83,6 +83,7 @@ files with their widgets, saved, loaded, exported and imported through the `layo
 - Done: `layouts.text.get`, `check`, `set`, `undo` and `back`. A wrong text changes nothing and the error names its line. A
   terminal that does not run comes stopped and without a command; the window of a project that is not open is left out
   (`sw_layouts/src/text/safe.rs`). The `widget` lines are told, not read.
+- Done: a role whose device tells no product is saved and loaded as any other, in a text and in a file.
 - Done: the tile "Layout as text" edits it in the editor of the scripts, with the error at its line. Apply, Undo and "Back to
   the layout as it came" are a click each (`sw_script_ui/src/layout.rs`). A tile that the text leaves as it is stays the
   same one (`scopewright/src/kept_desk.rs`). A project window that the text leaves out stays open.

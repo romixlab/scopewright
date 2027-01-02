@@ -43,8 +43,8 @@ pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};
 pub use take::{BankTake, signal_over};
 pub use tracks::{
-    DECODER_DIMENSION, FILE_ROLE, OUTPUT_DIMENSION, Source, channels_of, decoded_by, file_source, find_inputs, is_source, items_held,
-    source_of_track, sources_of,
+    DECODER_DIMENSION, OUTPUT_DIMENSION, Source, channels_of, decoded_by, file_source, find_inputs, is_source, items_held, source_of_track,
+    sources_of,
 };
 
 use std::sync::Arc;

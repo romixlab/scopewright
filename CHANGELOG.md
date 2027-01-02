@@ -629,6 +629,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A bursts lane's menu offers "Groups of bursts": a lane with each burst's decay and ring, coloured by group (TL-388).
 - `session.analyses.start` takes `BurstGroups`, with what bursts are compared by and how many groups (TL-388).
 - The settings `analysis.burst_groups.save` and `added` say whether groups of bursts are saved and computed by themselves (TL-388).
+- A file days from the rest of a project stays there; the bottom bar offers to move it near (FILE-13).
+- The info window of a file's lane says when the file was made, also after a move (FILE-13).
+- `session.tapes.far_files` lists files days from the rest; `session.tapes.list` gives each run's `own_date` (FILE-13).
 
 ### Changed
 
@@ -679,6 +682,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - MCP answers write recorded numbers with six significant digits; whole numbers, times and settings stay exact (AI-2).
 - `capture.questions` tells each question in one line; the question `questions` tells one in full (AI-36).
 - `capture.ask` gives buckets, samples and bands as columns, with one start and exact step per stretch (AI-36).
+- Undo takes back a file's move along the timeline, and the run is dated by its file again (FILE-13).
 
 ### Fixed
 
@@ -893,6 +897,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lasting link to an item that came late leads to its time, not to another item (PLAT-86).
 - A comparison aligns by events that came late too (PLAT-32).
 - A script's check counts bad places that came late (SCR-13).
+- A network capture adds lanes only for the protocol layers its packets have, not for every layer there is (NET-3).
+- Numbers of an MCAP or DBC file draw as curves in a project with an older layout too (TL-378).
+- A panel file shows a field of a struct and charts it, as `meter.reading.current` (DEV-41).
+- A chart of a panel file draws a number that the device does not let be observed (DEV-41).
+- `layouts.text.set` and a saved layout take a role whose device tells no product (PLAT-9).
+- The robot view takes the name that `session.sources.list` gives a file's track, and `poses.find` tells the same (FILE-31).
 
 ### Removed
 

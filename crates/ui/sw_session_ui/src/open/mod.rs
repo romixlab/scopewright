@@ -29,6 +29,7 @@
 mod any;
 mod asks;
 mod choices;
+mod far;
 mod folders;
 mod import;
 mod importers;
@@ -43,6 +44,7 @@ mod reads;
 
 use crate::notice::Notice;
 use asks::{Answer, Asks};
+use far::Far;
 use import::{Picked, Question};
 use importers::Importers;
 use model::{Done, How, Origin, Pick};
@@ -66,6 +68,7 @@ use ww_si::units::Entry;
 
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
 pub use choices::ReaderChoices;
+pub use far::{LEAVE_FAR, MOVE_NEAR};
 pub use folders::Folders;
 pub use import::{DONT_IMPORT, EACH_FILE, IMPORT, NEW_TRACK, ONTO, START, TIME_FIELD};
 pub use importers::{IMPORTERS_GROUP, MENU_MODULES_MAX};
@@ -112,6 +115,8 @@ pub struct Files {
     /// The reads' jobs, read again when the session's jobs change, and their cancels.
     feed: Feed<Done, Failed, Changes>,
     asks: Asks,
+    /// The files read here that stand far from the rest, each offered to be moved near (FILE-13).
+    far: Far,
     reads: Reads,
     /// The last drop on a sound lane, whose place the bar offers to change.
     offer: Option<Offer>,
@@ -145,6 +150,7 @@ impl Files {
         let Dialogs { picker, folders, choices: _ } = dialogs;
         Self {
             feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs)),
+            far: Far::new(api.clone()),
             api,
             picker,
             folders,
@@ -307,6 +313,10 @@ impl Files {
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("session.jobs.one"), read)) {
             self.done(ctx, jobs, done);
         }
+        let far = self.far.poll(ctx);
+        self.notices.extend(far.notices);
+        self.imported
+            .extend(far.moved.into_iter().take(reads::READS_MAX.saturating_sub(self.imported.len())));
         for job in self.reads.take_stops() {
             let api = &self.api;
             if self
@@ -319,10 +329,11 @@ impl Files {
         }
     }
 
-    /// The bottom bar's items: the question of each large file that waits for an answer, and where the last drop on a
-    /// sound lane placed its files.
+    /// The bottom bar's items: the question of each large file that waits for an answer, the offer to move each file that
+    /// stands far from the rest, and where the last drop on a sound lane placed its files.
     pub fn bar_items(&self) -> Vec<Item> {
         let mut items = self.asks.items();
+        items.extend(self.far.items());
         if let Some(offer) = &self.offer {
             items.extend(offer.items(&self.reads.jobs()));
         }
@@ -378,6 +389,10 @@ impl Files {
     pub fn answer(&mut self, clicked: &str) -> bool {
         if self.offer.as_ref().is_some_and(|offer| offer.kept(clicked)) {
             self.offer = None;
+            return true;
+        }
+        if let Some(notice) = self.far.answer(clicked) {
+            self.notices.extend(notice);
             return true;
         }
         let Some((ask, answer)) = self.asks.answer(clicked) else {
@@ -449,6 +464,9 @@ impl Files {
                 continue;
             };
             self.notices.push(notice);
+            if let Some(run) = run {
+                self.far.push(run);
+            }
             // one run per read followed: never more than the reads
             if let Some(run) = run.filter(|_| glides && self.imported.len() < reads::READS_MAX) {
                 self.imported.push(run);

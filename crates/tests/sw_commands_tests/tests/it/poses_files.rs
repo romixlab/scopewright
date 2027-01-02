@@ -2,16 +2,19 @@
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
 use crate::data_files::put;
-use crate::poses::at;
+use crate::poses::{at, part};
 use crate::session::{name, refused};
 use crate::sound::path;
 use crate::{Bench, WALL_ZERO};
 use std::collections::BTreeMap;
 use sw_api::Scopewright as _;
+use sw_api_types::TimeRange;
 use sw_mcap::container::{ChannelText, SchemaText, Writer};
 use sw_poses::fixtures::{ARM, ARM_FILE};
-use sw_poses_api::{JointBindingOwned, JointStateAt, JointValue, PoseErrorOwned, Poses as _};
-use sw_session_api::{FileOpened, Session as _, Spill, Tapes as _};
+use sw_poses_api::{
+    JointBindingOwned, JointStateAt, JointValue, MoveKnown, MoveWantedOwned, PoseAmount, PoseErrorOwned, PoseUnit, Poses as _,
+};
+use sw_session_api::{FileOpened, Session as _, Sources as _, Spill, Tapes as _};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -43,8 +46,8 @@ fn binding(line: &str) -> JointBindingOwned {
     set.joints.first().expect("one joint").clone()
 }
 
-#[tokio::test(start_paused = true)]
-async fn joints_follow_the_tracks_of_a_log_by_their_units() {
+/// A project on disk with [log] read into it, and the pose set `crane` of [ARM], which binds nothing.
+async fn with_log() -> Bench {
     let bench = Bench::on_files();
     let (poses, person) = (bench.served.poses(), Bench::person());
     let file = bench.root.path().join("arm_log.mcap");
@@ -58,7 +61,48 @@ async fn joints_follow_the_tracks_of_a_log_by_their_units() {
     put(&bench, &person, ARM, ARM_FILE).await;
     let robot = sw_api_types::DataPathOwned(MaxLen::new(ARM.to_owned()).expect("a short path"));
     poses.make(&person, name("crane"), robot).await.expect("made");
+    bench
+}
 
+/// The list named a track of a file one way and the robot view took another alone.
+#[tokio::test(start_paused = true)]
+async fn a_track_of_a_log_has_one_name_in_the_list_and_in_the_robot_view() {
+    let bench = with_log().await;
+    let (poses, person) = (bench.served.poses(), Bench::person());
+    let listed = bench.served.session().sources().list(&person).await.expect("listed").into_inner();
+    let listed: Vec<_> = listed.into_iter().map(|source| source.source).collect();
+    let shoulder = listed.iter().find(|source| source.path.as_str() == "arm.shoulder[arm_log.mcap]");
+    let source = shoulder.unwrap_or_else(|| panic!("the shoulder is listed: {listed:?}")).clone();
+
+    let wanted = MoveWantedOwned {
+        joint: part("shoulder"),
+        moved: TimeRange::new(at(0), at(4_000)).expect("in order"),
+        still: None,
+        by: PoseAmount { number: 40.0, unit: PoseUnit::Degree },
+        known: MoveKnown::About,
+        stood: PoseAmount { number: 0.0, unit: PoseUnit::Degree },
+        counts_per_turn: None,
+    };
+    let found = poses.find(&person, name("crane"), wanted).await.expect("looked");
+    let proposed = found.proposals.iter().map(|proposal| &proposal.binding.source);
+    let told: Vec<_> = proposed.chain(found.others.iter().map(|other| &other.source)).collect();
+    assert!(told.contains(&&source), "the shoulder moved: {told:?}");
+    assert!(told.iter().all(|told| listed.contains(told)), "{told:?} of {listed:?}");
+
+    let by_list = JointBindingOwned {
+        source,
+        ..binding(r#"joint shoulder track="arm_log/arm.shoulder" field="value""#)
+    };
+    poses.bind(&person, name("crane"), by_list).await.expect("bound");
+    let moment = poses.pose(&person, name("crane"), Some(at(2_500))).await.expect("a pose");
+    let state = &moment.joints[0].state;
+    assert!(matches!(state, JointStateAt::Held { value: JointValue::Angle(_), .. }), "{state:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn joints_follow_the_tracks_of_a_log_by_their_units() {
+    let bench = with_log().await;
+    let (poses, person) = (bench.served.poses(), Bench::person());
     let volts = binding(r#"joint shoulder track="arm_log/arm.bus" field="value""#);
     let Some(PoseErrorOwned::BadBinding { why }) = refused(poses.bind(&person, name("crane"), volts).await) else {
         panic!("volts turn no joint")

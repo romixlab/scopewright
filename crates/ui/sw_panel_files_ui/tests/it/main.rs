@@ -7,6 +7,7 @@ mod asking;
 mod bench;
 mod devices;
 mod dropping;
+mod fields;
 mod file;
 mod nesting;
 mod settings;

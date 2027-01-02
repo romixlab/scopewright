@@ -22,6 +22,7 @@ mod describe;
 mod export;
 mod extent;
 mod extract;
+mod far;
 mod field_views;
 mod file;
 #[cfg(test)]
@@ -72,6 +73,7 @@ pub use decoders_kept::{DecoderLeftOut, DecodersKept, KEPT_DECODERS_MAX};
 pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
+pub use far::{FAR, FarFiles};
 pub use field_views::{AxisOf, FieldsShown, fields_shown};
 pub use file::{FileRun, Recorded};
 pub use import::{Arrived, FileImport, Import, ImportRun, Shown};

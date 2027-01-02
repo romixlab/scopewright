@@ -89,11 +89,23 @@ fn every_sample_of_the_meter_leaves_the_whole_span() {
 fn an_item_that_is_no_property_has_no_track() {
     let live = live();
     let mut feeder = feeder(&live, EVERY);
-    feeder.take(&value("number", None, &7_u32), ms(10));
-    assert_eq!(live.track(&item("number")), None, "a host cannot observe it");
-    assert!(matches!(live.refused(&item("number")).as_deref(), Some(LiveError::NoTrack(refused)) if *refused == item("number")));
-    feeder.take(&value("nothing[3].here", None, &7_u32), ms(20));
-    assert_eq!(live.track(&item("nothing[3].here")), None);
+    for name in ["nothing[3].here", "rail"] {
+        feeder.take(&value(name, None, &7_u32), ms(20));
+        assert_eq!(live.track(&item(name)), None);
+        assert!(matches!(live.refused(&item(name)).as_deref(), Some(LiveError::NoTrack(refused)) if *refused == item(name)));
+    }
+}
+
+/// A panel reads such a property each second. Its chart said that there is no value to draw over time.
+#[test]
+fn a_property_that_cannot_be_observed_has_a_track_of_what_was_read() {
+    let live = live();
+    let mut feeder = feeder(&live, EVERY);
+    for (at, number) in [(1_000, 7_u32), (2_000, 9)] {
+        feeder.take(&value("number", None, &number), ms(at));
+    }
+    assert_eq!(read::<u32>(&live, "number"), [(ms(1_000), 7), (ms(2_000), 9)]);
+    assert!(live.refused(&item("number")).is_none());
 }
 
 #[test]

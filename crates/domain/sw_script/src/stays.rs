@@ -174,6 +174,7 @@ pub const STAYS: &[&str] = &[
     "session.tab",
     "session.tapes.adopt",
     "session.tapes.extract",
+    "session.tapes.far_files",
     "session.tapes.list",
     "session.tapes.move_runs",
     "session.tapes.on_no_tape",

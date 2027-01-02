@@ -11,8 +11,10 @@ code:
   - crates/commands/sw_commands/src/session/mod.rs
   - crates/domain/sw_capture/src/files.rs
   - crates/domain/sw_session/src/file.rs
+  - crates/domain/sw_session/src/far.rs
   - crates/ui/sw_linked_ui/src/linked.rs
   - crates/ui/sw_session_ui/src/open/placing.rs
+  - crates/ui/sw_session_ui/src/open/far.rs
   - crates/ui/sw_session_ui/src/open/import/mod.rs
   - crates/ui/sw_session_ui/src/open/import/tests.rs
   - crates/ui/sw_timeline_ui/src/notes.rs
@@ -33,10 +35,10 @@ media:
 related: [FILE-10]
 agents:
   area: project
-  can: Move opened files along the timeline as one group that keeps its distances.
-  reach: [session.tapes.move_runs]
+  can: Move opened files along the timeline as one group that keeps its distances, and find those far from the rest.
+  reach: [session.tapes.move_runs, session.tapes.far_files]
   lacks: A recording of a device cannot be moved.
-  words: [shift, date, offset]
+  words: [shift, date, offset, far, days away]
 ---
 
 Zero is not a time, so an undated run never lands decades away from dated ones.
@@ -64,6 +66,14 @@ Zero is not a time, so an undated run never lands decades away from dated ones.
   `RunInfo.dated` says so, and a sound lane's info window has a Date row; a modified time may be wrong
   (`sw_commands/src/session/mod.rs`, `sw_timeline_ui/src/notes.rs`). Tests: `sw_session/src/file.rs`,
   `sw_commands_tests/tests/it/files.rs`, `onto.rs`.
+- Done: a run keeps when its file was made, `RunInfo.own_date` and `sw_items` `RunFile.own_date` (w1.28), wherever it is
+  moved, and is dated again once it stands there. The info window of a file's lane says it in the rows Date and Made
+  (`sw_session/src/run.rs`, `sw_timeline_ui/src/notes.rs`).
+- Done: a dated file opened into an empty project stands at its own date, which the ruler reads in UTC. A file at least a
+  day from the rest, what was recorded or the file opened first, stays there too, and the bottom bar offers "Move near" and "Leave it"; it never moves by
+  itself (`sw_session/src/far.rs`, `sw_session_ui/src/open/far.rs`). `session.tapes.far_files` lists such files with the
+  `near` that `move_runs` takes. A move is an edit of its caller, one entry for each run, and undo takes it back.
+  Tests: `sw_session/src/far.rs`, `file.rs`, `sw_commands_tests/tests/it/moves.rs`, `scopewright/tests/it/dated.rs`.
 - Done: the timeline of a session holding a dated run folds the gaps of at least `session.fold_from`, 10 min by
   default; one of undated runs shows true time. The gear's choice holds until that changes
   (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`.

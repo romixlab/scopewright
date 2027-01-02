@@ -25,7 +25,7 @@ pub const FRAMES: Port = Port::linked("frames", ItemType::linked(sw_net_items::I
 
 static INPUTS: [Port; 1] = [FRAMES];
 
-/// The decoder, as the app and the worker link it.
+/// The decoder, as the app and the worker link it. A layer that no frame has gets no lane.
 pub static DECODER: DecoderKind = DecoderKind::linked(
     About::linked(
         (ID, "Network"),
@@ -40,4 +40,5 @@ pub static DECODER: DecoderKind = DecoderKind::linked(
             Err(BadParams("it takes none".into()))
         }
     },
-);
+)
+.showing_found();

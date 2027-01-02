@@ -4,7 +4,8 @@ use crate::seats::Seats;
 use crate::settings::ProjectSettings;
 use sw_panel_files::bind::{Bound, bound};
 use sw_panel_files::part::Given;
-use sw_panel_files::{PanelOwned, UseIndex, fit};
+use sw_panel_files::value::Place;
+use sw_panel_files::{PanelOwned, UseIndex};
 use ww_self::TypeOwned;
 
 /// A moment in the life of a panel: what depends on something that moved later is worked out again.
@@ -21,7 +22,7 @@ impl Revision {
 /// What an entry stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Source {
-    /// The item `path` of the device of the entry `device`.
+    /// The item `path` of the device of the entry `device`, or a field of its value.
     Item { device: UseIndex, path: String },
     /// A setting of the project.
     Setting(&'static str),
@@ -34,8 +35,8 @@ pub(crate) enum Source {
 pub(crate) struct Entry {
     pub(crate) source: Source,
     pub(crate) given: Given,
-    /// The type of the values of an item.
-    pub(crate) ty: Option<TypeOwned>,
+    /// Where its value is in the API of its device; `None` while that is not known.
+    place: Option<Place>,
     /// The bytes that `given` was made of.
     bytes: Vec<u8>,
     /// When it gave something else last.
@@ -47,9 +48,23 @@ impl Entry {
         Self {
             source,
             given: Given::Nothing,
-            ty: None,
+            place: None,
             bytes: Vec::new(),
             changed: Revision::default(),
+        }
+    }
+
+    /// The type of its values, for an item or a field of one.
+    pub(crate) fn ty(&self) -> Option<&TypeOwned> {
+        self.place.as_ref().map(|place| &place.ty)
+    }
+
+    /// The path of its item in the API, which for a field is that of the item around it.
+    pub(crate) fn item(&self) -> Option<&str> {
+        match (&self.source, &self.place) {
+            (Source::Item { .. }, Some(place)) => Some(&place.item),
+            (Source::Item { path, .. }, None) => Some(path),
+            _ => None,
         }
     }
 
@@ -60,17 +75,19 @@ impl Entry {
                 let Some(seat) = seats.of(*device) else { return };
                 let Some(model) = &seat.model else { return };
                 if seat.changed == now || self.changed == Revision::default() {
-                    self.ty = fit::value_type(path, model);
+                    self.place = Place::find(path, model).ok().flatten();
                     (self.given, self.changed) = (Given::Nothing, now);
                     self.bytes.clear();
                 }
-                let newest = seat.device.as_ref().and_then(|device| device.model().newest(path));
-                let (Some(newest), Some(ty)) = (newest, &self.ty) else { return };
+                let newest = seat.device.as_ref().and_then(|device| device.model().newest(&self.place.as_ref()?.item));
+                let (Some(newest), Some(place)) = (newest, &self.place) else {
+                    return;
+                };
                 if newest.bytes() == self.bytes && self.given != Given::Nothing {
                     return;
                 }
                 self.bytes = newest.bytes().to_vec();
-                self.given = fit::decoded(&self.bytes, ty, model).map_or_else(Given::Garbled, Given::Value);
+                self.given = place.read(&self.bytes, model).map_or_else(Given::Garbled, Given::Value);
                 self.changed = now;
             }
             Source::Setting(key) if settings.changed == now || self.changed == Revision::default() => {

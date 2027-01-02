@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_capture::eventfull_store::{LaneTrack, StoreError};
 use sw_capture::{CaptureError, Captures, Now, RunId, Tick};
 use sw_delay::Delays;
-use sw_devices::{DeviceStream, Feed, stream_at};
+use sw_devices::{DeviceStream, Feed, readings_at, stream_at};
 use sw_tree::Path;
 use ww_si::units::Item;
 use ww_si::{Count, Index, Millis, Nanos};
@@ -435,10 +435,12 @@ impl Items {
     }
 }
 
-/// The property `name` of a device, and whether the device sends each sample it takes; `None` for any other item.
+/// The property `name` of a device, and whether the device sends each sample it takes; `None` for any other item. One that the
+/// device does not let be observed gives the values that its panel reads again and again.
 fn property(described: &Described, name: &str) -> Option<(DeviceStream, bool)> {
     let path = Path::parse(name, &described.api).ok()?.wire();
-    let stream = stream_at(&described.api, name.to_owned(), path, Vec::new()).ok()??;
+    let observed = stream_at(&described.api, name.to_owned(), path.clone(), Vec::new()).ok()?;
+    let stream = observed.or_else(|| readings_at(&described.api, name, path))?;
     match stream.feed {
         Feed::Property { batched } => Some((stream, batched)),
         Feed::Stream => None,

@@ -37,6 +37,16 @@ impl Kept {
         (layout.clone(), Self { sent: layout, calls: Started::new(), failed: None })
     }
 
+    /// Makes `change` to `layout`, one the app makes by itself: a layout the project keeps is not kept anew for it alone.
+    pub(crate) fn by_itself(&mut self, layout: &mut LayoutOwned, change: impl FnOnce(&mut LayoutOwned) -> bool) -> bool {
+        let is_kept = *layout == self.sent;
+        let is_changed = change(layout);
+        if is_kept && is_changed {
+            self.sent = layout.clone();
+        }
+        is_changed
+    }
+
     /// Takes the answer of the last keep, and keeps `layout` through `api` when it changed and no button is held: a
     /// drag ends before its layout is kept. `names` tells how the project keeps each clock.
     pub(crate) fn frame(&mut self, ctx: &egui::Context, api: Option<&Api>, (layout, names): (&LayoutOwned, &ClockNames)) {

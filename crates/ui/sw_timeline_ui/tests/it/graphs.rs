@@ -2,17 +2,20 @@
 //! opens as it was laid out, and a graph's own menu goes back to the items.
 
 use crate::record::Bench;
-use crate::sound::press_with;
+use crate::session::TestSession;
+use crate::sound::{person_at_held, press_with};
 use crate::spectrogram::choose_far;
 use crate::{HELD_AT_NS, State, harness, settle};
 use egui::PointerButton;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_view::LayoutOwned;
+use futures_lite::future::block_on;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::TrackId;
-use sw_api::sw_session_api::{Session as _, ViewLayoutOwned};
+use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, Jobs as _, Session as _, Spill, Tapes as _, ViewLayoutOwned};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
@@ -33,6 +36,11 @@ fn recorded() -> (Bench, TrackId) {
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
     (bench, tracks[0])
 }
+
+/// The file of two topics that the tests of the MCAP reader made by hand: `/bench` has the number `v`.
+const MCAP: &[u8] = include_bytes!("../../../../../fuzz/corpus/mcap/by_hand");
+/// Against a hang only: a few messages are read well under a second.
+const WAIT: Duration = Duration::from_secs(60);
 
 /// The middle of what says it is of the graph, its head; `None` while no graph is drawn.
 fn graph(h: &Harness<'_, State>) -> Option<egui::Pos2> {
@@ -63,6 +71,40 @@ fn a_project_with_a_layout_opens_as_it_was_laid_out() {
     settle(&mut h);
     assert!(h.state().panel.lane_rect(track).is_some());
     assert_eq!(graph(&h), None, "one lane, as before");
+}
+
+/// The numbers of a file are curves in a project that holds a layout from before there were graphs, or one an agent made.
+#[test]
+fn the_numbers_of_an_mcap_file_are_curves_in_a_project_with_a_layout() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let file = dir.path().join("bench.mcap");
+    std::fs::write(&file, MCAP).expect("written");
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let (served, cx) = (commands.clone().served(), CallContext::local());
+    let session = served.session();
+    let bytes = LayoutOwned::new("session").to_ww_bytes_owned().expect("encodes");
+    let layout = ViewLayoutOwned { bytes: MaxLen::new(bytes).expect("a small layout") };
+    block_on(session.set_layout(&cx, layout)).expect("kept");
+    let path = FilePathOwned(MaxLen::new(file.to_str().expect("text").to_owned()).expect("short"));
+    block_on(session.tapes().open_file(&cx, path, None, Spill::Ask)).expect("opened");
+
+    let mut h = harness(commands.clone());
+    let since = Instant::now();
+    while block_on(session.jobs().list(&cx))
+        .expect("the jobs")
+        .iter()
+        .any(|job| job.state == JobStateOwned::Running)
+    {
+        assert!(since.elapsed() < WAIT, "the file is still read");
+        h.step();
+    }
+    settle(&mut h);
+    assert_eq!(h.state().panel.error(), None);
+    assert!(
+        h.query_all_by_label_contains("bench.v.value").next().is_some(),
+        "the number is a graph, not a row of bars"
+    );
 }
 
 #[test]

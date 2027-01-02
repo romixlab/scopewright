@@ -77,6 +77,15 @@ impl Port {
     }
 }
 
+/// Which outputs of a decoder the host gives a lane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lanes {
+    /// Every one, as soon as it is attached.
+    Every,
+    /// Each once it holds an item. The others stay on the list of tracks.
+    WithItems,
+}
+
 /// What the library lists of a decoder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct About {
@@ -196,6 +205,8 @@ enum Maker {
 pub struct DecoderKind {
     /// What it is.
     pub about: About,
+    /// Which of its outputs have a lane.
+    pub lanes: Lanes,
     maker: Maker,
 }
 
@@ -203,12 +214,24 @@ impl DecoderKind {
     /// A kind built into the app: `make` makes a decoder with the parameters given, in shrink_wrap bytes, and takes
     /// those of [Params::initial] always.
     pub const fn linked(about: About, params: fn() -> Params, make: Make) -> Self {
-        Self { about, maker: Maker::Linked { params, make } }
+        Self {
+            about,
+            lanes: Lanes::Every,
+            maker: Maker::Linked { params, make },
+        }
     }
 
     /// A kind made while the app runs, its decoders made by `maker`. No worker process has it.
     pub fn made(about: About, maker: Arc<dyn MakeDecoder>) -> Self {
-        Self { about, maker: Maker::Made(maker) }
+        Self { about, lanes: Lanes::Every, maker: Maker::Made(maker) }
+    }
+
+    /// This kind, an output of which has a lane once it holds an item: for a decoder with an output for each thing it may
+    /// find, of which most inputs hold a few.
+    #[must_use]
+    pub const fn showing_found(mut self) -> Self {
+        self.lanes = Lanes::WithItems;
+        self
     }
 
     /// Whether it is built into the app, so a worker process of the same build has it too.

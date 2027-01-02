@@ -8,14 +8,15 @@
 //! Writing a long file takes a while, so it happens outside the tapes: [Tapes::begin_file] begins the run,
 //! the caller writes it through [FileRun::capture], and [Tapes::add_file] closes it and adds it to its tape.
 
+use crate::items::Editor;
 use crate::run::{Run, RunKind};
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::TypedItemOwned;
-use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, TickSpan};
+use sw_api_types::{EntryRef, RunId, SessionTime, TapeRun, TrackId};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, Tick, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use sw_session_clock::RunPlace;
 use ww_api::prelude::MaxLen;
@@ -108,7 +109,7 @@ impl Tapes {
         self.room_for(joins)?;
         let nonce = self.take_nonce();
         let clock = self.captures().file_clock(nonce);
-        self.captures().place_file(clock, sw_capture::Tick(at.raw())).map_err(TapeError::Capture)?;
+        self.captures().place_file(clock, Tick(at.raw())).map_err(TapeError::Capture)?;
         let capture = match self.captures().begin_file(nonce, clock, source) {
             Ok(capture) => capture,
             Err(error) => {
@@ -157,7 +158,7 @@ impl Tapes {
         capture.close().map_err(TapeError::Capture)?;
         let mut closed = self.shown_file((id, clock), layer_of, span)?;
         closed.file = file;
-        closed.dated = dated;
+        closed.date_by(dated, self.captures().session().wall_zero());
         Ok(self.add_run(at, joins, closed))
     }
 
@@ -184,7 +185,7 @@ impl Tapes {
         let Recorded { run: id, tracks, clock, span } = recorded;
         let mut run = file_run(self.captures(), (id, clock), span)?;
         // its last mark stands at its end, which a span leaves out
-        let shown = TickSpan::new(span.start(), sw_capture::Tick(span.end().0.saturating_add(1))).unwrap_or(span);
+        let shown = TickSpan::new(span.start(), Tick(span.end().0.saturating_add(1))).unwrap_or(span);
         self.captures().show_over(id, tracks, (clock, shown)).map_err(TapeError::Capture)?;
         run.file = name;
         Ok(self.add_run(room, joins, run))
@@ -204,7 +205,7 @@ impl Tapes {
 
     /// Moves file runs `runs` as one group, the earliest to start at `start` and the others keeping their distance to
     /// it (FILE-13). Each run's clock is set anew on the session's: its bytes stay as written, and its tracks, layers
-    /// and results move with it.
+    /// and results move with it. The app moves them, so no undo takes it back: [Self::move_files] is the edit of an actor.
     ///
     /// # Errors
     ///
@@ -212,6 +213,36 @@ impl Tapes {
     /// file opened before its run had a clock of its own; [TapeError::Capture] when the store refuses a place. Refused,
     /// no run moves.
     pub fn move_file_runs(&mut self, runs: &[RunId], start: SessionTime) -> Result<(), TapeError> {
+        self.move_by((runs, start), |tapes, clock, at| tapes.captures().place_file(clock, at))
+    }
+
+    /// [Self::move_file_runs] as edits of `by`, an entry for each run, so an undo takes the move of a run back and the run is
+    /// dated by its file again. Returns the entries.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::move_file_runs].
+    pub fn move_files(&mut self, by: Editor<'_>, (runs, start): (&[RunId], SessionTime)) -> Result<Vec<EntryRef>, TapeError> {
+        let mut entries = Vec::with_capacity(runs.len());
+        self.move_by((runs, start), |tapes, clock, at| {
+            let call = tapes.captures().place_file_call(clock, at)?;
+            let actor = tapes.writes_as(by);
+            let entry = tapes.captures().store().call_as(actor, call)?;
+            if let EntryRef::Project(entry) = entry {
+                tapes.note_unsaved(entry);
+            }
+            entries.push(entry);
+            tapes.captures().reread_places()
+        })?;
+        Ok(entries)
+    }
+
+    /// Moves `runs` as [Self::move_file_runs] says; `put` sets a clock on the session's with its tick 0 at a time.
+    fn move_by(
+        &mut self,
+        (runs, start): (&[RunId], SessionTime),
+        mut put: impl FnMut(&mut Self, ClockKey, Tick) -> Result<(), CaptureError>,
+    ) -> Result<(), TapeError> {
         let mut moving = Vec::with_capacity(runs.len());
         for id in runs.iter().copied().collect::<BTreeSet<_>>() {
             let (_, run) = self.run(id).ok_or(TapeError::Unknown)?;
@@ -227,29 +258,51 @@ impl Tapes {
         let by = start.raw().saturating_sub(first.raw());
         for (n, &(_, clock, at)) in moving.iter().enumerate() {
             let placed = at.raw().checked_add(by).ok_or(CaptureError::Unplaced(clock));
-            if let Err(error) = placed.and_then(|to| self.captures().place_file(clock, sw_capture::Tick(to))) {
+            if let Err(error) = placed.and_then(|to| put(self, clock, Tick(to))) {
                 self.put_back(moving.get(..n).unwrap_or_default());
                 return Err(TapeError::Capture(error));
             }
         }
         let placement = self.captures().placement();
+        let wall_zero = self.captures().session().wall_zero();
         for &(id, clock, _) in &moving {
             let at = placement.place(clock).ok_or(TapeError::Capture(CaptureError::Unplaced(clock)))?;
             let (tape, nth) = self.locate(id).expect("a run of the session");
             let tape = self.tapes.get_mut(tape).expect("located");
             tape.stored = false;
             let run = tape.runs.get_mut(nth).expect("located");
-            run.replace(RunPlace { clock, at });
-            run.dated = None;
+            run.move_to(RunPlace { clock, at }, wall_zero);
         }
         self.moved.tapes = true;
         Ok(())
     }
 
+    /// Puts each file run where its clock stands on the session's now, after an entry that may have set it: an undo of a move.
+    pub(crate) fn settle_places(&mut self) {
+        if let Err(error) = self.captures().reread_places() {
+            // the runs are listed where they stood, until the project is opened again
+            left(&error);
+            return;
+        }
+        let placement = self.captures().placement();
+        let wall_zero = self.captures().session().wall_zero();
+        for tape in &mut self.tapes {
+            for run in tape.runs.iter_mut().filter(|run| run.kind() == RunKind::File) {
+                let RunPlace { clock, at } = run.place();
+                let Some(now) = placement.place(clock).filter(|now| *now != at) else {
+                    continue;
+                };
+                run.move_to(RunPlace { clock, at: now }, wall_zero);
+                tape.stored = false;
+                self.moved.tapes = true;
+            }
+        }
+    }
+
     /// Sets the clocks of `moved`, each with where its run started, back where they stood before a refused move.
     fn put_back(&self, moved: &[(RunId, ClockKey, SessionTime)]) {
         for &(_, clock, at) in moved {
-            if let Err(error) = self.captures().place_file(clock, sw_capture::Tick(at.raw())) {
+            if let Err(error) = self.captures().place_file(clock, Tick(at.raw())) {
                 logweaver_marks::warn!(
                     name: "tape.move_left",
                     "a run stays where a refused move put it: {error}",
@@ -268,7 +321,7 @@ impl Tapes {
 pub(crate) fn file_run(captures: &Captures, (id, clock): (RunId, ClockKey), span: TickSpan) -> Result<Run, TapeError> {
     let at = captures.placement().place(clock).ok_or(TapeError::Capture(CaptureError::Unplaced(clock)))?;
     let on_session = at.span_to_session(span);
-    let time = |at: sw_capture::Tick| SessionTime::new(Nanos::new(at.0));
+    let time = |at: Tick| SessionTime::new(Nanos::new(at.0));
     let span = (time(on_session.start()), Some(time(on_session.end())));
     Ok(Run::closed((id, RunPlace { clock, at }), RunKind::File, span, None))
 }
@@ -284,9 +337,9 @@ pub(crate) fn left(error: &CaptureError) {
 
 #[cfg(test)]
 mod tests {
-    use crate::fixtures::{at, name, start};
-    use crate::{Joins, Recorded, RunKind, TapeError, Tapes};
-    use sw_api_types::{RunId, SessionTime};
+    use crate::fixtures::{at, doer, name, start};
+    use crate::{Editor, Joins, Recorded, RunKind, TapeError, Tapes};
+    use sw_api_types::{ActorId, RunId, SessionTime};
     use sw_capture::{Captures, Tick, TickSpan};
     use sw_items::tape::FileDate;
     use ww_api::prelude::MaxLen;
@@ -393,6 +446,26 @@ mod tests {
         tapes.move_file_runs(&[id], at(500)).expect("moved");
         assert_eq!(dated(&tapes), None, "a run moved by hand is dated no more");
         assert!(tapes.unstored(), "a save stores the move");
+    }
+
+    #[test]
+    fn an_undo_of_a_move_brings_a_file_back_to_its_date() {
+        let mut tapes = tapes();
+        let mut run = tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun");
+        run.name(ww_api::prelude::MaxLen::new("a.mcap".to_owned()).expect("a short name"));
+        run.dated(FileDate::Mcap);
+        let id = tapes.add_file(run, Joins::Gathering, own(20)).expect("added").run;
+        let by = Editor { actor: ActorId(7), doer: doer("agent-a"), now: at(0) };
+        let told = |tapes: &Tapes| tapes.run(id).map(|(_, run)| (run.start(), run.dated(), run.own_date().map(|own| own.at.get())));
+        assert_eq!(tapes.move_files(by, (&[id], at(500))).expect("moved").len(), 1, "one entry");
+        assert_eq!(told(&tapes), Some((at(500), None, Some(10))), "moved, it still tells its own date");
+        tapes.store().expect("stored");
+        let again = Tapes::stored(tapes.captures().clone(), [7; 16]).expect("read again");
+        assert_eq!(told(&again), Some((at(500), None, Some(10))), "a saved project keeps the date");
+        tapes.undo(by).expect("undone");
+        assert_eq!(told(&tapes), Some((at(10), Some(FileDate::Mcap), Some(10))), "back at its date, and dated by it");
+        tapes.redo(by).expect("redone");
+        assert_eq!(told(&tapes), Some((at(500), None, Some(10))));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 use crate::live::{Model, Plan};
 use crate::typed::{Device, Value};
 use crate::{Path, typed};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use wire_weaver::by_path::item_at;
 use wire_weaver::call::Error;
 use ww_self::{ApiItemKindOwned, PropertyAccess};
@@ -28,7 +28,7 @@ struct Kept {
     came: Count<Item, u64>,
 }
 
-/// The last values of the items [Device::wanted] names.
+/// The last values of the items [Device::wanted] names, each under the name of the item, also where a field of it is wanted.
 #[derive(Debug, Default)]
 pub struct Items(BTreeMap<String, Kept>);
 
@@ -58,7 +58,9 @@ impl Model for Items {
     async fn plan(device: &Device) -> Result<Plan, Error> {
         let mut plan = Plan::new();
         let mut levels: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for name in device.wanted() {
+        // two fields of one value are one item
+        let wanted: BTreeSet<&str> = device.wanted().iter().map(|name| Path::split_value(name, device.bundle()).0).collect();
+        for name in wanted {
             match way_of(device, name) {
                 Way::Observe => {
                     let (level, item) = name.rsplit_once('.').unwrap_or(("", name));

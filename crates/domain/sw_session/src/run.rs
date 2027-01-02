@@ -7,7 +7,7 @@ use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, OpenSeries, RunSnapshot, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunWithLate, Tick, TickSpan};
-use sw_items::tape::{FILE_NAME_MAX, FileDate};
+use sw_items::tape::{FILE_NAME_MAX, FileDate, OwnDate};
 use sw_session_clock::RunPlace;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -94,6 +94,8 @@ pub struct Run {
     pub(crate) file: Option<MaxLen<String, FILE_NAME_MAX>>,
     /// What the file says of when it was made, for a run of [RunKind::File] that stands there (FILE-13).
     pub(crate) dated: Option<FileDate>,
+    /// When the file says it was made, wherever the run stands now (FILE-13).
+    pub(crate) own_date: Option<OwnDate>,
     /// The tracks a caller made and fills (SCR-1).
     pub(crate) made: Option<MadeTracks>,
     /// Where the items of a closed run of made tracks end; the inner `None` for one without items.
@@ -134,6 +136,7 @@ impl Run {
             live: Vec::new(),
             file: None,
             dated: None,
+            own_date: None,
             made: None,
             reach: None,
             is_new: false,
@@ -162,6 +165,7 @@ impl Run {
             live: Vec::new(),
             file: None,
             dated: None,
+            own_date: None,
             made: None,
             reach: None,
             is_new: false,
@@ -236,6 +240,33 @@ impl Run {
     /// `None` for a file run placed by hand or moved (FILE-13).
     pub fn dated(&self) -> Option<FileDate> {
         self.dated
+    }
+
+    /// When the file of a run of [RunKind::File] says it was made, which a move leaves as it is (FILE-13); `None` for a file
+    /// without a date and one placed by hand.
+    pub fn own_date(&self) -> Option<OwnDate> {
+        self.own_date
+    }
+
+    /// Dates the run by `dated`, which says that the file was made where the run stands now; `wall_zero` is the UTC of the
+    /// session's time 0.
+    pub(crate) fn date_by(&mut self, dated: Option<FileDate>, wall_zero: Tick) {
+        self.dated = dated;
+        let own = dated.zip(self.start_in_utc(wall_zero));
+        self.own_date = own.map(|(said, at)| OwnDate { at, said });
+    }
+
+    /// Sets the run at `place`, its clock set anew by a move or an undo of one. It is dated only where its file says it was
+    /// made; `wall_zero` is the UTC of the session's time 0.
+    pub(crate) fn move_to(&mut self, place: RunPlace, wall_zero: Tick) {
+        self.replace(place);
+        let at = self.start_in_utc(wall_zero);
+        self.dated = self.own_date.filter(|own| at == Some(own.at)).map(|own| own.said);
+    }
+
+    /// Where it starts in UTC; `None` past the years a clock's ticks reach.
+    fn start_in_utc(&self, wall_zero: Tick) -> Option<Nanos<i64>> {
+        self.start.raw().checked_add(wall_zero.0).map(Nanos::new)
     }
 
     /// Where it sits on the session's clock.

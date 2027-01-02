@@ -61,6 +61,7 @@ use ww_si::units::{Byte, Channel, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod delays;
+mod far;
 mod missing;
 mod readings;
 mod stray;
@@ -68,6 +69,9 @@ mod takes;
 #[cfg(feature = "std")]
 pub use delays::SourceDelayOwned;
 pub use delays::{DELAYS_MAX, DelaySpread, SourceDelay};
+#[cfg(feature = "std")]
+pub use far::FarFilesOwned;
+pub use far::{FAR_FILES_MAX, FAR_NAME_MAX, FarFiles};
 #[cfg(feature = "std")]
 pub use missing::MissingSourcesOwned;
 pub use missing::{MISSING_MAX, MISSING_WHY_MAX, MissingCause, MissingSources};
@@ -352,6 +356,9 @@ pub struct RunInfo {
     /// What says where it stands is when it happened; `None` for an undated run: a file without a date, or one placed
     /// or moved by hand (FILE-13).
     pub dated: Option<RunDate>,
+    /// When the file it read says it was made, which a move leaves as it is: `move_runs` with this time puts the run back
+    /// there. `None` for a file without a date, one placed by hand, and a run of no file (FILE-13).
+    pub own_date: Option<FileTime>,
 }
 
 /// What dates a run: where it stands is when it happened (FILE-13).

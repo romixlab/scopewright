@@ -22,6 +22,16 @@ fn a_path_reads_and_writes_as_names() {
 }
 
 #[test]
+fn a_path_into_a_value_splits_at_its_item() {
+    let model = model();
+    assert_eq!(Path::split_value("plug.vbus.high", &model), ("plug.vbus", Some("high")));
+    assert_eq!(Path::split_value("bank[1].threshold.a.0", &model), ("bank[1].threshold", Some("a.0")));
+    for whole in ["bank[1].threshold", "plug", "plug.nope", "nope", "set_mode.x", ""] {
+        assert_eq!(Path::split_value(whole, &model), (whole, None), "{whole}");
+    }
+}
+
+#[test]
 fn an_answer_reads_as_rust_or_debug_and_a_user_error_is_told_apart() {
     let model = model();
     let set_mode = model.root.items.iter().find(|item| item.ident == "set_mode").expect("a method");

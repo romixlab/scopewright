@@ -36,7 +36,7 @@ pub fn runs_of(session: &impl TrackHost, sources: &[SourceRefOwned], is_wanted: 
                 continue;
             }
         };
-        let has = |source: &SourceRefOwned| placed.found.iter().any(|found| found.source() == Some(source));
+        let has = |source: &SourceRefOwned| placed.found.iter().any(|found| found.is_named(source));
         let has: Vec<usize> = (sources.iter().enumerate()).filter(|(_, source)| has(source)).map(|(place, _)| place).collect();
         if has.is_empty() {
             continue;
@@ -62,8 +62,7 @@ fn start_of(held: &Held, run: &PlacedRun, sources: &[SourceRefOwned]) -> Reply<O
         return Ok(Some(time(written.start)));
     }
     let mut first = None;
-    let is_asked = |source: Option<&SourceRefOwned>| source.is_some_and(|source| sources.contains(source));
-    for found in run.found.iter().filter(|found| is_asked(found.source())) {
+    for found in run.found.iter().filter(|found| found.names().any(|name| sources.contains(name))) {
         let Some(source) = run.source(found) else { continue };
         let opened = Opened::open(found, (source, held.clock_place(found)?), None)?;
         let item = opened.reader.items(&ALL_TIME).map_err(|error| unread(&error))?.next();

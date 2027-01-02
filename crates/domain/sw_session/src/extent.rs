@@ -37,7 +37,7 @@ impl RunsExtent {
 
 impl Tapes {
     /// The runs whose place on the session's time is known.
-    fn placed(&self) -> impl Iterator<Item = &Run> {
+    pub(crate) fn placed(&self) -> impl Iterator<Item = &Run> {
         self.list().iter().flat_map(Tape::runs).filter(|run| run.is_placed() && !run.is_blank())
     }
 

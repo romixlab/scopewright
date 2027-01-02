@@ -1,5 +1,6 @@
 //! The timeline as a picture (TL-61): one lane alone or every lane, over a span, drawn from a copy of the view.
 
+use crate::curves::Curves;
 use crate::drawn::{CLOCK_NAME, Drawn, Now, WINDOW_SPAN, project_colours, run_of, view_on};
 use crate::facts::Facts;
 use crate::head::Heads;
@@ -143,6 +144,8 @@ impl Lanes {
                 layout.lane_mut(map.output.track).fixed_axis = AxisDirection::Falling;
             }
         }
+        let tracks = captures.lanes().map_err(|e| e.to_string())?;
+        let _ = Curves::default().follow((captures.store(), &tracks), &mut layout);
         let now = Now {
             at: Tick(commands.now().raw()),
             records: commands.records(),
