@@ -46,7 +46,8 @@ pub trait Describe: Send + Sync {
         Vec::new()
     }
 
-    /// What a lane of its items holds: the line in the lane's head. `None`, by default, shows the type's name there.
+    /// What a lane of its items holds: the line in the lane's head. `None`, by default, says their kind alone
+    /// there: `events`.
     fn holds(&self) -> Option<Holds> {
         None
     }
