@@ -1,10 +1,12 @@
 //! The dialog of a track's keep rule (REC-27): what always stays, what stays around, and the four settings of the rule.
 
 use super::calls::Call;
-use super::form::{AGE_FIRST, Around, BYTES_FIRST, Form, What, first};
+use super::form::{AGE_FIRST, Around, BYTES_FIRST, Form, What, first, what_counts};
 use super::sign;
 use egui::{Button, ComboBox, Context, DragValue, Id, Response, TextEdit, Ui};
-use sw_api::sw_session_api::{KEEP_AROUND_MAX, KEEP_KIND_MAX, KeepDisk, KeepFull, KeepHung, KeepRuleInfoOwned, KeepRuleOwned};
+use sw_api::sw_session_api::{
+    KEEP_AROUND_MAX, KEEP_KIND_MAX, KEEP_MARGIN_MAX, KeepDisk, KeepFull, KeepHung, KeepRuleInfoOwned, KeepRuleOwned,
+};
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::units::Byte;
 use sw_api_types::ww_si::{Count, Nanos};
@@ -41,6 +43,8 @@ pub(super) struct Dialog {
     has_rule: bool,
     /// The tracks that decoders made, each with its name.
     decoded: Vec<(TrackId, String)>,
+    /// The decoders attached to the track, by name.
+    readers: Vec<String>,
     /// Why the session refused the rule.
     refused: Option<String>,
 }
@@ -54,8 +58,14 @@ impl Dialog {
             has_rule: rule.is_some(),
             form: Form::of(&rule.unwrap_or_else(first)),
             decoded,
+            readers: Vec::new(),
             refused: None,
         }
+    }
+
+    /// Takes `readers` for the decoders attached to the track now.
+    pub(super) fn read_by(&mut self, readers: Vec<String>) {
+        self.readers = readers;
     }
 
     /// Says `why` the session did not take the rule.
@@ -129,6 +139,9 @@ impl Dialog {
         }
         if self.form.around.is_empty() {
             ui.muted_label("Nothing: only the newest data stays.");
+        }
+        if let Some(about) = what_counts(&self.form, &self.readers) {
+            ui.muted_label(about);
         }
         let is_full = self.form.around.len() >= KEEP_AROUND_MAX;
         let add = ui.add_enabled(!is_full, Button::new(format!("{} Add", ph::PLUS)));
@@ -223,7 +236,7 @@ fn line(ui: &mut Ui, around: &mut Around, decoded: &[(TrackId, String)]) -> bool
                 ui.selectable_value(&mut around.what, what, what.name());
             }
         });
-        let about = "Errors: items that tell of trouble, such as a framing error. A kind: items named alike on their card. Markers: those you set while it records.";
+        let about = "Errors: what a decoder attached to this track marks as one, such as a framing error. Warnings: what is not as asked, such as a command cancelled. A kind: items named alike on their card. Markers: those you set while it records.";
         Tip::new("What the data stays around").text(about).show(what.response);
         match around.what {
             What::Kind => {
@@ -233,7 +246,7 @@ fn line(ui: &mut Ui, around: &mut Around, decoded: &[(TrackId, String)]) -> bool
                 Tip::new("Kind of the items").text("As a card of the lane names it, such as 0x50, or the name of its type, such as I2cCall.").show(field);
                 on(ui, &mut around.on, decoded);
             }
-            What::Errors => on(ui, &mut around.on, decoded),
+            What::Errors | What::Warnings => on(ui, &mut around.on, decoded),
             What::Markers => {}
         }
         let remove = Tip::new("Remove").text("The data no longer stays around these.").show(ui.button(ph::X));
@@ -241,12 +254,11 @@ fn line(ui: &mut Ui, around: &mut Around, decoded: &[(TrackId, String)]) -> bool
         remove.clicked()
     });
     ui.horizontal(|ui| {
-        number(ui, ("Before", "How much of the track before such an item stays."), |ui| {
+        number(ui, ("Before", "How much of the track before such an item stays, an hour at most."), |ui| {
             millis(ui, &mut around.before)
         });
-        number(ui, ("After", "How much of it after the item stays, and never less than the item is long."), |ui| {
-            millis(ui, &mut around.after)
-        });
+        let about = "How much of it after the item stays, an hour at most, and never less than the item is long.";
+        number(ui, ("After", about), |ui| millis(ui, &mut around.after));
     });
     is_gone.inner
 }
@@ -300,19 +312,20 @@ fn choice<T: PartialEq>(ui: &mut Ui, value: &mut T, this: T, (name, about): (&st
 }
 
 fn seconds(ui: &mut Ui, time: &mut Nanos<i64>) -> Response {
-    scaled(ui, time, (SECOND, 0.001), " s")
+    scaled(ui, time, (SECOND, 0.001, TIME_MAX), " s")
 }
 
 fn millis(ui: &mut Ui, time: &mut Nanos<i64>) -> Response {
-    scaled(ui, time, (MILLI, 0.0), " ms")
+    scaled(ui, time, (MILLI, 0.0, KEEP_MARGIN_MAX), " ms")
 }
 
-/// A field for `time` in units of `unit` ns, `least` of them at least; a time that nobody changes stays to the nanosecond.
-fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, least): (f64, f64), suffix: &str) -> Response {
+/// A field for `time` in units of `unit` ns, `least` of them at least and `most` at most; a time that nobody changes stays to the
+/// nanosecond.
+fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, least, most): (f64, f64, Nanos<i64>), suffix: &str) -> Response {
     let mut shown = time.get() as f64 / unit;
     let field = ui.add(
         DragValue::new(&mut shown)
-            .range(least..=TIME_MAX.get() as f64 / unit)
+            .range(least..=most.get() as f64 / unit)
             .clamp_existing_to_range(false)
             .suffix(suffix),
     );

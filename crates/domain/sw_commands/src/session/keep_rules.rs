@@ -18,7 +18,7 @@ use sw_items::keep_rule::TrackKeepRuleOwned;
 use sw_keeps::takes_rule;
 use sw_session::{ItemError, Tapes};
 use sw_session_api::{
-    ChangeKind, KEEP_RULES_MAX, KEEP_WHY_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleInfoOwned,
+    ChangeKind, KEEP_MARGIN_MAX, KEEP_RULES_MAX, KEEP_WHY_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleInfoOwned,
     KeepRuleOwned, KeepWorks, KeptByHand, SessionError,
 };
 use sw_session_host::calls::{invalid, too_many, wrong_state};
@@ -96,6 +96,14 @@ pub(crate) fn decoded_tracks(captures: &Captures) -> Vec<(TrackId, String)> {
     tracks_named(captures, |_, def| sw_decode::decoded_by(def).map(|(role, output)| format!("{role} {output}")))
 }
 
+/// The decoders attached that read `track` of `captures` or what is made of it, by name: those whose errors a rule keeps it around.
+pub(crate) fn readers_of(captures: &Captures, track: TrackId) -> Vec<String> {
+    let store = captures.store();
+    let described = sw_chart_tracks::lane_of(store, track).and_then(|lane| store.described(lane.run).ok());
+    let def = described.as_ref().and_then(|described| described.track_by_id(track));
+    def.map(|def| captures.keeps().names_of_readers(def)).unwrap_or_default()
+}
+
 /// Every track of the recordings of `tapes`, with its name.
 pub(crate) fn recorded_tracks(tapes: &Tapes) -> Vec<(TrackId, String)> {
     tracks_named(tapes.captures(), |run, def| tapes.run(run).map(|_| def.label.clone()))
@@ -141,6 +149,9 @@ fn check_around(captures: &Captures, around: &KeepAroundOwned) -> Reply<()> {
     let no = |why: &str| Err(invalid(1, why));
     if around.before.get() < 0 || around.after.get() < 0 {
         return no("a time before or after an item is at least 0");
+    }
+    if around.before > KEEP_MARGIN_MAX || around.after > KEEP_MARGIN_MAX {
+        return no("a time before or after an item is at most an hour");
     }
     if matches!(around.items, KeepItemsOwned::Unknown(_)) {
         return no("the items are not known to this version");

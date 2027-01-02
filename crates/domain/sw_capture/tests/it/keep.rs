@@ -1,6 +1,7 @@
 //! A track under a keep rule (REC-27): its old data goes once the decoders read it, and stays around what they found.
 
 use crate::{NOW, session};
+use eventfull_core::AroundWhat;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_capture::eventfull_store::{EventsWriter, KeepHole, KeepHoleWhy};
@@ -48,6 +49,38 @@ fn rule(track: TrackId, hung: StoredKeepHung) -> TrackKeepRuleOwned {
         overview: true,
         disk: StoredKeepDisk::KeptWhileRecording,
     }
+}
+
+/// What the store is told of the items a rule names: errors and warnings of every decoder, and nothing that only the app knows.
+#[test]
+fn the_store_is_told_of_errors_and_warnings_alone() {
+    const HOUR: i64 = 3_600_000 * MS;
+    let around = |items, on, before| StoredKeepAroundOwned {
+        items,
+        on,
+        before: Nanos::new(before),
+        after: Nanos::new(2 * MS),
+    };
+    let asked = vec![
+        around(StoredKeepItemsOwned::Errors, None, 1),
+        // a project of an older version may ask for more than the store takes
+        around(StoredKeepItemsOwned::Warnings, None, 24 * HOUR),
+        around(StoredKeepItemsOwned::Errors, None, -1),
+        around(StoredKeepItemsOwned::Errors, Some(TrackId(5)), 1),
+        around(StoredKeepItemsOwned::Markers, None, 1),
+    ];
+    let rule = TrackKeepRuleOwned {
+        around: MaxLen::new(asked).expect("five"),
+        ..rule(TrackId(1), StoredKeepHung::DropAndTell)
+    };
+    let held = sw_keeps::store_rule(&rule);
+    let told: Vec<_> = held.around.iter().map(|around| (around.what, around.before.get(), around.after.get())).collect();
+    let after = 2_000_000;
+    let hour = 3_600_000_000_000;
+    assert_eq!(
+        told,
+        [(AroundWhat::Errors, 1, after), (AroundWhat::Warnings, hour, after), (AroundWhat::Errors, 0, after)]
+    );
 }
 
 /// The id of [RAW], which every run gives it.

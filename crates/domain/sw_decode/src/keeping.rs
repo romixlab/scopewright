@@ -95,6 +95,7 @@ impl Keeping {
 fn names(around: &StoredKeepAroundOwned, told: &Description, kind: &str) -> bool {
     match &around.items {
         StoredKeepItemsOwned::Errors => told.is_trouble(),
+        StoredKeepItemsOwned::Warnings => told.is_warning(),
         StoredKeepItemsOwned::Kind(wanted) => told.like.as_deref() == Some(wanted.as_str()) || wanted.as_str() == kind,
         // a person sets markers, no decoder makes one; the other came with the project of a newer version
         StoredKeepItemsOwned::Markers | StoredKeepItemsOwned::Unknown(_) => false,
@@ -134,5 +135,19 @@ mod tests {
         assert_eq!(named(&kind("0x51")), [false, true], "as its card names it");
         assert_eq!(named(&kind("I2cCall")), [true, true], "or by its type");
         assert_eq!(named(&around(StoredKeepItemsOwned::Markers)), [false, false]);
+    }
+
+    /// Who keeps the data around warnings keeps it around errors too.
+    #[test]
+    fn warnings_are_what_is_not_as_asked_and_errors() {
+        let outcome = |tone| {
+            let mut told = Description::new("a command".to_owned(), String::new(), 0);
+            told.row("outcome", String::new()).outcome(tone);
+            told
+        };
+        let told = [Tone::Plain, Tone::Warn, Tone::Error].map(outcome);
+        let named = |items: StoredKeepItemsOwned| told.each_ref().map(|told| names(&around(items.clone()), told, "Command"));
+        assert_eq!(named(StoredKeepItemsOwned::Warnings), [false, true, true]);
+        assert_eq!(named(StoredKeepItemsOwned::Errors), [false, false, true]);
     }
 }

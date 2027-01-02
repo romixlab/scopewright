@@ -75,6 +75,10 @@ fn a_rule_is_set_changed_and_taken_off_in_the_dialog() {
     open_dialog(&mut h, track);
     assert!(is_off(&h, OFF), "there is none to take off");
     assert!(h.query_by_label_contains("goes for good").is_some(), "it warns before it is set");
+    assert!(
+        h.query_by_label_contains("nothing yields errors yet").is_some(),
+        "no decoder is attached, and the row of errors is there all the same"
+    );
     for label in ["Stop the recording", "Keep the newest", "Keep a thin overview of it", "Nothing"] {
         h.get_by_label(label).click();
         h.run_steps(2);

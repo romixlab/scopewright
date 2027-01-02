@@ -12,6 +12,8 @@ pub const KEEP_RULES_MAX: usize = 32;
 pub const KEEP_AROUND_MAX: usize = 8;
 /// Longest name of a kind of items, in bytes.
 pub const KEEP_KIND_MAX: usize = 128;
+/// The longest time that stays before or after an item: an hour.
+pub const KEEP_MARGIN_MAX: Nanos<i64> = Nanos::new(3_600_000_000_000);
 /// Longest reason of `keep`, in bytes.
 pub const KEEP_WHY_MAX: usize = 256;
 /// Longest name of a reader, in bytes.
@@ -87,22 +89,25 @@ pub struct KeepAround<'i> {
     /// The track these items are on, such as a decoder's; `None` for every track a decoder computes from this one. Markers have
     /// none.
     pub on: Option<TrackId>,
-    /// How much of the track before such an item stays.
+    /// How much of the track before such an item stays, an hour at most.
     pub before: Nanos<i64>,
-    /// How much of it after the item stays.
+    /// How much of it after the item stays, an hour at most, and never less than the item is long.
     pub after: Nanos<i64>,
 }
 
 /// Which items a track is kept around.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
 pub enum KeepItems<'i> {
-    /// Those that tell of trouble: a framing error, an address nobody answered, a value a check calls bad.
+    /// Those that a decoder attached to the track marks as errors: a framing error, an address nobody answered, a value a check
+    /// calls bad. Without a decoder attached nothing yields errors, and the rule keeps the newest part alone.
     Errors,
     /// Those of one kind, as a card of the lane names it, such as `0x123`, or by the name of their type, such as `I2cCall`: a
     /// trigger.
     Kind(MaxLen<&'i str, KEEP_KIND_MAX>),
     /// The markers a person or an agent sets while the track is recorded: a mark by hand.
     Markers,
+    /// Those that a decoder attached to the track marks as warnings, such as a command cancelled, and errors too.
+    Warnings,
 }
 
 /// What happens when a decoder hangs and all that may wait for it does.

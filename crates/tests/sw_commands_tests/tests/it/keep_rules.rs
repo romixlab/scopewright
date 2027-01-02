@@ -14,7 +14,7 @@ use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, Not
 use sw_decode_uart_lines::CHARACTERS;
 use sw_fake_device::ReceivedOwned;
 use sw_session_api::{
-    History as _, KEEP_KEPT_DEFAULT, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung, KeepItemsOwned,
+    History as _, KEEP_KEPT_DEFAULT, KEEP_MARGIN_MAX, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung, KeepItemsOwned,
     KeepRuleInfoOwned, KeepRuleOwned, KeepRules as _, KeepWorks, KeptByHand, Session as _, SessionError, Sources as _,
 };
 use wire_weaver::call::CallError;
@@ -180,6 +180,9 @@ async fn the_old_data_goes_but_for_what_lies_around_an_error() {
     attach(&bench, "finder", &[CONSOLE]).await.expect("it attaches");
     let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
     assert_eq!(track_of(&bench, tape), track, "the same track in each recording");
+    let held_by = bench.commands.captures().store().keep_rule((tape.run, track)).expect("at work");
+    assert_eq!(held_by.around.len(), 1, "the store knows of the errors too, for the decoders of programs");
+    assert_eq!(bench.commands.keep_readers(track), ["decoder-1 Finder"], "whose errors count");
     let wrong_at = send_all(&bench).await;
 
     let gone = holes(&bench, (tape, track));
@@ -274,6 +277,7 @@ async fn what_is_no_rule_is_refused() {
         (KeepRuleOwned { bytes: Some(Count::new(0)), ..rule() }, "more than 0"),
         (KeepRuleOwned { wait_max: Count::new(0), ..rule() }, "wait_max"),
         (around(errors(None, Nanos::new(-1))), "at least 0"),
+        (around(errors(None, Nanos::new(KEEP_MARGIN_MAX.get() + 1))), "at most an hour"),
         (around(errors(Some(track), MARGIN)), "the track of a decoder"),
         (around(markers), "on no track"),
     ] {

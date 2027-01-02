@@ -32,8 +32,10 @@ agents:
 permission to let go of data.
 
 - The newest part always stays: a time, a size, or the one of both that is reached first.
-- Older data stays around items: errors, items of a kind such as `0x50`, or markers set while it records. Each has its own
-  time before and after. Items are those of every decoder that reads the track, or of one.
+- Older data stays around items: errors, warnings, items of a kind such as `0x50`, or markers set while it records. Each has
+  its own time before and after, an hour at most. Items are those of every decoder that reads the track, or of one.
+- An error is what a decoder attached to the track marks as one. The dialog names these decoders. Without one it says that
+  nothing yields errors yet, and the rule can be set all the same.
 - A piece goes only once every decoder attached to the track has read it. A decoder attached to the output of another counts
   too. A decoder that is paused or detached holds nothing.
 - Tracks that decoders and analyses make stay whole, and take no rule.

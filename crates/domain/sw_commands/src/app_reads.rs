@@ -473,6 +473,11 @@ impl Commands {
         crate::session::lacks_keep_rule(&captures, track).unwrap_or(Some("the lane has no recording yet"))
     }
 
+    /// The decoders attached that read `track` of the session shown, by name: a keep rule holds its data around their errors.
+    pub fn keep_readers(&self, track: TrackId) -> Vec<String> {
+        crate::session::keep_readers_of(self.shown().tapes().captures(), track)
+    }
+
     /// What `track` of the session shown is called; `None` for one it does not have.
     pub fn track_label(&self, track: TrackId) -> Option<String> {
         let store = Arc::clone(self.shown().tapes().captures().store());

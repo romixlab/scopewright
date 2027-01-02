@@ -20,17 +20,20 @@ const MARGIN_FIRST: Nanos<i64> = Nanos::new(10_000_000);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum What {
     Errors,
+    /// Errors too.
+    Warnings,
     Kind,
     Markers,
 }
 
 impl What {
-    pub(super) const ALL: [Self; 3] = [Self::Errors, Self::Kind, Self::Markers];
+    pub(super) const ALL: [Self; 4] = [Self::Errors, Self::Warnings, Self::Kind, Self::Markers];
 
     /// It in the list of choices.
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Errors => "Errors",
+            Self::Warnings => "Errors and warnings",
             Self::Kind => "Items of a kind",
             Self::Markers => "Markers",
         }
@@ -63,6 +66,7 @@ impl Around {
     fn of(around: &KeepAroundOwned) -> Self {
         let (what, kind) = match &around.items {
             KeepItemsOwned::Errors => (What::Errors, String::new()),
+            KeepItemsOwned::Warnings => (What::Warnings, String::new()),
             KeepItemsOwned::Kind(kind) => (What::Kind, kind.as_str().to_owned()),
             KeepItemsOwned::Markers => (What::Markers, String::new()),
             // of a newer version: the person names a kind before the rule is set again
@@ -80,6 +84,7 @@ impl Around {
     fn asked(&self) -> Result<KeepAroundOwned, String> {
         let items = match self.what {
             What::Errors => KeepItemsOwned::Errors,
+            What::Warnings => KeepItemsOwned::Warnings,
             What::Markers => KeepItemsOwned::Markers,
             What::Kind => {
                 let kind = self.kind.trim();
@@ -146,6 +151,21 @@ impl Form {
     }
 }
 
+/// What counts as an error, where `form` names errors or warnings: what the decoders attached, `readers`, mark as one.
+pub(super) fn what_counts(form: &Form, readers: &[String]) -> Option<String> {
+    let names = |what| form.around.iter().any(|around| around.what == what);
+    let what = match (names(What::Errors), names(What::Warnings)) {
+        (false, false) => return None,
+        (true, false) => "An error",
+        (_, true) => "An error or a warning",
+    };
+    Some(if readers.is_empty() {
+        "No decoder is attached to this track, so nothing yields errors yet. Attach one, and the data around its errors stays.".to_owned()
+    } else {
+        format!("{what} is what a decoder attached to this track marks as one: {}.", readers.join(", "))
+    })
+}
+
 /// The rule the dialog offers for a track that has none: the newest minute, and 10 ms around each error.
 pub(super) fn first() -> KeepRuleOwned {
     let form = Form {
@@ -172,6 +192,7 @@ pub(super) fn brief(rule: &KeepRuleOwned) -> String {
     };
     let name = |around: &KeepAroundOwned| match &around.items {
         KeepItemsOwned::Errors => "errors".to_owned(),
+        KeepItemsOwned::Warnings => "errors and warnings".to_owned(),
         KeepItemsOwned::Kind(kind) => kind.as_str().to_owned(),
         KeepItemsOwned::Markers => "markers".to_owned(),
         KeepItemsOwned::Unknown(_) => "items only a newer version knows".to_owned(),
@@ -214,9 +235,23 @@ mod tests {
             ..Around::first()
         });
         form.around.push(Around { what: What::Markers, ..Around::first() });
+        form.around.push(Around { what: What::Warnings, ..Around::first() });
         let rule = form.asked().expect("a rule");
         assert_eq!(Form::of(&rule), form);
-        assert_eq!(brief(&rule), "the newest 60 s, at most 5 B, and around errors, 0x50, markers");
+        assert_eq!(brief(&rule), "the newest 60 s, at most 5 B, and around errors, 0x50, markers, errors and warnings");
+    }
+
+    #[test]
+    fn what_counts_as_an_error_names_the_decoders_or_that_there_is_none() {
+        let mut form = Form::of(&first());
+        let uart = ["decoder-1 UART".to_owned()];
+        let told = what_counts(&form, &uart).expect("it names errors");
+        assert_eq!(told, "An error is what a decoder attached to this track marks as one: decoder-1 UART.");
+        assert!(what_counts(&form, &[]).expect("still").contains("nothing yields errors yet"));
+        form.around[0].what = What::Warnings;
+        assert!(what_counts(&form, &uart).expect("warnings").starts_with("An error or a warning"));
+        form.around[0].what = What::Markers;
+        assert_eq!(what_counts(&form, &[]), None, "a person sets markers");
     }
 
     #[test]

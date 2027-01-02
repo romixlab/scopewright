@@ -9,13 +9,18 @@ mod reader;
 
 pub use reader::{Found, KeepReader};
 
-use eventfull_core::{CallOwned, KeepOnDisk, KeepRule, KeepWindow, OnHungJudge, OnKeptFull, RunId, SetKeepRule, TrackId};
+use eventfull_core::{
+    AroundWhat, CallOwned, KEEP_MARGIN_MAX, KeepAround, KeepOnDisk, KeepRule, KeepWindow, OnHungJudge, OnKeptFull, RunId, SetKeepRule,
+    TrackId,
+};
 use eventfull_store::describe::track_def_id;
 use eventfull_store::{Judge, Store, StoreError};
 use logweaver_marks::Text;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_items::keep_rule::{StoredKeepDisk, StoredKeepFull, StoredKeepHung, TrackKeepRuleOwned};
+use sw_items::keep_rule::{
+    StoredKeepAroundOwned, StoredKeepDisk, StoredKeepFull, StoredKeepHung, StoredKeepItemsOwned, TrackKeepRuleOwned,
+};
 use ww_si::exact_units::{Bytes, Nanos};
 use ww_tape::{TrackDefOwned, TrackKindOwned};
 
@@ -72,8 +77,11 @@ struct State {
 pub struct Keeps(Arc<Mutex<State>>);
 
 /// The rule as the store takes it; a choice that a newer version saved stands for the first of its kind.
+///
+/// The store is told of errors and warnings of every decoder: a decoder of a program keeps around its own by that. An entry for
+/// the items of one kind, of one track or for markers stays with the app, as the store knows none of these.
 pub fn store_rule(rule: &TrackKeepRuleOwned) -> KeepRule {
-    KeepRule {
+    let mut held = KeepRule {
         window: KeepWindow {
             // one below zero is refused where it is set, and read from a file it is no bound
             age: rule.age.and_then(|age| u64::try_from(age.get()).ok()).map(Nanos::new),
@@ -95,9 +103,28 @@ pub fn store_rule(rule: &TrackKeepRuleOwned) -> KeepRule {
             StoredKeepDisk::Nothing => KeepOnDisk::Nothing,
             StoredKeepDisk::Everything => KeepOnDisk::Window,
         },
-        // TODO(REC-27): the errors of a decoder that keep what lies around them
         around: Default::default(),
+    };
+    for around in rule.around.iter().filter_map(store_around) {
+        // both take as many, so none is left out
+        if held.around.push(around).is_err() {
+            break;
+        }
     }
+    held
+}
+
+/// `around` as the store takes it; `None` for one that the app alone keeps to.
+fn store_around(around: &StoredKeepAroundOwned) -> Option<KeepAround> {
+    let what = match around.items {
+        _ if around.on.is_some() => return None,
+        StoredKeepItemsOwned::Errors => AroundWhat::Errors,
+        StoredKeepItemsOwned::Warnings => AroundWhat::Warnings,
+        StoredKeepItemsOwned::Kind(_) | StoredKeepItemsOwned::Markers | StoredKeepItemsOwned::Unknown(_) => return None,
+    };
+    // an older version saved longer margins than the store takes; one below zero is none
+    let margin = |time: i64| Nanos::new(u64::try_from(time).unwrap_or(0).min(KEEP_MARGIN_MAX.get()));
+    Some(KeepAround { what, before: margin(around.before.get()), after: margin(around.after.get()) })
 }
 
 /// Whether a rule can let go of a track such as `def`: one of events, samples or a bank of signals, not of values that hold until the next.
@@ -183,6 +210,11 @@ impl Keeps {
             }
         }
         Ok(())
+    }
+
+    /// The decoders attached that read the track `def`, or what is made of it, by the name of their judges.
+    pub fn names_of_readers(&self, def: &TrackDefOwned) -> Vec<String> {
+        self.state().readers_of(def).into_iter().map(|(_, name)| name).collect()
     }
 
     /// The decoder `role`, its judges named `name`, reads `reads` from now on: what is recorded waits for it.
