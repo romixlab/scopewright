@@ -19,8 +19,7 @@ mod lane_filters;
 mod lanes;
 mod logic;
 mod looks;
-mod of_track;
-mod orientations;
+pub(crate) mod of_track;
 mod project;
 mod sources;
 mod spi;
@@ -322,12 +321,12 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     type Orientations<'a>
-        = orientations::OrientationsLevel<'a>
+        = sw_pose_commands::OrientationsLevel<'a, Process>
     where
         Self: 'a;
 
-    fn orientations(&self) -> orientations::OrientationsLevel<'_> {
-        orientations::OrientationsLevel::new(self.process)
+    fn orientations(&self) -> Self::Orientations<'_> {
+        sw_pose_commands::OrientationsLevel::new(self.process)
     }
 
     type Bands<'a>
@@ -449,11 +448,11 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn demo(&self, cx: &CallContext, which: Option<DemoKind>) -> Reply<SessionId> {
-        crate::demo::open(self.process, cx, which.unwrap_or(DemoKind::Scenes)).await
+        sw_demo_commands::open(self.process, cx, which.unwrap_or(DemoKind::Scenes)).await
     }
 
     async fn reset_demo(&self, cx: &CallContext) -> Reply<()> {
-        crate::demo_reset::reset(self.process, cx).await
+        sw_demo_commands::reset(self.process, cx).await
     }
 
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {

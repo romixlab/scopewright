@@ -10,7 +10,7 @@ agents:
   area: project
   can: Show each setting of the app with its value and origin, and check the settings files.
   reach: [scopewright config show, scopewright config schema, scopewright check, window]
-  lacks: Most settings have no command, so the person changes them in the Settings window.
+  lacks: Most settings have no command; the person changes them in the Settings window.
   words: [configuration, preferences, toml]
 ---
 

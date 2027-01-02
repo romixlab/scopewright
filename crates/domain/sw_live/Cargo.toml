@@ -16,6 +16,7 @@ wire = "w1.0"
 [dependencies]
 # the store in memory, its runs and tracks as a recording has them
 sw_capture = { workspace = true }
+sw_device_capture = { workspace = true }
 sw_delay = { workspace = true }
 # which property of a device a name means
 sw_devices = { workspace = true }

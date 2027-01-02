@@ -1,0 +1,56 @@
+[package]
+name = "sw_demo_commands"
+description = "The demos of the command API: the project session.demo fills, its pretend dongle, a script tried on one, and the stage a start page plays on"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# the gates inside, for the tests of an app that serves them
+test-support = []
+
+[dependencies]
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+logweaver_marks = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_analyses_api = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["local"] }
+# the start page's scenes, written whole as the demo project (PLAT-60)
+sw_demo = { workspace = true }
+sw_devices = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_jobs = { workspace = true }
+# the views a demo opens, and the tiles of the stage
+sw_layout_commands = { workspace = true }
+sw_layouts = { workspace = true }
+sw_layouts_api = { workspace = true, features = ["local"] }
+# the arm's pose set (PLAT-87)
+sw_poses = { workspace = true }
+sw_recording = { workspace = true }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["local"] }
+sw_script_track = { workspace = true }
+sw_scripts = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+sw_tiling = { workspace = true }
+# what the numbers of the arm's sensor mean
+sw_turns = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

@@ -145,7 +145,7 @@ impl ScriptHost for Process {
         cx: &CallContext,
         spec: ScriptRunSpec,
     ) -> impl Future<Output = Result<ScriptRunId, CallError<ScriptsError>>> + Send {
-        crate::script_demo::run(self, cx, spec)
+        sw_demo_commands::run(self, cx, spec)
     }
 
     fn device_at(&self, at: u32) -> Option<(String, Option<String>)> {

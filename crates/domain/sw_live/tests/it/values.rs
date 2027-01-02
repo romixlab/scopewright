@@ -119,8 +119,8 @@ fn the_track_is_defined_as_a_recording_defines_it() {
     let found = futures_lite::future::block_on(sw_devices::device_streams(&meter, &CallContext::local())).expect("its streams");
     let stream = found.streams.into_iter().find(|stream| stream.name == CURRENT).expect("the current");
     let api = meter.api().expect("the fake describes itself");
-    let hash = sw_capture::bundle_hash(&api.to_ww_bytes_owned().expect("the API encodes"));
-    let source = sw_capture::DeviceSource {
+    let hash = sw_device_capture::bundle_hash(&api.to_ww_bytes_owned().expect("the API encodes"));
+    let source = sw_device_capture::DeviceSource {
         role: ROLE.to_owned(),
         api,
         hash,

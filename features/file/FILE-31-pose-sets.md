@@ -6,7 +6,7 @@ summary: A pose set says which track moves which joint of a robot, and commands 
 code:
   - crates/contracts/sw_poses_api/src
   - crates/domain/sw_poses/src
-  - crates/commands/sw_commands/src/poses.rs
+  - crates/commands/sw_pose_commands/src/poses.rs
   - crates/domain/sw_track_reads/src/numbers.rs
   - crates/domain/sw_track_reads/src/clocks.rs
   - crates/domain/sw_track_reads/src/in_file.rs

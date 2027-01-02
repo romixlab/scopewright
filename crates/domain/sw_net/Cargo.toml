@@ -15,6 +15,7 @@ eventfull_core = { workspace = true, features = ["std"] }
 inventory = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_session_clock = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_describe = { workspace = true }
 sw_dissect = { workspace = true }

@@ -9,11 +9,11 @@ use crate::state::Session;
 use eventfull_query::{Budget, QueryError, Source};
 use serde_json::{Map, Value};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use sw_actors::clipped;
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::{ASK_WHY_MAX, AskErrorOwned, JsonTextOwned, READ_REPLY_MAX};
 use sw_questions::{Asking, Refusal, answer};
+use sw_session_host::asked::Asked;
 use sw_session_host::host::blocking;
 use sw_track_reads::marks;
 use wire_weaver::call::{CallError, Error};
@@ -27,19 +27,6 @@ const ASKED_MAX: u8 = 4;
 
 /// What a question answers.
 type Reply = Result<JsonTextOwned, CallError<AskErrorOwned>>;
-
-/// One question being answered: dropped with its caller's wait, it stops the question.
-#[derive(Debug, Default)]
-pub(crate) struct Asked {
-    /// Set once nobody waits for the answer.
-    pub(crate) stop: Arc<AtomicBool>,
-}
-
-impl Drop for Asked {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-    }
-}
 
 /// Every question in one line, and the arguments several of them take.
 pub(crate) fn listed() -> Reply {

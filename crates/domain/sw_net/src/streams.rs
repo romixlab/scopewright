@@ -10,9 +10,10 @@ use crate::places::LANES_DEEP_MAX;
 use sw_api_types::TrackRef;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::eventfull_store::{EventItem, JoinedReads, JoinedRun, Store, StoreError};
-use sw_capture::{ClockPlace, RunId, Tick, TrackId, clock_on};
+use sw_capture::{ClockPlace, RunId, Tick, TrackId};
 use sw_net_items::ITEMS_CRATE;
 use sw_net_items::{CONNECTION_PATH, FRAME_PATH, FlowProtocol, Frame, FrameNumber, StreamNumber, TCP_PATH, Tcp, UDP_PATH, Udp};
+use sw_session_clock::clock_on;
 use ww_api::prelude::DeserializeShrinkWrap as _;
 use ww_tape::{ItemsOwned, TrackDefOwned};
 

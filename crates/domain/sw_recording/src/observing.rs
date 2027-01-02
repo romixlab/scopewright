@@ -1,7 +1,7 @@
 //! A property opened for a recording: observed at its level, every sample of a batched one where the device gives them,
 //! else its value at each change.
 
-use sw_capture::Items;
+use sw_device_capture::Items;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::Error;

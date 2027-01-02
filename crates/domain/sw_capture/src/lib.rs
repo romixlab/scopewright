@@ -1,5 +1,4 @@
-//! A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into
-//! items.
+//! A capture: the eventfull run, its tracks, and the writers of their items.
 //!
 //! [Captures] is the session's eventfull [Store] on the session's own clock ([SessionClock]): in memory, kept whole
 //! and spilled to a project file on disk ([Captures::kept], [Captures::spill]), or, natively, in a project file
@@ -8,29 +7,22 @@
 //! [Capture] is one run being written, to which a track is added at any time: one of the session's own items
 //! ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples on a fixed grid, such as a sound
 //! file's ([Capture::add_series]).
-//! [Recorder] writes the items of the streams of a recording on their tracks; the crate `sw_sound_take` records a
-//! sound card's.
+//! The crate `sw_device_capture` records the streams of devices on their tracks, and `sw_sound_take` a sound card's.
 //! [RunWithLate] reads a run with the items that came late to it in their place.
 
-mod batched;
 mod bytes;
 mod carried;
-mod device;
 mod events;
 mod files;
 mod finish;
-mod head;
 mod in_file;
 mod keep;
 mod kept_off;
 mod lanes;
 mod late;
-mod origin;
-mod record;
 mod remove;
 mod series;
 mod shown;
-mod stamp;
 
 use eventfull_core::{InputReadOwned, ProducerOwned, RunRecordOwned, TrackIdentityOwned, TrackReadOwned, TypedItemOwned};
 use eventfull_store::{
@@ -41,8 +33,9 @@ use eventfull_time::{At, ClockError, Rounding};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, Weak};
+use sw_device_capture::{DeviceSource, DeviceTrackError};
 use sw_items::ItemCrate;
-use sw_session_clock::{PRODUCER, Placement, RunPlace, SessionClock, WALL_CLOCK};
+use sw_session_clock::{OtherSteps, PRODUCER, Placement, RunPlace, SessionClock, WALL_CLOCK};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
@@ -51,23 +44,19 @@ use ww_tape::{TrackDefOwned, TrackRepeat};
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 use carried::Carried;
-pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, MODULE_DIMENSION, TrackShape, bundle_hash};
-pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
+pub use eventfull_core::{Actor, ActorDefOwned, ActorId, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;
-pub use eventfull_time::{Clock, ClockKey, ClockMap, Tick, TickSpan, Ticks};
+pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
 pub use finish::Unwritten;
 pub use in_file::{FILE_ROLE, path_in_file};
 pub use kept_off::{is_kept_off, is_taken_off, runs_on_timeline};
 pub use lanes::TrackNames;
 pub use late::{RunWithLate, home_of};
-pub use origin::DeviceOrigin;
-pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use remove::RemoveError;
 pub use series::SeriesTrack;
-pub use stamp::is_timed;
-pub use sw_clock::{ClockFollower, DeviceClock};
-pub use sw_session_clock::{ClockPlace, OtherSteps, clock_on};
+pub use sw_device_capture::{DEVICE_DIMENSION, END_ESTIMATED};
+pub use sw_session_clock::ClockPlace;
 
 /// Most bytes a store of [Captures::in_memory] holds; past it the oldest pieces of every run go.
 pub(crate) const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);

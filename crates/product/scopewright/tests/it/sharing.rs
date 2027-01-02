@@ -62,11 +62,24 @@ fn until(what: &str, (one, other): (&mut App, &mut App), is: impl Fn(&App, &App)
 }
 
 fn click(h: &mut App, label: &str) {
-    // the share panel is longer than the window
-    h.get_by_role_and_label(Role::Button, label).scroll_to_me();
-    h.run_steps(2);
     h.get_by_role_and_label(Role::Button, label).click();
     h.run_steps(2);
+}
+
+/// Scrolls to the button `label` of the share panel, which is longer than the window, until it stands still.
+fn scroll_to(h: &mut App, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).scroll_to_me();
+    h.run_steps(2);
+    let place = |h: &App| h.get_by_role_and_label(Role::Button, label).rect();
+    let mut was = place(h);
+    loop {
+        h.run_steps(2);
+        let now = place(h);
+        if now == was {
+            return;
+        }
+        was = now;
+    }
 }
 
 /// Picks `entry` of the File menu.
@@ -308,6 +321,7 @@ fn two_apps_show_each_others_cursor_and_selection_until_the_guest_is_ended() {
         guest.query_by_label("Selection of Owner").is_some()
     });
 
+    scroll_to(&mut two.owner, "End Ada");
     click(&mut two.owner, "End Ada");
     until("nothing of either stays at the other", (&mut two.owner, &mut two.guest), |owner, guest| {
         let is_gone = |h: &App, name: &str| {

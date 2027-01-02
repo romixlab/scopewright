@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_poses/src/find.rs
   - crates/domain/sw_poses/src/find
   - crates/domain/sw_track_reads/src/over.rs
-  - crates/commands/sw_commands/src/poses.rs
+  - crates/commands/sw_pose_commands/src/poses.rs
   - crates/ui/sw_poses_ui/src/wizard.rs
   - crates/ui/sw_poses_ui/src/wizard
 tests:

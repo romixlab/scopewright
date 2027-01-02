@@ -7,7 +7,7 @@ code:
   - crates/contracts/sw_items/src/definitions.rs
   - crates/contracts/sw_items/src/item_crate.rs
   - crates/domain/sw_capture/src/carried.rs
-  - crates/domain/sw_capture/src/device.rs
+  - crates/domain/sw_device_capture/src/device.rs
   - crates/commands/sw_commands/src/lib.rs
   - crates/domain/sw_reader/src/decoders.rs
   - crates/product/scopewright/src/session.rs

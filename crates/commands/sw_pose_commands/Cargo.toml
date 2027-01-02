@@ -1,0 +1,39 @@
+[package]
+name = "sw_pose_commands"
+description = "Robots and orientations over the command API: pose sets and the pose at a time, and how the numbers of a track say an orientation"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["local"] }
+# a pose set is written as the other entries of a project are
+sw_data_commands = { workspace = true }
+sw_data_jobs = { workspace = true }
+# which files of a project are meshes, for the model of an orientation (TL-385)
+sw_mesh = { workspace = true }
+sw_poses = { workspace = true }
+sw_poses_api = { workspace = true, features = ["local"] }
+sw_reader = { workspace = true }
+sw_robot = { workspace = true }
+sw_scripts = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+# the reads of a session's tracks at a time
+sw_track_reads = { workspace = true }
+# how a track says an orientation (TL-385)
+sw_turns = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

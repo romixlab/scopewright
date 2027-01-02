@@ -182,6 +182,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_demo_dongle`](crates/domain/sw_demo_dongle) | domain | The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web |
 | [`sw_derived`](crates/domain/sw_derived) | domain | Tables made from a span of a recorded track: its events, its samples, a histogram or a spectrum, as a job that names its source |
 | [`sw_describers`](crates/domain/sw_describers) | domain | The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program |
+| [`sw_device_capture`](crates/domain/sw_device_capture) | domain | The streams of devices as tracks: what a device stream is on a track, and the recorder that writes its items |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind, the updates of a session |
 | [`sw_entries`](crates/domain/sw_entries) | domain | The entries of a project as its commands tell them: listed by path, searched and sorted, each with its size and its state |
@@ -251,12 +252,14 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_clip`](crates/commands/sw_clip) | commands | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_commands`](crates/commands/sw_commands) | commands | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_data_commands`](crates/commands/sw_data_commands) | commands | The data area of the command API: the entries, tables, files, imports, steps, recipes, settings and places of a project, and which of its calls ask the person |
+| [`sw_demo_commands`](crates/commands/sw_demo_commands) | commands | The demos of the command API: the project session.demo fills, its pretend dongle, a script tried on one, and the stage a start page plays on |
 | [`sw_layout_commands`](crates/commands/sw_layout_commands) | commands | The layouts area of the command API: saved layouts, the widgets and tiles of the windows, XY views and panel lanes, and what a tour of scripts changes of them |
 | [`sw_library`](crates/commands/sw_library) | commands | The library as the commands serve it: the decoders and register maps the app knows, the pictures of boards, and the I2C lists saved per bus |
 | [`sw_links`](crates/commands/sw_links) | commands | The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent |
 | [`sw_logic_commands`](crates/commands/sw_logic_commands) | commands | The logic analyzer over the command API: a capture as a job, from arming the device to its lanes on the timeline |
 | [`sw_panel_commands`](crates/commands/sw_panel_commands) | commands | The panels area of the command API: lists and checks the panel files of a project, reads what their parts show, and sets or calls by a part |
 | [`sw_pictures`](crates/commands/sw_pictures) | commands | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
+| [`sw_pose_commands`](crates/commands/sw_pose_commands) | commands | Robots and orientations over the command API: pose sets and the pose at a time, and how the numbers of a track say an orientation |
 | [`sw_script_track`](crates/commands/sw_script_track) | commands | The scripts tied to places of a project's timeline: when play starts each, what the person agreed to, and how each went |
 | [`sw_scripts`](crates/commands/sw_scripts) | commands | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
 | [`sw_sound_commands`](crates/commands/sw_sound_commands) | commands | Sound files taken into a session: found by path, read as a job onto a tape of their own or an earlier file's track, dated, and taken out again |

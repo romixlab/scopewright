@@ -9,7 +9,8 @@ use crate::tapes::{Joins, Tapes};
 use crate::why::Stopped;
 use std::collections::BTreeSet;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
-use sw_capture::{CaptureError, Captures, DeviceSource, FactRef, Input, Now, OpenStream, Recorder, RecorderTask, Tick, TickSpan};
+use sw_capture::{CaptureError, Captures, FactRef, Tick, TickSpan};
+use sw_device_capture::{DeviceSource, Input, Now, OpenStream, Recorder, RecorderTask};
 
 /// The futures that write the streams of a recording, one per stream; the caller runs each.
 pub type RecorderTasks = Vec<RecorderTask>;

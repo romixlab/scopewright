@@ -12,7 +12,7 @@ tests:
   - crates/product/scopewright/tests/it/keep.rs
 agents:
   area: project
-  can: Tell how full the memory of a project is, and move its data to disk while it records.
+  can: Tell how full a project's memory is, and move its data to disk while it records.
   reach: [session.project.storage, session.project.spill]
   lacks: At the limit a recording stops or drops its oldest data, as the person's setting says.
   words: [RAM, limit, spill]

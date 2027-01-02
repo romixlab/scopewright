@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 use sw_capture::eventfull_store::{EventsWriter, LaneTrack};
-use sw_capture::{Capture, Captures, DeviceSource, Tick, TrackId, bundle_hash};
+use sw_capture::{Capture, Captures, Tick, TrackId};
+use sw_device_capture::{DeviceSource, bundle_hash};
 use sw_devices::device_streams;
 use sw_fake_device::FakeMeter;
 use sw_session_clock::SessionClock;

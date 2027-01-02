@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use sw_capture::Extent;
+use sw_device_capture::Extent;
 use sw_session_host::lock::locked;
 use sw_uart::chunks::rx_extent;
 use sw_uart::port::{Method, method_at};

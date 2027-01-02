@@ -34,9 +34,6 @@ pub const PRESENCE_WATCHERS_MAX: usize = 16;
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
 
-/// What stays in the process for as long as a session holds it, and goes as the last one lets go of it.
-pub(crate) type Stays = dyn core::any::Any + Send + Sync;
-
 /// What the process counts across its sessions.
 #[derive(Default)]
 pub(crate) struct Counts {
@@ -129,7 +126,7 @@ pub struct Session {
     /// The questions over its project being answered (AI-36).
     pub(crate) questions: sw_session_host::at_once::AtOnce,
     /// The long looks into the poses of its robots that run.
-    pub(crate) pose_searches: PoseSearches,
+    pub(crate) pose_searches: sw_pose_commands::PoseSearches,
     /// The tables of its project that callers fill (DATA-4).
     pub(crate) filled: sw_data_commands::Filled,
     /// What is known of the entries of its project (DATA-1).
@@ -170,7 +167,7 @@ pub struct Session {
     named: AtomicBool,
     pub(crate) tapes: Mutex<Tapes>,
     /// The demo's pretend dongle, while this session is the demo (PLAT-10).
-    pub(crate) demo: Mutex<Option<Arc<Stays>>>,
+    pub(crate) demo: Mutex<Option<Arc<sw_demo_commands::Stays>>>,
     /// The session shows the demo project (PLAT-60), until that one closes.
     pub(crate) is_demo: AtomicBool,
     /// Where the tour of the demo begins on the timeline, for a demo that came with one (SCR-13).
@@ -220,15 +217,6 @@ fn first_view(actors: &Actors, tapes: &Tapes) -> View {
     view
 }
 
-/// How many long looks into the poses of a session's robots run at once, by their kind.
-#[derive(Default)]
-pub(crate) struct PoseSearches {
-    /// Searches of the worst difference to a ghost.
-    pub(crate) worst: sw_session_host::at_once::AtOnce,
-    /// Paths of a point.
-    pub(crate) traces: sw_session_host::at_once::AtOnce,
-}
-
 impl Session {
     /// Session `id` named `name`, with `tapes` numbered by `record`, its project on disk in `project`.
     pub(crate) fn new(
@@ -255,7 +243,7 @@ impl Session {
             export_modules: common.export_modules,
             decoders: sw_library::Details::default(),
             questions: sw_session_host::at_once::AtOnce::default(),
-            pose_searches: PoseSearches::default(),
+            pose_searches: sw_pose_commands::PoseSearches::default(),
             filled: sw_data_commands::Filled::default(),
             entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),

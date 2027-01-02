@@ -11,7 +11,7 @@ code:
   - crates/domain/sw_recording/src/sources/modules.rs
   - crates/domain/sw_recording/src/streaming.rs
   - crates/domain/sw_recording/src/record/reopen.rs
-  - crates/domain/sw_capture/src/device.rs
+  - crates/domain/sw_device_capture/src/device.rs
   - crates/commands/sw_commands/src/acting.rs
   - crates/commands/sw_commands/src/gate.rs
   - crates/domain/sw_script/src/api/mod.rs

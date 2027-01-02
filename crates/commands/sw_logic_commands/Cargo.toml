@@ -14,6 +14,7 @@ sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_calls = { workspace = true }
 sw_capture = { workspace = true }
+sw_clock = { workspace = true }
 sw_devices = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }

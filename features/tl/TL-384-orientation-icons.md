@@ -7,7 +7,7 @@ related: [TL-378, TL-385, TL-386, DATA-11]
 code:
   - crates/domain/sw_data/src/track_settings.rs
   - crates/commands/sw_commands/src/edits_for.rs
-  - crates/commands/sw_commands/src/session/orientations.rs
+  - crates/commands/sw_pose_commands/src/orientations.rs
   - crates/ui/sw_timeline_ui/src/convention.rs
   - crates/ui/sw_timeline_ui/src/drawn.rs
 tests:

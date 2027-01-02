@@ -5,7 +5,8 @@
 //! begin. The first frame of each session of the stream fixes where the device's time 0 lies: at its boot where its clock
 //! was read and the frame then ends near its arrival, else so that the frame ends as it arrives.
 
-use sw_capture::{DeviceClock, Tick};
+use sw_capture::Tick;
+use sw_clock::DeviceClock;
 use ww_si::{Nanos, Overflow, Prefix, Rounding, Second, Unwrapper};
 
 /// How far from its arrival a frame may end on the device's clock and still be placed by it: further off, the device

@@ -5,7 +5,8 @@
 use crate::line::default_config;
 use crate::timing::{ChunkTimes, char_time};
 use std::sync::Arc;
-use sw_capture::{End, Extent, Tick};
+use sw_capture::Tick;
+use sw_device_capture::{End, Extent};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_si::{Count, Nanos, Overflow, Prefix, Rounding};
 use ww_uart::{RxChunkOwned, RxFlags, Second, UartConfig};
@@ -104,7 +105,8 @@ pub fn errors(flags: &RxFlags) -> Vec<&'static str> {
 mod tests {
     use super::{TEXT_BYTES_MAX, chunk_end, errors, spread, text};
     use crate::line::default_config;
-    use sw_capture::{End, Tick};
+    use sw_capture::Tick;
+    use sw_device_capture::End;
     use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
     use ww_si::{Baud, Nanos};
     use ww_uart::{RxChunkOwned, RxFlags, Second, UartConfig};

@@ -24,6 +24,7 @@ sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # what a session's store holds, for the forecast of when it reaches its limit (PLAT-39)
 sw_capture = { workspace = true }
+sw_clock = { workspace = true }
 # the pool the analyses run on (PLAT-88)
 sw_compute = { workspace = true }
 # the streams of a device, by the name a source has on the wire

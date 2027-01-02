@@ -10223,20 +10223,17 @@ dependencies = [
  "eventfull_time",
  "futures-channel",
  "futures-lite",
- "logweaver_marks",
  "sw_clock",
  "sw_delay",
- "sw_devices",
+ "sw_device_capture",
  "sw_items",
  "sw_keeps",
  "sw_session_clock",
  "sw_track_defs",
  "tempfile",
  "wire_weaver",
- "ww_self",
  "ww_si",
  "ww_tape",
- "ww_tape_bundle",
  "ww_tape_fs",
  "ww_version",
 ]
@@ -10517,7 +10514,7 @@ dependencies = [
  "sw_decode",
  "sw_decode_api",
  "sw_delay",
- "sw_demo",
+ "sw_demo_commands",
  "sw_demo_dongle",
  "sw_describe",
  "sw_describers",
@@ -10544,7 +10541,6 @@ dependencies = [
  "sw_logic",
  "sw_logic_commands",
  "sw_looks",
- "sw_mesh",
  "sw_module_entries",
  "sw_modules",
  "sw_net",
@@ -10554,6 +10550,7 @@ dependencies = [
  "sw_picture_api",
  "sw_pictures",
  "sw_pipelines",
+ "sw_pose_commands",
  "sw_poses",
  "sw_poses_api",
  "sw_project_file",
@@ -10676,6 +10673,7 @@ dependencies = [
  "sw_delay",
  "sw_demo",
  "sw_demo_dongle",
+ "sw_device_capture",
  "sw_devices",
  "sw_devices_api",
  "sw_dfu",
@@ -11159,6 +11157,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_demo_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "serde_json",
+ "sw_actors",
+ "sw_analyses_api",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_data",
+ "sw_data_api",
+ "sw_demo",
+ "sw_devices",
+ "sw_items",
+ "sw_jobs",
+ "sw_layout_commands",
+ "sw_layouts",
+ "sw_layouts_api",
+ "sw_poses",
+ "sw_recording",
+ "sw_script",
+ "sw_script_api",
+ "sw_script_track",
+ "sw_scripts",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_tiling",
+ "sw_turns",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_demo_dongle"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -11227,6 +11264,26 @@ dependencies = [
  "sw_spi",
  "sw_uart",
  "sw_waves",
+]
+
+[[package]]
+name = "sw_device_capture"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "sw_clock",
+ "sw_delay",
+ "sw_devices",
+ "wire_weaver",
+ "ww_self",
+ "ww_si",
+ "ww_tape",
+ "ww_tape_bundle",
 ]
 
 [[package]]
@@ -12339,6 +12396,7 @@ dependencies = [
  "futures-lite",
  "sw_capture",
  "sw_delay",
+ "sw_device_capture",
  "sw_devices",
  "sw_fake_device",
  "sw_session_clock",
@@ -12356,6 +12414,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "futures-lite",
  "sw_capture",
+ "sw_device_capture",
  "sw_devices",
  "sw_fake_device",
  "sw_session_clock",
@@ -12437,6 +12496,7 @@ dependencies = [
  "sw_api_types",
  "sw_calls",
  "sw_capture",
+ "sw_clock",
  "sw_devices",
  "sw_items",
  "sw_jobs",
@@ -12733,6 +12793,7 @@ dependencies = [
  "sw_net_api",
  "sw_net_items",
  "sw_reader",
+ "sw_session_clock",
  "sw_session_host",
  "sw_track_reads",
  "sw_usb_items",
@@ -13327,6 +13388,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_pose_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_data",
+ "sw_data_api",
+ "sw_data_commands",
+ "sw_data_jobs",
+ "sw_mesh",
+ "sw_poses",
+ "sw_poses_api",
+ "sw_reader",
+ "sw_robot",
+ "sw_scripts",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_track_reads",
+ "sw_turns",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_poses"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -13595,6 +13682,7 @@ dependencies = [
  "sw_capture",
  "sw_compute",
  "sw_describe",
+ "sw_device_capture",
  "sw_items",
  "sw_project_file",
  "sw_session_clock",
@@ -13755,6 +13843,7 @@ dependencies = [
  "sw_capture",
  "sw_capture_api",
  "sw_delay",
+ "sw_device_capture",
  "sw_devices",
  "sw_devices_api",
  "sw_dfu",
@@ -14205,6 +14294,7 @@ dependencies = [
  "sw_decode",
  "sw_delay",
  "sw_describe",
+ "sw_device_capture",
  "sw_devices",
  "sw_item_text",
  "sw_items",
@@ -14260,6 +14350,7 @@ dependencies = [
  "sw_actors",
  "sw_api_types",
  "sw_capture",
+ "sw_clock",
  "sw_compute",
  "sw_devices",
  "sw_session",
@@ -14617,6 +14708,7 @@ dependencies = [
  "sw_api_types",
  "sw_calls",
  "sw_capture",
+ "sw_clock",
  "sw_devices",
  "sw_items",
  "sw_jobs",
@@ -14921,6 +15013,7 @@ dependencies = [
  "sw_capture_api",
  "sw_delay",
  "sw_describe",
+ "sw_device_capture",
  "sw_devices",
  "sw_items",
  "sw_reader",
@@ -15124,6 +15217,7 @@ dependencies = [
  "serde_json",
  "sw_capture",
  "sw_describe",
+ "sw_device_capture",
  "sw_devices",
  "sw_fake_device",
  "sw_items",

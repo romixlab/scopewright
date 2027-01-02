@@ -106,9 +106,9 @@ impl sw_api::Scopewright for Commands {
         crate::camera::CameraArea::new(&self.process)
     }
 
-    type Poses<'a> = crate::poses::PosesArea<'a>;
+    type Poses<'a> = sw_pose_commands::PosesArea<'a, crate::process::Process>;
     fn poses(&self) -> Self::Poses<'_> {
-        crate::poses::PosesArea::new(&self.process)
+        sw_pose_commands::PosesArea::new(&self.process)
     }
 
     type Share<'a> = ShareArea<'a>;

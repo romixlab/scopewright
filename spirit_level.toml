@@ -194,7 +194,7 @@ level = "deny"
 #   while_its_input_records_a_script_runs_at_most_once_a_second (tests/it/scripted.rs),
 #   92dbe3e64c0c5899fa42329551fdbbc7088cab65 a_text_that_no_longer_compiles_leaves_the_old_items
 #   (tests/it/script_decoders.rs), ab666f3b a_demo_holds_no_more_memory_than_one_session_of_the_callers
-#   (src/script_demo.rs), be745d67 what_a_script_never_did_is_new_also_after_a_restart (tests/it/script_ends.rs)
+#   (src/demo_host/tried_tests.rs), be745d67 what_a_script_never_did_is_new_also_after_a_restart (tests/it/script_ends.rs)
 # - f3242397 added its assertions to an older test (sw_script/src/table/tests.rs)
 # - tests added after them in cd04562d: 1eec0125 script_cli.rs of scopewright, which runs without Cargo's folder;
 #   4bb9c728 a_long_list_counts_the_bytes_of_its_parts (sw_script_rhai/src/value.rs); 54879520
