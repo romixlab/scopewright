@@ -133,7 +133,7 @@ impl sw_session_api::splits::Splits for SplitsLevel<'_> {
         let bytes = bytes.map_err(|e| project::io("written", &e))?;
         let bytes = MaxLen::new(bytes).map_err(|e| project::io("written", &e))?;
         compare::set_layout(&session, &ViewLayoutOwned { bytes })?;
-        self.process.splits.tell(session.id, track, choice);
+        self.process.lanes.splits.tell(session.id, track, choice);
         // wakes the windows, whose timelines take the choice in their next frame
         self.process.looks.moved();
         Ok(())

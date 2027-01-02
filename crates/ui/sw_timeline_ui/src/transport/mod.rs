@@ -218,33 +218,29 @@ pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Re
     let moved = match (ask, run) {
         // a place to look at needs nothing recorded there
         (Ask::Glide(span, during), _) => glide(view, span, during),
+        (ask, Some(run)) => steer(view, ask, run),
         (_, None) => Ok(()),
-        (Ask::Pause, _) => {
-            view.pause();
-            Ok(())
-        }
-        (Ask::Through, _) => {
-            view.transport_mut().play_through();
-            Ok(())
-        }
-        (Ask::Speed(speed), _) => {
-            view.transport_mut().play(speed);
-            Ok(())
-        }
-        (Ask::From(from, speed), _) => {
-            play_from(view, from, speed);
-            Ok(())
-        }
-        (Ask::Loop, _) => {
-            view.toggle_loop();
-            Ok(())
-        }
-        (Ask::Stop, _) => view.stop().map(drop),
-        (Ask::Stretch, _) => view.play_stretch().map(drop),
-        (Ask::Jump { later, of }, run) => view.jump_stretch(later, of, run).map(drop),
-        (Ask::Rewind, Some(run)) => view.rewind(run.start()),
     };
     moved.map_err(|e| e.to_string())
+}
+
+/// Does what `ask` says to `view` over `run`.
+fn steer(view: &mut ViewState, ask: Ask, run: TickSpan) -> Result<(), WindowError> {
+    match ask {
+        Ask::Pause => view.pause(),
+        Ask::Through => view.transport_mut().play_through(),
+        Ask::Speed(speed) => view.transport_mut().play(speed),
+        Ask::From(from, speed) => play_from(view, from, speed),
+        Ask::Glide(span, during) => return glide(view, span, during),
+        Ask::Loop => {
+            view.toggle_loop();
+        }
+        Ask::Stop => return view.stop().map(drop),
+        Ask::Stretch => return view.play_stretch().map(drop),
+        Ask::Jump { later, of } => return view.jump_stretch(later, of, Some(run)).map(drop),
+        Ask::Rewind => return view.rewind(run.start()),
+    }
+    Ok(())
 }
 
 /// Plays `view` at `speed` from there, else from its playhead.

@@ -8,7 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- The speed menu and Shift+J play a recording without sound slower than real time, down to 1 ns per second (TL-390).
+- The speed menu and Shift+J play recordings without sound slower than real time, to 1 ns per second (TL-390).
 - `session.lanes` orders, sizes, hides and pins the lanes of the timeline, also of one that is open (TL-389).
 - `session.lanes.place` puts the lane of a logic recording above, below or between the other lanes (TL-389).
 - `view.show` and `view.glide` answer whether the timeline goes there, and why not when nothing moves (AI-5).
@@ -682,16 +682,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- A lane's head says its unit, rate or source, never a type name such as `f64`, also during a zoom (TL-320).
+- A lane's head says its unit, rate or source, never a type name like `f64`, also while zooming (TL-320).
 - Lanes of one name, such as two I2C buses, begin their second line with what tells them apart (TL-320).
 - The lane of a DBC signal names the signal and its unit under `value` (TL-320, CAN-6).
-- An SPI transfer on a narrow span shows as many of its bytes as fit, not only how many (SPI-1, SPI-2).
+- An SPI transfer on a narrow span shows as many bytes as fit, not only how many (SPI-1, SPI-2).
 - A UART chunk on a narrow span shows as much of its text as fits, not only its length (UART-2).
 - The timeline follows `view.show` in a window without the focus too, after a save or another project's opening (AI-5).
 - `view.show` of the range shown last brings back a timeline that follows a recording (AI-5).
 - A click on a group of registers counts also while its tile still loads (I2C-3).
 - No control of the Share panel is cut at the left panel's usual width (SHR-1).
-- A late click on "1 call waits" opens the Agents window, not the storage settings: its place stays for 10 s (PLAT-72).
+- A late click on "1 call waits" opens the Agents window: the entry keeps its place for 10 s (PLAT-72).
 - Clear in the message list takes away the line of a call that was approved, refused or expired (AI-3).
 - A CAN panel opened by a log's file and bus shows its frames instead of "No device is connected" (CAN-5).
 - A panel stays in Arrange while its file is rewritten; a shown file never mixes two versions (DEV-43).

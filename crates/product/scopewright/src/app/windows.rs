@@ -76,12 +76,7 @@ impl App {
                         window.raise();
                     }
                 }
-                Asked::Shown(id) => {
-                    if self.main.tabs.current() == Some(id) {
-                        self.main.tabs.pick_other(id);
-                    }
-                    self.main.tabs.set_elsewhere(self.windowed());
-                }
+                Asked::Shown(id) => self.shown_elsewhere(id),
                 Asked::Close(id) => self.close_project(id),
                 Asked::Clear(call) => self.asked.clear(call),
                 Asked::GoOn(id, asked) => self.hunt(Hunt::new(id, Of::GoOn(asked), self.places_from(id))),
@@ -90,6 +85,14 @@ impl App {
                 Asked::Back => {}
             }
         }
+    }
+
+    /// Leaves the project `id` to the window that shows it now.
+    fn shown_elsewhere(&mut self, id: SessionId) {
+        if self.main.tabs.current() == Some(id) {
+            self.main.tabs.pick_other(id);
+        }
+        self.main.tabs.set_elsewhere(self.windowed());
     }
 
     /// Takes what the project windows told and asked since the last frame. One whose project closed, or that the person

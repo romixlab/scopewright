@@ -442,13 +442,13 @@ impl Commands {
 
     /// Another number after each choice of the lanes of a split track, in any session (TL-381).
     pub fn splits_made(&self) -> u64 {
-        self.process.splits.revision()
+        self.process.lanes.splits.revision()
     }
 
     /// The lanes chosen for split tracks of the session shown after `seen`, an earlier [Self::splits_made], for a timeline to
     /// take into its layout, and that number now.
     pub fn splits_since(&self, seen: u64) -> (u64, Vec<(TrackId, sw_lane_split::Choice)>) {
-        self.process.splits.since(self.focused(), seen)
+        self.process.lanes.splits.since(self.focused(), seen)
     }
 
     /// The fields put into lanes and on axes in the project shown (TL-383).

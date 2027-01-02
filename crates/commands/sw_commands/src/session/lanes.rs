@@ -44,7 +44,7 @@ impl<'a> LanesLevel<'a> {
         })?;
         let bytes = MaxLen::new(bytes).map_err(|e| project::io("written", &e))?;
         compare::set_layout(&session, &ViewLayoutOwned { bytes })?;
-        self.process.arranged.tell(session.id, edit);
+        self.process.lanes.arranged.tell(session.id, edit);
         // wakes the windows, whose timelines make the edit in their next frame
         self.process.looks.moved();
         Ok(())

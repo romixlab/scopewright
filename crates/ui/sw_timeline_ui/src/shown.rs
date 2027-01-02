@@ -224,7 +224,7 @@ impl Shown {
         failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
     }
 
-    /// Goes nowhere for now, as the start page stands in the timeline's place; it starts anew after that.
+    /// Goes nowhere while the start page stands in the timeline's place, and starts anew after that.
     pub(crate) fn step_back(&mut self) {
         *self = Self::default();
     }
