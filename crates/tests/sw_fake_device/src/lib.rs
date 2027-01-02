@@ -577,6 +577,23 @@ impl FakePortwright {
     pub fn store(&self) -> &FakeStore {
         &self.state.store
     }
+
+    /// A Portwright whose item `item` of the trait `of`, such as `Uart`, declares `effects`: other firmware may declare any.
+    ///
+    /// # Panics
+    ///
+    /// When the model has no such item.
+    pub fn declaring((of, item): (&str, &str), effects: ww_self::Effects) -> Self {
+        Self::with_model(|model| {
+            let level = model.traits.iter_mut().find_map(|level| match level {
+                ww_self::ApiLevelLocationOwned::InLine { level, .. } if level.trait_name == of => Some(level),
+                _ => None,
+            });
+            let mut items = level.expect("a trait of the model").items.iter_mut();
+            let item = items.find(|found| found.ident == item).expect("an item of the trait");
+            item.meta.as_mut().expect("its effects").effects = effects;
+        })
+    }
 }
 
 /// The path of `plug.vbus_cycle` in [FakePortwrightApi], by item ids.
@@ -599,25 +616,6 @@ pub fn vbus_cycle_args(off: Millis<u32>) -> Result<Vec<u8>, ShrinkWrapError> {
     let mut wr = BufWriter::new(&mut buf);
     off.ser_shrink_wrap(&mut wr)?;
     Ok(wr.finish_and_take()?.to_vec())
-}
-
-impl FakePortwright {
-    /// A Portwright whose item `item` of the trait `of`, such as `Uart`, declares `effects`: other firmware may declare any.
-    ///
-    /// # Panics
-    ///
-    /// When the model has no such item.
-    pub fn declaring((of, item): (&str, &str), effects: ww_self::Effects) -> Self {
-        Self::with_model(|model| {
-            let level = model.traits.iter_mut().find_map(|level| match level {
-                ww_self::ApiLevelLocationOwned::InLine { level, .. } if level.trait_name == of => Some(level),
-                _ => None,
-            });
-            let mut items = level.expect("a trait of the model").items.iter_mut();
-            let item = items.find(|found| found.ident == item).expect("an item of the trait");
-            item.meta.as_mut().expect("its effects").effects = effects;
-        })
-    }
 }
 
 /// The crate [leave_out] says the definition is in.

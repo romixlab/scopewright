@@ -346,15 +346,7 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
         if let Some(missing) = &missing {
             self.replace(port.as_ref(), &role.0, missing, device).await?;
         }
-        let seating = change(&**self.process, |bench| {
-            bench.roles.bind(&role.0, device)?;
-            if let Some(missing) = &missing {
-                bench.take_label(missing, &device.key);
-            }
-            bench.holds.moved(&role.0, device);
-            Ok(Seating::of(&bench.roles))
-        });
-        let seating = seating.map_err(roles_error)?;
+        let seating = seated(&**self.process, (&role.0, device), missing.as_ref()).map_err(roles_error)?;
         Ok(seat(self.process, &seating).map_err(mount_error)?)
     }
 
@@ -448,6 +440,19 @@ fn serial_ports(serial: Serial) -> Reply<SerialPortsOwned> {
 /// `text` from the hub in a field of `N` bytes; longer is the hub breaking the contract.
 fn fit<const N: usize>(text: &str) -> Reply<MaxLen<String, N>> {
     MaxLen::new(text.to_owned()).map_err(|_| Error::internal(format!("the hub sent a field longer than {N} bytes")).into())
+}
+
+/// Binds `role` to `device`, which takes the label of the device `missing` whose recording it goes on with. Where every
+/// device goes then.
+fn seated<H: RecordHost>(process: &H, (role, device): (&str, &Found), missing: Option<&String>) -> Result<Seating, RolesError> {
+    change(process, |bench| {
+        bench.roles.bind(role, device)?;
+        if let Some(missing) = missing {
+            bench.take_label(missing, &device.key);
+        }
+        bench.holds.moved(role, device);
+        Ok(Seating::of(&bench.roles))
+    })
 }
 
 fn mount_error(error: MountError) -> Error {

@@ -215,6 +215,7 @@ pub enum Ask {
 
 impl Ask {
     /// The command in words, for the notice of a failure: "Record 3 inputs"; the devices named as `shown` has them.
+    // spirit-level: allow(function-complexity) one text per command, a split would scatter them
     pub(crate) fn words(&self, shown: Option<&Shown>) -> String {
         let called = |role: &str| shown.map_or(role, |shown| shown.called(role)).to_owned();
         match self {
