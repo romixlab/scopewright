@@ -371,6 +371,25 @@ pub fn stream_at(api: &ApiBundleOwned, name: String, path: Vec<u32>, keys: Vec<E
     }
 }
 
+/// The property at `path` of `api`, named `name`, as a stream of the values that a host reads of it again and again: for one
+/// that the device does not let be observed. `None` for any item that has no value to read. A recording does not take it.
+pub fn readings_at(api: &ApiBundleOwned, name: &str, path: Vec<u32>) -> Option<DeviceStream> {
+    let item = item_at(api, &path)?;
+    let ApiItemKindOwned::Property { ty, access, .. } = &item.kind else {
+        return None;
+    };
+    let is_read = !matches!(access, PropertyAccess::WriteOnly) && !item.is_array() && name.len() <= PATH_MAX;
+    is_read.then(|| DeviceStream {
+        name: name.to_owned(),
+        path,
+        keys: Vec::new(),
+        feed: Feed::Property { batched: false },
+        series: is_number(api, ty),
+        blocked: None,
+        arguments: Vec::new(),
+    })
+}
+
 /// Whether `ty` is one number, with a unit or without: a yes or no is none.
 fn is_number(api: &ApiBundleOwned, ty: &TypeOwned) -> bool {
     !matches!(ty, TypeOwned::Bool) && matches!(api.series_shape(ty), Ok(SeriesShape::Channels(1)))

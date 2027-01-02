@@ -20,6 +20,7 @@ default, taken only as values come; past it the oldest go. The default holds at 
 
 - A panel gives each value it follows to the store, so the device is not asked twice. Of several panels that follow one
   value, the one that asked for the shortest time between two values writes it; one that draws no frame for 1 s gives way.
+- A property that the device does not let be observed has a track too, of what its panel reads again and again.
 - A lost link and lost updates leave a gap. A device that restarts goes on after a gap.
 - At most 256 values are followed at once.
 - A recording starts when Record is pressed, without the values already here.

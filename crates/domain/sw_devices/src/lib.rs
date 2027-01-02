@@ -66,7 +66,7 @@ pub use sound::{
 };
 pub use streams::{
     Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, Feed, GAPS_MAX, Gap, LEVELS_MAX, PATH_MAX, PROPERTIES_MAX,
-    STREAMS_MAX, StreamsError, device_streams, item_type_at, stream_at,
+    STREAMS_MAX, StreamsError, device_streams, item_type_at, readings_at, stream_at,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{ArmEnd, ArmLost, ArmedLevel, HubAt, LanStart, LevelArming, OwnValue, OwnValues, WwHub};
