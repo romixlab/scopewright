@@ -5,6 +5,8 @@ mod corpus;
 mod fuzzed;
 mod hostile;
 mod known;
+#[cfg(not(target_arch = "wasm32"))]
+mod search;
 mod values;
 
 use sw_log::firmware::Firmware;
