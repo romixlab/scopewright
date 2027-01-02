@@ -642,6 +642,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - Scripts, checks and bench runs on the timeline start only while the caller who asked for them is connected (SCR-13).
+- A film begins and goes on only while the caller who asked for it is connected (PLAT-82).
 - Two orientation tracks with the same label no longer share a model on their lanes (TL-385).
 - The items and tables of a bank of signals begin with the level each signal has at its start (LA-4).
 - Edge timing counts the first edge of a signal of a bank (TL-375).

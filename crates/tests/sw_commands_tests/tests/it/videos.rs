@@ -36,7 +36,7 @@ type Started = Result<ClipId, CallError<VideoError>>;
 /// What the setting `data.keep_free` leaves on the disk as it comes.
 const KEPT_FREE: Count<Byte, u64> = Count::new(10 << 30);
 
-const HOW: Filming = Filming {
+pub(crate) const HOW: Filming = Filming {
     longest: None,
     rate: Count::new(30),
     scale: Percent::new(100),
@@ -52,7 +52,7 @@ pub(crate) const DRAWN: Rendering = Rendering {
     sound: SceneSound::Silent,
 };
 
-fn tile(number: u32) -> SubjectOwned {
+pub(crate) fn tile(number: u32) -> SubjectOwned {
     SubjectOwned::Tile(TileNumber(number))
 }
 
@@ -92,13 +92,13 @@ fn other_agent(bench: &Bench) -> CallContext {
 }
 
 /// Films [tile] 1 with a voice for the caller of `cx`, on a task of its own.
-fn voiced(bench: &Bench, cx: CallContext) -> JoinHandle<Started> {
+pub(crate) fn voiced(bench: &Bench, cx: CallContext) -> JoinHandle<Started> {
     let served = bench.served.clone();
     tokio::spawn(async move { served.picture().video().start_with_voice(&cx, tile(1), HOW).await })
 }
 
 /// Gives the bench a sound card.
-fn card(bench: &Bench) -> Arc<FakeVoices> {
+pub(crate) fn card(bench: &Bench) -> Arc<FakeVoices> {
     let card = VoiceCard {
         key: "sound:desk".to_owned(),
         name: "Desk".to_owned(),
@@ -110,7 +110,7 @@ fn card(bench: &Bench) -> Arc<FakeVoices> {
 }
 
 /// The films that wait for a microphone, once there are `count`.
-async fn wanted(bench: &Bench, count: usize) -> Vec<VoiceWanted> {
+pub(crate) async fn wanted(bench: &Bench, count: usize) -> Vec<VoiceWanted> {
     for _ in 0..100 {
         let wanted = bench.commands.voices_wanted();
         if wanted.len() == count {
@@ -122,7 +122,7 @@ async fn wanted(bench: &Bench, count: usize) -> Vec<VoiceWanted> {
 }
 
 /// The one question of the call of `path`, to which no lasting yes is taken, answered with yes for this once.
-async fn asked_each_time(bench: &Bench, path: &str) -> ApprovalOwned {
+pub(crate) async fn asked_each_time(bench: &Bench, path: &str) -> ApprovalOwned {
     let approval = bench.pending().await.remove(0);
     assert_eq!(approval.path.as_str(), path);
     let actors = bench.served.actors();

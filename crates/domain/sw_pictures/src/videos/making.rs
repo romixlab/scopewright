@@ -2,7 +2,7 @@
 
 use crate::host::{PictureHost, PicturedSession};
 use std::sync::Mutex;
-use sw_actors::{Connection, ProjectKey};
+use sw_actors::{Arrived, ProjectKey};
 use sw_picture_api::video::{ClipEnd, ClipId, ClipInfoOwned, ClipStateOwned};
 use sw_session_api::JobId;
 use sw_session_host::lock::locked;
@@ -16,7 +16,7 @@ pub(crate) struct Films(Mutex<Vec<Making>>);
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Making {
     pub(super) clip: ClipId,
-    pub(super) connection: Connection,
+    pub(super) caller: Arrived,
     pub(super) project: ProjectKey,
     /// The job that draws it; `None` for a film of the screen.
     pub(super) job: Option<JobId>,
@@ -51,11 +51,10 @@ pub fn follow_connections<H: PictureHost>(process: &H) {
         .filter(|film| film.job.is_none())
         .map(|film| film.clip)
         .collect();
-    let connected = process.actors().connections();
     let left = process
         .studio()
         .films
-        .take(|film| filmed.contains(&film.clip) && !connected.contains(&film.connection));
+        .take(|film| filmed.contains(&film.clip) && !process.actors().is_here(film.caller));
     stop_all(process, &left, ClipEnd::CallerGone);
 }
 

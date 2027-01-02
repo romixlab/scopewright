@@ -10,7 +10,7 @@ use crate::pictures::{PICTURE_TASK, PictureArea, cameras, check_set, viewer, wai
 use crate::voices_wanted;
 use std::path::PathBuf;
 use std::sync::Arc;
-use sw_actors::ProjectKey;
+use sw_actors::{Arrived, ProjectKey};
 use sw_api_types::{
     ActorId, ActorInfoOwned, ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TimeRange,
     TrackId, WallTime, cut_list, cut_text,
@@ -49,6 +49,9 @@ type Reply<T> = Result<T, CallError<VideoError>>;
 
 /// Why there is no film without an app that makes them.
 const NO_APP: &str = "no app here makes films";
+
+/// Why a film does not begin whose caller left meanwhile.
+const CALLER_LEFT: &str = "who wanted the film is gone";
 
 /// The command that draws a film, as its job names it.
 const RENDER: &str = "picture.video.render";
@@ -241,9 +244,15 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
         Err(CallError::Api(why.into()))
     }
 
+    /// Who calls, and nobody who gets its connection later.
+    fn caller(&self, cx: &CallContext) -> Result<Arrived, Error> {
+        self.process.actors().arrived(connection(cx)).ok_or_else(|| Error::denied(CALLER_LEFT))
+    }
+
     /// Films `of` for `viewer`, with the voice of a card where one is given; the number of its clip once its first frame came.
     async fn film(&self, cx: &CallContext, (of, viewer): (FilmOf, Viewer), (how, voice): (Filming, Option<String>)) -> Reply<ClipId> {
         let videographer = self.videographer()?;
+        let caller = self.caller(cx)?;
         let me = self.me(cx)?;
         let looks = looks_of(&me);
         let (project, session) = self.process.fixed_of(cx)?;
@@ -261,17 +270,12 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
         };
         let new = NewClip { by: me.id, job: None, stays: looks == Looks::Person };
         let teller = self.process.studio().clips.begin(new).map_err(CallError::Api)?;
-        let film = Making {
-            clip: teller.clip(),
-            connection: connection(cx),
-            project,
-            job: None,
-        };
+        let film = Making { clip: teller.clip(), caller, project, job: None };
         self.process.studio().films.add(&self.process.studio().clips, film);
         let begun = waited(&**self.process, videographer.film(wanted, teller)).await;
         begun.unwrap_or(Err(PictureError::Late)).map_err(|why| CallError::Api(why.into()))?;
         // what ended it before its first frame told an app that had no film to end yet
-        if !self.process.actors().connections().contains(&film.connection) {
+        if !self.process.actors().is_here(film.caller) {
             videographer.stop(film.clip, ClipEnd::CallerGone);
         } else if !self.process.is_open(project) {
             videographer.stop(film.clip, ClipEnd::ProjectClosed);
@@ -414,6 +418,7 @@ impl<H: PictureHost> Videos for VideoArea<'_, H> {
         let viewer = viewer(&**self.process, cx)?;
         let of = self.subject(what.clone(), &viewer)?;
         self.check_begins(&of, &viewer).await?;
+        let caller = self.caller(cx)?;
         let film = voices_wanted::Film {
             by: self.me(cx)?.id,
             connection: cx.connection,
@@ -421,6 +426,10 @@ impl<H: PictureHost> Videos for VideoArea<'_, H> {
             longest: how.longest,
         };
         let voice = voices_wanted::picked(self.process, film).await?;
+        // the answer was for who asked
+        if !self.process.actors().is_here(caller) {
+            return Err(Error::denied(CALLER_LEFT).into());
+        }
         self.film(cx, (of, viewer), (how, voice)).await
     }
 
@@ -466,18 +475,14 @@ impl<H: PictureHost> Videos for VideoArea<'_, H> {
     async fn render(&self, cx: &CallContext, what: SceneOwned, how: Rendering) -> Reply<Rendered> {
         check_rendering(&what, &how)?;
         let videographer = self.videographer()?;
+        let caller = self.caller(cx)?;
         let me = self.me(cx)?;
         let looks = looks_of(&me);
         let (project, session) = self.process.fixed_of(cx)?;
         let scene = self.renderable(&session, what, &how)?;
         let folder = self.folder(looks)?;
         let (teller, job, stop) = self.begun(&session, (me.id, looks))?;
-        let film = Making {
-            clip: teller.clip(),
-            connection: connection(cx),
-            project,
-            job: Some(job),
-        };
+        let film = Making { clip: teller.clip(), caller, project, job: Some(job) };
         self.process.studio().films.add(&self.process.studio().clips, film);
         let wanted = RenderWanted {
             session: session.id(),
