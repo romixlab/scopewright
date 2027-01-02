@@ -5,7 +5,7 @@ status: done
 summary: An input's row says how far what is drawn is behind its device, with the parts on hover, and records it as a track.
 code:
   - crates/domain/sw_delay
-  - crates/domain/sw_capture/src/record/noted.rs
+  - crates/domain/sw_device_capture/src/record/noted.rs
   - crates/domain/sw_recording/src/delay_tracks.rs
   - crates/commands/sw_commands/src/session/delays.rs
   - crates/contracts/sw_session_api/src/delays.rs

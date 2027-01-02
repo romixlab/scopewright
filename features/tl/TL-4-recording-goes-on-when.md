@@ -4,14 +4,14 @@ title: Recording goes on when a device returns
 status: wip
 summary: A stream that ends while it is recorded is opened again once its device is back, with a gap on its track.
 code:
-  - crates/domain/sw_capture/src/record/kept.rs
-  - crates/domain/sw_capture/src/record/mod.rs
+  - crates/domain/sw_device_capture/src/record/kept.rs
+  - crates/domain/sw_device_capture/src/record/mod.rs
   - crates/domain/sw_recording/src/record/reopen.rs
   - crates/domain/sw_recording/src/state/waits.rs
   - crates/ui/sw_record_ui/src/trouble/stuck.rs
   - crates/ui/sw_timeline_ui/src/stuck.rs
 tests:
-  - crates/domain/sw_capture/src/record/tests.rs
+  - crates/domain/sw_capture/tests/it/recorder.rs
   - crates/tests/sw_commands_tests/tests/it/reconnect.rs
   - crates/ui/sw_record_ui/tests/it/stuck.rs
   - crates/ui/sw_timeline_ui/tests/it/live_light.rs
@@ -26,7 +26,7 @@ agents:
   "Record on" there, or `session.inputs.record_on`, tries again onto the same tracks. `session.inputs.list` tells it as
   `stuck`. A sound card is tried as long as it is there, so it never gives up.
 - The value of a state track is unknown from the loss to its next value, also when the recording stops meanwhile
-  (`sw_capture/src/record/mod.rs` `Lane::lost`).
+  (`sw_device_capture/src/record/mod.rs` `Lane::lost`).
 - A gap up to the first live item after a resume is not marked while the device still sends what it kept: the track
   would refuse those items. The log tells the loss (`record.gap_over_backfill`). An item that lies in a gap marked
   already is left out alone, and the recording goes on (`Lane::mark_live_gap`, `Lane::unless_in_gap`).
