@@ -338,9 +338,9 @@ pub(crate) fn left(error: &CaptureError) {
 #[cfg(test)]
 mod tests {
     use crate::fixtures::{at, doer, name, start};
-    use crate::{Editor, Joins, Recorded, RunKind, TapeError, Tapes};
+    use crate::{Editor, FileRun, Joins, Recorded, RunKind, TapeError, Tapes};
     use sw_api_types::{ActorId, RunId, SessionTime};
-    use sw_capture::{Captures, Tick, TickSpan};
+    use sw_capture::{Captures, EventsTrack, Tick, TickSpan, TrackHints};
     use sw_items::tape::FileDate;
     use ww_api::prelude::MaxLen;
 
@@ -351,6 +351,20 @@ mod tests {
     /// The span of a file of `len` ns on its own clock.
     fn own(len: i64) -> TickSpan {
         TickSpan::new(Tick(0), Tick(len)).expect("a span")
+    }
+
+    /// Gives `run` a track, as each file that is read has: it names the clock by which a saved run is placed again.
+    fn add_track(run: &mut FileRun) {
+        let shape = EventsTrack {
+            label: "text",
+            dimensions: &[],
+            item_crate: sw_items::ITEMS_VERSION,
+            item_path: "Text",
+            item_wire: sw_items::WIRE,
+            spans: false,
+        };
+        let (_, writer) = run.capture().add_events(&shape, TrackHints::default()).expect("a track");
+        drop(writer);
     }
 
     #[test]
@@ -452,6 +466,7 @@ mod tests {
     fn an_undo_of_a_move_brings_a_file_back_to_its_date() {
         let mut tapes = tapes();
         let mut run = tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun");
+        add_track(&mut run);
         run.name(ww_api::prelude::MaxLen::new("a.mcap".to_owned()).expect("a short name"));
         run.dated(FileDate::Mcap);
         let id = tapes.add_file(run, Joins::Gathering, own(20)).expect("added").run;
