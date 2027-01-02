@@ -234,7 +234,7 @@ fn newest(bench: &Bench, run: RunId) -> i64 {
     let items = held.tracks.values().flat_map(|track| track.items(None, store.cache()).expect("reads").items);
     let end = items.map(|item| item.end).max().expect("a block is written");
     let place = captures.place_of(run).expect("the run is described");
-    end + place.expect("the card's clock stands on the session's").shift.0
+    end + place.expect("the card's clock stands on the session's").at.zero().0
 }
 
 /// The session is open for 83 s before the card records, and its first block comes 2 s later: follow's now is the end
@@ -443,7 +443,7 @@ fn a_spans_spectrogram_ends_while_the_card_records() {
     let run = take(&bench);
     let (track, first) = sealed(&bench, run);
     // from inside what is sealed to past it
-    let shift = bench.commands.captures().place_of(run).expect("readable").expect("placed").shift.0;
+    let shift = bench.commands.captures().place_of(run).expect("readable").expect("placed").at.zero().0;
     let at = |ns: i64| SessionTime::new(Nanos::new(shift + ns));
     let span = TimeRange::new(at(S), at(2 * S)).expect("a range");
     assert!(first < 2 * u64::from(AT_96K.rate.get()), "the span is not whole yet");

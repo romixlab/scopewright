@@ -13,4 +13,4 @@ mod xy_read;
 pub use split::{Choosing, command};
 pub use split::{Splits, along_axis};
 pub use xy_fields::{FieldPath, Shows, label, on_axes, pair_of, runs_of};
-pub use xy_read::{PairRead, XyFailure, give_xy_samples_max, samples_max, shift_of};
+pub use xy_read::{PairRead, XyFailure, give_xy_samples_max, place_of, samples_max};

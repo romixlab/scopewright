@@ -252,7 +252,7 @@ fn the_head_says_that_a_rule_let_something_go() {
     let gone = captures.store().dropped_by_rules(run, track);
     let longest = gone.iter().map(|hole| hole.span).max_by_key(|span| span.end().0 - span.start().0);
     let longest = longest.expect("the store names what went");
-    let shift = captures.place_of(run).expect("readable").expect("a recording has a place").shift.0;
+    let shift = captures.place_of(run).expect("readable").expect("a recording has a place").at.zero().0;
     hover_over(&bench, &mut h, track, (longest.start().0 + shift, longest.end().0 + shift));
     assert!(h.query_all_by_label("Past the window").next().is_some(), "the card of the hole");
     for said in ["Not among the newest", "No kept stretch held it."] {

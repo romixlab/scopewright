@@ -138,8 +138,8 @@ impl BankLanes {
             }
             let Some(more) = left.checked_sub(1) else { break };
             *left = more;
-            let shift = placement.shift(*clock);
-            let take = shift.and_then(|shift| BankTake::open(captures.store(), (*run, at.0), (onto, shift)).ok());
+            let place = placement.place(*clock);
+            let take = place.and_then(|place| BankTake::open(captures.store(), (*run, at.0), (onto, place)).ok());
             self.opened.insert(at, Opened { take, is_old: false });
             is_new = true;
         }

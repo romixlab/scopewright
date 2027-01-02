@@ -18,9 +18,9 @@ use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{RunId, SessionId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{JoinedReads, JoinedRun, Store, StoreError};
-use sw_capture::{Captures, ClockKey, Tick, TickSpan, Ticks};
+use sw_capture::{Captures, ClockKey, ClockPlace, Tick, TickSpan};
 use sw_commands::{Commands, Holding};
-use sw_field_views_ui::shift_of;
+use sw_field_views_ui::place_of;
 use sw_panels::Home;
 use ve_theme::Tokens;
 use ve_widget::Owner;
@@ -275,9 +275,9 @@ pub struct Reading {
     pub decoder: TrackDecoder,
     pub label: String,
     pub clock: Clock,
-    /// The ticks to add to a tick of the track to place it on the session's clock: none on the session's own, a
-    /// file's start on a file's (FILE-13).
-    pub shift: Ticks,
+    /// Where the clock of the track sits on the session's: the session's own on itself, a file's where the file starts
+    /// (FILE-13).
+    pub place: ClockPlace,
 }
 
 impl Reading {
@@ -296,11 +296,11 @@ impl Reading {
             return Err(TableError::NotEvents(track.track));
         }
         let counts = described.clocks.get(&def.clock.get()).map(|clock| store.clock_names().name(track.run, clock.key()));
-        let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
+        let place = place_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = commands.item_decoders().for_run_track(&def.items, RunAt::new(track.run, &held));
         let label = crate::names::lane_name(captures, track.track);
-        Ok(Self { store, track, decoder, label, clock, shift })
+        Ok(Self { store, track, decoder, label, clock, place })
     }
 
     /// The run of the track, held for reading with the events that came late to it.
@@ -316,8 +316,9 @@ impl Reading {
     /// The seconds from tick `from` of the track to `to`; `None` for a clock that counts no time.
     pub fn seconds_between(&self, from: i64, to: i64) -> Option<f64> {
         let (num, den) = self.clock.ticks_per_second()?.parts();
+        let on_session = |tick: i64| self.place.to_session(Tick(tick)).0;
         #[expect(clippy::cast_precision_loss, reason = "a time for drawing, to an f64's digits")]
-        let apart = to.checked_sub(from)? as f64 * den as f64 / num as f64;
+        let apart = on_session(to).checked_sub(on_session(from))? as f64 * den as f64 / num as f64;
         Some(apart)
     }
 

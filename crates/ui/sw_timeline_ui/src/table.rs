@@ -140,7 +140,7 @@ impl Building {
         for item in reads.iter_items(self.next..until)? {
             let item = item?;
             reading.decoder.cells(&item.payload, item.flags, &mut cells);
-            let on = |tick: i64| Tick(tick.saturating_add(reading.shift.0));
+            let on = |tick: i64| reading.place.to_session(Tick(tick));
             let Some(named) = reads.item(item.ordinal)? else { continue };
             self.builder.push_item(named, (on(item.start), on(item.end)), &cells);
         }
