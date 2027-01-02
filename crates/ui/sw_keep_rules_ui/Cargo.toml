@@ -23,5 +23,9 @@ sw_panels = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 ww_api = { workspace = true, features = ["std"] }
 
+[dev-dependencies]
+# the dangerous calls of the sources
+sw_ui_testkit = { workspace = true }
+
 [lints]
 workspace = true

@@ -12029,6 +12029,7 @@ dependencies = [
  "sw_capture",
  "sw_commands",
  "sw_panels",
+ "sw_ui_testkit",
  "ve_theme",
  "ww_api",
 ]
