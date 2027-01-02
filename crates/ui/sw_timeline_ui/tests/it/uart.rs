@@ -40,7 +40,7 @@ fn slow_line(bench: &Bench) {
 }
 
 /// The labels the timeline's decoders give each item of the one track of the run `tape`, with its flags.
-fn labelled(bench: &Bench, tape: sw_api_types::RunId) -> Vec<(String, u32)> {
+fn labelled(bench: &Bench, tape: sw_api_types::RunId) -> Vec<(Vec<String>, u32)> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");
@@ -53,7 +53,7 @@ fn labelled(bench: &Bench, tape: sw_api_types::RunId) -> Vec<(String, u32)> {
         let mut texts = Texts::default();
         let start = texts.list_start();
         decoder.labels(payload, flags, &mut texts);
-        texts.list(texts.list_since(start)).collect::<Vec<_>>().join(" | ")
+        texts.list(texts.list_since(start)).map(str::to_owned).collect::<Vec<_>>()
     };
     items.iter().map(|item| (label(&item.payload, item.flags), item.flags)).collect()
 }
@@ -68,9 +68,16 @@ fn received_chunks_draw_as_spans_labelled_by_their_text() {
     bench.send(tape, 3_000_000_000, |_| {
         uart.receive_until(Second::micro(3_000_000_u32), Second::micro(4_800_000_u32), MEASURED);
     });
-    let clipped = "boot: sensors up, link ok, battery 3.91 V, charger idle, 2 cells… | 88 B".to_owned();
-    let expected = [(clipped, END_ESTIMATED), ("ready\\r\\n | 7 B".to_owned(), 0)];
-    assert_eq!(labelled(&bench, tape), expected, "the chunk's own decoder labels it");
+    let labels = labelled(&bench, tape);
+    let ends: Vec<_> = labels
+        .iter()
+        .map(|(labels, flags)| (labels[0].as_str(), labels[labels.len() - 1].as_str(), *flags))
+        .collect();
+    let clipped = "boot: sensors up, link ok, battery 3.91 V, charger idle, 2 cells…";
+    let expected = [(clipped, "88 B", END_ESTIMATED), ("ready\\r\\n", "7 B", 0)];
+    assert_eq!(ends, expected, "the chunk's own decoder labels it");
+    let cut = ["ready\\r…", "ready…", "read…", "rea…", "re…", "r…"];
+    assert_eq!(labels[1].0[1..7], cut, "its text stays as long as some of it fits");
 
     let mut h = harness(bench.commands.clone());
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);

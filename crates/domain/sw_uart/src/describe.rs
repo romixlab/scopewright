@@ -3,7 +3,7 @@
 
 use crate::chunks::{errors, text};
 use sw_capture::END_ESTIMATED;
-use sw_describe::{Decimals, Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldDef, FieldValue, Holds, ItemKind, starts};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_uart::RxChunkOwned;
 
@@ -38,6 +38,15 @@ impl Describe for ChunkDescriber {
 
     fn fields(&self) -> Option<&'static [FieldDef]> {
         Some(FIELDS)
+    }
+
+    fn shortened(&self, payload: &[u8]) -> Vec<String> {
+        let Ok(chunk) = RxChunkOwned::from_ww_bytes_owned(payload) else {
+            return Vec::new();
+        };
+        let bytes: &[u8] = &chunk.bytes;
+        // cut between two bytes, so an escape stays whole
+        starts(bytes).map(|start| format!("{}…", text(start))).collect()
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -103,6 +112,14 @@ mod tests {
         };
         assert_eq!(told(&payload(b"x", Some(flags)), 0).class, CHUNK_ERRORS);
         assert!(ChunkDescriber.describe(&[0xff], 0, 3).is_none(), "a payload that is no chunk is told as none");
+    }
+
+    #[test]
+    fn a_chunk_keeps_as_much_of_its_text_as_fits() {
+        let cut = ChunkDescriber.shortened(&payload(b"ok\r\n", None));
+        assert_eq!(cut, ["ok\\r…", "ok…", "o…"], "no escape is cut in two");
+        assert!(ChunkDescriber.shortened(&payload(b"x", None)).is_empty(), "a letter is its own shortest label");
+        assert!(ChunkDescriber.shortened(&[0xff]).is_empty(), "a payload that is no chunk has no label");
     }
 
     #[test]

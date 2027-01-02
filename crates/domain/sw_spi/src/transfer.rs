@@ -44,6 +44,14 @@ impl Describe for TransferDescriber {
         Some(TRANSFER_FIELDS)
     }
 
+    fn shortened(&self, payload: &[u8]) -> Vec<String> {
+        let Ok(transfer) = SpiTransferOwned::from_ww_bytes_owned(payload) else {
+            return Vec::new();
+        };
+        let (out, back) = (transfer.side_words(|word| word.mosi), transfer.side_words(|word| word.miso));
+        crate::cut::shortened(&[("out", out), ("in", back)])
+    }
+
     fn holds(&self) -> Option<Holds> {
         Some(Holds {
             text: "SPI transfers",
@@ -195,6 +203,24 @@ mod tests {
         assert_eq!((short.line.as_str(), short.class), ("out 9F 00(3 bits), in FF EF(3 bits)", TRANSFER_DOUBTFUL));
         assert_eq!(told(SpiOutcomeOwned::Lost, 8).class, TRANSFER_DOUBTFUL);
         assert!(TransferDescriber.describe(&[], 0, 3).is_none(), "no bytes are no transfer");
+    }
+
+    #[test]
+    fn a_transfer_keeps_as_many_words_as_fit() {
+        let words = SpiWord::of_bytes(Count::new(8), &[0x9F, 0, 0, 0], &[0xFF, 0xEF, 0x40, 0x18]).expect("whole");
+        let transfer = SpiTransferOwned {
+            start: Nanos::new(0),
+            end: Nanos::new(10),
+            word: Count::new(8),
+            origin: SpiOrigin::Lines,
+            part: SpiPart::Whole,
+            outcome: SpiOutcomeOwned::Done,
+            words: MaxLen::new(words).expect("few"),
+        };
+        let cut = TransferDescriber.shortened(&transfer.to_ww_bytes_owned().expect("encodes"));
+        assert_eq!(cut[..2], ["out 9F 00 00…, in FF EF 40…", "out 9F 00…, in FF EF…"]);
+        assert_eq!(cut.last().map(String::as_str), Some("out 9F…"), "a byte says more than a count of words");
+        assert!(TransferDescriber.shortened(&[]).is_empty(), "no bytes are no transfer");
     }
 
     #[test]

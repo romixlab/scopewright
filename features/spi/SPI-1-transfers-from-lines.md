@@ -8,6 +8,7 @@ code:
   - crates/contracts/sw_items/src/spi_text.rs
   - crates/decoders/sw_decode_spi/src
   - crates/domain/sw_spi/src/transfer.rs
+  - crates/domain/sw_spi/src/cut.rs
 tests:
   - crates/decoders/sw_decode_spi/tests/it/main.rs
   - crates/tests/sw_commands_tests/tests/it/logic.rs
@@ -27,4 +28,5 @@ agents:
 - A word that is not finished says how many bits it has. A bit read from an unknown level is unknown, never 0.
 - Data is decided over the last quarter of a half period before the clock's edge.
 - A transfer whose begin or end was not recorded says so. One of more than 512 words goes on in the next item.
+- A transfer is labelled by its words out and in. On a narrow span both sides are cut to the words that fit, `out 9F…, in FF…`.
 - Noise: pulses up to 11 % of a half period, one in each half period, are read without an error.

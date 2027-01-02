@@ -109,6 +109,12 @@ impl SpiTransferOwned {
     /// empty for a side nobody watched.
     #[must_use]
     pub fn side_text(&self, of: impl Fn(&SpiWord) -> Option<SpiBits>) -> String {
+        self.side_words(of).join(" ")
+    }
+
+    /// The words of the side `of` picks, each as [Self::side_text] writes it.
+    #[must_use]
+    pub fn side_words(&self, of: impl Fn(&SpiWord) -> Option<SpiBits>) -> Vec<String> {
         let word = |word: &SpiWord| {
             let text = of(word)?.text(self.word);
             Some(if word.is_unfinished(self.word) {
@@ -117,7 +123,7 @@ impl SpiTransferOwned {
                 text
             })
         };
-        self.words.iter().filter_map(word).collect::<Vec<_>>().join(" ")
+        self.words.iter().filter_map(word).collect()
     }
 
     /// The transfer in one line: `out 9F 00, in FF EF`; how it ended when it was not done.
