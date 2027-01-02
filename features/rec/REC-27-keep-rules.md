@@ -83,7 +83,8 @@ Keeping by hand:
 
 Limits:
 
-- A project that moved from memory to a file by itself, as memory ran short, lets go of nothing until it is opened anew.
+- A project that moved from memory to a file while it recorded, by itself as memory ran short or by a save, lets go of nothing:
+  the head says `no effect`. Saved again once nothing is recorded or computed, it goes on in the file and the rule works.
 - A rule begins with a recording. One set while the track records begins with the next, unless that recording began under a
   rule. Changing or clearing it takes effect at once.
 - Values that hold until the next, such as levels and states, take no rule.

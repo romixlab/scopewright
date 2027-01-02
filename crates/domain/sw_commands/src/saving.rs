@@ -13,7 +13,8 @@
 //! anything written to the tapes during the copy, the copy is made again with the tapes held, so nothing is lost.
 //!
 //! A project kept as a folder of pieces, saved by 0.28 and earlier, is joined into one file under its name first
-//! ([crate::joining]): at a save once no recording runs, and before a copy.
+//! ([crate::joining]): at a save once no recording runs, and before a copy. At such a save a store that moved from memory to the
+//! project's file is opened from there too, as only then a keep rule works in it ([joining::opened_in_place]).
 
 use crate::joining;
 use crate::project::{self, NO_FILES, Saved};
@@ -191,6 +192,7 @@ pub(crate) async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId),
         joining::join(session, &captures)?;
         sw_jobs::recipes::resume((session, actor));
     }
+    joining::opened_in_place(session, (job, actor));
     state::moved(session);
     Ok(())
 }
@@ -217,6 +219,7 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), (file, layo
     if let Some(project) = locked(&session.project).as_mut() {
         project.settle(Some(saved), None);
     }
+    joining::opened_in_place(session, (job, actor));
     state::moved(session);
     Ok(())
 }

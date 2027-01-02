@@ -415,3 +415,31 @@ async fn a_rule_works_in_a_project_file_unless_it_wants_nothing_there() {
     let held = held(&bench).await;
     assert!(held.writes_window, "the newest part is on the disk: {held:?}");
 }
+
+/// A save while it records moves the project to its file, where the rule waits for a save that finds nothing recorded.
+#[tokio::test(start_paused = true)]
+async fn a_rule_of_a_project_saved_while_it_records_works_after_the_next_save() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let bench = Bench::on_files();
+    let track = known_track(&bench).await;
+    set(&bench, track, rule()).await.expect("set");
+    attach(&bench, "finder", &[CONSOLE]).await.expect("it attaches");
+    record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    let session = bench.served.session();
+    let file = crate::project::at(&kept.path().join("moved.wwt"));
+    session.project().save_as(&Bench::person(), file).await.expect("saved");
+    let works = |infos: Vec<KeepRuleInfoOwned>| infos.into_iter().map(|info| info.works).collect::<Vec<_>>();
+    assert_eq!(works(listed(&bench).await), [KeepWorks::OnDisk], "the recording went on as its store moved");
+
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    // the decoder comes to the end of the recording
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    session.project().save(&Bench::person()).await.expect("saved again");
+    assert_eq!(works(listed(&bench).await), [KeepWorks::NextRecording]);
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    bench.device.consoles()[0].receive("hello");
+    recorded(&bench, tape, 1).await;
+    let held = held(&bench).await;
+    let readers: Vec<&str> = held.readers.iter().map(|reader| reader.name.as_str()).collect();
+    assert_eq!(readers, ["decoder-1 Finder"], "it waits for the decoder in the file too: {held:?}");
+}
