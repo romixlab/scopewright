@@ -15,7 +15,7 @@ const UNNAMED: &str = "unnamed";
 const SHARED_BITS: u32 = 5;
 
 /// The texts, the first with the number 1.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Texts {
     all: Vec<String>,
     held: Bytes<u64>,

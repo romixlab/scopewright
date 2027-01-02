@@ -261,6 +261,22 @@ pub fn all(order: Order) -> Vec<u8> {
     file.finish()
 }
 
+/// A bit with two names, a vector and a number, which change at whole nanoseconds.
+pub fn whole() -> Vec<u8> {
+    let mut file = with_types(Order::Little);
+    file.enter(DESIGN, "top", &[]);
+    file.signal("clk", 1, [1]);
+    file.signal("bus", 4, 2..=9);
+    file.signal("n", 2, [10]);
+    file.enter(INSTANCE, "cpu", &[]);
+    file.signal("clk", 1, [1]);
+    file.leave();
+    file.leave();
+    file.all_at(0, &[&[LOW][..], &[X; 8], &signed(-70)].concat());
+    file.changes(5_000_000, &[(0, &[(1, &[HIGH])]), (7_000_000, &[(1, &[LOW]), (8, &[8])])]);
+    file.finish()
+}
+
 /// An array of two vectors, and a signal with the numbers of one of them.
 pub fn memory() -> Vec<u8> {
     let mut file = with_types(Order::Little);

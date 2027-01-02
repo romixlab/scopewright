@@ -117,7 +117,7 @@ pub(super) struct Type {
 }
 
 /// The types of a file.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Types {
     all: Vec<Type>,
     /// The place of each type that has a number, from 1 on. Types with the same values share one.

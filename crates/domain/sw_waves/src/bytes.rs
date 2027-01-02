@@ -120,7 +120,7 @@ impl<'b> Cursor<'b> {
 }
 
 /// The piece of a file that is at hand, behind what was left of the one before.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Feed {
     bytes: Vec<u8>,
     /// How much of them is read.

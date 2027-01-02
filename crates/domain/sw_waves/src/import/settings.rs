@@ -12,8 +12,8 @@ pub const SCOPES_FIELD: &str = "scopes";
 /// What is taken in of a file with waveforms, of any format.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq, Eq, Default))]
 pub struct WaveSettings<'i> {
-    /// The scopes whose signals are taken in, with those inside them, each by its path: `top.cpu`. Empty for all. At most
-    /// 1,000 signals are taken in at once.
+    /// The scopes whose signals are taken in, with those inside them, each by its path: `top.cpu`. Empty for all. The banks
+    /// take as many signals as the names of them fit into 2.5 MiB; of those that are a track each, at most 1,000 are taken in.
     pub scopes: RefVec<'i, &'i str>,
 }
 

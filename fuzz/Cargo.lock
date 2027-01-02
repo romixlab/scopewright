@@ -2234,6 +2234,7 @@ dependencies = [
  "ww_i2c",
  "ww_logic_analyzer",
  "ww_si",
+ "ww_tape",
  "ww_uart",
  "zip",
 ]
@@ -3795,6 +3796,7 @@ name = "sw_waves"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_reader_module",
+ "eventfull_time",
  "flate2",
  "inventory",
  "lz4_flex",

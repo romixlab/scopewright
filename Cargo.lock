@@ -15197,6 +15197,7 @@ dependencies = [
  "eventfull_table_host",
  "eventfull_table_testkit",
  "eventfull_testalloc",
+ "eventfull_time",
  "flate2",
  "inventory",
  "lz4_flex",

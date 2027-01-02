@@ -4,7 +4,7 @@ use super::super::controls::{Field, cell, row_height};
 use super::readers::Readers;
 use super::words::{counted, sentence};
 use egui::{Checkbox, Label, Role, ScrollArea, Ui, WidgetInfo};
-use eventfull_reader_api::FoundOwned;
+use eventfull_reader_api::{FoundOwned, FoundTrackOwned};
 use std::collections::BTreeSet;
 use sw_items::wave::{WAVE_PATH_MAX, WAVE_SCOPES_MAX, WAVE_SCOPES_PATH, WaveScopeOwned, WaveScopesOwned};
 use ve_theme::props::{hint, notice};
@@ -12,6 +12,7 @@ use ve_theme::{Tip, Tokens, Tone};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;
+use ww_tape::TrackKindOwned;
 
 /// How many scopes are in view at once.
 const SCOPES_IN_VIEW: usize = 9;
@@ -40,9 +41,17 @@ pub(super) fn of(found: &FoundOwned, before: Option<&Waves>) -> Option<Waves> {
     let about = recording.about.as_ref().filter(|about| about.ty.path == WAVE_SCOPES_PATH)?;
     Some(Waves {
         listed: WaveScopesOwned::from_ww_bytes_owned(&about.value).ok()?,
-        taken: Count::new(recording.tracks.len() as u64),
+        taken: Count::new(recording.tracks.iter().map(lanes).sum()),
         find: before.map_or_else(String::new, |before| before.find.clone()),
     })
+}
+
+/// How many lanes `track` becomes: one for each signal of a bank.
+fn lanes(track: &FoundTrackOwned) -> u64 {
+    match &track.def.kind {
+        TrackKindOwned::Levels(bank) => bank.signals.len() as u64,
+        _ => 1,
+    }
 }
 
 /// The scope of `picks` that the one at `path` lies in.

@@ -86,14 +86,16 @@ enum Next {
 }
 
 /// Reads the definitions.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Head {
     feed: Feed,
     state: State,
+    /// The step that the tracks count in, once [Self::settle] has it.
+    grain: Step,
 }
 
 /// Where the reading stands.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct State {
     next: Next,
     order: Order,
@@ -125,7 +127,7 @@ impl Head {
             types: Types::default(),
             names: Names::new(picks),
         };
-        Self { feed: Feed::default(), state }
+        Self { feed: Feed::default(), state, grain: step() }
     }
 
     /// Reads the next `piece` of the file, the last one where `is_last`. Whether the definitions are whole; then it takes no
@@ -160,7 +162,19 @@ impl Head {
 
     /// The step of the times: a femtosecond.
     pub fn step(&self) -> Step {
-        Step::of_exponent(STEP).expect("a femtosecond is a step")
+        step()
+    }
+
+    /// The step that the tracks count in: the nanosecond where no change lies between two, else a femtosecond.
+    pub fn grain(&self) -> Step {
+        self.grain
+    }
+
+    /// Says whether a change lies between two nanoseconds, which the definitions do not. Then each signal is a track of its
+    /// own, as no bank keeps such a time.
+    pub fn settle(&mut self, is_fine: bool) {
+        self.grain = if is_fine { step() } else { Step::default() };
+        self.state.names.signals.settle(self.grain);
     }
 
     /// The signals that the file defines.
@@ -184,6 +198,11 @@ impl Head {
         let Names { signals, shown, numbers, .. } = names;
         Layout { order, texts, types, signals, shown, numbers }
     }
+}
+
+/// The step of every file: a femtosecond.
+fn step() -> Step {
+    Step::of_exponent(STEP).expect("a femtosecond is a step")
 }
 
 impl State {
