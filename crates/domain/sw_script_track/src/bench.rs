@@ -7,7 +7,8 @@ mod plan;
 use crate::bench_state::Told;
 use crate::entries::{EntriesArea, Reply};
 use crate::host::TrackHost;
-use crate::track::{By, Track};
+use crate::stage::still_here;
+use crate::track::{By, NotStarted, Track};
 use going::BenchRun;
 use plan::{Step, plan};
 use std::sync::Arc;
@@ -92,12 +93,14 @@ pub(crate) async fn start<H: TrackHost>(area: &EntriesArea<'_, H>, cx: &CallCont
     if is_recording {
         return Err(CallError::Api(EntriesError::AlreadyRecords));
     }
-    let cx = area.host.context(by.connection, project);
+    let cx = area.host.context(by.who.connection, project);
     let api = area.host.caller(&cx);
     let steps = plan(area, (&cx, &api), (&*session, by), span).await?;
     if steps.is_empty() {
         return Err(CallError::Api(EntriesError::NoSpan));
     }
+    // the plan was read meanwhile
+    is_here(&**area.host, by).map_err(|why| Error::denied(why))?;
     let track = Arc::clone(&claim.0);
     locked(&track.bench.state).told = Some(Told {
         span,
@@ -140,19 +143,31 @@ pub(crate) async fn start<H: TrackHost>(area: &EntriesArea<'_, H>, cx: &CallCont
 /// started the script.
 fn asker<H: TrackHost>(host: &H, cx: &CallContext) -> Result<(By, ActorId), Error> {
     let actors = host.actors();
+    let gone = || Error::denied("who asked for the run is gone");
+    let who = actors.arrived(connection(cx)).ok_or_else(gone)?;
     let me = actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     let Some(starter) = host.scripting().runs.starter_of(me.id) else {
-        let by = By {
-            connection: connection(cx),
-            is_agents: me.kind != ActorKind::Person,
-        };
+        let by = By { who, is_agents: me.kind != ActorKind::Person };
         return Ok((by, me.id));
     };
     let is_theirs = |connection: &Connection| actors.me(*connection).is_ok_and(|me| me.id == starter);
     let found = actors.connections().into_iter().find(is_theirs);
     let connection = found.ok_or_else(|| Error::denied("who started the script is gone"))?;
     let is_person = actors.get(starter).is_some_and(|starter| starter.kind == ActorKind::Person);
-    Ok((By { connection, is_agents: !is_person }, starter))
+    let who = actors.arrived(connection).ok_or_else(gone)?;
+    Ok((By { who, is_agents: !is_person }, starter))
+}
+
+/// Whether whoever the run is for is still there and may go on.
+///
+/// # Errors
+///
+/// Why not: nothing more is done in their name then.
+fn is_here<H: TrackHost>(host: &H, by: By) -> Result<(), String> {
+    still_here(host, by.who).map_err(|why| match why {
+        NotStarted::Refused(why) => why,
+        other => format!("{other:?}"),
+    })
 }
 
 /// Starts a recording on a tape of its own from every source there is; its run and when it began.

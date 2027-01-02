@@ -10,7 +10,7 @@ use crate::list::{Held, held};
 use crate::stretch;
 use crate::track::{By, NotStarted, Track};
 use std::sync::{Arc, Mutex, Weak};
-use sw_actors::{Arrival, Connection, ProjectKey};
+use sw_actors::{Arrived, Connection, ProjectKey};
 use sw_api_types::{ActorId, ActorKind, SessionTime};
 use sw_script_api::{ENTRIES_MAX, EntrySkipped, ScriptRunId, ScriptsError};
 use sw_scripts::{Entering, Look, Prepared, ScriptHost, ScriptedSession as _};
@@ -42,12 +42,13 @@ pub fn play_told<H: TrackHost>(host: &Arc<H>, cx: &CallContext, told: PlayTold) 
     if me.kind != ActorKind::Person {
         return Err(Error::denied("the window with the timeline alone tells how it plays"));
     }
+    let window = host.actors().arrived(connection(cx)).ok_or_else(|| Error::denied("the window closed"))?;
     let by = match told {
-        PlayTold::Playing(course) | PlayTold::Corrected(course) => by(&**host, connection(cx), course.asked_by),
+        PlayTold::Playing(course) | PlayTold::Corrected(course) => by(&**host, window, course.asked_by),
         PlayTold::Paused | PlayTold::Unknown(_) => None,
     };
     let project = session.key();
-    host.tracks().told_from(connection(cx), project);
+    host.tracks().told_from(window, project);
     let track = host.tracks().of(project);
     if matches!(told, PlayTold::Paused | PlayTold::Unknown(_)) {
         track.rests(host.clock().now(), host.cursor(&session));
@@ -63,11 +64,11 @@ pub fn play_told<H: TrackHost>(host: &Arc<H>, cx: &CallContext, told: PlayTold) 
     Ok(())
 }
 
-/// Whose play it is that `asked_by` asked for, told by the window on `window`: a script plays for who started it. `None` once
+/// Whose play it is that `asked_by` asked for, told by `window`: a script plays for who started it. `None` once
 /// that one left.
-fn by<H: ScriptHost>(host: &H, window: Connection, asked_by: Option<ActorId>) -> Option<By> {
+fn by<H: ScriptHost>(host: &H, window: Arrived, asked_by: Option<ActorId>) -> Option<By> {
     let Some(mut actor) = asked_by else {
-        return Some(By { connection: window, is_agents: false });
+        return Some(By { who: window, is_agents: false });
     };
     if let Some(started_by) = host.scripting().runs.starter_of(actor) {
         actor = started_by;
@@ -75,10 +76,10 @@ fn by<H: ScriptHost>(host: &H, window: Connection, asked_by: Option<ActorId>) ->
     let of = |connection: &Connection| host.actors().me(*connection).is_ok_and(|me| me.id == actor);
     let is_person = host.actors().get(actor)?.kind == ActorKind::Person;
     if is_person {
-        return Some(By { connection: window, is_agents: false });
+        return Some(By { who: window, is_agents: false });
     }
     let connection = host.actors().connections().into_iter().find(of)?;
-    Some(By { connection, is_agents: true })
+    Some(By { who: host.actors().arrived(connection)?, is_agents: true })
 }
 
 /// The entries read last, with the state of the project they were read in.
@@ -96,7 +97,7 @@ impl<H: TrackHost> Playing<H> {
         let host = self.host.upgrade()?;
         // a window that is gone tells no pause
         let window = host.tracks().of(self.project).window()?;
-        host.actors().me(window).ok()?;
+        host.actors().is_here(window).then_some(())?;
         let session = host.session(self.project.session).filter(|session| session.key() == self.project)?;
         Some((host, session))
     }
@@ -197,40 +198,39 @@ async fn start<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &A
     let Some(by) = track.by() else {
         return Err(NotStarted::Refused("who asked to play is gone".to_owned()));
     };
-    start_for(host, session, track, met, (by, None)).await
+    start_for(host, session, track, met, by).await
 }
 
-/// Whether the caller that `by` names is still the one of `arrival`, and was not stopped since.
+/// Whether `who` is still there and may go on: asked before each thing done in its name after its call.
 ///
 /// # Errors
 ///
 /// That it is not: nobody else's rights stand in for theirs.
-fn still_here<H: TrackHost>(host: &H, by: By, arrival: Arrival) -> Result<(), NotStarted> {
+pub(crate) fn still_here<H: ScriptHost>(host: &H, who: Arrived) -> Result<(), NotStarted> {
     let gone = |why: &str| Err(NotStarted::Refused(why.to_owned()));
-    if host.actors().arrival(by.connection) != Some(arrival) {
-        return gone("who began the recording is gone");
+    if !host.actors().is_here(who) {
+        return gone("who it was to start for is gone");
     }
-    match host.actors().me(by.connection) {
+    match host.actors().me(who.connection) {
         Ok(me) if !me.stopped => Ok(()),
-        _ => gone("who began the recording was stopped"),
+        _ => gone("who it was to start for was stopped"),
     }
 }
 
-/// Starts the script of `met` for `by`: with an arrival, only while that very caller is there.
+/// Starts the script of `met` for `by`, while that very caller is there.
 pub(crate) async fn start_for<H: TrackHost>(
     host: &Arc<H>,
     session: &Arc<H::Session>,
     track: &Arc<Track>,
     met: &Met,
-    (by, arrival): (By, Option<Arrival>),
+    by: By,
 ) -> Result<ScriptRunId, NotStarted> {
-    let is_here = || arrival.map_or(Ok(()), |arrival| still_here(&**host, by, arrival));
-    is_here()?;
+    still_here(&**host, by.who)?;
     let area = EntriesArea::new(host);
     let entry = entry_of::<H>(session, met).ok_or(NotStarted::Skipped(EntrySkipped::Changed))?;
     let why = Mutex::new(None);
     let is_there = || track.is_there(met).then_some(()).ok_or(NotStarted::Left);
-    let may = |look: &Look| match is_here()
+    let may = |look: &Look| match still_here(&**host, by.who)
         .and_then(|()| is_there())
         .and_then(|()| allowed(&area, session, (by, met), (&entry, look)))
     {
@@ -242,7 +242,7 @@ pub(crate) async fn start_for<H: TrackHost>(
     };
     let joined = |actor| joins(host, session, track, (by, met), actor);
     let entering = Entering { may: Some(Box::new(may)), seen: None, joined: Box::new(joined) };
-    let cx = host.context(by.connection, session.key());
+    let cx = host.context(by.who.connection, session.key());
     let run = area.scripts().enter(&cx, met.entry.script, entering).await;
     run.map_err(|error| match error {
         CallError::Api(ScriptsError::Unseen) => locked(&why).take().unwrap_or(NotStarted::Skipped(EntrySkipped::Changed)),
@@ -271,9 +271,10 @@ fn joins<H: TrackHost>(host: &Arc<H>, session: &H::Session, track: &Track, (by, 
 /// Makes the script of `met` ready for `by`. `None` when it may not start as it is now, and when no process is free: what is
 /// to be said of that is said at its time.
 async fn make_ready<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, (by, met): (By, &Met)) -> Option<Prepared> {
+    still_here(&**host, by.who).ok()?;
     let area = EntriesArea::new(host);
     let entry = entry_of::<H>(session, met)?;
-    let cx = host.context(by.connection, session.key());
+    let cx = host.context(by.who.connection, session.key());
     let look = area.scripts().look(&cx, met.entry.script).await.ok()?;
     allowed(&area, session, (by, met), (&entry, &look)).ok()?;
     area.scripts().prepare(&cx, met.entry.script).await.ok()
@@ -291,7 +292,8 @@ fn let_go<H: TrackHost>(
     let Some(entry) = entry_of::<H>(session, met) else {
         return Some(Err(NotStarted::Skipped(EntrySkipped::Changed)));
     };
-    if let Err(why) = allowed(&EntriesArea::new(host), session, (by, met), (&entry, ready.look())) {
+    let may = still_here(&**host, by.who).and_then(|()| allowed(&EntriesArea::new(host), session, (by, met), (&entry, ready.look())));
+    if let Err(why) = may {
         return Some(Err(why));
     }
     joins(host, session, track, (by, met), ready.actor());

@@ -1,16 +1,16 @@
 //! What became of the reports that were filled in: who asked for each, and no more than that of what the person did.
 
 use std::collections::VecDeque;
-use sw_actors::Connection;
+use sw_actors::Arrived;
 use sw_report_api::{DraftId, DraftOutcome};
 
 /// Most drafts remembered; the oldest that is not open goes first.
 pub(crate) const DRAFTS_MAX: usize = 32;
 
-/// A report filled in by `owner`.
+/// A report filled in by `owner`, and by nobody who gets its connection later.
 struct Draft {
     id: DraftId,
-    owner: Connection,
+    owner: Arrived,
     outcome: DraftOutcome,
 }
 
@@ -24,7 +24,7 @@ pub(crate) struct Drafts {
 
 impl Drafts {
     /// The draft of `owner` that is before the person, or a new one; whether it is new.
-    pub(crate) fn open(&mut self, owner: Connection) -> (DraftId, bool) {
+    pub(crate) fn open(&mut self, owner: Arrived) -> (DraftId, bool) {
         let open = |draft: &&Draft| draft.owner == owner && draft.outcome == DraftOutcome::Open;
         if let Some(draft) = self.known.iter().rev().find(open) {
             return (draft.id, false);
@@ -54,7 +54,7 @@ impl Drafts {
     }
 
     /// What became of the draft `id`, for its owner alone.
-    pub(crate) fn outcome(&self, id: DraftId, owner: Connection) -> Option<DraftOutcome> {
+    pub(crate) fn outcome(&self, id: DraftId, owner: Arrived) -> Option<DraftOutcome> {
         self.known.iter().find(|draft| draft.id == id && draft.owner == owner).map(|draft| draft.outcome)
     }
 }

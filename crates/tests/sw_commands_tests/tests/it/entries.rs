@@ -2,6 +2,7 @@
 //! play starts.
 
 use crate::Bench;
+use crate::newcomer::replaces_the_agent;
 use crate::project::at;
 use crate::scripts::{CYCLE, agent, person, text, with_scripts};
 use std::time::{Duration, Instant};
@@ -163,4 +164,44 @@ async fn an_entry_is_undone_and_goes_with_the_project() {
     plays(&bench, None).await;
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert_eq!(entry(&bench).state, ScriptEntryStateOwned::Idle, "it stays silent");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_an_agent_plays_starts_for_nobody_who_gets_its_connection() {
+    let bench = with_scripts(Bench::new());
+    let script = agent(&bench).program("print 1").await;
+    put(&bench, &Bench::agent(), script, 5).await;
+    plays(&bench, Some(Bench::agent_id())).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    replaces_the_agent(&bench);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let state = settled(&bench).await;
+    assert!(matches!(state, ScriptEntryStateOwned::Refused { .. }), "{state:?}");
+    let runs = bench.served.scripts().runs(&Bench::person()).await.expect("readable");
+    assert!(runs.is_empty(), "{runs:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn play_ends_with_its_window_also_when_another_one_opens() {
+    let bench = with_scripts(Bench::new());
+    let cx = Bench::person();
+    let script = person(&bench).program("print 1").await;
+    put(&bench, &cx, script, 5).await;
+    let window = bench.commands.window().expect("a window");
+    let connection = window.connection();
+    let course = PlayCourse {
+        at: seconds(0),
+        when: bench.commands.now(),
+        speed: 1,
+        looped: None,
+        until: None,
+        asked_by: None,
+    };
+    let told = bench.served.view().set_play(&cx.with_connection(connection), PlayTold::Playing(course)).await;
+    told.expect("the window tells it");
+    drop(window);
+    let next = bench.commands.window().expect("another window");
+    assert_eq!(next.connection(), connection, "it gets the number");
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert_eq!(entry(&bench).state, ScriptEntryStateOwned::Idle, "nobody told that it plays");
 }

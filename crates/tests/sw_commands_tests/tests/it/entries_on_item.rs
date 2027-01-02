@@ -1,18 +1,18 @@
 //! Entries whose scripts an item of a recording starts (SCR-15): once or so often in a minute, and with whose rights.
 
+use crate::Bench;
 use crate::can_project::{FRAMES, adapter, records};
 use crate::lane_filters::frames_of;
+use crate::newcomer::replaces_the_agent;
 use crate::project::at;
 use crate::reads::span;
 use crate::record::sources;
 use crate::scripts::{person, text};
-use crate::{AGENT, Bench};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use sw_actors::Joining;
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorKind, Face, TapeRun, TrackId};
+use sw_api_types::{TapeRun, TrackId};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_can_bus::FakeCanBus;
 use sw_script_api::entries::Entries as _;
@@ -249,19 +249,30 @@ async fn an_agents_trigger_asks_as_the_agent_would() {
     no_newcomer_stands_in(&bench, &device).await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_was_stopped_starts_nothing_more() {
+    let (bench, device, track) = bench().await;
+    put(&bench, TELLS, (&wanted(track), EntryPasses::Once)).await;
+    record_as_agent(&bench).await;
+    counts(&bench, true, (0, 0)).await;
+    bench.served.actors().stop(&Bench::person(), Some(Bench::agent_id())).await.expect("stopped");
+    receives(&device, 10, WANTED);
+    let from = Instant::now();
+    let why = loop {
+        if let ScriptEntryStateOwned::Refused { why } = state(&bench) {
+            break why;
+        }
+        turn(from).await;
+    };
+    assert!(why.as_str().contains("was stopped"), "{why:?}");
+    ran(&bench, 0).await;
+}
+
 /// The agent arms the entry again and leaves, and another caller gets the number of its connection: a match starts nothing.
 async fn no_newcomer_stands_in(bench: &Bench, device: &FakeCanBus) {
     record_as_agent(bench).await;
     counts(bench, true, (0, 0)).await;
-    let actors = bench.commands.actors();
-    actors.leave(AGENT);
-    let newcomer = Joining {
-        name: "other",
-        kind: ActorKind::Agent,
-        face: Face::Mcp,
-        client: None,
-    };
-    actors.join(AGENT, &newcomer, bench.commands.now()).expect("the number is free");
+    replaces_the_agent(bench);
     receives(device, 20, WANTED);
     let from = Instant::now();
     while !matches!(state(bench), ScriptEntryStateOwned::Refused { .. }) {

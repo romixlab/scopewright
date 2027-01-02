@@ -10,7 +10,7 @@ use crate::stretch::{Stretches, is_stretch};
 use crate::whereabouts::{CameFrom, Rest};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
-use sw_actors::{Connection, ProjectKey};
+use sw_actors::{Arrived, ProjectKey};
 use sw_api_types::{ActorId, EntryRef, SessionId, SessionTime};
 use sw_script_api::{
     ENTRIES_MAX, EntriesSwitch, EntryHere, EntrySkipped, MESSAGE_MAX, RUNS_KEPT_MAX, ScriptEntryStateOwned, ScriptRunId, ScriptRunOwned,
@@ -36,8 +36,8 @@ impl Tracks {
         Arc::clone(locked(&self.0).entry(project).or_default())
     }
 
-    /// Notes that the window on `window` tells how `project` plays: a window plays one project, so it left the others.
-    pub(crate) fn told_from(&self, window: Connection, project: ProjectKey) {
+    /// Notes that `window` tells how `project` plays: a window plays one project, so it left the others.
+    pub(crate) fn told_from(&self, window: Arrived, project: ProjectKey) {
         let left: Vec<_> = {
             let tracks = locked(&self.0);
             let others = tracks.iter().filter(|(of, track)| **of != project && track.window() == Some(window));
@@ -62,8 +62,8 @@ impl Tracks {
 /// Whose play it is: the entries it meets start for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct By {
-    /// The connection the scripts start for.
-    pub connection: Connection,
+    /// The caller the scripts start for, and nobody who gets its connection later.
+    pub who: Arrived,
     /// An agent asked for it: its own permissions decide, and no agreement of the person's counts.
     pub is_agents: bool,
 }
@@ -118,7 +118,7 @@ struct State {
     engine: Engine,
     by: Option<By>,
     /// The window that told last how the timeline plays.
-    window: Option<Connection>,
+    window: Option<Arrived>,
     off: Option<Off>,
     /// Whether a task follows play.
     is_followed: bool,
@@ -197,7 +197,7 @@ impl Track {
     }
 
     /// The window that told last how the timeline plays.
-    pub(crate) fn window(&self) -> Option<Connection> {
+    pub(crate) fn window(&self) -> Option<Arrived> {
         locked(&self.state).window
     }
 

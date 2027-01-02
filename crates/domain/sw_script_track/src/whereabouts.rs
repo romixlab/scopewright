@@ -65,7 +65,6 @@ mod tests {
     use crate::fake::FakePlay;
     use crate::track::Track;
     use crate::{By, Entry, Met};
-    use sw_actors::Connection;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_api_types::{ActorId, EntryRef, SessionTime, TimeRange};
     use sw_script_api::{EntryHere, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, ScriptId};
@@ -107,7 +106,7 @@ mod tests {
     }
 
     fn tell(track: &Track, told: PlayTold) {
-        let by = By { connection: Connection::LOCAL, is_agents: false };
+        let by = By { who: crate::fake::somebody(), is_agents: false };
         let _starts_task = track.told(told, Some(by));
     }
 

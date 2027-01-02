@@ -6,13 +6,19 @@ use crate::track::{By, NotStarted, Track};
 use core::task::{Context, Poll, Waker};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use sw_actors::Connection;
+use sw_actors::{Actors, Arrived, Connection, Settings};
 use sw_api_types::{EntryRef, SessionTime};
 use sw_script_api::ScriptRunId;
 use sw_session_host::lock::locked;
 use sw_view_api::PlayTold;
 use wire_weaver::call::BoxFuture;
 use ww_si::Nanos;
+
+/// A caller: the person of an app of its own, the same one each time.
+pub(crate) fn somebody() -> Arrived {
+    let actors = Actors::new("roman", Settings::default(), SessionTime::default()).expect("a good name");
+    actors.arrived(Connection::LOCAL).expect("the person joined")
+}
 
 /// What the stage holds and saw.
 #[derive(Default)]
@@ -79,7 +85,7 @@ impl FakeStage {
 impl FakePlay {
     /// Tells how the timeline plays, for a person or an agent, and lets the task look.
     pub fn told(&mut self, told: PlayTold, is_agents: bool) {
-        let by = By { connection: Connection::LOCAL, is_agents };
+        let by = By { who: somebody(), is_agents };
         if self.track.told(told, Some(by)) {
             self.task = Some(Box::pin(follow(self.stage.clone(), self.track.clone())));
         }

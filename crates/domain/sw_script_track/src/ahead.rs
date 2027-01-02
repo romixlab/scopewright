@@ -144,12 +144,14 @@ impl<P> Slot<P> {
 mod tests {
     use super::*;
     use crate::engine::Entry;
+    use crate::fake::somebody;
     use std::sync::Arc;
-    use sw_actors::Connection;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen};
 
-    const PERSON: By = By { connection: Connection::LOCAL, is_agents: false };
+    fn person() -> By {
+        By { who: somebody(), is_agents: false }
+    }
 
     fn time(at: i64) -> SessionTime {
         SessionTime::new(Nanos::new(at))
@@ -174,7 +176,7 @@ mod tests {
     /// A run made ready for `met`, held by `ahead` alone: it ended when nobody else holds it.
     fn ready(ahead: &Ahead<Arc<()>>, met: &Met) -> Arc<()> {
         let run = Arc::new(());
-        let turn = ahead.begins(met, PERSON).expect("nothing is under way for it");
+        let turn = ahead.begins(met, person()).expect("nothing is under way for it");
         ahead.made(turn, Some(run.clone()));
         run
     }
@@ -187,29 +189,29 @@ mod tests {
     fn one_run_is_made_ready_for_a_start_and_taken_once() {
         let ahead = Ahead::default();
         let run = ready(&ahead, &met(1, 100));
-        assert_eq!(ahead.begins(&met(1, 101), PERSON), None, "a corrected course wants no other run");
-        let taken = ahead.take(&met(1, 101), PERSON).expect("it stands ready");
+        assert_eq!(ahead.begins(&met(1, 101), person()), None, "a corrected course wants no other run");
+        let taken = ahead.take(&met(1, 101), person()).expect("it stands ready");
         assert!(Arc::ptr_eq(&taken, &run), "the one that was made");
-        assert_eq!(ahead.take(&met(1, 101), PERSON), None);
-        assert!(ahead.begins(&met(1, 300), PERSON).is_some(), "the next pass of a loop has its own");
+        assert_eq!(ahead.take(&met(1, 101), person()), None);
+        assert!(ahead.begins(&met(1, 300), person()).is_some(), "the next pass of a loop has its own");
     }
 
     #[test]
     fn at_most_two_stand_ready() {
         let ahead = Ahead::default();
         let (first, _second) = (ready(&ahead, &met(1, 100)), ready(&ahead, &met(2, 200)));
-        assert_eq!(ahead.begins(&met(3, 300), PERSON), None);
+        assert_eq!(ahead.begins(&met(3, 300), person()), None);
         ahead.keep(&[met(2, 200).entry.entry]);
         assert!(is_over(&first), "one that is not due any more ends");
-        assert!(ahead.begins(&met(3, 300), PERSON).is_some(), "it leaves its place");
+        assert!(ahead.begins(&met(3, 300), person()).is_some(), "it leaves its place");
     }
 
     #[test]
     fn a_run_that_comes_too_late_ends() {
         let ahead = Ahead::default();
-        let turn = ahead.begins(&met(1, 100), PERSON).expect("nothing is under way for it");
-        assert_eq!(ahead.take(&met(1, 100), PERSON), None, "it is not ready at its time");
-        let next = ahead.begins(&met(1, 200), PERSON).expect("the next pass");
+        let turn = ahead.begins(&met(1, 100), person()).expect("nothing is under way for it");
+        assert_eq!(ahead.take(&met(1, 100), person()), None, "it is not ready at its time");
+        let next = ahead.begins(&met(1, 200), person()).expect("the next pass");
         let run = Arc::new(());
         ahead.made(turn, Some(run.clone()));
         assert!(is_over(&run), "the late one is not taken for the next");
@@ -221,13 +223,13 @@ mod tests {
     #[test]
     fn a_run_made_for_another_start_ends() {
         let ahead = Ahead::default();
-        let agent = By { connection: Connection(7), is_agents: true };
+        let agent = By { is_agents: true, ..person() };
         let run = ready(&ahead, &met(1, 100));
         assert_eq!(ahead.take(&met(1, 100), agent), None, "an agent plays by its own permissions");
         assert!(is_over(&run), "nobody else gets it");
         let run = ready(&ahead, &met(1, 100));
         assert!(
-            ahead.begins(&Met { speed: 2, ..met(1, 100) }, PERSON).is_some(),
+            ahead.begins(&Met { speed: 2, ..met(1, 100) }, person()).is_some(),
             "another speed is asked about again"
         );
         assert!(is_over(&run), "the one for the old speed ends");
@@ -236,10 +238,10 @@ mod tests {
     #[test]
     fn what_did_not_work_is_tried_again_for_another_time_only() {
         let ahead = Ahead::<Arc<()>>::default();
-        let turn = ahead.begins(&met(1, 100), PERSON).expect("nothing is under way for it");
+        let turn = ahead.begins(&met(1, 100), person()).expect("nothing is under way for it");
         ahead.made(turn, None);
-        assert_eq!(ahead.begins(&met(1, 100), PERSON), None);
-        assert_eq!(ahead.take(&met(1, 100), PERSON), None);
-        assert!(ahead.begins(&met(1, 200), PERSON).is_some());
+        assert_eq!(ahead.begins(&met(1, 100), person()), None);
+        assert_eq!(ahead.take(&met(1, 100), person()), None);
+        assert!(ahead.begins(&met(1, 200), person()).is_some());
     }
 }

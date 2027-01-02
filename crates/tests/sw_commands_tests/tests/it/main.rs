@@ -98,6 +98,7 @@ mod memory;
 mod module_entries;
 mod moved;
 mod moves;
+mod newcomer;
 mod newer;
 mod observed;
 mod ogg;

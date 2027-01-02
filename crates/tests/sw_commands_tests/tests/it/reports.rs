@@ -1,6 +1,7 @@
 //! `reports` through the gate (PLAT-80): anyone fills a report in, the person alone sends it.
 
 use crate::Bench;
+use crate::newcomer::replaces_the_agent;
 use crate::session::refused;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
@@ -121,4 +122,16 @@ async fn an_area_not_given_to_the_agent_is_in_no_report() {
         .expect("the person sees every area");
     let filled = filled(&window);
     assert_eq!((filled[0].0.as_str(), filled[0].2), ("Mine", 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_draft_is_for_nobody_who_gets_the_connection_of_its_writer() {
+    let bench = Bench::new();
+    let _window = shown(&bench);
+    let reports = bench.served.reports();
+    let id = reports.draft(&Bench::agent(), draft("Empty view", vec![])).await.expect("the window is there");
+    replaces_the_agent(&bench);
+    assert_eq!(refused(reports.outcome(&Bench::agent(), id).await), Some(ReportError::UnknownDraft));
+    let next = reports.draft(&Bench::agent(), draft("Another", vec![])).await.expect("a new one");
+    assert_ne!(next, id, "its own draft");
 }

@@ -4,6 +4,7 @@
 //! The scripts run on threads of their own, so the clock of a test stands but for what the test moves: see [still].
 
 use crate::Bench;
+use crate::newcomer::replaces_the_agent;
 use crate::scripts::{agent, person, text};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -492,9 +493,8 @@ async fn one_run_at_a_time_and_play_starts_nothing_meanwhile() {
     assert_eq!(timeline.offs(), Vec::<u32>::new());
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_agents_run_asks_the_person_first() {
-    let timeline = Timeline::with(&[]).await;
+/// The agent puts a script that cycles the plug and has the span run, which the person lets it.
+async fn agent_starts(timeline: &Timeline) {
     let script = agent(&timeline.bench).program("cycle 100").await;
     let when = EntryWhen {
         runs: EntryRuns::InPlay,
@@ -512,9 +512,15 @@ async fn an_agents_run_asks_the_person_first() {
     let asks = tokio::spawn(async move { served.scripts().entries().bench(&Bench::agent(), span(), LATE_MAX).await });
     let pending = timeline.bench.pending().await;
     assert_eq!(pending[0].path.as_str(), "scripts.entries.bench");
-    assert!(!is_records(&timeline), "nothing goes on before the answer");
+    assert!(!is_records(timeline), "nothing goes on before the answer");
     timeline.bench.approve_next().await;
     asks.await.expect("the task ends").expect("it starts");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agents_run_asks_the_person_first() {
+    let timeline = Timeline::with(&[]).await;
+    agent_starts(&timeline).await;
     timeline.step(LEAD, 1).await;
     // its script's command is asked for as any of the agent's; the script runs on a thread of its own
     timeline.asked().await;
@@ -522,4 +528,17 @@ async fn an_agents_run_asks_the_person_first() {
     assert_eq!(timeline.offs(), Vec::<u32>::new());
     timeline.bench.served.scripts().entries().stop_all(&Bench::person()).await.expect("stopped");
     assert_eq!(timeline.over().await.state, BenchStateOwned::Stopped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_goes_on_for_nobody_who_gets_the_connection_of_its_caller() {
+    let timeline = Timeline::with(&[]).await;
+    agent_starts(&timeline).await;
+    replaces_the_agent(&timeline.bench);
+    let report = timeline.over().await;
+    let BenchStateOwned::Failed { why } = &report.state else {
+        panic!("it ends with its caller: {report:?}")
+    };
+    assert!(why.as_str().contains("is gone"), "{why:?}");
+    assert_eq!((timeline.language.seen(), timeline.offs()), (Seen::default(), Vec::new()), "nothing is sent");
 }

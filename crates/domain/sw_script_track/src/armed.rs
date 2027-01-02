@@ -88,14 +88,12 @@ fn begin<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &Arc<Tra
     let Some(before) = track.armed.begin(run) else { return };
     // those of a recording whose end nobody told
     stop_runs(host, before);
-    // read before who it is: a caller that comes in between is another one
-    let arrival = host.actors().arrival(by);
     let by = whose(&**host, by).filter(|_| track.off().is_none() && !entries::<H>(session).is_empty());
-    let (Some(by), Some(arrival)) = (by, arrival) else {
+    let Some(by) = by else {
         return track.armed.stop();
     };
     let began = host.clock().now();
-    let work = follow(Arc::downgrade(host), session.key(), (Of { run, by, arrival }, began));
+    let work = follow(Arc::downgrade(host), session.key(), (Of { run, by }, began));
     if let Err(error) = host.tasks().spawn(ARM_TASK, Box::pin(work)) {
         track.armed.stop();
         for entry in entries::<H>(session) {
@@ -107,9 +105,11 @@ fn begin<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &Arc<Tra
 
 /// For whom the scripts of a recording that `by` began start; `None` when a script began it, or that caller left.
 fn whose<H: ScriptHost>(host: &H, by: Connection) -> Option<By> {
+    // read before who it is: a caller that comes in between is another one
+    let who = host.actors().arrived(by)?;
     let me = host.actors().me(by).ok()?;
     let is_script = host.scripting().runs.starter_of(me.id).is_some();
-    (!is_script).then_some(By { connection: by, is_agents: me.kind != ActorKind::Person })
+    (!is_script).then_some(By { who, is_agents: me.kind != ActorKind::Person })
 }
 
 /// Stops the scripts of a recording that ended; the `on_end` of each runs.
@@ -311,7 +311,7 @@ async fn start_waiting<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, t
             continue;
         }
         track.armed.set(run, entry, Place::Starts);
-        match start_for(host, session, track, &met, (of.by, Some(of.arrival))).await {
+        match start_for(host, session, track, &met, of.by).await {
             Ok(started) => began(host, track, (run, &met), started),
             Err(NotStarted::Full) => {
                 track.armed.set(run, entry, Place::Waits);

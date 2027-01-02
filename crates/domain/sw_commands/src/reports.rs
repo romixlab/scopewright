@@ -11,6 +11,7 @@ use crate::ports::reports::ReportDesk;
 use crate::ports::reports::ReportFilled;
 use crate::process::Process;
 use std::sync::Arc;
+use sw_actors::Arrived;
 use sw_areas::AreaHold;
 use sw_pictures::PictureArea;
 use sw_report_api::{DraftId, DraftOutcome, REPORT_PART_MAX, REPORT_PATH_MAX, REPORT_RECEIPT_MAX, ReportDraftOwned, ReportError};
@@ -53,6 +54,11 @@ impl<'a> ReportsArea<'a> {
         desk.ask(asked).await.map_err(CallError::Api)
     }
 
+    /// Who calls.
+    fn caller(&self, cx: &CallContext) -> Result<Arrived, Error> {
+        self.process.actors.arrived(connection(cx)).ok_or_else(|| Error::denied("the caller left"))
+    }
+
     /// Holds on the areas of `draft`, each of which the caller may see.
     fn areas(&self, cx: &CallContext, draft: &ReportDraftOwned) -> Reply<Vec<AreaHold>> {
         let pictures = PictureArea::new(self.process);
@@ -67,8 +73,8 @@ impl<'a> ReportsArea<'a> {
 impl sw_report_api::Reports for ReportsArea<'_> {
     async fn draft(&self, cx: &CallContext, report: ReportDraftOwned) -> Reply<DraftId> {
         let areas = self.areas(cx, &report)?;
-        let owner = connection(cx);
-        let me = self.process.actors.me(owner).map_err(|e| Error::denied(e.to_string()))?;
+        let owner = self.caller(cx)?;
+        let me = self.process.actors.me(owner.connection).map_err(|e| Error::denied(e.to_string()))?;
         // before the window has it: the person may close it at once
         let (id, is_new) = locked(&self.process.drafts).open(owner);
         let filled = ReportFilled { id, by: me.name.to_string(), draft: report, areas };
@@ -80,7 +86,7 @@ impl sw_report_api::Reports for ReportsArea<'_> {
     }
 
     async fn outcome(&self, cx: &CallContext, draft: DraftId) -> Reply<DraftOutcome> {
-        let known = locked(&self.process.drafts).outcome(draft, connection(cx));
+        let known = locked(&self.process.drafts).outcome(draft, self.caller(cx)?);
         known.ok_or(CallError::Api(ReportError::UnknownDraft))
     }
 

@@ -18,6 +18,7 @@ code:
 tests:
   - crates/domain/sw_video/tests/it
   - crates/tests/sw_commands_tests/tests/it/videos.rs
+  - crates/tests/sw_commands_tests/tests/it/newcomer.rs
   - crates/product/scopewright/tests/it/video_live.rs
   - crates/product/scopewright/tests/it/video_private.rs
   - crates/product/scopewright/tests/it/video_floats.rs
@@ -37,6 +38,7 @@ agents:
   the person each time. Password fields, and tiles the agent may not see, are blank in every frame. So is what such a
   tile floats beyond itself, as a link card or a menu, and while one is in the window also every floating part that no tile owns.
   The lane and the view of a camera are blank too until the person lets the agent see frames (CAM-3).
+- A film begins and goes on only while the very caller who asked for it is connected.
 - The microphone is off by default. The person switches it on for one film and picks the card; an agent that wants it asks each
   time. Nothing listens before that. Voice and data are tracks of their own behind the mix.
 - An agent looks at a film with `frame` and `sheet`; `file` gives the path to the one who does something with the file itself.

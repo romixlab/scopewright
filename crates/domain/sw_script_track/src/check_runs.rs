@@ -3,7 +3,7 @@
 use crate::check_said::Said;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
-use sw_actors::Connection;
+use sw_actors::Arrived;
 use sw_analyses_api::{ResultLane, SCRIPTED_MAX, ScriptedInfoOwned};
 use sw_api_types::{EntryRef, RunId, TrackId};
 use sw_script_api::ENTRIES_MAX;
@@ -18,7 +18,7 @@ pub(crate) type Lane = (TrackId, ResultLane);
 pub(crate) struct Started {
     pub(crate) lane: Lane,
     pub(crate) job: JobId,
-    pub(crate) by: Connection,
+    pub(crate) by: Arrived,
     /// The stretch on the clock of its run: moving the recording leaves it as it is.
     pub(crate) ticks: Option<(i64, i64)>,
 }
@@ -42,7 +42,7 @@ struct Starting {
 #[derive(Debug, Default)]
 struct State {
     /// Those to start, the next first, and for whom.
-    queued: VecDeque<(EntryRef, Connection)>,
+    queued: VecDeque<(EntryRef, Arrived)>,
     /// The one that is starting, still queued.
     starting: Option<Starting>,
     started: HashMap<EntryRef, Started>,
@@ -51,7 +51,7 @@ struct State {
     /// Those that were stopped while they waited to start.
     stopped: HashSet<EntryRef>,
     /// Jobs to cancel.
-    to_stop: Vec<(JobId, Connection)>,
+    to_stop: Vec<(JobId, Arrived)>,
     said: HashMap<RunId, Said>,
     /// Whether a task starts what is queued.
     has_task: bool,
@@ -83,17 +83,22 @@ impl CheckRuns {
         }
     }
 
-    /// Queues `entries` for `by`. True when a task is to start them.
+    /// Queues `entries` for `by`. One that waits for a caller who `is_here` no more waits for `by` instead. True when a task is
+    /// to start them.
     #[must_use = "without a task none starts"]
-    pub(crate) fn queue(&self, entries: impl Iterator<Item = EntryRef>, by: Connection) -> bool {
+    pub(crate) fn queue(&self, entries: impl Iterator<Item = EntryRef>, by: Arrived, is_here: impl Fn(Arrived) -> bool) -> bool {
         let mut state = locked(&self.state);
         for entry in entries {
             state.stopped.remove(&entry);
             if let Some(starting) = state.starting.as_mut().filter(|starting| starting.entry == entry) {
                 starting.is_asked_again = true;
             }
-            if state.queued.len() < ENTRIES_MAX && state.queued.iter().all(|(queued, _)| *queued != entry) {
-                state.queued.push_back((entry, by));
+            let has_room = state.queued.len() < ENTRIES_MAX;
+            match state.queued.iter_mut().find(|(queued, _)| *queued == entry) {
+                Some((_, of)) if !is_here(*of) => *of = by,
+                Some(_) => {}
+                None if has_room => state.queued.push_back((entry, by)),
+                None => {}
             }
         }
         let starts = !state.has_task && !state.queued.is_empty();
@@ -111,7 +116,7 @@ impl CheckRuns {
     }
 
     /// The jobs to cancel, once.
-    pub(crate) fn take_stops(&self) -> Vec<(JobId, Connection)> {
+    pub(crate) fn take_stops(&self) -> Vec<(JobId, Arrived)> {
         std::mem::take(&mut locked(&self.state).to_stop)
     }
 
@@ -120,7 +125,7 @@ impl CheckRuns {
     }
 
     /// The next to start that is not among those `held` back. It stays queued until [Self::began].
-    pub(crate) fn next(&self, held: &HashSet<EntryRef>) -> Option<(EntryRef, Connection)> {
+    pub(crate) fn next(&self, held: &HashSet<EntryRef>) -> Option<(EntryRef, Arrived)> {
         let mut state = locked(&self.state);
         let next = state.queued.iter().find(|(entry, _)| !held.contains(entry)).copied();
         state.starting = next.map(|(entry, _)| Starting { entry, is_asked_again: false });
@@ -218,6 +223,7 @@ impl CheckRuns {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fake::somebody;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
 
     fn entry(ordinal: u64) -> EntryRef {
@@ -228,7 +234,7 @@ mod tests {
         Started {
             lane: (TrackId(2), ResultLane(lane)),
             job: JobId(lane),
-            by: Connection(1),
+            by: somebody(),
             ticks: None,
         }
     }
@@ -236,7 +242,7 @@ mod tests {
     #[test]
     fn one_that_starts_while_the_results_are_read_still_waits() {
         let runs = CheckRuns::default();
-        assert!(runs.queue([entry(1)].into_iter(), Connection(1)));
+        assert!(runs.queue([entry(1)].into_iter(), somebody(), |_| true));
         let (before, lanes) = runs.read_then(|| {
             // read just before its lane is made
             let lanes = 0;
@@ -265,8 +271,8 @@ mod tests {
     fn one_whose_lane_is_computed_is_passed_over() {
         let runs = CheckRuns::default();
         assert!(!runs.has_queued());
-        assert!(runs.queue([entry(1), entry(2)].into_iter(), Connection(1)));
-        assert_eq!(runs.next(&HashSet::from([entry(1)])), Some((entry(2), Connection(1))));
+        assert!(runs.queue([entry(1), entry(2)].into_iter(), somebody(), |_| true));
+        assert_eq!(runs.next(&HashSet::from([entry(1)])), Some((entry(2), somebody())));
         assert_eq!(runs.next(&HashSet::from([entry(1), entry(2)])), None);
         assert!(runs.has_queued() && !runs.rests(), "the task waits for it");
     }
@@ -275,10 +281,10 @@ mod tests {
     fn one_asked_for_again_as_it_starts_starts_once_more() {
         let runs = CheckRuns::default();
         let next = || runs.next(&HashSet::new()).map(|(entry, _)| entry);
-        assert!(runs.queue([entry(1)].into_iter(), Connection(1)));
+        assert!(runs.queue([entry(1)].into_iter(), somebody(), |_| true));
         assert_eq!(next(), Some(entry(1)));
         // its settings changed after its start read them
-        assert!(!runs.queue([entry(1)].into_iter(), Connection(1)), "the task is there");
+        assert!(!runs.queue([entry(1)].into_iter(), somebody(), |_| true), "the task is there");
         runs.began(entry(1), Some(Ok(started(1))));
         assert_eq!(next(), Some(entry(1)), "with what is there now");
         runs.began(entry(1), Some(Ok(started(2))));
@@ -288,15 +294,18 @@ mod tests {
     #[test]
     fn a_stop_empties_the_queue_and_ends_what_begins_meanwhile() {
         let runs = CheckRuns::default();
-        assert!(runs.queue([entry(1), entry(2), entry(1)].into_iter(), Connection(1)), "a task is to start them");
-        assert!(!runs.queue([entry(3)].into_iter(), Connection(1)), "one does");
+        assert!(
+            runs.queue([entry(1), entry(2), entry(1)].into_iter(), somebody(), |_| true),
+            "a task is to start them"
+        );
+        assert!(!runs.queue([entry(3)].into_iter(), somebody(), |_| true), "one does");
         runs.began(entry(1), Some(Ok(started(1))));
-        assert_eq!(runs.next(&HashSet::new()), Some((entry(2), Connection(1))), "each once");
+        assert_eq!(runs.next(&HashSet::new()), Some((entry(2), somebody())), "each once");
         runs.stop();
         assert_eq!(runs.next(&HashSet::new()), None);
         runs.began(entry(2), Some(Ok(started(2))));
-        assert_eq!(runs.take_stops(), [(JobId(1), Connection(1)), (JobId(2), Connection(1))]);
+        assert_eq!(runs.take_stops(), [(JobId(1), somebody()), (JobId(2), somebody())]);
         assert!(runs.rests());
-        assert!(runs.queue([entry(1)].into_iter(), Connection(1)), "and starts again");
+        assert!(runs.queue([entry(1)].into_iter(), somebody(), |_| true), "and starts again");
     }
 }
