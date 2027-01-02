@@ -642,6 +642,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A log of an earlier file format goes whole once logs of its age are no longer kept (PLAT-15).
 - Scripts, checks and bench runs on the timeline start only while the caller who asked for them is connected (SCR-13).
 - A film begins and goes on only while the caller who asked for it is connected (PLAT-82).
 - `reports.draft` and `reports.outcome` reach a draft only for the caller who wrote it (PLAT-80).
