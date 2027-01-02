@@ -7,11 +7,11 @@ use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::read::ChainReader;
 use eventfull_store::{HeldRun, ProjectPieces, Store, describe};
-use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
+use eventfull_time::{ClockKey, Tick, TickSpan};
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
-use sw_capture::Captures;
+use sw_capture::{CaptureError, Captures, ClockPlace};
 use ww_si::Count;
 use ww_si::units::{Byte, Sample};
 use ww_tape::{Ratio64, TrackDefOwned};
@@ -37,8 +37,8 @@ pub struct TrackSound {
     track: TrackId,
     /// The clock its run counts, where it is placed on the session's.
     clock: Option<ClockKey>,
-    /// The ticks to add to a tick of its run to place it on the session's clock.
-    shift: Ticks,
+    /// Where the clock of its run sits on the session's.
+    place: ClockPlace,
     info: AudioInfo,
     /// Its first sample on the session's clock.
     first: Tick,
@@ -73,7 +73,9 @@ impl TrackSound {
     /// whole number of samples a second, or one with no samples; [SoundError::Store] when the store refuses a read.
     pub fn open(captures: &Captures, run: RunId, track: TrackId) -> Result<Self, SoundError> {
         let place = captures.place_of(run).map_err(SoundError::Capture)?;
-        let (clock, shift) = place.map_or((None, Ticks(0)), |place| (Some(place.clock), place.shift));
+        let (clock, place) = place.map_or((None, ClockPlace::SESSION), |place| (Some(place.clock), place.at));
+        // TODO(FILE-38): S7 plays a sound whose clock counts other steps
+        let place = place.of_nanoseconds("the player of a sound").map_err(CaptureError::Steps)?;
         let store = Arc::clone(captures.store());
         let described = store.described(run)?;
         let def = described
@@ -85,14 +87,14 @@ impl TrackSound {
         // asked before the read: a take that ends between the two is read whole at the next
         let records = clock.and_then(|clock| store.covered(run, clock)).is_some();
         let grid = Grid::of(&store.read_run(run)?, track, shape.rate, None)?;
-        let span = span_of(&grid, shift, shape)?;
+        let span = span_of(&grid, place, shape)?;
         let length = if records { None } else { span.len() };
         Ok(Self {
             store,
             run,
             track,
             clock,
-            shift,
+            place,
             info: AudioInfo { rate: shape.rate, channels: shape.channels, length },
             first: span.start(),
             span,
@@ -118,7 +120,7 @@ impl TrackSound {
             for def in described.tracks.values().filter(|def| crate::is_sound(def)) {
                 match Self::open(captures, run, describe::track_def_id(def)) {
                     Ok(sound) if sound.span.contains(at) => return Ok(Some(sound)),
-                    Ok(_) | Err(SoundError::NotSound(_)) => {}
+                    Ok(_) | Err(SoundError::NotSound(_) | SoundError::Capture(CaptureError::Steps(_))) => {}
                     Err(e) => return Err(e),
                 }
             }
@@ -151,7 +153,7 @@ impl TrackSound {
     /// The tick on the session's clock up to which its take is written, from memory; none once the take ended.
     pub(crate) fn newest(&self) -> Option<Tick> {
         let written = self.clock.and_then(|clock| self.store.covered(self.run, clock))?;
-        Some(Tick(written.0.saturating_add(self.shift.0)))
+        Some(self.place.to_session(written))
     }
 
     /// Just after its last sample as the store holds it now, on the session's clock.
@@ -313,9 +315,9 @@ impl Layout {
     }
 }
 
-/// From the first sample of `grid` to just after its last at `shape`, its run's ticks moved by `shift`.
-fn span_of(grid: &Grid, shift: Ticks, shape: SoundShape) -> Result<TickSpan, SoundError> {
-    let first = grid.origin().0.checked_add(shift.0).map(Tick);
+/// From the first sample of `grid` to just after its last at `shape`, its run's clock at `place` on the session's.
+fn span_of(grid: &Grid, place: ClockPlace, shape: SoundShape) -> Result<TickSpan, SoundError> {
+    let first = place.checked_to_session(grid.origin());
     let first = first.ok_or(SoundError::NotSound("it starts past the clock's ticks"))?;
     let end = shape.tick_of(first, grid.end()).ok_or(SoundError::NotSound("it ends past the clock's ticks"))?;
     TickSpan::new(first, end).ok_or(SoundError::NotSound("it ends before it starts"))

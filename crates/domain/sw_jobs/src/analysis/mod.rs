@@ -45,7 +45,7 @@ use run::close;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_analyses_api::ResultLane;
-use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
+use sw_api_types::{ActorId, LimitError, LookupError, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::eventfull_store::{RunOptions, RunSnapshot, Store, StoreSnapshot};
 use sw_capture::{Captures, Tick, TickSpan};
@@ -303,8 +303,7 @@ fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Optio
         };
     };
     let place = run.place();
-    let own = |time: SessionTime| Some(Tick(time.raw().checked_sub(place.shift.0)?));
-    let span = TickSpan::new(own(run.start())?, own(run.end()?)?)?;
+    let span = place.at.ticks(TickSpan::new(Tick(run.start().raw()), Tick(run.end()?.raw()))?)?;
     Some(ClockSpan { clock: place.clock, span })
 }
 

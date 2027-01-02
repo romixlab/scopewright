@@ -167,7 +167,7 @@ async fn held(bench: &Bench) -> KeepHeldOwned {
 /// What the clock of the run `tape` is behind session time.
 fn shift(bench: &Bench, tape: TapeRun) -> i64 {
     let place = bench.commands.captures().place_of(tape.run).expect("the store is readable");
-    place.expect("a recording has a place").shift.0
+    place.expect("a recording has a place").at.zero().0
 }
 
 /// The holes that the rule left in `track` of `tape`, on the clock of its run.

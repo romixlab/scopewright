@@ -113,7 +113,7 @@ fn covered(captures: &Captures, (run, reads): (RunId, &JoinedReads<'_>), places:
     let (Some(first), Some(last)) = (reads.times(places.start)?, reads.times(last)?) else {
         return Ok(None);
     };
-    let on_session = |tick: i64| Tick(tick.saturating_add(place.shift.0));
+    let on_session = |tick: i64| place.at.to_session(Tick(tick));
     Ok(TickSpan::new(on_session(first.start), on_session(last.end)))
 }
 
@@ -265,9 +265,9 @@ fn at_tick(at: Tick) -> Aim {
 /// When `item` starts, on the session's clock; `None` when that does not read: the editor then stands at the edge.
 fn start_of(captures: &Captures, item: ItemRef) -> Option<Tick> {
     let run = home_of(captures.store(), item.run);
-    let shift = captures.place_of(run).ok()??.shift;
+    let place = captures.place_of(run).ok()??.at;
     let times = RunWithLate::open(captures.store(), run).ok()?.times_of(item).ok()??;
-    Some(Tick(times.start.saturating_add(shift.0)))
+    Some(place.to_session(Tick(times.start)))
 }
 
 fn when(span: TimeRange) -> String {

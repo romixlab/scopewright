@@ -59,8 +59,8 @@ impl Tapes {
     fn start_of(&self, run: RunId) -> Result<Tick, ItemError> {
         let place = self.captures().place_of(run).map_err(|error| ItemError::Tape(crate::TapeError::Capture(error)))?;
         let start = self.run(run).map(|(_, held)| held.start().raw());
-        let on_run = start.zip(place).map(|(start, place)| start.saturating_sub(place.shift.0));
-        Ok(Tick(on_run.unwrap_or(i64::MIN)))
+        let on_run = start.zip(place).map(|(start, place)| place.at.search_floor(Tick(start)));
+        Ok(on_run.unwrap_or(Tick(i64::MIN)))
     }
 
     /// Lets the kept stretch `entry` go for `by`: its data goes as any other past the newest part. An undo of the entry made holds

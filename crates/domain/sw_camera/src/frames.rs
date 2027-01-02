@@ -8,7 +8,7 @@ use eventfull_core::{ItemRef, Packet, StreamMedia};
 use sw_api_types::{SessionTime, TrackRef};
 use sw_camera_api::{CameraErrorOwned, CameraFrame, CameraMoment};
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, Tick, Ticks};
 use sw_capture_api::CaptureError;
 use sw_reader::{ALL_TIME, PlacedItem, TrackReader};
 use sw_track_reads::{Opened, TrackHost, find, tick, time, told_by, unread};
@@ -42,7 +42,7 @@ pub fn moment(session: &impl TrackHost, track: TrackRef, at: SessionTime) -> Rep
         return Err(CallError::Api(CameraErrorOwned::NotACamera));
     }
     let opened = Opened::new(&placed).map_err(of_capture)?;
-    let frames = Frames::of(&opened.reader, placed.shift).map_err(|error| of_capture(unread(&error)))?;
+    let frames = Frames::of(&opened.reader, placed.place).map_err(|error| of_capture(unread(&error)))?;
     let frames = frames.ok_or(CallError::Api(CameraErrorOwned::NotACamera))?;
     frames.at(tick(at)).map_err(|error| of_capture(unread(&error)))
 }
@@ -56,8 +56,8 @@ fn of_capture(error: CallError<CaptureError>) -> CallError<CameraErrorOwned> {
 #[derive(Debug)]
 pub struct Frames<'a, 'r> {
     reader: &'a TrackReader<'r>,
-    /// How far the track's own clock is before the session's.
-    shift: Ticks,
+    /// Where the track's own clock sits on the session's.
+    place: ClockPlace,
     /// What its first packet says of the stream.
     stream: Stream,
 }
@@ -89,16 +89,16 @@ struct Seen {
 }
 
 impl<'a, 'r> Frames<'a, 'r> {
-    /// The frames of the packet track that `reader` reads, whose clock is `shift` before the session's. `None` where its first
+    /// The frames of the packet track that `reader` reads, whose clock sits at `place` on the session's. `None` where its first
     /// packet is no picture.
     ///
     /// # Errors
     ///
     /// The store's.
-    pub fn of(reader: &'a TrackReader<'r>, shift: Ticks) -> Result<Option<Self>, StoreError> {
+    pub fn of(reader: &'a TrackReader<'r>, place: ClockPlace) -> Result<Option<Self>, StoreError> {
         let first = reader.items(&ALL_TIME)?.next().transpose()?;
         let stream = first.map_or(Some(Stream::default()), |first| Stream::of(&first));
-        Ok(stream.map(|stream| Self { reader, shift, stream }))
+        Ok(stream.map(|stream| Self { reader, place, stream }))
     }
 
     /// What the camera saw at `at`.
@@ -206,7 +206,7 @@ impl<'a, 'r> Frames<'a, 'r> {
         };
         Seen {
             place,
-            shown: packet.frame.map_or(item.start, |own| Tick(own.0.saturating_add(self.shift.0))),
+            shown: packet.frame.map_or(item.start, |own| self.place.to_session(own)),
             lasts,
             is_key: packet.keyframe,
             size: Bytes::new(bytes_of(&packet)),

@@ -1,6 +1,7 @@
 //! What the finished result of a check says.
 
 use sw_api_types::SessionTime;
+use sw_capture::{ClockPlace, Tick};
 use sw_items::script::{FieldValueOwned, ScriptItemOwned, Verdict};
 use sw_script_api::{CHECK_WORD_MAX, CheckFoundOwned, MESSAGE_MAX, ScriptErrorOwned, TextPlace};
 use sw_session_host::calls::cut;
@@ -29,11 +30,11 @@ pub(crate) struct Said {
     pub(crate) has_data: bool,
 }
 
-/// What the parts of a result say together, each with the shift of its clock.
-pub(crate) fn summed(parts: &[(Said, i64)]) -> CheckFoundOwned {
-    let at = |(said, shift): &(Said, i64)| {
+/// What the parts of a result say together, each with the place of its clock on the session's.
+pub(crate) fn summed(parts: &[(Said, ClockPlace)]) -> CheckFoundOwned {
+    let at = |(said, clock): &(Said, ClockPlace)| {
         let place = said.first.clone()?;
-        Some((place.tick.saturating_add(*shift), place))
+        Some((clock.to_session(Tick(place.tick)).0, place))
     };
     if let Some((first, place)) = parts.iter().filter_map(at).min_by_key(|(at, _)| *at) {
         return CheckFoundOwned::Bad {
@@ -107,8 +108,8 @@ mod tests {
     fn an_empty_result_passes_only_with_data() {
         let empty = Said::default();
         let full = Said { has_data: true, ..Said::default() };
-        assert_eq!(summed(&[(empty.clone(), 0)]), CheckFoundOwned::Nothing);
-        assert_eq!(summed(&[(empty, 0), (full, 0)]), CheckFoundOwned::Ok);
+        assert_eq!(summed(&[(empty.clone(), ClockPlace::SESSION)]), CheckFoundOwned::Nothing);
+        assert_eq!(summed(&[(empty, ClockPlace::SESSION), (full, ClockPlace::SESSION)]), CheckFoundOwned::Ok);
     }
 
     #[test]
@@ -128,7 +129,9 @@ mod tests {
         one.take(50, &item(Verdict::Bad, "7 V"));
         one.take(30, &item(Verdict::Bad, "6 V"));
         other.take(10, &item(Verdict::Bad, "8 V"));
-        let CheckFoundOwned::Bad { count, first, value, limit } = summed(&[(one, 0), (other, 100)]) else {
+        let CheckFoundOwned::Bad { count, first, value, limit } =
+            summed(&[(one, ClockPlace::SESSION), (other, ClockPlace::starting_at(Tick(100)))])
+        else {
             panic!("bad");
         };
         assert_eq!((count.get(), first, value.as_str(), limit.as_str()), (3, time(30), "6 V", ""));

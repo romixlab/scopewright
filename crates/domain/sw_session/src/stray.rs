@@ -59,7 +59,7 @@ impl Tapes {
         let room = self.room_for(&joins)?;
         let Adopted { run: id, kind, tracks, clock, span, file } = found;
         let captures = self.captures();
-        if kind == TapeKind::File && captures.placement().shift(clock).is_none() {
+        if kind == TapeKind::File && captures.placement().place(clock).is_none() {
             let zero = Tick(now.raw().saturating_sub(span.start().0));
             captures.place_file(clock, zero).map_err(TapeError::Capture)?;
         }

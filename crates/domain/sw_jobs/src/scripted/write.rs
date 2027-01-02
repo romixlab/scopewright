@@ -14,7 +14,7 @@ use sw_analyses_api::{ResultLane, SCRIPT_TRACKS_MAX};
 use sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::{derived_dimensions, track_def_id};
 use sw_capture::eventfull_store::{Aborted, CloseAs, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter};
-use sw_capture::{Captures, Tick, TickSpan};
+use sw_capture::{Captures, ClockPlace, OtherSteps, Tick, TickSpan};
 use sw_items::script::{SCRIPT_ITEM_PATH, ScriptItemOwned};
 use sw_script::analysis::Spread;
 use sw_script::{MadeData, MadeTrack};
@@ -82,6 +82,8 @@ pub(super) enum Unwritten {
     Store(StoreError),
     /// The input is not described as a series on a clock.
     NoInput,
+    /// The input's clock counts in other steps than nanoseconds.
+    Steps(OtherSteps),
     /// A definition or an item does not fit its bytes.
     Encode(wire_weaver::shrink_wrap::Error),
     /// Scripts and agents added what they may to the session.
@@ -95,6 +97,7 @@ impl core::fmt::Display for Unwritten {
         match self {
             Self::Store(error) => write!(f, "the result was not written: {error}"),
             Self::NoInput => f.write_str("the input's run does not describe it"),
+            Self::Steps(error) => error.fmt(f),
             Self::Encode(error) => write!(f, "the result does not fit its form: {error:?}"),
             Self::Full(full) => write!(f, "the result was not written: {full}"),
             Self::Stopped => f.write_str("stopped"),
@@ -163,6 +166,13 @@ impl Written {
     }
 }
 
+/// Where the clock of the input sits on the session's.
+fn place_of(target: &Target<'_>) -> Result<ClockPlace, Unwritten> {
+    let place = target.captures.place_of(target.input.run).ok().flatten().ok_or(Unwritten::NoInput)?;
+    // TODO(FILE-38): S7 computes over other steps
+    place.at.of_nanoseconds("a script").map_err(Unwritten::Steps)
+}
+
 /// Writes `made`, at least one track, as a run of `target` with `options`, and closes it; `stop` is asked between
 /// batches. It does not show yet. A result not written whole leaves no run.
 ///
@@ -174,19 +184,12 @@ pub(super) fn write(target: &Target<'_>, options: RunOptions, made: Vec<MadeTrac
     let described = store.described(target.input.run)?;
     let input = described.track_by_id(target.input.track).ok_or(Unwritten::NoInput)?;
     let clock = described.clocks.get(&input.clock.get()).ok_or(Unwritten::NoInput)?;
-    let place = target.captures.place_of(target.input.run).ok().flatten().ok_or(Unwritten::NoInput)?;
+    let place = place_of(target)?;
     let settings = target.settings.to_ww_bytes_owned()?;
     let record = result_record(PRODUCER, (target.input.run, input, target.range), settings).ok_or(Unwritten::NoInput)?;
     let writer = store.begin_run(&record, options)?;
     let run = writer.id();
-    let mut on = Writing {
-        writer,
-        clock,
-        input,
-        lane: target.settings.lane,
-        shift: place.shift.0,
-        stop,
-    };
+    let mut on = Writing { writer, clock, input, lane: target.settings.lane, place, stop };
     match on.all(made) {
         Ok((tracks, items)) => Ok(Written {
             tracks: tracks.into_iter().map(|track| TrackRef { run, track }).collect(),
@@ -214,8 +217,8 @@ struct Writing<'w> {
     clock: &'w Clock,
     input: &'w TrackDefOwned,
     lane: ResultLane,
-    /// What a tick of the clock lies before the session's time.
-    shift: i64,
+    /// Where the clock sits on the session's.
+    place: ClockPlace,
     stop: &'w dyn Fn() -> bool,
 }
 
@@ -298,7 +301,7 @@ impl Writing<'_> {
 
     /// The tick of session time `at`.
     fn tick(&self, at: SessionTime) -> i64 {
-        at.raw().saturating_sub(self.shift)
+        self.place.search_floor(Tick(at.raw())).0
     }
 
     /// Writes `points` as the series `def` defines, its period set to their smallest distance: how many.

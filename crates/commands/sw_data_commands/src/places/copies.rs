@@ -87,8 +87,8 @@ pub(crate) async fn keep_on_pc(process: &impl DataHost, cx: &CallContext, paths:
     let maker = maker(&*session, (me.id, me.kind));
     let everywhere = process.sessions();
     let work = move |stop: &Stop, tell: &dyn Fn(Permille<u16>)| {
-        let shift = |clock| placement.shift(clock).map(|shift| shift.0);
-        let written = keeping.write((&maker, &room), &shift, &mut going(stop, tell)).map_err(unfinished);
+        let place_of = |clock| placement.place(clock);
+        let written = keeping.write((&maker, &room), &place_of, &mut going(stop, tell)).map_err(unfinished);
         // also after a stop: what was copied before it stays
         everywhere.iter().for_each(|session| session.tell(ChangeKind::Data));
         written

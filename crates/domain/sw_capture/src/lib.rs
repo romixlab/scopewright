@@ -62,6 +62,7 @@ pub use remove::RemoveError;
 pub use series::SeriesTrack;
 pub use stamp::is_timed;
 pub use sw_clock::{ClockFollower, DeviceClock};
+pub use sw_session_clock::{ClockPlace, OtherSteps, clock_on};
 
 /// Most bytes a store of [Captures::in_memory] holds; past it the oldest pieces of every run go.
 pub(crate) const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
@@ -89,6 +90,8 @@ pub enum CaptureError {
     Device(DeviceTrackError),
     /// The clock of a file stands nowhere on the session's: its start lies past the years a clock's ticks reach.
     Unplaced(ClockKey),
+    /// A clock counts in other steps than nanoseconds, where only those are taken.
+    Steps(OtherSteps),
 }
 
 impl core::fmt::Display for CaptureError {
@@ -98,6 +101,7 @@ impl core::fmt::Display for CaptureError {
             CaptureError::Clock(_) => f.write_str("the host clock could not be made"),
             CaptureError::Device(_) => f.write_str("a device stream has no track"),
             CaptureError::Unplaced(_) => f.write_str("a file cannot start that far from the session"),
+            CaptureError::Steps(error) => error.fmt(f),
         }
     }
 }
@@ -108,8 +112,14 @@ impl core::error::Error for CaptureError {
             CaptureError::Store(e) => Some(e),
             CaptureError::Clock(e) => Some(e),
             CaptureError::Device(e) => Some(e),
-            CaptureError::Unplaced(_) => None,
+            CaptureError::Unplaced(_) | CaptureError::Steps(_) => None,
         }
+    }
+}
+
+impl From<OtherSteps> for CaptureError {
+    fn from(error: OtherSteps) -> Self {
+        Self::Steps(error)
     }
 }
 
@@ -440,7 +450,7 @@ impl Captures {
         Arc::clone(&placement)
     }
 
-    /// Where `run` sits on the session's clock: the session's own runs at no shift; `None` for a run with no track
+    /// Where `run` sits on the session's clock: the session's own runs where they count; `None` for a run with no track
     /// on a placed clock.
     ///
     /// # Errors
@@ -454,7 +464,7 @@ impl Captures {
         let (placement, names) = (self.placement(), self.store.clock_names());
         Ok(keys.find_map(|key| {
             let clock = names.name(run, key);
-            Some(RunPlace { clock, shift: placement.shift(clock)? })
+            Some(RunPlace { clock, at: placement.place(clock)? })
         }))
     }
 

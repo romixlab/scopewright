@@ -15,7 +15,7 @@ use sw_api_types::{RunId, SessionTime, SourceRefOwned, TapeRun, TrackRef};
 use sw_camera_api::{Camera as _, CameraState};
 use sw_camera_take::DELAY_MAX;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{Captures, Ticks};
+use sw_capture::{Captures, ClockPlace};
 use sw_capture_api::Capture as _;
 use sw_commands::{Commands, Limits, Tick};
 use sw_reader::{ALL_TIME, TrackReader, TrackSource};
@@ -105,15 +105,15 @@ fn milliamperes(current: i32) -> Fixed<Ampere, Milli, i32> {
     Fixed::new(current)
 }
 
-/// The ticks from the clock of `run`, the time of day of the PC, to the session's clock, which the test moves.
-fn shift(captures: &Captures, run: RunId) -> Option<Ticks> {
+/// Where the clock of `run`, the time of day of the PC, sits on the session's clock, which the test moves.
+fn place(captures: &Captures, run: RunId) -> Option<ClockPlace> {
     let store = captures.store();
     let described = store.described(run).expect("described");
-    let mut shifts = described
+    let mut places = described
         .clocks
         .values()
-        .map(|clock| captures.placement().shift(store.clock_names().name(run, clock.key())));
-    shifts.next().expect("a clock")
+        .map(|clock| captures.placement().place(store.clock_names().name(run, clock.key())));
+    places.next().expect("a clock")
 }
 
 /// When the first lit frame of the lane `at` starts, in session time.
@@ -127,7 +127,7 @@ fn first_lit(captures: &Captures, at: TrackRef, count: u64) -> i64 {
         run: at.run,
         held: Box::new(captures.store().read_relations(at.run).expect("held")),
     };
-    let reader = TrackReader::open(&source, at.track, Ticks(0), 0).expect("reads").expect("a track");
+    let reader = TrackReader::open(&source, at.track, ClockPlace::SESSION, 0).expect("reads").expect("a track");
     let items: Vec<_> = reader.items(&ALL_TIME).expect("reads").map(|item| item.expect("reads")).collect();
     assert_eq!(items.len() as u64, count, "every frame is there");
     let lit = items.iter().find_map(|item| {
@@ -135,7 +135,7 @@ fn first_lit(captures: &Captures, at: TrackRef, count: u64) -> i64 {
         let picture = read_picture(&format, packet_bytes(&packet).expect("padded")).expect("a picture");
         picture.lit.then_some(item.start.0)
     });
-    lit.expect("the flash was seen") + shift(captures, at.run).expect("its clock stands on the session's").0
+    lit.expect("the flash was seen") + place(captures, at.run).expect("its clock stands on the session's").zero().0
 }
 
 #[tokio::test]

@@ -118,10 +118,10 @@ impl Tapes {
         let Some(run) = self.keep_runs(track).pop() else { return Ok(None) };
         let place = self.captures().place_of(run).map_err(|error| ItemError::Tape(crate::TapeError::Capture(error)))?;
         let Some(place) = place else { return Ok(None) };
-        let on_track = |time: i64| Tick(time.saturating_sub(place.shift.0));
-        let Some(span) = TickSpan::new(on_track(from), on_track(to)) else {
+        let Some(span) = TickSpan::new(Tick(from), Tick(to)) else {
             return Ok(None);
         };
+        let span = place.at.search_ticks(span);
         let ask = KeepAsk {
             span,
             by: NamedByOwned::Hand,

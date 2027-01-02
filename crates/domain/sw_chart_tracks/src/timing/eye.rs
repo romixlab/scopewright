@@ -1,7 +1,6 @@
 //! The eye of a signal.
 
 use crate::figure::{Figure, Moments};
-use crate::place::placed;
 use crate::protocol::{Place, noted};
 use crate::timing::draw::{spread_json, stretch, value_json};
 use crate::timing::signal::Held;
@@ -23,13 +22,13 @@ const SHORT: usize = 10;
 const ONE_BIT: [f64; 2] = [0.7, 1.4];
 
 /// The eye of the signal in `lanes`.
-pub(crate) fn draw(lanes: &Lanes, settings: &TimingSettings, (run, shift): Place) -> Result<Figure, NoChart> {
+pub(crate) fn draw(lanes: &Lanes, settings: &TimingSettings, (run, place): Place) -> Result<Figure, NoChart> {
     let (track, Source::Signal(signal)) = &lanes.main else {
         return Err(NoChart::Signal(eventfull_follow::InputError::NotSeries));
     };
     let held = signal.held();
     let (n, piece, samples) = held.longest().ok_or(NoChart::Empty)?;
-    let origin = placed(held.origin(), shift);
+    let origin = place.to_session(held.origin());
     let mut notes = signal_notes(signal, (0, None));
     if held.stretches() > 1 {
         notes.push(format!(

@@ -126,7 +126,7 @@ async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
 
     let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
     let place = |run: RunId| bench.commands.captures().place_of(run).expect("described").expect("placed");
-    let places = [place(first.run), place(placed.run)].map(|place| (place.clock.0, place.shift.0));
+    let places = [place(first.run), place(placed.run)].map(|place| (place.clock.0, place.at.zero().0));
     let own = [(clock_of(&bench, first.run), 0), (clock_of(&bench, placed.run), 1_000_000_000)];
     assert_eq!(places, own, "each file stands on its own clock, where it was placed");
     let listed = analysed(&session, &cx).await.spectrograms;

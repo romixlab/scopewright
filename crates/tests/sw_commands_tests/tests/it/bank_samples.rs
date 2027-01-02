@@ -4,7 +4,7 @@
 use crate::Bench;
 use crate::reads::{everything, listed};
 use core::ops::Range;
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, Tick};
 use sw_capture_api::TrackInfoOwned;
 use sw_reader::{TrackReader, TrackSource};
 use ww_si::{Count, Nanos};
@@ -22,8 +22,10 @@ pub(crate) async fn stretches(bench: &Bench, period: Nanos<i64>) -> Vec<(i64, Ve
     let (run, captures) = (lane.track.run, bench.commands.captures());
     let held = captures.store().read_relations(run).expect("the run reads");
     let source = TrackSource::Stored { run, held: Box::new(held) };
-    // without a shift, the times are those of the run: 0 is its first sample
-    let reader = TrackReader::open(&source, lane.track.track, Ticks(0), 0).expect("it reads").expect("the lane");
+    // on the session's own place, the times are those of the run: 0 is its first sample
+    let reader = TrackReader::open(&source, lane.track.track, ClockPlace::SESSION, 0)
+        .expect("it reads")
+        .expect("the lane");
     let (Some(from), Some(to)) = (reader.signals_from(), reader.signals_known_to()) else {
         return Vec::new();
     };

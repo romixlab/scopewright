@@ -3,9 +3,10 @@
 use super::{Keeps, clip};
 use eventfull_core::TrackId;
 use eventfull_store::{Judge, StoreError};
-use eventfull_time::{Tick, TickSpan, Ticks};
+use eventfull_time::{Tick, TickSpan};
 use logweaver_marks::Text;
 use sw_items::keep_rule::StoredKeepAroundOwned;
+use sw_session_clock::ClockPlace;
 use ww_si::Nanos;
 
 /// The least a decoder is taken to be behind what it read: an item it makes may begin that much earlier.
@@ -59,8 +60,8 @@ struct Kept {
 pub struct KeepReader {
     keeps: Keeps,
     tracks: Vec<Kept>,
-    /// What a tick of the tracks is ahead of session time.
-    shift: i64,
+    /// Where the clock of the tracks sits on the session's.
+    place: ClockPlace,
     /// The longest item so far.
     longest: Nanos<i64>,
     /// How far it said it is.
@@ -70,12 +71,12 @@ pub struct KeepReader {
 }
 
 impl KeepReader {
-    /// The reader of the tracks that `judges` speak for, whose tick 0 lies at `shift` of session time.
-    pub fn new(keeps: Keeps, judges: Vec<(TrackId, Judge)>, shift: Ticks) -> Self {
+    /// The reader of the tracks that `judges` speak for, whose clock sits at `place` on the session's.
+    pub fn new(keeps: Keeps, judges: Vec<(TrackId, Judge)>, place: ClockPlace) -> Self {
         Self {
             keeps,
             tracks: judges.into_iter().map(|(track, judge)| Kept { track, judge, open: None }).collect(),
-            shift: shift.0,
+            place,
             longest: Nanos::new(0),
             told: None,
             is_refused: false,
@@ -128,7 +129,7 @@ impl KeepReader {
             let before = self.keeps.rule(kept.track).map_or(0, |rule| rule.before_max().get());
             let mark = time.saturating_sub(behind).saturating_sub(before);
             let mark = kept.open.as_ref().map_or(mark, |open| mark.min(open.from));
-            if let Err(error) = kept.judge.passed(Tick(mark.saturating_sub(self.shift))) {
+            if let Err(error) = kept.judge.passed(self.place.search_floor(Tick(mark))) {
                 self.refused(at, &error);
             }
         }
@@ -155,15 +156,12 @@ impl KeepReader {
         self.tracks.into_iter().for_each(|kept| kept.judge.finished());
     }
 
-    /// Session time `time` on the clock of the tracks.
-    fn tick(&self, time: i64) -> Tick {
-        Tick(time.saturating_sub(self.shift))
-    }
-
     /// Has the store keep `stretch` of the track at `at`.
     fn name(&mut self, at: usize, stretch: &Stretch) {
         let Some(kept) = self.tracks.get(at) else { return };
-        let span = TickSpan::new(self.tick(stretch.from), self.tick(stretch.to)).expect("a stretch ends past its start");
+        let span = TickSpan::new(Tick(stretch.from), Tick(stretch.to)).expect("a stretch ends past its start");
+        // a stretch outside what the tracks count holds nothing to keep
+        let Some(span) = self.place.ticks(span) else { return };
         // the store counts what of it was gone, and what there was no room for
         if let Err(error) = kept.judge.keep(span, None, Some(&stretch.why)) {
             self.refused(at, &error);

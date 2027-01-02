@@ -36,7 +36,7 @@ pub fn place_of(captures: &Captures, item: ItemRef) -> Result<Option<ItemPlace>,
     let first = reads.lower_bound(start)?;
     Ok(Some(ItemPlace {
         track: of,
-        at: time(Tick(start.saturating_add(run.shift.0))),
+        at: time(run.at.to_session(Tick(start))),
         nth: Index::new(at.saturating_sub(first)),
     }))
 }
@@ -52,7 +52,7 @@ pub fn item_of(captures: &Captures, place: ItemPlace) -> Result<Option<ItemRef>,
     let Some(of_run) = captures.place_of(run)? else { return Ok(None) };
     let held = captures.store().read_joined(run)?;
     let reads = held.events(track)?;
-    let start = tick(place.at).0.saturating_sub(of_run.shift.0);
+    let start = of_run.at.search_floor(tick(place.at)).0;
     let at = reads.lower_bound(start)?.saturating_add(place.nth.get());
     if reads.start(at)? != Some(start) {
         return Ok(None);
@@ -102,7 +102,7 @@ fn numbered(captures: &Captures, track: TrackRef, (at, number): (SessionTime, Fr
     let Some(of_run) = captures.place_of(track.run)? else {
         return Ok(None);
     };
-    let start = tick(at).0.saturating_sub(of_run.shift.0);
+    let start = of_run.at.search_floor(tick(at)).0;
     let held = captures.store().read_joined(track.run)?;
     let reads = held.events(track.track)?;
     let first = reads.lower_bound(start)?;

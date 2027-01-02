@@ -10,7 +10,7 @@ use crate::running::{Host, Running};
 use core::fmt;
 use std::sync::Arc;
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{CaptureError, Captures, RunId, TrackId};
+use sw_capture::{CaptureError, Captures, ClockPlace, OtherSteps, RunId, TrackId};
 use sw_decode_api::DecoderKind;
 use sw_describe::Describers;
 use sw_link::{EngineError, StepOwned, WorkOwned};
@@ -88,6 +88,8 @@ pub enum DecodeError {
     Wires(WireError),
     /// The run of the inputs has no place on the session's clock.
     Unplaced,
+    /// The run of the inputs counts in other steps than nanoseconds.
+    Steps(OtherSteps),
     /// It may not write what it made, and why ([Pass::pay_with]).
     Full(String),
 }
@@ -119,6 +121,7 @@ impl core::error::Error for DecodeError {
             Self::App(error) => Some(error),
             Self::Levels(error) => Some(error),
             Self::Wires(error) => Some(error),
+            Self::Steps(error) => Some(error),
             Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced | Self::Full(_) => None,
         }
     }
@@ -166,6 +169,13 @@ impl From<sw_link::WorkerError> for DecodeError {
     fn from(error: sw_link::WorkerError) -> Self {
         Self::Worker(error)
     }
+}
+
+/// Where the clock of `run` sits on the session's, for a decoder of it: the contract of decoders has whole nanoseconds.
+pub(crate) fn decoded_at(captures: &Captures, run: RunId) -> Result<ClockPlace, DecodeError> {
+    let place = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?.at;
+    // TODO(FILE-38): S6 gives the contract of decoders exact times
+    place.of_nanoseconds("a decoder").map_err(DecodeError::Steps)
 }
 
 /// How far a pass got.

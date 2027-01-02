@@ -65,7 +65,7 @@ fn start_of(held: &Held, run: &PlacedRun, sources: &[SourceRefOwned]) -> Reply<O
     let is_asked = |source: Option<&SourceRefOwned>| source.is_some_and(|source| sources.contains(source));
     for found in run.found.iter().filter(|found| is_asked(found.source())) {
         let Some(source) = run.source(found) else { continue };
-        let opened = Opened::open(found, (source, held.shift(found)?), None)?;
+        let opened = Opened::open(found, (source, held.clock_place(found)?), None)?;
         let item = opened.reader.items(&ALL_TIME).map_err(|error| unread(&error))?.next();
         let start = item.transpose().map_err(|error| unread(&error))?.map(|item| item.start);
         first = match (first, start) {

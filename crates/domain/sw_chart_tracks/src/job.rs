@@ -3,7 +3,6 @@
 use crate::figure::Figure;
 use crate::offers::{def_of, shows};
 use crate::pairing::Pairing;
-use crate::place::placed;
 use crate::preset::{Preset, field, item_type};
 use crate::progress::{Progress, READ_A_STEP};
 use crate::protocol::{self, Said, Words};
@@ -15,7 +14,7 @@ use eventfull_store::{EventItem, HeldRun, JoinedRun, LateRead};
 use std::collections::HashMap;
 use std::sync::Arc;
 use sw_api_types::{RunId, TrackId, TrackRef};
-use sw_capture::{Captures, Tick, TickSpan, Ticks};
+use sw_capture::{Captures, ClockPlace, Tick, TickSpan};
 use sw_describe::Describers;
 use ww_si::Count;
 use ww_snapshots::Resolver;
@@ -51,7 +50,7 @@ pub struct Job {
     asked: Asked,
     run: RunId,
     /// From the clock of the tracks to the session's.
-    shift: Ticks,
+    place: ClockPlace,
     reading: Reading,
     /// The sealed items of its tracks at the last run; `None` before one.
     sealed: Option<u64>,
@@ -77,7 +76,7 @@ impl core::fmt::Debug for Job {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Job")
             .field("asked", &self.asked)
-            .field("shift", &self.shift)
+            .field("place", &self.place)
             .finish_non_exhaustive()
     }
 }
@@ -104,12 +103,12 @@ impl Job {
             return Err(NoChart::Lacks(spec.kind, why));
         }
         let held = store.read_joined(first.run)?;
-        let shift = shift_of(&asked.captures, first);
-        let span = spec.span.and_then(|span| moved(span, Ticks(shift.0.saturating_neg())));
+        let place = place_of(&asked.captures, first);
+        let span = spec.span.and_then(|span| place.ticks(span));
         let reading = reading(&asked, &held, span)?;
         Ok(Self {
             run: first.run,
-            shift,
+            place,
             reading,
             sealed: None,
             named: HashMap::new(),
@@ -195,7 +194,7 @@ impl Job {
             named: &mut self.named,
             progress,
         };
-        let place = (self.run, self.shift);
+        let place = (self.run, self.place);
         match &self.reading {
             Reading::Messages { read, pairing } => {
                 let mut said = Said::of(read.exchange()?);
@@ -394,27 +393,21 @@ fn named_source(track: TrackId, fields: &Fields) -> Source {
     }
 }
 
-/// The ticks from the clock of `track` to the session's; none for a clock that is not placed on it.
-fn shift_of(captures: &Captures, track: TrackRef) -> Ticks {
+/// Where the clock of `track` sits on the session's; as that one itself for a clock that is not placed on it.
+fn place_of(captures: &Captures, track: TrackRef) -> ClockPlace {
     let store = captures.store();
     let key = || {
         let described = store.described(track.run).ok()?;
         let def = described.track_by_id(track.track)?;
         let clock = described.clocks.get(&def.clock.get())?;
-        captures.placement().shift(store.clock_names().name(track.run, clock.key()))
+        captures.placement().place(store.clock_names().name(track.run, clock.key()))
     };
-    key().unwrap_or(Ticks(0))
+    key().unwrap_or(ClockPlace::SESSION)
 }
 
 /// When `item` of the project of `captures` starts, on the session's clock; `None` where it does not read.
 pub fn start_of(captures: &Captures, item: ItemRef) -> Option<Tick> {
     let held = captures.store().read_run(item.run).ok()?;
     let found = held.chain_of(item.track).event_reads(item.track).ok()?.get(item.ordinal).ok()??;
-    Some(placed(Tick(found.start), shift_of(captures, TrackRef { run: item.run, track: item.track })))
-}
-
-/// `span` with `by` added to its ends, cut at the clock's ends; `None` where nothing is left of it.
-fn moved(span: TickSpan, by: Ticks) -> Option<TickSpan> {
-    let end = |tick: Tick| Tick(tick.0.saturating_add(by.0));
-    TickSpan::new(end(span.start()), end(span.end()))
+    Some(place_of(captures, TrackRef { run: item.run, track: item.track }).to_session(Tick(found.start)))
 }

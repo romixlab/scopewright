@@ -13,7 +13,7 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, Subscription};
-use sw_capture::{Tick, TickSpan, Ticks};
+use sw_capture::{ClockPlace, Tick, TickSpan};
 use sw_capture_api::TrackKind;
 use sw_looks::Wakes;
 use sw_reader::Ordinals;
@@ -212,15 +212,14 @@ struct Look {
 }
 
 impl Look {
-    /// What `turn` judges of the run `opened`, whose clock is `shift` before the session's, while the window shows `first`.
-    fn new(turn: Turn, (opened, shift): (&Opened<'_>, Ticks), first: Option<&Range<Tick>>) -> Result<Self, String> {
+    /// What `turn` judges of the run `opened`, whose clock sits at `place` on the session's, while the window shows `first`.
+    fn new(turn: Turn, (opened, place): (&Opened<'_>, ClockPlace), first: Option<&Range<Tick>>) -> Result<Self, String> {
         let shown = first.map(|range| opened.reader.ordinals(range)).transpose();
-        let own = |at: Tick| Tick(at.0.saturating_sub(shift.0));
         Ok(Self {
             turn,
             numbers: opened.reader.numbers().unwrap_or_default(),
             shown: shown.map_err(|error| error.to_string())?,
-            span: first.and_then(|range| TickSpan::new(own(range.start), own(range.end))),
+            span: first.and_then(|range| Some(place.search_ticks(TickSpan::new(range.start, range.end)?))),
         })
     }
 }
@@ -332,7 +331,7 @@ impl Work {
         let placed: Placed = self.source.open(track)?;
         let opened = Opened::new(&placed).map_err(|error| error.to_string())?;
         let at = self.place((store, track, &opened))?;
-        let look = Look::new(turn, (&opened, placed.shift), first)?;
+        let look = Look::new(turn, (&opened, placed.place), first)?;
         if let Some(run) = self.runs.get_mut(at) {
             run.keep_numbers(&opened, look.numbers)?;
         }

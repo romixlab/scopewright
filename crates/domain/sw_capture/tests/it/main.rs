@@ -2,7 +2,7 @@
 
 mod keep;
 
-use sw_capture::{CaptureError, Captures, ClockKey, EventsTrack, Tick, Ticks, TrackHints};
+use sw_capture::{CaptureError, Captures, ClockKey, ClockPlace, EventsTrack, Tick, TrackHints};
 use sw_session_clock::{RunPlace, SessionClock, is_estimated};
 
 /// Nanoseconds in a day.
@@ -87,7 +87,7 @@ fn a_run_of_a_day_before_is_placed_a_day_before() {
     let first = session(1, NOW).key();
     assert_eq!(
         now.place_of(old).expect("described"),
-        Some(RunPlace { clock: first, shift: Ticks(-DAY) }),
+        Some(RunPlace { clock: first, at: ClockPlace::starting_at(Tick(-DAY)) }),
         "a day before tick 0"
     );
     let mut run = now.begin(8).expect("a run");
@@ -114,7 +114,11 @@ fn a_session_without_runs_is_anchored_in_the_project() {
     let first = session(1, Tick(NOW.0 - DAY));
     drop(Captures::open(&path, 1, first).expect("a new project file"));
     let now = Captures::open(&path, 2, session(2, NOW)).expect("the project again");
-    assert_eq!(now.placement().shift(first.key()), Some(Ticks(-DAY)), "the first session's clock placed");
+    assert_eq!(
+        now.placement().place(first.key()),
+        Some(ClockPlace::starting_at(Tick(-DAY))),
+        "the first session's clock placed"
+    );
 }
 
 /// A project file another writer holds is refused as locked, and opens to read beside the writer.
@@ -131,8 +135,8 @@ fn a_file_another_writer_holds_is_locked_and_opens_to_read() {
     assert!(refused.locked(), "refused for the lock");
     let reader = Captures::open_read(&path, 2, session(2, NOW)).expect("opens to read");
     assert!(reader.store().project().state().runs.contains_key(&id), "the reader sees the writer's run");
-    let writers = reader.placement().shift(session(1, NOW).key());
-    assert_eq!(writers, Some(sw_capture::Ticks(0)), "the writer's clock placed on the reader's, both zero at NOW");
+    let writers = reader.placement().place(session(1, NOW).key());
+    assert_eq!(writers, Some(ClockPlace::SESSION), "the writer's clock placed on the reader's, both zero at NOW");
     assert!(reader.begin(8).is_err(), "a reader writes nothing");
     run.close().expect("closed");
     let missing = Captures::open(&dir.path().join("dir/none.wwt"), 1, session(1, NOW));
@@ -174,6 +178,10 @@ fn a_clock_of_the_time_of_day_has_its_place_after_the_pc_clock_was_set_forward()
         let clock = captures.file_clock(nonce);
         let zero = Tick(-NOW.0 - forward);
         captures.place_file(clock, zero).expect("placed");
-        assert_eq!(captures.placement().shift(clock), Some(Ticks(zero.0)), "set forward by {forward} ns");
+        assert_eq!(
+            captures.placement().place(clock),
+            Some(ClockPlace::starting_at(zero)),
+            "set forward by {forward} ns"
+        );
     }
 }

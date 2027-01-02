@@ -4,7 +4,7 @@ use std::error::Error;
 use std::sync::Arc;
 use sw_api_types::{RunId, TrackRef};
 use sw_capture::eventfull_store::{CloseAs, MemoryBound, RunOptions, Store, StoreOptions, StoreWriter};
-use sw_capture::{Tick, TickSpan, Ticks};
+use sw_capture::{ClockPlace, Tick, TickSpan};
 use sw_reader::{TrackReader, TrackSource};
 use sw_session::{CopyWriter, TrackCopy};
 use ww_si::Bytes;
@@ -71,10 +71,10 @@ fn read(
     on: (TickSpan, &dyn Fn() -> bool),
 ) -> Result<bool, PartError> {
     let source = TrackSource::Stored { run: input.run, held: Box::new(store.read_relations(input.run)?) };
-    let reader = TrackReader::open(&source, input.track, Ticks(0), LATE_MAX)?.ok_or("the track has no items to read")?;
+    let reader = TrackReader::open(&source, input.track, ClockPlace::SESSION, LATE_MAX)?.ok_or("the track has no items to read")?;
     if let Some(bank) = items.bank() {
         let (span, stopped) = on;
-        return Ok(reader.copy_signals(bank, &(span.start()..span.end()), (Ticks(0), &|| !stopped()))?);
+        return Ok(reader.copy_signals(bank, &(span.start()..span.end()), (ClockPlace::SESSION, &|| !stopped()))?);
     }
     fill(items, &reader, gaps, on)
 }

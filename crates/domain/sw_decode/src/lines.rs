@@ -6,12 +6,12 @@
 use crate::inputs::{Progress, bytes_of};
 use crate::levels::{self, LevelReads, State};
 use crate::outputs::Break;
-use crate::pass::DecodeError;
+use crate::pass::{DecodeError, decoded_at};
 use crate::tracks::channels_of;
 use core::fmt;
 use std::borrow::Cow;
 use std::collections::VecDeque;
-use sw_capture::{Captures, RunId, Ticks, TrackId};
+use sw_capture::{Captures, ClockPlace, RunId, TrackId};
 use sw_decode_api::{About, Port};
 use sw_lines::{CHANGES_MAX, Levels, LineStep, TimeBase, encode};
 use sw_link::{BATCH_BYTES_MAX, BATCH_MAX, WorkOwned};
@@ -169,8 +169,8 @@ pub fn lines_behind(
     (run, tracks): (RunId, &[TrackId]),
     decoded_to: Option<Nanos<i64>>,
 ) -> Result<Nanos<u64>, DecodeError> {
-    let shift = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?.shift;
-    let lanes = open((captures, run, shift), tracks.iter().map(|track| (*track, NO_CHANNELS)))?;
+    let place = decoded_at(captures, run)?;
+    let lanes = open((captures, run, place), tracks.iter().map(|track| (*track, NO_CHANNELS)))?;
     let end = lanes.iter().map(|lane| lane.end()).min().unwrap_or(i64::MIN);
     let begin = lanes.iter().filter_map(|lane| lane.begin()).max().unwrap_or(end);
     let from = decoded_to.map_or(begin, |to| to.get().max(begin));
@@ -179,10 +179,10 @@ pub fn lines_behind(
 
 /// What `tracks` of `run` hold now, each for its channels in use.
 fn open<'a>(
-    (captures, run, shift): (&Captures, RunId, Ticks),
+    (captures, run, place): (&Captures, RunId, ClockPlace),
     tracks: impl Iterator<Item = (TrackId, &'a [usize])>,
 ) -> Result<Vec<Box<dyn LevelReads>>, DecodeError> {
-    let lane = |(track, channels)| Ok(levels::open(captures.store(), (run, track), (channels, shift))?);
+    let lane = |(track, channels)| Ok(levels::open(captures.store(), (run, track), (channels, place))?);
     tracks.map(lane).collect()
 }
 
@@ -213,7 +213,7 @@ impl Lane {
 /// The joined lines of a decoder over one run.
 pub(crate) struct Lines {
     run: RunId,
-    shift: Ticks,
+    place: ClockPlace,
     lanes: Vec<Lane>,
     reads: Vec<Box<dyn LevelReads>>,
     /// Whether `reads` are of the run as it ended.
@@ -234,7 +234,7 @@ pub(crate) struct Lines {
 impl Lines {
     /// The lines `wires` say, of `tracks` of `run`.
     pub(crate) fn of(captures: &Captures, (run, tracks): (RunId, &[TrackId]), wires: &[Wire]) -> Result<Self, DecodeError> {
-        let shift = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?.shift;
+        let place = decoded_at(captures, run)?;
         let mut lanes = Vec::new();
         for (source, track) in (0..=u8::MAX).zip(tracks) {
             let of: Vec<&Wire> = wires.iter().filter(|wire| wire.source.get() == source).collect();
@@ -248,11 +248,11 @@ impl Lines {
             }
         }
         check_channels(captures, (run, tracks), wires)?;
-        let reads = open((captures, run, shift), lanes.iter().map(Lane::wired))?;
+        let reads = open((captures, run, place), lanes.iter().map(Lane::wired))?;
         let present = wires.iter().fold(0, |present, wire| present | (1_u64 << wire.line.get()));
         Ok(Self {
             run,
-            shift,
+            place,
             lanes,
             reads,
             is_whole: false,
@@ -284,7 +284,7 @@ impl Lines {
     fn read(&mut self, captures: &Captures, grows: bool) -> Result<(), DecodeError> {
         if !self.is_whole {
             // the index of a run that is written tells what it held when it was opened
-            self.reads = open((captures, self.run, self.shift), self.lanes.iter().map(Lane::wired))?;
+            self.reads = open((captures, self.run, self.place), self.lanes.iter().map(Lane::wired))?;
             self.is_whole = !grows;
         }
         if self.next.is_none() {

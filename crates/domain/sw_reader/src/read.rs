@@ -8,13 +8,18 @@ use eventfull_core::ItemRef;
 use eventfull_core::TrackId;
 use eventfull_store::{ChunkCache, EventItem, RunSnapshot, StoreError, TrackSnapshot};
 use std::sync::Arc;
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, OtherSteps, Tick};
 use ww_si::units::Item;
 use ww_si::{Count, Magnitude};
 use ww_tape::Ratio64;
 
 /// Every tick a track can have an item at, but the last.
 pub const ALL_TIME: Range<Tick> = Tick(i64::MIN)..Tick(i64::MAX);
+
+/// Whether `at` is an end of all time, which stays where it is on every clock.
+fn is_end(at: Tick) -> bool {
+    at == ALL_TIME.start || at == ALL_TIME.end
+}
 
 /// A track could not be read.
 #[derive(Debug)]
@@ -26,6 +31,8 @@ pub enum ReadError {
         /// The most it takes.
         max: usize,
     },
+    /// Its clock counts in other steps than nanoseconds.
+    Steps(OtherSteps),
 }
 
 impl core::fmt::Display for ReadError {
@@ -33,6 +40,7 @@ impl core::fmt::Display for ReadError {
         match self {
             ReadError::Store(_) => f.write_str("the store could not read the track"),
             ReadError::TooManyLate { max } => write!(f, "more than {max} items of the track came late"),
+            ReadError::Steps(error) => error.fmt(f),
         }
     }
 }
@@ -41,7 +49,7 @@ impl core::error::Error for ReadError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             ReadError::Store(e) => Some(e),
-            ReadError::TooManyLate { .. } => None,
+            ReadError::TooManyLate { .. } | ReadError::Steps(_) => None,
         }
     }
 }
@@ -105,29 +113,31 @@ impl Grown {
 /// The items of one track of a run, as they were when it was opened, at their times in the session.
 pub struct TrackReader<'r> {
     pub(crate) track: Opened<'r>,
-    /// The ticks from the track's clock to the session's.
-    shift: Ticks,
+    /// Where the track's clock sits on the session's.
+    place: ClockPlace,
 }
 
 impl core::fmt::Debug for TrackReader<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("TrackReader")
             .field("names", &self.track.names)
-            .field("shift", &self.shift)
+            .field("place", &self.place)
             .field("len", &self.len())
             .finish()
     }
 }
 
 impl<'r> TrackReader<'r> {
-    /// Reads `track` of `source`, whose clock is `shift` ticks before the session's, with at most `late_max` items
+    /// Reads `track` of `source`, whose clock sits at `place` on the session's, with at most `late_max` items
     /// that came late. `None` when the run has no such track.
     ///
     /// # Errors
     ///
-    /// [ReadError] when the store cannot read it, or more items came late.
-    pub fn open(source: &'r TrackSource, track: TrackId, shift: Ticks, late_max: usize) -> Result<Option<Self>, ReadError> {
-        Ok(source.track(track, late_max)?.map(|track| Self { track, shift }))
+    /// [ReadError] when the store cannot read it, more items came late, or its clock counts no nanoseconds.
+    pub fn open(source: &'r TrackSource, track: TrackId, place: ClockPlace, late_max: usize) -> Result<Option<Self>, ReadError> {
+        // TODO(FILE-38): S3 gives the items exact times, until then those within a nanosecond would be at one
+        let place = place.of_nanoseconds("what reads its items").map_err(ReadError::Steps)?;
+        Ok(source.track(track, late_max)?.map(|track| Self { track, place }))
     }
 
     /// How far it had grown when it was opened.
@@ -189,7 +199,7 @@ impl<'r> TrackReader<'r> {
 
     /// The items that start in `range` and came late, in order of start.
     pub fn late_items(&self, range: &Range<Tick>) -> impl Iterator<Item = Result<PlacedItem, StoreError>> + '_ {
-        let from = self.own(range.start);
+        let from = self.own_ceil(range.start);
         let first = self.track.late.partition_point(|item| item.start < from);
         let late = self.late_in(range).iter().zip(first..);
         late.map(|(item, at)| self.place_of_late(item, at).map(|nth| self.placed_late(item, nth)))
@@ -265,7 +275,7 @@ impl<'r> TrackReader<'r> {
     ///
     /// [StoreError] when the store cannot read the track.
     pub fn last_at(&self, at: Tick) -> Result<Option<PlacedItem>, StoreError> {
-        let own = self.own(at);
+        let own = self.own_floor(at);
         let start = self.track.main.as_ref().map(|main| main.last_start(own)).transpose()?.flatten();
         let late = &self.track.late;
         let late = late.get(..late.partition_point(|item| item.start <= own)).and_then(<[_]>::last);
@@ -286,7 +296,7 @@ impl<'r> TrackReader<'r> {
         let Some(TrackItems::Bank(bank)) = &self.track.main else {
             return Ok(Vec::new());
         };
-        let held = bank.held(self.own(at), signals_max.get())?;
+        let held = bank.held(self.own_floor(at), signals_max.get())?;
         Ok(held.into_iter().map(|item| self.at_its_place(item, 0, None, None)).collect())
     }
 
@@ -295,19 +305,19 @@ impl<'r> TrackReader<'r> {
         matches!(self.track.main, Some(TrackItems::Bank(_)))
     }
 
-    /// The track's own tick at `at` of the session.
-    pub(crate) fn own(&self, at: Tick) -> i64 {
-        // the ends of all time stay where they are on every clock
-        if at == ALL_TIME.start || at == ALL_TIME.end {
-            at.0
-        } else {
-            at.0.saturating_sub(self.shift.0)
-        }
+    /// The track's own last tick at or before `at` of the session.
+    pub(crate) fn own_floor(&self, at: Tick) -> i64 {
+        if is_end(at) { at.0 } else { self.place.search_floor(at).0 }
+    }
+
+    /// The track's own first tick at or after `at` of the session.
+    pub(crate) fn own_ceil(&self, at: Tick) -> i64 {
+        if is_end(at) { at.0 } else { self.place.search_ceil(at).0 }
     }
 
     /// The session's tick at the track's own `at`.
     pub(crate) fn session(&self, at: i64) -> Tick {
-        Tick(at.saturating_add(self.shift.0))
+        self.place.to_session(Tick(at))
     }
 
     /// The numbers of the items that start in `range`, times of the session.
@@ -317,12 +327,12 @@ impl<'r> TrackReader<'r> {
     /// [StoreError] when the store cannot read the track.
     pub fn ordinals(&self, range: &Range<Tick>) -> Result<Range<u64>, StoreError> {
         let Some(main) = &self.track.main else { return Ok(0..0) };
-        let start = main.lower_bound(self.own(range.start))?;
-        Ok(start..main.lower_bound(self.own(range.end))?.max(start))
+        let start = main.lower_bound(self.own_ceil(range.start))?;
+        Ok(start..main.lower_bound(self.own_ceil(range.end))?.max(start))
     }
 
     fn late_in(&self, range: &Range<Tick>) -> &[EventItem] {
-        let (from, to) = (self.own(range.start), self.own(range.end));
+        let (from, to) = (self.own_ceil(range.start), self.own_ceil(range.end));
         let late = &self.track.late;
         let start = late.partition_point(|item| item.start < from);
         late.get(start..late.partition_point(|item| item.start < to)).unwrap_or_default()
@@ -448,7 +458,9 @@ mod tests {
         writer.seal().expect("what was written is final");
         push(&mut writer, &[(15, "late"), (20, "late too"), (40, "open")]);
         let source = source(&captures, &capture);
-        let reader = TrackReader::open(&source, track, Ticks(0), LATE_MAX).expect("readable").expect("the run has it");
+        let reader = TrackReader::open(&source, track, ClockPlace::SESSION, LATE_MAX)
+            .expect("readable")
+            .expect("the run has it");
 
         let all = placed(reader.items(&ALL_TIME).expect("readable"));
         let expected = [
@@ -494,7 +506,9 @@ mod tests {
         push(&mut writer, &[(10, "a"), (20, "b")]);
         let read = || {
             let source = source(&captures, &capture);
-            let reader = TrackReader::open(&source, track, Ticks(100), LATE_MAX).expect("readable").expect("the run has it");
+            let reader = TrackReader::open(&source, track, ClockPlace::starting_at(Tick(100)), LATE_MAX)
+                .expect("readable")
+                .expect("the run has it");
             let range = Tick(105)..Tick(121);
             let late = placed(reader.late_items(&range));
             assert_eq!(reader.count_late(&range).get(), late.len() as u64);
@@ -514,7 +528,9 @@ mod tests {
         writer.seal().expect("what was written is final");
         push(&mut writer, &[(15, "late"), (40, "open")]);
         let read = |source: &TrackSource, shift| {
-            let reader = TrackReader::open(source, track, Ticks(shift), LATE_MAX).expect("readable").expect("the run has it");
+            let reader = TrackReader::open(source, track, ClockPlace::starting_at(Tick(shift)), LATE_MAX)
+                .expect("readable")
+                .expect("the run has it");
             let last = reader.last_at(Tick(39 + shift)).expect("readable").map(|item| (item.start.0, item.payload));
             (placed(reader.items(&ALL_TIME).expect("readable")), last)
         };
@@ -529,7 +545,9 @@ mod tests {
             held: Box::new(captures.store().read_relations(id).expect("the run reads")),
         };
         assert_eq!(read(&stored, 0).0, written);
-        let reader = TrackReader::open(&stored, track, Ticks(5), LATE_MAX).expect("readable").expect("the run has it");
+        let reader = TrackReader::open(&stored, track, ClockPlace::starting_at(Tick(5)), LATE_MAX)
+            .expect("readable")
+            .expect("the run has it");
         for item in reader.items(&ALL_TIME).expect("readable").map(|item| item.expect("the item reads")) {
             let name = item.lasting.expect("every item of a closed run is final");
             assert_eq!(reader.named(name).expect("readable"), Some(item), "its name leads back to it");
@@ -546,7 +564,7 @@ mod tests {
         writer.seal().expect("what was written is final");
         push(&mut writer, &[(1, "late"), (2, "late too")]);
         let refused = source(&captures, &capture);
-        let refused = TrackReader::open(&refused, track, Ticks(0), 1);
+        let refused = TrackReader::open(&refused, track, ClockPlace::SESSION, 1);
         assert!(matches!(refused, Err(ReadError::TooManyLate { max: 1 })), "{refused:?}");
     }
 

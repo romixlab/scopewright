@@ -6,7 +6,7 @@ use crate::made::{ITEM_HEAD_BYTES, MadeTracks};
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, OpenSeries, RunSnapshot, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunWithLate, TickSpan};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunWithLate, Tick, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use sw_session_clock::RunPlace;
 use ww_api::prelude::MaxLen;
@@ -174,10 +174,10 @@ impl Run {
         self
     }
 
-    /// Sets it at `place`, its clock set anew on the session's: its start and end move by the change of shift.
+    /// Sets it at `place`, its clock set anew on the session's: its start and end move with it.
     pub(crate) fn replace(&mut self, place: RunPlace) {
-        let by = place.shift.0.saturating_sub(self.place.shift.0);
-        let moved = |at: SessionTime| SessionTime::new(Nanos::new(at.raw().saturating_add(by)));
+        let from = self.place.at;
+        let moved = |at: SessionTime| SessionTime::new(Nanos::new(from.carry(Tick(at.raw()), place.at).0));
         self.start = moved(self.start);
         self.end = self.end.map(moved);
         self.reach = self.reach.map(|reach| reach.map(moved));
@@ -363,7 +363,7 @@ impl Run {
                 let tracks = runs.filter_map(|run| run.tracks.get(&track));
                 tracks.filter_map(|t| t.items(span, store.cache()).ok()).flat_map(|read| read.items).collect()
             };
-            return who.acts(&read, (range, self.place.shift), actor);
+            return who.acts(&read, (range, self.place.at), actor);
         }
         // A run that does not read has no acts to show; its tape still lists.
         let Ok(held) = store.read_relations(self.id) else {
@@ -374,7 +374,7 @@ impl Run {
             let reads = runs.filter_map(|run| run.events.items(track, span).ok());
             reads.flat_map(|read| read.items).collect()
         };
-        who.acts(&read, (range, self.place.shift), actor)
+        who.acts(&read, (range, self.place.at), actor)
     }
 
     /// The start and end ticks of `item`, one of this run or one that came late to it, on the session's clock; `None` when the run has no such track, or the track
@@ -386,8 +386,8 @@ impl Run {
             None => RunWithLate::kept(store, self.id)?,
         };
         let times = run.times_of(item)?;
-        let shift = self.place.shift.0;
-        Ok(times.map(|times| (times.start.saturating_add(shift), times.end.saturating_add(shift))))
+        let on_session = |at: i64| self.place.at.to_session(Tick(at)).0;
+        Ok(times.map(|times| (on_session(times.start), on_session(times.end))))
     }
 }
 
@@ -395,7 +395,7 @@ impl Run {
 mod tests {
     use super::*;
     use crate::fixtures::at;
-    use sw_capture::Ticks;
+    use sw_capture::ClockPlace;
     use sw_late_testkit::LateTrack;
 
     #[test]
@@ -405,7 +405,7 @@ mod tests {
             panic!("one item came late")
         };
         let clock = made.captures.place_of(made.run).expect("it reads").expect("it is placed").clock;
-        let place = RunPlace { clock, shift: Ticks(100) };
+        let place = RunPlace { clock, at: ClockPlace::starting_at(Tick(100)) };
         let run = Run::closed((made.run, place), RunKind::Recording, (at(0), Some(at(100))), None);
         let times = |run_id, ordinal| {
             let item = ItemRef { run: run_id, track: made.track, ordinal };

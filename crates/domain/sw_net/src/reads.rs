@@ -40,7 +40,7 @@ pub fn packets(session: &impl TrackHost, track: TrackRef, text: &str, (after, li
     let store = Arc::clone(session.tapes().captures().store());
     let streams = filter.asks_streams().then(|| Streams::of(&store, track)).transpose().map_err(no_streams)?;
     let headers = streams.as_ref().map(Streams::headers).transpose().map_err(|error| no_streams(error.into()))?;
-    let own = |at: sw_capture::Tick| sw_capture::Tick(at.0.saturating_sub(placed.shift.0));
+    let own = |at: sw_capture::Tick| placed.place.search_floor(at);
     let walk = headers.as_ref().map(|headers| headers.walk(own(from))).transpose();
     let mut walk = walk.map_err(|error| no_streams(error.into()))?;
     let items = opened

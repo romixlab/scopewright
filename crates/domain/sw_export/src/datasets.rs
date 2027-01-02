@@ -22,7 +22,7 @@ use eventfull_export_module::text::Wording;
 use made::Facts;
 use std::collections::HashMap;
 use sw_api_types::{DataPathOwned, DataRoot};
-use sw_capture::{Captures, Tick};
+use sw_capture::{Captures, ClockPlace, Tick};
 use sw_exports_api::{EXPORT_COLUMNS_MAX, ExportRefused};
 use ww_si::Count;
 use ww_tape::Element;
@@ -214,8 +214,8 @@ enum Reads {
     Double,
     /// A date, as its text in UTC: a recording's clock is another one.
     Date,
-    /// A tick, this many after the same of the session's clock.
-    Time(i64),
+    /// A tick of a clock that sits there on the session's.
+    Time(ClockPlace),
     /// A tick of a clock that no recording here places.
     Tick,
     Text,
@@ -274,8 +274,8 @@ fn kind(captures: &Captures, column: &Column, numbers: &Numbers) -> (Reads, Kind
             _ => (Reads::Double, Kind::F64),
         },
         ColumnKind::Date => (Reads::Date, Kind::Text { chars_max: None }),
-        ColumnKind::Time(clock) => match captures.placement().shift(*clock) {
-            Some(shift) => (Reads::Time(shift.0), Kind::Time),
+        ColumnKind::Time(clock) => match captures.placement().place(*clock) {
+            Some(place) => (Reads::Time(place), Kind::Time),
             None => (Reads::Tick, Kind::Int { min: i64::MIN.into(), max: i64::MAX.into() }),
         },
         ColumnKind::Text | ColumnKind::Choice(_) => (Reads::Text, Kind::Text { chars_max: None }),
@@ -407,7 +407,9 @@ fn cell<'c>(cell: Option<TableCell<'c>>, reads: Reads, date: Option<&'c str>) ->
         (Some(TableCell::Number(value)), Reads::Whole) => Cell::Int(whole(value)),
         (Some(TableCell::Number(value)), Reads::Single) => Cell::F32(single(value)),
         (Some(TableCell::Number(value)), _) => Cell::F64(value),
-        (Some(TableCell::Time(Tick(at))), Reads::Time(shift)) => at.checked_add(shift).map_or(Cell::NotRecorded, Cell::Time),
+        (Some(TableCell::Time(tick)), Reads::Time(place)) => {
+            place.checked_to_session(tick).map_or(Cell::NotRecorded, |at| Cell::Time(at.0))
+        }
         (Some(TableCell::Time(Tick(at))), _) => Cell::Int(at.into()),
         (Some(TableCell::Text(text)), _) => Cell::Text(text),
         (Some(TableCell::Date(_)), _) => date.map_or(Cell::NotRecorded, Cell::Text),

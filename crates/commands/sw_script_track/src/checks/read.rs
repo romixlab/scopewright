@@ -83,6 +83,7 @@ fn has_data<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Res
 mod tests {
     use super::*;
     use crate::check_said::summed;
+    use sw_capture::ClockPlace;
     use sw_items::script::{SCRIPT_ITEM_PATH, Verdict};
     use sw_late_testkit::{LateTrack, of_items};
     use sw_script_api::CheckFoundOwned;
@@ -107,7 +108,7 @@ mod tests {
         made.push_late(20, &item(Verdict::Bad));
         let made = made.close();
         let said = said_on(made.captures.store(), made.run, std::iter::once(made.track)).expect("the result reads");
-        let CheckFoundOwned::Bad { count, first, .. } = summed(&[(said, 0)]) else {
+        let CheckFoundOwned::Bad { count, first, .. } = summed(&[(said, ClockPlace::SESSION)]) else {
             panic!("two places are bad")
         };
         assert_eq!((count.get(), first.raw()), (2, 20));

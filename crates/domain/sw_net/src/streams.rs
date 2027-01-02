@@ -7,11 +7,10 @@
 
 use crate::Filter;
 use crate::places::LANES_DEEP_MAX;
-use eventfull_time::{At, Rounding};
 use sw_api_types::TrackRef;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::eventfull_store::{EventItem, JoinedReads, JoinedRun, Store, StoreError};
-use sw_capture::{RunId, Tick, TrackId};
+use sw_capture::{ClockPlace, RunId, Tick, TrackId, clock_on};
 use sw_net_items::ITEMS_CRATE;
 use sw_net_items::{CONNECTION_PATH, FRAME_PATH, FlowProtocol, Frame, FrameNumber, StreamNumber, TCP_PATH, Tcp, UDP_PATH, Udp};
 use ww_api::prelude::DeserializeShrinkWrap as _;
@@ -71,8 +70,8 @@ pub struct Streams {
     run: JoinedRun,
     /// Its tracks of headers that name a connection.
     headers: Vec<(FlowProtocol, TrackId)>,
-    /// What to add to a tick of the frames track for the tick of a header.
-    shift: i64,
+    /// Where the clock of the frames track sits on that of the headers.
+    place: ClockPlace,
 }
 
 impl core::fmt::Debug for Streams {
@@ -92,8 +91,8 @@ impl Streams {
         let mut read = frames;
         for _ in 0..LANES_DEEP_MAX {
             if let Some((run, headers)) = decoded(store, read)? {
-                let shift = shift(store, frames, (run, headers.first().map(|(_, track)| *track)))?;
-                return Ok(Self { run: store.read_joined(run)?, headers, shift });
+                let place = place(store, frames, (run, headers.first().map(|(_, track)| *track)))?;
+                return Ok(Self { run: store.read_joined(run)?, headers, place });
             }
             read = frames_of(store, read.run)?.ok_or(NoStreams::NotDecoded)?;
         }
@@ -109,7 +108,7 @@ impl Streams {
         let reads = self.headers.iter().map(|(protocol, track)| Ok((*protocol, self.run.events(*track)?)));
         Ok(Headers {
             reads: reads.collect::<Result<_, StoreError>>()?,
-            shift: self.shift,
+            place: self.place,
         })
     }
 }
@@ -117,7 +116,7 @@ impl Streams {
 /// The headers of a capture, by protocol.
 pub struct Headers<'s> {
     reads: Vec<(FlowProtocol, JoinedReads<'s>)>,
-    shift: i64,
+    place: ClockPlace,
 }
 
 impl Headers<'_> {
@@ -129,13 +128,13 @@ impl Headers<'_> {
     pub fn walk(&self, from: Tick) -> Result<Walk<'_>, StoreError> {
         let mut lanes = Vec::with_capacity(self.reads.len());
         for (protocol, reads) in &self.reads {
-            let first = reads.lower_bound(from.0.saturating_add(self.shift))?;
+            let first = reads.lower_bound(self.place.to_session(from).0)?;
             let items: Items<'_> = Box::new(reads.iter_items(first..reads.end())?);
             lanes.push(Lane { protocol: *protocol, items, next: None });
         }
         Ok(Walk {
             lanes,
-            shift: self.shift,
+            place: self.place,
             at: None,
             here: Vec::new(),
             found: Vec::new(),
@@ -178,7 +177,7 @@ impl Lane<'_> {
 /// A walk through a capture's headers in step with its packets, which are asked for in the order of their time.
 pub struct Walk<'r> {
     lanes: Vec<Lane<'r>>,
-    shift: i64,
+    place: ClockPlace,
     /// The tick of the packets asked for last.
     at: Option<Tick>,
     /// The connections named at that tick, by packet.
@@ -199,7 +198,7 @@ impl Walk<'_> {
             self.at = Some(at);
             self.here.clear();
             for lane in &mut self.lanes {
-                while let Some(item) = lane.next_at(at.0.saturating_add(self.shift))? {
+                while let Some(item) = lane.next_at(self.place.to_session(at).0)? {
                     self.here.extend(named(lane.protocol, &item.payload));
                 }
             }
@@ -327,8 +326,8 @@ fn is_of(store: &Store, track: TrackRef, path: &str) -> Result<bool, StoreError>
     Ok(described.track_by_id(track.track).is_some_and(|def| holds(def, path)))
 }
 
-/// What to add to a tick of `frames` for that of the same moment on `track` of `run`.
-fn shift(store: &Store, frames: TrackRef, (run, track): (RunId, Option<TrackId>)) -> Result<i64, NoStreams> {
+/// Where the clock of `frames` sits on that of `track` of `run`.
+fn place(store: &Store, frames: TrackRef, (run, track): (RunId, Option<TrackId>)) -> Result<ClockPlace, NoStreams> {
     let graph = store.clock_graph()?;
     let clock = |run: RunId, track: TrackId| -> Result<_, NoStreams> {
         let described = store.described(run)?;
@@ -338,12 +337,9 @@ fn shift(store: &Store, frames: TrackRef, (run, track): (RunId, Option<TrackId>)
     };
     let (from, to) = (clock(frames.run, frames.track)?, clock(run, track.ok_or(NoStreams::Unplaced)?)?);
     if from == to {
-        return Ok(0);
+        return Ok(ClockPlace::SESSION);
     }
-    let zero = graph
-        .convert(At::new(from, Tick(0)), to, Rounding::NearestEven)
-        .map_err(|_no_route| NoStreams::Unplaced)?;
-    Ok(zero.mapped.at.tick.0)
+    clock_on(&graph, from, to).ok_or(NoStreams::Unplaced)
 }
 
 #[cfg(test)]
@@ -383,7 +379,10 @@ mod tests {
         let made = made.close();
         let run = made.captures.store().read_joined(made.run).expect("the run reads");
         let reads = run.events(made.track).expect("the track reads");
-        let headers = Headers { reads: vec![(FlowProtocol::Udp, reads)], shift: 0 };
+        let headers = Headers {
+            reads: vec![(FlowProtocol::Udp, reads)],
+            place: ClockPlace::SESSION,
+        };
         let mut walk = headers.walk(Tick(0)).expect("it reads");
         let streams = [(10, 1), (20, 2), (30, 3)].map(|(at, number)| {
             let number = FrameNumber::try_new(number).expect("from 1");

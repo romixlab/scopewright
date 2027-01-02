@@ -5,7 +5,7 @@ use crate::notes::{Gap, Note, gap, shared};
 use crate::{Column, Columns, NoteKind, ProjectError, Span, Track, TrackKind, Values};
 use eventfull_core::ChainRef;
 use std::sync::Arc;
-use sw_capture::{END_ESTIMATED, Tick, TickSpan, Ticks};
+use sw_capture::{ClockPlace, END_ESTIMATED, Tick, TickSpan};
 use sw_reader::{ALL_TIME, ItemDecoder, PlacedItem, TrackReader, TrackSource};
 use ww_si::Index;
 use ww_tape::{Ends, EventsDef, TrackKindOwned};
@@ -48,12 +48,12 @@ impl Events {
 /// Reads the events of `track` that start in `span`.
 pub(crate) fn read(track: &Track, span: Span) -> Result<Events, ProjectError> {
     let source = source(track)?;
-    let (shift, origin) = track.place()?;
+    let (place, origin) = track.place()?;
     let ticks = span.ticks(origin)?;
-    let reader = reader(track, &source, shift)?;
+    let reader = reader(track, &source, place)?;
     let unfinished = track.unfinished(span, reader.last_final()?, origin)?;
     let table = decoded(track, &reader, (ticks, origin))?;
-    let gaps = gaps(track, (ticks, shift, origin), &table.start);
+    let gaps = gaps(track, (ticks, place, origin), &table.start);
     let mut notes: Vec<Note> = damage(&source, track).into_iter().collect();
     notes.extend(unfinished);
     notes.extend(table.undecoded());
@@ -80,7 +80,7 @@ fn decoded(track: &Track, reader: &TrackReader<'_>, (ticks, origin): (TickSpan, 
 pub(crate) fn first(track: &Track) -> Result<Option<Tick>, ProjectError> {
     let source = source(track)?;
     // a track of a run that goes on may hold nothing yet
-    let Some(reader) = TrackReader::open(&source, track.id(), track.shift()?, LATE_MAX)? else {
+    let Some(reader) = TrackReader::open(&source, track.id(), track.clock_place()?, LATE_MAX)? else {
         return Ok(None);
     };
     let first = reader.items(&ALL_TIME)?.next().transpose()?;
@@ -111,7 +111,7 @@ fn source(track: &Track) -> Result<TrackSource, ProjectError> {
     Ok(TrackSource::Stored { run, held: Box::new(held) })
 }
 
-fn reader<'s>(track: &Track, source: &'s TrackSource, shift: Ticks) -> Result<TrackReader<'s>, ProjectError> {
+fn reader<'s>(track: &Track, source: &'s TrackSource, place: ClockPlace) -> Result<TrackReader<'s>, ProjectError> {
     let nothing = || {
         let name = track.name();
         if track.is_open() {
@@ -120,7 +120,7 @@ fn reader<'s>(track: &Track, source: &'s TrackSource, shift: Ticks) -> Result<Tr
             ProjectError::Damaged(format!("the run lost its track {name:?}"))
         }
     };
-    TrackReader::open(source, track.id(), shift, LATE_MAX)?.ok_or_else(nothing)
+    TrackReader::open(source, track.id(), place, LATE_MAX)?.ok_or_else(nothing)
 }
 
 /// The note of damaged bytes where the events lie: what they held, and when, is not known.
@@ -134,7 +134,7 @@ fn damage(source: &TrackSource, track: &Track) -> Option<Note> {
 
 /// The stretches of `ticks` over which nothing of `track` was recorded or its events were dropped; `starts` are those of
 /// the events read.
-fn gaps(track: &Track, (ticks, shift, origin): (TickSpan, Ticks, Tick), starts: &[Option<i64>]) -> Vec<Gap> {
+fn gaps(track: &Track, (ticks, place, origin): (TickSpan, ClockPlace, Tick), starts: &[Option<i64>]) -> Vec<Gap> {
     let (store, (run, id)) = (track.shared().store(), track.key());
     let mut stretches = store.gaps(run, id);
     stretches.extend(store.evicted(run, id).into_iter().map(|dropped| dropped.span));
@@ -142,10 +142,7 @@ fn gaps(track: &Track, (ticks, shift, origin): (TickSpan, Ticks, Tick), starts: 
     // an open gap has no end to tell but the span's
     stretches.extend(open.filter(|_| ticks.end() < Tick(i64::MAX)));
     stretches.sort_by_key(|stretch| stretch.start());
-    let placed = stretches.into_iter().filter_map(|stretch| {
-        let at = |tick: Tick| Tick(tick.0.saturating_add(shift.0));
-        shared(TickSpan::new(at(stretch.start()), at(stretch.end()))?, ticks)
-    });
+    let placed = stretches.into_iter().filter_map(|stretch| shared(place.span_to_session(stretch), ticks));
     let before = |tick: Tick| starts.partition_point(|start| start.is_some_and(|start| start < tick.0.saturating_sub(origin.0)));
     placed.map(|stretch| gap(Index::new(before(stretch.start) as u64), stretch, origin)).collect()
 }

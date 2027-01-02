@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::ww_si::{Index, Nanos};
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, TrackShape, Tracks};
-use sw_capture::{Captures, ClockKey, RunId, Tick, Ticks, TrackId};
+use sw_capture::{Captures, ClockKey, ClockPlace, RunId, Tick, TrackId};
 use sw_commands::{Commands, LogicShot, RowAt, logic_shot, row_names};
 use sw_session_clock::Placement;
 use ww_tape::{Element, ElementDesc};
@@ -53,13 +53,13 @@ const APART_PX: f64 = 1.0;
 /// A capture where it lies in the session.
 #[derive(Debug, Clone)]
 struct Placed {
-    shift: Ticks,
+    place: ClockPlace,
     shot: Arc<LogicShot>,
 }
 
 impl Placed {
     fn at(&self, tick: Tick) -> Tick {
-        Tick(tick.0.saturating_add(self.shift.0))
+        self.place.to_session(tick)
     }
 
     fn start(&self) -> Tick {
@@ -282,7 +282,7 @@ impl LogicRows {
             let mut placed: Vec<Placed> = layers
                 .filter_map(|layer| {
                     let shot = reading.shot(store, layer.run)?;
-                    Some(Placed { shift: now.2.shift(shot.clock)?, shot })
+                    Some(Placed { place: now.2.place(shot.clock)?, shot })
                 })
                 .collect();
             placed.sort_by_key(Placed::start);
@@ -498,7 +498,10 @@ mod tests {
             triggered: Some(Tick(1)),
             trigger: "now".to_owned(),
         };
-        Placed { shift: Ticks(start), shot: Arc::new(shot) }
+        Placed {
+            place: ClockPlace::starting_at(Tick(start)),
+            shot: Arc::new(shot),
+        }
     }
 
     fn lane(track: TrackId, captures: Vec<Placed>) -> Digital {

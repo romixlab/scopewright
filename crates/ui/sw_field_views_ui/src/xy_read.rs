@@ -10,7 +10,7 @@ use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Sample;
 use sw_api_types::{SeriesChannel, TrackPair};
 use sw_capture::eventfull_store::{HeldRun, StoreError};
-use sw_capture::{Captures, Tick, Ticks};
+use sw_capture::{Captures, ClockPlace, Tick};
 use sw_settings::{TimelineSettings, XySamplesMax};
 
 /// The most samples of each channel a frame reads.
@@ -58,15 +58,15 @@ impl From<StoreError> for XyFailure {
     }
 }
 
-/// The ticks to add to a tick of clock `counts` to place it on the session's clock of `captures`: none on the session's
-/// own, a file's start on a file's (FILE-13); `None` for another clock or none.
+/// Where clock `counts` sits on the session's clock of `captures`: the session's own on itself, a file's where the file
+/// starts (FILE-13); `None` for another clock or none.
 ///
 /// # Errors
 ///
 /// [StoreError] when the project's clocks cannot be read.
-pub fn shift_of(captures: &Captures, counts: Option<ClockKey>) -> Result<Option<Ticks>, StoreError> {
+pub fn place_of(captures: &Captures, counts: Option<ClockKey>) -> Result<Option<ClockPlace>, StoreError> {
     Ok(match counts {
-        Some(key) if key == captures.clock().key() || captures.is_file_clock(key)? => captures.placement().shift(key),
+        Some(key) if key == captures.clock().key() || captures.is_file_clock(key)? => captures.placement().place(key),
         _ => None,
     })
 }
@@ -94,8 +94,8 @@ pub struct PairRead {
 struct Placed {
     /// The file's clock.
     clock: ClockKey,
-    /// The ticks to add to each.
-    shift: Ticks,
+    /// Where it sits on the session's.
+    place: ClockPlace,
     /// The path on the file's clock, which the read goes on in.
     path: XyPath,
 }
@@ -118,7 +118,7 @@ impl PairRead {
             .get(&def.clock.get())
             .map(|clock| store.clock_names().name(pair.x.run, clock.key()));
         let other = XyError::OtherClock { track: pair.x.track, clock: counts };
-        let (Some(clock), Some(shift)) = (counts, shift_of(captures, counts)?) else {
+        let (Some(clock), Some(place)) = (counts, place_of(captures, counts)?) else {
             return Err(other.into());
         };
         let channel = |c: SeriesChannel| XyChannel { track: c.track, channel: c.channel };
@@ -132,7 +132,7 @@ impl PairRead {
                 Some(store.read_run(pair.y.run)?)
             },
             read: XyRead::new(tracks, clock),
-            placed: (shift.0 != 0).then(|| Placed { clock, shift, path: XyPath::new(false) }),
+            placed: (place != ClockPlace::SESSION).then(|| Placed { clock, place, path: XyPath::new(false) }),
             samples: Count::new(0),
             has: 0,
             max: 0,
@@ -164,7 +164,7 @@ impl PairRead {
     pub fn moved(&self, captures: &Captures) -> bool {
         self.placed
             .as_ref()
-            .is_some_and(|placed| captures.placement().shift(placed.clock) != Some(placed.shift))
+            .is_some_and(|placed| captures.placement().place(placed.clock) != Some(placed.place))
     }
 
     /// How much of the path is read, 0 to 1, until it has all it takes of what there is.
@@ -233,7 +233,7 @@ impl Placed {
             if self.path.pieces().binary_search(&i).is_ok() {
                 path.cut();
             }
-            let (Some([x, y]), Some(tick)) = (self.path.point(i), Tick(tick).checked_add(self.shift)) else {
+            let (Some([x, y]), Some(tick)) = (self.path.point(i), self.place.checked_to_session(Tick(tick))) else {
                 continue;
             };
             path.push(tick, x, y, None)?;

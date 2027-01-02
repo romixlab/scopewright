@@ -8,7 +8,7 @@ use core::ops::Range;
 use eventfull_signal::{JoinError, PickError, ReadError};
 use eventfull_signal_store::OpenError;
 use sw_capture::eventfull_store::{Store, StoreError};
-use sw_capture::{RunId, Tick, TickSpan, Ticks, TrackId};
+use sw_capture::{ClockPlace, RunId, Tick, TickSpan, TrackId};
 use sw_lines::Levels;
 use sw_reader::{SamplePiece, SampleReader, SamplesError};
 use ww_si::Count;
@@ -116,18 +116,18 @@ pub(crate) trait LevelReads: Send {
     fn held(&self, to: i64) -> (Count<Item, u64>, Count<Item, u64>);
 }
 
-/// The levels run `run` of `store` holds of `channels` of `track` now, `shift` from its clock to the session's. Without a
+/// The levels run `run` of `store` holds of `channels` of `track` now, its clock at `place` on the session's. Without a
 /// channel it tells how far the track is known.
 pub(crate) fn open(
     store: &Store,
     (run, track): (RunId, TrackId),
-    (channels, shift): (&[usize], Ticks),
+    (channels, place): (&[usize], ClockPlace),
 ) -> Result<Box<dyn LevelReads>, LevelsError> {
     let described = store.described(run)?;
     if let Some(TrackKindOwned::Levels(levels)) = described.track_by_id(track).map(|def| &def.kind) {
-        return Ok(Box::new(Banked::open(store, (run, track), (levels, channels), shift)?));
+        return Ok(Box::new(Banked::open(store, (run, track), (levels, channels), place)?));
     }
-    Ok(Box::new(Dense::open(store, (run, track), (channels, shift))?))
+    Ok(Box::new(Dense::open(store, (run, track), (channels, place))?))
 }
 
 /// A series of bits, its times in session time.
@@ -140,11 +140,11 @@ pub(crate) struct Dense {
 }
 
 impl Dense {
-    /// The bits run `run` of `store` holds of `channels` of `track` now, `shift` from its clock to the session's.
-    fn open(store: &Store, (run, track): (RunId, TrackId), (channels, shift): (&[usize], Ticks)) -> Result<Self, SamplesError> {
+    /// The bits run `run` of `store` holds of `channels` of `track` now, its clock at `place` on the session's.
+    fn open(store: &Store, (run, track): (RunId, TrackId), (channels, place): (&[usize], ClockPlace)) -> Result<Self, SamplesError> {
         let reader = SampleReader::open(store, run, track)?;
         let all = TickSpan::new(Tick(i64::MIN), Tick(i64::MAX)).expect("the longest span has a length");
-        let pieces = reader.pieces(all, shift)?;
+        let pieces = reader.pieces(all, place)?;
         Ok(Self { reader, pieces, buffer: Vec::new(), channels: channels.to_vec() })
     }
 

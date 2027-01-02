@@ -12,7 +12,7 @@ use super::{Held, Opened, Reply, TrackHost, marks, tick, time, too_many};
 use core::cell::OnceCell;
 use std::collections::HashMap;
 use sw_api_types::{RunId, SessionTime, SourceRefOwned, TrackId};
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, Tick};
 use sw_reader::{ItemColumns, ItemDecoder, ItemNumber, ItemValue};
 use wire_weaver::call::CallError;
 use ww_si::units::Channel;
@@ -259,7 +259,7 @@ fn take_track(held: &Held, (run, found): (&PlacedRun, &Found), place: usize, rea
         return;
     }
     // what does not read is logged where it fails
-    let Ok((opened, shift)) = opened(held, (run, found)) else {
+    let Ok((opened, clock)) = opened(held, (run, found)) else {
         reads.iter_mut().for_each(|read| read.miss(found, NoNumbers::Unreadable));
         return;
     };
@@ -267,7 +267,7 @@ fn take_track(held: &Held, (run, found): (&PlacedRun, &Found), place: usize, rea
         run,
         found,
         opened,
-        shift,
+        clock,
         place,
         wants,
         columns: OnceCell::new(),
@@ -280,8 +280,8 @@ struct OpenTrack<'t> {
     run: &'t PlacedRun,
     found: &'t Found,
     opened: Opened<'t>,
-    /// The ticks from its clock to the session's.
-    shift: Ticks,
+    /// Where its clock sits on the session's.
+    clock: ClockPlace,
     /// The place of its run in the list of the session.
     place: usize,
     /// The places of the wanted it answers.
@@ -318,12 +318,12 @@ impl Read<'_> {
     fn track(&mut self, held: &Held, track: &OpenTrack<'_>) {
         let OpenTrack { found, opened, .. } = track;
         // what does not read is logged where it fails
-        let item = match effect(held, (track.run, found), (opened, track.shift), self.at) {
+        let item = match effect(held, (track.run, found), (opened, track.clock), self.at) {
             Ok(Ok(item)) => item,
             Ok(Err(missing)) => return self.miss(found, missing.into()),
             Err(_) => return self.miss(found, NoNumbers::Unreadable),
         };
-        let own = Tick(item.start.0.saturating_sub(track.shift.0));
+        let own = track.clock.search_floor(item.start);
         let clock_error = self.clocks.error(found, (own, item.start));
         let is_due_asked = found.paced && self.wanted.by_track.contains_key(&found.info.track.track);
         // a pace that does not read is one nobody knows

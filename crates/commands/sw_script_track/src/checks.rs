@@ -26,6 +26,7 @@ use std::sync::{Arc, Weak};
 use sw_actors::{Arrived, Connection, ProjectKey};
 use sw_analyses_api::{ScriptedInfoOwned, ScriptedSettingsOwned};
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
+use sw_capture::Tick;
 use sw_script_api::{CheckFoundOwned, CheckResultOwned, ChecksOwned, ENTRIES_MAX, EntryPlace, EntryRuns, ScriptUse};
 use sw_scripts::ScriptedSession as _;
 use sw_session_api::{ChangeKind, JobId, SessionError};
@@ -276,8 +277,8 @@ async fn start(api: &sw_api::Caller, check: &Check, part: Option<&ScriptedInfoOw
 /// `range` on the clock of the run of `track`; `None` where that has no place on the session's.
 fn ticks<H: TrackHost>(session: &H::Session, track: TrackRef, range: TimeRange) -> Option<(i64, i64)> {
     let captures = session.tapes().captures().clone();
-    let shift = captures.place_of(track.run).ok()??.shift.0;
-    Some((range.start.raw().checked_sub(shift)?, range.end.raw().checked_sub(shift)?))
+    let place = captures.place_of(track.run).ok()??.at;
+    Some((place.tick_floor(Tick(range.start.raw()))?.0, place.tick_ceil(Tick(range.end.raw()))?.0))
 }
 
 fn parts_of(lanes: &[ScriptedInfoOwned], lane: Lane) -> impl Iterator<Item = &ScriptedInfoOwned> {

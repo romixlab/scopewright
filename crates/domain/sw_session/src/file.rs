@@ -234,12 +234,12 @@ impl Tapes {
         }
         let placement = self.captures().placement();
         for &(id, clock, _) in &moving {
-            let shift = placement.shift(clock).ok_or(TapeError::Capture(CaptureError::Unplaced(clock)))?;
-            let (at, nth) = self.locate(id).expect("a run of the session");
-            let tape = self.tapes.get_mut(at).expect("located");
+            let at = placement.place(clock).ok_or(TapeError::Capture(CaptureError::Unplaced(clock)))?;
+            let (tape, nth) = self.locate(id).expect("a run of the session");
+            let tape = self.tapes.get_mut(tape).expect("located");
             tape.stored = false;
             let run = tape.runs.get_mut(nth).expect("located");
-            run.replace(RunPlace { clock, shift });
+            run.replace(RunPlace { clock, at });
             run.dated = None;
         }
         self.moved.tapes = true;
@@ -266,10 +266,11 @@ impl Tapes {
 ///
 /// [CaptureError::Unplaced] when the clock stands nowhere on the session's.
 pub(crate) fn file_run(captures: &Captures, (id, clock): (RunId, ClockKey), span: TickSpan) -> Result<Run, TapeError> {
-    let shift = captures.placement().shift(clock).ok_or(TapeError::Capture(CaptureError::Unplaced(clock)))?;
-    let on_session = |tick: sw_capture::Tick| SessionTime::new(Nanos::new(tick.0.saturating_add(shift.0)));
-    let span = (on_session(span.start()), Some(on_session(span.end())));
-    Ok(Run::closed((id, RunPlace { clock, shift }), RunKind::File, span, None))
+    let at = captures.placement().place(clock).ok_or(TapeError::Capture(CaptureError::Unplaced(clock)))?;
+    let on_session = at.span_to_session(span);
+    let time = |at: sw_capture::Tick| SessionTime::new(Nanos::new(at.0));
+    let span = (time(on_session.start()), Some(time(on_session.end())));
+    Ok(Run::closed((id, RunPlace { clock, at }), RunKind::File, span, None))
 }
 
 /// The run of a refused file stays in its store, because of `error`.
@@ -352,10 +353,10 @@ mod tests {
         let mut tapes = tapes();
         let run = tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun");
         let (id, clock) = (run.capture.id(), run.clock);
-        assert!(tapes.captures().placement().shift(clock).is_some(), "its clock placed");
+        assert!(tapes.captures().placement().place(clock).is_some(), "its clock placed");
         run.abort().expect("dropped");
         assert!(tapes.list().is_empty(), "no tape");
-        assert_eq!(tapes.captures().placement().shift(clock), None, "its clock's place taken back");
+        assert_eq!(tapes.captures().placement().place(clock), None, "its clock's place taken back");
         let state = tapes.captures().store().project().state();
         assert!(state.runs.get(&id).is_some_and(|run| run.hidden), "the run is hidden");
     }

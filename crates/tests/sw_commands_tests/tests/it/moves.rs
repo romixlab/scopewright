@@ -94,7 +94,7 @@ async fn a_spectrogram_moves_with_its_file() {
         .copied()
         .expect("one spectrogram")
         .output;
-    let shift = |run: RunId| bench.commands.captures().place_of(run).expect("placed").expect("on a clock").shift.0;
+    let shift = |run: RunId| bench.commands.captures().place_of(run).expect("placed").expect("on a clock").at.zero().0;
     let (start, _) = span_of(&bench, input.run).await;
     let apart = shift(output.run) - shift(input.run);
 

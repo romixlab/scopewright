@@ -9,7 +9,7 @@ use crate::tape_error::TapeError;
 use crate::who::WhoTrack;
 use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId};
-use sw_capture::Captures;
+use sw_capture::{Captures, Tick};
 use sw_items::ITEMS_CRATE;
 use sw_items::tape::{self as stored, FILE_NAME_MAX, FileDate, NAME_MAX, RunFileOwned, TAPE_PATH, TapeOwned, TapeRun};
 use sw_session_clock::RunPlace;
@@ -134,7 +134,7 @@ pub(crate) fn closed_run(captures: &Captures, state: &ProjectState, run: &TapeRu
     // TODO(PLAT-24): a run with no track names no clock; it stays where its own session put it.
     let known = captures.place_of(run.run).map_err(TapeError::Capture)?;
     let place = known.unwrap_or_else(|| RunPlace::own(captures.clock().key()));
-    let on_session = |at: Nanos<i64>| SessionTime::new(Nanos::new(at.get().saturating_add(place.shift.0)));
+    let on_session = |at: Nanos<i64>| SessionTime::new(Nanos::new(place.at.to_session(Tick(at.get())).0));
     let span = (on_session(run.start), run.end.map(on_session));
     let mut closed = Run::closed((run.run, place), kind, span, who);
     // a clip of a made track is a file's run: it covers the span it was saved for
@@ -156,8 +156,8 @@ fn type_ref() -> TypeRefOwned {
 fn stored_tape(parts: Parts<'_>, runs: &[&Run]) -> TapeOwned {
     let listed: Vec<TapeRun> = runs.iter().map(|run| stored_run(run)).collect();
     let first = listed.first().copied().expect("a tape has a run");
-    let shift = runs.first().expect("a tape has a run").place().shift.0;
-    let on_first = |at: SessionTime| Nanos::new(at.raw().saturating_sub(shift));
+    let place = runs.first().expect("a tape has a run").place().at;
+    let on_first = |at: SessionTime| Nanos::new(place.search_floor(Tick(at.raw())).0);
     let start = runs.iter().map(|run| run.start()).min().expect("a tape has a run");
     let end = runs
         .iter()
@@ -183,7 +183,8 @@ fn run_file(run: &Run) -> Option<RunFileOwned> {
 
 /// `run` as a stored tape lists it: on its own clock.
 fn stored_run(run: &Run) -> TapeRun {
-    let on_run = |at: SessionTime| Nanos::new(at.raw().saturating_sub(run.place().shift.0));
+    // TODO(FILE-38): S2 keeps these times for a clock that counts other steps than the nanoseconds of the format
+    let on_run = |at: SessionTime| Nanos::new(run.place().at.search_floor(Tick(at.raw())).0);
     TapeRun {
         run: run.id(),
         kind: match run.kind() {

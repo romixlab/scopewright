@@ -2,12 +2,7 @@
 
 use crate::words;
 use core::time::Duration;
-use sw_capture::{Tick, Ticks};
-
-/// `origin` of the tracks' clock on the session's.
-pub(crate) fn placed(origin: Tick, shift: Ticks) -> Tick {
-    Tick(origin.0.saturating_add(shift.0))
-}
+use sw_capture::Tick;
 
 /// The note of where the time 0 of a chart lies.
 pub(crate) fn origin_note(origin: Tick) -> String {

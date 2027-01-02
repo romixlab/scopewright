@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Connection, ProjectKey};
 use sw_api_types::{RunId, TileNumber, TimeRange, TrackId};
 use sw_capture::eventfull_store::{HoleWhy, Refused, Store, StoreError, TimelineTrack, describe};
-use sw_capture::{Captures, Tick, TickSpan, Ticks};
+use sw_capture::{Captures, ClockPlace, Tick, TickSpan};
 use sw_layouts_api::{LayoutError, PANEL_LANE_SPAN_MAX, PANEL_LANES_MAX, PanelLaneLook, PanelLaneOwned, PanelLaneScale};
 use sw_recording::RecordedSession as _;
 use sw_session_api::ChangeKind;
@@ -181,8 +181,8 @@ pub(crate) fn set<H: LayoutHost>(
 struct Shown {
     store: Arc<Store>,
     lane: Arc<TimelineTrack>,
-    /// From the track's clock to the session's.
-    shift: Ticks,
+    /// Where the track's clock sits on the session's.
+    place: ClockPlace,
     /// The session's time now, on the track's clock: a value holds no longer than to here.
     now: Tick,
 }
@@ -192,14 +192,14 @@ impl Shown {
         let captures: Captures = session.tapes().captures().clone();
         let store = Arc::clone(captures.store());
         let lane = store.timeline()?.track(track)?;
-        let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
-        let now = on_lane(Tick(session.clock().now().raw()), shift);
-        Ok(Self { store, lane, shift, now })
+        let place = lane.clock.and_then(|clock| captures.placement().place(clock)).unwrap_or(ClockPlace::SESSION);
+        let now = place.search_floor(Tick(session.clock().now().raw()));
+        Ok(Self { store, lane, place, now })
     }
 
     /// The run that shows at `at` of session time and has a value then.
     fn run_at(&self, at: Tick) -> Result<Option<RunId>, StoreError> {
-        let at = on_lane(at, self.shift);
+        let at = self.place.search_floor(at);
         // nothing is known of the time to come but what is written there already
         let from = if at > self.now { at } else { Tick(i64::MIN) };
         // the last part is the one that holds `at`, from its start on: a gap ends the part before it
@@ -221,7 +221,7 @@ impl Shown {
         if self.run_at(start)?.is_some() {
             return Ok(true);
         }
-        let asked = through(on_lane(start, self.shift), on_lane(end, self.shift));
+        let asked = through(self.place.search_floor(start), self.place.search_ceil(end));
         for part in self.lane.coverage(asked) {
             if let Some(owner) = part.owner
                 && self.has_value(owner.run, part.span)?
@@ -251,11 +251,6 @@ impl Shown {
         }
         Ok(false)
     }
-}
-
-/// Session time `at` on a clock that `shift` places on the session's.
-fn on_lane(at: Tick, shift: Ticks) -> Tick {
-    Tick(at.0.saturating_sub(shift.0))
 }
 
 /// The ticks from `from` to `last`, which is among them.

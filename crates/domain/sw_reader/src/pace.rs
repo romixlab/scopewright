@@ -23,7 +23,7 @@ impl TrackReader<'_> {
         if main.period().is_some() {
             return Ok(Some(held.end));
         }
-        let at = main.lower_bound(self.own(held.start))?;
+        let at = main.lower_bound(self.own_ceil(held.start))?;
         let mut before = None;
         let mut longest = None;
         for position in at.saturating_sub(PACE_STEPS_MAX.get())..=at {
@@ -42,7 +42,7 @@ impl TrackReader<'_> {
             return None;
         };
         let steps = series.steps();
-        let after = self.own(held.start).checked_add(1)?;
+        let after = self.own_ceil(held.start).checked_add(1)?;
         let next = self.session(steps.get(steps.lower_bound(after))?.start);
         let slack = held.end.0.saturating_sub(held.start.0) / 2;
         (next.0 > held.end.0.saturating_add(slack)).then_some(held.start..next)

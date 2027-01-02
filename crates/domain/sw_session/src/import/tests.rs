@@ -239,8 +239,8 @@ fn an_import_dropped_takes_its_place_back() {
     let mut tapes = tapes();
     let (import, run) = tapes.begin_import(&Joins::Gathering, None, at(10_000)).expect("begun");
     let clock = run.clock.key();
-    assert!(tapes.captures().placement().shift(clock).is_some(), "its clock stands on the session's");
+    assert!(tapes.captures().placement().place(clock).is_some(), "its clock stands on the session's");
     drop(import);
-    assert_eq!(tapes.captures().placement().shift(clock), None);
+    assert_eq!(tapes.captures().placement().place(clock), None);
     assert!(tapes.list().is_empty(), "no tape");
 }

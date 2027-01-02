@@ -2,8 +2,9 @@
 
 use eventfull_core::ClockKey;
 use eventfull_dataset::{Column, ColumnKind, Columns, DatasetError, Role, TEXT_BYTES_MAX, Unit, Values};
-use eventfull_time::{Tick, Ticks};
+use eventfull_time::Tick;
 use std::sync::Arc;
+use sw_capture::ClockPlace;
 use sw_data::derive::column_names;
 use sw_export::Cell;
 use sw_export::api::{CellsOwned, ColumnOwned, Kind, Role as Part};
@@ -22,8 +23,8 @@ const FLAGS: [&str; 2] = ["no", "yes"];
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct RowClock {
     pub(crate) clock: ClockKey,
-    /// What a time on it takes to be one of the session, as the source tells them.
-    pub(crate) shift: Ticks,
+    /// Where it sits on that of the session, which the source tells times on.
+    pub(crate) place: ClockPlace,
 }
 
 /// The columns taken of a source, and what becomes of their cells.
@@ -33,7 +34,7 @@ pub(crate) struct Taken {
     pub(crate) columns: Columns,
     /// The place in the source of each, and what its cells are there.
     from: Vec<(usize, Kind)>,
-    shift: Ticks,
+    place: ClockPlace,
     /// The texts of a no and a yes, shared by all cells.
     flags: [Arc<str>; 2],
 }
@@ -73,7 +74,7 @@ impl Taken {
         Ok(Self {
             columns: Columns::new(columns.collect::<Result<_, DatasetError>>()?)?,
             from: taken.iter().map(|(at, column)| (*at, column.kind)).collect(),
-            shift: times.shift,
+            place: times.place,
             flags: FLAGS.map(Arc::from),
         })
     }
@@ -93,8 +94,8 @@ impl Taken {
     }
 
     /// `at`, a time of the session, on the clock of the table.
-    const fn on_clock(&self, at: Tick) -> Tick {
-        Tick(at.0.saturating_sub(self.shift.0))
+    fn on_clock(&self, at: Tick) -> Tick {
+        self.place.search_floor(at)
     }
 
     fn text(&self, cell: &Cell<'_>, lost: &mut Lost) -> Option<Arc<str>> {

@@ -5,10 +5,10 @@
 use crate::analysis::{runs_over, writes};
 use eventfull_core::{RunId, TrackId};
 use eventfull_store::{Store, StoreError};
-use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
+use eventfull_time::{ClockKey, Tick, TickSpan};
 use std::collections::BTreeSet;
 use sw_api_types::TrackRef;
-use sw_capture::Captures;
+use sw_capture::{Captures, ClockPlace};
 use sw_producers::series::Series;
 
 /// The first run that draws the lane of `track` and holds it as a series of numbers, with the track; `None` for a lane
@@ -49,10 +49,9 @@ pub(crate) fn tracks_of(store: &Store) -> BTreeSet<TrackId> {
 pub fn shown_over(captures: &Captures, track: TrackId, span: TickSpan) -> Result<Vec<(RunId, TickSpan)>, StoreError> {
     let store = captures.store();
     let timeline = store.timeline()?.track(track)?;
-    let shift = timeline.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
-    let own = moved(span, Ticks(shift.0.saturating_neg()));
-    let covered = timeline.coverage(own).into_iter();
-    let mut shown: Vec<_> = covered.filter_map(|part| Some((part.owner?.run, moved(part.span, shift)))).collect();
+    let place = timeline.clock.and_then(|clock| captures.placement().place(clock)).unwrap_or(ClockPlace::SESSION);
+    let covered = timeline.coverage(place.search_ticks(span)).into_iter();
+    let mut shown: Vec<_> = covered.filter_map(|part| Some((part.owner?.run, place.span_to_session(part.span)))).collect();
     let layers: BTreeSet<_> = timeline.layers.iter().map(|layer| layer.run).collect();
     shown.extend(runs_over(store, track).into_iter().filter(|run| !layers.contains(run)).map(|run| (run, span)));
     Ok(shown)
@@ -79,12 +78,6 @@ pub(crate) fn most_shown(
     }
     // max_by_key takes the last of equals
     Ok(drawn.into_iter().rev().max_by_key(|(_, ticks)| *ticks).map(|(run, _)| run))
-}
-
-/// `span` with `by` added to its ends, cut at the clock's ends.
-fn moved(span: TickSpan, by: Ticks) -> TickSpan {
-    let at = |tick: Tick| Tick(tick.0.saturating_add(by.0));
-    TickSpan::new(at(span.start()), at(span.end())).unwrap_or(span)
 }
 
 /// The run that draws the lane of `track` at the time `input` does, on the clock `input` counts: `input`'s own when it

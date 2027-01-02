@@ -5,7 +5,7 @@ use std::sync::Arc;
 use sw_api_types::eventfull_core::ItemsOwned;
 use sw_capture::eventfull_store::Store;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{ClockKey, RunId, Tick, TickSpan, Ticks};
+use sw_capture::{ClockKey, ClockPlace, RunId, Tick, TickSpan};
 use sw_items::logic::{LOGIC_MARK_PATH, LogicMarkOwned, LogicTakeOwned, LogicWayOwned, LogicWhatOwned};
 use sw_reader::{ALL_TIME, ReadError, TrackReader, TrackSource};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -28,7 +28,7 @@ pub struct LogicRow {
 /// A capture, as its marks tell it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogicShot {
-    /// The clock its ticks are of; [Placement::shift](sw_session_clock::Placement::shift) places them in the session.
+    /// The clock its ticks are of; [Placement::place](sw_session_clock::Placement::place) places them in the session.
     pub clock: ClockKey,
     /// The time its samples cover.
     pub span: TickSpan,
@@ -55,7 +55,7 @@ pub fn logic_shot(store: &Arc<Store>, run: RunId) -> Result<Option<LogicShot>, R
     };
     let clock = store.clock_names().name(run, clock.key());
     let source = TrackSource::Stored { run, held: Box::new(store.read_relations(run)?) };
-    let Some(reader) = TrackReader::open(&source, track_def_id(def), Ticks(0), MARKS_MAX)? else {
+    let Some(reader) = TrackReader::open(&source, track_def_id(def), ClockPlace::SESSION, MARKS_MAX)? else {
         return Ok(None);
     };
     let (mut taken, mut triggered) = (None, None);

@@ -134,13 +134,13 @@ pub(super) fn put_entry(id: EntryRef) -> Option<EntryRef> {
 
 /// Where `anchor` is on the session's timeline, its clock placed by `placement`; `None` on a clock not placed.
 pub(super) fn range(placement: &Placement, anchor: &AnchorOwned) -> Option<TimeRange> {
-    let shift = placement.shift_of(ClockRef { key: anchor.clock, run: anchor.run })?;
+    let on = placement.place_of(ClockRef { key: anchor.clock, run: anchor.run })?;
     let (start, end) = match anchor.place {
         Place::At(at) => (at, at),
         Place::Span(span) => (span.start(), span.end()),
         Place::Unknown(_) => return None,
     };
-    let time = |at: Tick| SessionTime::new(Nanos::new(at.0.saturating_add(shift.0)));
+    let time = |at: Tick| SessionTime::new(Nanos::new(on.to_session(at).0));
     Some(TimeRange { start: time(start), end: time(end) })
 }
 

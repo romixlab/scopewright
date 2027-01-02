@@ -14,7 +14,7 @@ use eventfull_store::{GridIndex, GridShape, GridValue, GridValues, HeldRun};
 use eventfull_time::{Tick, TickSpan};
 use std::sync::Arc;
 use sw_api_types::{RunId, TrackId};
-use sw_capture::Captures;
+use sw_capture::{Captures, ClockPlace};
 use sw_exports_api::{ExportRefused, SpectrogramExport};
 use sw_sound::is_spectrogram;
 use ww_si::Count;
@@ -40,8 +40,8 @@ struct Run {
     id: RunId,
     held: HeldRun,
     index: Arc<GridIndex>,
-    /// Ticks to add to the run's clock to stand on the session's.
-    shift: i64,
+    /// Where the run's clock sits on the session's.
+    place: ClockPlace,
 }
 
 /// Unbroken steps of one run.
@@ -101,14 +101,16 @@ impl Run {
     /// What run `id` holds of `track`.
     fn open(captures: &Captures, id: RunId, track: TrackId) -> Result<Self, OpenError> {
         let place = captures.place_of(id).map_err(OpenError::Lane)?.ok_or(OpenError::NotSeries)?;
+        // TODO(FILE-38): S7 writes levels of other steps
+        let place = place.at.of_nanoseconds("an export").map_err(|steps| OpenError::Lane(steps.into()))?;
         let held = captures.store().read_run(id).map_err(OpenError::Store)?;
         let index = held.chain_of(track).grid_index(track).map_err(OpenError::Store)?;
-        Ok(Self { id, held, index, shift: place.shift.0 })
+        Ok(Self { id, held, index, place })
     }
 
     /// The tick of step `step` on the session's clock.
     fn tick(&self, step: u64) -> Option<i64> {
-        self.index.tick_of(step).map(|tick| tick.saturating_add(self.shift))
+        self.index.tick_of(step).map(|tick| self.place.to_session(Tick(tick)).0)
     }
 
     /// The unbroken steps that start in `part` of the session's clock, added to `pieces` as run `run`.

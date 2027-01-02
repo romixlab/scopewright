@@ -51,3 +51,8 @@ in all of it, and `data.import` the scopes named in the setting `scopes` of the 
 - Limits: 16 Mi bits in one bank. Past them the next one follows, `adder.vcd (2)`, at most four.
 - Limits: 1,024 scopes in the list, scopes 64 deep. A longer list has the outer scopes alone.
 - Left: a file of picoseconds as a bank, once the clock of a run can be finer than a nanosecond.
+- Done: where the clock of a run sits on the session's is an exact place (`sw_session_clock::ClockPlace`), which takes ticks of any
+  length. What counts nanoseconds alone refuses a run of other ticks and says so.
+- Left, by the piece that a `TODO(FILE-38)` names. S2: runs with ticks of their own, placed, moved, copied and saved. S3: session
+  times finer than a nanosecond. S4: the timeline at such times. S5: VCD, FST and GHW files as banks at any step. S6: decoders.
+  S7: exports, analyses, sound, derived tables and the Python package. S8: links and scripts.

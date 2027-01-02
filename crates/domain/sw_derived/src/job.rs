@@ -7,9 +7,10 @@ use crate::histogram::Numbers;
 use crate::rows::{Along, copy};
 use eventfull_core::{ClockKey, InputReadOwned};
 use eventfull_dataset::{Condition, Conditions, Unit};
-use eventfull_time::{Tick, TickSpan, Ticks};
+use eventfull_time::{Tick, TickSpan};
 use std::sync::Arc;
 use sw_api_types::ActorId;
+use sw_capture::ClockPlace;
 use sw_data::derive::{Shown, item_of, shown};
 use sw_data::import::{ImportError, Report, SinkError, TableSink as _};
 use sw_data::tables::{Place, StoreSink};
@@ -46,17 +47,12 @@ pub fn derive(host: &Arc<dyn ImportHost>, actor: ActorId, asked: Asked, checked:
 struct Over {
     /// What the times of the rows are on: the track's clock, which its recordings define. That of the session may have none yet.
     clock: ClockKey,
-    /// What a time on the track's clock takes to be one of the session.
-    shift: Ticks,
+    /// Where the track's clock sits on the session's.
+    place: ClockPlace,
     /// The recordings that show there.
     shown: Shown,
     /// In session time.
     span: TickSpan,
-}
-
-/// `at` moved by `by`, held within the times there are.
-fn moved(at: Tick, by: i64) -> Tick {
-    Tick(at.0.saturating_add(by))
 }
 
 impl Asked {
@@ -72,7 +68,7 @@ impl Asked {
             numbers.write(opened, *bins, &mut sink, go)?;
         } else {
             let along = Along::of(&opened, range);
-            let times = RowClock { clock: over.clock, shift: over.shift };
+            let times = RowClock { clock: over.clock, place: over.place };
             copy((&mut opened, along), &self.new.what, times, &mut sink, go)?;
         }
         // asked once more: from here on the table is there
@@ -90,17 +86,18 @@ impl Asked {
         let track = self.new.track.track;
         let nothing = || failed(Broken::Nothing("the track holds nothing over the span"));
         let lane = store.timeline().and_then(|timeline| timeline.track(track)).map_err(failed)?;
-        let placed = lane.clock.and_then(|clock| Some((clock, self.captures.placement().shift(clock)?)));
-        let (clock, shift) = placed.unwrap_or_else(|| (self.captures.session().key(), Ticks(0)));
+        let placed = lane.clock.and_then(|clock| Some((clock, self.captures.placement().place(clock)?)));
+        let (clock, place) = placed.unwrap_or_else(|| (self.captures.session().key(), ClockPlace::SESSION));
+        // TODO(FILE-38): S7 writes the times of a track of other steps
+        let place = place.of_nanoseconds("a table made from it").map_err(failed)?;
         let asked = self.new.range.and_then(|range| TickSpan::new(Tick(range.start.raw()), Tick(range.end.raw())));
-        let back = shift.0.saturating_neg();
-        let on_track = asked.and_then(|span| TickSpan::new(moved(span.start(), back), moved(span.end(), back)));
+        let on_track = asked.map(|span| place.search_ticks(span));
         let shown = shown(store, track, on_track).map_err(failed)?;
         let reach = shown.reach.ok_or_else(nothing)?;
         // the end of a range is the first time after it
-        let whole = TickSpan::new(moved(reach.start(), shift.0), moved(reach.end(), shift.0.saturating_add(1)));
+        let whole = TickSpan::new(place.to_session(reach.start()), Tick(place.to_session(reach.end()).0.saturating_add(1)));
         let span = asked.or(whole).ok_or_else(nothing)?;
-        Ok(Over { clock, shift, shown, span })
+        Ok(Over { clock, place, shown, span })
     }
 
     /// Where the rows go: a table whose run says what it was made from.
@@ -118,7 +115,7 @@ impl Asked {
             start: Nanos::new(over.span.start().0),
             end: Nanos::new(over.span.end().0),
             is_whole: new.range.is_none(),
-            shift: Nanos::new(over.shift.0),
+            shift: Nanos::new(over.place.zero().0),
             what: checked.what.clone(),
             shown: over.shown.first.clone(),
             shown_left_out: over.shown.left_out,

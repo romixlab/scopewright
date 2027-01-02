@@ -11,12 +11,12 @@
 //! each waits for the others until the decoder before ended.
 
 use crate::late::LatePlace;
-use crate::pass::DecodeError;
+use crate::pass::{DecodeError, decoded_at};
 use crate::tracks::decoded_by;
 use core::ops::Range;
 use std::collections::VecDeque;
 use sw_capture::eventfull_store::{EventItem, EventReads, JoinedReads, JoinedRun, LateRead, RunSnapshot, StoreError};
-use sw_capture::{Captures, RunId, TickSpan, TrackId};
+use sw_capture::{Captures, ClockPlace, RunId, Tick, TickSpan, TrackId};
 use sw_link::{BATCH_BYTES_MAX, BATCH_MAX, WorkOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
@@ -130,7 +130,7 @@ struct LiveTrack {
 
 impl Lane {
     /// Queues what `reads` hold and is `ready`, a batch at most, with the `gaps` before each item.
-    fn fill(&mut self, reads: &JoinedReads<'_>, ready: Ready, (gaps, shift): (&[TickSpan], i64)) -> Result<(), DecodeError> {
+    fn fill(&mut self, reads: &JoinedReads<'_>, ready: Ready, (gaps, place): (&[TickSpan], ClockPlace)) -> Result<(), DecodeError> {
         let own = reads.own();
         let end = own.end_ordinal();
         self.end = end;
@@ -142,24 +142,24 @@ impl Lane {
         self.find_place(own, first)?;
         self.lost = self.lost.saturating_add(first.saturating_sub(self.next));
         self.next = self.next.max(first);
-        self.queue_ready(reads, ready, (gaps, shift))
+        self.queue_ready(reads, ready, (gaps, place))
     }
 
     /// Queues the items of `reads` from where it stands, until one is not `ready` or the queue is full.
-    fn queue_ready(&mut self, reads: &JoinedReads<'_>, ready: Ready, (gaps, shift): (&[TickSpan], i64)) -> Result<(), DecodeError> {
+    fn queue_ready(&mut self, reads: &JoinedReads<'_>, ready: Ready, (gaps, place): (&[TickSpan], ClockPlace)) -> Result<(), DecodeError> {
         let places = self.ahead(reads)?;
         let mut rank = reads.split(&places)?.1.start;
         for item in reads.iter_items(places)? {
             let item = item?;
             let whose = Whose::of(reads, item.ordinal, &mut rank)?.filter(|whose| !self.has_read(*whose));
             let Some(whose) = whose else { continue };
-            let start = Nanos::new(item.start.saturating_add(shift));
+            let start = Nanos::new(place.to_session(Tick(item.start)).0);
             if !ready.is_final(whose) && start > ready.ripe {
                 break;
             }
             self.queue_gaps((item.start, start), gaps);
             self.passed(whose, item.start, ready);
-            let work = work_of(self.port, item, shift);
+            let work = work_of(self.port, item, place);
             self.queued += bytes_of(&work);
             self.queue.push_back(Queued { start, work });
             if self.is_full() {
@@ -250,9 +250,9 @@ pub(crate) fn bytes_of(work: &WorkOwned) -> usize {
 }
 
 /// `item` for input `port`; a gap for one longer than an item may be.
-fn work_of(port: u8, item: EventItem, shift: i64) -> WorkOwned {
-    let start = Nanos::new(item.start.saturating_add(shift));
-    let end = Nanos::new(item.end.saturating_add(shift));
+fn work_of(port: u8, item: EventItem, place: ClockPlace) -> WorkOwned {
+    let start = Nanos::new(place.to_session(Tick(item.start)).0);
+    let end = Nanos::new(place.to_session(Tick(item.end)).0);
     MaxLen::new(item.payload).map_or(WorkOwned::Gap { port, lost: Some(Count::new(1)) }, |item| WorkOwned::Item {
         port,
         start,
@@ -264,8 +264,8 @@ fn work_of(port: u8, item: EventItem, shift: i64) -> WorkOwned {
 /// The inputs of a decoder over one run.
 pub(crate) struct Inputs {
     run: RunId,
-    /// What to add to a tick of the run for session time.
-    shift: i64,
+    /// Where the clock of the run sits on the session's.
+    place: ClockPlace,
     lanes: Vec<Lane>,
     /// The start of the last item taken.
     taken: Nanos<i64>,
@@ -287,7 +287,7 @@ pub(crate) struct Progress {
 impl Inputs {
     /// The inputs `tracks` of `run`, in the order of the decoder's ports.
     pub(crate) fn of(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result<Self, DecodeError> {
-        let place = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?;
+        let place = decoded_at(captures, run)?;
         let lane = |(port, track): (u8, &TrackId)| Lane {
             port,
             track: *track,
@@ -305,7 +305,7 @@ impl Inputs {
         let lanes = (0..u8::MAX).zip(tracks).map(lane).collect();
         Ok(Self {
             run,
-            shift: place.shift.0,
+            place,
             lanes,
             taken: Nanos::new(i64::MIN),
             is_decoded,
@@ -346,9 +346,9 @@ impl Inputs {
             let gaps = store.gaps(self.run, lane.track);
             if let Some(track) = live.map(|run| live_track(captures, run, lane.track)).transpose()?.flatten() {
                 let ready = ripe.map_or(Ready::ALL, |ripe| Ready { stable: track.stable, ripe });
-                lane.fill(&track.reads, ready, (&gaps, self.shift))?;
+                lane.fill(&track.reads, ready, (&gaps, self.place))?;
             } else if let Some(held) = &self.closed {
-                lane.fill(&held.events(lane.track)?, Ready::ALL, (&gaps, self.shift))?;
+                lane.fill(&held.events(lane.track)?, Ready::ALL, (&gaps, self.place))?;
             }
         }
         Ok(())
