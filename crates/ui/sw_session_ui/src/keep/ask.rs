@@ -100,10 +100,7 @@ impl Keeper {
                 Some(data) => self.unwritten_ui(ui, data),
                 None => _ = ui.label(self.ask_text()),
             }
-            let scripts = self.scripts.as_ref().map(|scripts| scripts(about)).unwrap_or_default();
-            if !scripts.is_empty() {
-                ui.label(format!("Closing stops the running scripts: {}.", scripts_text(&scripts)));
-            }
+            self.scripts_ui(ui, about);
             let blocked = self.path_ui_when_untitled(ui);
             // the part about the data says it with what there is now
             if let Some(failed) = failed.as_ref().filter(|_| unwritten.is_none()) {
@@ -126,6 +123,14 @@ impl Keeper {
         }
         if let Some(answer) = answer {
             self.answer(answer);
+        }
+    }
+
+    /// Names the scripts of session `id` that a close stops.
+    fn scripts_ui(&self, ui: &mut egui::Ui, id: SessionId) {
+        let scripts = self.scripts.as_ref().map(|scripts| scripts(id)).unwrap_or_default();
+        if !scripts.is_empty() {
+            ui.label(format!("Closing stops the running scripts: {}.", scripts_text(&scripts)));
         }
     }
 

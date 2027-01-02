@@ -192,23 +192,36 @@ async fn end(process: &Process, cx: &CallContext, (session, saw): (Arc<Session>,
     let left = sw_scripts::left_by(process, &session);
     let widgets = layouts::widgets_of(process, &session);
     process.end_project_if(&session, |tapes| saw.lets(tapes.recording().map(|(at, _)| at)))?;
-    if process.with_sessions(|sessions| sessions.alone(session.id)) {
-        closing::close(&session, discard, After::Untitled)?;
-        layouts::close_widgets(process, &widgets);
-        sw_scripts::closed(process, &session, left);
-        crate::page_files::forget(process, &session);
-        process.unshare(session.id);
-        session.set_maker(None);
-        session.is_demo.store(false, Ordering::Release);
-        crate::demo_dongle::let_go(&session);
-        process.note(ChangeKind::Sessions);
-        return Ok(());
-    }
-    closing::close(&session, discard, After::Ended)?;
+    let is_alone = close_store(process, &session, discard)?;
     layouts::close_widgets(process, &widgets);
     sw_scripts::closed(process, &session, left);
-    crate::demo_dongle::let_go(&session);
+    leave(process, &session, is_alone);
+    Ok(())
+}
+
+/// Closes what `session` holds; whether it is the only one, which goes on without a name.
+fn close_store(process: &Process, session: &Arc<Session>, discard: bool) -> Reply<bool> {
+    let is_alone = process.with_sessions(|sessions| sessions.alone(session.id));
+    closing::close(session, discard, if is_alone { After::Untitled } else { After::Ended })?;
+    Ok(is_alone)
+}
+
+/// Leaves the closed `session`: the only one goes on without a name, any other is gone.
+fn leave(process: &Process, session: &Arc<Session>, is_alone: bool) {
+    if is_alone {
+        return begin_anew(process, session);
+    }
+    crate::demo_dongle::let_go(session);
     // A session closed by another caller meanwhile is gone already.
     drop(process.remove(session.id));
-    Ok(())
+}
+
+/// Has the only session, whose project closed, be a new one without a name: nothing of the one before stays with it.
+fn begin_anew(process: &Process, session: &Arc<Session>) {
+    crate::page_files::forget(process, session);
+    process.unshare(session.id);
+    session.set_maker(None);
+    session.is_demo.store(false, Ordering::Release);
+    crate::demo_dongle::let_go(session);
+    process.note(ChangeKind::Sessions);
 }

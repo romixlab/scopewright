@@ -361,21 +361,25 @@ impl Keeper {
             (Ok(()), Command::AskSaveAs(_)) => {}
             (Ok(()), Command::Attach(_)) => self.focusing = None,
             (Ok(()), Command::Close { .. } | Command::Spill | Command::GiveUp(_)) => {}
-            (Err(error), Command::Attach(_)) => {
-                self.closing = None;
-                self.not_focused();
-                self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
-            }
-            (Err(error), _) => {
-                let notice = Notice::new(Tone::Crit, format!("{} failed: {error}", command.what())).of_save(of);
-                let elsewhere = command == Command::Save && self.way() == Saves::PageFile;
-                self.notices.push(if elsewhere {
-                    notice.offering("Save as…", SAVE_AS)
-                } else {
-                    notice
-                });
-            }
+            (Err(error), _) => self.failed(&command, of, &error),
         }
+    }
+
+    /// Tells that `command`, a save one of session `of`, failed with `error`.
+    fn failed(&mut self, command: &Command, of: Option<SessionId>, error: &str) {
+        let text = format!("{} failed: {error}", command.what());
+        if matches!(command, Command::Attach(_)) {
+            self.closing = None;
+            self.not_focused();
+            return self.notice(Tone::Crit, text);
+        }
+        let notice = Notice::new(Tone::Crit, text).of_save(of);
+        let elsewhere = *command == Command::Save && self.way() == Saves::PageFile;
+        self.notices.push(if elsewhere {
+            notice.offering("Save as…", SAVE_AS)
+        } else {
+            notice
+        });
     }
 
     /// The notice of a Save that asked nothing: a page names the file.

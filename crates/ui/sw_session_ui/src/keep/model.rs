@@ -171,25 +171,38 @@ pub(crate) fn send(
     picker: Option<Arc<dyn Picker>>,
 ) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
-        let cx = api.cx();
-        let area = api.session();
         let of = if command.saves() { session_of(&api).await } else { None };
-        let result = match &command {
-            Command::Save => area.project().save(&cx).await.map_err(Refusal::from),
-            Command::SaveAs(path) => save_as(&api, path.clone()).await,
+        let path = match &command {
             Command::AskSaveAs(suggested) => match asked(picker, suggested).await {
-                Ok(Some(path)) => save_as(&api, path).await,
                 Ok(None) => return Ok(Done::Dismissed),
-                Err(error) => Err(error.into()),
+                path => path,
             },
-            Command::Close { discard: false } => area.project().close(&cx).await.map_err(Refusal::from),
-            Command::Close { discard: true } => area.project().discard_and_close(&cx).await.map_err(Refusal::from),
-            Command::Attach(id) => area.attach(&cx, *id).await.map_err(Refusal::from),
-            Command::Spill => area.project().spill(&cx).await.map_err(Refusal::from),
-            Command::GiveUp(seen) => area.project().give_up_unwritten(&cx, Count::new(*seen)).await.map(drop).map_err(Refusal::from),
+            Command::SaveAs(path) => Ok(Some(path.clone())),
+            _ => Ok(None),
+        };
+        let result = match path {
+            Ok(Some(path)) => save_as(&api, path).await,
+            Ok(None) => done(&api, &command).await,
+            Err(error) => Err(error.into()),
         };
         Ok(Done::Sent { command, of, result })
     }
+}
+
+/// Has the session do `command`, which needs no path.
+async fn done(api: &Caller, command: &Command) -> Result<(), Refusal> {
+    let (cx, area) = (api.cx(), api.session());
+    let done = match command {
+        Command::Save => area.project().save(&cx).await,
+        // they came with their path, or nobody chose one
+        Command::SaveAs(_) | Command::AskSaveAs(_) => Ok(()),
+        Command::Close { discard: false } => area.project().close(&cx).await,
+        Command::Close { discard: true } => area.project().discard_and_close(&cx).await,
+        Command::Attach(id) => area.attach(&cx, *id).await,
+        Command::Spill => area.project().spill(&cx).await,
+        Command::GiveUp(seen) => area.project().give_up_unwritten(&cx, Count::new(*seen)).await.map(drop),
+    };
+    done.map_err(Refusal::from)
 }
 
 impl What for Command {

@@ -46,7 +46,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An older Scopewright refuses a project file recorded under a keep rule (REC-27).
 - A shared link gives guests the tracks recorded under a keep rule (SHR-1).
 - The dialog of a keep rule says what the disk holds and the most room the track takes (REC-27).
-- A full disk loses nothing at a save, close or quit: the project stays open and says what is missing (REC-27).
+- A full disk loses nothing at save, close or quit: the project stays open and says what is missing (REC-27).
 - A close or quit on a full disk offers to try again, or to lose a named amount (REC-27).
 - `session.project.give_up_unwritten` gives up what the disk refuses; only the person calls it (REC-27).
 - The lane draws a thin overview of data a keep rule let go, and says it is no data (REC-27).

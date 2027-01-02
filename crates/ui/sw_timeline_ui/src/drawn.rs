@@ -360,7 +360,6 @@ impl Drawn {
             keep: &self.keep,
             clicked: None,
         };
-        self.timeline.set_keep_actor(commands.timeline_actor());
         let named = (!on_heads.is_empty()).then_some(&mut on_heads as &mut dyn HeadExtras);
         let response = self
             .timeline
@@ -403,6 +402,7 @@ impl Drawn {
     /// Has the lanes follow what changed since the last frame: their colours and levels, folds, marks, looks, splits,
     /// filters and keep rules.
     fn follow_changes(&mut self, ui: &egui::Ui, commands: &Commands) {
+        self.timeline.set_keep_actor(commands.timeline_actor());
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
         self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
