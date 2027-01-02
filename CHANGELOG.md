@@ -41,6 +41,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Shift+K keeps what just happened on every track under a keep rule; the command palette has "Keep the selection" too (REC-27).
 - A lane shows its kept stretches as bars: a click goes to the error, a right click lets one go (REC-27).
 - A lane's head tells what its keep rule holds, what went and which decoder holds data back (REC-27).
+- A shared link gives guests the tracks recorded under a keep rule (SHR-1).
 - `session.keep_rules.list`, `set`, `clear` and `keep` read, change and use the keep rules of tracks (REC-27).
 - `session.keep_rules.keep_recent` keeps what just happened, `kept` lists kept stretches and `let_go` lets one go (REC-27).
 - The edge timing and the bathtub of one signal of a bank; the channel names the signal (TL-375).

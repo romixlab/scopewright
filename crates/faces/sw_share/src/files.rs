@@ -1,6 +1,7 @@
 //! The files of a shared project, measured for its guests and read by range.
 //!
-//! A project is its own file and the stream files in its `.files` folder. Each is final up to the end of the last block the
+//! A project is its own file and the stream files in its `.files` folder; a track with a keep rule has a folder of its own
+//! there, a file for each piece, and the old ones are deleted as the rule says (REC-27). Each file is final up to the end of the last block the
 //! tape's own walk hands out, which no writer that resumes after a crash takes back. Projects it refers to are not shared.
 //!
 //! Guests know the files by the names of `project.wwt`: no name or path of this PC goes out. A name they send is looked up in
@@ -8,7 +9,7 @@
 //! that was measured.
 
 use crate::share::Admission;
-use eventfull_store::layout::{files_dir, parse_stream_file};
+use eventfull_store::layout::{files_dir, parse_stream_file, parse_stream_folder};
 use exact_units::Bytes;
 use sha2::{Digest as _, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,6 +21,7 @@ use sw_share_guest_api::{ByteRange, FILES_MAX, FilesNowOwned, Generation, GuestE
 use ww_api::prelude::MaxLen;
 use ww_tape::{PieceIdent, PieceTapes, TapeReader};
 use ww_tape_fs::FileSource;
+use ww_tape_fs::chain::parse_piece_name;
 use ww_tape_fs::follow::{ChainFollower, FollowError, FollowFrom, FollowOptions, FollowStart, POLL_DEFAULT};
 
 /// The name guests know the project's own file by.
@@ -361,30 +363,55 @@ fn start_of(path: &Path) -> Option<(PieceIdent, Option<FollowFrom>)> {
     Some((first, from.and_then(Result::ok)))
 }
 
-/// The names of the stream files in `folder`; none where there is no such folder. Other names in it are passed over.
+/// The names of the stream files in `folder`, and of the pieces in the folders of its tracks with a keep rule, as
+/// `<track>/<piece>`; none where there is no such folder. Other names in it are passed over.
 ///
 /// # Errors
 ///
 /// There are more than a list may hold, or the folder does not read.
 fn stream_names(folder: &Path) -> std::io::Result<BTreeSet<String>> {
-    let entries = match std::fs::symlink_metadata(folder) {
-        Ok(meta) if meta.is_dir() => std::fs::read_dir(folder)?,
-        Ok(_) => return Ok(BTreeSet::new()),
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(BTreeSet::new()),
-        Err(error) => return Err(error),
-    };
     let mut names = BTreeSet::new();
-    for entry in entries {
-        let Ok(name) = entry?.file_name().into_string() else { continue };
-        if parse_stream_file(&name).is_some() {
+    for name in names_in(folder)? {
+        if parse_stream_folder(&name).is_some() {
+            let pieces = names_in(&folder.join(&name))?.into_iter();
+            let pieces = pieces.filter(|piece| parse_piece_name(piece).is_some());
+            names.extend(pieces.map(|piece| format!("{name}/{piece}")));
+        } else if parse_stream_file(&name).is_some() {
             names.insert(name);
         }
         // one place is the project's own file
         if names.len() >= FILES_MAX {
-            return Err(Error::other(format!("the project has more than {FILES_MAX} files")));
+            return Err(too_many());
         }
     }
     Ok(names)
+}
+
+/// The names in `folder`; none where it is no folder, a link, or gone.
+///
+/// # Errors
+///
+/// There are more than a list may hold, or the folder does not read.
+fn names_in(folder: &Path) -> std::io::Result<Vec<String>> {
+    let entries = match std::fs::symlink_metadata(folder) {
+        Ok(meta) if meta.is_dir() => std::fs::read_dir(folder)?,
+        Ok(_) => return Ok(Vec::new()),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let Ok(name) = entry?.file_name().into_string() else { continue };
+        if names.len() >= FILES_MAX {
+            return Err(too_many());
+        }
+        names.push(name);
+    }
+    Ok(names)
+}
+
+fn too_many() -> Error {
+    Error::other(format!("the project has more than {FILES_MAX} files"))
 }
 
 /// What `path` leads to where it is a plain file; `None` for a link, a folder or nothing.

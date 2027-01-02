@@ -217,3 +217,29 @@ async fn nobody_reads_before_the_yes_and_no_name_leads_out_of_the_project() {
     assert_eq!(other, Err(Ok(GuestError::OldGeneration)));
     assert_eq!(pc.share(share).guests.iter().filter(|guest| guest.presence == GuestPresence::Looks).count(), 1);
 }
+
+/// The pieces of a track with a keep rule lie in a folder of its own: a guest gets them, and learns which one went (REC-27).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pieces_of_a_track_with_a_keep_rule_are_shared_until_they_go() {
+    let pc = Pc::new();
+    let (share, link) = pc.link().await;
+    let track = format!("{}-{}", "1".repeat(48), "2".repeat(16));
+    let folder = pc.root.path().join("bench.files").join(&track);
+    std::fs::create_dir_all(&folder).expect("the folder of the track");
+    for name in ["00000003.wwt", "00000004.wwt", "notes.txt"] {
+        // any whole tape stands for a piece
+        std::fs::copy(pc.project(), folder.join(name)).expect("a piece");
+    }
+    let guest = pc.guest((share, &link), "Ada").await;
+    let names = |files: &[SharedFileOwned]| files.iter().map(|file| file.name.to_string()).collect::<Vec<_>>();
+    let pieces = ["00000003.wwt", "00000004.wwt"].map(|piece| format!("project.files/{track}/{piece}"));
+    let now = files(&guest).await;
+    assert_eq!(names(&now.files), [pieces[0].clone(), pieces[1].clone(), "project.wwt".to_owned()]);
+    let first = &now.files[0];
+    guest.read(&pieces[0], first.generation, vec![range(0, 1)]).await.expect("a guest reads it");
+
+    std::fs::remove_file(folder.join("00000003.wwt")).expect("the rule lets it go");
+    let later = guest.files(now.seen, Millis::new(20_000)).await.expect("a change");
+    assert!(later.whole, "a file left the list");
+    assert_eq!(names(&later.files), [pieces[1].clone(), "project.wwt".to_owned()]);
+}
