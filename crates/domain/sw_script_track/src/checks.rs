@@ -17,12 +17,13 @@ use crate::check_said::error;
 use crate::entries::{EntriesArea, Reply};
 use crate::host::{Analysed, ComputedPart, TrackHost};
 use crate::list::{Held, held};
-use crate::track::{LOOK_EVERY, Track};
+use crate::stage::still_here;
+use crate::track::{LOOK_EVERY, NotStarted, Track};
 use judge::{Seen, judged, stands};
 use lane::LaneRead;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
-use sw_actors::{Connection, ProjectKey};
+use sw_actors::{Arrived, Connection, ProjectKey};
 use sw_analyses_api::{ScriptedInfoOwned, ScriptedSettingsOwned};
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_script_api::{CheckFoundOwned, CheckResultOwned, ChecksOwned, ENTRIES_MAX, EntryPlace, EntryRuns, ScriptUse};
@@ -120,8 +121,10 @@ fn queue<H: TrackHost>(
     project: ProjectKey,
     (entries, by): (impl Iterator<Item = EntryRef>, Connection),
 ) -> Result<(), Error> {
+    let actors = host.actors();
+    let by = actors.arrived(by).ok_or_else(|| Error::denied("who asked for the checks is gone"))?;
     let track = host.tracks().of(project);
-    if !track.checks.queue(entries, by) {
+    if !track.checks.queue(entries, by, |who| actors.is_here(who)) {
         return Ok(());
     }
     let work = look_after(Arc::downgrade(host), project, track.clone());
@@ -167,7 +170,11 @@ async fn round<H: TrackHost>(
         return None;
     };
     for (job, by) in track.checks.take_stops() {
-        let api = host.caller(&host.context(by, project));
+        // nobody else stops it in their name
+        if still_here(&*host, by).is_err() {
+            continue;
+        }
+        let api = host.caller(&host.context(by.connection, project));
         // a job that ended meanwhile, or is forgotten, needs no stop
         api.session().jobs().cancel(&api.cx(), job).await.ok();
     }
@@ -211,10 +218,13 @@ async fn begin<H: TrackHost>(
     host: &Arc<H>,
     session: &Arc<H::Session>,
     runs: &CheckRuns,
-    (entry, by): (EntryRef, Connection),
+    (entry, by): (EntryRef, Arrived),
 ) -> Option<Result<Started, (EntryRef, Why)>> {
     let all = checks(host, session);
     let check = all.iter().find(|check| check.entry == entry && check.may_run())?;
+    if let Err(NotStarted::Refused(why)) = still_here(&**host, by) {
+        return Some(Err((check.version, Why::Error(why))));
+    }
     let analysed = host.analysed(session);
     let lane = lanes_of(&all, &runs.started(), &analysed.lanes).remove(&entry);
     let parts: Vec<_> = lane.into_iter().flat_map(|lane| parts_of(&analysed.lanes, lane)).collect();
@@ -226,7 +236,7 @@ async fn begin<H: TrackHost>(
         waits: true,
         parts,
     };
-    let api = host.caller(&host.context(by, session.key()));
+    let api = host.caller(&host.context(by.connection, session.key()));
     // what the lane it reads took along, as it was computed again, needs no second run
     let made = match stands::<H>(session, runs, &seen) {
         Some(job) => Ok(job),
@@ -416,7 +426,7 @@ mod tests {
         Started {
             lane: (TrackId(2), ResultLane(lane)),
             job: JobId(lane),
-            by: Connection(1),
+            by: crate::fake::somebody(),
             ticks: None,
         }
     }

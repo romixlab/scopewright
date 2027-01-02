@@ -1,7 +1,7 @@
 //! A bench run under way: each step at its time, what ends the run, and what is left behind.
 
 use super::plan::{Act, Step, acts, roles_there};
-use super::{Claim, between, failed, later};
+use super::{Claim, between, failed, is_here, later};
 use crate::ahead::{AHEAD_MAX, PREPARED_MAX};
 use crate::engine::{Left, LeftWhy, Met};
 use crate::entries::EntriesArea;
@@ -226,6 +226,7 @@ impl<H: TrackHost> BenchRun<H> {
             return Err(failed("the recording ended"));
         }
         self.read_runs()?;
+        is_here(&*self.host, self.by).map_err(|why| failed(&why))?;
         let there = roles_there(&self.api).await.map_err(|error| failed(&error.to_string()))?;
         match self.steps.iter().flat_map(|step| &step.roles).find(|role| !there.contains(*role)) {
             Some(role) => Err(failed(&format!("{role} is not connected any more"))),
@@ -349,6 +350,7 @@ impl<H: TrackHost> BenchRun<H> {
 
     /// Whether the script of `met`, which is as `look` says, may start now: in time, and as the person agreed to.
     fn may(&self, met: &Met, look: &Look) -> Result<(), NotSent> {
+        is_here(&*self.host, self.by).map_err(NotSent::Not)?;
         let late = between(met.planned, self.now());
         if self.is_late(late) {
             return Err(NotSent::Late(late));
@@ -402,6 +404,8 @@ impl<H: TrackHost> BenchRun<H> {
         if !self.records() {
             return Ok(());
         }
+        // without them it goes on, as any recording of theirs does
+        is_here(&*self.host, self.by)?;
         let stopped = self.api.capture().stop(&self.api.cx(), None).await;
         stopped.map(drop).map_err(|error| error.to_string())
     }
@@ -410,7 +414,7 @@ impl<H: TrackHost> BenchRun<H> {
     /// for that.
     async fn mark(&self) {
         for step in &self.steps {
-            let Some(at) = step.started.filter(|_| self.is_open()) else {
+            let Some(at) = step.started.filter(|_| self.is_open() && is_here(&*self.host, self.by).is_ok()) else {
                 continue;
             };
             let name = marker(&step.name, step.planned, between(later(self.zero, step.planned), at));

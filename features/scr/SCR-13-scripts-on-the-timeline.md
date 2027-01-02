@@ -49,6 +49,7 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/entries.rs
   - crates/tests/sw_commands_tests/tests/it/entries_armed.rs
+  - crates/tests/sw_commands_tests/tests/it/newcomer.rs
   - crates/tests/sw_commands_tests/tests/it/entries_checks_lanes.rs
   - crates/tests/sw_commands_tests/tests/it/demo_tour.rs
   - crates/domain/sw_script_rhai/tests/it/tour.rs
@@ -79,6 +80,8 @@ name and how it went. Only play starts it: a cursor that is set, a jump and a pa
 - The first play by the person waits for a card that lists what the scripts do. "Run them" agrees on this PC. Another text,
   place, time or setting of a script that drives a device asks again. "Play without them" switches the scripts off.
 - An agent's play runs the scripts with the agent's own permissions, and needs no card.
+- A script, a check or a step of a bench run starts only while the very caller who asked for it is connected and not stopped.
+  Otherwise its state says so, and the bench run ends. The run's recording goes on once its caller left.
 - A project whose scripts are not known on this PC plays and starts nothing until the person agreed.
 - A script that drives a device runs only forwards at 1x.
 - Scripts that start each other over and over are switched off.

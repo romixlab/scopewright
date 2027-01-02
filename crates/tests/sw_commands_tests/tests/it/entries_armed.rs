@@ -3,6 +3,7 @@
 
 use crate::Bench;
 use crate::changes::Follower;
+use crate::newcomer::replaces_the_agent;
 use crate::project::at;
 use crate::reads::span;
 use crate::record::{of_pw0, record, recorded};
@@ -484,6 +485,32 @@ async fn an_entry_without_a_place_starts_as_one_comes_free() {
     bench.served.scripts().stop(&Bench::person(), first).await.expect("it runs");
     let ended = |states: &[ScriptEntryStateOwned]| states.iter().any(|state| matches!(state, ScriptEntryStateOwned::Stopped(_)));
     states(&bench, |states| ended(states) && count(states) == SCRIPT_RUNS_MAX).await;
+}
+
+/// Another agent comes on the connection of the one that records, before the last entry got a place.
+#[tokio::test(start_paused = true)]
+async fn an_entry_without_a_place_starts_for_nobody_who_gets_the_connection() {
+    let bench = Bench::new();
+    let _language = told(&bench);
+    for _ in 0..=SCRIPT_RUNS_MAX {
+        put(&bench, "").await;
+    }
+    agree(&bench).await;
+    bench.served.capture().record(&Bench::agent(), of_pw0(&[CONSOLE])).await.expect("a tape");
+    let count = |states: &[ScriptEntryStateOwned]| states.iter().filter(|state| is_armed(state)).count();
+    states(&bench, |states| count(states) == SCRIPT_RUNS_MAX).await;
+    replaces_the_agent(&bench);
+    let ran = bench.served.scripts().runs(&Bench::person()).await.expect("readable");
+    let first = ran.last().expect("they run").run;
+    bench.served.scripts().stop(&Bench::person(), first).await.expect("it runs");
+    let why = |state: &ScriptEntryStateOwned| match state {
+        ScriptEntryStateOwned::Refused { why } => Some(why.to_string()),
+        _ => None,
+    };
+    let states = states(&bench, |states| states.iter().any(|state| why(state).is_some())).await;
+    assert!(states.iter().filter_map(why).all(|why| why.contains("is gone")), "{states:?}");
+    let runs = bench.served.scripts().runs(&Bench::person()).await.expect("readable");
+    assert_eq!(runs.len(), SCRIPT_RUNS_MAX, "no script more began");
 }
 
 async fn notify(bench: &Bench, cx: &CallContext, says: &str) -> Result<(), CallError<SessionError>> {

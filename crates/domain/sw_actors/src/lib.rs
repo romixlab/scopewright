@@ -7,6 +7,7 @@
 //! clock and no transport.
 
 mod approvals;
+mod arrived;
 mod call;
 mod data;
 mod far;
@@ -27,6 +28,7 @@ mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
+pub use arrived::Arrived;
 pub use call::{ArgsShown, Call, Rights};
 pub use data::{
     DataCall, DataFrom, DataReason, DataRules, asks, deletes_files, is_decided, is_settled, makers, question, quoted, removes,

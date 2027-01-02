@@ -11,11 +11,10 @@ use crate::engine::{Entry, Met};
 use crate::entries::EntriesArea;
 use crate::host::TrackHost;
 use crate::list::{Held, held};
-use crate::stage::{allowed, start_for};
+use crate::stage::{allowed, start_for, still_here};
 use crate::track::{By, NotStarted, Track, ended};
 use std::collections::VecDeque;
 use std::sync::Arc;
-use sw_actors::Arrival;
 use sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
 use sw_lane_filter::{Watch, Watched};
 use sw_script_api::{EntryPlace, EntrySkipped, SCRIPT_RUNS_MAX, ScriptEntryStateOwned, ScriptRunId, ScriptsError};
@@ -82,8 +81,6 @@ pub(crate) struct Waiters(Vec<Waiter>);
 pub(crate) struct Of {
     pub(crate) run: RunId,
     pub(crate) by: By,
-    /// Which caller on that connection: another one may have its number by the time an item matches.
-    pub(crate) arrival: Arrival,
 }
 
 impl Waiters {
@@ -98,9 +95,10 @@ impl Waiters {
         (held, met): (Held, &Met),
         of: Of,
     ) -> Result<(), NotStarted> {
+        still_here(&**host, of.by.who)?;
         let condition = Condition::of(&held.shown.entry.settings).map_err(NotStarted::Refused)?;
         let area = EntriesArea::new(host);
-        let cx = host.context(of.by.connection, session.key());
+        let cx = host.context(of.by.who.connection, session.key());
         let look = area.scripts().look(&cx, held.script()).await.map_err(|error| match error {
             CallError::Api(ScriptsError::UnknownScript) => NotStarted::Skipped(EntrySkipped::ScriptGone),
             other => NotStarted::Refused(other.to_string()),
@@ -238,7 +236,7 @@ impl Waiter {
         }
         let Some(at) = self.due.pop_front() else { return };
         let met = self.met(at);
-        match start_for(host, session, track, &met, (of.by, Some(of.arrival))).await {
+        match start_for(host, session, track, &met, of.by).await {
             Ok(run) => {
                 self.run = Some(run);
                 track.began(&met, Ok(run));

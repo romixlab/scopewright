@@ -2,6 +2,7 @@
 //! or before the person's yes. The checks are in a language of the tests' own.
 
 use crate::analyses::analysed;
+use crate::newcomer::replaces_the_agent;
 use crate::project::at;
 use crate::scripts::{person, text};
 use crate::sound::path;
@@ -434,4 +435,24 @@ async fn a_saved_result_is_there_in_a_project_open_to_read() {
     let (_, _, value, limit) = failed(only(&found).0);
     assert_eq!((value, limit), ("89 V", "40 V"));
     assert_eq!(reader.runs(), 0, "read, not run again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_that_waits_runs_for_nobody_who_gets_the_connection_of_its_caller() {
+    let lab = Lab::on(Bench::new());
+    let (track, script) = (lab.ramp(30).await, lab.script("at most").await);
+    lab.put(script, (track, span(0, 30)), "").await;
+    let scripts = lab.bench.served.scripts();
+    scripts.entries().verify(&Bench::agent(), None).await.expect("queued");
+    replaces_the_agent(&lab.bench);
+    let checks = lab.settled().await;
+    let (found, _) = only(&checks);
+    assert!(format!("{found:?}").contains("is gone"), "{found:?}");
+    assert_eq!(lab.runs(), 0, "nothing ran");
+
+    scripts.entries().verify(&Bench::agent(), None).await.expect("queued by the newcomer");
+    replaces_the_agent(&lab.bench);
+    scripts.entries().verify(&lab.cx, None).await.expect("asked for by the person too");
+    lab.settled().await;
+    assert_eq!(lab.runs(), 1, "it runs for who is there");
 }
