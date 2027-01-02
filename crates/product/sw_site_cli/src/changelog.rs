@@ -86,18 +86,20 @@ fn start_of(tag: &Tag<'_>, release: &Version) -> String {
         Tag::Item => "<li>",
         Tag::Emphasis => "<em>",
         Tag::Strong => "<strong>",
-        Tag::Link { dest_url, .. } => {
-            let is_file = !dest_url.contains("://") && !dest_url.starts_with("mailto:");
-            let address = if is_file {
-                format!("{FILES}/v{release}/{dest_url}")
-            } else {
-                dest_url.to_string()
-            };
-            return format!("<a href=\"{}\">", escape(&address));
-        }
+        Tag::Link { dest_url, .. } => return format!("<a href=\"{}\">", escape(&address_of(dest_url, release))),
         _ => "",
     }
     .to_owned()
+}
+
+/// Where a link of the changelog leads: a file of the repository as it was at the `release`.
+fn address_of(link: &str, release: &Version) -> String {
+    let is_file = !link.contains("://") && !link.starts_with("mailto:");
+    if is_file {
+        format!("{FILES}/v{release}/{link}")
+    } else {
+        link.to_owned()
+    }
 }
 
 fn end_of(tag: TagEnd) -> &'static str {
