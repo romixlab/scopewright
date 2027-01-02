@@ -11,8 +11,6 @@ publish = false
 
 [dependencies]
 eventfull_core = { workspace = true, features = ["std"] }
-# the tick of a packet on the clock of its headers
-eventfull_time = { workspace = true }
 # the describers of its items register themselves
 inventory = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }

@@ -12718,7 +12718,6 @@ name = "sw_net"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_core",
- "eventfull_time",
  "inventory",
  "sw_api_types",
  "sw_capture",
