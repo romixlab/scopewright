@@ -173,7 +173,7 @@ impl Window {
         if self.took_place(ctx, fired) {
             return true;
         }
-        if self.undo.fire(ctx, fired) || self.keep_now.fire(ctx, fired) {
+        if self.undo.fire(ctx, fired) || self.keep_now.fire(ctx, fired) || self.tile_picture.fire(ctx, fired) {
             return true;
         }
         if let Some(key) = &fired.key {

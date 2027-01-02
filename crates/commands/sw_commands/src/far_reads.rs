@@ -236,12 +236,13 @@ mod tests {
     }
 
     /// The commands that take the path of a file and read none of this PC for their caller, each with the reason.
-    const OTHERS: [(&str, &str); 16] = [
+    const OTHERS: [(&str, &str); 17] = [
         ("capture.ask", "its question names tracks of the open project"),
         ("data.attach", "not built: once it reads a folder it has to ask"),
         ("data.take_out", "writes, in the projects folder alone"),
         ("layouts.export", "writes, in the layouts folder alone"),
         ("picture.save", "writes, in the projects folder alone"),
+        ("picture.save_window", "writes, in the projects folder alone"),
         ("picture.video.save", "writes, in the projects folder alone"),
         ("reports.open", "for persons alone"),
         ("reports.save", "for persons alone"),

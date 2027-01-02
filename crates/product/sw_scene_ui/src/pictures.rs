@@ -6,30 +6,38 @@
 //! The session asks on a task of its own; the app looks for the tile at its next frame and sends the ask to the window
 //! that shows it. A lane over a span and an XY view at a time are drawn for the picture alone, off screen (module `alone`).
 //! The window that shows a tile takes its own pixels, asks its timelines what they show, and a frame or two later hands over the
-//! work of cutting and packing it. A tile that moved meanwhile is taken again, so no picture shows a neighbour.
+//! work of cutting and packing it; an SVG is made of the shapes of that frame (module `vector`). A tile that moved meanwhile is
+//! taken again, so no picture shows a neighbour.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod alone;
 pub(crate) mod cameras;
 pub(crate) mod develop;
 pub(crate) mod floats;
+#[cfg(not(target_arch = "wasm32"))]
+mod named;
+mod photographer;
+#[cfg(not(target_arch = "wasm32"))]
+mod shapes;
+#[cfg(not(target_arch = "wasm32"))]
+mod vector;
 
 use egui::{Id, LayerId, Rect, ViewportId};
 use futures_channel::oneshot;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_across::{Across, WindowId, time};
 use sw_api::sw_api_types::{SessionId, TileNumber, TrackId};
 use sw_api::sw_picture_api::PictureError;
-use sw_commands::{AreaPictures, CameraLeave, Commands, Develop, Framed, Photographer, TileSeen, Wanted};
+use sw_commands::{AreaPictures, CameraLeave, Commands, Develop, DevelopSvg, Framed, Photographer, TileSeen, Wanted};
 use sw_timeline_ui::{Look, Looked, look_at, looked};
 use ve_picture::{Outline, Shot, Ticket};
-use wire_weaver::call::BoxFuture;
 use ww_si::{Millis, Percent};
 
 use crate::scene::{self, Shown, Tile};
 use cameras::Cameras;
 use develop::{Closed, Cut, develop, develop_area};
+use photographer::{AppPhotographer, order};
 
 /// Most asks waiting for a frame.
 const ASKS_MAX: usize = 8;
@@ -43,6 +51,9 @@ const SENT_MAX: Millis<u32> = Millis::new(1_000);
 /// A picture on its way from the app's next frames.
 type Taken = Result<Develop, PictureError>;
 
+/// The same as an SVG.
+type SvgTaken = Result<DevelopSvg, PictureError>;
+
 /// The pictures of an area on their way: the cutting and packing, for a thread that serves no calls.
 pub(crate) type DevelopArea = Box<dyn FnOnce() -> Result<AreaPictures, PictureError> + Send>;
 
@@ -53,6 +64,8 @@ type AreaTaken = Result<DevelopArea, PictureError>;
 enum Answer {
     /// The picture of a command.
     Picture(oneshot::Sender<Taken>),
+    /// The same as an SVG.
+    Svg(oneshot::Sender<SvgTaken>),
     /// The pictures of an area.
     Area(oneshot::Sender<AreaTaken>),
 }
@@ -74,26 +87,50 @@ impl Answer {
     fn is_canceled(&self) -> bool {
         match self {
             Self::Picture(answer) => answer.is_canceled(),
+            Self::Svg(answer) => answer.is_canceled(),
             Self::Area(answer) => answer.is_canceled(),
         }
     }
 
-    /// Hands over the work on `exposed`, or why there is none. An ask that stopped waiting is told nothing.
-    fn send(self, exposed: Result<Exposed, PictureError>) {
+    /// Says `why` there is no picture. An ask that stopped waiting is told nothing.
+    fn refuse(self, why: PictureError) {
         match self {
-            Self::Picture(answer) => {
-                let work = exposed.map(|of| {
-                    let hidden = of.cameras.hidden_from(of.leave);
-                    Box::new(move || develop(&of.shot, &of.cut, of.looked, (of.title, of.scale), &hidden)) as Develop
-                });
-                let _unheard = answer.send(work);
+            Self::Picture(answer) => drop(answer.send(Err(why))),
+            Self::Svg(answer) => drop(answer.send(Err(why))),
+            Self::Area(answer) => drop(answer.send(Err(why))),
+        }
+    }
+}
+
+impl Here<'_> {
+    /// Hands over to `answer` the work on `exposed`, seen by `look`, or why there is none.
+    fn hand_over(&self, answer: Answer, (exposed, look): (Result<Exposed, PictureError>, Id), sent: &Order) {
+        let of = match exposed {
+            Ok(of) => of,
+            Err(why) => return answer.refuse(why),
+        };
+        match answer {
+            Answer::Picture(answer) => {
+                let hidden = of.cameras.hidden_from(of.leave);
+                let work = move || develop(&of.shot, &of.cut, of.looked, (of.title, of.scale), &hidden);
+                let _unheard = answer.send(Ok(Box::new(work) as Develop));
             }
-            Self::Area(answer) => {
-                let work = exposed.map(|of| {
-                    let blank = move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale), (of.closed, &of.cameras));
-                    Box::new(blank) as DevelopArea
-                });
-                let _unheard = answer.send(work);
+            #[cfg(not(target_arch = "wasm32"))]
+            Answer::Svg(answer) => {
+                let view = match sent {
+                    Order::Of(wanted) => Some(&wanted.view),
+                    Order::Lasso(_) => None,
+                };
+                vector::begin(self.ctx, (of, look), (view, self.scene.named_tiles(self.ctx)), answer);
+            }
+            #[cfg(target_arch = "wasm32")]
+            Answer::Svg(answer) => {
+                let _unused = (look, sent);
+                let _unheard = answer.send(Err(PictureError::NotDrawn));
+            }
+            Answer::Area(answer) => {
+                let work = move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale), (of.closed, &of.cameras));
+                let _unheard = answer.send(Ok(Box::new(work) as DevelopArea));
             }
         }
     }
@@ -185,6 +222,10 @@ impl Pictures {
         let photographer = AppPhotographer { shared: Arc::downgrade(&shared), ctx: ctx.clone() };
         #[cfg(target_arch = "wasm32")]
         let _unused = state;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(state) = &state {
+            vector::note(ctx, state);
+        }
         let own = Self {
             shared,
             #[cfg(not(target_arch = "wasm32"))]
@@ -239,7 +280,7 @@ impl Pictures {
                     across.wake_window(window);
                     ctx.request_repaint_after(Duration::from(SENT_MAX));
                 }
-                Err(why) => answer.send(Err(why)),
+                Err(why) => answer.refuse(why),
             }
         }
     }
@@ -249,13 +290,11 @@ impl Pictures {
     fn set_apart(&mut self, wanted: Vec<(Order, Answer)>) -> Vec<(Order, Answer)> {
         let mut shown = Vec::new();
         for (order, answer) in wanted {
-            match (order, answer) {
-                (Order::Of(wanted), Answer::Picture(answer))
-                    if matches!(wanted.view, Framed::Lane(_) | Framed::Xy(_) | Framed::Robot(_)) =>
-                {
+            match order {
+                Order::Of(wanted) if matches!(wanted.view, Framed::Lane(_) | Framed::Timeline(_) | Framed::Xy(_) | Framed::Robot(_)) => {
                     self.alone.add(wanted, answer);
                 }
-                on_screen => shown.push(on_screen),
+                on_screen => shown.push((on_screen, answer)),
             }
         }
         shown
@@ -272,7 +311,7 @@ impl Pictures {
         let over = time(ctx) - Duration::from(SENT_MAX).as_secs_f64();
         let late: Vec<Sent> = Across::of(ctx).with(|Post(post)| post.extract_if(.., |sent| sent.at <= over).collect());
         for sent in late {
-            sent.answer.send(Err(PictureError::Hidden));
+            sent.answer.refuse(PictureError::Hidden);
         }
     }
 }
@@ -280,6 +319,8 @@ impl Pictures {
 /// Takes the pictures sent to the window `ctx` draws, and hands over those whose pixels came. Called at the start of each
 /// window's frame, before its timelines tell what they show.
 pub fn take(ctx: &egui::Context) {
+    #[cfg(not(target_arch = "wasm32"))]
+    vector::go_on(ctx);
     let own = WindowId::of(ctx);
     let across = Across::of(ctx);
     let sent: Vec<Sent> = across.with(|Post(post)| post.extract_if(.., |sent| sent.window == own).collect());
@@ -320,19 +361,23 @@ impl Here<'_> {
                 return None;
             }
             Err(why) => {
-                sent.answer.send(Err(why));
+                sent.answer.refuse(why);
                 return None;
             }
         };
         let ticket = match ve_picture::take(self.ctx, aim.viewport) {
             Ok(ticket) => ticket,
             Err(why) => {
-                sent.answer.send(Err(develop::why(why)));
+                sent.answer.refuse(develop::why(why));
                 return None;
             }
         };
         let look = Id::unique(("sw.picture", ticket));
         look_at(self.ctx, look, aim.look());
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(sent.answer, Answer::Svg(_)) {
+            shapes::keep(self.ctx, look, (aim.viewport, aim.layer()));
+        }
         Some(Taking { sent, aim, ticket, look })
     }
 
@@ -365,12 +410,26 @@ impl Here<'_> {
                     closed: aim.closed.and(now.closed),
                 })
             }
-            Ok(_) if sent.tries < TRIES_MAX => return self.start(Sent { tries: sent.tries + 1, ..sent }),
+            Ok(_) if sent.tries < TRIES_MAX => {
+                self.forget_shapes(look);
+                return self.start(Sent { tries: sent.tries + 1, ..sent });
+            }
             Ok(_) => Err(PictureError::Late),
             Err(why) => Err(why),
         };
-        sent.answer.send(exposed);
+        let Sent { order, answer, .. } = sent;
+        self.hand_over(answer, (exposed, look), &order);
+        // an SVG took them; where none came of it they go too
+        self.forget_shapes(look);
         None
+    }
+
+    /// Keeps the shapes for `look` no longer.
+    fn forget_shapes(&self, look: Id) {
+        #[cfg(not(target_arch = "wasm32"))]
+        drop(shapes::taken(self.ctx, look));
+        #[cfg(target_arch = "wasm32")]
+        let _unused = (self, look);
     }
 }
 
@@ -411,7 +470,7 @@ impl Scene<'_> {
                 Framed::Window => self.window(wanted),
                 Framed::Tile { tile, title } => self.tile(wanted, (*tile, title.as_deref())),
                 Framed::Track(track) => self.lane(wanted, *track),
-                Framed::Lane(_) | Framed::Xy(_) | Framed::Robot(_) => Err(PictureError::NotDrawn),
+                Framed::Lane(_) | Framed::Timeline(_) | Framed::Xy(_) | Framed::Robot(_) => Err(PictureError::NotDrawn),
             },
         }
     }
@@ -430,6 +489,17 @@ impl Scene<'_> {
             closed: Closed::default(),
             cameras: Cameras::on(shown, None),
         })
+    }
+
+    /// The tiles of the window `ctx`, each by its title where it is, in points of the window.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn named_tiles(&self, ctx: &egui::Context) -> Vec<sw_export_ui::Named> {
+        let here = self.tiles().map(|(_, tile)| tile);
+        let named = here.filter_map(|tile| {
+            let place = tile.place.filter(|place| place.window == ctx.viewport_id())?;
+            Some(sw_export_ui::Named::new(sw_export_ui::NamedKind::Tile, tile.seen.title.as_str(), place.rect))
+        });
+        named.collect()
     }
 
     /// The tiles of the windows, each with its window.
@@ -519,55 +589,5 @@ impl Aim {
         let lane = of.filter_map(|looked| looked.lane(track)).find(|(rect, _)| rect.is_positive());
         let (rect, name) = lane.ok_or(PictureError::LaneNotShown)?;
         Ok((Cut::Place(place.part(rect)), name.to_owned()))
-    }
-}
-
-/// Puts `wanted`, whose picture goes to `answer`, among the pictures of `shared` and wakes `ctx` for it.
-fn order(shared: &Mutex<Shared>, ctx: &egui::Context, (wanted, answer): (Order, Answer)) {
-    let refused = match shared.lock() {
-        Ok(mut shared) if shared.wanted.len() < ASKS_MAX => {
-            shared.wanted.push((wanted, answer));
-            None
-        }
-        Ok(_) | Err(_) => Some(answer),
-    };
-    if let Some(answer) = refused {
-        answer.send(Err(PictureError::Busy));
-    }
-    ctx.request_repaint();
-}
-
-/// The session's side: the `picture` commands reach the app's windows through it.
-struct AppPhotographer {
-    shared: Weak<Mutex<Shared>>,
-    ctx: egui::Context,
-}
-
-impl Photographer for AppPhotographer {
-    fn tiles(&self) -> BoxFuture<'static, Option<Vec<TileSeen>>> {
-        let (answer, answered) = oneshot::channel();
-        if let Some(shared) = self.shared.upgrade()
-            && let Ok(mut shared) = shared.lock()
-            && shared.listed.len() < ASKS_MAX
-        {
-            shared.listed.push(answer);
-        }
-        self.ctx.request_repaint();
-        Box::pin(async move { answered.await.ok().flatten() })
-    }
-
-    fn photograph(&self, wanted: Wanted) -> BoxFuture<'static, Taken> {
-        let answered = self.shared.upgrade().map(|shared| {
-            let (answer, answered) = oneshot::channel();
-            order(&shared, &self.ctx, (Order::Of(wanted), Answer::Picture(answer)));
-            answered
-        });
-        Box::pin(async move {
-            match answered {
-                // the app went away with the ask
-                Some(answered) => answered.await.unwrap_or(Err(PictureError::Late)),
-                None => Err(PictureError::Late),
-            }
-        })
     }
 }

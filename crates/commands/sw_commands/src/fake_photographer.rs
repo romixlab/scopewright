@@ -5,8 +5,10 @@ use std::sync::{Arc, Mutex};
 use sw_api_types::TileNumber;
 use sw_picture_api::{PictureError, PictureOwned};
 use sw_pictures::Develop;
+use sw_pictures::DevelopSvg;
 use sw_pictures::Framed;
 use sw_pictures::Photographer;
+use sw_pictures::Svg;
 use sw_pictures::Wanted;
 use sw_session_host::lock::locked;
 use sw_tiling::TileSeen;
@@ -65,6 +67,18 @@ impl Photographer for FakePhotographer {
             match refusal {
                 Some(why) => Err(why),
                 None => Ok(Box::new(move || Ok(picture)) as Develop),
+            }
+        })
+    }
+
+    fn draw(&self, wanted: Wanted) -> BoxFuture<'static, Result<DevelopSvg, PictureError>> {
+        let refusal = self.refusal(&wanted);
+        locked(&self.wanted).push(wanted);
+        let svg = Svg { size: self.picture.size, text: b"<svg/>".to_vec() };
+        Box::pin(async move {
+            match refusal {
+                Some(why) => Err(why),
+                None => Ok(Box::new(move || Ok(svg)) as DevelopSvg),
             }
         })
     }

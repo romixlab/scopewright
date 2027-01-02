@@ -6,7 +6,7 @@ use futures_lite::future::block_on;
 use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{ActorKind, Face, RunId, SeriesChannel, SessionTime, TimeRange, TrackId, TrackPair};
-use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, SubjectOwned, XyPicture};
+use sw_api::sw_picture_api::{LanePicture, PictureOwned, PictureTheme, Pictures as _, SubjectOwned, TimelinePictureOwned, XyPicture};
 use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -71,7 +71,7 @@ fn lanes(session: &TestSession) -> Vec<(TrackId, RunId, String)> {
 }
 
 fn lane(track: TrackId, span: Option<TimeRange>) -> SubjectOwned {
-    SubjectOwned::Lane(LanePicture { track, span, width: SIZE.0, height: SIZE.1 })
+    SubjectOwned::Lane(LanePicture { track, span, width: SIZE.0, height: SIZE.1, theme: None })
 }
 
 #[test]
@@ -92,6 +92,31 @@ fn an_agent_gets_every_lane_of_the_demo_project() {
         let shown: Vec<_> = timeline.tracks.iter().flat_map(|seen| seen.track.iter()).map(|seen| seen.track).collect();
         assert_eq!(shown, [track], "{name}: its lane alone");
     }
+}
+
+#[test]
+fn an_agent_gets_the_lanes_it_names_on_one_axis_in_the_colours_asked() {
+    let (mut h, session) = demo();
+    let named: Vec<TrackId> = lanes(&session)
+        .into_iter()
+        .filter(|(_, _, name)| ["X out", "Y out"].contains(&name.as_str()))
+        .map(|(track, ..)| track)
+        .collect();
+    let timeline = |tracks: &[TrackId], theme| {
+        let tracks = MaxLen::new(tracks.to_vec()).expect("few");
+        SubjectOwned::Timeline(TimelinePictureOwned { tracks, span: None, width: 900, height: 600, theme })
+    };
+    let shown = |picture: &PictureOwned| -> std::collections::BTreeSet<TrackId> {
+        let tracks = picture.about.timelines[0].tracks.iter();
+        tracks.flat_map(|seen| seen.track.iter().map(|at| at.track)).collect()
+    };
+    let dark = taken(&mut h, &session, timeline(&named, Some(PictureTheme::Dark)));
+    assert_eq!(shown(&dark), named.iter().copied().collect(), "these two and no other");
+    let light = taken(&mut h, &session, timeline(&named, Some(PictureTheme::Light)));
+    assert_eq!(shown(&light), shown(&dark));
+    assert_ne!(light.png, dark.png, "each in its colours");
+    let every = taken(&mut h, &session, timeline(&[], None));
+    assert!(shown(&every).len() > named.len(), "every lane the height has room for: {:?}", shown(&every));
 }
 
 #[test]
@@ -132,7 +157,7 @@ fn a_picture_of_another_time_leaves_the_person_s_views_where_they_are() {
     let (other, ..) = lanes(&session).into_iter().find(|(_, _, name)| name == "Y out").expect("the other output");
     let channel = |track| SeriesChannel { run, track, channel: 0 };
     let pair = TrackPair { x: channel(track), y: channel(other) };
-    let xy = |at| SubjectOwned::Xy(XyPicture { pair, at, width: 400, height: 400 });
+    let xy = |at| SubjectOwned::Xy(XyPicture { pair, at, width: 400, height: 400, theme: None });
     let [none, early, late] = [None, Some(at(middle)), Some(at(middle + 300_000_000))].map(|at| taken(&mut h, &session, xy(at)));
     assert!(none.png.starts_with(PNG));
     assert_ne!(none.png, early.png, "the playhead is on the path");

@@ -54,7 +54,7 @@ impl Plan {
         let (width, height) = (points.x.round() as u16, points.y.round() as u16);
         let scene = match view {
             FilmView::Lane(track) => SceneOwned::Lane {
-                picture: LanePicture { track, span: Some(span), width, height },
+                picture: LanePicture { track, span: Some(span), width, height, theme: None },
                 follows,
             },
             FilmView::Xy(pair) => SceneOwned::Xy { pair, span, width, height },

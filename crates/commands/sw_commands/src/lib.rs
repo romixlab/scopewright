@@ -219,8 +219,8 @@ pub use sw_library::LibraryArea;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
 pub use sw_looks::{Listening, Wake};
 pub use sw_pictures::{
-    Develop, FilmOf, FilmWanted, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, RenderWanted, VOICE_ANSWER_MAX,
-    VOICES_WANTED_MAX, VideoArea, Videographer, VoiceAnswer, VoiceWanted, VoiceWantedId, Wanted,
+    Develop, DevelopSvg, FilmOf, FilmWanted, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, RenderWanted, Svg,
+    VOICE_ANSWER_MAX, VOICES_WANTED_MAX, VideoArea, Videographer, VoiceAnswer, VoiceWanted, VoiceWantedId, Wanted,
 };
 pub use sw_pose_commands::Posed;
 pub use sw_recording::firmware::FirmwareArea;

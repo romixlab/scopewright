@@ -69,6 +69,7 @@ pub use still::image_of;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
 pub use typing::put_cursor;
 pub use unknown::unknown_parts;
+pub use ve_native::render_state;
 pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
 
 /// For what submits a [WidgetKind] by a macro of another crate.

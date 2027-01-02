@@ -169,7 +169,7 @@ impl Bench {
 
     /// All the time the lane of `track` holds.
     fn whole(&mut self, track: TrackId) -> TimeRange {
-        let lane = LanePicture { track, span: None, width: LANE.0, height: LANE.1 };
+        let lane = LanePicture { track, span: None, width: LANE.0, height: LANE.1, theme: None };
         self.taken(SubjectOwned::Lane(lane)).about.timelines[0].range.expect("a span")
     }
 
@@ -228,7 +228,13 @@ impl Bench {
     fn long(&mut self) -> Rendered {
         let (track, _) = self.lane("X out");
         let whole = self.whole(track);
-        let picture = LanePicture { track, span: Some(whole), width: LANE.0, height: LANE.1 };
+        let picture = LanePicture {
+            track,
+            span: Some(whole),
+            width: LANE.0,
+            height: LANE.1,
+            theme: None,
+        };
         self.render(SceneOwned::Lane { picture, follows: None }, LONG)
     }
 }
@@ -261,7 +267,7 @@ fn each_frame_of_an_xy_film_is_the_picture_of_its_time() {
     let frames = [0u8, 4, 8];
     let stills = frames.map(|frame| {
         let at = Some(at(start + passed(frame.into())));
-        bench.taken(SubjectOwned::Xy(XyPicture { pair, at, width: SIDE, height: SIDE }))
+        bench.taken(SubjectOwned::Xy(XyPicture { pair, at, width: SIDE, height: SIDE, theme: None }))
     });
     for (place, frame) in frames.into_iter().enumerate() {
         let shown = movie.frame(within(frame.into())).expect("a frame");
@@ -284,7 +290,13 @@ fn a_lane_that_follows_shows_the_time_around_the_playhead() {
     let (track, _) = bench.lane("X out");
     let start = bench.middle(track);
     let shown = SHOWN / 5;
-    let lane = |span| LanePicture { track, span: Some(span), width: LANE.0, height: LANE.1 };
+    let lane = |span| LanePicture {
+        track,
+        span: Some(span),
+        width: LANE.0,
+        height: LANE.1,
+        theme: None,
+    };
     let follows = Some(Nanos::new(shown.unsigned_abs()));
     let rendered = bench.render(SceneOwned::Lane { picture: lane(range(start, SHOWN)), follows }, SLOW);
     let info = bench.settled(rendered);
@@ -317,6 +329,7 @@ fn a_film_at_the_speed_of_the_recording_has_the_sound_of_its_lane() {
             span: Some(range(start, 2 * SHOWN)),
             width: LANE.0,
             height: LANE.1,
+            theme: None,
         };
         let rendered = bench.render(SceneOwned::Lane { picture, follows: None }, how);
         let info = bench.settled(rendered);
@@ -354,6 +367,7 @@ fn a_second_film_waits_for_the_first_and_one_cancelled_as_it_waits_is_never_draw
         span: Some(range(start, SHOWN)),
         width: LANE.0,
         height: LANE.1,
+        theme: None,
     };
     let short = SceneOwned::Lane { picture, follows: None };
     let first = bench.long();
@@ -394,6 +408,7 @@ fn a_film_the_disk_is_short_for_waits_for_the_person() {
         span: Some(range(start, SHOWN)),
         width: LANE.0,
         height: LANE.1,
+        theme: None,
     };
     let clips = bench.session.commands().clips();
     for goes_on in [false, true] {

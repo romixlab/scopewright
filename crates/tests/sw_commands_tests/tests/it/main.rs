@@ -116,6 +116,7 @@ mod packets;
 mod page_files;
 mod panel_lanes;
 mod pictures;
+mod pictures_svg;
 mod pose_ghosts;
 mod pose_shown;
 mod poses;

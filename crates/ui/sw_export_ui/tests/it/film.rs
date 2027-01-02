@@ -263,6 +263,7 @@ fn a_lane_is_drawn_as_the_window_says() {
         span: Some(range(2, 6)),
         width: 480,
         height: 240,
+        theme: None,
     };
     assert_eq!(
         scene,

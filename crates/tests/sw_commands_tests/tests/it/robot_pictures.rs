@@ -19,7 +19,13 @@ const FULL: Percent<u8> = Percent::new(100);
 
 /// The robot of the pose set `set` at 13 s.
 fn robot(set: &str) -> RobotPictureOwned {
-    RobotPictureOwned { set: name(set), at: Some(at(13_000)), width: 640, height: 480 }
+    RobotPictureOwned {
+        set: name(set),
+        at: Some(at(13_000)),
+        width: 640,
+        height: 480,
+        theme: None,
+    }
 }
 
 /// Five seconds of the pose set `set`, with the lane `beside` below it.

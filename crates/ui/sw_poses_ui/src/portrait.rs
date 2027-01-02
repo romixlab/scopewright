@@ -311,7 +311,13 @@ impl RobotPortrait {
         let mut made = Self::new(ctx, commands, (set, Some(span.start)));
         made.film = Some(*span);
         if let Some(track) = *beside {
-            let picture = LanePicture { track, span: Some(*span), width: *width, height: *height };
+            let picture = LanePicture {
+                track,
+                span: Some(*span),
+                width: *width,
+                height: *height,
+                theme: None,
+            };
             let lane = match Portrait::of_scene(ctx, commands, &SceneOwned::Lane { picture, follows: *follows }) {
                 Ok(lane) => lane,
                 Err(why) => return Some(Err(why)),
@@ -323,11 +329,15 @@ impl RobotPortrait {
     }
 
     /// The same, a lane of a camera beside it blank: whoever gets it may not see frames (CAM-3).
-    #[must_use]
-    pub fn without_cameras(mut self) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// In words, when the lane cannot be told apart.
+    pub fn without_cameras(mut self) -> Result<Self, String> {
         self.hides_cameras = true;
-        self.beside = self.beside.map(|Beside { track, lane }| Beside { track, lane: lane.without_cameras() });
-        self
+        let blank = |Beside { track, lane }| Ok::<_, String>(Beside { track, lane: lane.without_cameras()? });
+        self.beside = self.beside.map(blank).transpose()?;
+        Ok(self)
     }
 
     /// Moves the playhead: the next pass that is ready has the pose and the lane at that time.
@@ -402,7 +412,7 @@ impl RobotPortrait {
         if self.beside.as_ref().map(|beside| beside.track) != of.beside {
             let made = of.beside.map(|track| {
                 let lane = Portrait::of_lane(&self.ctx, &self.stand.commands, (track, of.span))?;
-                let lane = if self.hides_cameras { lane.without_cameras() } else { lane };
+                let lane = if self.hides_cameras { lane.without_cameras()? } else { lane };
                 Ok::<_, String>(Beside { track, lane })
             });
             self.beside = made.transpose()?;

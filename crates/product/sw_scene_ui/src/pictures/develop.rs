@@ -113,7 +113,7 @@ impl Closed {
 }
 
 /// Blanks `rects` on `picture` for the reason `why`, with a pixel around, and leaves out the widgets there.
-fn blank(rects: &[Rect], why: Why, picture: &mut Picture) {
+pub(super) fn blank(rects: &[Rect], why: Why, picture: &mut Picture) {
     let [width, height] = picture.size();
     let rects: Vec<Rect> = rects.iter().filter_map(|rect| picture.at(*rect)).collect();
     for rect in rects {
@@ -133,7 +133,7 @@ fn blank(rects: &[Rect], why: Why, picture: &mut Picture) {
 
 /// Why the spot of a camera is blank. What a picture leaves out for a report goes into a file without words, so on a picture
 /// told in words this stands for cameras alone.
-const CAMERA: Why = Why::Holds(Holds::Recorded);
+pub(super) const CAMERA: Why = Why::Holds(Holds::Recorded);
 
 /// What a closed tile is filled with: the grey of the other blanked spots.
 // spirit-level: allow(ui-colour-literal) a blanked spot of a picture is the same grey in every theme, as in `ve_picture`
@@ -252,7 +252,7 @@ fn picture_for_agents(
 }
 
 /// What is on `picture`, its image left aside.
-fn about(picture: Picture, looked: Vec<Looked>, title: &str) -> PictureAboutOwned {
+pub(super) fn about(picture: Picture, looked: Vec<Looked>, title: &str) -> PictureAboutOwned {
     let at = |rect| picture.at(rect).map(on_picture);
     let timelines = cut_list(looked.into_iter().filter_map(|looked| looked.told(at)));
     let blanked = picture.blanked.iter().map(|blanked| Blanked {

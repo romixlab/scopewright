@@ -10,7 +10,7 @@ license.workspace = true
 publish = false
 
 [features]
-# `context::is_known`, for the app's test of every tile it opens
+# `context::is_known`, for the app's test of every tile it opens, and the answer of a test to the dialog for a file
 test-support = []
 
 [dependencies]
@@ -42,6 +42,8 @@ sw_video_ui = { workspace = true }
 ve_app = { workspace = true }
 # the pixels of a window from its own frame, packed as PNG
 ve_picture = { workspace = true, features = ["png"] }
+# the dialog for a picture of a tile (FILE-41)
+ve_theme = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "counting"] }
@@ -59,7 +61,6 @@ sw_export_ui = { workspace = true }
 sw_poses_ui = { workspace = true }
 # the threads of the films
 sw_session_host = { workspace = true }
-ve_theme = { workspace = true }
 
 [dev-dependencies]
 egui = { workspace = true, features = ["monochrome_emoji_fonts"] } # text has no height without a font

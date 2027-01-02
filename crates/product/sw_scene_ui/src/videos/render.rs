@@ -7,7 +7,7 @@
 mod reel;
 mod room;
 
-use crate::offstage::Offstage;
+use crate::offstage::{Offstage, theme_of};
 use egui::{Theme, Vec2, ViewportId};
 use egui_wgpu::RenderState;
 use eventfull_export_picture::{FrameRing, Offscreen, Painted, PictureSize};
@@ -308,7 +308,7 @@ fn drawn(shared: &Shared, wanted: &RenderWanted, told: &Told) -> Result<(), Halt
     let of = portrait.picture();
     portrait.begin(of)?;
     let track = lane_heard(&portrait, wanted.how.sound).map(|lane| Track { lane, lanes: commands.lane_sounds(), until: ClipSpan::new(0) });
-    let offscreen = offscreen(&shared.ctx, state, &canvas)?;
+    let offscreen = offscreen((&shared.ctx, state), &canvas, theme(&wanted.scene))?;
     let file = FilmFile::begin(free_name(&wanted.folder, portrait.title(), wanted.at), &canvas, wanted, track.is_some())?;
     told.clip(|teller| {
         teller.began(Began {
@@ -364,7 +364,7 @@ fn await_fonts(shared: &Shared, wanted: &RenderWanted) -> Result<(), Halt> {
 fn portrait(shared: &Shared, commands: &Commands, wanted: &RenderWanted) -> Result<Offstage, Halt> {
     let mut portrait = Offstage::of_scene(&shared.ctx, commands, &wanted.scene)?;
     if !wanted.cameras.sees(Some(wanted.session)) {
-        portrait = portrait.without_cameras();
+        portrait = portrait.without_cameras()?;
     }
     while !portrait.read_on()? {
         shared.goes_on(wanted)?;
@@ -393,11 +393,19 @@ fn lane_heard(portrait: &Offstage, sound: SceneSound) -> Option<TrackId> {
     }
 }
 
-/// A place to draw `canvas` with the look of the window `ctx`, whose GPU `state` is.
-fn offscreen(ctx: &egui::Context, state: &RenderState, canvas: &Canvas) -> Result<Offscreen, Halt> {
+/// The colours a film of `scene` was asked in; `None` takes those of the window.
+fn theme(scene: &SceneOwned) -> Option<Theme> {
+    match scene {
+        SceneOwned::Lane { picture, .. } => theme_of(picture.theme),
+        SceneOwned::Xy { .. } | SceneOwned::Robot { .. } | SceneOwned::Unknown(_) => None,
+    }
+}
+
+/// A place to draw `canvas` in `theme` with the look of the window `ctx`, whose GPU `state` is.
+fn offscreen((ctx, state): (&egui::Context, &RenderState), canvas: &Canvas, theme: Option<Theme>) -> Result<Offscreen, Halt> {
     let [width, height] = canvas.points;
     let size = PictureSize::new(Vec2::new(width, height), canvas.scale).map_err(failed)?;
-    let offscreen = Offscreen::new(ctx, state, size, None, String::new()).map_err(failed)?;
+    let offscreen = Offscreen::new(ctx, state, size, theme, String::new()).map_err(failed)?;
     for theme in [Theme::Dark, Theme::Light] {
         Tokens::of(ctx, theme).apply(offscreen.context(), theme);
     }

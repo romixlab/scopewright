@@ -113,7 +113,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected to Scopewright; a new conversation greets with the project's name.
 - ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, asks `guide` what it can do for a job, and reads worked calls by topic.
 - ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works in the open projects through the tailnet.
-- ✅ [AI-33 Pictures for agents](features/ai/AI-33-pictures.md): An agent sees a tile, a lane or the window as the app draws it, with what is on it as text.
+- ✅ [AI-33 Pictures for agents](features/ai/AI-33-pictures.md): An agent sees a tile, a lane, the timeline or the window as the app draws it, with what is on it as text.
 - ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
 - ✅ [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
@@ -408,6 +408,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-38 Waveform files read](features/file/FILE-38-waveform-files.md): A VCD file of a simulation or a logic analyzer opens on the timeline, a lane for each signal under its scopes.
 - 🧪 [FILE-39 Captures of other logic analyzers](features/file/FILE-39-captures-of-other-analyzers.md): Captures of sigrok and PulseView and the exports of Saleae Logic 2 open on the timeline, as a bank of signals and curves.
 - 🧪 [FILE-40 FST and GHW files read](features/file/FILE-40-fst-and-ghw-files.md): An FST file of GTKWave or Verilator and a GHW file of GHDL open as a VCD file does, a lane for each signal.
+- 🧪 [FILE-41 Any tile and the window as SVG](features/file/FILE-41-svg-of-any-tile.md): A tile, a lane, the timeline, an XY view or the window goes to an SVG file whose tiles, lanes and controls have names.
 
 ## Data of a project (`DATA`)
 

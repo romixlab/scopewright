@@ -47,6 +47,7 @@ use crate::sharing::{SHARE_TOOL, Sharing};
 use crate::starts::Starts;
 use crate::storage_page::StoragePage;
 use crate::terminals::{TERMINALS_GROUP, Terminals};
+use crate::tile_picture::TilePicture;
 use crate::tiler::Tiler;
 use crate::undo::UndoMenu;
 use sw_scene_ui::scene;
@@ -97,6 +98,7 @@ pub(crate) struct Window {
     /// Undo and Redo of the project in front.
     undo: UndoMenu,
     keep_now: KeepNow,
+    tile_picture: TilePicture,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
     /// The links to places that the window opens (PLAT-86).
@@ -195,6 +197,7 @@ impl Window {
             storage_page: StoragePage::new(caller.clone()),
             undo: UndoMenu::new(commands, caller.clone()),
             keep_now: KeepNow::new(commands, caller.clone()),
+            tile_picture: TilePicture::new(caller.clone()),
             files: Files::new(caller.clone(), dialogs),
             links: Links::new(commands, caller.clone()),
             sharing: Sharing::new(commands, caller.clone()),
@@ -273,6 +276,7 @@ impl Window {
         self.last_run.poll(ctx);
         self.poll_module_calls(ctx);
         let linked = self.links.poll(ctx, |id| self.tabs.is_elsewhere(id));
+        let linked = linked.into_iter().chain(self.tile_picture.poll(ctx));
         let notices = self
             .keeper
             .take_notices()

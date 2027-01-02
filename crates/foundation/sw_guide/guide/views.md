@@ -60,7 +60,7 @@ Capitals: a value of an earlier answer.
    `device-api` (its commands), `device-firmware`, `device-log`, `terminal`, `uart-terminal`, `i2c-commander`, `can-bus`, `spi-bus`,
    `logic-analyzer`, `gpio-bank`, `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours. `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid, `data-step` a step on one, `data-recipe` several, `data-series` one on many. `robot` shows a pose set, its `Data` source `files/poses/NAME.kdl`. `traffic` lists what `traffic.record` captures. `panel-file` shows a panel of the project (topic `panels`), `layout-text` the layout as text.
-   `orientation` shows large how a `Track` is turned (topic `analyses`).
+   `orientation` shows how a `Track` is turned (topic `analyses`).
 
 6. `layouts.reveal` brings a view to front; those open:
 
@@ -68,7 +68,7 @@ Capitals: a value of an earlier answer.
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. `picture.take` gives a PNG and what it shows: a `Tile`, the lane of a `Track` on screen, or an `Area`.
+7. `picture.take` gives a PNG and what it shows: a `Tile`, a `Track`'s lane on screen or an `Area`.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.tiles"}}
@@ -78,11 +78,12 @@ Capitals: a value of an earlier answer.
 {"tool":"query","arguments":{"path":"picture.take","args":{"what":{"Tile":"TILE"},"scale":"50 %"}}}
 ```
 
-   No view moves for a `Lane`, a track over a `span` (`null`: all), or an `Xy`, two series, the playhead `at` a time.
+   No view moves for a `Lane`, a track over a `span` (`null`: all), a `Timeline` of `tracks` (`[]`: all) or an `Xy`, two
+   series `at` a time. `picture.save` to `NAME.svg` writes an SVG.
    LANE: a track's number.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.take","args":{"what":{"Lane":{"track":"LANE","span":null,"width":1200,"height":300}},"scale":"100 %"}}}
 ```
 
-   `[sw:31 area on …]` the person drew: `view.linked` of link 31 says what lay there and its number: `picture.take` of `{"Area":4}` shows it, `areas.list` yours. `picture.window` and `picture.private_tile` ask the person.
+   `[sw:31 area on …]`: `view.linked` of 31 gives its text, `{"Area":4}` its picture, `areas.list` yours. `picture.window`, `save_window` and `private_tile` ask the person.
