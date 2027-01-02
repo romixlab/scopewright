@@ -13,7 +13,7 @@ The folder is complete. You can copy it to any static web server as it is.
 
 | Path | Contents |
 |---|---|
-| `index.html` | The start page of the app's own site |
+| `run/index.html` | The start page of the app's own site, at the address `/run/` |
 | `app/VERSION/scopewright.js` | The JavaScript module that starts the app |
 | `app/VERSION/scopewright_bg.wasm` | The app itself, as WebAssembly |
 | `ui/API-MAJOR.MINOR/scopewright.js` | A one-line module for one device API, which loads the app above |
@@ -29,6 +29,10 @@ is `API_PATHS` in `crates/product/sw_web_cli/src/site.rs`.
 `just web-serve 10.156.97.2:8000` serves the folder on one address of your PC until you press Ctrl+C. It listens on
 that address only. Give the address of the network that the browser and the device share.
 
+The app is at `/run/`. The address `/` belongs to the website, whose pages
+[site/README.md](../site/README.md) explains. It has no page in this folder, so this server sends the browser on to
+`/run/`, with everything after the `?`.
+
 ## What a server must send
 
 Browsers are strict about modules and WebAssembly, more so when the page comes from another server. A server for this
@@ -39,6 +43,8 @@ folder must do the following:
   device comes from the device, so the app is cross-origin for it.
 - Keep the two files under `app/VERSION/` next to each other. The module finds the WebAssembly file by its own
   address.
+- Lead `/?device=...` to `/run/?device=...`. The start page of a Portwright sends Chromium to the root of the site, with
+  the address of the device.
 
 The WebAssembly file is almost the whole download, and several times smaller when compressed. Let the server send
 the `.br` or `.gz` file beside it to browsers that accept one, as nginx does with `brotli_static` and `gzip_static`.
@@ -93,11 +99,11 @@ security policy. That policy must allow scripts and connections from the server 
 
 ## The address of the page
 
-The app's own site starts only in a tab of its own. Inside another page it says so and loads nothing, because that
+The app's start page runs only in a tab of its own. Inside another page it says so and loads nothing, because that
 page could trick a person into a click that changes a device. A server should also send the header
 `Content-Security-Policy: frame-ancestors 'none'`.
 
-The site takes these keys in its address:
+The app's start page is at `/run/`, such as https://scopewright.vhrd.tech/run/?demo. It takes these keys in its address:
 
 | Key | Meaning |
 |---|---|
@@ -119,11 +125,12 @@ draws with the other one and says so. If neither starts, the page names the reas
 ### A link to a place
 
 Copy link in the menus of the app makes a link that starts with `scopewright:place?`. Put a `#` and that link at the end
-of the page's address, and the page shows the place. The page has no access to your files. So the app names the project
+of the address of the start page, and the page shows the place. The page has no access to your files. So the app names the project
 that the link needs, and waits until you open its file. A path in the link is not used. The browser sends nothing
 after the `#` to a server.
 
-With `?project=` the page reads the project itself. The file must lie on the server that the page came from. The app refuses
+With `?project=` the page reads the project itself. Write its path from the root, such as `/shared/bench.wwt`. The file must
+lie on the server that the page came from. The app refuses
 the address of any other server, and an address that leads on to another one. The file can be at most 1 GiB. The page
 of a device may forbid the read with its content security policy. Save asks for a place of your own, and never writes to
 the server. The app reads the address as it starts, so reload the page after a change.

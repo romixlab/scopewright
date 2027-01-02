@@ -5,7 +5,7 @@ use portwright_mock::scene::Scene;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 use sw_hub_testkit::NetworkDevice;
-use sw_web_cli::{MANIFEST, Server};
+use sw_web_cli::{MANIFEST, START_PAGE, Server};
 use sw_web_testkit::{Backend, Browser, Front, Kind, Page, Seen, Start};
 use ww_si::{Millis, Secs};
 
@@ -26,7 +26,7 @@ const TOLD_FRAMES: usize = 12;
 pub(crate) fn bundle() -> (Server, String) {
     let folder = sw_web_testkit::bundle();
     assert!(folder.join(MANIFEST).exists(), "the bundle is built: just web");
-    let index = std::fs::read_to_string(folder.join("index.html")).expect("the bundle has a start page");
+    let index = std::fs::read_to_string(folder.join(START_PAGE)).expect("the bundle has a start page");
     (Server::start(SocketAddr::new(LOCALHOST, 0), &folder).expect("a free port"), index)
 }
 

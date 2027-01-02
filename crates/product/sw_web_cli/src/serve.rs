@@ -1,6 +1,10 @@
 //! A small file server for the folder: one address, `GET` and `HEAD`, open to every page as the public site is.
+//!
+//! It answers as the site does: a folder's address ends with `/` and shows its `index.html`. The root without a page of
+//! its own leads to the app's start page, and so does a root that names a device: released Portwright firmware sends
+//! the browser there.
 
-use crate::Error;
+use crate::{Error, START_PAGE};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -31,19 +35,28 @@ impl Server {
     ///
     /// [Error::EveryNetwork] for an address that means every network, [Error::Listen] for one that is not free.
     pub fn start(address: SocketAddr, folder: &Path) -> Result<Self, Error> {
+        Self::over(address, &[folder])
+    }
+
+    /// Serves `folders` on `address` as one: a file comes from the first that has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::start`].
+    pub fn over(address: SocketAddr, folders: &[&Path]) -> Result<Self, Error> {
         if address.ip().is_unspecified() {
             return Err(Error::EveryNetwork);
         }
         let failed = |error| Error::Listen(address, error);
         let listener = Arc::new(TcpListener::bind(address).map_err(failed)?);
         let address = listener.local_addr().map_err(failed)?;
-        let folder: Arc<Path> = folder.into();
+        let folders: Arc<[PathBuf]> = folders.iter().map(|folder| folder.to_path_buf()).collect();
         let worker = |_| {
-            let (listener, folder) = (listener.clone(), folder.clone());
+            let (listener, folders) = (listener.clone(), folders.clone());
             std::thread::spawn(move || {
                 // An accept or an answer that fails is one browser that left.
                 while let Ok((stream, _)) = listener.accept() {
-                    answer(stream, &folder).ok();
+                    answer(stream, &folders).ok();
                 }
             })
         };
@@ -65,8 +78,55 @@ impl Server {
     }
 }
 
+/// What a request comes to.
+struct Reply {
+    status: &'static str,
+    kind: &'static str,
+    /// Where the browser is sent instead.
+    location: Option<String>,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn text(status: &'static str, body: &str) -> Self {
+        Self {
+            status,
+            kind: "text/plain",
+            location: None,
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    /// The reply to a `GET` of `target`.
+    fn to(folders: &[PathBuf], target: &str) -> Self {
+        match found(folders, target) {
+            Some(Found::File(path)) => match std::fs::read(&path) {
+                Ok(body) => Self {
+                    status: "200 OK",
+                    kind: content_type(&path),
+                    location: None,
+                    body,
+                },
+                Err(_) => Self::missing(folders),
+            },
+            Some(Found::Elsewhere(address)) => Self { location: Some(address), ..Self::text("302 Found", "") },
+            None => Self::missing(folders),
+        }
+    }
+
+    /// The site's own page for an address without one, where a folder has it.
+    fn missing(folders: &[PathBuf]) -> Self {
+        let page = folders.iter().find_map(|folder| std::fs::read(folder.join("404.html")).ok());
+        let status = "404 Not Found";
+        match page {
+            Some(body) => Self { status, kind: HTML, location: None, body },
+            None => Self::text(status, "no such file\n"),
+        }
+    }
+}
+
 /// Answers the one request of `stream`.
-fn answer(mut stream: TcpStream, folder: &Path) -> std::io::Result<()> {
+fn answer(mut stream: TcpStream, folders: &[PathBuf]) -> std::io::Result<()> {
     stream.set_read_timeout(Some(PATIENCE.into()))?;
     stream.set_write_timeout(Some(PATIENCE.into()))?;
     let mut reader = BufReader::new((&stream).take(HEAD_MAX.get()));
@@ -80,46 +140,78 @@ fn answer(mut stream: TcpStream, folder: &Path) -> std::io::Result<()> {
     let mut words = request.split_ascii_whitespace();
     let (method, target) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
     if !matches!(method, "GET" | "HEAD") {
-        return send(&mut stream, "405 Method Not Allowed", "text/plain", b"GET and HEAD only\n", true);
+        return send(&mut stream, &Reply::text("405 Method Not Allowed", "GET and HEAD only\n"), true);
     }
-    let file = file_of(folder, target).and_then(|path| Some((content_type(&path), std::fs::read(path).ok()?)));
-    match file {
-        Some((kind, bytes)) => send(&mut stream, "200 OK", kind, &bytes, method == "GET"),
-        None => send(&mut stream, "404 Not Found", "text/plain", b"no such file\n", method == "GET"),
-    }
+    send(&mut stream, &Reply::to(folders, target), method == "GET")
 }
 
 /// Every page may load the files, as on the public site: a device's start page comes from the device.
-fn send(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], with_body: bool) -> std::io::Result<()> {
+fn send(stream: &mut TcpStream, reply: &Reply, with_body: bool) -> std::io::Result<()> {
+    let location = reply.location.as_ref().map(|address| format!("Location: {address}\r\n")).unwrap_or_default();
     write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\n\
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n{location}Access-Control-Allow-Origin: *\r\n\
          Cache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
-        body.len()
+        reply.status,
+        reply.kind,
+        reply.body.len()
     )?;
     if with_body {
-        stream.write_all(body)?;
+        stream.write_all(&reply.body)?;
     }
     stream.flush()
 }
 
-/// The file `target` asks for; `None` for a path that could leave the folder.
-fn file_of(folder: &Path, target: &str) -> Option<PathBuf> {
-    let path = target.split(['?', '#']).next()?.strip_prefix('/')?;
-    let plain = |part: &str| !part.starts_with('.') && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
-    if path.is_empty() {
-        return Some(folder.join("index.html"));
-    }
-    path.split('/').all(|part| !part.is_empty() && plain(part)).then(|| folder.join(path))
+/// What an address leads to.
+enum Found {
+    File(PathBuf),
+    /// Another address of this server.
+    Elsewhere(String),
 }
+
+/// What `target` asks for; `None` for nothing there, and for a path that could leave the folders.
+fn found(folders: &[PathBuf], target: &str) -> Option<Found> {
+    let target = target.split('#').next()?;
+    let (address, query) = target.split_at(target.find('?').unwrap_or(target.len()));
+    let path = address.strip_prefix('/')?;
+    let plain = |part: &str| !part.starts_with('.') && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    let inside = path.strip_suffix('/').unwrap_or(path);
+    if !path.is_empty() && !inside.split('/').all(|part| !part.is_empty() && plain(part)) {
+        return None;
+    }
+    let file = |path: &str| folders.iter().map(|folder| folder.join(path)).find(|file| file.is_file());
+    if path.is_empty() {
+        let page = file("index.html").filter(|_| !names_a_device(query));
+        let start = || file(START_PAGE).map(|_| Found::Elsewhere(format!("/run/{query}")));
+        return page.map(Found::File).or_else(start);
+    }
+    if path.ends_with('/') {
+        return file(&format!("{path}index.html")).map(Found::File);
+    }
+    let folder = || file(&format!("{path}/index.html")).map(|_| Found::Elsewhere(format!("/{path}/{query}")));
+    file(path).map(Found::File).or_else(folder)
+}
+
+/// Whether `query`, with its `?`, has the key that the start page of a Portwright puts the device's address in.
+fn names_a_device(query: &str) -> bool {
+    query.trim_start_matches('?').split('&').any(|pair| pair.starts_with("device="))
+}
+
+const HTML: &str = "text/html; charset=utf-8";
 
 fn content_type(path: &Path) -> &'static str {
     match path.extension().and_then(std::ffi::OsStr::to_str) {
-        Some("html") => "text/html; charset=utf-8",
+        Some("html") => HTML,
         Some("js") => "text/javascript",
         Some("wasm") => "application/wasm",
         Some("json") => "application/json",
+        Some("css") => "text/css; charset=utf-8",
+        Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("woff2") => "font/woff2",
+        Some("xml") => "application/xml",
+        Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }

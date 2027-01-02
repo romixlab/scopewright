@@ -26,6 +26,9 @@ pub const MANIFEST: &str = "manifest.json";
 /// December 2026: it stops a build that took in something by accident, not one that grew by its features.
 pub const BROTLI_MAX: Bytes<u64> = Bytes::new(32 * 1024 * 1024);
 
+/// The start page of the app in the folder, at the address `/run/` of its site. The address `/` is the website's.
+pub const START_PAGE: &str = "run/index.html";
+
 /// The start page of the app's own site.
 const INDEX: &str = include_str!("../site/index.html");
 
@@ -76,7 +79,11 @@ pub fn app_folder(version: &str) -> String {
 }
 
 /// Writes the file `path` under `out`, with its compressed files beside it where it `packs`; its line in the manifest.
-fn write_entry(out: &Path, path: String, bytes: &[u8], packs: bool) -> Result<FileEntry, Error> {
+///
+/// # Errors
+///
+/// [Error::File] for a file that cannot be written.
+pub fn write_entry(out: &Path, path: String, bytes: &[u8], packs: bool) -> Result<FileEntry, Error> {
     write_file(&out.join(&path), bytes)?;
     let [mut gz, mut br] = [None, None];
     if packs {
@@ -108,7 +115,7 @@ pub fn write(out: &Path, version: &str, libraries: BTreeMap<String, String>, mod
     let mut files = vec![
         (format!("{app}/scopewright.js"), module.to_vec()),
         (format!("{app}/scopewright_bg.wasm"), wasm.to_vec()),
-        ("index.html".to_owned(), index.into_bytes()),
+        (START_PAGE.to_owned(), index.into_bytes()),
         (icon, ICON.to_vec()),
     ];
     for api in API_PATHS {
@@ -147,7 +154,8 @@ fn packed_file(out: &Path, path: &str, packed: &[u8], original: &[u8]) -> Result
 }
 
 /// The SHA-256 of `bytes` in hex.
-fn sha256(bytes: &[u8]) -> String {
+#[must_use]
+pub fn sha256(bytes: &[u8]) -> String {
     let mut hex = String::new();
     for byte in Sha256::digest(bytes) {
         write!(hex, "{byte:02x}").expect("a string takes every write");
@@ -156,7 +164,11 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 /// `bytes` compressed with gzip, the same in every run: no name and no time is in it.
-fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+///
+/// # Errors
+///
+/// None in practice: it writes to memory.
+pub fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
     out.write_all(bytes)?;
     out.finish()

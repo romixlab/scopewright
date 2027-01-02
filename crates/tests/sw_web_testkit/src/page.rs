@@ -39,7 +39,7 @@ const PICTURE_PATIENCE: Secs<u32> = Secs::new(20);
 /// Which start page the browser gets.
 #[derive(Clone, Debug)]
 pub enum Front {
-    /// The app's own, `index.html` of the bundle.
+    /// The app's own, `run/index.html` of the bundle, at the address `/run/`.
     Site(String),
     /// A Portwright dongle's.
     Dongle,
@@ -65,6 +65,8 @@ pub struct Start {
 /// A served start page and what its harness told.
 pub struct Page {
     address: SocketAddr,
+    /// Where on it the page is.
+    path: &'static str,
     shared: Arc<Shared>,
     /// Ends the server when dropped.
     _stop: oneshot::Sender<()>,
@@ -96,9 +98,9 @@ impl Page {
         let site = format!("http://{}", start.bundle);
         let harness = HARNESS.replace("{busy}", if start.busy { "true" } else { "false" });
         let harness = format!("<script>{harness}\n{}</script>", start.before);
-        let (html, head) = match &start.front {
-            Front::Site(index) => (index.replace("import(\"./", &format!("import(\"{site}/")), ""),
-            Front::Dongle => (DONGLE.replace(SITE, &site), DONGLE_HEAD),
+        let (path, html, head) = match &start.front {
+            Front::Site(index) => ("/run/", index.replace("import(\"../", &format!("import(\"{site}/")), ""),
+            Front::Dongle => ("/", DONGLE.replace(SITE, &site), DONGLE_HEAD),
         };
         let head = Box::leak(head.replace(SITE, &site).into_boxed_str());
         let shared = Arc::new(Shared {
@@ -125,13 +127,13 @@ impl Page {
                 }
             });
         });
-        Self { address, shared, _stop: stop }
+        Self { address, path, shared, _stop: stop }
     }
 
     /// The page's address.
     #[must_use]
     pub fn url(&self) -> String {
-        format!("http://{}/", self.address)
+        format!("http://{}{}", self.address, self.path)
     }
 
     /// Waits until `enough` of what was told; what was told by then, or at the end of `patience`, as an error.

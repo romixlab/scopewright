@@ -4,7 +4,7 @@ use clap::{CommandFactory as _, Parser, Subcommand};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::ExitCode;
-use sw_web_cli::{API_PATHS, Error, Manifest, Packed, Server, pack};
+use sw_web_cli::{API_PATHS, Error, Manifest, Packed, START_PAGE, Server, pack};
 
 const EXAMPLES: &str = "Examples:
   sw-web build                       target/web, its files, sizes and hashes
@@ -69,13 +69,13 @@ fn print(manifest: &Manifest) {
 
 fn serve(address: SocketAddr) -> Result<(), Error> {
     let folder = Path::new("target/web");
-    let index = folder.join("index.html");
-    if let Err(error) = std::fs::metadata(&index) {
+    let start = folder.join(START_PAGE);
+    if let Err(error) = std::fs::metadata(&start) {
         eprintln!("`just web` makes the folder");
-        return Err(Error::File(index, error));
+        return Err(Error::File(start, error));
     }
     let server = Server::start(address, folder)?;
-    println!("the app: http://{}/", server.address());
+    println!("the app: http://{}/run/", server.address());
     for api in API_PATHS {
         println!("for a device's page: http://{}/ui/{api}/scopewright.js", server.address());
     }
