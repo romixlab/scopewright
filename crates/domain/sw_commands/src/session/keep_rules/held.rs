@@ -1,8 +1,8 @@
 //! What a track with a keep rule holds now, and what went of it.
 
 use sw_api_types::{RunId, SessionTime, TrackId};
-use sw_capture::Captures;
 use sw_capture::eventfull_store::{JudgeMark, KeepNow};
+use sw_capture::{Captures, ClockPlace};
 use sw_session_api::{KEEP_READER_MAX, KEEP_READERS_MAX, KeepHeldOwned, KeepReaderOwned};
 use sw_session_host::calls::cut;
 use ww_api::prelude::MaxLen;
@@ -23,10 +23,10 @@ fn held(captures: &Captures, (run, track): (RunId, TrackId), now: &KeepNow) -> K
         let asked = state.keep.not_kept.get(&track).into_iter().flatten();
         (state.keep.held_by(track).count(), asked.map(|count| count.count).fold(0, u64::saturating_add))
     });
-    let shift = captures.place_of(run).ok().flatten().map_or(0, |place| place.shift.0);
+    let place = captures.place_of(run).ok().flatten().map_or(ClockPlace::SESSION, |place| place.at);
     let waits = now.waiting.get() > 0;
     let readers = now.judges.iter().take(KEEP_READERS_MAX).enumerate();
-    let readers = readers.map(|(at, judge)| reader(judge, (shift, waits && at == 0))).collect();
+    let readers = readers.map(|(at, judge)| reader(judge, (place, waits && at == 0))).collect();
     KeepHeldOwned {
         run,
         newest: Count::new(now.window.get()),
@@ -43,11 +43,11 @@ fn held(captures: &Captures, (run, track): (RunId, TrackId), now: &KeepNow) -> K
     }
 }
 
-/// `judge` as a reader, its ticks `shift` behind session time.
-fn reader(judge: &JudgeMark, (shift, holds): (i64, bool)) -> KeepReaderOwned {
+/// `judge` as a reader, its ticks of a clock at `place` on the session's.
+fn reader(judge: &JudgeMark, (place, holds): (ClockPlace, bool)) -> KeepReaderOwned {
     KeepReaderOwned {
         name: MaxLen::new(cut(&judge.name, KEEP_READER_MAX).to_owned()).expect("cut to KEEP_READER_MAX"),
-        read_to: judge.mark.map(|mark| SessionTime::new(Nanos::new(mark.0.saturating_add(shift)))),
+        read_to: judge.mark.map(|mark| SessionTime::new(Nanos::new(place.to_session(mark).0))),
         holds,
         is_lost: judge.is_lost,
     }

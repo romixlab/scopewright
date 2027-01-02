@@ -41,7 +41,7 @@ async fn two_files(bench: &Bench) -> TrackRef {
 /// The ticks of the first file's clock `span` lies over, as its lane shows them.
 fn own_ticks(bench: &Bench, track: TrackRef, span: TimeRange) -> (i64, i64) {
     let place = bench.commands.captures().place_of(track.run).expect("readable").expect("placed");
-    (span.start.raw() - place.shift.0, span.end.raw() - place.shift.0)
+    (span.start.raw() - place.at.zero().0, span.end.raw() - place.at.zero().0)
 }
 
 #[tokio::test(start_paused = true)]

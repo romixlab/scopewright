@@ -15,7 +15,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::BankOptions;
-use sw_capture::{Tick, Ticks, TrackHints};
+use sw_capture::{ClockPlace, Tick, Ticks, TrackHints};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, ItemViewOwned, SpanSpecOwned};
 use sw_commands::{Commands, Limits};
 use sw_fake_device::PortState;
@@ -231,7 +231,7 @@ async fn the_signals_of_a_bank_are_copied_with_what_they_were_as_the_clip_begins
         run: at.run,
         held: Box::new(store.read_relations(at.run).expect("the clip reads")),
     };
-    let reader = TrackReader::open(&source, bank.track, Ticks(0), 0)
+    let reader = TrackReader::open(&source, bank.track, ClockPlace::SESSION, 0)
         .expect("it reads")
         .expect("the clip has the bank");
     let held = |ms: i64| -> Vec<Vec<u8>> {

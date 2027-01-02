@@ -3,7 +3,7 @@
 use sw_api_types::eventfull_core::{KeptNowOwned, NamedByOwned};
 use sw_api_types::{EntryRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::KeptSpanOf;
-use sw_capture::{Captures, Tick, TickSpan};
+use sw_capture::{Captures, ClockPlace, Tick, TickSpan};
 use sw_session_api::{KEPT_LISTED_MAX, KeptByOwned, KeptStretchInfoOwned};
 use sw_session_host::calls::cut;
 use ww_api::prelude::MaxLen;
@@ -16,17 +16,17 @@ pub(super) fn listed(captures: &Captures, track: TrackId, from: Option<SessionTi
     let mut runs = sw_jobs::runs_over(store, track).into_iter().rev();
     let ruled = |run: &RunId| store.keep_rule((*run, track)).is_some() || !store.kept_spans((*run, track)).is_empty();
     let Some(run) = runs.find(ruled) else { return Vec::new() };
-    let shift = captures.place_of(run).ok().flatten().map_or(0, |place| place.shift.0);
+    let place = captures.place_of(run).ok().flatten().map_or(ClockPlace::SESSION, |place| place.at);
     let spans = store.kept_spans((run, track)).into_iter();
-    let told = spans.filter_map(|kept| Some(info(&kept, &store.kept_stretch(kept.of)?, shift)));
+    let told = spans.filter_map(|kept| Some(info(&kept, &store.kept_stretch(kept.of)?, place)));
     told.filter(|info| from.is_none_or(|from| info.range.start >= from)).take(KEPT_LISTED_MAX).collect()
 }
 
-/// The span `kept` of the stretch `of`, whose run's clock is `shift` behind session time.
-fn info(kept: &KeptSpanOf, of: &KeptNowOwned, shift: i64) -> KeptStretchInfoOwned {
+/// The span `kept` of the stretch `of`, whose run's clock sits at `place` on the session's.
+fn info(kept: &KeptSpanOf, of: &KeptNowOwned, place: ClockPlace) -> KeptStretchInfoOwned {
     KeptStretchInfoOwned {
         entry: EntryRef::Fact(kept.of),
-        range: on_session(kept.span, shift),
+        range: on_session(place.span_to_session(kept.span)),
         by: by(&of.by),
         actor: of.actor,
         item: of.item,
@@ -34,9 +34,9 @@ fn info(kept: &KeptSpanOf, of: &KeptNowOwned, shift: i64) -> KeptStretchInfoOwne
     }
 }
 
-/// `span` in session time.
-fn on_session(span: TickSpan, shift: i64) -> TimeRange {
-    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0.saturating_add(shift)));
+/// `span` of the session's clock.
+fn on_session(span: TickSpan) -> TimeRange {
+    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
     TimeRange { start: at(span.start()), end: at(span.end()) }
 }
 
@@ -75,7 +75,7 @@ mod tests {
             item: None,
             why: Some("x".repeat(300)),
         };
-        let told = info(&kept, &state, 1_000);
+        let told = info(&kept, &state, ClockPlace::starting_at(Tick(1_000)));
         assert_eq!((told.range.start.raw(), told.range.end.raw()), (1_100, 1_200));
         assert!(matches!(&told.by, KeptByOwned::Decoder(name) if name.as_str() == "decoder-1 UART"), "{told:?}");
         assert_eq!(told.why.map(|why| why.len()), Some(KEEP_WHY_MAX), "a reason of any length is cut");
