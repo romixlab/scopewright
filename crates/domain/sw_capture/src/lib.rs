@@ -188,6 +188,8 @@ pub struct Captures {
     keeps: sw_keeps::Keeps,
     /// The ended runs whose newest data is in memory only (REC-27).
     unfinished: finish::Unfinished,
+    /// The runs begun on it show nothing by themselves, until a put shows them.
+    keeps_back: bool,
 }
 
 impl Captures {
@@ -410,6 +412,7 @@ impl Captures {
             delays: sw_delay::Delays::default(),
             keeps: sw_keeps::Keeps::default(),
             unfinished: finish::Unfinished::default(),
+            keeps_back: false,
         })
     }
 
@@ -500,6 +503,13 @@ impl Captures {
         self.store.clock_names().saved(self.session.key())
     }
 
+    /// These captures, on which each run that begins stays off the timeline until a put shows it, and then shows the tracks
+    /// of its puts alone. Otherwise a run shows every track it holds while it is written.
+    #[must_use]
+    pub fn keeping_back(&self) -> Self {
+        Self { keeps_back: true, ..self.clone() }
+    }
+
     /// Begins a run, told from the session's other runs by `nonce`.
     ///
     /// # Errors
@@ -557,7 +567,12 @@ impl Captures {
     /// The options of a run told by `nonce`, carrying the bundles: for a run another crate begins in the store.
     pub fn run_options(&self, nonce: u64) -> RunOptions {
         let bundles = self.bundles.iter().map(|carried| (carried.hash.clone(), carried.bundle.clone())).collect();
-        RunOptions { nonce, bundles, ..RunOptions::deterministic() }
+        RunOptions {
+            nonce,
+            bundles,
+            kept_back: self.keeps_back,
+            ..RunOptions::deterministic()
+        }
     }
 
     /// The API hash of each item crate's carried bundle, as a run's tracks name it.

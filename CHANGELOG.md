@@ -875,6 +875,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lasting link to an item that came late leads to its time, not to another item (PLAT-86).
 - A comparison aligns by events that came late too (PLAT-32).
 - A script's check counts bad places that came late (SCR-13).
+- A network capture adds lanes only for the protocol layers its packets have, not for every layer there is (NET-3).
 
 ### Removed
 
