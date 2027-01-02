@@ -10288,6 +10288,7 @@ dependencies = [
  "sw_items",
  "sw_logic",
  "sw_pcap",
+ "sw_track_defs",
  "ww_api",
  "ww_self",
  "ww_si",
@@ -14401,6 +14402,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -15197,6 +15199,7 @@ dependencies = [
  "eventfull_table_host",
  "eventfull_table_testkit",
  "eventfull_testalloc",
+ "eventfull_time",
  "flate2",
  "inventory",
  "lz4_flex",

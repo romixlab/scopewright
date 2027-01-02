@@ -1,7 +1,7 @@
 //! Exports of Logic 2, read by the reader of the app.
 
 use crate::made::{ANALOG_CSV, DIGITAL_CSV, analog, analog_runs, digital, digital_runs};
-use crate::recorded::{labels, left_out, levels, names, notes, period, read, refused, track, unit, volts};
+use crate::recorded::{bank, known, labels, left_out, levels, names, notes, period, read, refused, unit, volts};
 use sw_captures::SALEAE;
 use sw_items::logic::LOGIC_MARK_LABEL;
 
@@ -11,8 +11,9 @@ fn a_binary_file_without_a_rate_has_each_change_exactly() {
     let file = digital(1, (0.0, 4e-6), &[1e-6, 2.5e-6]);
     let whole = read(SALEAE, "digital_3.bin", &file).expect("it reads");
     assert_eq!(labels(&whole), ["logic:3", LOGIC_MARK_LABEL]);
-    assert_eq!(period(&whole, "logic:3"), (500, 1));
-    assert_eq!(levels(&whole, "logic:3", 1), [(0, "1 1 0 0 0 1 1 1".to_owned())]);
+    assert_eq!(bank(&whole, "logic:3"), (0, vec!["digital_3".to_owned()]));
+    assert_eq!(levels(&whole, "logic:3"), ["0:1 1000:0 2500:1"]);
+    assert_eq!(known(&whole, "logic:3"), [(0, 4_000)]);
     assert_eq!(names(&whole), (vec![(3, "digital_3".to_owned())], (0, 4_000)));
     assert_eq!((left_out(&whole), notes(&whole)), (vec![], vec![]));
 }
@@ -21,8 +22,8 @@ fn a_binary_file_without_a_rate_has_each_change_exactly() {
 fn a_binary_file_with_a_rate_keeps_it_and_its_pauses() {
     let file = digital_runs(&[(0, 1e6, (0.0, 4e-6), &[1e-6]), (1, 1e6, (1e-3, 1.002e-3), &[])]);
     let whole = read(SALEAE, "reset.bin", &file).expect("it reads");
-    assert_eq!(period(&whole, "logic:0"), (1_000, 1));
-    assert_eq!(levels(&whole, "logic:0", 1), [(0, "0 1 1 1".to_owned()), (1_000_000, "1 1".to_owned())]);
+    assert_eq!(bank(&whole, "logic:0").0, 1_000, "a change lies somewhere in the sample before it is seen");
+    assert_eq!(levels(&whole, "logic:0"), ["0:0 1000:1 4000:x 1000000:1"]);
     assert_eq!(names(&whole).0, [(0, "reset".to_owned())]);
 }
 
@@ -53,8 +54,8 @@ fn a_cut_file_gives_the_samples_before_its_end() {
 fn a_change_that_goes_back_is_told_and_keeps_its_level() {
     let file = digital_runs(&[(0, 1e6, (0.0, 4e-6), &[2e-6, 1e-6, f64::NAN])]);
     let whole = read(SALEAE, "digital_0.bin", &file).expect("it reads");
-    // three changes at the third sample leave the level turned
-    assert_eq!(levels(&whole, "logic:0", 1), [(0, "0 0 1 1".to_owned())]);
+    // three changes at one time leave the level turned
+    assert_eq!(levels(&whole, "logic:0"), ["0:0 2000:1"]);
     assert!(
         notes(&whole).iter().any(|note| note.ends_with("past the end of the capture: 2.")),
         "{:?}",
@@ -66,22 +67,39 @@ fn a_change_that_goes_back_is_told_and_keeps_its_level() {
 fn a_digital_csv_file_has_a_lane_of_all_its_channels() {
     let whole = read(SALEAE, "digital.csv", DIGITAL_CSV.as_bytes()).expect("it reads");
     assert_eq!(labels(&whole), ["logic:0-1", LOGIC_MARK_LABEL]);
-    assert_eq!(period(&whole, "logic:0-1"), (500, 1));
-    assert_eq!(levels(&whole, "logic:0-1", 2), [(0, "11 11 01 01 01 00 00".to_owned())]);
+    assert_eq!(bank(&whole, "logic:0-1"), (0, vec!["SDA".to_owned(), "SCL".to_owned()]));
+    assert_eq!(levels(&whole, "logic:0-1"), ["0:1 1000:0", "0:1 2500:0"]);
+    assert_eq!(known(&whole, "logic:0-1"), [(0, 3_500)], "the last row lasts a step");
     assert_eq!(names(&whole).0, [(0, "SDA".to_owned()), (1, "SCL".to_owned())]);
     assert!(notes(&whole)[0].contains("count from its trigger"), "{:?}", notes(&whole));
 }
 
 #[test]
-fn levels_that_nobody_knows_are_missing_or_told() {
-    let file = "Time [s],A\n0,X\n0.000002,1\n0.000003,0\n0.000004,0\n";
+fn a_level_that_the_file_does_not_know_is_not_known() {
+    let file = "Time [s],A,B\n0,X,1\n0.000002,1,1\n0.000003,0,X\n0.000004,0,0\n";
     let whole = read(SALEAE, "digital.csv", file.as_bytes()).expect("it reads");
-    assert_eq!(track(&whole, "logic:0").gaps, [(0, 2)]);
-    assert_eq!(levels(&whole, "logic:0", 1), [(2_000, "1 0 0".to_owned())]);
+    assert_eq!(levels(&whole, "logic:0-1"), ["2000:1 3000:0", "0:1 3000:x 4000:0"], "none is shown as low instead");
+    assert_eq!(notes(&whole), [""; 0]);
+}
 
-    let file = "Time [s],A,B\n0,X,1\n0.000002,1,1\n0.000004,0,1\n";
+/// Changes of a nanosecond apart, over an hour: as samples they would be too many for any lane.
+#[test]
+fn a_long_file_keeps_the_time_of_each_change() {
+    let file = digital(0, (0.0, 3_600.0), &[7e-9, 8e-9, 3_599.0]);
+    let whole = read(SALEAE, "digital_0.bin", &file).expect("it reads");
+    assert_eq!(levels(&whole, "logic:0"), ["0:0 7:1 8:0 3599000000000:1"]);
+    assert_eq!(notes(&whole), [""; 0]);
+}
+
+#[test]
+fn a_lane_of_many_channels_has_the_name_of_each() {
+    let names: Vec<String> = (0..40).map(|channel| format!("net {channel}")).collect();
+    let row = |at: &str, level: &str| format!("{at},{}\n", vec![level; names.len()].join(","));
+    let file = [format!("Time [s],{}\n", names.join(",")), row("0", "0"), row("0.000001", "1")].concat();
     let whole = read(SALEAE, "digital.csv", file.as_bytes()).expect("it reads");
-    assert!(notes(&whole).iter().any(|note| note.contains("shown as low there: 1.")), "{:?}", notes(&whole));
+    assert_eq!(labels(&whole), ["logic:0-39"], "a mark has no room for so many");
+    assert_eq!(bank(&whole, "logic:0-39").1, names);
+    assert_eq!(levels(&whole, "logic:0-39"), vec!["0:0 1000:1"; names.len()]);
 }
 
 #[test]

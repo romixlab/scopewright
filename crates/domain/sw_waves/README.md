@@ -6,7 +6,8 @@ format of IEEE 1364, FST of GTKWave, Verilator and others, and GHW of GHDL.
 - `vcd` and `ghw` read their formats in pieces: the definitions first, then the changes. They hold neither the file nor
   its changes.
 - `fst` reads block by block at the places it asks for, and unpacks only the signals taken in.
-- `Levels` is the value of a signal with nine levels a bit, `keep` where the changes go: items on a track for each signal.
+- `Levels` is the value of a signal with nine levels a bit, `keep` where the changes go: a bank for the signals with
+  levels, a track of items for each real number, text and event.
 - `add` puts the reader into a module of file readers. Its setting `scopes` says which scopes are taken in.
 - `LevelsDescriber` and `TextDescriber` tell the items as text.
 
@@ -24,7 +25,10 @@ and their corpora replay in the tests.
 - FastLZ is unpacked here, in a few lines. zlib and LZ4 come from `flate2` and `lz4_flex`, which are pure Rust.
 - The layout of FST is the one its author describes, that of GHW comes from files and from descriptions by others. Nothing is
   taken from the sources of GHDL, which has the GPL.
-- A signal is a track of items. The store has no track of level changes with four or nine levels. `keep` is the one
-  file to change once it has.
-- A track counts nanoseconds as the session does. What a time has below a nanosecond stands in its item, so no time is
-  rounded.
+- The signals of a file are one bank. A track each would end at some 1,000 signals, and a design has many times that. The
+  definitions of the banks may have 2.5 MiB, as what a reader finds is one message of at most 4 MiB. Past the wires that one
+  bank may have, the next one follows, at most four.
+- A bank counts nanoseconds as the session does, and no time is rounded. So where the step of a file is no whole number of
+  nanoseconds, each signal stays a track of items, and what a time has below a nanosecond stands in its item.
+- Every GHW file counts femtoseconds. So it is read twice: first up to a change between two nanoseconds, and only with such a
+  one is each signal a track.

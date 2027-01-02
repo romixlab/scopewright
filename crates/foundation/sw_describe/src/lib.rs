@@ -210,6 +210,11 @@ impl Description {
         self.trouble || self.rows.iter().any(|row| row.place == Place::Key(Tone::Error))
     }
 
+    /// Whether the item tells of something not as asked, such as a command cancelled, or [of trouble](Self::is_trouble) (REC-27).
+    pub fn is_warning(&self) -> bool {
+        self.is_trouble() || self.rows.iter().any(|row| row.place == Place::Key(Tone::Warn))
+    }
+
     /// Adds the row `name` with `text`, to give a unit, a mark or its place in a card.
     pub fn row(&mut self, name: impl Into<Cow<'static, str>>, text: String) -> &mut Row {
         self.rows.push_mut(Row::new(name, text))

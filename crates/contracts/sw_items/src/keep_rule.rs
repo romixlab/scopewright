@@ -67,6 +67,8 @@ pub enum StoredKeepItems<'i> {
     Kind(MaxLen<&'i str, KEEP_KIND_MAX>),
     /// The markers a person sets while it is recorded.
     Markers,
+    /// Those that are not as asked, and those that tell of trouble too.
+    Warnings,
 }
 
 /// What a decoder that hangs does once it holds all that may wait.
@@ -92,9 +94,9 @@ pub enum StoredKeepFull {
 pub enum StoredKeepDisk {
     /// What is kept, while the session is recorded to disk.
     KeptWhileRecording,
-    /// Nothing.
+    /// Nothing, which only a project in memory can do.
     Nothing,
-    /// All of it.
+    /// The newest part too.
     Everything,
 }
 

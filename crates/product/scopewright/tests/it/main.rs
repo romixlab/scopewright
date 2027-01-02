@@ -46,6 +46,7 @@ mod inspector;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;
+mod keep_now;
 #[cfg(unix)]
 mod lasso;
 mod last_run;

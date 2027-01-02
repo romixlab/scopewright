@@ -158,7 +158,8 @@ time or by a marker (`sw_session`).
   the wire or tape format it states and the one this build reads, a damaged one is `DamagedProject`
   (`sw_commands/src/open_refused.rs`; test `sw_commands_tests/tests/it/newer.rs`). The window then offers Restart where
   a newer release is installed, else a check for updates (`scopewright/src/updates`). The version that saved it is not
-  shown: the file states it only in records on the wire this build refuses.
+  shown: the file states it only in records on the wire this build refuses. A file recorded under a keep rule is refused so by
+  a build from before the rules, which the dialog of the rule says (REC-27).
 - Done: a project another process writes opens read-only (`SessionInfo::read_only`). The gate refuses every
   change of it and every act on hardware; the view still moves. Its store follows the file, and the session reads
   its tapes again and tells its feed what grew (`sw_commands/src/read_only.rs`, `sw_capture::Captures::open_read`).

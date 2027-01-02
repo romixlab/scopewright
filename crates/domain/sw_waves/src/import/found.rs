@@ -14,6 +14,7 @@ use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;
+use ww_tape::bank::BANK_SIGNALS_MAX;
 use ww_tape::{ClockNum, TypedItemOwned};
 
 /// What the definitions of a file say, whatever its format.
@@ -68,7 +69,7 @@ pub(super) fn found(file_name: &str, head: &Said<'_>) -> ReadResult<(FoundOwned,
         name: file_name,
         conditions: vec![],
         start: None,
-        about: Some(about(signals)?),
+        about: Some(about(head)?),
         clocks: vec![FoundClockOwned { number: CLOCK, clock: clock() }],
         bundles,
         tracks,
@@ -82,13 +83,21 @@ pub(super) fn found(file_name: &str, head: &Said<'_>) -> ReadResult<(FoundOwned,
     Ok((found, lanes))
 }
 
-/// The scopes of `signals`, for a person to pick from.
-fn about(signals: &Signals) -> ReadResult<TypedItemOwned> {
+/// The scopes that `head` says, for a person to pick from.
+fn about(head: &Said<'_>) -> ReadResult<TypedItemOwned> {
+    let signals = head.signals;
     let (scopes, is_folded) = signals.scopes.listed();
+    // how many fit depends on their names, so where not all do the most is what was taken
+    let is_over = signals.over().get() > 0;
+    let signals_max = match head.step {
+        _ if is_over => signals.taken().len(),
+        Some(step) if step.is_fine() => SIGNALS_MAX,
+        _ => BANK_SIGNALS_MAX,
+    };
     let item = WaveScopesOwned {
         scopes: MaxLen::new(scopes).map_err(|error| failed(format!("The scopes of the file cannot be listed: {error:?}.")))?,
         signals: signals.defined(),
-        signals_max: Count::new(SIGNALS_MAX as u32),
+        signals_max: Count::new(signals_max as u32),
         is_folded,
     };
     let value = item.to_ww_bytes_owned();
@@ -127,7 +136,7 @@ fn notes(head: &Said<'_>) -> Vec<NoteOwned> {
     for text in &head.notes {
         add(NoteLevel::Told, text.clone());
     }
-    for text in told(signals.twins(), "Further signals with a second name") {
+    for text in told(&signals.twins(head.step.unwrap_or_default()), "Further signals with a second name") {
         add(NoteLevel::Told, text);
     }
     notes
@@ -138,8 +147,9 @@ fn left_out(signals: &Signals) -> Vec<LeftOutOwned> {
     let over = signals.over();
     let over = (over.get() > 0).then(|| {
         format!(
-            "{} signals are left out, as at most {SIGNALS_MAX} are taken in at once. Pick the scopes to take in.",
-            over.get()
+            "{} signals are left out, as there is room for {} of this file at once. Pick the scopes to take in.",
+            over.get(),
+            signals.taken().len()
         )
     });
     let unfit = told(signals.unfit(), "Further signals that cannot be shown");

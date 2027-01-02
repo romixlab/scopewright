@@ -6,8 +6,8 @@ what Saleae Logic 2 exports as raw data, Binary and CSV.
 - `sigrok` reads version 2 of the session file: a ZIP file with a text about the channels and the samples in chunks.
 - `saleae` reads both versions of the binary export, a file for each channel, and the CSV export.
 - `zip` reads the list of files of a ZIP file, and unpacks one of them in steps of a stated size.
-- `lane` writes the digital channels as one series of levels, the same as a logic analyzer of the app gives, and their
-  names as marks. It is the one module to change when that series becomes banks of level changes.
+- `lane` writes the digital channels as one bank of signals, the same as a logic analyzer of the app gives, with their names,
+  and the capture's rate as a mark.
 - `add` puts both readers into a module of file readers.
 
 Layer `domain`. A file is untrusted: each count, each length and the unpacked size has a limit. A cut or damaged file is
@@ -24,5 +24,5 @@ and its corpus replays in the tests.
 - The `zip` crate takes memory for as many files as a ZIP file claims, and wants to seek. The reader contract hands over
   pieces of a file and limits how much is asked for. So the list is read here, and `flate2` unpacks. The tests write
   their files with the `zip` crate.
-- A digital export has the times of changes and no rate. The levels are laid on a grid, the rate of which is found from
-  the times, and a rounding is told.
+- A digital export has the times of changes and no rate. A bank holds changes, so each keeps its time to the nanosecond.
+- What a file does not say, such as an X in a CSV or a damaged chunk, is not known in the bank. It is never shown as low.

@@ -24,6 +24,7 @@ mod edit;
 mod example_data;
 pub mod export_modules;
 mod inputs;
+mod keep_now;
 mod kept_desk;
 mod links;
 #[cfg(not(target_arch = "wasm32"))]

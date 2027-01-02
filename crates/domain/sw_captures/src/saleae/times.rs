@@ -1,16 +1,14 @@
-//! The grid that the changes of digital channels are put on. Logic 2 exports the time of each change, and no rate.
+//! The times of the changes of digital channels, and the rate they go with. Logic 2 exports the time of each change, and
+//! mostly no rate: a capture is then told as one of the rate that has a sample at every change.
 
 use crate::curve::NANOS_A_SECOND;
-use crate::recording::tick;
 use crate::told::Told;
 use sw_capture::Tick;
 use ww_si::exact_units::{Ratio64, Rounding, prefix::Nano};
-use ww_si::units::{Channel, Sample};
-use ww_si::{Count, Index, Nanos, Secs};
+use ww_si::units::Sample;
+use ww_si::{Index, Nanos, Secs};
 
-/// Most levels a lane is filled with: samples times channels.
-pub const LEVELS_MAX: u64 = 1 << 32;
-/// The longest step that is taken for the sake of whole steps, where finer ones are free.
+/// The longest step from sample to sample that is told: changes that lie on a coarser one say little of the rate.
 const STEP_FINE_MAX: u64 = 1_000;
 
 /// The time that a file writes as `number`, which counts seconds; `None` for no number, or a time that is not on the timeline.
@@ -51,17 +49,10 @@ impl Common {
         Nanos::new(self.last.abs_diff(self.first.unwrap_or(self.last)))
     }
 
-    /// The grid for `channels` channels: one that has every change exactly, where the levels are not too many for it.
-    pub fn grid(&self, channels: Count<Channel, u32>) -> Grid {
-        let levels = u128::from(self.length().get()) * u128::from(channels.get());
-        // a length of 64 bits and a count of channels of 32 leave 64 bits of steps
-        let least = u64::try_from(levels.div_ceil(u128::from(LEVELS_MAX))).unwrap_or(u64::MAX).max(1);
-        let step = self.step.max(1);
-        let fine = (least..=STEP_FINE_MAX).rev().find(|fine| step % fine == 0);
-        // the changes lie on the longest step they have in common too
-        let whole = fine.or_else(|| (self.step >= least).then_some(step));
-        let period = Ratio64::int(whole.unwrap_or(least)).unwrap_or(NANOS_A_SECOND);
-        Grid { period, is_exact: whole.is_some() }
+    /// The grid that has every change, of the longest step that is told.
+    pub fn grid(&self) -> Grid {
+        let step = (1..=STEP_FINE_MAX).rev().find(|fine| self.step % fine == 0);
+        Grid { period: step.and_then(Ratio64::int).unwrap_or(Ratio64::ONE) }
     }
 }
 
@@ -78,22 +69,12 @@ fn divisor(mut a: u64, mut b: u64) -> u64 {
 pub struct Grid {
     /// The nanoseconds from one sample to the next.
     pub period: Ratio64,
-    /// Whether every change lies on it.
-    pub is_exact: bool,
 }
 
 impl Grid {
-    /// The grid of `rate` samples a second, for `length` of `channels` channels: each sample, or as many as there may be.
-    pub fn of_rate(rate: Ratio64, length: Nanos<u64>, channels: Count<Channel, u32>) -> Option<Self> {
-        let period = NANOS_A_SECOND.checked_div(rate)?;
-        let grid = Self { period, is_exact: true };
-        let levels = u128::from(grid.at(length).get()) * u128::from(channels.get());
-        let every = u64::try_from(levels.div_ceil(u128::from(LEVELS_MAX))).ok()?;
-        if every <= 1 {
-            return Some(grid);
-        }
-        let period = period.checked_mul(Ratio64::int(every)?)?;
-        Some(Self { period, is_exact: false })
+    /// The grid of `rate` samples a second; `None` for a rate that no time is counted with.
+    pub fn of_rate(rate: Ratio64) -> Option<Self> {
+        NANOS_A_SECOND.checked_div(rate).map(|period| Self { period })
     }
 
     /// The sample that is nearest to the time `after` the first one.
@@ -107,14 +88,6 @@ impl Grid {
     /// The samples a second.
     pub fn rate(&self) -> Ratio64 {
         NANOS_A_SECOND.checked_div(self.period).unwrap_or(Ratio64::ONE)
-    }
-
-    /// Says what the grid does to the times.
-    pub(crate) fn tell(&self, told: &mut Told) {
-        let step = tick(Tick(0), self.period, Index::new(1)).0.max(1);
-        if !self.is_exact {
-            told.doubt(format!("The changes are rounded to steps of {step} ns, as the file is too long for finer ones."));
-        }
     }
 }
 
@@ -137,42 +110,36 @@ mod tests {
         common
     }
 
-    fn step(common: &Common, channels: u32) -> ((u64, u64), bool) {
-        let grid = common.grid(Count::new(channels));
-        (grid.period.parts(), grid.is_exact)
+    fn step(common: &Common) -> (u64, u64) {
+        common.grid().period.parts()
     }
 
     #[test]
-    fn a_step_has_every_change_exactly() {
-        assert_eq!(step(&common(&[0, 1_500, 4_000], 9_999), 8), ((500, 1), true));
-        assert_eq!(step(&common(&[-250, 0, 750], 800), 8), ((250, 1), true), "counted from the first time");
-        assert_eq!(step(&common(&[0, 7, 9], 10), 1), ((1, 1), true));
-        assert_eq!(step(&common(&[0], 0), 1), ((1, 1), true), "one time alone");
+    fn a_step_has_every_change() {
+        assert_eq!(step(&common(&[0, 1_500, 4_000], 9_999)), (500, 1));
+        assert_eq!(step(&common(&[-250, 0, 750], 800)), (250, 1), "counted from the first time");
+        assert_eq!(step(&common(&[0, 7, 9], 10)), (1, 1));
+        assert_eq!(step(&common(&[0], 0)), (1_000, 1), "one time alone");
+        assert_eq!(step(&common(&[0, 1_000_000], 3_000_000)), (1_000, 1), "the longest there is");
     }
 
     #[test]
-    fn a_long_file_gets_as_fine_a_step_as_it_may() {
+    fn a_long_file_keeps_its_step() {
         let hour = 3_600_000_000_000;
-        // 7 ns alone would be 5e11 samples
-        let (step_of_hour, is_exact) = step(&common(&[0, 7], hour), 1);
-        assert_eq!((step_of_hour, is_exact), ((839, 1), false));
-        // all the time there is, in as many channels as there may be
-        let longest = common(&[i64::MIN + 1, 0, 7], i64::MAX);
-        let levels = longest.grid(Count::new(256)).at(longest.length()).get() * 256;
-        assert!(levels <= LEVELS_MAX + 256, "{levels} levels");
-        // the changes lie on whole milliseconds
-        assert_eq!(step(&common(&[0, 1_000_000], hour * 24), 16), ((1_000_000, 1), true));
+        assert_eq!(step(&common(&[0, 7], hour)), (7, 1));
+        // all the time there is
+        let longest = common(&[i64::MIN + 1, 0, 8], i64::MAX);
+        assert_eq!(step(&longest), (1, 1));
+        assert_eq!(longest.grid().at(longest.length()).get(), longest.length().get());
     }
 
     #[test]
     fn a_rate_gives_its_own_samples() {
         let rate = Ratio64::int(24_000_000).expect("above zero");
-        let grid = Grid::of_rate(rate, Nanos::new(1_000_000_000), Count::new(1)).expect("a grid");
-        assert_eq!((grid.period.parts(), grid.is_exact), ((125, 3), true));
+        let grid = Grid::of_rate(rate).expect("a grid");
+        assert_eq!(grid.period.parts(), (125, 3));
         // the nearest sample, as a time in whole nanoseconds is a little off
         assert_eq!([0, 41, 42, 83, 1_000].map(|at| grid.at(Nanos::new(at)).get()), [0, 1, 1, 2, 24]);
-        let long = Grid::of_rate(rate, Nanos::new(1_000_000_000_000), Count::new(1)).expect("a grid");
-        assert!(!long.is_exact, "24 billion samples are too many");
     }
 
     #[test]

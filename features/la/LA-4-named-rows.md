@@ -24,7 +24,8 @@ agents:
   words: [channel name]
 ---
 
-- A row is named as the capture names its channel; without a name it is the number of the channel.
+- A row is named as the capture names its channel; else as its bank names the
+  signal, as that of an imported file does. Without a name it is the number of the channel.
 - Captures of the same channels share a lane. It shows the names of the capture under the pointer, else of the one under
   the cursor, else of the last.
 - The lane reads a series of bits and a bank of signals alike. Of a bank it shows the rows where each signal is one wire without

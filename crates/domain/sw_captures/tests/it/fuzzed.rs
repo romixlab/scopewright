@@ -3,7 +3,7 @@
 
 use sw_captures::saleae::binary::{Kind, RUNS_MAX, Runs, TIME_LEN, VOLTS_LEN};
 use sw_captures::saleae::csv::{Columns, LINE_MAX, Lines};
-use sw_captures::saleae::times::{Common, LEVELS_MAX, nanos};
+use sw_captures::saleae::times::{Common, nanos};
 use sw_captures::sigrok::{Bits, Metadata, Samples};
 use sw_captures::zip::{self, End, Entry, LONG_END_LEN, TAIL_MAX, UNPACKED_STEP_MAX};
 use ww_si::{Bytes, Count};
@@ -66,13 +66,11 @@ fn session(file: &[u8], size: usize) -> (usize, usize) {
         let bits = Bits::of(&logic.lines);
         let chunks = parts.iter().filter(|(name, _)| name.starts_with(logic.file.as_str()));
         let mut samples = Samples::new(logic.unit, Count::new(u64::MAX));
-        let (mut given, mut levels) = (0, Vec::new());
+        let mut given = 0;
         for (_, bytes) in chunks {
             for piece in bytes.chunks(size) {
                 samples.feed(piece, |sample| {
-                    levels.clear();
-                    bits.spread(sample, &mut levels);
-                    assert_eq!(levels.len(), logic.lines.len(), "a level for each channel");
+                    assert_eq!(bits.levels(sample).count(), logic.lines.len(), "a level for each channel");
                     given += 1;
                 });
             }
@@ -131,7 +129,7 @@ fn runs(file: &[u8]) -> usize {
     for at in runs.found().iter().flat_map(|run| [Some(run.begin), run.end]).flatten().filter_map(nanos) {
         common.change(at);
     }
-    check_grid(&common, 1);
+    check_grid(&common);
     runs.found().len()
 }
 
@@ -164,7 +162,7 @@ fn rows(file: &[u8], size: usize) -> usize {
             rows += 1;
         }
     });
-    check_grid(&common, columns.names.len() as u32);
+    check_grid(&common);
     rows
 }
 
@@ -181,9 +179,11 @@ fn each_line(lines: &mut Lines, file: &[u8], size: usize, mut each: impl FnMut(&
     }
 }
 
-/// The grid of any times has no more levels than a lane may have.
-fn check_grid(common: &Common, channels: u32) {
-    let grid = common.grid(Count::new(channels));
-    let levels = u128::from(grid.at(common.length()).get()) * u128::from(channels);
-    assert!(levels <= u128::from(LEVELS_MAX) + u128::from(channels), "{levels} levels on {grid:?}");
+/// The grid of any times has a sample at their start, and ends no sooner than half a step before them.
+fn check_grid(common: &Common) {
+    let grid = common.grid();
+    let (step, whole) = grid.period.parts();
+    assert!(step >= 1 && whole == 1, "whole nanoseconds: {grid:?}");
+    let end = u128::from(grid.at(common.length()).get()) * u128::from(step);
+    assert!(end.abs_diff(u128::from(common.length().get())) <= u128::from(step), "{grid:?}");
 }

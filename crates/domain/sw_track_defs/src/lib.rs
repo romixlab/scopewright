@@ -130,6 +130,24 @@ pub fn rows_of(def: &TrackDefOwned) -> Option<Count<Channel, u16>> {
     Some(Count::new(rows))
 }
 
+/// The names of the rows of the digital lane of `def`, as a bank gives them to its signals: a file that was read does. Empty for
+/// a row without one; none at all for a track whose lane shows no such rows, and for a series of bits.
+#[must_use]
+pub fn row_names_of(def: &TrackDefOwned) -> Vec<String> {
+    let (TrackKindOwned::Levels(bank), Some(rows)) = (&def.kind, rows_of(def)) else {
+        return Vec::new();
+    };
+    let mut names = vec![String::new(); usize::from(rows.get())];
+    for name in &bank.names {
+        let row = usize::try_from(name.signal.0).ok().and_then(|row| names.get_mut(row));
+        // a signal goes by the first of its names
+        if let Some(row) = row.filter(|row| row.is_empty()) {
+            row.clone_from(&name.name);
+        }
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,6 +171,13 @@ mod tests {
         assert_eq!(rows(&[signal(&[], "data", NonZeroU16::new(8).expect("not 0"))]), None, "a bus is no row");
         let most = usize::from(BANK_ROWS_MAX.get());
         assert_eq!(rows(&vec![signal(&[], "", ONE); most + 1]), None, "too many for one lane");
+    }
+
+    #[test]
+    fn the_rows_of_a_bank_go_by_the_names_of_its_signals() {
+        let names = |signals: &[BankSignalShape<'_>]| row_names_of(&bank(signals));
+        assert_eq!(names(&[signal(&[], "cs", ONE), signal(&[], "", ONE), signal(&[], "clk", ONE)]), ["cs", "", "clk"]);
+        assert_eq!(names(&[signal(&["top"], "cs", ONE)]), [""; 0], "it has no rows");
     }
 
     #[test]

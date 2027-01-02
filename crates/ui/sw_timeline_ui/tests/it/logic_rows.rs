@@ -51,18 +51,18 @@ fn levels_at(k: u32) -> [bool; 2] {
     [k / 250 % 2 == 0, k / 50 % 2 == 1]
 }
 
-/// Adds the lane of a capture from `at` to `capture`, as a bank of signals.
-fn bank(capture: &mut Capture, at: i64) -> TrackId {
-    let wire = BankSignalShape {
+/// Adds the lane of a capture from `at` to `capture`, as a bank of signals with these `names`.
+fn bank(capture: &mut Capture, at: i64, names: [&str; 2]) -> TrackId {
+    let wire = |name| BankSignalShape {
         scope: &[],
-        name: "",
+        name,
         width: NonZeroU16::MIN,
         levels: SignalLevels::Two,
     };
     let shape = BankTrack {
         label: "logic:0-1",
         dimensions: &[("device", "la0")],
-        signals: &[wire; 2],
+        signals: &names.map(wire),
         early: Ticks(1_000_000),
     };
     let from = (Tick(at), BankOptions::default());
@@ -103,7 +103,7 @@ fn captured(commands: &TestSession, form: Form, (nonce, at): (u64, i64), names: 
     let mut capture = captures.begin(nonce).expect("a run");
     let lane = match form {
         Form::Bits => bits(&mut capture, at),
-        Form::Bank => bank(&mut capture, at),
+        Form::Bank => bank(&mut capture, at, [""; 2]),
     };
     let shape = EventsTrack {
         label: LOGIC_MARK_LABEL,
@@ -217,6 +217,64 @@ fn the_rows_of_a_capture_bear_the_names_of_its_channels() {
 #[test]
 fn the_rows_of_a_bank_bear_the_names_of_its_channels() {
     bears_names(Form::Bank);
+}
+
+/// A window with the bank of a file, whose signals have `names` and which no analyzer captured; the bank's track.
+fn imported(names: [&str; 2]) -> (Harness<'static, State>, TrackId) {
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let captures = commands.captures();
+    let mut capture = captures.begin(1).expect("a run");
+    let lane = bank(&mut capture, 0, names);
+    let run = capture.id();
+    capture.close().expect("closed");
+    let span = TickSpan::new(Tick(0), Tick(SECOND_NS)).expect("in order");
+    captures.show_over(run, &[lane], (captures.clock().key(), span)).expect("shown");
+    let mut h = harness(commands);
+    settle(&mut h);
+    h.run_steps(3);
+    assert_eq!(h.state().panel.error(), None);
+    (h, lane)
+}
+
+/// A file that was read has the names in the bank itself, also where no mark says them.
+#[test]
+fn the_rows_of_an_imported_bank_bear_the_names_of_its_signals() {
+    let (mut h, lane) = imported(["CLK", ""]);
+    assert_eq!(rows(&h, lane), ["CLK", "[1]"]);
+    rename(&mut h, (lane, "CLK (channel 0)"), "clock");
+    assert_eq!(rows(&h, lane), ["clock", "[1]"]);
+}
+
+#[test]
+fn the_keys_go_from_edge_to_edge_of_a_row_of_an_imported_bank() {
+    let (mut h, lane) = imported(["CLK", "D"]);
+    let body = h.state().panel.lane_rect(lane).expect("the lane is on screen");
+    // in the upper row, at three quarters of the time
+    let at = Pos2::new(body.left() + body.width() * 0.75, body.top() + body.height() * 0.25);
+    h.hover_at(at);
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    h.run_steps(2);
+    let cursor = |h: &Harness<'_, State>| h.state().panel.cursor().expect("a click sets the cursor").0;
+    let mut last = cursor(&h);
+    // the first channel changes at each quarter of the second, the other one more often
+    for _ in 0..2 {
+        h.key_press(Key::OpenBracket);
+        h.run_steps(60);
+        let now = cursor(&h);
+        assert!(now < last, "back from {last} to {now}");
+        assert_eq!(now % (SECOND_NS / 4), 0, "an edge of the row under the pointer");
+        last = now;
+    }
 }
 
 fn names_under_the_pointer(form: Form) {

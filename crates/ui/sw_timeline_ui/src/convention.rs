@@ -17,12 +17,16 @@ impl PathWriter for AsPerson {
     }
 }
 
-/// Tells in the window `ctx` draws what the project refused of the change that `edited` tells of.
-pub(crate) fn tell_refused(ctx: &egui::Context, edited: Option<EditEvent>) {
+/// Tells in the window `ctx` draws what the project refused of the change that `edited` tells of; one made there reaches whoever
+/// follows the session of `commands`.
+pub(crate) fn tell_edit(ctx: &egui::Context, commands: &Commands, edited: Option<EditEvent>) {
     let why = match edited {
         Some(EditEvent::Refused(why)) => why,
         Some(EditEvent::Conflict) => "somebody else changed it in the meantime: choose again".to_owned(),
-        Some(EditEvent::Made(_) | EditEvent::Host(_) | EditEvent::Sent) | None => return,
+        // TODO(REC-27): "Keep it" and "Let it go" in the menus of the widget write as the store's own actor, so Ctrl+Z of the person
+        // passes them over: eventfull names a person only with an editor of items, which this timeline has none of
+        Some(EditEvent::Made(entry)) => return commands.made_on_timeline(entry),
+        Some(EditEvent::Host(_) | EditEvent::Sent) | None => return,
     };
     sw_panels::notice::raise(ctx, "The lane was not changed", why);
 }

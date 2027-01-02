@@ -7,15 +7,16 @@ use crate::record::{of_pw0, record, recorded};
 use crate::session::refused;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{LookupError, SessionTime, TapeRun, TimeRange, TrackId};
+use sw_api_types::{EntryRef, LookupError, SessionTime, TapeRun, TimeRange, TrackId};
 use sw_capture::eventfull_store::{KeepHole, KeepHoleWhy};
 use sw_capture_api::Capture as _;
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, no_params};
 use sw_decode_uart_lines::CHARACTERS;
 use sw_fake_device::ReceivedOwned;
 use sw_session_api::{
-    History as _, KEEP_KEPT_DEFAULT, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung, KeepItemsOwned,
-    KeepRuleInfoOwned, KeepRuleOwned, KeepRules as _, KeepWorks, KeptByHand, Session as _, SessionError, Sources as _,
+    History as _, KEEP_KEPT_DEFAULT, KEEP_MARGIN_MAX, KEEP_WAIT_DEFAULT, KeepAroundOwned, KeepDisk, KeepFull, KeepHeldOwned, KeepHung,
+    KeepItemsOwned, KeepRuleInfoOwned, KeepRuleOwned, KeepRules as _, KeepWorks, KeptByHand, KeptByOwned, KeptStretchInfoOwned,
+    Project as _, Session as _, SessionError, Sources as _,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
@@ -180,6 +181,9 @@ async fn the_old_data_goes_but_for_what_lies_around_an_error() {
     attach(&bench, "finder", &[CONSOLE]).await.expect("it attaches");
     let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
     assert_eq!(track_of(&bench, tape), track, "the same track in each recording");
+    let held_by = bench.commands.captures().store().keep_rule((tape.run, track)).expect("at work");
+    assert_eq!(held_by.around.len(), 1, "the store knows of the errors too, for the decoders of programs");
+    assert_eq!(bench.commands.keep_readers(track), ["decoder-1 Finder"], "whose errors count");
     let wrong_at = send_all(&bench).await;
 
     let gone = holes(&bench, (tape, track));
@@ -274,6 +278,7 @@ async fn what_is_no_rule_is_refused() {
         (KeepRuleOwned { bytes: Some(Count::new(0)), ..rule() }, "more than 0"),
         (KeepRuleOwned { wait_max: Count::new(0), ..rule() }, "wait_max"),
         (around(errors(None, Nanos::new(-1))), "at least 0"),
+        (around(errors(None, Nanos::new(KEEP_MARGIN_MAX.get() + 1))), "at most an hour"),
         (around(errors(Some(track), MARGIN)), "the track of a decoder"),
         (around(markers), "on no track"),
     ] {
@@ -307,4 +312,97 @@ async fn the_track_of_a_decoder_takes_no_rule() {
         .detach_decoder(&Bench::person(), attached.attachment)
         .await
         .expect("it detaches");
+}
+
+/// The stretches kept of `track` that start at `from` or later.
+async fn kept(bench: &Bench, track: TrackId, from: Option<SessionTime>) -> Vec<KeptStretchInfoOwned> {
+    bench
+        .served
+        .session()
+        .keep_rules()
+        .kept(&Bench::person(), track, from)
+        .await
+        .expect("listed")
+        .into_inner()
+}
+
+async fn keep_recent(bench: &Bench) -> Result<Vec<EntryRef>, CallError<SessionError>> {
+    let made = bench.served.session().keep_rules().keep_recent(&Bench::person()).await?;
+    Ok(made.into_inner())
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_just_happened_is_kept_listed_let_go_and_held_again() {
+    let bench = Bench::new();
+    let track = known_track(&bench).await;
+    let error = keep_recent(&bench).await.expect_err("no rule");
+    assert!(error.to_string().contains("under a keep rule"), "{error}");
+    set(&bench, track, rule()).await.expect("set");
+    let error = keep_recent(&bench).await.expect_err("the rule waits for a recording");
+    assert!(error.to_string().contains("under a keep rule"), "{error}");
+
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    bench.device.consoles()[0].receive("it broke");
+    recorded(&bench, tape, 1).await;
+    let made = keep_recent(&bench).await.expect("at work");
+    let [stretch] = kept(&bench, track, None).await.try_into().expect("one stretch");
+    assert_eq!((made.as_slice(), &stretch.by), ([stretch.entry].as_slice(), &KeptByOwned::Hand), "{stretch:?}");
+    assert!(stretch.range.start < stretch.range.end, "{stretch:?}");
+
+    let (cx, session) = (Bench::person(), bench.served.session());
+    session.history().undo(&cx).await.expect("the keeping");
+    assert!(kept(&bench, track, None).await.is_empty(), "an undo takes it back");
+    session.history().redo(&cx).await.expect("once more");
+    assert_eq!(kept(&bench, track, None).await.len(), 1);
+
+    session.keep_rules().let_go(&cx, stretch.entry).await.expect("held");
+    assert!(kept(&bench, track, None).await.is_empty());
+    let lookup = LookupError::UnknownEntry;
+    let again = session.keep_rules().let_go(&cx, stretch.entry).await;
+    assert_eq!(refused(again), Some(SessionError::Lookup { lookup }), "it went already");
+    session.history().undo(&cx).await.expect("the letting go");
+    assert_eq!(kept(&bench, track, None).await, [stretch], "held again, whole");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_stretch_of_a_decoder_names_it_and_a_later_start_lists_less() {
+    let bench = Bench::new();
+    let track = known_track(&bench).await;
+    set(&bench, track, rule()).await.expect("set");
+    attach(&bench, "finder", &[CONSOLE]).await.expect("it attaches");
+    record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    for _ in 0..2 {
+        bench.device.consoles()[0].receive(WRONG);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let all = kept(&bench, track, None).await;
+    let [first, second] = all.as_slice() else {
+        panic!("one for each error: {all:?}")
+    };
+    assert!(matches!(&first.by, KeptByOwned::Decoder(name) if name.as_str() == "decoder-1 Finder"), "{first:?}");
+    assert!(first.range.start < second.range.start, "the oldest first");
+    assert_eq!(kept(&bench, track, Some(second.range.start)).await, std::slice::from_ref(second));
+}
+
+/// In a project file a rule is at work and says that the newest part lies there too; one that wants nothing on the disk is refused.
+#[tokio::test(start_paused = true)]
+async fn a_rule_works_in_a_project_file_unless_it_wants_nothing_there() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let bench = Bench::on_files();
+    let track = known_track(&bench).await;
+    let nothing = KeepRuleOwned { disk: KeepDisk::Nothing, ..rule() };
+    set(&bench, track, nothing.clone()).await.expect("the project lies in memory");
+    let file = crate::project::at(&kept.path().join("long.wwt"));
+    bench.served.session().project().save_as(&Bench::person(), file).await.expect("saved");
+    let [info] = listed(&bench).await.try_into().expect("one rule");
+    assert_eq!(info.works, KeepWorks::OnDisk, "the rule cannot work in a file: {info:?}");
+
+    set(&bench, track, rule()).await.expect("set");
+    let error = set(&bench, track, nothing).await.expect_err("the project lies in a file");
+    assert!(error.to_string().contains("lies in a file"), "{error}");
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    bench.device.consoles()[0].receive("hello");
+    recorded(&bench, tape, 1).await;
+    let held = held(&bench).await;
+    assert!(held.writes_window, "the newest part is on the disk: {held:?}");
 }

@@ -7,6 +7,7 @@ use super::units::Made;
 use super::{KIND, Operator, series_in};
 use crate::analysis;
 use crate::offer::{OPERATORS, Offer};
+use crate::offers::Partners;
 use crate::series::{clock_of, tracks_of};
 use eventfull_field::unit_symbol;
 use sw_analyses_api::OperatorInfoOwned;
@@ -90,13 +91,16 @@ struct Lane<'a> {
     input: Result<Input, Why>,
 }
 
-/// The entries of the operators that compute, of the lane of `track`, given the session's operators `known`.
-pub(super) fn entries(captures: &Captures, track: TrackId, known: &[OperatorInfoOwned]) -> Vec<Offer> {
+/// The entries of the operators that compute, of the lane of `track`, given the session's operators `known`; those of
+/// two tracks as `partners` says.
+pub(super) fn entries(captures: &Captures, (track, partners): (TrackId, Partners), known: &[OperatorInfoOwned]) -> Vec<Offer> {
     let store = captures.store();
     let input = series_in(store, track).ok_or(Why::NoSeries).and_then(|(at, _)| Input::of(store, at));
     let lane = Lane { captures, track, known, input };
     let mut entries = lane.of_one();
-    entries.extend(lane.of_two());
+    if partners == Partners::Listed {
+        entries.extend(lane.of_two());
+    }
     entries
 }
 

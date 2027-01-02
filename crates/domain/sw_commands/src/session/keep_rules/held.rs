@@ -39,6 +39,7 @@ fn held(captures: &Captures, (run, track): (RunId, TrackId), now: &KeepNow) -> K
         not_kept: Count::new(not_kept),
         readers: MaxLen::new(readers).expect("at most KEEP_READERS_MAX"),
         is_stopped: now.is_stopped,
+        writes_window: captures.keeps().writes_window((run, track)),
     }
 }
 

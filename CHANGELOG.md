@@ -37,8 +37,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An export of means has a column with their uncertainty (TL-387).
 - `session.bands.get` and `show` tell where a track's uncertainty band comes from, and turn it on or off (TL-387).
 - "Keep rule..." in a lane's menu holds only a recorded track's newest data, and all of it around errors (REC-27).
+- A keep rule can hold the data around warnings too; its dialog says what counts as an error (REC-27).
+- Shift+K keeps what just happened on every track under a keep rule; the command palette has "Keep the selection" too (REC-27).
+- A lane shows its kept stretches as bars: a click goes to the error, a right click lets one go (REC-27).
 - A lane's head tells what its keep rule holds, what went and which decoder holds data back (REC-27).
+- A keep rule works in a project file too: what goes is deleted from the disk (REC-27).
+- An older Scopewright refuses a project file recorded under a keep rule (REC-27).
+- A shared link gives guests the tracks recorded under a keep rule (SHR-1).
+- The dialog of a keep rule says what the disk holds and how much room the track takes at most (REC-27).
 - `session.keep_rules.list`, `set`, `clear` and `keep` read, change and use the keep rules of tracks (REC-27).
+- `session.keep_rules.keep_recent` keeps what just happened, `kept` lists kept stretches and `let_go` lets one go (REC-27).
 - The edge timing and the bathtub of one signal of a bank; the channel names the signal (TL-375).
 - A clip of a span copies banks of signals, with each signal's value at the clip's start (SCR-1).
 - A program run on a part of a track takes banks of signals too (DEC-7).
@@ -79,6 +87,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.demo` takes which demo to open, and the web page's address `?demo=arm` opens the robot demo (PLAT-87).
 - Captures of sigrok and PulseView (`.sr`) open on the timeline: digital channels as a lane, analog ones as curves (FILE-39).
 - Binary and CSV exports of Saleae Logic 2 import as captures; a `.sal` file says which export works (FILE-39).
+- Imported captures keep each digital change at its exact time, and show an unknown level as not known (FILE-39).
+- Rows of an imported capture bear the names of its channels, also beyond 32 channels (LA-4).
+- An import says when lanes of an earlier import of the same file stay beside it (FILE-38, FILE-39).
+- VCD, FST and GHW files open as one bank of their signals: tens of thousands, up to 65,535 bits each (FILE-38, FILE-40).
 - A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).
 - A simulation with steps of 1 fs longer than 2 h 34 min is refused, with the limit named (FILE-38).
 - FST files of GTKWave, Verilator and other simulators open on the timeline, and their scopes can be picked (FILE-40).
@@ -610,6 +622,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - The terminal, I2C tile, sound-card set-up and Devices list ask before a dangerous call, at their own place (DEV-27).
+- A project of many series draws its timeline faster: only an open lane menu lists the other series (TL-283).
 - When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
 - Analyses, filters, charts, decoders and imports share one pool of threads in turns, so short jobs finish early (PLAT-88).
 - Analyses use every core at low priority on Linux and macOS, so the window and recordings stay responsive (PLAT-88).
