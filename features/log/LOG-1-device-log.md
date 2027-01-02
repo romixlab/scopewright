@@ -33,9 +33,9 @@ tests:
   - crates/ui/sw_log_ui/tests/it/found.rs
 agents:
   area: devices
-  can: Read the defmt log of a device in a panel, with the ELF file of its firmware found by the build id.
+  can: Read the defmt log of a device in a panel, its firmware's ELF file found by the build id.
   reach: [layouts.open_widget#device-log, window]
-  lacks: No command reads the decoded lines, and they are not on the timeline. Only the person fetches a released file.
+  lacks: No command reads the decoded lines or fetches a released file, and the lines are not on the timeline.
   words: [firmware log, trace, ELF, build id]
 ---
 
