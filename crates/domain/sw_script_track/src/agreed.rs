@@ -43,6 +43,31 @@ pub(crate) struct Looked {
     pub(crate) parts: Vec<String>,
 }
 
+/// What the person agrees to, as [part] says it of each entry.
+#[derive(Default)]
+struct Parts {
+    all: Vec<String>,
+    /// Those asked for whatever the settings say.
+    always: Vec<String>,
+    /// Those asked for where the settings have the person confirm.
+    asked: Vec<String>,
+}
+
+impl Parts {
+    /// Adds the `entries` of one script, which is as `look` says.
+    fn add(&mut self, entries: &[Held], look: &Look) {
+        for entry in entries {
+            let part = part(entry, look);
+            if waits_for_item(entry) {
+                self.always.push(part.clone());
+            } else if !look.is_shipped {
+                self.asked.push(part.clone());
+            }
+            self.all.push(part);
+        }
+    }
+}
+
 impl<H: TrackHost> EntriesArea<'_, H> {
     /// Looks at the scripts of every entry that is on, in the project the call of `cx` is for. Those that come with the app are
     /// in the report, and the person is not asked for them.
@@ -56,9 +81,7 @@ impl<H: TrackHost> EntriesArea<'_, H> {
         for entry in entries {
             by_script.entry(entry.script()).or_default().push(entry);
         }
-        let (mut looks, mut parts, mut asked) = (Vec::new(), Vec::new(), Vec::new());
-        // asked for whatever the settings say
-        let mut always = Vec::new();
+        let (mut looks, mut parts) = (Vec::new(), Parts::default());
         for (script, entries) in by_script {
             // a script that is gone, or no program, starts nothing
             let look = match self.scripts().look(cx, script).await {
@@ -66,24 +89,16 @@ impl<H: TrackHost> EntriesArea<'_, H> {
                 Err(CallError::Api(_)) => continue,
                 Err(error) => return Err(of_script(error)),
             };
-            let agreed_to: Vec<String> = entries.iter().map(|entry| part(entry, &look)).collect();
-            for (entry, part) in entries.iter().zip(&agreed_to) {
-                if waits_for_item(entry) {
-                    always.push(part.clone());
-                } else if !look.is_shipped {
-                    asked.push(part.clone());
-                }
-            }
-            parts.extend(agreed_to);
+            parts.add(&entries, &look);
             looks.push((script, entries.len(), look));
         }
-        parts.sort();
+        parts.all.sort();
         looks.sort_by(|(_, _, a), (_, _, b)| a.name.as_str().cmp(b.name.as_str()));
         let is_quiet = self.scripts().never_confirms() && looks.iter().all(|(_, _, look)| look.is_known);
         let has_agreed = |parts: &[String]| parts.iter().all(|part| self.scripts().has_agreed(&session, part));
-        let is_agreed = has_agreed(&always) && (is_quiet || has_agreed(&asked));
-        let list = CallListId(TextHash::of(&parts.join("\n")).first());
-        Ok(Looked { report: report((list, is_agreed), &looks), parts })
+        let is_agreed = has_agreed(&parts.always) && (is_quiet || has_agreed(&parts.asked));
+        let list = CallListId(TextHash::of(&parts.all.join("\n")).first());
+        Ok(Looked { report: report((list, is_agreed), &looks), parts: parts.all })
     }
 }
 

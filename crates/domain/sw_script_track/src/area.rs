@@ -70,6 +70,18 @@ impl<H: TrackHost> EntriesArea<'_, H> {
         on_item::checked(self.host, session, settings).await.map_err(|why| invalid(at, &why))
     }
 
+    /// Refuses `when` for an entry at `place` with `settings`, where this version cannot start it so.
+    async fn can_run(&self, session: &Arc<H::Session>, (place, when): (Option<EntryPlace>, EntryWhen), settings: &str) -> Reply<()> {
+        startable(place, when)?;
+        self.can_wait(session, when.runs, (2, settings)).await
+    }
+
+    /// Refuses new `settings` of an entry that `runs` so, where they are no JSON or no condition to wait for.
+    async fn can_take(&self, session: &Arc<H::Session>, runs: EntryRuns, settings: &MaxLen<String, ENTRY_SETTINGS_MAX>) -> Reply<()> {
+        json(settings)?;
+        self.can_wait(session, runs, (2, settings)).await
+    }
+
     /// What `change` makes of the entry `was`; refuses what this version cannot start.
     async fn edit_of(
         &self,
@@ -87,14 +99,12 @@ impl<H: TrackHost> EntriesArea<'_, H> {
                 stored.script = script.0;
             }
             ScriptEntryChangeOwned::When(when) => {
-                startable(was.place, when)?;
-                self.can_wait(session, when.runs, (2, &stored.settings)).await?;
+                self.can_run(session, (was.place, when), &stored.settings).await?;
                 set_when(&mut stored, when);
             }
             ScriptEntryChangeOwned::Switch(on) => stored.is_on = on,
             ScriptEntryChangeOwned::Settings(settings) => {
-                json(&settings)?;
-                self.can_wait(session, was.when.runs, (2, &settings)).await?;
+                self.can_take(session, was.when.runs, &settings).await?;
                 stored.settings = settings;
             }
             ScriptEntryChangeOwned::Unknown(_) => return Err(invalid(2, "this version does not know this change")),

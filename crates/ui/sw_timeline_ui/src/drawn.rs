@@ -336,9 +336,7 @@ impl Drawn {
         self.splits.recorded_to(self.run(now).map(TickSpan::end));
         self.meet(ui, commands);
         let stood = Stand::of(&self.view, self.lanes_area);
-        let mut rect = ui.available_rect_before_wrap();
-        // the caption of a tour covers no lane
-        rect.max.y -= sw_script_track_ui::ScriptTrack::caption_height(ui, commands);
+        let rect = room(ui, commands);
         crate::selected::prepare(ui, commands, self);
         let session = crate::marks::Session { commands, captures: &self.captures };
         let orientation = self.layout.arrangement.orientation;
@@ -607,6 +605,13 @@ pub(crate) fn view_on(clock: Clock, span: Secs<u32>) -> Result<ViewState, String
     let anchor = eventfull_time::AxisAnchor::new(clock.key(), Tick(0));
     let window = Window::new(anchor, FloatSecs::of(0.0), FloatSecs::of(f64::from(span.get()))).map_err(|e| e.to_string())?;
     ViewState::new(clock, window).map_err(|e| e.to_string())
+}
+
+/// Where the timeline draws in `ui`: above the caption of a tour, which covers no lane.
+fn room(ui: &egui::Ui, commands: &Commands) -> egui::Rect {
+    let mut rect = ui.available_rect_before_wrap();
+    rect.max.y -= sw_script_track_ui::ScriptTrack::caption_height(ui, commands);
+    rect
 }
 
 #[cfg(test)]

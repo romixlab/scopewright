@@ -358,16 +358,7 @@ impl Analyses {
     /// The command that keeps the result written to run `run` with the project; `None` for a run of no result.
     fn kept(&self, run: RunId) -> Option<(String, Call)> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        let bursts = known.bursts.iter().map(|b| b.output);
-        let rates = known.rates.iter().map(|r| r.output);
-        let follows = known.filters.iter().map(|f| f.output).chain(known.heat_maps.iter().map(|h| h.output));
-        let follows = follows.chain(known.packets.iter().map(|p| p.output));
-        let follows = follows.chain(known.burst_groups.iter().map(|b| b.output));
-        let follows = follows.chain(known.operators.iter().map(|o| o.output));
-        let follows = follows.chain(known.scripted.iter().map(|s| s.output));
-        let follows = follows.chain(known.programmed.iter().map(|p| p.output));
-        let mut outputs = bursts.chain(rates).chain(follows).chain(known.spectrograms.iter().map(|s| s.output));
-        let output = outputs.find(|output| output.run == run)?;
+        let (output, ..) = result_of(&known, run)?;
         let what = "Keep the unsaved track".to_owned();
         Some((what.clone(), Box::pin(keep(self.caller(), output, what))))
     }
@@ -375,36 +366,11 @@ impl Analyses {
     /// The command that drops the result written to run `run`; `None` for a run of no result.
     fn dropped(&self, run: RunId) -> Option<(String, Call)> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        let api = self.caller();
-        if let Some(found) = known.bursts.iter().find(|b| b.output.run == run) {
-            return Some(removed(api, Analysis::Bursts, (found.input, found.lane)));
+        let (_, analysis, on) = result_of(&known, run)?;
+        match analysis {
+            Analysis::Spectrogram => spectrogram_removed(self.caller(), on),
+            analysis => Some(removed(self.caller(), analysis, on)),
         }
-        if let Some(found) = known.rates.iter().find(|r| r.output.run == run) {
-            return Some(removed(api, Analysis::Rate, (found.input, found.lane)));
-        }
-        if let Some(found) = known.filters.iter().find(|f| f.output.run == run) {
-            return Some(removed(api, Analysis::Filter, (found.input, found.lane)));
-        }
-        if let Some(found) = known.heat_maps.iter().find(|h| h.output.run == run) {
-            return Some(removed(api, Analysis::HeatMap, (found.input, found.lane)));
-        }
-        if let Some(found) = known.packets.iter().find(|p| p.output.run == run) {
-            return Some(removed(api, Analysis::Packets, (found.input, found.lane)));
-        }
-        if let Some(found) = known.burst_groups.iter().find(|b| b.output.run == run) {
-            return Some(removed(api, Analysis::BurstGroups, (found.input, found.lane)));
-        }
-        if let Some(found) = known.operators.iter().find(|o| o.output.run == run) {
-            return Some(removed(api, Analysis::Operator, (found.input, found.lane)));
-        }
-        if let Some(found) = known.scripted.iter().find(|s| s.output.run == run) {
-            return Some(removed(api, Analysis::Script, (found.input, found.lane)));
-        }
-        if let Some(found) = known.programmed.iter().find(|p| p.output.run == run) {
-            return Some(removed(api, Analysis::Program, (found.input, found.lane)));
-        }
-        let found = known.spectrograms.iter().find(|s| s.output.run == run)?;
-        spectrogram_removed(api, (found.input, found.lane))
     }
 
     /// The command of `chosen`, said in words, as a call to send.
@@ -523,6 +489,27 @@ fn begin_spectrogram(api: Caller, store: &Store, track: TrackId, id: &str) -> Op
 #[cfg(target_arch = "wasm32")]
 fn begin_spectrogram(_api: Caller, _store: &Store, _track: TrackId, _id: &str) -> Option<(String, Call)> {
     None
+}
+
+/// A result: the track it was written to, the analysis that made it, and the track and the lane it is of.
+type OfResult = (TrackRef, Analysis, (TrackRef, ResultLane));
+
+/// The result of `known` written to run `run`; `None` for a run of no result.
+fn result_of(known: &Known, run: RunId) -> Option<OfResult> {
+    let bursts = known.bursts.iter().map(|b| (b.output, Analysis::Bursts, (b.input, b.lane)));
+    let rates = known.rates.iter().map(|r| (r.output, Analysis::Rate, (r.input, r.lane)));
+    let filters = known.filters.iter().map(|f| (f.output, Analysis::Filter, (f.input, f.lane)));
+    let heat_maps = known.heat_maps.iter().map(|h| (h.output, Analysis::HeatMap, (h.input, h.lane)));
+    let packets = known.packets.iter().map(|p| (p.output, Analysis::Packets, (p.input, p.lane)));
+    let groups = known.burst_groups.iter().map(|b| (b.output, Analysis::BurstGroups, (b.input, b.lane)));
+    let operators = known.operators.iter().map(|o| (o.output, Analysis::Operator, (o.input, o.lane)));
+    let scripted = known.scripted.iter().map(|s| (s.output, Analysis::Script, (s.input, s.lane)));
+    let programmed = known.programmed.iter().map(|p| (p.output, Analysis::Program, (p.input, p.lane)));
+    let spectrograms = known.spectrograms.iter().map(|s| (s.output, Analysis::Spectrogram, (s.input, s.lane)));
+    let of_items = filters.chain(heat_maps).chain(packets).chain(groups);
+    let of_scripts = operators.chain(scripted).chain(programmed);
+    let mut results = bursts.chain(rates).chain(of_items).chain(of_scripts).chain(spectrograms);
+    results.find(|(output, ..)| output.run == run)
 }
 
 /// The call that drops result lane `lane` of the spectrograms of `input`.

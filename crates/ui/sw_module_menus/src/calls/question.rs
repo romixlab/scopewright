@@ -138,10 +138,8 @@ fn dialog(ctx: &Context, question: &ApprovalOwned, (entry, module): &(String, St
             ui.label(*meaning);
         }
         ui.label("The app only knows what the module says of itself. Call it if you trust the module.");
-        answers.button(
-            ActionButton::new(DONT_CALL, "Nothing is called. Enter and Escape do the same.").takes_enter(),
-            false,
-        );
+        let keep = ActionButton::new(DONT_CALL, "Nothing is called. Enter and Escape do the same.");
+        answers.button(keep.takes_enter(), false);
         let call = ActionButton::new(CALL_IT, "Calls the module this once. The next time asks again.");
         answers.button(call.danger().disabled_because(refusal_only(question)), true);
     })?;
