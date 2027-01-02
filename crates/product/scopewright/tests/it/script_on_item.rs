@@ -21,8 +21,8 @@ use crate::scripts_run::worker_beside;
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
 
-/// The head of a lane, to a screen reader.
-const HEAD: &str = "info on ";
+/// The head of the lane of the console, to a screen reader. The lane of the comments has one too.
+const HEAD: &str = "info on console[0].received";
 
 fn record(session: &TestSession) {
     let source = SourceRefOwned {
@@ -54,10 +54,10 @@ fn a_mark_waits_for_an_item_without_a_script_written() {
     device.consoles()[0].receive("boot");
     worker_beside();
     let mut h = app_on(session.clone());
-    until(&mut h, "the lane of the console", |h| h.query_by_label_contains(HEAD).is_some());
+    until(&mut h, "the lane of the console", |h| h.query_by_label(HEAD).is_some());
     stop(&session);
 
-    let y = h.get_by_label_contains(HEAD).rect().center().y;
+    let y = h.get_by_label(HEAD).rect().center().y;
     press(&mut h, pos2(700.0, y), PointerButton::Secondary);
     click(&mut h, ON_ITEM);
     until(&mut h, "the names of the fields", |h| h.query_by_label_contains("Fields to filter by").is_some());
