@@ -6,6 +6,8 @@ use core::ops::Range;
 use eventfull_core::{RunId, Tick, TickSpan, TrackId};
 use eventfull_follow::{SeriesInput, ValueBufs, pairs, within};
 use eventfull_store::{HeldRun, Store, StoreError};
+use ww_si::Count;
+use ww_si::exact_units::units::Sample;
 use ww_tape::SeriesTimeline;
 
 /// The most quiet samples before a burst that its level is read from.
@@ -13,7 +15,7 @@ const QUIET_MAX: u64 = 4096;
 /// A short burst takes this many.
 const QUIET_MIN: u64 = 64;
 /// Most samples of one burst that are read.
-const BURST_SAMPLES_MAX: u64 = 1 << 22;
+const BURST_SAMPLES_MAX: Count<Sample, u64> = Count::new(1 << 22);
 
 /// The series that bursts were found in, one channel of it.
 pub(super) struct Signal {
@@ -88,8 +90,8 @@ impl Signal {
 
     /// How long its samples and the ticks of its clock are.
     pub(super) fn rates(&self) -> Rates {
-        let (samples, seconds) = self.input.rate.parts();
-        let sample = seconds as f64 / samples as f64;
+        let (samples, over) = self.input.rate.parts();
+        let sample = over as f64 / samples as f64;
         let (ticks, over) = self.input.period.parts();
         Rates { sample, tick: sample * over as f64 / ticks as f64 }
     }
@@ -99,7 +101,7 @@ impl Signal {
         let Some((quiet, burst)) = places(timeline, found) else {
             return Ok(Samples::Missing);
         };
-        if burst.end - burst.start > BURST_SAMPLES_MAX {
+        if burst.end - burst.start > BURST_SAMPLES_MAX.get() {
             return Ok(Samples::Long);
         }
         let mut next = quiet.start;

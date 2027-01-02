@@ -12,7 +12,7 @@ use ww_si::{Count, Fixed};
 /// Most results of burst groups a session keeps: a part per run of each lane (TL-244).
 pub const BURST_GROUPS_MAX: usize = 64;
 /// Most groups that can be asked for.
-pub const BURST_GROUP_COUNT_MAX: u8 = 32;
+pub const BURST_GROUP_COUNT_MAX: Count<Item, u8> = Count::new(32);
 
 /// A number of groups to make.
 pub type GroupCount = Count<Item, u8, Range<1, 32>>;

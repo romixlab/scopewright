@@ -3,7 +3,7 @@
 mod found;
 mod spans;
 
-use crate::line::{ACROSS, Field, Line, ROWS_MAX, VALUES, columns, curve_in, made};
+use crate::line::{ACROSS, Field, Line, ROWS_MAX, VALUES, columns, curve_in, made, same_unit};
 use crate::units::{derivative, product};
 use crate::words::{figure, many, measure, told};
 use eventfull_step_module::api::{
@@ -12,6 +12,8 @@ use eventfull_step_module::api::{
 };
 use eventfull_step_module::tables::{ColumnAt, ColumnOwned, KindOwned, NoteOwned, Place, Role};
 use eventfull_step_module::{Desk, Group, Result as StepResult, Step, Work, column, need, settings, share, too_large, unfit};
+use exact_units::Count;
+use exact_units::units::Sample;
 use found::{Found, cells};
 use shrink_wrap::prelude::*;
 use spans::{Span, spans, step_of};
@@ -24,7 +26,7 @@ const ENDS: ColumnAt = ColumnAt { table: 1, column: 1 };
 /// The most bursts of one table.
 const BURSTS_MAX: usize = 100_000;
 /// After so many samples the step rests, so that it can be stopped.
-const TURN_SAMPLES: usize = 1 << 16;
+const TURN_SAMPLES: Count<Sample, u32> = Count::new(1 << 16);
 
 /// Settings of the bursts.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, Copy, PartialEq, Eq, Default))]
@@ -77,7 +79,10 @@ impl Step for DecayOfBursts {
         let rows = match request.tables.get(1) {
             Some(bursts) => {
                 for at in [STARTS, ENDS] {
-                    same_axis(&across, column(request, at)?, at)?;
+                    let places = column(request, at)?;
+                    same_unit((&places.unit, &across.unit), at, |places, axis| {
+                        format!("The bursts are placed in \"{places}\", and the axis is in \"{axis}\".")
+                    })?;
                 }
                 Some(bursts.rows)
             }
@@ -108,16 +113,7 @@ impl Step for DecayOfBursts {
                 return Err(too_large(format!("The step takes {BURSTS_MAX} bursts at most, and the table has {}.", spans.len())));
             }
             let terms = if own.second { Terms::UpToTwo } else { Terms::One };
-            let mut found = Vec::with_capacity(spans.len());
-            let mut since = 0;
-            for (span, done) in spans.iter().zip(1_usize..) {
-                found.push(Found::of(span, &line.y, (step, terms)));
-                since += span.samples.len();
-                if since >= TURN_SAMPLES {
-                    since = 0;
-                    desk.rest(Some(share(done as f64 / spans.len() as f64))).await;
-                }
-            }
+            let found = measured(&mut desk, &line, &spans, (step, terms)).await;
             desk.give(0, cells(&found, own.shape)?).await;
             Ok(FindingsOwned {
                 figures: figures(&found, &across, &values),
@@ -128,13 +124,19 @@ impl Step for DecayOfBursts {
     }
 }
 
-/// Refuses places of bursts in another unit than the axis.
-fn same_axis(across: &ColumnOwned, places: &ColumnOwned, at: ColumnAt) -> StepResult<()> {
-    if places.unit == across.unit {
-        return Ok(());
+/// What was measured of the bursts of `line` at `spans`, with a rest for `desk` now and then.
+async fn measured(desk: &mut Desk, line: &Line, spans: &[Span], (step, terms): (f64, Terms)) -> Vec<Found> {
+    let mut found = Vec::with_capacity(spans.len());
+    let mut since = 0;
+    for (span, done) in spans.iter().zip(1_usize..) {
+        found.push(Found::of(span, &line.y, (step, terms)));
+        since += span.samples.len();
+        if since >= TURN_SAMPLES.get() as usize {
+            since = 0;
+            desk.rest(Some(share(done as f64 / spans.len() as f64))).await;
+        }
     }
-    let why = format!("The bursts are placed in \"{}\", and the axis is in \"{}\".", places.unit, across.unit);
-    Err(unfit(Place::Column(at), why))
+    found
 }
 
 fn uneven() -> eventfull_step_module::tables::JobErrorOwned {

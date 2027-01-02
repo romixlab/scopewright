@@ -2,11 +2,13 @@
 
 use crate::envelope::Envelope;
 use crate::fit::{Fit, fit, likeness};
+use exact_units::Count;
+use exact_units::units::Sample;
 
 /// The fewest blocks of an envelope a decay is read from.
 const BLOCKS_MIN: usize = 6;
 /// The fewest samples after the peak.
-const SAMPLES_MIN: usize = 12;
+const SAMPLES_MIN: Count<Sample, u8> = Count::new(12);
 /// A number found stands this many times above its error, or it is not there.
 const SURE: f64 = 3.0;
 /// The least fall over the whole length, as a rate: a height that ends above three quarters of its start is steady.
@@ -87,18 +89,7 @@ impl NoDecay {
 
 /// The decay of `after`, the samples from the peak on without their level.
 pub(crate) fn decay(after: &[f64], (ring, noise): (Option<f64>, f64), terms: Terms) -> Result<Decay, NoDecay> {
-    let mut samples = after;
-    let (mut over, mut one) = single(samples, ring, noise)?;
-    for _ in 0..SHORTER_MAX {
-        let [_, rate] = one.found;
-        let part = libm::ceil(over.long / rate * SPAN) as usize;
-        let Some(shorter) = samples.get(..part).filter(|part| rate > RATE_MAX && part.len() >= SAMPLES_MIN) else {
-            break;
-        };
-        let Ok(next) = single(shorter, ring, noise) else { break };
-        samples = shorter;
-        (over, one) = next;
-    }
+    let (over, one) = while_there(after, ring, noise)?;
     let ([_, rate], [_, error]) = (one.found, one.errors);
     if rate <= SURE * error || rate < FALL_MIN {
         return Err(NoDecay::Steady);
@@ -119,12 +110,29 @@ pub(crate) fn decay(after: &[f64], (ring, noise): (Option<f64>, f64), terms: Ter
     })
 }
 
-/// The envelope of `samples` and the exponential fitted to it.
-fn single(samples: &[f64], ring: Option<f64>, noise: f64) -> Result<(Envelope, Fit<2>), NoDecay> {
-    if samples.len() < SAMPLES_MIN {
+/// The envelope of `after` over the part in which the burst is not gone yet, and the exponential fitted to it.
+fn while_there(after: &[f64], ring: Option<f64>, noise: f64) -> Result<(Envelope, Fit<2>), NoDecay> {
+    let mut long = after;
+    let (mut over, mut one) = single(long, ring, noise)?;
+    for _ in 0..SHORTER_MAX {
+        let [_, rate] = one.found;
+        let part = libm::ceil(over.long / rate * SPAN) as usize;
+        let Some(shorter) = long.get(..part).filter(|part| rate > RATE_MAX && part.len() >= usize::from(SAMPLES_MIN.get())) else {
+            break;
+        };
+        let Ok(next) = single(shorter, ring, noise) else { break };
+        long = shorter;
+        (over, one) = next;
+    }
+    Ok((over, one))
+}
+
+/// The envelope of `after` and the exponential fitted to it.
+fn single(after: &[f64], ring: Option<f64>, noise: f64) -> Result<(Envelope, Fit<2>), NoDecay> {
+    if after.len() < usize::from(SAMPLES_MIN.get()) {
         return Err(NoDecay::Short);
     }
-    let over = Envelope::of(samples, ring, noise);
+    let over = Envelope::of(after, ring, noise);
     if over.heights.len() < BLOCKS_MIN {
         return Err(NoDecay::Short);
     }

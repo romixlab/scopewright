@@ -1,6 +1,6 @@
 //! Reads a curve at other places.
 
-use crate::line::{ACROSS, Field, Line, ROWS_MAX, VALUES, at, columns, curve_in, made, refuse, refused};
+use crate::line::{ACROSS, Field, Line, ROWS_MAX, VALUES, at, columns, curve_in, made, refuse, refused, same_unit};
 use crate::words::{UNKNOWN, doubtful, many, named, sentence, told, with_unit};
 use eventfull_curve::{Between as Reading, CurveError, ResampleSettings as Method, Resampled, resample};
 use eventfull_step_module::api::{
@@ -97,7 +97,10 @@ impl Step for Resample {
         let own: ResampleSettings = settings(&request.settings)?;
         let rows = match request.tables.get(1) {
             Some(places) => {
-                same_axis(&across, column(request, PLACES)?)?;
+                let there = column(request, PLACES)?;
+                same_unit((&there.unit, &across.unit), PLACES, |places, curve| {
+                    format!("These places are in \"{places}\", and those of the curve in \"{curve}\".")
+                })?;
                 Some(places.rows)
             }
             None => own.every().map(|_| None)?,
@@ -150,15 +153,6 @@ fn read_at(own: &ResampleSettings, line: &Line, places: Option<&Line>) -> StepRe
         return Err(unfit(Place::Column(if places.is_some() { PLACES } else { VALUES }), why));
     }
     Ok(made)
-}
-
-/// Refuses places in another unit than the curve's.
-fn same_axis(across: &ColumnOwned, places: &ColumnOwned) -> StepResult<()> {
-    if across.unit == places.unit {
-        return Ok(());
-    }
-    let why = format!("These places are in \"{}\", and those of the curve in \"{}\".", places.unit, across.unit);
-    Err(unfit(Place::Column(PLACES), why))
 }
 
 /// Why the curve was not read: a step that gives too many places or none that rise, or too few rows.

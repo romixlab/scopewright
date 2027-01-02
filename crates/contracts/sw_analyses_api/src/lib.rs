@@ -231,6 +231,7 @@ impl AnalysesByKind {
     }
 
     /// Adds `info` to those of its kind.
+    // spirit-level: allow(function-complexity) one list per kind, a split would scatter them
     fn take(&mut self, info: AnalysisInfoOwned) {
         match info {
             AnalysisInfoOwned::Spectrogram(info) => self.spectrograms.push(info),
