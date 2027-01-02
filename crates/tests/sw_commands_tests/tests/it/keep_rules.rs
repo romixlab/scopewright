@@ -30,6 +30,8 @@ const WRONG: &str = "wrong";
 /// Bytes of a chunk of text; one comes each [STEP].
 const CHUNK: usize = 32 << 10;
 const STEP: Duration = Duration::from_millis(12);
+/// Looks at what is kept before a test gives up.
+const LOOKS_MAX: usize = 100;
 /// The chunks of a recording that lets go of data: 50 MiB over 19 s.
 const CHUNKS: u64 = 1_600;
 /// The one of them that is wrong, 6 s in.
@@ -374,6 +376,13 @@ async fn the_stretch_of_a_decoder_names_it_and_a_later_start_lists_less() {
     for _ in 0..2 {
         bench.device.consoles()[0].receive(WRONG);
         tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    // an item without one after it is read once a late one would have come
+    for _ in 0..LOOKS_MAX {
+        if kept(&bench, track, None).await.len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let all = kept(&bench, track, None).await;
     let [first, second] = all.as_slice() else {

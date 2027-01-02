@@ -348,6 +348,8 @@ impl Pass {
             if let Some(keeping) = &mut self.keeping {
                 keeping.read_to(self.inputs.taken());
             }
+        } else if let (Some(now), Some(keeping)) = (grows.filter(|_| !fed), &mut self.keeping) {
+            keeping.quiet_to(now);
         }
         // its end counts the time of the whole step
         drop(counting);
