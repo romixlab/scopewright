@@ -13,6 +13,7 @@ use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use ww_log::DefmtInfoOwned;
 use ww_si::units::Item;
@@ -251,19 +252,26 @@ impl Wanted<'_> {
                 return None;
             }
         };
+        // a stripped copy may lie beside the file, with the same build id and without the texts
+        let mut unfit = Vec::new();
         for (looked, entry) in (0..).zip(entries) {
             if looked >= FILES_MAX.get() {
                 problems.push(Problem::TooManyFiles { folder: folder.to_owned() });
-                return None;
+                break;
             }
             // an entry that went meanwhile is no file to use
             let Ok(entry) = entry else { continue };
             let path = entry.path();
             // the one of this name was opened before
             if entry.file_name() != self.name.as_str() && self.is_file_of_build(&path) {
-                return self.open(origin, &path, problems);
+                let opened = self.open(origin, &path, &mut unfit);
+                if opened.is_some() {
+                    return opened;
+                }
+                unfit.truncate(1);
             }
         }
+        problems.append(&mut unfit);
         None
     }
 
@@ -281,7 +289,7 @@ impl Wanted<'_> {
         });
         match firmware {
             Ok(firmware) => Some(Opened {
-                firmware,
+                firmware: Arc::new(firmware),
                 origin: origin.clone(),
                 path: Some(path.to_owned()),
             }),

@@ -1,12 +1,29 @@
 //! How the person picks the firmware file (LOG-1): the system's dialog, or what a test answers.
 
 use egui::{Context, Id};
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
+/// The file the person chose.
+#[derive(Debug, Clone)]
+pub enum Chosen {
+    /// It lies here on this PC.
+    #[cfg(not(target_arch = "wasm32"))]
+    Path(std::path::PathBuf),
+    /// Its name and what it holds: a page gets no path.
+    Bytes {
+        /// The name.
+        name: String,
+        /// The whole file.
+        bytes: Arc<[u8]>,
+    },
+}
+
 /// The file the person picks; `None` when they closed the dialog without one. An error is why the dialog did not open.
-pub type Picked = Pin<Box<dyn Future<Output = Result<Option<PathBuf>, String>> + Send>>;
+pub type Picked = Pin<Box<dyn Future<Output = Result<Option<Chosen>, String>> + Send>>;
+
+/// What the question for the file is called.
+pub const TITLE: &str = "Open the firmware file of this device";
 
 /// What asks the person for the firmware file.
 pub trait Picker: Send + Sync {
@@ -23,9 +40,10 @@ impl Picker for Dialog {
     fn pick(&self) -> Picked {
         Box::pin(async {
             // no filter: a firmware file of cargo has no extension
-            let dialog = rfd::AsyncFileDialog::new().set_title("Open the firmware file of this device");
+            let dialog = rfd::AsyncFileDialog::new().set_title(TITLE);
             let picked = |_folder| async move { dialog.pick_file().await.map(|picked| picked.path().to_path_buf()) };
-            sw_panels::dialog::ask(None, picked).await
+            let path = sw_panels::dialog::ask(None, picked).await?;
+            Ok(path.map(Chosen::Path))
         })
     }
 }
@@ -40,7 +58,7 @@ pub fn use_picker(ctx: &Context, picker: Arc<dyn Picker>) {
     ctx.data_mut(|data| data.insert_temp(key(), picker));
 }
 
-/// What asks for the file in the windows of `ctx`; `None` on the web, where a page gets no path.
+/// What asks for the file in the windows of `ctx`; `None` on a page that was given nothing ([use_picker]).
 pub(crate) fn picker(ctx: &Context) -> Option<Arc<dyn Picker>> {
     ctx.data(|data| data.get_temp(key())).or_else(system)
 }

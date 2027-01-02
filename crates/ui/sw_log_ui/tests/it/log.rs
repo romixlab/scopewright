@@ -7,30 +7,30 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_log::fixture::elf;
 use sw_log::log::{ENTRIES_MAX, FRAMES, INFO};
-use sw_log_ui::pick::{Picked, Picker, use_picker};
+use sw_log_ui::pick::{Chosen, Picked, Picker, use_picker};
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 use wire_weaver::prelude::MaxLen;
 use ww_log::{DefmtEncoding, DefmtFramesOwned, DefmtInfoOwned};
 use ww_si::{Count, Second};
 
 /// The dongle logs `bytes`.
-fn log(bench: &Bench, bytes: &[u8]) {
+pub(crate) fn log(bench: &Bench, bytes: &[u8]) {
     let frames = DefmtFramesOwned { bytes: MaxLen::new(bytes.to_vec()).expect("short frames") };
     bench.mock.feed(FRAMES, Some(Second::base(0.25)), &frames);
 }
 
-fn open(bench: &Bench) -> Harness<'static, Opened> {
+pub(crate) fn open(bench: &Bench) -> Harness<'static, Opened> {
     let mut h = bench.open("device-log", "device.log", vec2(420.0, 400.0));
     until(&mut h, "the dongle to be read", |h| shows(h, "portwright0: live"));
     h
 }
 
 /// The person picks this file.
-struct Picks(PathBuf);
+pub(crate) struct Picks(pub(crate) PathBuf);
 
 impl Picker for Picks {
     fn pick(&self) -> Picked {
-        Box::pin(std::future::ready(Ok(Some(self.0.clone()))))
+        Box::pin(std::future::ready(Ok(Some(Chosen::Path(self.0.clone())))))
     }
 }
 
@@ -72,6 +72,7 @@ fn the_picked_file_gives_the_lines_their_words() {
     until(&mut h, "what was done", |h| shows(h, "The lines are read with sw_log_ui.elf."));
     assert!(shows(&h, "hub silent") && shows(&h, "HardFault"));
     assert!(shows(&h, "The same build as the device runs."));
+    assert!(shows(&h, "Opened by hand."));
     h.remove_cursor();
     h.step();
     h.snapshot_options("log_open", &snapshot_options());

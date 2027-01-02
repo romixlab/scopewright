@@ -2,6 +2,7 @@
 
 use crate::firmware::{Firmware, FirmwareError};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::{fmt, io};
 
 /// Where a firmware file was found.
@@ -35,7 +36,7 @@ impl fmt::Display for Origin {
 #[derive(Debug)]
 pub struct Opened {
     /// The file.
-    pub firmware: Firmware,
+    pub firmware: Arc<Firmware>,
     /// Where it was found.
     pub origin: Origin,
     /// Where it is on this PC; `None` when it is not kept there.

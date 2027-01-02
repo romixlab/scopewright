@@ -130,6 +130,23 @@ fn a_file_with_the_name_of_the_build_and_another_inside_is_told_and_not_used() {
 }
 
 #[test]
+fn a_copy_of_the_build_without_the_log_does_not_hide_the_file() {
+    let pc = Pc::new();
+    // another encoding than the device's: the build is right, and the file does not read its log
+    let copy = elf(&BUILD, "rzcobs", &[("defmt_info", "up")]).expect("the file is made");
+    for name in ["a", "b", "y", "z"] {
+        pc.write(&format!("out/{name}"), &copy);
+    }
+    let folder = pc.folder("out");
+    let pc = pc.with_variable(&[folder]);
+    let search = pc.search();
+    assert!(search.opened.is_none());
+    assert!(matches!(&search.problems[..], [Problem::Unfit { .. }]), "told once: {:?}", search.problems);
+    let right = pc.write("out/m", &file(&BUILD));
+    assert_eq!(found(pc.search()), (Origin::Variable, right));
+}
+
+#[test]
 fn a_device_without_a_build_id_gets_no_file() {
     let pc = Pc::new();
     let folder = pc.folder("a");

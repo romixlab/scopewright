@@ -12,7 +12,6 @@ pub mod fixture;
 pub mod lines;
 pub mod log;
 pub mod opened;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod released;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod search;

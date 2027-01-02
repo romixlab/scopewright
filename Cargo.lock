@@ -12372,6 +12372,7 @@ dependencies = [
  "sw_panels",
  "sw_tree",
  "tempfile",
+ "ve_basics",
  "ve_device",
  "ve_theme",
  "wire_weaver",
