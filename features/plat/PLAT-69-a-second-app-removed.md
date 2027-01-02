@@ -4,7 +4,7 @@ title: A second app removed the first one's autosave
 status: done
 summary: At start, the recovery scan took a scratch file that a running app holds for no project, and removed it.
 code:
-  - crates/domain/sw_commands/src/recovery.rs
+  - crates/commands/sw_commands/src/recovery.rs
 agents:
   inside: a fault that is fixed
 ---

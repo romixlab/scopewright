@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_chart_board
   - crates/domain/sw_chart_tables/src/network.rs
   - crates/ui/sw_chart_ui
-  - crates/domain/sw_charts/src/tiles.rs
+  - crates/commands/sw_charts/src/tiles.rs
   - crates/domain/sw_jobs/src/charts.rs
 tests:
   - crates/domain/sw_chart_tracks/tests/it

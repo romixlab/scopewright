@@ -5,10 +5,10 @@ status: wip
 summary: The transfers a device sees on its SPI bus, on the timeline.
 code:
   - crates/contracts/sw_session_api/src/spi.rs
-  - crates/domain/sw_spi_commands/src
+  - crates/commands/sw_spi_commands/src
 tests:
-  - crates/domain/sw_spi_commands/src/frame.rs
-  - crates/domain/sw_spi_commands/src/place.rs
+  - crates/commands/sw_spi_commands/src/frame.rs
+  - crates/commands/sw_spi_commands/src/place.rs
   - crates/tests/sw_commands_tests/tests/it/spi_watch.rs
 related: [SPI-1, SPI-3, SPI-4]
 agents:

@@ -5,8 +5,8 @@ status: done
 summary: Every call the session sends to an I2C bus is a span on the bus's track, from request to answer.
 code:
   - crates/domain/sw_session/src/buses.rs
-  - crates/domain/sw_commands/src/acting.rs
-  - crates/domain/sw_commands/src/bus_calls.rs
+  - crates/commands/sw_commands/src/acting.rs
+  - crates/commands/sw_commands/src/bus_calls.rs
   - crates/domain/sw_i2c/src/describe.rs
 agents:
   area: buses

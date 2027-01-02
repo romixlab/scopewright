@@ -4,7 +4,7 @@ title: Rename a project from its tab
 status: done
 summary: Double-click on a project tab (or F2) edits its name in place, Enter keeps, Esc drops; the timeline's title shows the project's name.
 code:
-  - crates/domain/sw_commands/src/renaming.rs
+  - crates/commands/sw_commands/src/renaming.rs
   - crates/ui/sw_session_ui/src/tabs
 tests:
   - crates/tests/sw_commands_tests/tests/it/rename.rs

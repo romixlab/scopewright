@@ -9,7 +9,7 @@ code:
   - crates/product/sw_worker/src/import.rs
   - crates/ui/sw_import_ui/src
   - crates/domain/sw_imports/src
-  - crates/domain/sw_data_commands/src/import.rs
+  - crates/commands/sw_data_commands/src/import.rs
   - crates/product/scopewright/src/data_import.rs
 tests:
   - crates/domain/sw_import_csv/tests/it

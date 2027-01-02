@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_script_rhai/src/walk/filter.rs
   - crates/domain/sw_script_rhai/src/walk/filter/leaf.rs
   - crates/domain/sw_lane_filter/src
-  - crates/domain/sw_commands/src/session/lane_filters.rs
+  - crates/commands/sw_commands/src/session/lane_filters.rs
   - crates/contracts/sw_session_api/src/lane_filters.rs
   - crates/ui/sw_filter_ui/src
   - crates/ui/sw_timeline_ui/src/lane_filters

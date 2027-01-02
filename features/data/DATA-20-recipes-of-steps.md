@@ -8,7 +8,7 @@ code:
   - crates/contracts/sw_data_api/src/series.rs
   - crates/contracts/sw_items/src/recipe.rs
   - crates/domain/sw_recipes
-  - crates/domain/sw_data_commands/src/recipes.rs
+  - crates/commands/sw_data_commands/src/recipes.rs
   - crates/ui/sw_recipe_ui
   - crates/ui/sw_step_ui/src/recipe.rs
   - crates/ui/sw_step_ui/src/recipe_plot.rs

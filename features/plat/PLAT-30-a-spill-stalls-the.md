@@ -4,7 +4,7 @@ title: A spill stalls the window
 status: done
 summary: A spill to the untitled folder held the project's lock while writing, so the window's frames stopped until the spill ended.
 code:
-  - crates/domain/sw_commands/src/spilling.rs
+  - crates/commands/sw_commands/src/spilling.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/spilling.rs
   - crates/product/scopewright/tests/it/keep.rs

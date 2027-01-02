@@ -5,8 +5,8 @@ status: wip
 summary: A menu entry can call its module about what was clicked. A call that may send or lose something asks each time.
 code:
   - crates/contracts/sw_data_api/src/module_calls.rs
-  - crates/domain/sw_data_commands/src/calls.rs
-  - crates/domain/sw_data_commands/src/calls
+  - crates/commands/sw_data_commands/src/calls.rs
+  - crates/commands/sw_data_commands/src/calls
   - crates/domain/sw_modules/src/calls.rs
   - crates/domain/sw_programs/src/called.rs
   - crates/domain/sw_module_entries/src/clicked.rs

@@ -12,8 +12,8 @@ code:
   - crates/domain/sw_recording/src/streaming.rs
   - crates/domain/sw_recording/src/record/reopen.rs
   - crates/domain/sw_capture/src/device.rs
-  - crates/domain/sw_commands/src/acting.rs
-  - crates/domain/sw_commands/src/gate.rs
+  - crates/commands/sw_commands/src/acting.rs
+  - crates/commands/sw_commands/src/gate.rs
   - crates/domain/sw_script/src/api/mod.rs
   - crates/faces/sw_mcp/src/catalogue.rs
   - crates/ui/sw_tree_ui/src/slot.rs

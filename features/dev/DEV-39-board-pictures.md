@@ -7,7 +7,7 @@ code:
   - crates/foundation/sw_pcb
   - crates/ui/sw_pcb_ui
   - crates/contracts/sw_library_api/src/boards.rs
-  - crates/domain/sw_library/src/boards.rs
+  - crates/commands/sw_library/src/boards.rs
   - crates/domain/sw_portwright/src/board.rs
   - crates/ui/sw_portwright_ui/src/board.rs
 tests:

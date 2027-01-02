@@ -5,8 +5,8 @@ status: done
 summary: A project on disk is its file `<name>.wwt` and the folder `<name>.files/` of its stream files beside it.
 code:
   - crates/domain/sw_project_file/src/lib.rs
-  - crates/domain/sw_commands/src/joining.rs
-  - crates/domain/sw_commands/src/recovery.rs
+  - crates/commands/sw_commands/src/joining.rs
+  - crates/commands/sw_commands/src/recovery.rs
   - crates/foundation/sw_paths/src/migrate.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/joining.rs

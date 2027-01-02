@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_devices/src/shared.rs
   - crates/domain/sw_devices/src/shared/kept.rs
   - crates/domain/sw_devices/src/shared/reader.rs
-  - crates/domain/sw_commands/src/acting.rs
+  - crates/commands/sw_commands/src/acting.rs
 tests:
   - crates/domain/sw_devices/tests/it/one_stream.rs
   - crates/tests/sw_commands_tests/tests/it/uart.rs

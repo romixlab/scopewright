@@ -8,7 +8,7 @@ code:
   - crates/ui/sw_i2c_ui/src/saved.rs
   - crates/ui/sw_i2c_ui/src/on_pc.rs
   - crates/domain/sw_i2c/src/call.rs
-  - crates/domain/sw_library/src/library.rs
+  - crates/commands/sw_library/src/library.rs
   - crates/domain/sw_i2c/src/shelf.rs
 tests:
   - crates/ui/sw_i2c_ui/tests/it/line.rs

@@ -6,7 +6,7 @@ summary: A layout widget binds to a session track, as a device's widget binds to
 code:
   - crates/contracts/sw_api_types/src/view.rs
   - crates/foundation/sw_layouts/src/layout.rs
-  - crates/domain/sw_layout_commands/src/layouts/mod.rs
+  - crates/commands/sw_layout_commands/src/layouts/mod.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/layouts.rs
 related: [TL-18, TL-19]

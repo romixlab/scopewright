@@ -5,11 +5,11 @@ status: done
 summary: The file commands (open, save as, export, import) pass an agent's paths through `sw_actors::confine`; a person's path is used as given.
 code:
   - crates/foundation/sw_settings/src/agents.rs
-  - crates/domain/sw_layout_commands/src/layouts/mod.rs
-  - crates/domain/sw_commands/src/project.rs
+  - crates/commands/sw_layout_commands/src/layouts/mod.rs
+  - crates/commands/sw_commands/src/project.rs
   - crates/domain/sw_actors/src/paths.rs
   - crates/domain/sw_agent/src/presets.rs
-  - crates/domain/sw_commands/src/reaching.rs
+  - crates/commands/sw_commands/src/reaching.rs
   - crates/foundation/sw_settings/src/lib.rs
 agents:
   inside: which folders an agent may read and write, told when a path is refused

@@ -11,8 +11,8 @@ code:
   - crates/domain/sw_agent/src/remote_end.rs
   - crates/domain/sw_agent/src/life/door.rs
   - crates/domain/sw_actors/src/seen.rs
-  - crates/domain/sw_commands/src/far_reads.rs
-  - crates/domain/sw_scripts/src/far.rs
+  - crates/commands/sw_commands/src/far_reads.rs
+  - crates/commands/sw_scripts/src/far.rs
   - crates/faces/sw_serve/src/handshake.rs
   - crates/faces/sw_serve/src/outside.rs
   - crates/faces/sw_serve/src/bridge.rs

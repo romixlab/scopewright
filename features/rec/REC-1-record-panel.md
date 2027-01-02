@@ -13,7 +13,7 @@ code:
   - crates/ui/sw_record_ui/src/refusals.rs
   - crates/domain/sw_recording/src/sources/lacking.rs
   - crates/ui/sw_panels/src/unknown.rs
-  - crates/domain/sw_commands/src/disk_left.rs
+  - crates/commands/sw_commands/src/disk_left.rs
 tests:
   - crates/ui/sw_record_ui/tests/it/list.rs
   - crates/ui/sw_record_ui/tests/it/states.rs

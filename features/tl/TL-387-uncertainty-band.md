@@ -13,7 +13,7 @@ code:
   - crates/domain/sw_export/src/series/spread.rs
   - crates/domain/sw_export/src/items/uncertain.rs
   - crates/contracts/sw_session_api/src/bands.rs
-  - crates/domain/sw_commands/src/session/bands.rs
+  - crates/commands/sw_commands/src/session/bands.rs
   - crates/ui/sw_inspector_ui/src/words.rs
   - crates/ui/sw_timeline_ui/src/lane_bands.rs
 tests:

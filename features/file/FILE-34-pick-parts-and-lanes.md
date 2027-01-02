@@ -6,7 +6,7 @@ summary: A part of a robot and the lanes that move its joint light up together, 
 code:
   - crates/ui/sw_poses_ui/src/picking.rs
   - crates/ui/sw_timeline_ui/src/lane_list.rs
-  - crates/domain/sw_commands/src/session/fields.rs
+  - crates/commands/sw_commands/src/session/fields.rs
 tests:
   - crates/ui/sw_poses_ui/tests/it/picking.rs
   - crates/ui/sw_timeline_ui/src/lane_list.rs

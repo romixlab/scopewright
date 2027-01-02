@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_pipelines/src/run.rs
   - crates/domain/sw_pipelines/src/results.rs
   - crates/domain/sw_jobs/src/programmed.rs
-  - crates/domain/sw_commands/src/program_starts.rs
+  - crates/commands/sw_commands/src/program_starts.rs
   - crates/domain/sw_programs/src/work.rs
   - crates/domain/sw_programs/src/takes.rs
 tests:

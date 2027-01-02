@@ -4,7 +4,7 @@ title: Comparison of projects
 status: done
 summary: Several projects lie on one timeline, lined up, each in lanes of its own, while layers inside one project still merge.
 code:
-  - crates/domain/sw_commands/src/compare.rs
+  - crates/commands/sw_commands/src/compare.rs
   - crates/domain/sw_session/src/compare.rs
   - crates/domain/sw_compare/src/lib.rs
   - crates/contracts/sw_session_api/src/compare.rs

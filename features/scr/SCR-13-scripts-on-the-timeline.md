@@ -11,7 +11,7 @@ code:
   - crates/contracts/sw_capture_api/src/blocks.rs
   - crates/domain/sw_session/src/items/entries.rs
   - crates/domain/sw_session/src/made_blocks.rs
-  - crates/domain/sw_commands/src/blocks.rs
+  - crates/commands/sw_commands/src/blocks.rs
   - crates/domain/sw_script/src/unasked.rs
   - crates/domain/sw_script/src/signals/mod.rs
   - crates/domain/sw_script_rhai/src/signals.rs
@@ -22,20 +22,20 @@ code:
   - crates/domain/sw_script/src/tour/shape.rhai
   - crates/domain/sw_script/src/tour/start.rhai
   - crates/domain/sw_demo/src/tour.rs
-  - crates/domain/sw_script_track/src/lib.rs
-  - crates/domain/sw_script_track/src/whereabouts.rs
-  - crates/domain/sw_script_track/src/checks/lane.rs
-  - crates/domain/sw_script_track/src/checks/again.rs
-  - crates/domain/sw_script_track/src/check_runs.rs
+  - crates/commands/sw_script_track/src/lib.rs
+  - crates/commands/sw_script_track/src/whereabouts.rs
+  - crates/commands/sw_script_track/src/checks/lane.rs
+  - crates/commands/sw_script_track/src/checks/again.rs
+  - crates/commands/sw_script_track/src/check_runs.rs
   - crates/domain/sw_jobs/src/lineage.rs
-  - crates/domain/sw_commands/src/lane_checks.rs
-  - crates/domain/sw_commands/src/start_stage.rs
-  - crates/domain/sw_commands/src/demo.rs
-  - crates/domain/sw_commands/src/demo_fill.rs
-  - crates/domain/sw_commands/src/demo_parts.rs
-  - crates/domain/sw_commands/src/demo_reset.rs
-  - crates/domain/sw_scripts/src/entering.rs
-  - crates/domain/sw_scripts/src/agreed.rs
+  - crates/commands/sw_commands/src/lane_checks.rs
+  - crates/commands/sw_commands/src/start_stage.rs
+  - crates/commands/sw_commands/src/demo.rs
+  - crates/commands/sw_commands/src/demo_fill.rs
+  - crates/commands/sw_commands/src/demo_parts.rs
+  - crates/commands/sw_commands/src/demo_reset.rs
+  - crates/commands/sw_scripts/src/entering.rs
+  - crates/commands/sw_scripts/src/agreed.rs
   - crates/ui/sw_script_track_ui/src/lib.rs
   - crates/ui/sw_script_track_ui/src/when.rs
   - crates/ui/sw_script_track_ui/src/armed.rs

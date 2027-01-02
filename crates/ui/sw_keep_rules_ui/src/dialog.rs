@@ -347,7 +347,7 @@ fn scaled(ui: &mut Ui, time: &mut Nanos<i64>, (unit, least, most): (f64, f64, Na
 
 /// A field for `size` in MiB, `least` at least; a size that nobody changes stays to the byte.
 fn mebibytes(ui: &mut Ui, size: &mut Count<Byte, u64>, least: u64) -> Response {
-    let mut shown = size.get() / MIB; // spirit-level: allow(C0036) a field takes a plain number
+    let mut shown = size.get() / MIB;
     let field = ui.add(DragValue::new(&mut shown).range(least..=MIB_MAX).clamp_existing_to_range(false).suffix(" MiB"));
     if field.changed() {
         *size = Count::new(shown * MIB);

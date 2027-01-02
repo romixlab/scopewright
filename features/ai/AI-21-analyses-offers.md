@@ -6,7 +6,7 @@ summary: "`session.analyses.offers(track)` answers exactly the entries a track's
 code:
   - crates/domain/sw_jobs/src/offers.rs
   - crates/contracts/sw_analyses_api/src/lib.rs
-  - crates/domain/sw_commands/src/session/analyses.rs
+  - crates/commands/sw_commands/src/session/analyses.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/analyses.rs
 related: [AI-22]

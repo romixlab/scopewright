@@ -5,7 +5,7 @@ status: testing
 summary: The owner and the guests of a link see each other's pointer and selection with the name, and may follow each other's view.
 code:
   - crates/contracts/sw_share_guest_api/src/lib.rs
-  - crates/domain/sw_commands/src/onlookers.rs
+  - crates/commands/sw_commands/src/onlookers.rs
   - crates/faces/sw_share/src/looks.rs
   - crates/faces/sw_share/src/company.rs
   - crates/ui/sw_timeline_ui/src/people.rs
