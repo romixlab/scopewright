@@ -3,12 +3,12 @@
 
 use eventfull_timeline::widget::{LaneNote, LaneNotes};
 use std::sync::Arc;
+use sw_api::sw_api_types::ww_si::Nanos;
 use sw_api::sw_session_api::{FileTimeSource, RunDate};
 use sw_api_types::RunId;
 use sw_capture::ClockKey;
 use sw_capture::eventfull_store::Store;
 use sw_commands::Commands;
-use ww_si::Nanos;
 
 /// The row of a file run's info window that says what dates it.
 const DATE_ROW: &str = "Date";

@@ -335,7 +335,7 @@ pub fn constant(panel: &PanelOwned, given: &Constant, ty: &TypeOwned, model: &Ap
 }
 
 /// The constant `given` of `panel` as a person reads it.
-pub fn constant_text(panel: &PanelOwned, given: &Constant) -> String {
+pub(crate) fn constant_text(panel: &PanelOwned, given: &Constant) -> String {
     match given {
         Constant::Bool(true) => "on".to_owned(),
         Constant::Bool(false) => "off".to_owned(),

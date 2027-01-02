@@ -96,6 +96,7 @@ pub fn went_words(went: WentTo, blocks: Option<UndoEdit<'_>>) -> String {
     };
     let why = match (stopped, blocks) {
         (StepStop::DataGone, _) => "what the next one needs was deleted for good".to_owned(),
+        (StepStop::Unknown(_), _) => "a newer version of Scopewright says why".to_owned(),
         (StepStop::ChangedSince { .. }, None) => "a later change of the same stands in the way".to_owned(),
         (StepStop::ChangedSince { .. }, Some(edit)) => {
             format!("{} changed the same. Revert that change first", told(edit))

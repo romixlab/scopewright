@@ -182,12 +182,17 @@ fn write_by(timeline: &mut Timeline, commands: &Commands, (key, sending): (sw_ca
     timeline.set_path_writer(Some(Box::new(crate::convention::AsPerson(commands.clone()))));
 }
 
-/// The timeline `id` of what `store` holds on `view`, played by `clock`.
-fn begun(store: &Arc<Store>, (ctx, view): (&egui::Context, &ViewState), (clock, id): (&Arc<dyn PlayClock>, TimelineId)) -> Timeline {
-    let mut timeline = Timeline::new(Arc::clone(store), ctx, view);
+/// The timeline `id` of what `captures` holds on `view`, played by `clock`, with the looks of `commands`.
+fn begun(
+    commands: &Commands,
+    (captures, view, ctx): (&Captures, &ViewState, &egui::Context),
+    (clock, id): (&Arc<dyn PlayClock>, TimelineId),
+) -> Timeline {
+    let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, view);
     // a tile that shows another project stays the active one
     timeline.set_id(id);
     timeline.set_play_clock(Arc::clone(clock));
+    timeline.set_decoders(Arc::new(commands.lane_decoders()));
     timeline
 }
 
@@ -207,10 +212,9 @@ impl Drawn {
         let held = held.map_or_else(|| Held::new(commands, ctx), Ok)?;
         let Held { view, moved, replay, run_end, facts } = held;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
-        let mut timeline = begun(captures.store(), (ctx, &view), (&clock, id));
         // counted first, as the stores: a look chosen meanwhile is taken at the next frame
         let looks = commands.looks_revision();
-        timeline.set_decoders(Arc::new(commands.lane_decoders()));
+        let mut timeline = begun(commands, (&captures, &view, ctx), (&clock, id));
         let marks = crate::marks::Marks::default();
         let splits = sw_field_views_ui::Splits::new(commands);
         let arranged = crate::arranged::Taken::new(commands);

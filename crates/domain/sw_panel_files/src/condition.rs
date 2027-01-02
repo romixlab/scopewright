@@ -52,7 +52,7 @@ fn is(panel: &PanelOwned, given: &Constant, value: &ValueOwned, (ty, model): (&T
 /// # Errors
 ///
 /// As [holds].
-pub fn holds_for_setting(panel: &PanelOwned, test: &ComparisonOwned, value: &str) -> Result<bool, String> {
+pub(crate) fn holds_for_setting(panel: &PanelOwned, test: &ComparisonOwned, value: &str) -> Result<bool, String> {
     let same = |given: &Constant| match given {
         Constant::Bool(on) => value == if *on { "true" } else { "false" },
         given => value == constant_text(panel, given),

@@ -93,7 +93,7 @@ async fn of_history<T: Send + 'static>(
     let read = blocking(&*session.tasks, HISTORY_TASK, move || read(&store, asks)).await?;
     read.map_err(|error| match error {
         StepsError::Unknown => CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownEntry }),
-        StepsError::Store(cause) => Error::internal(format!("{error}: {cause}")).into(),
+        StepsError::Store(ref cause) => Error::internal(format!("{error}: {cause}")).into(),
     })
 }
 
@@ -105,6 +105,7 @@ fn refused(why: StepStays) -> CallError<SessionError> {
         StepStays::DataGone => "what this step needs was deleted for good",
         StepStays::NoRedo => "no redo reaches this step any more",
         StepStays::Final => "nothing takes this step back",
+        StepStays::Unknown(_) => "a newer version of the app says why this step stays",
     })
 }
 

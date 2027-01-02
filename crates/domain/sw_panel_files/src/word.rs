@@ -110,7 +110,7 @@ impl Word {
     }
 
     /// Whether other parts stand in it.
-    pub const fn is_container(self) -> bool {
+    pub(crate) const fn is_container(self) -> bool {
         matches!(self, Self::Section | Self::Tabs | Self::Row | Self::Grid | Self::Free)
     }
 

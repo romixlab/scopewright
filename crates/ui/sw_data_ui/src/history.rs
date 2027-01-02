@@ -156,16 +156,17 @@ impl HistoryPanel {
 
     /// Takes the answer of the step sent, in words.
     fn poll_sent(&mut self) {
-        let Some(promise) = self.sent.as_mut().filter(|promise| !promise.is_waiting()) else {
+        let Some(promise) = &mut self.sent else { return };
+        if promise.is_waiting() {
             return;
-        };
+        }
         let answer = promise.take();
         self.sent = None;
         self.last = match answer {
             Some(Ok(Done::Went(went))) => {
                 let blocks = match went.stopped {
                     Some(StepStop::ChangedSince { entry }) => self.step(entry),
-                    Some(StepStop::DataGone) | None => None,
+                    Some(StepStop::DataGone | StepStop::Unknown(_)) | None => None,
                 };
                 let words = went_words(went, blocks.map(edit_of));
                 Some(if went.stopped.is_none() { Ok(words) } else { Err(words) })
@@ -291,6 +292,7 @@ fn stays_words(step: &StepInfoOwned) -> String {
         Some(StepStays::DataGone) => "What this needs was deleted for good, so no undo or redo turns it",
         Some(StepStays::NoRedo) => "It was taken back, and you changed something since, so no redo reaches it",
         Some(StepStays::Final) => "It deleted data for good, and nothing brings that back",
+        Some(StepStays::Unknown(_)) => "A newer version of Scopewright says why this stays as it is",
         None => "",
     };
     why.to_owned()
