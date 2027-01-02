@@ -672,6 +672,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A panel stays in Arrange while its file is rewritten; a shown file is never a mix of two versions (DEV-43).
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).
 - The trigger line and the rename field stand at the rows of a capture stored as a bank (LA-4).
 - `describe` with `full` answers for the largest commands too: it names the types it leaves out, `types` gives them. (AI-40)

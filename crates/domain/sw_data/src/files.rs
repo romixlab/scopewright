@@ -18,7 +18,7 @@ pub use put::{FileWriter, Giver, Leave, PUTS_MAX, PUTS_OF_ONE_MAX, PartSize, Put
 pub use read::media_type_from;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use read::media_type_of;
-pub use read::{FileKey, FileSource, Reads, TextFile};
+pub use read::{FileKey, FileSource, Reads, StoredFile, TextFile};
 
 use crate::names;
 use eventfull_core::{BlobRef, PathContentOwned};

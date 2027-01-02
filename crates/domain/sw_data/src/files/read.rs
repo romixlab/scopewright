@@ -57,13 +57,21 @@ pub enum FileKey {
     Text(Arc<str>),
 }
 
-/// A file of a project.
-struct Stored<'a> {
+/// A file of a project as it was kept once: a file put in its place later does not change what is read.
+pub struct StoredFile<'a> {
     store: &'a Store,
     blob: BlobRef,
 }
 
-impl FileSource for Stored<'_> {
+impl<'a> StoredFile<'a> {
+    /// The file whose bytes `store` keeps as `blob`.
+    #[must_use]
+    pub const fn new(store: &'a Store, blob: BlobRef) -> Self {
+        Self { store, blob }
+    }
+}
+
+impl FileSource for StoredFile<'_> {
     fn key(&self) -> FileKey {
         FileKey::Stored(self.blob)
     }
@@ -124,14 +132,17 @@ struct Known {
 }
 
 impl Reads {
-    /// The part of the file `at` of `store` that is `wanted`. Past the end it is empty.
+    /// The part that is `wanted` of the file that lies at `at` of `store` now. Past the end it is empty.
+    ///
+    /// Parts asked one after the other may be of two files where one is put in between: [Self::part_of] with a [StoredFile]
+    /// reads one alone.
     ///
     /// # Errors
     ///
     /// As [find]; [DiskError::NoText] where lines are wanted and the part is no text in UTF-8; [DataError::Damaged].
     pub fn part(&self, store: &Store, at: &DataRefOwned, wanted: PartWanted) -> Result<FilePartOwned, DataError> {
         let blob = find(store, at.path.0.as_str())?;
-        self.part_of(&Stored { store, blob }, at, wanted)
+        self.part_of(&StoredFile::new(store, blob), at, wanted)
     }
 
     /// The part of `source` that is `wanted`, answered as that of the file `at`. Past the end it is empty.
@@ -172,7 +183,7 @@ impl Reads {
 /// What the file `blob` at `path` of `store` is, by its first bytes.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn media_type_of(store: &Store, blob: BlobRef, path: &str) -> Result<&'static str, DataError> {
-    media_type_from(&Stored { store, blob }, path)
+    media_type_from(&StoredFile::new(store, blob), path)
 }
 
 /// What the file `source`, called `name`, is, by its first bytes.

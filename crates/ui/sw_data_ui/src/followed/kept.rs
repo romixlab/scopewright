@@ -6,7 +6,7 @@ use eventfull_store::Store;
 use std::sync::{Arc, Weak};
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot};
 use sw_api::sw_data_api::{DataError, FilePartOwned, PartContentOwned, PartWanted};
-use sw_data::files::Reads;
+use sw_data::files::{Reads, StoredFile};
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
@@ -30,21 +30,29 @@ pub(super) fn open(store: &Arc<Store>, reads: &Arc<Reads>, (place, path): (&Data
         at: at.clone(),
         media_type: kept.media_type.unwrap_or_default(),
         size: Bytes::new(kept.blob.len),
-        source: Arc::new(Kept { store: Arc::downgrade(store), reads: Arc::clone(reads), at }),
+        source: Arc::new(Kept {
+            store: Arc::downgrade(store),
+            reads: Arc::clone(reads),
+            at,
+            blob: kept.blob,
+        }),
     })
 }
 
-/// A file of a project. A tile that shows it does not keep the project open.
+/// A file of a project as it was opened. A tile that shows it does not keep the project open.
 struct Kept {
     store: Weak<Store>,
     reads: Arc<Reads>,
     at: DataRefOwned,
+    /// Its bytes: all parts of a read are of them, also where another file is put at the path meanwhile.
+    blob: BlobRef,
 }
 
 impl FileSource for Kept {
     fn read(&self, from: Bytes<u64>, most: Bytes<u32>) -> Result<Vec<u8>, String> {
         let store = self.store.upgrade().ok_or("Its project was closed")?;
-        bytes(from, most, |wanted| self.reads.part(&store, &self.at, wanted))
+        let file = StoredFile::new(&store, self.blob);
+        bytes(from, most, |wanted| self.reads.part_of(&file, &self.at, wanted))
     }
 
     fn beside(&self, path: &str) -> Option<OpenFile> {
@@ -124,7 +132,30 @@ fn beside(of: &str, path: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::beside;
+    use super::{beside, open};
+    use eventfull_core::{Actor, ActorId};
+    use eventfull_store::{Store, StoreOptions};
+    use std::sync::Arc;
+    use sw_api::sw_api_types::DataPlaceOwned;
+    use sw_data::files::{FileWriter, Reads};
+    use ww_si::Bytes;
+
+    #[test]
+    fn a_file_is_read_as_it_was_opened_when_a_longer_one_takes_its_place() {
+        let root = tempfile::tempdir().expect("scratch");
+        let store = Arc::new(Store::open(&root.path().join("p.wwt"), StoreOptions::deterministic()).expect("a project"));
+        let put = |text: &[u8]| {
+            let mut file = FileWriter::begin(&store, "files/panel.kdl", true).expect("a good path");
+            file.write(text).expect("written");
+            file.finish(Actor { id: ActorId(1), session: 0 }, None).expect("listed");
+        };
+        put(b"one {\n}\n");
+        let file = open(&store, &Arc::new(Reads::default()), (&DataPlaceOwned::Project, "files/panel.kdl")).expect("a file");
+        let start = file.source.read(Bytes::new(0), Bytes::new(5)).expect("read");
+        put(b"one {\n    two\n}\n");
+        let rest = file.source.read(Bytes::new(5), Bytes::new(100)).expect("read");
+        assert_eq!([start, rest].concat(), b"one {\n}\n", "no byte of the other file");
+    }
 
     #[test]
     fn a_text_names_files_of_the_project_alone() {
