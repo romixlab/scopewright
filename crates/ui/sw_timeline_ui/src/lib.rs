@@ -46,6 +46,7 @@ mod compared;
 mod convention;
 mod copy_link;
 mod cursor;
+mod curves;
 mod dbc_onto;
 mod demo;
 mod demo_leave;

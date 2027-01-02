@@ -76,6 +76,8 @@ pub(crate) struct Drawn {
     fallen: Vec<TrackId>,
     /// How lanes fold by the app's settings, as last set in the layout (TL-318).
     lane_folds: LaneFolds,
+    /// The lanes of plain numbers that it made curves (TL-378).
+    curves: crate::curves::Curves,
     /// What the lanes' heads were given to say (TL-320).
     facts: Facts,
     /// Whether a frame drew it.
@@ -242,6 +244,7 @@ impl Drawn {
             folds: None,
             fallen,
             lane_folds,
+            curves: crate::curves::Curves::default(),
             facts: Facts::new(Arc::clone(commands.describers())),
             drawn: false,
             looks,
@@ -468,7 +471,10 @@ impl Drawn {
     /// are known only once they were drawn: a frame that shows new ones is drawn again before it shows.
     fn settle(&mut self, ctx: &egui::Context, heads: &Heads) {
         let first = !core::mem::replace(&mut self.drawn, true);
-        if self.facts.give(&mut self.timeline, &self.store, &heads.texts) || first {
+        let tracks = Arc::clone(self.timeline.tracks());
+        let curves = |layout: &mut LayoutOwned| self.curves.follow((&self.store, &tracks), layout);
+        let is_curved = self.kept.by_itself(&mut self.layout, curves);
+        if self.facts.give(&mut self.timeline, &self.store, &heads.texts) || first || is_curved {
             ctx.request_discard("the timeline's lanes are new");
             // Where egui draws no more passes the next frame has them.
             ctx.request_repaint();

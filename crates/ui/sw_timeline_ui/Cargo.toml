@@ -35,6 +35,8 @@ serde = { workspace = true }
 sw_api = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+# which lanes hold plain numbers, each drawn as a curve (TL-378)
+sw_can_items = { workspace = true }
 # the charts a lane's menu opens (TL-375)
 sw_chart_tracks = { workspace = true }
 sw_capture = { workspace = true }

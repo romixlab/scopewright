@@ -14823,6 +14823,7 @@ dependencies = [
  "sw_api_types",
  "sw_areas_ui",
  "sw_camera",
+ "sw_can_items",
  "sw_capture",
  "sw_capture_api",
  "sw_chart_tracks",
