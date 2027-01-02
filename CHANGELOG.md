@@ -635,7 +635,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- The demo's XY view has a grid of dots, so the word no longer sticks out of the scope's divisions (PLAT-59).
+- The demo's XY view has a grid of dots, so the word no longer sticks out of the divisions (PLAT-59).
 - The web app's start page is at `/run/`; the address `/` is the website's and forwards devices (PLAT-6).
 - The terminal, I2C tile, sound-card set-up and Devices list ask before a dangerous call, at their own place (DEV-27).
 - A project of many series draws its timeline faster: only an open lane menu lists the other series (TL-283).
@@ -700,7 +700,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Clear in the message list takes away the line of a call that was approved, refused or expired (AI-3).
 - A CAN panel opened by a log's file and bus shows its frames instead of "No device is connected" (CAN-5).
 - A change made just before a project closes is asked about; "Close failed" does not show for it (PLAT-8).
-- A change made while a saved project closes is not lost: the close is refused and the project stays open (PLAT-8).
+- A change made while a saved project closes is kept: the close is refused and the project stays open (PLAT-8).
 - A panel stays in Arrange while its file is rewritten; a shown file never mixes two versions (DEV-43).
 - A saved project whose file does not open again is shown open to read, and the save says so (REC-27).
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).
