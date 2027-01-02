@@ -642,6 +642,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Closing a project, removing a tape or taking a device never cuts a recording that just began: ask again (PLAT-8).
 - A log of an earlier file format goes whole once logs of its age are no longer kept (PLAT-15).
 - Scripts, checks and bench runs on the timeline start only while the caller who asked for them is connected (SCR-13).
 - A film begins and goes on only while the caller who asked for it is connected (PLAT-82).

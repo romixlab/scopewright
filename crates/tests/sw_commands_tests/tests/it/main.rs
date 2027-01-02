@@ -29,6 +29,7 @@ mod charts;
 mod clocks;
 mod closed;
 mod compare;
+mod cuts;
 mod data;
 mod data_derive;
 mod data_files;

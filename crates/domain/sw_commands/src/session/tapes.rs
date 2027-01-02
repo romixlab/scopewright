@@ -148,12 +148,14 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     }
 
     async fn remove(&self, cx: &CallContext, tape: TapeId) -> Reply<()> {
-        let session = reaching::checked(self.area.process, cx, reaching::REMOVING)?;
+        let (session, saw) = reaching::checked(self.area.process, cx, reaching::REMOVING)?;
         let runs = session.change_tapes(|tapes| {
+            // another tape goes without a word of the recording
+            let cuts = tapes.recording().map(|(at, _)| at).filter(|at| at.tape == tape);
+            saw.lets(cuts)?;
             let runs: Vec<_> = tapes.tape(tape).iter().flat_map(|tape| tape.runs()).map(sw_session::Run::id).collect();
-            tapes.remove(tape).map(|()| runs)
-        });
-        let runs = runs.map_err(tape_error)?;
+            tapes.remove(tape).map(|()| runs).map_err(tape_error)
+        })?;
         sw_jobs::drop_of_runs(&*session, &runs);
         Ok(())
     }

@@ -21,6 +21,7 @@ use std::task::Poll;
 use sw_actors::{Connection, ProjectKey};
 use sw_agent::{Seat, Shown, SitError, TileId, Token};
 use sw_api_types::{ActorId, ActorKind, SessionId};
+use sw_session::Tapes;
 use sw_session_api::SessionInfoOwned;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
@@ -197,7 +198,27 @@ impl Process {
     /// The project of `session` closes: it is nobody's default from here on, its waiting calls are withdrawn, the running ones
     /// stop, what was allowed there ends, and its links are forgotten. A call that still has its key runs nowhere.
     pub(crate) fn end_project(&self, session: &Session) {
-        let key = session.end_project();
+        self.project_ended(session, session.end_project());
+    }
+
+    /// [Self::end_project] where its tapes `may` end now: none starts to record between the look and the end.
+    ///
+    /// # Errors
+    ///
+    /// Why they may not; the project goes on.
+    pub(crate) fn end_project_if(&self, session: &Session, may: impl FnOnce(&Tapes) -> Result<(), Error>) -> Result<(), Error> {
+        let key = {
+            // a recording starts only with the tapes held, and only in a project that is open
+            let tapes = session.tapes();
+            may(&tapes)?;
+            session.end_project()
+        };
+        self.project_ended(session, key);
+        Ok(())
+    }
+
+    /// Lets go of what belongs to the project `key` of `session`, which ended.
+    fn project_ended(&self, session: &Session, key: ProjectKey) {
         locked(&self.works).close(key);
         self.actors.project_closed(key);
         locked(&self.links).forget(key.session);

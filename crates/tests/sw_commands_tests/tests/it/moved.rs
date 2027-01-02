@@ -424,7 +424,7 @@ async fn a_call_whose_arguments_cannot_be_read_can_only_be_refused() {
 }
 
 /// The context the gate lets the agent's call at `path` run with: that of its default.
-fn let_run(bench: &Bench, path: &[&'static str]) -> CallContext {
+pub(crate) fn let_run(bench: &Bench, path: &[&'static str]) -> CallContext {
     let steps: Vec<_> = path.iter().map(|ident| Step::new(ident, 0, None, Effects::DESTRUCTIVE, None)).collect();
     let place = Place::Absolute(Vec::new());
     let resource = Resource::new(Access::Call, &place, None, false, Some(&steps), None);
