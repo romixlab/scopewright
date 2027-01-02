@@ -16,7 +16,8 @@ use sw_commands::{
     AREA_BYTES_MAX, AreaHold, AreaNoRoom, AreaPictures, FakePhotographer, ForAgents, Framed, ReportPngs, Terminal, TileSeen, Viewer,
 };
 use sw_picture_api::{
-    LanePicture, PICTURE_BYTES_MAX, PICTURE_SIDE_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, SubjectOwned, XyPicture,
+    LanePicture, PICTURE_BYTES_MAX, PICTURE_SIDE_MAX, PictureError, PictureOwned, PictureSize, PictureTheme, Pictures as _, SubjectOwned,
+    TimelinePictureOwned, XyPicture,
 };
 use sw_session_api::Session as _;
 use sw_view_api::{LinkId, View as _};
@@ -32,7 +33,7 @@ pub(crate) const OTHER: TileId = TileId(6);
 /// Where a thing of the test's pictures is.
 const RECT: PictureRect = PictureRect { x: 0, y: 0, width: 2, height: 1 };
 
-const FULL: Percent<u8> = Percent::new(100);
+pub(crate) const FULL: Percent<u8> = Percent::new(100);
 
 /// A program that keeps the lines it is told.
 #[derive(Default)]
@@ -114,7 +115,7 @@ pub(crate) fn shown(bench: &Bench) -> (Shown, Arc<FakePhotographer>) {
     (seat, app)
 }
 
-fn tile(number: u32) -> SubjectOwned {
+pub(crate) fn tile(number: u32) -> SubjectOwned {
     SubjectOwned::Tile(TileNumber(number))
 }
 
@@ -545,7 +546,19 @@ async fn the_pictures_for_a_report_count_and_stay_in_the_app() {
 
 /// The lane of `track` over `span`, a small one.
 fn lane(track: TrackId, span: Option<TimeRange>) -> LanePicture {
-    LanePicture { track, span, width: 800, height: 240 }
+    LanePicture { track, span, width: 800, height: 240, theme: None }
+}
+
+/// The lanes of `tracks` over `span`, dark.
+fn timeline(tracks: &[TrackId], span: Option<TimeRange>) -> TimelinePictureOwned {
+    let tracks = MaxLen::new(tracks.to_vec()).expect("few");
+    TimelinePictureOwned {
+        tracks,
+        span,
+        width: 800,
+        height: 600,
+        theme: Some(PictureTheme::Dark),
+    }
 }
 
 /// A time of the session, in seconds.
@@ -569,9 +582,17 @@ async fn an_agent_has_a_lane_of_its_project_drawn_over_a_span_without_asking() {
         "read as the agent reads it"
     );
 
+    let every = timeline(&[], span);
+    area.take(&Bench::agent(), SubjectOwned::Timeline(every.clone()), FULL).await.expect("drawn");
+    assert_eq!(
+        app.wanted().pop().expect("the picture").view,
+        Framed::Timeline(every),
+        "every lane over the same span"
+    );
+
     let channel = SeriesChannel { run, track, channel: 0 };
     let pair = TrackPair { x: channel, y: channel };
-    let xy = XyPicture { pair, at: Some(at(1)), width: 400, height: 400 };
+    let xy = XyPicture { pair, at: Some(at(1)), width: 400, height: 400, theme: None };
     area.take(&Bench::agent(), SubjectOwned::Xy(xy), FULL).await.expect("drawn");
     assert_eq!(app.wanted().pop().expect("the picture").view, Framed::Xy(xy), "with the playhead at the time asked");
 }
@@ -586,9 +607,11 @@ async fn a_lane_the_agents_project_does_not_hold_and_a_picture_of_nothing_are_re
     let unknown = TrackId(0xdead);
     let refusal = Some(PictureError::Lookup { lookup: LookupError::UnknownTrack });
     assert_eq!(refused(area.take(&cx, SubjectOwned::Lane(lane(unknown, None)), FULL).await), refusal);
+    let lanes = SubjectOwned::Timeline(timeline(&[track, unknown], None));
+    assert_eq!(refused(area.take(&cx, lanes, FULL).await), refusal, "one of them is enough");
     let channel = |track| SeriesChannel { run, track, channel: 0 };
     let pair = TrackPair { x: channel(track), y: channel(unknown) };
-    let xy = XyPicture { pair, at: None, width: 400, height: 400 };
+    let xy = XyPicture { pair, at: None, width: 400, height: 400, theme: None };
     assert_eq!(refused(area.take(&cx, SubjectOwned::Xy(xy), FULL).await), refusal);
 
     let empty = Some(TimeRange { start: at(1), end: at(1) });
@@ -597,8 +620,9 @@ async fn a_lane_the_agents_project_does_not_hold_and_a_picture_of_nothing_are_re
         LanePicture { width: 99, ..lane(track, None) },
         LanePicture { height: PICTURE_SIDE_MAX + 1, ..lane(track, None) },
     ];
-    for lane in nothing {
-        let refused = area.take(&cx, SubjectOwned::Lane(lane), FULL).await.expect_err("nothing to draw");
+    let nothing = nothing.into_iter().map(SubjectOwned::Lane);
+    for lane in nothing.chain([SubjectOwned::Timeline(timeline(&[track], empty))]) {
+        let refused = area.take(&cx, lane.clone(), FULL).await.expect_err("nothing to draw");
         assert_eq!(refused.kind(), Some(ErrorKind::Common), "{lane:?}: {refused:?}");
     }
     assert!(app.wanted().is_empty(), "the app was asked for none of them");

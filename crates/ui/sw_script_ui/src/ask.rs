@@ -144,6 +144,7 @@ const APP_WORDS: [(&str, &str); 32] = [
     ("session.exports.start", "write exported data to a file in the projects folder"),
     ("session.project.save_as", "write the project to a file in the projects folder"),
     ("picture.save", "write a picture to a file in the projects folder"),
+    ("picture.save_window", "write a picture of the whole window to a file in the projects folder"),
     ("picture.video.save", "write a film to a file in the projects folder"),
     ("picture.video.start_with_voice", "film what is on the screen, with your voice"),
     ("picture.video.start_window", "film the whole window"),
@@ -434,6 +435,7 @@ pub(crate) mod tests {
             ("session.exports.start", "write exported data to a file in the projects folder"),
             ("session.project.save_as", "write the project to a file in the projects folder"),
             ("picture.save", "write a picture to a file in the projects folder"),
+            ("picture.save_window", "write a picture of the whole window to a file in the projects folder"),
             ("layouts.export", "write a layout to a file in the layouts folder"),
             ("session.tapes.remove", "call session.tapes.remove"),
         ] {

@@ -149,7 +149,13 @@ fn the_lane_of_a_camera_is_blank_for_an_agent_too() {
     let track = recorded(&session);
     let mut h = crate::ui::app_drawn(session.clone());
     let agent = agent(&session);
-    let lane = SubjectOwned::Lane(LanePicture { track: track.track, span: None, width: 800, height: 240 });
+    let lane = SubjectOwned::Lane(LanePicture {
+        track: track.track,
+        span: None,
+        width: 800,
+        height: 240,
+        theme: None,
+    });
     let (picture, _) = taken(&mut h, &session, (&agent, lane.clone()));
     assert!(is_blanked(&picture), "{:?}", picture.about.blanked);
     allowed(&session, &agent);

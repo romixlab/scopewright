@@ -1,6 +1,6 @@
 //! The session's side of the pictures: each `picture` command becomes an ask that the app answers in its next frames.
 
-use super::{ASKS_MAX, Answer, Order, Shared, Taken};
+use super::{ASKS_MAX, Answer, Order, Shared, SvgTaken, Taken};
 use futures_channel::oneshot;
 use std::sync::{Mutex, Weak};
 use sw_api::sw_picture_api::PictureError;
@@ -17,7 +17,7 @@ pub(super) fn order(shared: &Mutex<Shared>, ctx: &egui::Context, (wanted, answer
         Ok(_) | Err(_) => Some(answer),
     };
     if let Some(answer) = refused {
-        answer.send(Err(PictureError::Busy));
+        answer.refuse(PictureError::Busy);
     }
     ctx.request_repaint();
 }
@@ -26,6 +26,28 @@ pub(super) fn order(shared: &Mutex<Shared>, ctx: &egui::Context, (wanted, answer
 pub(super) struct AppPhotographer {
     pub(super) shared: Weak<Mutex<Shared>>,
     pub(super) ctx: egui::Context,
+}
+
+impl AppPhotographer {
+    /// Orders the picture that is `wanted`, its answer sent as `of` says.
+    fn ordered<W: Send + 'static>(
+        &self,
+        wanted: Wanted,
+        of: impl FnOnce(oneshot::Sender<Result<W, PictureError>>) -> Answer,
+    ) -> BoxFuture<'static, Result<W, PictureError>> {
+        let answered = self.shared.upgrade().map(|shared| {
+            let (answer, answered) = oneshot::channel();
+            order(&shared, &self.ctx, (Order::Of(wanted), of(answer)));
+            answered
+        });
+        Box::pin(async move {
+            match answered {
+                // the app went away with the ask
+                Some(answered) => answered.await.unwrap_or(Err(PictureError::Late)),
+                None => Err(PictureError::Late),
+            }
+        })
+    }
 }
 
 impl Photographer for AppPhotographer {
@@ -42,17 +64,10 @@ impl Photographer for AppPhotographer {
     }
 
     fn photograph(&self, wanted: Wanted) -> BoxFuture<'static, Taken> {
-        let answered = self.shared.upgrade().map(|shared| {
-            let (answer, answered) = oneshot::channel();
-            order(&shared, &self.ctx, (Order::Of(wanted), Answer::Picture(answer)));
-            answered
-        });
-        Box::pin(async move {
-            match answered {
-                // the app went away with the ask
-                Some(answered) => answered.await.unwrap_or(Err(PictureError::Late)),
-                None => Err(PictureError::Late),
-            }
-        })
+        self.ordered(wanted, Answer::Picture)
+    }
+
+    fn draw(&self, wanted: Wanted) -> BoxFuture<'static, SvgTaken> {
+        self.ordered(wanted, Answer::Svg)
     }
 }

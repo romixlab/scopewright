@@ -36,6 +36,8 @@ const LIVE_PASSES: u32 = 300;
 const LIVE_FILM_PASSES: u32 = 4;
 /// The place of the picture of one lane among those of a lane's menu.
 const LANE: usize = 0;
+/// The place of the picture of the timeline there.
+pub(crate) const TIMELINE: usize = 1;
 /// The size first offered for a picture of one lane, in points: at least this wide.
 const LANE_SIZE: egui::Vec2 = egui::vec2(480.0, 240.0);
 
@@ -176,6 +178,60 @@ impl Lanes {
             built: None,
             captures,
         })
+    }
+
+    /// The lanes of `tracks` in the session of `commands`, all that are not hidden where it names none, over `span` or all they
+    /// hold, for a picture without a timeline on screen.
+    ///
+    /// # Errors
+    ///
+    /// When the session holds no recording, or no view can be made of it.
+    pub(crate) fn every(ctx: &egui::Context, commands: &Commands, (tracks, span): (&[TrackId], Option<TimeRange>)) -> Result<Self, String> {
+        let known = commands.captures().lanes().map_err(|e| e.to_string())?;
+        let first = tracks.first().copied().or_else(|| known.facts().next().map(|facts| facts.id));
+        let first = first.ok_or("The project holds no recording yet")?;
+        let mut lanes = Self::alone(ctx, commands, (first, span))?;
+        for facts in known.facts().filter(|_| !tracks.is_empty()) {
+            let of = known.track_of(facts.lane()).track;
+            let lane = lanes.layout.lane_mut(facts.lane());
+            lane.hidden = !tracks.contains(&of);
+            lane.folded &= lane.hidden;
+        }
+        let hull = |track: &TrackId| sw_linked_ui::exporting::source(commands, &lanes.captures, *track).hull();
+        let both = |a: TimeRange, b: TimeRange| TimeRange { start: a.start.min(b.start), end: a.end.max(b.end) };
+        let all = if tracks.is_empty() {
+            lanes.run.map(range)
+        } else {
+            tracks.iter().filter_map(hull).reduce(both)
+        };
+        lanes.of = PictureOf { view: TIMELINE, span: span.or(all), at: None, beside: None };
+        Ok(lanes)
+    }
+
+    /// The lanes of cameras that the picture shows.
+    pub(crate) fn cameras(&self) -> Result<Vec<LaneTrack>, String> {
+        let store = self.captures.store();
+        if self.of.view == LANE {
+            return Ok(Vec::from_iter(sw_camera::is_camera_lane(store, self.lane.track).then_some(self.lane)));
+        }
+        let known = self.captures.lanes().map_err(|e| e.to_string())?;
+        let lanes = known.facts().map(|facts| facts.lane());
+        Ok(lanes.filter(|lane| sw_camera::is_camera_lane(store, known.track_of(*lane).track)).collect())
+    }
+
+    /// Where the bodies of `cameras` are as last drawn, all of `room` where the one lane shown has no place yet.
+    pub(crate) fn bodies(&self, cameras: &[LaneTrack], room: egui::Rect) -> Vec<egui::Rect> {
+        let timeline = self.built.as_ref().map(|built| &built.timeline);
+        if self.of.view == LANE {
+            let body = timeline.and_then(Timeline::bodies_rect).unwrap_or(room);
+            return cameras.iter().map(|_| body).collect();
+        }
+        cameras.iter().filter_map(|lane| timeline?.lane_rect(*lane)).collect()
+    }
+
+    /// The session's name.
+    pub(crate) fn session_name(&self) -> &str {
+        &self.name
     }
 
     /// The span drawn next, where one is set.

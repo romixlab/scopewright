@@ -1,20 +1,21 @@
-//! Pictures of a view drawn for them alone (AI-33): a lane over a span, two series against each other with the playhead
-//! at a time, or a robot in its pose at a time (FILE-36). The main window lays one out at a time, a pass a frame, off screen:
-//! no view of the person moves.
+//! Pictures of a view drawn for them alone (AI-33): a lane or the whole timeline over a span, two series against each other with the
+//! playhead at a time, or a robot in its pose at a time (FILE-36). The main window lays one out at a time, a pass a frame, off
+//! screen: no view of the person moves.
 
 use super::develop::on_picture;
-use super::{ASKS_MAX, Taken};
-use crate::offstage::Offstage;
+use super::named::named;
+use super::vector::{Sheet, refused};
+use super::{ASKS_MAX, Answer};
+use crate::offstage::{Offstage, theme_of};
 use egui::{Rect, Vec2};
 use egui_wgpu::RenderState;
-use futures_channel::oneshot;
 use std::collections::VecDeque;
 use sw_api::sw_api_types::{
     Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, WidgetSeenOwned, cut_list, cut_text,
 };
-use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
+use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize, PictureTheme};
 use sw_commands::{Commands, Develop, Framed, Wanted};
-use sw_export_ui::{Photo, PhotoSize, Pixels, write_png};
+use sw_export_ui::{OverSvg, Photo, PhotoSize, Pixels, Shapes, write_png};
 use sw_timeline_ui::Looked;
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Percent};
@@ -22,13 +23,18 @@ use ww_si::{Bytes, Count, Percent};
 /// The colours of a pixel and how much it covers.
 const CHANNELS: usize = 4;
 
+/// The pixels of a point in an SVG at a scale of 100 %, where something has no shape: those of a fine screen.
+const SVG_PIXELS_PER_POINT: f32 = 2.0;
+/// Most pixels drawn for an SVG: 64 MiB, and as much again on their way.
+const SVG_PIXELS_MAX: usize = 16_777_216;
+
 /// A view to draw, its size in points and the scale asked.
 type Sized = (Offstage, Vec2, Percent<u8>);
 
 /// The pictures drawn off screen, in the order they were asked.
 #[derive(Default)]
 pub(super) struct Alone {
-    waiting: VecDeque<(Wanted, oneshot::Sender<Taken>)>,
+    waiting: VecDeque<(Wanted, Answer)>,
     drawing: Option<Drawing>,
 }
 
@@ -36,20 +42,22 @@ pub(super) struct Alone {
 struct Drawing {
     portrait: Offstage,
     photo: Photo,
+    /// Its size in points.
+    points: Vec2,
     /// The pixels of a point.
     scale: f32,
     /// Whoever gets it may not see the frames of cameras.
     hides_cameras: bool,
-    answer: oneshot::Sender<Taken>,
+    answer: Answer,
 }
 
 impl Alone {
     /// Draws what is `wanted` once those before it are done.
-    pub(super) fn add(&mut self, wanted: Wanted, answer: oneshot::Sender<Taken>) {
+    pub(super) fn add(&mut self, wanted: Wanted, answer: Answer) {
         if self.waiting.len() < ASKS_MAX {
             self.waiting.push_back((wanted, answer));
         } else {
-            let _unheard = answer.send(Err(PictureError::Busy));
+            answer.refuse(PictureError::Busy);
         }
     }
 
@@ -60,25 +68,18 @@ impl Alone {
         if self.drawing.is_none()
             && let Some((wanted, answer)) = self.waiting.pop_front()
         {
-            match state.ok_or(PictureError::NotDrawn).and_then(|state| begin((ctx, state), commands, &wanted)) {
-                Ok((portrait, photo, scale)) => {
+            match state
+                .ok_or(PictureError::NotDrawn)
+                .and_then(|state| begin((ctx, state), commands, (&wanted, matches!(answer, Answer::Svg(_)))))
+            {
+                Ok((portrait, photo, PhotoSize { points, scale, .. })) => {
                     let hides_cameras = !wanted.cameras.sees(Some(wanted.session));
-                    self.drawing = Some(Drawing { portrait, photo, scale, hides_cameras, answer });
+                    self.drawing = Some(Drawing { portrait, photo, points, scale, hides_cameras, answer });
                 }
-                Err(why) => {
-                    let _unheard = answer.send(Err(why));
-                }
+                Err(why) => answer.refuse(why),
             }
         }
-        if let Some(mut drawing) = self.drawing.take() {
-            match drawing.photo.frame(ctx, &mut drawing.portrait) {
-                Ok(None) => self.drawing = Some(drawing),
-                Ok(Some(pixels)) => drawing.done(ctx, pixels),
-                Err(why) => {
-                    let _unheard = drawing.answer.send(Err(not_drawn(&why)));
-                }
-            }
-        }
+        self.drawing = self.drawing.take().and_then(|drawing| drawing.go_on(ctx));
         if self.drawing.is_some() || !self.waiting.is_empty() {
             ctx.request_repaint();
         }
@@ -86,40 +87,95 @@ impl Alone {
 }
 
 impl Drawing {
-    /// Answers with the work that packs `pixels`.
-    fn done(self, ctx: &egui::Context, pixels: Pixels) {
+    /// Goes on with it by a pass; `None` once it is answered.
+    fn go_on(mut self, ctx: &egui::Context) -> Option<Self> {
+        let (photo, portrait) = (&mut self.photo, &mut self.portrait);
+        let went = if matches!(self.answer, Answer::Svg(_)) {
+            let shapes = photo.shapes(ctx, portrait).map_err(|why| refused(&why));
+            shapes.map(|shapes| shapes.map(Done::Shapes))
+        } else {
+            let pixels = photo.frame(ctx, portrait).map_err(|why| not_drawn(&why));
+            pixels.map(|pixels| pixels.map(Done::Pixels))
+        };
+        match went {
+            Ok(None) => return Some(self),
+            Ok(Some(done)) => self.done(ctx, done),
+            Err(why) => self.answer.refuse(why),
+        }
+        None
+    }
+
+    /// Answers with the work that packs or writes what was `done`.
+    fn done(self, ctx: &egui::Context, done: Done) {
         let looked = self.portrait.looked(ctx);
         let (title, scale) = (self.portrait.title().to_owned(), self.scale);
         let cameras: Vec<Rect> = looked.iter().filter(|_| self.hides_cameras).flat_map(Looked::cameras).collect();
         let joints = self.portrait.joints();
-        let develop: Develop = Box::new(move || {
-            let shown = Shown { looked, joints, cameras: &cameras };
-            packed(pixels, shown, (&title, scale))
-        });
-        let _unheard = self.answer.send(Ok(develop));
+        match (self.answer, done) {
+            (Answer::Picture(answer), Done::Pixels(pixels)) => {
+                let develop: Develop = Box::new(move || {
+                    let shown = Shown { looked, joints, cameras: &cameras };
+                    packed(pixels, shown, (&title, scale))
+                });
+                let _unheard = answer.send(Ok(develop));
+            }
+            (Answer::Svg(answer), Done::Shapes(Shapes { drawing, pixels })) => {
+                // a pixel a point: the names have their places in points
+                let about = about(Shown { looked, joints, cameras: &cameras }, (&title, 1.0));
+                // the lanes of cameras were drawn blank
+                let over = OverSvg { named: named(&about, 1.0, Vec::new()), blank: Vec::new() };
+                let _unheard = answer.send(Ok(Sheet { drawing, size: self.points, title, over }.develop(pixels)));
+            }
+            (answer, _) => answer.refuse(PictureError::NotDrawn),
+        }
     }
 }
 
-/// Starts to draw what is `wanted` in the window of `ctx`, read as its caller reads it.
+/// What was drawn of a view.
+enum Done {
+    /// Its pixels.
+    Pixels(Pixels),
+    /// Its shapes, for an SVG.
+    Shapes(Shapes),
+}
+
+/// Starts to draw what is `wanted`, for an SVG with `is_svg`, in the window of `ctx`, read as its caller reads it.
 fn begin(
     (ctx, state): (&egui::Context, &RenderState),
     commands: &Commands,
-    wanted: &Wanted,
-) -> Result<(Offstage, Photo, f32), PictureError> {
+    (wanted, is_svg): (&Wanted, bool),
+) -> Result<(Offstage, Photo, PhotoSize), PictureError> {
     // `None` once the project closed: what was checked is of that one
     let commands = commands.of_project(wanted.connection, wanted.project).ok_or(PictureError::Late)?;
     let (mut portrait, points, asked) = portrait(ctx, &commands, wanted)?;
-    let scale = scale_of(points, asked);
-    let size = PhotoSize { points, scale, theme: None };
+    let (per_point, pixels_max) = if is_svg {
+        (SVG_PIXELS_PER_POINT, SVG_PIXELS_MAX)
+    } else {
+        (1.0, PICTURE_PIXELS_MAX)
+    };
+    let scale = scale_of(points, per_point * f32::from(asked.get()) / 100.0, pixels_max);
+    let size = PhotoSize { points, scale, theme: theme_of(theme(&wanted.view)) };
     let of = portrait.picture();
     let photo = Photo::begin((ctx, state), (of, size), String::new(), &mut portrait).map_err(|why| not_drawn(&why))?;
-    Ok((portrait, photo, scale))
+    Ok((portrait, photo, size))
+}
+
+/// The colours `view` was asked in.
+fn theme(view: &Framed) -> Option<PictureTheme> {
+    match view {
+        Framed::Lane(lane) => lane.theme,
+        Framed::Timeline(timeline) => timeline.theme,
+        Framed::Xy(xy) => xy.theme,
+        Framed::Robot(robot) => robot.theme,
+        Framed::Track(_) | Framed::Tile { .. } | Framed::Window => None,
+    }
 }
 
 /// The view that is `wanted`.
 fn portrait(ctx: &egui::Context, commands: &Commands, wanted: &Wanted) -> Result<Sized, PictureError> {
     let size = match &wanted.view {
         Framed::Lane(lane) => (lane.width, lane.height),
+        Framed::Timeline(timeline) => (timeline.width, timeline.height),
         Framed::Xy(xy) => (xy.width, xy.height),
         Framed::Robot(robot) => (robot.width, robot.height),
         Framed::Track(_) | Framed::Tile { .. } | Framed::Window => return Err(PictureError::NotDrawn),
@@ -127,19 +183,19 @@ fn portrait(ctx: &egui::Context, commands: &Commands, wanted: &Wanted) -> Result
     let made = Offstage::of(ctx, commands, &wanted.view).ok_or(PictureError::NotDrawn)?;
     let mut portrait = made.map_err(|why| not_drawn(&why))?;
     if !wanted.cameras.sees(Some(wanted.session)) {
-        portrait = portrait.without_cameras();
+        portrait = portrait.without_cameras().map_err(|why| not_drawn(&why))?;
     }
     Ok((portrait, egui::vec2(f32::from(size.0), f32::from(size.1)), wanted.scale))
 }
 
-/// The pixels of a point: `asked`, less where `points` would pass the most pixels of a picture.
-fn scale_of(points: Vec2, asked: Percent<u8>) -> f32 {
-    let most = (PICTURE_PIXELS_MAX as f32 / (points.x * points.y)).sqrt();
-    (f32::from(asked.get()) / 100.0).min(most)
+/// The pixels of a point: `asked`, less where `points` would pass `pixels_max`.
+fn scale_of(points: Vec2, asked: f32, pixels_max: usize) -> f32 {
+    let most = (pixels_max as f32 / (points.x * points.y)).sqrt();
+    asked.min(most)
 }
 
 /// The error of a view that was not drawn; the log says `why`.
-fn not_drawn(why: &str) -> PictureError {
+pub(super) fn not_drawn(why: &str) -> PictureError {
     let why = cut_text::<96>(why);
     logweaver_marks::warn!(name: "picture.undrawn", "a picture was not drawn: {why}", why: str = why.as_str());
     PictureError::NotDrawn
@@ -220,12 +276,11 @@ fn halved(pixels: &Pixels) -> Option<Pixels> {
 mod tests {
     use super::{PICTURE_PIXELS_MAX, Pixels, halved, scale_of};
     use egui::vec2;
-    use ww_si::Percent;
 
     #[test]
     fn a_picture_past_the_most_pixels_is_drawn_smaller_and_a_small_one_as_asked() {
-        assert!((scale_of(vec2(800.0, 300.0), Percent::new(50)) - 0.5).abs() < 1e-6);
-        let scale = scale_of(vec2(4096.0, 4096.0), Percent::new(100));
+        assert!((scale_of(vec2(800.0, 300.0), 0.5, PICTURE_PIXELS_MAX) - 0.5).abs() < 1e-6);
+        let scale = scale_of(vec2(4096.0, 4096.0), 1.0, PICTURE_PIXELS_MAX);
         assert!(4096.0 * 4096.0 * scale * scale <= PICTURE_PIXELS_MAX as f32 * 1.001, "drawn at {scale}");
     }
 

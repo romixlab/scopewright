@@ -77,6 +77,7 @@ fn taken(h: &mut App, session: &TestSession, (cx, milliseconds): (&CallContext, 
         at: Some(at(milliseconds)),
         width: 320,
         height: 240,
+        theme: None,
     };
     let served = session.served();
     while_drawn(h, served.picture().take(cx, SubjectOwned::Robot(robot), Percent::new(100))).expect("a picture")

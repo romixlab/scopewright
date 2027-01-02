@@ -70,7 +70,7 @@ pub(crate) fn filmed(bench: &Bench) -> (sw_agent::Shown, Arc<FakeVideographer>) 
 
 /// The whole lane of `track`.
 fn lane(track: TrackId) -> SceneOwned {
-    let picture = LanePicture { track, span: None, width: 640, height: 200 };
+    let picture = LanePicture { track, span: None, width: 640, height: 200, theme: None };
     SceneOwned::Lane { picture, follows: None }
 }
 
@@ -562,7 +562,7 @@ async fn what_cannot_be_drawn_is_refused_before_a_job_starts() {
     assert_eq!(refused(video.render(&cx, lane(nowhere), DRAWN).await), unknown);
     let heard = Rendering { sound: SceneSound::Of(nowhere), ..DRAWN };
     assert_eq!(refused(video.render(&cx, lane(own), heard).await), unknown, "nor is one heard");
-    let picture = LanePicture { track: own, span: None, width: 4096, height: 4096 };
+    let picture = LanePicture { track: own, span: None, width: 4096, height: 4096, theme: None };
     let large = video.render(&cx, SceneOwned::Lane { picture, follows: None }, DRAWN).await;
     assert_eq!(refused(large), Some(VideoError::Picture { picture: PictureError::TooBig }));
     let none = Rendering { rate: Count::new(0), ..DRAWN };

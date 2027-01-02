@@ -142,10 +142,11 @@ pub(crate) fn names_one_device(key: &str) -> bool {
 /// The commands no yes is kept for, and that no kept one covers: a picture or a film of what is marked private or of the whole
 /// window, a film with the voice of the person, the frames of the cameras of a project,
 /// another release in the place of this one, and another firmware in a device.
-const GUARDED: [&str; 8] = [
+const GUARDED: [&str; 9] = [
     "camera.see_frames",
     "firmware.update",
     "picture.private_tile",
+    "picture.save_window",
     "picture.video.start_private_tile",
     "picture.video.start_window",
     "picture.video.start_with_voice",

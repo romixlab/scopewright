@@ -324,6 +324,7 @@ fn what(ctx: &Context, of: SubjectOwned) -> String {
         }
         SubjectOwned::Track(_) | SubjectOwned::Lane(_) => "a lane".to_owned(),
         SubjectOwned::Area(_) => "an area you drew".to_owned(),
+        SubjectOwned::Timeline(_) => "the timeline".to_owned(),
         SubjectOwned::Xy(_) => "an XY view".to_owned(),
         SubjectOwned::Robot(_) => "a robot".to_owned(),
         SubjectOwned::Unknown(_) => "a part of the app".to_owned(),

@@ -66,6 +66,7 @@ mod page_saves;
 mod pages;
 mod picture;
 mod pictures_alone;
+mod pictures_svg;
 mod project_layout;
 mod project_settings;
 mod projects;

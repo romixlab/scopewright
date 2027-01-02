@@ -99,6 +99,10 @@ fn calls(bench: &Bench, path: &'static str) -> tokio::task::JoinHandle<()> {
             "layouts.rename" => drop(served.layouts().rename(&cx, crate::session::name("a"), crate::session::name("b")).await),
             "picture.private_tile" => drop(served.picture().private_tile(&cx, shell, TileNumber(4), full).await),
             "picture.window" => drop(served.picture().window(&cx, full).await),
+            "picture.save_window" => {
+                let path = MaxLen::new("window.svg".to_owned()).expect("short");
+                drop(served.picture().save_window(&cx, full, path).await);
+            }
             "updates.switch" => drop(served.updates().switch(&cx, MaxLen::new("0.1.0".to_owned()).expect("short")).await),
             _ => panic!("{path} is none of these"),
         }
@@ -124,7 +128,7 @@ async fn a_picture_of_the_window_and_another_release_ask_whatever_is_kept() {
         actors.answer(&Bench::person(), asked.id, AnswerOwned::Always).await.expect("kept");
         call.await.expect("it ends");
     }
-    for path in ["picture.private_tile", "picture.window", "updates.switch"] {
+    for path in ["picture.private_tile", "picture.save_window", "picture.window", "updates.switch"] {
         let call = calls(&bench, path);
         let asked = bench.pending().await.remove(0);
         assert_eq!(asked.path.as_str(), path);
@@ -200,6 +204,6 @@ fn every_command_that_saves_or_sends_is_decided_for_kept_yeses() {
     // the gate refuses these to all but the person, so no yes is asked for them
     found.retain(|path| !path.starts_with("share."));
     let (guarded, covered): (BTreeSet<_>, BTreeSet<_>) = found.into_iter().partition(|path| is_guarded(path));
-    assert_eq!(guarded.len(), 8, "{guarded:?}");
+    assert_eq!(guarded.len(), 9, "{guarded:?}");
     assert_eq!(covered, COVERED.map(str::to_owned).into(), "a new command is decided on purpose");
 }

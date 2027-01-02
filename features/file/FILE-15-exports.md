@@ -35,7 +35,7 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
   - crates/ui/sw_timeline_ui/tests/it/pictures.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_export.rs
-related: [DATA-4, DATA-20, TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, FILE-25, FILE-27, CAN-3, GPIO-3]
+related: [DATA-4, DATA-20, TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, FILE-25, FILE-27, FILE-41, CAN-3, GPIO-3]
 agents:
   area: files
   can: Write samples, events, CAN frames, logic levels, spectra or tables to files such as CSV, Excel, JSON, WAV or VCD.

@@ -198,6 +198,7 @@ fn what_cannot_be_kept_says_why() {
         (sends(typed), NotKept::NoAgent),
         (Call { path: "picture.window", ..app_call }, NotKept::Guarded),
         (Call { path: "picture.private_tile", ..app_call }, NotKept::Guarded),
+        (Call { path: "picture.save_window", ..app_call }, NotKept::Guarded),
         (Call { path: "updates.switch", effects: Effects::PERSIST, ..app_call }, NotKept::Guarded),
     ];
     for (call, why) in cases {

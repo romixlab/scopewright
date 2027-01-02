@@ -1,14 +1,16 @@
-//! A view drawn for a picture alone, on no screen (AI-33): the lane of a track over a span, or two series against each
-//! other with the playhead at a time. `picture.take` asks the app for it; no view of the person moves, and none is needed.
+//! A view drawn for a picture alone, on no screen (AI-33): the lane of a track or the whole timeline over a span, or two
+//! series against each other with the playhead at a time. `picture.take` asks the app for it; no view of the person moves, and
+//! none is needed.
 //! A film of recorded time (PLAT-83) moves the playhead of one from frame to frame.
 
-use crate::lanes_picture::Lanes;
+use crate::lanes_picture::{Lanes, TIMELINE};
 use crate::looked::{Looked, On, whole};
 use crate::xy::Path;
 use sw_api::sw_picture_api::video::SceneOwned;
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackPair};
 use sw_capture::Tick;
+use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, PictureOf, Readiness, RenderState};
 use sw_linked_ui::exporting::ticks;
@@ -21,8 +23,8 @@ pub struct Portrait {
     of: PictureOf,
     /// What moves with the playhead of a film; `None` of a picture.
     film: Option<Film>,
-    /// It is the lane of a camera whose frames are not to be seen: its lane is blank.
-    is_blank: bool,
+    /// The lanes of cameras whose frames are not to be seen: each is blank.
+    blank: Vec<LaneTrack>,
 }
 
 /// What the lane of a camera is filled with that is not to be seen.
@@ -74,7 +76,27 @@ impl Portrait {
             view: View::Lane(Box::new(lanes)),
             of: PictureOf { view: 0, span: Some(span), at: None, beside: None },
             film: None,
-            is_blank: false,
+            blank: Vec::new(),
+        })
+    }
+
+    /// The lanes of `tracks` in the session of `commands` above each other, all that are not hidden where it names none, over
+    /// `span` or all they hold.
+    ///
+    /// # Errors
+    ///
+    /// In words, when there is nothing to draw, as of [Self::of_lane].
+    pub fn of_timeline(ctx: &egui::Context, commands: &Commands, (tracks, span): (&[TrackId], Option<TimeRange>)) -> Result<Self, String> {
+        let lanes = Lanes::every(ctx, commands, (tracks, span))?;
+        let span = lanes.span().ok_or("The lanes hold no recording yet")?;
+        ticks(span).filter(|span| !span.is_instant()).ok_or("The span has no length")?;
+        Ok(Self {
+            commands: commands.clone(),
+            title: format!("{} timeline", lanes.session_name()),
+            view: View::Lane(Box::new(lanes)),
+            of: PictureOf { view: TIMELINE, span: Some(span), at: None, beside: None },
+            film: None,
+            blank: Vec::new(),
         })
     }
 
@@ -92,7 +114,7 @@ impl Portrait {
             view: View::Xy(Box::new(path)),
             of: PictureOf { view: 0, span: None, at: None, beside: None },
             film: None,
-            is_blank: false,
+            blank: Vec::new(),
         })
     }
 
@@ -117,14 +139,17 @@ impl Portrait {
         Ok(Self { of, film: Some(film), ..made })
     }
 
-    /// The same, blank where it is the lane of a camera: whoever gets it may not see frames (CAM-3).
-    #[must_use]
-    pub fn without_cameras(self) -> Self {
-        let is_blank = match &self.view {
-            View::Lane(lanes) => sw_camera::is_camera_lane(self.commands.captures().store(), lanes.track()),
-            View::Xy(_) => false,
+    /// The same, the lanes of cameras blank: whoever gets it may not see frames (CAM-3).
+    ///
+    /// # Errors
+    ///
+    /// In words, when the lanes cannot be told apart.
+    pub fn without_cameras(self) -> Result<Self, String> {
+        let blank = match &self.view {
+            View::Lane(lanes) => lanes.cameras()?,
+            View::Xy(_) => Vec::new(),
         };
-        Self { is_blank, ..self }
+        Ok(Self { blank, ..self })
     }
 
     /// Moves the playhead, and the view where it follows; the next pass draws it so.
@@ -209,12 +234,10 @@ impl DrawsPicture for Portrait {
             View::Lane(lanes) => lanes.draw(ui, state),
             View::Xy(path) => path.draw(ui, state),
         };
-        if self.is_blank
-            && let View::Lane(lanes) = &self.view
-        {
-            let bodies = lanes.drawn().and_then(|(built, _)| built.timeline.bodies_rect());
-            // before the lane has a place nothing is told of it, so all is blank
-            ui.painter().rect_filled(bodies.unwrap_or(ui.max_rect()), 0.0, BLANK);
+        if let View::Lane(lanes) = &self.view {
+            for body in lanes.bodies(&self.blank, ui.max_rect()) {
+                ui.painter().rect_filled(body, 0.0, BLANK);
+            }
         }
         ready
     }

@@ -187,7 +187,13 @@ fn a_lane_drawn_off_screen_has_nothing_of_a_preview() {
     open(&mut h, &session, Box::new(LivePreview::default()));
     let agent = agent(&session);
     allowed(&session, &agent);
-    let lane = SubjectOwned::Lane(LanePicture { track: track.track, span: None, width: 800, height: 240 });
+    let lane = SubjectOwned::Lane(LanePicture {
+        track: track.track,
+        span: None,
+        width: 800,
+        height: 240,
+        theme: None,
+    });
     let (picture, pink) = taken(&mut h, &session, (&agent, lane));
     assert_eq!(pink, 0.0);
     assert!(!is_blanked(&picture), "{:?}", picture.about.blanked);

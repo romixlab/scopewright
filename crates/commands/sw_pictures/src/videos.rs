@@ -218,7 +218,7 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
             SubjectOwned::Area(area) => self.area(area, viewer),
             SubjectOwned::Track(track) => Ok(FilmOf::Track(track)),
             SubjectOwned::Tile(tile) => Ok(FilmOf::Tile { tile, title: None }),
-            SubjectOwned::Lane(_) | SubjectOwned::Xy(_) | SubjectOwned::Robot(_) => {
+            SubjectOwned::Lane(_) | SubjectOwned::Timeline(_) | SubjectOwned::Xy(_) | SubjectOwned::Robot(_) => {
                 Err(invalid(0, "`render` draws a view that is not on screen"))
             }
             SubjectOwned::Unknown(_) => Err(invalid(0, "a kind of subject this version does not know")),

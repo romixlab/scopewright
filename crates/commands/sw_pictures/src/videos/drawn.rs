@@ -61,7 +61,13 @@ mod tests {
 
     #[test]
     fn a_frame_has_a_limit_of_pixels() {
-        let picture = LanePicture { track: TrackId(1), span: None, width: 1920, height: 1080 };
+        let picture = LanePicture {
+            track: TrackId(1),
+            span: None,
+            width: 1920,
+            height: 1080,
+            theme: None,
+        };
         let scene = SceneOwned::Lane { picture, follows: None };
         assert!(!is_too_big(&scene, Percent::new(200)), "3840 x 2160");
         let wider = SceneOwned::Lane { picture: LanePicture { width: 1921, ..picture }, follows: None };

@@ -21,14 +21,18 @@ mod running;
 mod saving;
 mod settings;
 mod span;
+mod svg;
 mod window;
 mod windows;
 
 pub use egui_wgpu::RenderState;
-pub use eventfull_export_picture::{PictureFact, Pixels, Readiness, write_png};
+pub use eventfull_export_picture::{Drawing, PictureFact, Pixels, Readiness, write_png};
 pub use model::{copy, table_facts};
-pub use photo::{Photo, PhotoSize};
+pub use photo::{Photo, PhotoSize, Shapes};
 pub use picture::DrawsPicture;
 pub use request::{ExportRequest, ExportSource, FilmView, First, PictureOf, PictureRequest, PictureView, RunChoice, ViewSpans};
 pub use saving::{SavePicker, file_name, picker, set_picker};
+#[cfg(not(target_arch = "wasm32"))]
+pub use svg::Raster;
+pub use svg::{Named, NamedKind, OverSvg, SvgError, cut, svg_text};
 pub use windows::ExportWindows;
