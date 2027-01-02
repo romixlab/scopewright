@@ -1,6 +1,6 @@
 //! A capture written as a run of its own: one lane of all its channels, and the marks of where it was taken and triggered.
 
-use crate::bank::{Turns, channels_of, lane_def, pieces};
+use crate::bank::{Channels, Turns, channels_of, lane_def, pieces};
 use crate::rate::{period, tick};
 use core::fmt;
 use core::future::poll_fn;
@@ -116,7 +116,7 @@ pub fn lane_label(analyzer: &str, channels: &[Index<Channel, u8>]) -> String {
 pub struct TakeWriter {
     runs: StoreRecordings,
     out: StoreOutput,
-    channels: Count<Channel, u32>,
+    channels: Channels,
     turns: Turns,
     /// What each channel is after the last sample written.
     levels: BankLevels,
@@ -142,6 +142,7 @@ impl TakeWriter {
         may_write: impl Fn(Bytes<u64>) -> bool + Send + Sync + 'static,
     ) -> Result<Self, TakeError> {
         let period = period(lane.rate).ok_or(TakeError::Shape)?;
+        let channels = channels_of(lane).ok_or(TakeError::Shape)?;
         let defs = [lane_def(lane, (LANE.get(), CLOCK)).ok_or(TakeError::Shape)?, marks_def(lane)];
         let levels = BankLevels::unknown(shape_of(&defs[0])?);
         let clock = clock_to_tape(CLOCK, &run.clock);
@@ -157,8 +158,8 @@ impl TakeWriter {
         Ok(Self {
             runs,
             out,
-            channels: channels_of(lane),
-            turns: Turns::new(channels_of(lane)),
+            channels,
+            turns: Turns::new(channels),
             levels,
             next_item: ItemNum::ZERO,
             written: 0,
