@@ -12,7 +12,7 @@ use wire_weaver::CallContext;
 
 use crate::keep::{close_window, until, while_drawn, window_commands};
 use crate::keep_now::{App, record_ruled, ruled, stop};
-use crate::quit_ask::{answer, closes};
+use crate::quit_ask::{answer as click, closes};
 use crate::settled::TestSession;
 use crate::tabs::at;
 
@@ -46,6 +46,13 @@ fn unwritten(session: &TestSession) -> Option<Unwritten> {
     let served = session.served();
     let storage = futures_lite::future::block_on(served.session().project().storage(&CallContext::local()));
     storage.expect("readable").unwritten
+}
+
+/// Answers the ask with `button` once it is there and has its size: a click beside it would cancel.
+fn answer(h: &mut App, button: &str) {
+    until(h, "the ask has the button", |h| h.query_by_label(button).is_some());
+    h.run_steps(4);
+    click(h, button);
 }
 
 /// Waits for the ask about the full disk; the bytes it names.
@@ -114,5 +121,5 @@ fn a_close_on_a_full_disk_loses_the_data_only_after_a_second_click() {
     until(&mut h, "the project closed", |_| {
         session.commands().session_info(sw_commands::SESSION).is_some_and(|info| info.path.is_none())
     });
-    assert!(h.query_by_label(ASK_FULL_TITLE).is_none(), "nothing is asked any more");
+    until(&mut h, "nothing is asked any more", |h| h.query_by_label(ASK_FULL_TITLE).is_none());
 }

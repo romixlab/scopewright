@@ -46,15 +46,17 @@ pub(super) fn text(data: &Unwritten, path: Option<&str>) -> String {
 
 /// How far the write of `data` is, from 0 to 1.
 pub(super) fn done(data: &Unwritten) -> f32 {
-    let of = data.of.get().max(1);
+    let of = data.of.get();
     let permille = of.saturating_sub(data.left.get()).saturating_mul(1_000).checked_div(of).unwrap_or(0);
     f32::from(u16::try_from(permille).unwrap_or(1_000)) / 1_000.0
 }
 
 impl Keeper {
-    /// What ended recordings of the session hold in RAM only, as last read.
+    /// What ended recordings of the session hold in RAM only, as last read, while it is written or once the disk refused it. Before
+    /// that it waits for the next save as any change does.
     pub(super) fn unwritten(&self) -> Option<Unwritten> {
-        self.shown.as_ref().and_then(|shown| shown.storage.unwritten)
+        let data = self.shown.as_ref().and_then(|shown| shown.storage.unwritten);
+        data.filter(|data| data.writing || data.missing.is_some())
     }
 
     /// The part of the ask about `data`.

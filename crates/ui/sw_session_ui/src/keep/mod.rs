@@ -176,7 +176,7 @@ impl Keeper {
         self.shown.as_ref().is_some_and(|shown| shown.info.unsaved)
     }
 
-    /// Data of an ended recording is in RAM only, and nothing writes it now.
+    /// The disk refused data of an ended recording, and nothing writes it now.
     fn waits_for_room(&self) -> bool {
         self.unwritten().is_some_and(|data| !data.writing)
     }
