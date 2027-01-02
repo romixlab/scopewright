@@ -45,6 +45,8 @@ ww_si = { workspace = true, features = ["std"] }
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 eventfull_headless = { workspace = true }
+# the layout that draws the lanes of a test as icons
+eventfull_view = { workspace = true }
 futures-lite = { workspace = true }
 # the runtime of the panels' calls, settled by hand
 im_promise = { workspace = true, features = ["test-support"] }
