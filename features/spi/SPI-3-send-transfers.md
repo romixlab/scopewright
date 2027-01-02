@@ -6,7 +6,7 @@ summary: Transfers sent on an SPI bus of a device, by a person, a script or an a
 code:
   - crates/domain/sw_spi/src/bus.rs
   - crates/domain/sw_spi/src/call.rs
-  - crates/domain/sw_commands/src/bus_calls.rs
+  - crates/commands/sw_commands/src/bus_calls.rs
   - crates/domain/sw_session/src/buses.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/spi_send.rs

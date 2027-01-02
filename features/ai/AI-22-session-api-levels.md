@@ -4,7 +4,7 @@ title: Session API levels
 status: done
 summary: The `session` area holds the process's sessions and one level per concern of the caller's session, each name without its area's prefix.
 code:
-  - crates/domain/sw_commands/src/session
+  - crates/commands/sw_commands/src/session
   - crates/faces/sw_mcp/src/catalogue.rs
 tests:
   - crates/faces/sw_mcp/tests/it/catalogue.rs

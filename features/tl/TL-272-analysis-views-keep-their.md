@@ -4,7 +4,7 @@ title: Analysis views keep their project
 status: done
 summary: A table, histogram or XY view keeps reading its own project's track when another project comes to the front.
 code:
-  - crates/domain/sw_commands/src/window.rs
+  - crates/commands/sw_commands/src/window.rs
   - crates/ui/sw_linked_ui/src/linked.rs
 tests:
   - crates/product/scopewright/tests/it/analysis.rs

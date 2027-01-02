@@ -4,7 +4,7 @@ title: Import asks where
 status: done
 summary: File, Import asks where the picked file goes before it reads it, with the places a drop on a lane offers.
 code:
-  - crates/domain/sw_sound_commands/src/onto.rs
+  - crates/commands/sw_sound_commands/src/onto.rs
   - crates/ui/sw_timeline_ui/src/glide.rs
   - crates/ui/sw_session_ui/src/open/reads.rs
   - crates/ui/sw_session_ui/src/open/native.rs

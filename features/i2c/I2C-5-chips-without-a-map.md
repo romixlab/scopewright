@@ -9,7 +9,7 @@ code:
   - crates/foundation/sw_regmap/src/file/mod.rs
   - crates/ui/sw_i2c_ui/src/grid.rs
   - crates/ui/sw_i2c_ui/src/naming.rs
-  - crates/domain/sw_library/src/regmaps.rs
+  - crates/commands/sw_library/src/regmaps.rs
   - crates/domain/sw_i2c/src/maps.rs
 tests:
   - crates/foundation/sw_regmap/tests/it/chip_map.rs

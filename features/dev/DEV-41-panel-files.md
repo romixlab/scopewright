@@ -15,13 +15,13 @@ code:
   - crates/domain/sw_panel_files/src/condition.rs
   - crates/domain/sw_panel_files/src/allow.rs
   - crates/contracts/sw_panels_api/src/lib.rs
-  - crates/domain/sw_panel_commands/src/lib.rs
-  - crates/domain/sw_panel_commands/src/open.rs
-  - crates/domain/sw_panel_commands/src/acts.rs
-  - crates/domain/sw_panel_commands/src/check.rs
-  - crates/domain/sw_commands/src/panels_host.rs
+  - crates/commands/sw_panel_commands/src/lib.rs
+  - crates/commands/sw_panel_commands/src/open.rs
+  - crates/commands/sw_panel_commands/src/acts.rs
+  - crates/commands/sw_panel_commands/src/check.rs
+  - crates/commands/sw_commands/src/panels_host.rs
   - crates/domain/sw_tree/src/items.rs
-  - crates/domain/sw_commands/src/panel_files.rs
+  - crates/commands/sw_commands/src/panel_files.rs
   - crates/ui/sw_device_panels/src/device/items.rs
   - crates/ui/sw_panel_files_ui/src/tile.rs
   - crates/ui/sw_panel_files_ui/src/view.rs

@@ -39,32 +39,35 @@ impl Sources {
     /// [`Error::File`] and [`Error::TooLarge`], of the first file that cannot be read.
     pub fn read(root: &Path) -> Result<Self, Error> {
         let site = root.join("site");
-        let mut assets = BTreeMap::new();
-        for path in files(&site.join("assets"))? {
-            assets.insert(name(&path), read(&path)?);
-        }
+        let mut assets = by_name(&site.join("assets"), read)?;
         for logo in LOGOS {
             assets.insert(logo.to_owned(), read(&root.join("assets/logo/trigger").join(logo))?);
-        }
-        let mut pages = BTreeMap::new();
-        for path in files(&site.join("pages"))? {
-            pages.insert(name(&path), text(&path)?);
-        }
-        let mut features = Vec::new();
-        for area in entries(&root.join("features"))?.into_iter().filter(|path| path.is_dir()) {
-            let files = files(&area)?.into_iter().filter(|path| path.extension().is_some_and(|kind| kind == "md"));
-            features.extend(files.map(|path| text(&path)).collect::<Result<Vec<_>, _>>()?);
         }
         Ok(Self {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             layout: text(&site.join("layout.html"))?,
-            pages,
+            pages: by_name(&site.join("pages"), text)?,
             assets,
-            features,
+            features: features(&root.join("features"))?,
             changelog: text(&root.join("CHANGELOG.md"))?,
             readme: text(&root.join("README.md"))?,
         })
     }
+}
+
+/// What `read` makes of each file in `folder`, by the file's name.
+fn by_name<T>(folder: &Path, read: impl Fn(&Path) -> Result<T, Error>) -> Result<BTreeMap<String, T>, Error> {
+    files(folder)?.iter().map(|path| Ok((name(path), read(path)?))).collect()
+}
+
+/// The feature files in the areas of `folder`.
+fn features(folder: &Path) -> Result<Vec<String>, Error> {
+    let mut found = Vec::new();
+    for area in entries(folder)?.into_iter().filter(|path| path.is_dir()) {
+        let files = files(&area)?.into_iter().filter(|path| path.extension().is_some_and(|kind| kind == "md"));
+        found.extend(files.map(|path| text(&path)).collect::<Result<Vec<_>, _>>()?);
+    }
+    Ok(found)
 }
 
 /// What lies in `folder`, by name.

@@ -6,7 +6,7 @@ summary: The tile shows whether its agent is connected to Scopewright; a new con
 code:
   - crates/domain/sw_agent/src/life/link.rs
   - crates/domain/sw_agent/src/command.rs
-  - crates/domain/sw_commands/src/seats.rs
+  - crates/commands/sw_commands/src/seats.rs
   - crates/ui/sw_agent_ui/src/linked.rs
   - crates/foundation/sw_settings/src/mcp.rs
   - crates/product/scopewright/src/app/agents.rs

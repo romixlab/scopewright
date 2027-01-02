@@ -4,11 +4,11 @@ title: Files onto a track
 status: done
 summary: A sound file goes onto an earlier file's track, so recordings of several experiments lie on one lane.
 code:
-  - crates/domain/sw_sound_commands/src/onto.rs
+  - crates/commands/sw_sound_commands/src/onto.rs
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_capture/src/shown.rs
   - crates/domain/sw_sound/src/made.rs
-  - crates/domain/sw_sound_reader/src/start.rs
+  - crates/formats/sw_sound_reader/src/start.rs
   - crates/ui/sw_timeline_ui/src/onto.rs
   - crates/ui/sw_session_ui/src/open/placed.rs
   - crates/domain/sw_session/src/import.rs

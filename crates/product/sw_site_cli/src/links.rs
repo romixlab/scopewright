@@ -80,10 +80,10 @@ impl<'a> Addresses<'a> {
 
     /// Why the link `href` on the page at `at` leads nowhere.
     fn visit(&self, at: &str, href: &str) -> Option<String> {
-        if href.starts_with("https://") || href.starts_with("mailto:") {
+        if is_outside(href) {
             return None;
         }
-        if !(href.starts_with('#') || (href.starts_with('/') && !href.starts_with("//"))) {
+        if !is_here(href) {
             return Some(format!("the link {href} starts with none of https://, mailto:, / and #"));
         }
         let (address, id) = href.split_once('#').map_or((href, None), |(address, id)| (address, Some(id)));
@@ -91,11 +91,11 @@ impl<'a> Addresses<'a> {
         if APP.contains(&address.split('?').next().unwrap_or_default()) || self.assets.contains(address) {
             return None;
         }
-        match (self.pages.get(address), id) {
-            (None, _) => Some(format!("the link {href} leads to no page")),
-            (Some(ids), Some(id)) if !ids.contains(id) => Some(format!("the link {href} leads to no id of that page")),
-            _ => None,
-        }
+        let Some(ids) = self.pages.get(address) else {
+            return Some(format!("the link {href} leads to no page"));
+        };
+        let is_lost = id.is_some_and(|id| !ids.contains(id));
+        is_lost.then(|| format!("the link {href} leads to no id of that page"))
     }
 
     /// Why the file at `address` cannot be loaded.
@@ -103,8 +103,7 @@ impl<'a> Addresses<'a> {
         if address.starts_with('#') || self.assets.contains(address) {
             return None;
         }
-        let is_here = address.starts_with('/') && !address.starts_with("//");
-        Some(if is_here {
+        Some(if is_here(address) {
             format!("{address} is no file of the site")
         } else {
             format!("{address} is a request to another server")
@@ -118,6 +117,16 @@ impl<'a> Addresses<'a> {
         let imports = css.contains("@import").then(|| "@import loads another style sheet: put all into one".to_owned());
         loaded.chain(imports).map(|what| Problem::new(at, what)).collect()
     }
+}
+
+/// Whether `href` leads off the site, which is not looked at.
+fn is_outside(href: &str) -> bool {
+    href.starts_with("https://") || href.starts_with("mailto:")
+}
+
+/// Whether `href` is an address or an id of this site.
+fn is_here(href: &str) -> bool {
+    href.starts_with('#') || (href.starts_with('/') && !href.starts_with("//"))
 }
 
 /// What the script `js`, named `at`, must not do.

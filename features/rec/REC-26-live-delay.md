@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_delay
   - crates/domain/sw_capture/src/record/noted.rs
   - crates/domain/sw_recording/src/delay_tracks.rs
-  - crates/domain/sw_commands/src/session/delays.rs
+  - crates/commands/sw_commands/src/session/delays.rs
   - crates/contracts/sw_session_api/src/delays.rs
   - crates/ui/sw_record_ui/src/delay.rs
 tests:

@@ -6,24 +6,24 @@ summary: A tape is a named group of runs, a project holds tapes, devices, decode
 code:
   - crates/product/scopewright/src/session.rs
   - crates/domain/sw_session/src/tapes.rs
-  - crates/domain/sw_commands/src/memory.rs
-  - crates/domain/sw_commands/src/spilling.rs
-  - crates/domain/sw_commands/src/saving.rs
-  - crates/domain/sw_commands/src/quitting.rs
-  - crates/domain/sw_commands/src/recovery.rs
+  - crates/commands/sw_commands/src/memory.rs
+  - crates/commands/sw_commands/src/spilling.rs
+  - crates/commands/sw_commands/src/saving.rs
+  - crates/commands/sw_commands/src/quitting.rs
+  - crates/commands/sw_commands/src/recovery.rs
   - crates/product/scopewright/src/app/quit.rs
   - crates/product/scopewright/src/stop.rs
-  - crates/domain/sw_commands/src/suggest.rs
+  - crates/commands/sw_commands/src/suggest.rs
   - crates/ui/sw_session_ui/src/keep
   - crates/product/scopewright/src/app.rs
   - crates/foundation/sw_settings/src/session.rs
-  - crates/domain/sw_commands/src/process.rs
-  - crates/domain/sw_commands/src/opening.rs
-  - crates/domain/sw_commands/src/open_refused.rs
-  - crates/domain/sw_commands/src/following.rs
-  - crates/domain/sw_commands/src/read_only.rs
-  - crates/domain/sw_commands/src/tabs.rs
-  - crates/domain/sw_commands/src/similar.rs
+  - crates/commands/sw_commands/src/process.rs
+  - crates/commands/sw_commands/src/opening.rs
+  - crates/commands/sw_commands/src/open_refused.rs
+  - crates/commands/sw_commands/src/following.rs
+  - crates/commands/sw_commands/src/read_only.rs
+  - crates/commands/sw_commands/src/tabs.rs
+  - crates/commands/sw_commands/src/similar.rs
   - crates/ui/sw_session_ui/src/tabs
   - crates/foundation/sw_settings/src/projects.rs
   - crates/product/scopewright/src/window.rs
@@ -31,23 +31,23 @@ code:
   - crates/product/scopewright/src/project_app.rs
   - crates/product/scopewright/src/app/windows.rs
   - crates/ui/sw_across/src/lib.rs
-  - crates/domain/sw_commands/src/window.rs
+  - crates/commands/sw_commands/src/window.rs
   - crates/domain/sw_session/src/colour.rs
-  - crates/domain/sw_commands/src/colour.rs
+  - crates/commands/sw_commands/src/colour.rs
   - crates/ui/sw_timeline_ui/src/lib.rs
   - crates/domain/sw_session_host/src/recorders.rs
   - crates/domain/sw_recording/src/cuts.rs
-  - crates/domain/sw_commands/src/cutting.rs
+  - crates/commands/sw_commands/src/cutting.rs
   - crates/domain/sw_session/src/stored.rs
   - crates/domain/sw_session/src/run.rs
-  - crates/domain/sw_sound_commands/src/sound/mod.rs
+  - crates/commands/sw_sound_commands/src/sound/mod.rs
   - crates/domain/sw_session/src/extract.rs
-  - crates/domain/sw_commands/src/extract.rs
+  - crates/commands/sw_commands/src/extract.rs
   - crates/domain/sw_session/src/items
   - crates/domain/sw_session/src/layout.rs
   - crates/product/scopewright/src/own_layout.rs
   - crates/product/scopewright/src/own_tabs.rs
-  - crates/domain/sw_layout_commands/src/layouts/mod.rs
+  - crates/commands/sw_layout_commands/src/layouts/mod.rs
   - crates/product/scopewright/src/app/opened.rs
   - crates/domain/sw_session/src/tape_tests.rs
   - crates/domain/sw_session/src/items/tests.rs

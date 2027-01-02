@@ -7,9 +7,9 @@ code:
   - crates/contracts/sw_picture_api/src/video.rs
   - crates/domain/sw_video
   - crates/domain/sw_devices/src/sound/voice.rs
-  - crates/domain/sw_pictures/src/videos.rs
-  - crates/domain/sw_pictures/src/voices_wanted.rs
-  - crates/domain/sw_pictures/src/lane_sounds.rs
+  - crates/commands/sw_pictures/src/videos.rs
+  - crates/commands/sw_pictures/src/voices_wanted.rs
+  - crates/commands/sw_pictures/src/lane_sounds.rs
   - crates/foundation/sw_settings/src/video.rs
   - crates/faces/sw_mcp/src/pictures.rs
   - crates/ui/sw_video_ui

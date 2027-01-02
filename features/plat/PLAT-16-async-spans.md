@@ -4,7 +4,7 @@ title: Async spans
 status: done
 summary: Calls held for a person, device calls and MCP tool calls each run as a logweaver async span, and a cancelled call records as dropped.
 code:
-  - crates/domain/sw_commands/src/acting.rs
+  - crates/commands/sw_commands/src/acting.rs
   - crates/faces/sw_mcp/src/server.rs
 agents:
   inside: how the app's own log records calls

@@ -199,19 +199,23 @@ fn names_a_device(query: &str) -> bool {
 
 const HTML: &str = "text/html; charset=utf-8";
 
+/// The type of a file by its name's ending.
+const TYPES: [(&str, &str); 11] = [
+    ("html", HTML),
+    ("js", "text/javascript"),
+    ("wasm", "application/wasm"),
+    ("json", "application/json"),
+    ("css", "text/css; charset=utf-8"),
+    ("svg", "image/svg+xml"),
+    ("png", "image/png"),
+    ("webp", "image/webp"),
+    ("woff2", "font/woff2"),
+    ("xml", "application/xml"),
+    ("txt", "text/plain; charset=utf-8"),
+];
+
 fn content_type(path: &Path) -> &'static str {
-    match path.extension().and_then(std::ffi::OsStr::to_str) {
-        Some("html") => HTML,
-        Some("js") => "text/javascript",
-        Some("wasm") => "application/wasm",
-        Some("json") => "application/json",
-        Some("css") => "text/css; charset=utf-8",
-        Some("svg") => "image/svg+xml",
-        Some("png") => "image/png",
-        Some("webp") => "image/webp",
-        Some("woff2") => "font/woff2",
-        Some("xml") => "application/xml",
-        Some("txt") => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    }
+    let ending = path.extension().and_then(std::ffi::OsStr::to_str);
+    let known = TYPES.iter().find(|(name, _)| Some(*name) == ending);
+    known.map_or("application/octet-stream", |(_, kind)| kind)
 }

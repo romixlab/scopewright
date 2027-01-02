@@ -7,7 +7,7 @@ code:
   - crates/contracts/sw_items/src/logic.rs
   - crates/contracts/sw_session_api/src/logic.rs
   - crates/domain/sw_logic/src
-  - crates/domain/sw_logic_commands/src
+  - crates/commands/sw_logic_commands/src
 tests:
   - crates/domain/sw_logic/tests/it/main.rs
   - crates/tests/sw_commands_tests/tests/it/logic.rs

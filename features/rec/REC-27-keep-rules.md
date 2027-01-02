@@ -11,11 +11,11 @@ code:
   - crates/domain/sw_decode/src/keeping.rs
   - crates/domain/sw_attach/src/decoding/keeping.rs
   - crates/domain/sw_session/src/keep_rules.rs
-  - crates/domain/sw_commands/src/session/keep_rules.rs
-  - crates/domain/sw_commands/src/session/keep_rules
-  - crates/domain/sw_commands/src/keep_told.rs
-  - crates/domain/sw_commands/src/finishing.rs
-  - crates/domain/sw_commands/src/joining.rs
+  - crates/commands/sw_commands/src/session/keep_rules.rs
+  - crates/commands/sw_commands/src/session/keep_rules
+  - crates/commands/sw_commands/src/keep_told.rs
+  - crates/commands/sw_commands/src/finishing.rs
+  - crates/commands/sw_commands/src/joining.rs
   - crates/ui/sw_keep_rules_ui/src
   - crates/ui/sw_session_ui/src/keep/full.rs
   - crates/product/scopewright/src/keep_now.rs

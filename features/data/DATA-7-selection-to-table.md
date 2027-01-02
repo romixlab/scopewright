@@ -6,7 +6,7 @@ summary: A span of a track becomes a table that names its source, and its rows l
 code:
   - crates/domain/sw_derived/src
   - crates/domain/sw_data/src/derive.rs
-  - crates/domain/sw_data_commands/src/derive.rs
+  - crates/commands/sw_data_commands/src/derive.rs
   - crates/ui/sw_timeline_ui/src/to_table.rs
   - crates/ui/sw_data_ui/src/moment.rs
   - crates/ui/sw_data_ui/src/inspect

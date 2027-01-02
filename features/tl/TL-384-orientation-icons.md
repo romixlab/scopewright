@@ -6,8 +6,8 @@ summary: A lane draws a track of quaternions, angles or matrices as small turned
 related: [TL-378, TL-385, TL-386, DATA-11]
 code:
   - crates/domain/sw_data/src/track_settings.rs
-  - crates/domain/sw_commands/src/edits_for.rs
-  - crates/domain/sw_commands/src/session/orientations.rs
+  - crates/commands/sw_commands/src/edits_for.rs
+  - crates/commands/sw_commands/src/session/orientations.rs
   - crates/ui/sw_timeline_ui/src/convention.rs
   - crates/ui/sw_timeline_ui/src/drawn.rs
 tests:

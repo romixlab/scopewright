@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_jobs/src/analysis/lane.rs
   - crates/foundation/sw_settings/src/analysis.rs
   - crates/domain/sw_jobs/src/offers.rs
-  - crates/domain/sw_sound_commands/src/reading.rs
+  - crates/commands/sw_sound_commands/src/reading.rs
   - crates/domain/sw_jobs/src/analysis/mod.rs
   - crates/domain/sw_jobs/src/recipes.rs
 tests:

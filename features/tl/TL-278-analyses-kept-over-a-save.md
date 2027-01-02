@@ -6,9 +6,9 @@ summary: A Save As takes the computed analyses along, and a project closed and o
 code:
   - crates/domain/sw_jobs/src/analysis/keep.rs
   - crates/domain/sw_jobs/src/analysis/leave.rs
-  - crates/domain/sw_commands/src/saving.rs
-  - crates/domain/sw_commands/src/joining.rs
-  - crates/domain/sw_commands/src/state.rs
+  - crates/commands/sw_commands/src/saving.rs
+  - crates/commands/sw_commands/src/joining.rs
+  - crates/commands/sw_commands/src/state.rs
   - crates/ui/sw_timeline_ui/src/analyse.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/leaving.rs

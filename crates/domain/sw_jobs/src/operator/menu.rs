@@ -254,7 +254,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_entrys_id_names_its_operator_and_its_second_track() {
+    fn the_id_of_an_entry_names_its_operator_and_its_second_track() {
         let second = TrackId(0xfeed_0000_0000_0001);
         let of = |two: &Two| chosen(&format!("{}{:016x}", two.prefix, second.0));
         let all: Vec<_> = TWO.iter().filter_map(of).collect();

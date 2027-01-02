@@ -8,7 +8,7 @@ code:
   - crates/faces/sw_serve/src/api_socket.rs
   - crates/faces/sw_serve/src/api_server.rs
   - crates/faces/sw_serve/src/api_devices.rs
-  - crates/domain/sw_commands/src/programs.rs
+  - crates/commands/sw_commands/src/programs.rs
   - crates/foundation/sw_client
   - crates/domain/sw_own_tracks/src/lib.rs
   - crates/faces/sw_py/src/live.rs

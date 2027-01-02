@@ -4,20 +4,20 @@ title: Layouts
 status: wip
 summary: "Save and load the whole arrangement by name: windows with size and monitor, tabs, tiles, widget state."
 code:
-  - crates/domain/sw_layout_commands/src/layouts/mod.rs
-  - crates/domain/sw_layout_commands/src/belonging.rs
+  - crates/commands/sw_layout_commands/src/layouts/mod.rs
+  - crates/commands/sw_layout_commands/src/belonging.rs
   - crates/ui/sw_panels/src/opener.rs
   - crates/product/scopewright/src/arrange.rs
   - crates/contracts/sw_layouts_api/src/tiles.rs
   - crates/foundation/sw_layouts/src/tiles.rs
   - crates/domain/sw_tiling/src/lib.rs
-  - crates/domain/sw_layout_commands/src/tiling/mod.rs
+  - crates/commands/sw_layout_commands/src/tiling/mod.rs
   - crates/product/scopewright/src/tiler.rs
   - crates/product/sw_scene_ui/src/scene.rs
   - crates/ui/sw_timeline_ui/src/seats.rs
   - crates/foundation/sw_layouts/src/text.rs
   - crates/contracts/sw_layouts_api/src/text.rs
-  - crates/domain/sw_layout_commands/src/text.rs
+  - crates/commands/sw_layout_commands/src/text.rs
   - crates/product/scopewright/src/kept_desk.rs
   - crates/product/scopewright/src/monitors.rs
   - crates/ui/sw_script_ui/src/layout.rs

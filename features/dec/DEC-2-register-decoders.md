@@ -5,7 +5,7 @@ status: wip
 summary: Register decoders for I2C chips; the first names the registers and subcommands of a TI BQ769x2 and reads their values.
 code:
   - crates/foundation/sw_regmap/src
-  - crates/domain/sw_library/src/regmaps.rs
+  - crates/commands/sw_library/src/regmaps.rs
   - crates/decoders/sw_decode_bq769x2/src
   - crates/contracts/sw_items/src/registers.rs
 tests:

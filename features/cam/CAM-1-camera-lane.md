@@ -6,7 +6,7 @@ summary: A track of compressed video packets is a camera; its frames, key frames
 code:
   - crates/contracts/sw_camera_api/src
   - crates/domain/sw_camera/src
-  - crates/domain/sw_commands/src/camera.rs
+  - crates/commands/sw_commands/src/camera.rs
   - crates/domain/sw_jobs/src/camera.rs
   - crates/ui/sw_timeline_ui/src/lane_entries.rs
 tests:

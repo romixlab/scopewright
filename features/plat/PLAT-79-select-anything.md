@@ -5,7 +5,7 @@ status: done
 summary: A shape drawn over the whole window picks what lies there for a comment, an agent, a bug report or the clipboard.
 code:
   - crates/contracts/sw_areas_api/src/lib.rs
-  - crates/domain/sw_commands/src/areas.rs
+  - crates/commands/sw_commands/src/areas.rs
   - crates/domain/sw_areas/src/store.rs
   - crates/ui/sw_areas_ui/src/menu.rs
   - crates/ui/sw_areas_ui/src/tools.rs

@@ -4,12 +4,12 @@ title: Spectra of LabSpec
 status: wip
 summary: An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. The import window opens it.
 code:
-  - crates/domain/sw_import_labspec/src
+  - crates/formats/sw_import_labspec/src
   - crates/domain/sw_readers/src/labspec.rs
   - crates/product/sw_labspec_reader/src
   - crates/product/scopewright/src/data_import/labspec.rs
 tests:
-  - crates/domain/sw_import_labspec/tests/it
+  - crates/formats/sw_import_labspec/tests/it
   - crates/domain/sw_readers/tests/it/labspec.rs
   - crates/product/sw_labspec_reader/tests/it
   - fuzz/fuzz_targets/labspec.rs

@@ -29,19 +29,19 @@ sw_decode_uart_lines = { path = "../crates/decoders/sw_decode_uart_lines" }
 sw_decode_usb_pd = { path = "../crates/decoders/sw_decode_usb_pd" }
 sw_dissect = { path = "../crates/foundation/sw_dissect" }
 sw_import_csv = { path = "../crates/domain/sw_import_csv" }
-sw_import_labspec = { path = "../crates/domain/sw_import_labspec" }
+sw_import_labspec = { path = "../crates/formats/sw_import_labspec" }
 sw_items = { path = "../crates/contracts/sw_items" }
 sw_logic = { path = "../crates/domain/sw_logic" }
 sw_net_items = { path = "../crates/contracts/sw_net_items" }
 sw_os_traffic = { path = "../crates/foundation/sw_os_traffic" }
-sw_ogg = { path = "../crates/domain/sw_ogg" }
+sw_ogg = { path = "../crates/formats/sw_ogg" }
 sw_lines = { path = "../crates/foundation/sw_lines" }
 sw_link = { path = "../crates/domain/sw_link" }
 sw_mcap = { path = "../crates/domain/sw_mcap" }
 sw_mesh = { path = "../crates/foundation/sw_mesh" }
 sw_net = { path = "../crates/domain/sw_net" }
 sw_packet_socket = { path = "../crates/foundation/sw_packet_socket" }
-sw_pcap = { path = "../crates/domain/sw_pcap" }
+sw_pcap = { path = "../crates/formats/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
 sw_robot = { path = "../crates/foundation/sw_robot" }
 sw_poses = { path = "../crates/domain/sw_poses" }
@@ -49,9 +49,9 @@ sw_poses_api = { path = "../crates/contracts/sw_poses_api", features = ["std"] }
 sw_programs = { path = "../crates/domain/sw_programs" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
-sw_sound_files = { path = "../crates/domain/sw_sound_files" }
+sw_sound_files = { path = "../crates/formats/sw_sound_files" }
 sw_sound_testkit = { path = "../crates/tests/sw_sound_testkit" }
-sw_waves = { path = "../crates/domain/sw_waves" }
+sw_waves = { path = "../crates/formats/sw_waves" }
 sw_log = { path = "../crates/domain/sw_log", features = ["test-support"] }
 # the source of a sound file
 symphonia-core = { version = "0.6.1", default-features = false }

@@ -6,7 +6,7 @@ summary: A comment on something away from the timeline names its time, and keeps
 code:
   - crates/ui/sw_areas_ui/src/comment/
   - crates/domain/sw_areas/src/comment.rs
-  - crates/domain/sw_commands/src/threads_area.rs
+  - crates/commands/sw_commands/src/threads_area.rs
   - crates/contracts/sw_items/src/area_note.rs
   - crates/product/sw_scene_ui/src/note_tiles.rs
 tests:

@@ -4,10 +4,10 @@ title: Save goes where Open projects folder looks
 status: done
 summary: Save of an untitled session wrote without asking, and a project reopened from File, Recent saved into `untitled/`, outside the projects folder.
 code:
-  - crates/domain/sw_commands/src/project.rs
+  - crates/commands/sw_commands/src/project.rs
   - crates/product/scopewright/src/window.rs
   - crates/ui/sw_session_ui/src/keep/mod.rs
-  - crates/domain/sw_commands/src/suggest.rs
+  - crates/commands/sw_commands/src/suggest.rs
 related: [PLAT-20]
 agents:
   inside: where Save puts an untitled project, told by PLAT-8

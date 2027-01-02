@@ -5,7 +5,7 @@ status: done
 summary: An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
 code:
   - crates/contracts/sw_capture_api/src/ask.rs
-  - crates/domain/sw_commands/src/asked.rs
+  - crates/commands/sw_commands/src/asked.rs
   - crates/domain/sw_questions
   - crates/faces/sw_mcp/src/json_text.rs
   - crates/foundation/sw_guide/guide/questions.md

@@ -626,7 +626,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- The web app's start page is at `/run/`; the address `/` is left to the website and leads a device's visit on (PLAT-6).
+- The web app's start page is at `/run/`; the address `/` is the website's and forwards devices (PLAT-6).
 - The terminal, I2C tile, sound-card set-up and Devices list ask before a dangerous call, at their own place (DEV-27).
 - A project of many series draws its timeline faster: only an open lane menu lists the other series (TL-283).
 - When neither WebGPU nor WebGL2 starts, the web page names each reason and the browsers that work (PLAT-6).
@@ -678,7 +678,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - A saved project whose file does not open again is shown open to read, and the save says so (REC-27).
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).
-- The trigger line and the field that renames a row stand at the rows of a capture stored as a bank (LA-4).
+- The trigger line and the rename field stand at the rows of a capture stored as a bank (LA-4).
 - `describe` with `full` answers for the largest commands too: it names the types it leaves out, `types` gives them. (AI-40)
 - Closing a project, removing a tape or taking a device never cuts a recording that just began: ask again (PLAT-8).
 - A log of an earlier file format goes whole once logs of its age are no longer kept (PLAT-15).

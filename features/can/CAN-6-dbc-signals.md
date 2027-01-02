@@ -8,8 +8,8 @@ code:
   - crates/decoders/sw_decode_dbc
   - crates/contracts/sw_can_items
   - crates/domain/sw_can/src/signals.rs
-  - crates/domain/sw_commands/src/decoders/dbc.rs
-  - crates/domain/sw_commands/src/decoders/can_open.rs
+  - crates/commands/sw_commands/src/decoders/dbc.rs
+  - crates/commands/sw_commands/src/decoders/can_open.rs
   - crates/domain/sw_attach/src/decoding/shared.rs
   - crates/domain/sw_decode/src/left.rs
   - crates/ui/sw_can_ui/src/signals.rs

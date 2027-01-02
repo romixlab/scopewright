@@ -9,7 +9,7 @@ code:
   - crates/ui/sw_timeline_ui/src/xy.rs
   - crates/ui/sw_timeline_ui/src/xy_look.rs
   - crates/ui/sw_linked_ui/src/live.rs
-  - crates/domain/sw_layout_commands/src/xy.rs
+  - crates/commands/sw_layout_commands/src/xy.rs
   - crates/contracts/sw_layouts_api/src/xy.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/xy.rs

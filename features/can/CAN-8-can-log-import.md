@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_can/src/log.rs
   - crates/domain/sw_can/src/log
   - crates/domain/sw_readers/src/can_log.rs
-  - crates/domain/sw_sound_commands/src/items_file.rs
+  - crates/commands/sw_sound_commands/src/items_file.rs
   - crates/product/scopewright/src/dbc.rs
 tests:
   - crates/domain/sw_can/tests/it

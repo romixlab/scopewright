@@ -6,7 +6,7 @@ summary: The empty timeline's *Try the robot demo* opens a made robot arm at the
 code:
   - crates/domain/sw_demo/src/arm.rs
   - crates/domain/sw_demo/src/imu.rs
-  - crates/domain/sw_commands/src/demo_arm.rs
+  - crates/commands/sw_commands/src/demo_arm.rs
   - crates/ui/sw_timeline_ui/src/hints.rs
   - crates/ui/sw_poses_ui/src/widget.rs
   - crates/product/scopewright/src/window/desks.rs

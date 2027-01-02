@@ -6,7 +6,7 @@ summary: An agent sees a tile, a lane or the window as the app draws it, with wh
 code:
   - crates/contracts/sw_picture_api
   - crates/contracts/sw_api_types/src/picture.rs
-  - crates/domain/sw_pictures/src/pictures.rs
+  - crates/commands/sw_pictures/src/pictures.rs
   - crates/faces/sw_mcp/src/pictures.rs
   - crates/product/sw_scene_ui/src/pictures.rs
   - crates/product/sw_scene_ui/src/pictures/develop.rs

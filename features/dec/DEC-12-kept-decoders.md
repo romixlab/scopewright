@@ -11,7 +11,7 @@ code:
   - crates/domain/sw_attach/src/absent.rs
   - crates/domain/sw_attach/src/decoding/taken_over.rs
   - crates/domain/sw_decode/src/saved.rs
-  - crates/domain/sw_commands/src/decoders/mod.rs
+  - crates/commands/sw_commands/src/decoders/mod.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/decoders_kept.rs
 related: [DEC-1, DEC-6, DEC-11, CAN-6, SCR-1]

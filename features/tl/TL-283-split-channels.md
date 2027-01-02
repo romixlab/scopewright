@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_jobs/src/operator
   - crates/domain/sw_producers/src/operator.rs
   - crates/domain/sw_producers/src/computed
-  - crates/domain/sw_commands/src/session/analyses.rs
+  - crates/commands/sw_commands/src/session/analyses.rs
   - crates/ui/sw_timeline_ui/src/operators.rs
   - crates/ui/sw_timeline_ui/src/scale.rs
 tests:
