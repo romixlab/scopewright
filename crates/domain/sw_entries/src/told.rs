@@ -108,10 +108,18 @@ fn of_timeline(call: &CallOwned) -> &'static str {
         CallOwned::DeleteRun(_) => "remove a run",
         CallOwned::RestoreRun(_) => "bring back a run",
         CallOwned::KeptStretch(_) => "keep a stretch of a recording",
-        CallOwned::HoldKept(hold) if hold.held => "hold a kept stretch again",
-        CallOwned::HoldKept(_) => "let a kept stretch go",
+        CallOwned::HoldKept(hold) => of_hold(hold.held),
         CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
         _ => "change the timeline",
+    }
+}
+
+/// What a change of a kept stretch did, which `is_held` after it.
+fn of_hold(is_held: bool) -> &'static str {
+    if is_held {
+        "hold a kept stretch again"
+    } else {
+        "let a kept stretch go"
     }
 }
 

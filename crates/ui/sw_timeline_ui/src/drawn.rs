@@ -211,7 +211,7 @@ impl Drawn {
         let filters = crate::lane_filters::LaneFilters::new(commands, woken(window));
         #[cfg(not(target_arch = "wasm32"))]
         let actions = Some(filters.on_lanes(commands.clone(), actions));
-        let keep = crate::keep_rules::KeepRules::new();
+        let keep = crate::keep_rules::KeepRules::default();
         let actions = Some(keep.on_lanes(commands.clone(), actions));
         timeline.set_lane_actions(Some(rows.on_lanes(marks.on_lanes(actions))));
         timeline.set_selection_actions(spans);

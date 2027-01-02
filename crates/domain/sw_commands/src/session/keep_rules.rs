@@ -130,12 +130,7 @@ fn tracks_named(captures: &Captures, name: impl Fn(RunId, &TrackDefOwned) -> Opt
 /// Refuses a `rule` that holds nothing, lets go of nothing, or names what is not there.
 fn check(captures: &Captures, rule: &KeepRuleOwned) -> Reply<()> {
     let no = |why: &str| Err(invalid(1, why));
-    if rule.age.is_none() && rule.bytes.is_none() {
-        return no("a rule holds the newest part for a time or a size: give one");
-    }
-    if rule.age.is_some_and(|age| age.get() <= 0) || rule.bytes.is_some_and(|bytes| bytes.get() == 0) {
-        return no("the newest part is more than 0");
-    }
+    check_newest(rule)?;
     if rule.wait_max.get() == 0 {
         return no("with `wait_max` 0 no decoder could read the data");
     }
@@ -146,6 +141,17 @@ fn check(captures: &Captures, rule: &KeepRuleOwned) -> Reply<()> {
         return no("the project lies in a file, where all that stays is on the disk: `disk` cannot be `Nothing`");
     }
     rule.around.iter().try_for_each(|around| check_around(captures, around))
+}
+
+/// Refuses a `rule` whose newest part has no bound, or holds nothing.
+fn check_newest(rule: &KeepRuleOwned) -> Reply<()> {
+    if rule.age.is_none() && rule.bytes.is_none() {
+        return Err(invalid(1, "a rule holds the newest part for a time or a size: give one"));
+    }
+    if rule.age.is_some_and(|age| age.get() <= 0) || rule.bytes.is_some_and(|bytes| bytes.get() == 0) {
+        return Err(invalid(1, "the newest part is more than 0"));
+    }
+    Ok(())
 }
 
 /// Refuses an `around` with a time below zero, or on a track that no decoder made.

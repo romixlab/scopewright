@@ -216,11 +216,11 @@ impl Signals {
     /// Whether a name with `texts` bytes fits into the definitions of the banks with the `scopes` that it adds. Then it is
     /// counted.
     fn has_room(&mut self, texts: usize, scopes: Bytes<u64>) -> bool {
-        let own = texts as u64 + SIGNAL_BYTES.get();
-        let bytes = self.used.bytes.get() + scopes.get() + own;
-        let fits = bytes <= BANK_BYTES_MAX.get();
+        let own = Bytes::new(texts as u64) + SIGNAL_BYTES;
+        let used = self.used.bytes + scopes + own;
+        let fits = used <= BANK_BYTES_MAX;
         if fits {
-            self.used.bytes = Bytes::new(bytes);
+            self.used.bytes = used;
         }
         fits
     }

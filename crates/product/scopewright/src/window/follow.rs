@@ -173,15 +173,6 @@ impl Window {
         if self.took_place(ctx, fired) {
             return true;
         }
-        if fired.id == crate::links::OPEN {
-            self.links.ask();
-            ctx.request_repaint();
-            return true;
-        }
-        if fired.id == edit::REPORT {
-            crate::report::open(ctx, None);
-            return true;
-        }
         if self.undo.fire(ctx, fired) || self.keep_now.fire(ctx, fired) {
             return true;
         }
@@ -195,7 +186,7 @@ impl Window {
         self.took_agents(ctx, fired)
     }
 
-    /// Runs `fired` when it opens a place of the shell: the Storage page, the Share panel.
+    /// Runs `fired` when it opens a place of the shell: the Storage page, the Share panel, the dialog of a link, the report.
     fn took_place(&mut self, ctx: &egui::Context, fired: &Fired) -> bool {
         if fired.id == storage_page::OPEN {
             self.shell.chrome_mut().open_settings(Some(storage_page::PAGE));
@@ -205,6 +196,15 @@ impl Window {
         }
         if fired.id == sharing::OPEN {
             sharing::open(ctx, &mut self.shell);
+            return true;
+        }
+        if fired.id == crate::links::OPEN {
+            self.links.ask();
+            ctx.request_repaint();
+            return true;
+        }
+        if fired.id == edit::REPORT {
+            crate::report::open(ctx, None);
             return true;
         }
         false

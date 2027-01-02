@@ -123,11 +123,7 @@ impl Names {
                 let name = text(cursor, texts)?;
                 self.signals.scopes.enter(scope_kind(kind), texts.get(name));
             }
-            entry::GENERATE_FOR => {
-                let name = text(cursor, texts)?;
-                let place = place(cursor, order, (types, texts))?;
-                self.signals.scopes.enter(scope_kind(kind), &short(&format!("{}({place})", texts.get(name))));
-            }
+            entry::GENERATE_FOR => self.enter_turn(cursor, (order, types, texts))?,
             // it holds no signals and has no end
             entry::PROCESS => drop(text(cursor, texts)?),
             entry::SIGNAL..=entry::LINKAGE => {
@@ -136,6 +132,16 @@ impl Names {
             }
             _ => return Err(Fault::Damaged.into()),
         }
+        Ok(())
+    }
+
+    /// Reads the name of a turn of a `for ... generate` and its place in the loop, and enters it.
+    fn enter_turn(&mut self, cursor: &mut Cursor<'_>, (order, types, texts): (Order, &Types, &Texts)) -> Result<(), Halt> {
+        let name = text(cursor, texts)?;
+        let place = place(cursor, order, (types, texts))?;
+        self.signals
+            .scopes
+            .enter(scope_kind(entry::GENERATE_FOR), &short(&format!("{}({place})", texts.get(name))));
         Ok(())
     }
 
