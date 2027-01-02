@@ -14,13 +14,14 @@
 
 mod bar;
 pub(crate) mod now;
+mod speeds;
 mod unseen;
 
 use core::time::Duration;
 use eventfull_time::{FloatSecs, Tick};
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::arrange::{RunPlace, run_place};
-use eventfull_view::{EdgesOf, Speed, ViewState, WindowError};
+use eventfull_view::{EdgesOf, SlowPlay, Speed, ViewState, WindowError};
 use sw_capture::TickSpan;
 use sw_commands::{Commands, PlayAsk};
 use sw_script_track_ui::Asker;
@@ -134,6 +135,8 @@ pub(crate) struct State {
     pub(crate) looping: bool,
     /// The fastest the speed menu offers, in times real time.
     pub(crate) top: u8,
+    /// What plays here does below real time.
+    pub(crate) slow: SlowPlay,
     pub(crate) off: Off,
     /// The playhead's place in the run and the run's length.
     pub(crate) place: Option<RunPlace>,
@@ -148,7 +151,8 @@ impl State {
             playing: None,
             through: false,
             looping: false,
-            top: Speed::FORWARD.magnitude(),
+            top: 1,
+            slow: SlowPlay::Refused,
             off: Off::all(why),
             place: None,
             live: false,
@@ -187,6 +191,7 @@ impl State {
             through: transport.plays_through(),
             looping: transport.is_looping(),
             top: transport.top_speed(),
+            slow: transport.slow_play(),
             off: Off {
                 play: (none && playing.is_none()).then(|| NO_STRETCH.to_owned()),
                 through: None,

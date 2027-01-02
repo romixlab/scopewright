@@ -68,10 +68,15 @@ impl Told {
 
 /// `speed` as a film tells it.
 fn of_film(speed: Option<Speed>) -> video::Speed {
-    video::Speed {
-        times: speed.map_or(0, |speed| i16::from(speed.times())),
-        over: 1,
-    }
+    let stands = video::Speed { times: 0, over: 1 };
+    let Some(speed) = speed else { return stands };
+    let (times, over) = speed.ratio().parts();
+    let (Ok(times), Ok(over)) = (i16::try_from(times), u16::try_from(over)) else {
+        // no film has as many frames that it moved in
+        return stands;
+    };
+    let times = if speed.is_reverse() { -times } else { times };
+    video::Speed { times, over }
 }
 
 /// Tells what the timeline `timeline` of `project` plays: `view` as this frame shows it, and the tracks

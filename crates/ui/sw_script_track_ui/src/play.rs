@@ -266,6 +266,8 @@ impl Play {
             return None;
         }
         let speed = view.transport().playing()?;
+        // TODO(TL-390): the session is told whole speeds alone, so below real time no script starts by itself
+        let whole = speed.whole()?;
         let looped = view.loop_span().map(|span| TimeRange { start: time(span.start()), end: time(span.end()) });
         let of_run = |run: TickSpan| if speed.is_reverse() { run.start() } else { run.end() };
         // a run that is recorded goes on, so play does too
@@ -275,7 +277,7 @@ impl Play {
         Some(PlayCourse {
             at: time(view.cursor()?),
             when: head.now,
-            speed: speed.times(),
+            speed: whole,
             looped,
             until: until.filter(|_| looped.is_none()).map(time),
             asked_by: self.by,

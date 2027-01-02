@@ -3,7 +3,7 @@
 use super::edge::{AT_NEWEST, Course, Edge};
 use super::{How, SoundOut, Stage};
 use eventfull_player::{AudioOut, NoVideo, Player, PlayerInput, PlayerSettings, RenewalState};
-use eventfull_view::ViewState;
+use eventfull_view::{Speed, ViewState};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -73,9 +73,9 @@ impl Playing {
     /// Moves `view` on by the player, up to where the lanes reach now.
     pub(super) fn drive(&mut self, view: &mut ViewState) -> Result<(), String> {
         let forward = view.transport().playing().filter(|speed| !speed.is_reverse());
-        let course = forward
-            .zip(view.cursor())
-            .map(|(speed, at)| Course { at, times: speed.magnitude(), latency: self.player.latency() });
+        // the player gives whole speeds alone, and the timeline asks it for no other
+        let times = forward.and_then(Speed::whole).map(i8::unsigned_abs);
+        let course = times.zip(view.cursor()).map(|(times, at)| Course { at, times, latency: self.player.latency() });
         self.edge.look(course);
         self.hear_changes()?;
         self.player.drive(view).map_err(|e| e.to_string())?;

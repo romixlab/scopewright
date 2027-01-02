@@ -1,9 +1,10 @@
 //! The transport as the app's bottom bar draws it.
 
+use super::speeds::Speeds;
 use super::{Ask, Asked, NO_TIMELINE, Off, State, shared};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::input::keys_label;
-use eventfull_view::{EdgesOf, Speed};
+use eventfull_view::{EdgesOf, SlowPlay};
 use ve_theme::transport::{JumpKey, KeyText, Playhead, RecordKey, RecordLight, Transport, TransportAsk, TransportState, TransportWords};
 
 /// What the second play button, which plays on to the end of the project, is named.
@@ -29,8 +30,6 @@ const NARROW_BELOW_PX: f32 = 1200.0;
 const NARROW_BY_PX: f32 = 52.0;
 /// What the narrow form says with nothing recorded.
 const NARROW_EMPTY: &str = "empty";
-/// The speeds the menu offers each way up to the top speed, in times real time; the top speed joins them.
-const SPEED_STEPS: [u8; 7] = [1, 2, 4, 8, 16, 32, 64];
 
 /// The transport of one of the window's timelines, for the slot of the app's bottom bar.
 #[derive(Debug, Clone)]
@@ -38,6 +37,7 @@ pub struct TransportBar {
     /// The timeline a click goes to; none while the window has none.
     key: Option<TimelineId>,
     state: TransportState,
+    speeds: Speeds,
     /// The most it is wide in a narrow window; none in a wide one.
     room: Option<f32>,
     width: f32,
@@ -47,12 +47,13 @@ impl TransportBar {
     /// The bar of the timeline `of`, `record` the app's own key at its start.
     pub(super) fn new(ctx: &egui::Context, of: Option<(TimelineId, State)>, record: RecordKey) -> Self {
         let (key, state) = of.map_or_else(|| (None, State::off(NO_TIMELINE)), |(key, state)| (Some(key), state));
+        let speeds = Speeds::of(ctx, &state);
         let state = shown(ctx, &state, record);
         let painter = ctx.layer_painter(egui::LayerId::background());
-        let full = widget(&state, None).width(&painter);
+        let full = widget((&state, &speeds), None).width(&painter);
         let room = (ctx.content_rect().width() < NARROW_BELOW_PX).then_some(full - NARROW_BY_PX);
-        let width = room.map_or(full, |_| widget(&state, room).width(&painter));
-        Self { key, state, room, width }
+        let width = room.map_or(full, |_| widget((&state, &speeds), room).width(&painter));
+        Self { key, state, speeds, room, width }
     }
 
     /// The slot's width, points.
@@ -64,9 +65,13 @@ impl TransportBar {
     /// goes to the timeline.
     pub fn ui(&self, ui: &mut egui::Ui) -> bool {
         let slot = ui.max_rect();
-        let out = widget(&self.state, self.room).height(slot.height().min(HEIGHT_MAX_PX)).show(ui);
+        let out = widget((&self.state, &self.speeds), self.room).height(slot.height().min(HEIGHT_MAX_PX)).show(ui);
+        let picked = out.speed_entry.and_then(|at| self.speeds.at(at));
         let frame = ui.ctx().cumulative_frame_nr();
-        let asked = self.key.zip(out.ask.and_then(ask)).map(|(of, ask)| Asked { of, ask, frame });
+        let asked = self
+            .key
+            .zip(out.ask.and_then(ask).or_else(|| picked.map(Ask::Speed)))
+            .map(|(of, ask)| Asked { of, ask, frame });
         shared(ui.ctx(), |s| {
             s.slot = Some(slot);
             s.ask = asked.or(s.ask);
@@ -87,7 +92,6 @@ fn ask(ask: TransportAsk) -> Option<Ask> {
         TransportAsk::Pause => Some(Ask::Pause),
         TransportAsk::Rewind => Some(Ask::Rewind),
         TransportAsk::Loop => Some(Ask::Loop),
-        TransportAsk::Speed(times) => Speed::new(times).map(Ask::Speed),
         other => jump(other),
     }
 }
@@ -105,14 +109,16 @@ fn jump(ask: TransportAsk) -> Option<Ask> {
 }
 
 /// The widget showing `state`, in its narrow form where it has a `room`.
-fn widget(state: &TransportState, room: Option<f32>) -> Transport<'_> {
+fn widget<'a>((state, speeds): (&'a TransportState, &'a Speeds), room: Option<f32>) -> Transport<'a> {
     let record = match state.record.as_ref().map(|key| key.light) {
         Some(RecordLight::Recording | RecordLight::Elsewhere) => RECORDING,
         Some(RecordLight::Idle) | None => RECORD,
     };
     let words = TransportWords::default();
     let empty = room.map_or(words.empty, |_| NARROW_EMPTY.to_owned());
-    let transport = Transport::new("scopewright-transport", state).room(room.unwrap_or(f32::INFINITY));
+    let transport = Transport::new("scopewright-transport", state)
+        .room(room.unwrap_or(f32::INFINITY))
+        .speeds(speeds.list());
     transport.words(TransportWords {
         empty,
         record: record.to_owned(),
@@ -139,7 +145,11 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
     } else {
         "Plays the selected time range again and again"
     };
-    let speed = "The play speed in times real time, minus backward: pick one to play at it";
+    let silent = match state.slow {
+        SlowPlay::Silent => ". Below real time the picture plays without sound",
+        SlowPlay::Plays | SlowPlay::Refused => "",
+    };
+    let speed = format!("The play speed in times real time, minus backward: pick one to play at it{silent}");
     let display_tip = match (&state.place, state.live) {
         (Some(_), true) => "The recording's length: the timeline follows it",
         (Some(_), false) => "The playhead's time from the start, and the length of the session",
@@ -157,8 +167,9 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         next,
         looping: state.looping,
         loop_key: KeyText::new(format!("{looped}{}", key(&["transport.loop"]))).off_because(off(&state.off.looping)),
-        speed: state.playing.unwrap_or(Speed::FORWARD).times(),
-        speeds: speeds(state.top).map(Speed::times).collect(),
+        // [Speeds] shows them
+        speed: 1,
+        speeds: Vec::new(),
         speed_key: KeyText::new(speed).off_because(off(&state.off.through)),
         playhead: state.place.map(|place| Playhead {
             at_s: place.at.get(),
@@ -207,12 +218,4 @@ fn play_tips(state: &State, key: impl Fn(&[&str]) -> String) -> (String, String)
         format!("Plays on through the gaps to the end of the project{}", key(&ids))
     };
     (play, through)
-}
-
-/// The speeds of the menu: forward up to `top` times real time, then backward.
-fn speeds(top: u8) -> impl Iterator<Item = Speed> {
-    let steps = move || SPEED_STEPS.into_iter().filter(move |&step| step < top).chain([top]);
-    let forward = steps().filter_map(|step| Speed::new(i8::try_from(step).ok()?));
-    let backward = steps().filter_map(|step| Speed::new(-i8::try_from(step).ok()?));
-    forward.chain(backward)
 }
