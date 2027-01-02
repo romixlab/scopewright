@@ -9,6 +9,7 @@ mod agents;
 mod areas;
 mod asked;
 mod closed;
+mod firmware;
 mod opened;
 mod paged;
 mod placing;
@@ -262,6 +263,7 @@ impl App {
         let app = {
             let mut app = app;
             app.take_agents(mcp, sw_serve::socket_dir());
+            app.find_firmware_files();
             app
         };
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
@@ -516,6 +518,7 @@ impl WindowApp for App {
         sw_timeline_ui::give_spotlight(&ctx, shown.timeline);
         sw_timeline_ui::give_xy_samples_max(&ctx, shown.timeline);
         sw_timeline_ui::give_marker_key(&ctx, shown.timeline);
+        sw_log_ui::sources::fetch_by_itself(&self.host.across, shown.fetches_firmware_files());
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);

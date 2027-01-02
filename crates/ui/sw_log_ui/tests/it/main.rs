@@ -1,5 +1,6 @@
 //! The Log panel on Portwright's mock.
 
+mod found;
 mod log;
 
 // The panel is found by the kind this crate submits.

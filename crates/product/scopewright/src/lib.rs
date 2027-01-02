@@ -86,7 +86,6 @@ use sw_devices_ui as _;
 use sw_gpio_ui as _;
 use sw_i2c_ui as _;
 use sw_import_ui as _;
-use sw_log_ui as _;
 use sw_logic_ui as _;
 use sw_net_ui as _;
 use sw_portwright_ui as _;

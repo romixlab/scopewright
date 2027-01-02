@@ -31,7 +31,16 @@ ww_log = { workspace = true, features = ["std"] }
 # typed counts, times and sizes
 ww_si = { workspace = true, features = ["std"] }
 
+# the search for the firmware file on this PC; a page has no files
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-channel = { workspace = true }
+# the folders that ww's settings name
+serde = { workspace = true }
+toml = { workspace = true }
+
 [dev-dependencies]
+futures-lite = { workspace = true }
+tempfile = { workspace = true }
 # its own `fixture`, for the integration tests
 sw_log = { workspace = true, features = ["test-support"] }
 

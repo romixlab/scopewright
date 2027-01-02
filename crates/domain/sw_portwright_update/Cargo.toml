@@ -12,18 +12,26 @@ publish = false
 # The update needs USB, threads and the network, which a browser page has not
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_dfu = { workspace = true }
+# the interface of the released firmware files
+sw_log = { workspace = true }
+sw_tree = { workspace = true }
 futures-channel = { workspace = true }
 # the update itself: the release, its signature, the checks of the board, the bootloader
 portwright-core = { workspace = true }
+# which firmware of the release a dongle says it runs
+portwright_api = { workspace = true, features = ["std"] }
 semver = { workspace = true }
 # Portwright's code runs on a runtime of its own, on a thread of its own
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 # the futures and errors of the interface
 wire_weaver = { workspace = true, features = ["std"] }
+ww_firmware_info = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "information", "time"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 futures-lite = { workspace = true }
+# a release signed with keys of the test
+minisign = { workspace = true }
 # simulated boards with their bootloader, and a release signed for tests
 portwright-core = { workspace = true, features = ["mock"] }
 # the lock files of the tests

@@ -209,6 +209,7 @@ fn config_show_names_the_origin_of_each_value() {
         "share.cache_max = 2147483648  # default".to_owned(),
         "share.show_cursors = true  # default".to_owned(),
         "share.send_cursor = true  # default".to_owned(),
+        "log.fetch_firmware_files = false  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -392,6 +393,18 @@ fn a_number_typed_on_the_page_is_saved_and_reset_takes_it_out() {
     h.run_steps(4);
     assert_eq!(h.state().app().settings().settings().mcp, McpSettings::default());
     assert!(!home.text().contains("batch_max"), "{}", home.text());
+}
+
+#[test]
+fn the_fetch_of_firmware_files_is_turned_on_by_the_person() {
+    let home = Home::with("");
+    let mut h = page(home.layered(&[], &[]), "log");
+    assert!(!h.state().app().settings().settings().fetches_firmware_files(), "off at first");
+    h.get_by_label("log.fetch_firmware_files");
+    crate::ui::setting_switch(&h).click();
+    h.run_steps(4);
+    assert!(h.state().app().settings().settings().fetches_firmware_files());
+    assert_eq!(home.text(), "[log]\nfetch_firmware_files = true\n");
 }
 
 /// Stable in the file is a person's choice to leave nightly; no line at all is none.
