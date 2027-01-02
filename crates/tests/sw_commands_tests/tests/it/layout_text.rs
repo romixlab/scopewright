@@ -114,6 +114,22 @@ async fn a_text_sets_the_layout_and_undo_takes_it_back() {
     assert_eq!(back(&bench).await, Err(Some(LayoutTextErrorOwned::Nothing)), "it is as it came");
 }
 
+/// A device that tells no product has a role by hand alone. Its text was refused, as was a saved layout with it.
+#[tokio::test(start_paused = true)]
+async fn a_role_whose_device_tells_no_product_is_taken_back() {
+    let bench = Bench::new();
+    let _shell = Shell::of(&bench);
+    let cx = Bench::person();
+    let device = bench.hub.plug("", "B1", Arc::new(sw_fake_device::FakePortwright::new()));
+    bench.served.hub().bind(&cx, role("raw0"), key(&device)).await.expect("bound");
+
+    let text = get(&bench, &cx).await.expect("a window shows one");
+    assert!(text.contains("role raw0") || text.contains("role \"raw0\""), "{text}");
+    assert!(text.contains("product \"\""), "{text}");
+    set(&bench, &cx, &text).await.expect("the app's own text");
+    assert_eq!(get(&bench, &cx).await.expect("as before"), text);
+}
+
 #[tokio::test(start_paused = true)]
 async fn back_goes_to_the_layout_before_the_first_text() {
     let bench = Bench::new();

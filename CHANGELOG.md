@@ -883,6 +883,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Numbers of an MCAP or DBC file draw as curves in a project with an older layout too (TL-378).
 - A panel file shows a field of a struct and charts it, as `meter.reading.current` (DEV-41).
 - A chart of a panel file draws a number that the device does not let be observed (DEV-41).
+- `layouts.text.set` and a saved layout take a role whose device tells no product (PLAT-9).
 
 ### Removed
 
