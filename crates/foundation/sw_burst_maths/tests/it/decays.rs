@@ -88,6 +88,41 @@ fn a_burst_that_does_not_decay_says_why() {
 }
 
 #[test]
+fn a_tone_that_stops_does_not_decay_wherever_its_peak_falls() {
+    for (stop, seed) in (1..9).flat_map(|part| (0..40).map(move |seed| (f64::from(part) * 150.0, seed))) {
+        for ring in [Some(0.05), None] {
+            let mut chance = Chance::new(seed);
+            let quiet = noisy(&[0.0; 400], &mut chance, (0.02, 0.0));
+            let tone = burst(1500, ring, |t| if t < stop { 1.0 } else { 0.0 });
+            let found = measure(&quiet, &noisy(&tone, &mut chance, (0.02, 0.0)), Terms::UpToTwo).unwrap();
+            assert!(found.decay.is_err(), "{ring:?} until {stop}, seed {seed}: {found:?}");
+        }
+    }
+}
+
+#[test]
+fn a_burst_without_quiet_samples_before_it_stands_on_the_level_it_falls_to() {
+    for ring in [Some(0.05), None] {
+        for (level, tau) in [(0.2, 300.0), (-5.0, 300.0), (0.0, 300.0), (0.2, 700.0), (40.0, 100.0)] {
+            let mut chance = Chance::new(5);
+            let values = noisy(&burst(1500, ring, |t| (-t / tau).exp()), &mut chance, (0.01, level));
+            let found = measure(&[], &values, Terms::One).unwrap();
+            assert!((found.level - level).abs() < 0.03, "{ring:?} on {level}, {tau}: {found:?}");
+            is_near(found.decay.unwrap().first, tau, 0.1);
+        }
+    }
+}
+
+#[test]
+fn a_slow_part_is_no_level() {
+    let two = burst(1500, None, |t| 0.7 * (-t / 60.0).exp() + 0.3 * (-t / 500.0).exp());
+    let values = noisy(&two, &mut Chance::new(3), (0.002, 0.0));
+    let found = measure(&[], &values, Terms::UpToTwo).unwrap();
+    assert!(found.level.abs() < 1e-9, "{found:?}");
+    is_near(found.decay.unwrap().second.unwrap(), 500.0, 0.1);
+}
+
+#[test]
 fn the_shape_and_the_squares_are_those_of_the_samples() {
     let all = measure(&[], &[0.0, 0.0, 1.0, -2.0, 2.0, 1.0, 0.0, 0.0], Terms::One).unwrap();
     assert_eq!(all.shape, Some([0.0, 0.0, 0.5, 1.0, 1.0, 0.5, 0.0, 0.0]));

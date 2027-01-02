@@ -23,10 +23,6 @@ impl Chance {
     pub fn normal(&mut self) -> f64 {
         (0..12).map(|_| self.even()).sum::<f64>() - 6.0
     }
-
-    pub fn noise(&mut self, samples: usize, spread: f64) -> Vec<f64> {
-        (0..samples).map(|_| self.normal() * spread).collect()
-    }
 }
 
 /// `height(sample)` times a sine of `ring` periods a sample, or alone without one.
