@@ -12,6 +12,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.lanes` orders, sizes, hides and pins the lanes of the timeline, also of one that is open (TL-389).
 - `session.lanes.place` puts the lane of a logic recording above, below or between the other lanes (TL-389).
 - `view.show` and `view.glide` answer whether the timeline goes there, and why not when nothing moves (AI-5).
+- Edit, Undo history lists every step with its author and time; a click goes back or forward to yours (DATA-12).
+- `session.history.steps` lists the steps of a project; `go_to` undoes or redoes the caller's own up to one (DATA-12).
 - `just site` makes the website's pages from `site/`, and refuses untrue claims, dead links and oversized pages (WEB-1).
 - A recording not resumed after a replug tells when and why on its lane and in Sources (TL-4).
 - "Record on" there tries again to go on with such a recording, onto the same tracks (TL-4).
@@ -687,6 +689,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A UART chunk on a narrow span shows as much of its text as fits, not only its length (UART-2).
 - The timeline follows `view.show` in a window without the focus too, after a save or another project's opening (AI-5).
 - `view.show` of the range shown last brings back a timeline that follows a recording (AI-5).
+- A click on a group of registers counts also while its tile still loads (I2C-3).
+- No control of the Share panel is cut at the left panel's usual width (SHR-1).
+- A late click on "1 call waits" opens the Agents window, not the storage settings: its place stays for 10 s (PLAT-72).
+- Clear in the message list takes away the line of a call that was approved, refused or expired (AI-3).
+- A CAN panel opened by a log's file and bus shows its frames instead of "No device is connected" (CAN-5).
 - A panel stays in Arrange while its file is rewritten; a shown file never mixes two versions (DEV-43).
 - A saved project whose file does not open again is shown open to read, and the save says so (REC-27).
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).

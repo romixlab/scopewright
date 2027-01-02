@@ -3,6 +3,7 @@
 
 use crate::inspect::when;
 use sw_api::sw_data_api::WallTime;
+use sw_api::sw_session_api::{StepStop, WentTo};
 use sw_panels::{shown, shown_name};
 
 /// Which way through the changes.
@@ -78,6 +79,38 @@ pub fn undo_help<'a>(way: UndoWay, edit: UndoEdit<'_>, over: impl IntoIterator<I
     text
 }
 
+/// How far a click in the history came, and why it stopped where it did: `blocks` is the later change in the way, where it is
+/// known.
+pub fn went_words(went: WentTo, blocks: Option<UndoEdit<'_>>) -> String {
+    let steps = went.steps.get();
+    let changes = if steps == 1 { "change" } else { "changes" };
+    let Some(stopped) = went.stopped else {
+        return match steps {
+            0 => "The project is at this step already".to_owned(),
+            _ => format!("Went over {steps} {changes}"),
+        };
+    };
+    let far = match steps {
+        0 => "Nothing changed".to_owned(),
+        _ => format!("Stopped after {steps} {changes}"),
+    };
+    let why = match (stopped, blocks) {
+        (StepStop::DataGone, _) => "what the next one needs was deleted for good".to_owned(),
+        (StepStop::ChangedSince { .. }, None) => "a later change of the same stands in the way".to_owned(),
+        (StepStop::ChangedSince { .. }, Some(edit)) => {
+            format!("{} changed the same. Revert that change first", told(edit))
+        }
+    };
+    format!("{far}: {why}")
+}
+
+/// `edit` with who made it and when: `"remove efficiency-85C" of Anna at 2026-12-01 12:03:00 UTC`.
+fn told(edit: UndoEdit<'_>) -> String {
+    let by = edit.by.map(|name| format!(" of {}", shown_name(name))).unwrap_or_default();
+    let at = edit.at.map(|at| format!(" at {}", when(at))).unwrap_or_default();
+    format!("\"{}\"{by}{at}", shown(edit.did))
+}
+
 /// Why nothing was undone or done again: the later change `edit` of the same stands in the way.
 pub fn undo_refused(way: UndoWay, edit: Option<UndoEdit<'_>>) -> String {
     let not = match way {
@@ -94,8 +127,11 @@ pub fn undo_refused(way: UndoWay, edit: Option<UndoEdit<'_>>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{UndoEdit, UndoWay, undo_help, undo_refused, undo_title};
+    use super::{UndoEdit, UndoWay, undo_help, undo_refused, undo_title, went_words};
+    use sw_api::sw_api_types::eventfull_core::{EntryRef, ProjectId, ProjectRef};
     use sw_api::sw_data_api::WallTime;
+    use sw_api::sw_session_api::{StepStop, WentTo};
+    use ww_si::Count;
     use ww_si::Nanos;
 
     fn edit(did: &str) -> UndoEdit<'_> {
@@ -125,5 +161,21 @@ mod tests {
             "Not undone: \"set timeline.fold_lanes\" of Anna changed this at 1970-01-01 12:03:00 UTC. Take that change back first"
         );
         assert_eq!(undo_refused(UndoWay::Redo, None), "Not done again: a later change of the same stands in the way");
+    }
+    #[test]
+    fn a_way_through_the_history_says_how_far_it_came() {
+        let went = |steps, stopped| WentTo { steps: Count::new(steps), stopped };
+        assert_eq!(went_words(went(0, None), None), "The project is at this step already");
+        assert_eq!(went_words(went(3, None), None), "Went over 3 changes");
+        let entry = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
+        let blocked = Some(StepStop::ChangedSince { entry });
+        assert_eq!(
+            went_words(went(1, blocked), Some(edit("change a comment"))),
+            "Stopped after 1 change: \"change a comment\" of Anna at 1970-01-01 12:03:00 UTC changed the same. Revert that change first"
+        );
+        assert_eq!(
+            went_words(went(0, Some(StepStop::DataGone)), None),
+            "Nothing changed: what the next one needs was deleted for good"
+        );
     }
 }

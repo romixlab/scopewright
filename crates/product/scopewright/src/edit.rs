@@ -29,6 +29,9 @@ pub(crate) const REPORT: &str = "help.report";
 /// The bottom bar's entry of the calls that wait, while any does.
 pub(crate) const WAITING: &str = "agents.waiting";
 
+/// What the entry of the calls that wait says on hover.
+const WAITING_HELP: &str = "Calls of agents that wait for your answer; click to open the Agents window and answer them";
+
 /// The bottom bar's entry of the made tracks that are being written, while any is.
 const WRITING: &str = "tracks.writing";
 
@@ -45,6 +48,19 @@ fn answers(id: &str) -> Option<ApprovalId> {
     id.strip_prefix(ANSWER)?.parse().ok().map(ApprovalId)
 }
 
+/// What the id of a message's action starts with that takes the message of a call that is over away: its approval follows.
+const CLEAR: &str = "agents.clear.";
+
+/// The id of the action that takes the message of `call` away.
+pub(crate) fn clear_id(call: ApprovalId) -> String {
+    format!("{CLEAR}{}", call.0)
+}
+
+/// The call whose message the action `id` takes away; `None` for any other action.
+pub(crate) fn clears(id: &str) -> Option<ApprovalId> {
+    id.strip_prefix(CLEAR)?.parse().ok().map(ApprovalId)
+}
+
 /// Where the Agents window first opens, points: below the top bar, so the Edit menu that closes it stays in reach.
 const AGENTS_POS: egui::Pos2 = egui::pos2(64.0, 48.0);
 
@@ -58,6 +74,19 @@ pub(crate) struct Waits {
     pub(crate) count: Count<Entry, u32>,
     /// Whether their entry is lit; it blinks after a call starts to wait.
     pub(crate) lit: bool,
+    /// Whether the last call ended a moment ago: the entry keeps its place, so a late click opens no other window.
+    pub(crate) over: bool,
+}
+
+impl Waits {
+    /// The calls of `waiting` in this frame of the window of `ctx`.
+    pub(crate) fn of(waiting: &sw_actors_ui::Waiting, ctx: &egui::Context) -> Self {
+        Self {
+            count: waiting.count(),
+            lit: waiting.is_lit(ctx),
+            over: waiting.is_over(ctx),
+        }
+    }
 }
 
 /// The Edit menu's actions.
@@ -155,19 +184,20 @@ impl AgentsWindow {
     }
 }
 
-/// The bottom bar's entry of the calls in `waits`, while any waits: a click opens the Agents window.
+/// The bottom bar's entry of the calls in `waits`, while any waits and a moment longer: a click opens the Agents window.
 pub(crate) fn waiting_item(waits: Waits) -> Option<Item> {
     let label: Cow<'_, str> = match waits.count.get() {
+        0 if waits.over => "0 calls wait".into(),
         0 => return None,
         1 => "1 call waits".into(),
         n => format!("{n} calls wait").into(),
     };
-    let tone = if waits.lit { Tone::Warn } else { Tone::Accent };
-    Some(
-        Item::button(WAITING, label)
-            .tone(tone)
-            .hover("Calls of agents that wait for your answer; click to open the Agents window and answer them"),
-    )
+    let (tone, hover) = match (waits.count.get(), waits.lit) {
+        (0, _) => (Tone::Neutral, "No call waits for your answer any more; click to open the Agents window"),
+        (_, true) => (Tone::Warn, WAITING_HELP),
+        (_, false) => (Tone::Accent, WAITING_HELP),
+    };
+    Some(Item::button(WAITING, label).tone(tone).hover(hover))
 }
 
 /// The bottom bar's entry of `writers`, the names of those who fill tracks they made, while any does: such a run

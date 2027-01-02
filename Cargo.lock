@@ -11381,6 +11381,7 @@ dependencies = [
  "sw_items",
  "sw_recipes",
  "sw_script_api",
+ "sw_session_api",
  "sw_session_host",
  "tempfile",
  "ww_api",

@@ -61,3 +61,41 @@ fn the_edit_menu_names_the_change() {
     h.run_steps(8);
     assert!(is_set(&h), "done again");
 }
+
+/// Opens the history from the Edit menu.
+fn open_history(h: &mut Window) {
+    h.get_by_label("Edit").click();
+    h.run_steps(2);
+    crate::ui::rail_button(h, "Undo history").click();
+    h.run_steps(8);
+}
+
+#[test]
+fn a_click_in_the_history_goes_back_and_forward() {
+    let mut h = app();
+    h.run_steps(4);
+    set(&mut h);
+    open_history(&mut h);
+    h.get_by_label("Revert: set timeline.fold_lanes");
+    h.get_by_label("Before your first change").click();
+    h.run_steps(8);
+    assert!(!is_set(&h), "gone back before it");
+    h.get_by_label("Went over 1 change");
+    h.get_by_label("set timeline.fold_lanes").click();
+    h.run_steps(8);
+    assert!(is_set(&h), "gone forward to it");
+}
+
+#[test]
+fn the_history_follows_a_change_and_reverts_one() {
+    let mut h = app();
+    h.run_steps(4);
+    open_history(&mut h);
+    assert!(h.query_by_label("set timeline.fold_lanes").is_none(), "nothing is changed yet");
+    set(&mut h);
+    h.run_steps(8);
+    h.get_by_label("Revert: set timeline.fold_lanes").click();
+    h.run_steps(8);
+    assert!(!is_set(&h), "taken back");
+    h.get_by_label("The step is taken back");
+}

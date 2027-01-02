@@ -27,6 +27,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_script_api = { workspace = true, features = ["std"] }
 # recipes beside the tables, and which tables one would make anew (DATA-20)
 sw_recipes = { workspace = true }
+# a step of the history as `session.history` tells it (DATA-12)
+sw_session_api = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }

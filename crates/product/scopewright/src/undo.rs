@@ -1,6 +1,6 @@
 //! Undo and Redo of the project in front (DATA-12): the Edit menu names the change each is about, Ctrl+Z and Ctrl+Shift+Z
 //! run them, and a refusal says which later change stands in the way. The Settings window's page Editing has the kinds
-//! of changes that they step over.
+//! of changes that they step over. Edit, Undo history opens the list of all steps in a floating window.
 //!
 //! The keys are the app's only while no plot that a person draws on has the keyboard: that has an undo of its own.
 
@@ -9,18 +9,26 @@ use std::collections::VecDeque;
 use sw_api::sw_api_types::{EntryRef, SessionId};
 use sw_api::sw_session_api::{History as _, Session as _, SessionError};
 use sw_commands::{Commands, EditTold, NextSteps};
-use sw_data_ui::{UndoEdit, UndoWay, undo_help, undo_refused, undo_title};
+use sw_data_ui::{HistoryOf, HistoryPanel, UndoEdit, UndoWay, undo_help, undo_refused, undo_title};
 use sw_panels::{Api, Failed};
 use sw_settings::EditKind;
-use ve_app::Shell;
+use ve_app::{Shell, ve_shell};
 use ve_basics::actions::{Action, DynamicEntry, DynamicMenu, Fired};
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ve_theme::props::Switch;
 use ve_theme::settings::{Setting, SettingsUi};
+use ve_theme::window::Window;
 use wire_weaver::call::CallError;
 
 const UNDO: &str = "edit.undo";
 const REDO: &str = "edit.redo";
+/// *Edit → Undo history*: the steps of the project in a floating window.
+const HISTORY: &str = "edit.history";
+const HISTORY_TITLE: &str = "Undo history";
+/// Where that window first opens, points: below the top bar, so the Edit menu stays in reach.
+const HISTORY_POS: egui::Pos2 = egui::pos2(96.0, 72.0);
+/// The size it first has, points.
+const HISTORY_SIZE: egui::Vec2 = egui::vec2(620.0, 420.0);
 /// The two entries of the Edit menu, which name what they are about.
 const MENU: &str = "edit.changes";
 /// The scope of their keys, off while a plot takes them.
@@ -51,7 +59,7 @@ const KINDS: [(EditKind, &str, &str, &str); 5] = [
 ];
 
 /// The actions behind the keys. The menu has entries of its own, which name the change.
-pub(crate) fn actions() -> [Action; 2] {
+pub(crate) fn actions() -> [Action; 3] {
     [
         Action::new(UNDO, "Undo")
             .keys(&["Ctrl+Z"])
@@ -61,6 +69,12 @@ pub(crate) fn actions() -> [Action; 2] {
             .keys(&["Ctrl+Shift+Z", "Ctrl+Y"])
             .scope(SCOPE)
             .help("Does again the change you undid last; the Edit menu names it"),
+        Action::new(HISTORY, HISTORY_TITLE)
+            .group("Edit")
+            .order(5)
+            .icon("arrow-counter-clockwise")
+            .toggle()
+            .help("Every step in the project in front, with who made it and when; a click goes back or forward to one of yours"),
     ]
 }
 
@@ -94,11 +108,16 @@ pub(crate) struct UndoMenu {
     /// The presses not sent yet, the oldest first: each takes back what the one before left.
     waits: VecDeque<UndoWay>,
     sent: Option<Sent>,
+    /// The list of all steps, and whether its window is open; closed at each start.
+    history: HistoryPanel,
+    is_history_open: bool,
 }
 
 impl UndoMenu {
     pub(crate) fn new(commands: &Commands, api: Api) -> Self {
         Self {
+            history: HistoryPanel::new(api.clone()),
+            is_history_open: false,
             api,
             commands: commands.clone(),
             read: None,
@@ -185,6 +204,29 @@ impl UndoMenu {
             });
         }
         actions.set_dynamic(DynamicMenu::new(MENU, "Edit").entries(entries));
+        actions.set_checked(HISTORY, self.is_history_open);
+    }
+
+    /// Draws the window of the history while it is open; its id is kept apart from other OS windows' by `scope`.
+    pub(crate) fn show_history(&mut self, ctx: &egui::Context, scope: Option<&str>) {
+        if !self.is_history_open {
+            return;
+        }
+        let session = self.commands.focused();
+        let of = HistoryOf {
+            session,
+            edits: self.commands.edits_made(session),
+            step_over: self.commands.settings_of(session).undo.step_over.clone(),
+        };
+        let history = &mut self.history;
+        Window::new(HISTORY_TITLE)
+            .id(ve_shell::scoped_id(egui::Id::unique("sw.undo_history"), scope))
+            .open(&mut self.is_history_open)
+            .collapsible(true)
+            .resizable(true)
+            .default_pos(HISTORY_POS)
+            .default_size(HISTORY_SIZE)
+            .show(ctx, |ui| history.ui(ui, &of));
     }
 
     /// What is next in the project in front, read again only once the project, its edits or the setting are others.
@@ -216,6 +258,12 @@ impl UndoMenu {
         let way = match id {
             UNDO => UndoWay::Undo,
             REDO => UndoWay::Redo,
+            HISTORY => {
+                self.is_history_open ^= true;
+                // this frame drew the windows as they were
+                ctx.request_repaint();
+                return true;
+            }
             _ => return false,
         };
         if self.waits.len() < WAITS_MAX {

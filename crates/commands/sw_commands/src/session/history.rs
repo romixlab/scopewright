@@ -2,7 +2,7 @@
 
 use super::{Reply, edit_in};
 use crate::decoders;
-use crate::edits::Args;
+use crate::edits::{self, Args};
 use crate::following;
 use crate::lane_checks::Before;
 use crate::process::Process;
@@ -11,13 +11,20 @@ use crate::undo_next;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::UndoKinds;
-use sw_api_types::{ActorId, EntryRef, RunId};
-use sw_session::{Editor, ItemError, RunKind, Tapes};
-use sw_session_api::{Change, ChangeKind, Revision, SessionError};
-use sw_session_host::calls::connection;
+use sw_api_types::{ActorId, EntryRef, LookupError, RunId};
+use sw_capture::eventfull_store::Store;
+use sw_entries::{AsksSteps, MayGo, StepsError};
+use sw_session::{Editor, ItemError, RunKind, TakeBackError, Tapes};
+use sw_session_api::{Change, ChangeKind, Revision, SessionError, StepPageOwned, StepStays, StepStop, WentTo};
+use sw_session_host::calls::{connection, wrong_state};
+use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
-use wire_weaver::call::{Error, ItemStream};
+use wire_weaver::call::{CallError, Error, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};
+use ww_si::Count;
+
+/// The name of the read of a project's history, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+const HISTORY_TASK: &str = "sw-project-history";
 
 /// The `history` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct HistoryLevel<'a> {
@@ -40,16 +47,20 @@ impl<'a> HistoryLevel<'a> {
     async fn back(
         &self,
         (cx, is_redo): (&CallContext, bool),
-        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>,
+        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<Vec<EntryRef>, ItemError>,
     ) -> Reply<()> {
         let session = self.process.session(cx)?;
         let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
         let before = Before::of(&session);
         let held = runs(&session);
         let made = edit_in(&session, cx, Args::FIRST, edit)?;
+        // the newest is noted already
+        for entry in made.iter().rev().skip(1) {
+            session.note(ChangeKind::Entry(*entry));
+        }
         follow_runs(&session, me.id, &held);
         let store = Arc::clone(session.tapes().captures().store());
-        if !store.paths_changed_by(made).is_empty() {
+        if made.iter().any(|entry| !store.paths_changed_by(*entry).is_empty()) {
             session.note(ChangeKind::Data);
             sw_data_commands::settings::follow(&**self.process, &*session);
         }
@@ -62,6 +73,47 @@ impl<'a> HistoryLevel<'a> {
         let followed = session.tapes().follow_keep_rules();
         // what was taken back stays taken back; a rule that does not follow is a fault the caller hears of
         followed.map_err(|error| Error::internal(format!("the recording that runs does not follow its keep rules: {error}")).into())
+    }
+}
+
+/// Runs `read` of the history of the caller's project off the thread that serves calls: a long one reads the disk.
+async fn of_history<T: Send + 'static>(
+    level: &HistoryLevel<'_>,
+    cx: &CallContext,
+    read: impl FnOnce(&Store, AsksSteps) -> Result<T, StepsError> + Send + 'static,
+) -> Reply<T> {
+    let over = level.stepped_over(cx)?;
+    let session = level.process.session(cx)?;
+    let me = level.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+    let (store, app) = {
+        let tapes = session.tapes();
+        (Arc::clone(tapes.captures().store()), tapes.captures().actor().id)
+    };
+    let asks = AsksSteps { me: me.id, app, over };
+    let read = blocking(&*session.tasks, HISTORY_TASK, move || read(&store, asks)).await?;
+    read.map_err(|error| match error {
+        StepsError::Unknown => CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownEntry }),
+        StepsError::Store(cause) => Error::internal(format!("{error}: {cause}")).into(),
+    })
+}
+
+/// Why `go_to` does not take a step that stays for `why`, and what does.
+fn refused(why: StepStays) -> CallError<SessionError> {
+    wrong_state(match why {
+        StepStays::NotYours => "another actor's step: session.history.revert takes it back",
+        StepStays::SteppedOver => "undo.step_over leaves steps of this kind as they are",
+        StepStays::DataGone => "what this step needs was deleted for good",
+        StepStays::NoRedo => "no redo reaches this step any more",
+        StepStays::Final => "nothing takes this step back",
+    })
+}
+
+/// What stopped a way through the history, as its answer says it; the error itself where the store failed.
+fn stop_of(error: &ItemError) -> Reply<StepStop> {
+    match error {
+        ItemError::TakeBack(TakeBackError::ChangedSince { by: Some(entry) }) => Ok(StepStop::ChangedSince { entry: *entry }),
+        ItemError::TakeBack(_) => Ok(StepStop::DataGone),
+        other => Err(edits::answer(other, Args::FIRST)),
     }
 }
 
@@ -89,16 +141,39 @@ fn follow_runs(session: &Arc<Session>, actor: ActorId, held: &BTreeSet<RunId>) {
 impl sw_session_api::history::History for HistoryLevel<'_> {
     async fn undo(&self, cx: &CallContext) -> Reply<()> {
         let over = self.stepped_over(cx)?;
-        self.back((cx, false), |tapes, by| tapes.undo_over(by, over)).await
+        self.back((cx, false), |tapes, by| tapes.undo_over(by, over).map(|entry| vec![entry])).await
     }
 
     async fn redo(&self, cx: &CallContext) -> Reply<()> {
         let over = self.stepped_over(cx)?;
-        self.back((cx, true), |tapes, by| tapes.redo_over(by, over)).await
+        self.back((cx, true), |tapes, by| tapes.redo_over(by, over).map(|entry| vec![entry])).await
     }
 
     async fn revert(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
-        self.back((cx, false), |tapes, by| tapes.revert(by, entry)).await
+        self.back((cx, false), |tapes, by| tapes.revert(by, entry).map(|entry| vec![entry])).await
+    }
+
+    async fn steps(&self, cx: &CallContext, before: Option<EntryRef>) -> Reply<StepPageOwned> {
+        of_history(self, cx, move |store, asks| sw_entries::steps(store, asks, before)).await
+    }
+
+    async fn go_to(&self, cx: &CallContext, step: Option<EntryRef>) -> Reply<WentTo> {
+        let is_redo = match of_history(self, cx, move |store, asks| sw_entries::may_go(store, asks, step)).await? {
+            MayGo::There => return Ok(WentTo { steps: Count::new(0), stopped: None }),
+            MayGo::Back => false,
+            MayGo::Forward => true,
+            MayGo::No(why) => return Err(refused(why)),
+        };
+        let over = self.stepped_over(cx)?;
+        let (mut steps, mut stopped) = (0, None);
+        self.back((cx, is_redo), |tapes, by| {
+            let gone = tapes.go_to(by, over, step)?;
+            steps = u32::try_from(gone.entries.len()).unwrap_or(u32::MAX);
+            stopped = gone.stopped.as_ref().map(stop_of);
+            Ok(gone.entries)
+        })
+        .await?;
+        Ok(WentTo { steps: Count::new(steps), stopped: stopped.transpose()? })
     }
 
     async fn changes(

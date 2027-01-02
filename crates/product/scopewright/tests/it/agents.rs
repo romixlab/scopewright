@@ -190,6 +190,45 @@ fn a_waiting_calls_message_ends_with_the_call() {
     }
 }
 
+/// The line of a call that is over stays in the bar until the person clears it from the list.
+#[test]
+fn the_line_of_an_ended_call_is_cleared_from_the_bar() {
+    let (session, _device, _call) = agent_waits();
+    let actors = session.commands().actors().clone();
+    let mut h = app_on(session);
+    actors.expire(waiting_call(&actors));
+    h.run_steps(6);
+    let ended = "claude-code#1: plug vbus cycle on pw0, expired";
+    h.get_by_label_contains("Messages: 0 errors, 0 warnings").click();
+    h.run_steps(6);
+    assert!(h.query_all_by_label_contains(ended).next().is_some(), "the bar and the list say how it ended");
+    h.get_by_label("Clear").click();
+    h.run_steps(6);
+    assert!(h.query_all_by_label_contains(ended).next().is_none(), "the line is gone from the bar and the list");
+}
+
+/// The bar's entry keeps its place for a moment when the last call ends: a click on its way there opens no other window.
+#[test]
+fn a_late_click_on_the_calls_that_wait_opens_the_agents_window() {
+    let (session, _device, _call) = agent_waits();
+    let actors = session.commands().actors().clone();
+    let mut h = app_on(session);
+    let place = h.get_by_label("1 call waits").rect().center();
+    actors.expire(waiting_call(&actors));
+    h.run_steps(2);
+    assert!(h.query_by_label("1 call waits").is_none(), "no call waits");
+    h.hover_at(place);
+    h.drag_at(place);
+    h.drop_at(place);
+    h.run_steps(6);
+    assert!(!h.state().app().shell().chrome().settings_open(), "the click opened no settings");
+    h.get_by_label("Waiting for you (0)");
+
+    // ten seconds of a harness that draws four frames a second, and a few more
+    h.run_steps(48);
+    assert!(h.query_by_label("0 calls wait").is_none(), "then the entry goes");
+}
+
 /// The call that waits.
 fn waiting_call(actors: &Actors) -> ApprovalId {
     let pending = actors.approvals(ApprovalFilter { actor: None, pending: true }, StillClock.now());

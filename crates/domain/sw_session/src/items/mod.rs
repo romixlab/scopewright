@@ -7,6 +7,7 @@
 
 mod entries;
 mod error;
+mod go_to;
 mod marks;
 mod note;
 mod place;
@@ -20,6 +21,7 @@ mod threads;
 
 pub use entries::{EntryEdit, EntryShown};
 pub use error::{ArgumentError, ItemError, TakeBackError, ThreadError};
+pub use go_to::Gone;
 pub use marks::{MarkSpot, MarkerShown, markers};
 
 use crate::tapes::Tapes;

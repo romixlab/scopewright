@@ -35,6 +35,13 @@ impl Made for Placed {
     }
 }
 
+/// Several in a row, of which the newest is meant.
+impl Made for Vec<EntryRef> {
+    fn entry(&self) -> EntryRef {
+        *self.last().expect("an edit that made no entry was refused")
+    }
+}
+
 /// Where an edit command takes its targets or items, its text and its tags: the argument a refusal names.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Args {

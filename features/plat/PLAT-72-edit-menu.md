@@ -19,4 +19,5 @@ agents:
   grants, the policy and the stop. The Agents widget shows the same in the centre, from the open-widget menu.
 - The window is as large as its content and follows it; past the OS window's size the panel scrolls.
 - Edit, Settings runs the shell's own Settings action, as File, Settings does.
-- While calls wait, the bottom bar counts them; a click there opens the Agents window.
+- While calls wait, the bottom bar counts them; a click there opens the Agents window. The entry keeps its place for 10 s
+  after the last call ended, so a late click opens nothing else.
