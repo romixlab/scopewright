@@ -293,7 +293,7 @@ eventfull_table_trial = { workspace = true }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_modules = { workspace = true }
 # the store's errors, as a refused log shows them
-eventfull_store = { workspace = true }
+eventfull_store = { workspace = true, features = ["fakes"] }
 tempfile = { workspace = true }
 sw_fake_device = { workspace = true }
 # the time of a chunk a fake port receives

@@ -194,14 +194,26 @@ impl Tapes {
     ///
     /// [TapeError::Capture] when the store does not hide a run; the runs before it are gone.
     pub fn drop_unsaved_runs(&mut self) -> Result<(), TapeError> {
-        let state = self.captures().store().project().state();
-        let saved: BTreeSet<RunId> = tape_items(&state).iter().flat_map(|(_, tape)| runs_of(tape)).map(|run| run.run).collect();
+        let saved = self.saved_runs();
         let is_unsaved = |run: &&Run| run.is_new || !saved.contains(&run.id());
         let unsaved: Vec<RunId> = self.list().iter().flat_map(Tape::runs).filter(is_unsaved).map(Run::id).collect();
         unsaved.into_iter().try_for_each(|run| self.drop_run(run))?;
         // an import taken back is no change to keep: a run whose undo a save holds stays for its redo
         let off: Vec<RunId> = self.off.iter().flat_map(Tape::runs).filter(is_unsaved).map(Run::id).collect();
         off.into_iter().try_for_each(|run| self.drop_off(run))
+    }
+
+    /// The runs of the tapes that no save took: those [Self::drop_unsaved_runs] drops.
+    pub fn unsaved_runs(&self) -> BTreeSet<RunId> {
+        let saved = self.saved_runs();
+        let runs = self.list().iter().chain(&self.off).flat_map(Tape::runs);
+        runs.filter(|run| run.is_new || !saved.contains(&run.id())).map(Run::id).collect()
+    }
+
+    /// The runs the project's file lists on a tape.
+    fn saved_runs(&self) -> BTreeSet<RunId> {
+        let state = self.captures().store().project().state();
+        tape_items(&state).iter().flat_map(|(_, tape)| runs_of(tape)).map(|run| run.run).collect()
     }
 
     /// Why `track` does not record at `at`; `None` while it records, before it first did, and where this session does

@@ -188,7 +188,8 @@ impl Tapes {
         self.unwritten || self.unsaved.is_some() || self.tapes.iter().any(|tape| !tape.stored) || self.off_unstored()
     }
 
-    /// Closes every run still written, ending it at `now`; the next act opens a new bench run.
+    /// Closes every run still written, ending it at `now`; the next act opens a new bench run. What a track under a keep rule
+    /// holds in memory only is not written here: [Captures::finish] does it, best with the tapes not held.
     ///
     /// # Errors
     ///

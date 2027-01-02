@@ -46,6 +46,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An older Scopewright refuses a project file recorded under a keep rule (REC-27).
 - A shared link gives guests the tracks recorded under a keep rule (SHR-1).
 - The dialog of a keep rule says what the disk holds and the most room the track takes (REC-27).
+- A full disk loses nothing at a save, close or quit: the project stays open and says what is missing (REC-27).
+- A close or quit on a full disk offers to try again, or to lose a named amount (REC-27).
+- `session.project.give_up_unwritten` gives up what the disk refuses; only the person calls it (REC-27).
+- The lane draws a thin overview of data a keep rule let go, and says it is no data (REC-27).
 - `session.keep_rules.list`, `set`, `clear` and `keep` read, change and use the keep rules of tracks (REC-27).
 - `session.keep_rules.keep_recent` keeps what just happened, `kept` lists kept stretches and `let_go` lets one go (REC-27).
 - The edge timing and the bathtub of one signal of a bank; the channel names the signal (TL-375).
@@ -672,7 +676,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- A panel stays in Arrange while its file is rewritten; a shown file is never a mix of two versions (DEV-43).
+- A panel stays in Arrange while its file is rewritten; a shown file never mixes two versions (DEV-43).
+- A saved project whose file does not open again is shown open to read, and the save says so (REC-27).
 - A shared project opens at a guest also where one read asks for more than 256 KiB of it (SHR-1).
 - The trigger line and the rename field stand at the rows of a capture stored as a bank (LA-4).
 - `describe` with `full` answers for the largest commands too: it names the types it leaves out, `types` gives them. (AI-40)

@@ -18,6 +18,7 @@ mod carried;
 mod device;
 mod events;
 mod files;
+mod finish;
 mod head;
 mod keep;
 mod kept_off;
@@ -54,6 +55,7 @@ pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, Fa
 pub use eventfull_store;
 pub use eventfull_time::{Clock, ClockKey, ClockMap, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
+pub use finish::Unwritten;
 pub use kept_off::{is_kept_off, is_taken_off, runs_on_timeline};
 pub use late::{RunWithLate, home_of};
 pub use origin::DeviceOrigin;
@@ -184,6 +186,8 @@ pub struct Captures {
     delays: sw_delay::Delays,
     /// The keep rules of the tracks, and the decoders these wait for (REC-27).
     keeps: sw_keeps::Keeps,
+    /// The ended runs whose newest data is in memory only (REC-27).
+    unfinished: finish::Unfinished,
 }
 
 impl Captures {
@@ -371,18 +375,6 @@ impl Captures {
         Ok(())
     }
 
-    /// Closes the store: its runs end, and its project file opens to write again, also while others hold these captures.
-    /// They read what the file held; every write is refused ([CaptureError::closed]). The unsaved runs are lost, unless
-    /// another store took them before ([Store::take_unsaved]).
-    ///
-    /// # Errors
-    ///
-    /// [CaptureError::Store] when a run's end or the file's last piece cannot be written.
-    pub fn close(&self) -> Result<(), CaptureError> {
-        self.store.close()?;
-        Ok(())
-    }
-
     /// How far the sources written now are behind what is drawn of them (REC-26).
     pub fn delays(&self) -> &sw_delay::Delays {
         &self.delays
@@ -417,6 +409,7 @@ impl Captures {
             bundles: vec![Carried::of(&sw_items::ITEMS)],
             delays: sw_delay::Delays::default(),
             keeps: sw_keeps::Keeps::default(),
+            unfinished: finish::Unfinished::default(),
         })
     }
 
@@ -556,6 +549,8 @@ impl Captures {
             bundles: self.hashes(),
             store: Arc::downgrade(&self.store),
             keeps: self.keeps.clone(),
+            ruled: Vec::new(),
+            unfinished: self.unfinished.clone(),
         })
     }
 
@@ -645,6 +640,10 @@ pub struct Capture {
     /// The store it is written into, whose keep rules its tracks are under.
     store: Weak<Store>,
     keeps: sw_keeps::Keeps,
+    /// The tracks in pieces of their own: those that hold their newest part in memory only.
+    ruled: Vec<TrackId>,
+    /// Takes the run once it ended and the disk has not got all of it.
+    unfinished: finish::Unfinished,
 }
 
 impl Capture {
@@ -753,14 +752,15 @@ impl Capture {
         Ok((id, bank))
     }
 
-    /// Ends the run complete: what it wrote stays, and the store reads it from the project from then on.
+    /// Ends the run complete: what it wrote stays, and the store reads it from the project from then on. What a track under a
+    /// keep rule holds in memory only is written now. Where the disk refuses it, the run waits with the store and loses nothing:
+    /// [Captures::unwritten] tells of it, and [Captures::finish] tries again.
     ///
     /// # Errors
     ///
     /// [CaptureError::Store] when the store cannot seal what the run held.
-    pub fn close(mut self) -> Result<(), CaptureError> {
-        self.writer.close(CloseAs::Closed)?;
-        Ok(())
+    pub fn close(self) -> Result<(), CaptureError> {
+        self.close_as(CloseAs::Closed)
     }
 
     /// Adds the track of the device stream `source`, with the device's API and the device it comes from where `source`
@@ -807,9 +807,8 @@ impl Capture {
     /// # Errors
     ///
     /// [CaptureError::Store] when the store cannot seal what the run held.
-    pub fn abort(mut self, why: &str) -> Result<(), CaptureError> {
-        self.writer.close(CloseAs::Aborted { why })?;
-        Ok(())
+    pub fn abort(self, why: &str) -> Result<(), CaptureError> {
+        self.close_as(CloseAs::Aborted { why })
     }
 
     /// The run as its readers in this process see it now: sealed chunks and open items.

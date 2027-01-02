@@ -79,6 +79,7 @@ mod import;
 mod import_undo;
 mod imported_banks;
 mod joining;
+mod keep_full_disk;
 mod keep_rules;
 mod kept_grants;
 mod lane_filters;

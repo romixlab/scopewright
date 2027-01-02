@@ -24,12 +24,12 @@ use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 use ww_uart::{RxChunkOwned, RxFlags};
 
-const CONSOLE: &str = "console[0].received";
+pub(crate) const CONSOLE: &str = "console[0].received";
 /// What a chunk starts with that the decoder finds wrong.
 const WRONG: &str = "wrong";
 /// Bytes of a chunk of text; one comes each [STEP].
 const CHUNK: usize = 32 << 10;
-const STEP: Duration = Duration::from_millis(12);
+pub(crate) const STEP: Duration = Duration::from_millis(12);
 /// Looks at what is kept before a test gives up.
 const LOOKS_MAX: usize = 100;
 /// The chunks of a recording that lets go of data: 50 MiB over 19 s.
@@ -79,7 +79,7 @@ static FINDER: DecoderKind =
 inventory::submit!(sw_decode::Linked(&FINDER));
 
 /// A rule that holds the newest 4 MiB, and [MARGIN] around each error.
-fn rule() -> KeepRuleOwned {
+pub(crate) fn rule() -> KeepRuleOwned {
     let errors = KeepAroundOwned {
         items: KeepItemsOwned::Errors,
         on: None,
@@ -99,11 +99,11 @@ fn rule() -> KeepRuleOwned {
     }
 }
 
-async fn listed(bench: &Bench) -> Vec<KeepRuleInfoOwned> {
+pub(crate) async fn listed(bench: &Bench) -> Vec<KeepRuleInfoOwned> {
     bench.served.session().keep_rules().list(&Bench::person()).await.expect("listed").into_inner()
 }
 
-async fn set(bench: &Bench, track: TrackId, rule: KeepRuleOwned) -> Result<(), CallError<SessionError>> {
+pub(crate) async fn set(bench: &Bench, track: TrackId, rule: KeepRuleOwned) -> Result<(), CallError<SessionError>> {
     bench.served.session().keep_rules().set(&Bench::person(), track, rule).await
 }
 
@@ -121,7 +121,7 @@ fn track_of(bench: &Bench, tape: TapeRun) -> TrackId {
 }
 
 /// The track of the console, recorded once for a moment: a rule needs a track to be of.
-async fn known_track(bench: &Bench) -> TrackId {
+pub(crate) async fn known_track(bench: &Bench) -> TrackId {
     let tape = record(bench, of_pw0(&[CONSOLE])).await.expect("it records");
     bench.device.consoles()[0].receive("hello");
     recorded(bench, tape, 1).await;
@@ -130,7 +130,7 @@ async fn known_track(bench: &Bench) -> TrackId {
 }
 
 /// The text of the chunk `n`, which does not pack well.
-fn text(n: u64) -> String {
+pub(crate) fn text(n: u64) -> String {
     let mut state = n.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
     let letters = core::iter::repeat_with(|| {
         state ^= state << 13;
@@ -393,7 +393,8 @@ async fn the_stretch_of_a_decoder_names_it_and_a_later_start_lists_less() {
     assert_eq!(kept(&bench, track, Some(second.range.start)).await, std::slice::from_ref(second));
 }
 
-/// In a project file a rule is at work and says that the newest part lies there too; one that wants nothing on the disk is refused.
+/// In a project file a rule is at work and says that the newest part lies in RAM alone, unless it asks for everything on the disk;
+/// one that wants nothing there is refused.
 #[tokio::test(start_paused = true)]
 async fn a_rule_works_in_a_project_file_unless_it_wants_nothing_there() {
     let kept = tempfile::tempdir().expect("a folder that outlives the bench");
@@ -413,7 +414,15 @@ async fn a_rule_works_in_a_project_file_unless_it_wants_nothing_there() {
     bench.device.consoles()[0].receive("hello");
     recorded(&bench, tape, 1).await;
     let held = held(&bench).await;
-    assert!(held.writes_window, "the newest part is on the disk: {held:?}");
+    assert!(!held.writes_window, "the newest part is in RAM only: {held:?}");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+
+    set(&bench, track, KeepRuleOwned { disk: KeepDisk::Everything, ..rule() }).await.expect("set");
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    bench.device.consoles()[0].receive("hello");
+    recorded(&bench, tape, 1).await;
+    let held = self::held(&bench).await;
+    assert!(held.writes_window, "the newest part is written along: {held:?}");
 }
 
 /// A save while it records moves the project to its file, where the rule waits for a save that finds nothing recorded.
@@ -442,4 +451,27 @@ async fn a_rule_of_a_project_saved_while_it_records_works_after_the_next_save() 
     let held = held(&bench).await;
     let readers: Vec<&str> = held.readers.iter().map(|reader| reader.name.as_str()).collect();
     assert_eq!(readers, ["decoder-1 Finder"], "it waits for the decoder in the file too: {held:?}");
+}
+
+/// What the widget of the timeline lets go by itself is the person's own change: their undo holds the stretch again.
+#[tokio::test(start_paused = true)]
+async fn what_the_timeline_lets_go_is_undone_by_the_person() {
+    use sw_session_api::History as _;
+    let bench = Bench::new();
+    let track = known_track(&bench).await;
+    set(&bench, track, rule()).await.expect("set");
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("it records");
+    bench.device.consoles()[0].receive("hello");
+    recorded(&bench, tape, 1).await;
+    let [entry] = keep_recent(&bench).await.expect("kept").try_into().expect("one track");
+
+    let EntryRef::Fact(stretch) = entry else {
+        panic!("a stretch is a fact of its run: {entry:?}")
+    };
+    let person = bench.commands.timeline_actor().expect("the person is known");
+    let made = bench.commands.captures().store().hold_kept(Some(person), stretch, false).expect("let go");
+    bench.commands.made_on_timeline(made);
+    assert!(kept(&bench, track, None).await.is_empty(), "let go");
+    bench.served.session().history().undo(&Bench::person()).await.expect("undone");
+    assert_eq!(kept(&bench, track, None).await.len(), 1, "held again");
 }

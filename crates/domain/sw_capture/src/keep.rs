@@ -46,7 +46,8 @@ impl crate::Capture {
     /// # Errors
     ///
     /// [CaptureError::Store] when the store refuses the rule.
-    pub fn keep_by_rule(&self, def: &TrackDefOwned) -> Result<(), CaptureError> {
+    pub fn keep_by_rule(&mut self, def: &TrackDefOwned) -> Result<(), CaptureError> {
+        self.ruled.push(track_def_id(def));
         let Some(store) = self.store.upgrade() else { return Ok(()) };
         Ok(self.keeps.begun(&store, (self.id(), def))?)
     }

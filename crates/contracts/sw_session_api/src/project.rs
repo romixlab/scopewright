@@ -38,7 +38,8 @@ pub trait ProjectApi {
     #[effect(persist)]
     fn spill() -> Result<(), SessionError>;
 
-    /// Closes the session; refuses unsaved changes.
+    /// Closes the session; refuses unsaved changes. What a keep rule holds in RAM is written first: a disk without room for it
+    /// refuses the close with `DiskFull`, and the session stays open with its recording ended (REC-27).
     #[effect(edit)]
     fn close() -> Result<(), SessionError>;
 
@@ -68,6 +69,12 @@ pub trait ProjectApi {
     /// fills a track, and with too little room on the disk.
     #[effect(destructive)]
     fn delete_off_timeline(seen: OffListId) -> Result<Freed<'i>, SessionError>;
+
+    /// Loses what ended recordings hold in RAM only and the disk refuses, `unwritten` of `storage`, and tells how many bytes
+    /// that were (REC-27). What fits is written first; the rest reads as a hole that says so. Refused when more is there than
+    /// `seen`, the bytes the person was told of. Only the person does this.
+    #[effect(destructive)]
+    fn give_up_unwritten(seen: Count<Byte, u64>) -> Result<Count<Byte, u64>, SessionError>;
 }
 
 /// Most files [OffTimeline] names.

@@ -69,6 +69,7 @@ mod project_layout;
 mod project_settings;
 mod projects;
 mod quit_ask;
+mod quit_full_disk;
 mod quit_scripts;
 mod quitting;
 mod readme;

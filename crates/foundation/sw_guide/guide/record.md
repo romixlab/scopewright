@@ -72,9 +72,9 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"execute","arguments":{"path":"capture.stop"}}
 ```
 
-`session.keep_rules.set` holds only the newest of a track and all around `Errors` of a decoder. The rest is lost, and no
-older Scopewright opens the project: ask first. `session.keep_rules.list` tells what went. On a fault call
-`session.keep_rules.keep_recent` at once. `session.keep_rules.kept` lists what is kept, `let_go` drops one.
+`session.keep_rules.set` holds the newest of a track, in RAM, and all around `Errors` of a decoder. The rest is lost (the
+lane draws an overview, no data). No older Scopewright opens the project: ask. `list` tells what went,
+`kept` what is kept. On a fault call `session.keep_rules.keep_recent` at once. `DiskFull` loses nothing: say so.
 
 To catch a boot: record first, then switch the device's supply off and on (topic `devices`), then read.
 `session.project.save_as` keeps the project in a file; it asks the person, unless you made the project. Topic `find` reads what was recorded.

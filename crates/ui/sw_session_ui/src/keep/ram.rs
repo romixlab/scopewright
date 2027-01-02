@@ -178,6 +178,7 @@ mod tests {
             at_limit,
             dropped: Count::new(0),
             full_in: None,
+            unwritten: None,
         }
     }
 

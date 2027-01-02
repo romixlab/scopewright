@@ -289,6 +289,21 @@ pub struct Storage<'i> {
     /// When it is expected to hold `memory_max`, at the rate it took data in over the last half minute: within the
     /// setting `session.memory_warn` alone, and never once it is full, drops or lies on disk (PLAT-39).
     pub full_in: Option<Secs<u32>>,
+    /// What ended recordings under a keep rule hold in RAM only, until the disk has it (REC-27); `None` once it has all.
+    pub unwritten: Option<Unwritten>,
+}
+
+/// What ended recordings hold in RAM only (REC-27). It is lost when the app ends before the disk has it.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Unwritten {
+    /// Bytes in RAM only now.
+    pub left: Count<Byte, u64>,
+    /// Bytes that were as their write began.
+    pub of: Count<Byte, u64>,
+    /// They are being written.
+    pub writing: bool,
+    /// The room missing on the disk of the project, after it refused them; 0 where it says it has enough.
+    pub missing: Option<Count<Byte, u64>>,
 }
 
 /// What a session in RAM does once it holds its RAM limit, the setting `session.memory_max` (PLAT-39).

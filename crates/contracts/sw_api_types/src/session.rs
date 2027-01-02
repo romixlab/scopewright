@@ -168,6 +168,23 @@ pub enum SessionError {
     SamplesHaveLane,
     /// The track counts a clock of its own: only fields on the clock of the session share a view.
     FieldOtherClock,
+    /// {left} of ended recordings are in RAM only, as the disk of the project lacks {missing} of room. Nothing is lost and the
+    /// project stays open: make room there, then save or close again.
+    #[display(
+        "{left} of ended recordings are in RAM only, as the disk of the project lacks {missing} of room. Nothing is lost and the project stays open: make room there, then save or close again."
+    )]
+    DiskFull {
+        /// What is in RAM only.
+        left: Count<Byte, u64>,
+        /// The room missing for it on the disk of the project; 0 where the disk says it has enough and refuses all the same.
+        missing: Count<Byte, u64>,
+    },
+    /// The project is saved, but its file did not open again to go on in. Nothing is written into it until you close it and
+    /// open it again.
+    #[display(
+        "The project is saved, but its file did not open again to go on in. Nothing is written into it until you close it and open it again."
+    )]
+    NotOpenedAgain,
 }
 ww_api::api_error!(SessionError);
 

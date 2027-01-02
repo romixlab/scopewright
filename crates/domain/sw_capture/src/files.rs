@@ -55,6 +55,8 @@ impl Captures {
             bundles: self.hashes(),
             store: Arc::downgrade(&self.store),
             keeps: self.keeps.clone(),
+            ruled: Vec::new(),
+            unfinished: self.unfinished.clone(),
         })
     }
 

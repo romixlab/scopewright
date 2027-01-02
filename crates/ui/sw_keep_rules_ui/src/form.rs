@@ -172,6 +172,9 @@ pub(super) fn on_disk(form: &Form, lies_in_file: bool) -> &'static str {
         (true, KeepDisk::Nothing) => {
             "This project lies in a file, so a rule that wants nothing on the disk has no effect: all of the track stays."
         }
+        (true, KeepDisk::KeptWhileRecording) => {
+            "This project lies in a file: only the kept parts go there while it records. The newest data is in RAM until the recording is saved or closed; a crash before that loses it. Only a Scopewright that knows of keep rules opens the file again, not an older one."
+        }
         (true, _) => {
             "This project lies in a file: it holds the newest data and the kept parts, and what goes is deleted from the disk. Only a Scopewright that knows of keep rules opens the file again, not an older one."
         }
@@ -307,11 +310,13 @@ mod tests {
     fn what_the_disk_holds_is_told_for_a_file_and_for_memory() {
         let mut form = Form::of(&first());
         assert!(on_disk(&form, false).contains("nothing is on the disk until you save it"));
-        for disk in [KeepDisk::KeptWhileRecording, KeepDisk::Everything] {
-            form.disk = disk;
-            let told = on_disk(&form, true);
-            assert!(told.contains("the newest data and the kept parts") && told.contains("not an older one"), "{told}");
-        }
+        form.disk = KeepDisk::KeptWhileRecording;
+        let told = on_disk(&form, true);
+        assert!(told.contains("only the kept parts go there while it records"), "{told}");
+        assert!(told.contains("a crash before that loses it") && told.contains("not an older one"), "{told}");
+        form.disk = KeepDisk::Everything;
+        let told = on_disk(&form, true);
+        assert!(told.contains("the newest data and the kept parts") && told.contains("not an older one"), "{told}");
         form.disk = KeepDisk::Nothing;
         assert!(on_disk(&form, true).contains("has no effect"));
     }

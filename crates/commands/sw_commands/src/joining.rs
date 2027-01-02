@@ -10,6 +10,7 @@
 //!
 //! A project saved from memory goes on in its new file as one opened from it ([opened_in_place], REC-27).
 
+use crate::closing;
 use crate::limits::carrying;
 use crate::marks;
 use crate::project::{self, NO_FILES, Project};
@@ -18,17 +19,22 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard};
 use sw_api_types::ActorId;
-use sw_capture::Captures;
 use sw_capture::eventfull_store::UnsavedRuns;
+#[cfg(feature = "test-support")]
+use sw_capture::eventfull_store::{Refused, StoreError};
+use sw_capture::{CaptureError, Captures};
 use sw_jobs::Host as _;
 use sw_paths::Trash;
 use sw_session::Tapes;
-use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, SessionError};
+use sw_session_api::{ChangeKind, JobId, JobInfoOwned, JobStateOwned, SessionError};
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 
 /// The most names a folder put in the app's own trash tries before it gives up: `<name>`, then `<name>-1` and on.
 const TRASH_NAMES_MAX: u32 = 1000;
+
+/// How often a project is opened again to write before the session goes on without.
+const OPENS_MAX: u32 = 3;
 
 /// What a join answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -56,10 +62,12 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
     let (joining, aside) = (hidden(&folder, "joining"), hidden(&folder, "pieces"));
     // a join cut short before left it
     sw_project_file::gone(std::fs::remove_file(&joining)).map_err(|e| project::io("cleared", &e))?;
+    let back = Again { path: &folder, app_session };
     // the join closes the store, and its unsaved runs with it
     let unsaved = captures.store().take_unsaved();
     if let Err(error) = captures.join_into(&joining) {
-        reopen((session, session.tapes()), (&folder, app_session), (captures, unsaved));
+        let mut project = locked(&session.project);
+        reopen((session, project.as_mut(), session.tapes()), back, (captures, unsaved))?;
         return Err(project::copy_error(&error));
     }
     let opened = take_name(&folder, &aside, &joining)
@@ -70,7 +78,8 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
         Ok(joined) => joined,
         Err(error) => {
             give_name_back(&folder, &aside, &joining);
-            reopen((session, session.tapes()), (&folder, app_session), (captures, unsaved));
+            let mut project = locked(&session.project);
+            reopen((session, project.as_mut(), session.tapes()), back, (captures, unsaved))?;
             return Err(error);
         }
     };
@@ -128,47 +137,134 @@ fn go_on((session, mut now): (&Session, MutexGuard<'_, Tapes>), mut tapes: Tapes
     session.leave(left);
 }
 
-/// Opens the project at `path` again for the session, whose tapes are `now` and whose store `captures` closed, as a failed join
-/// may have left it, and gives it the results `unsaved` taken off that one. A store still open holds the project: the session goes
-/// on in it, and it gets them back.
-fn reopen(
-    (session, now): (&Session, MutexGuard<'_, Tapes>),
-    (path, app_session): (&Path, u64),
-    (captures, unsaved): (&Captures, UnsavedRuns),
-) {
-    match Captures::open(path, app_session, captures.session()).map(carrying) {
-        Ok(reopened) => match Tapes::stored(reopened, session.record) {
-            Ok(stored) => go_on((session, now), stored, (captures, unsaved)),
-            Err(error) => marks::project_failed("opened again", &error),
-        },
-        Err(error) if error.locked() => sw_jobs::adopt_unsaved(captures, unsaved, session.memory_max()),
-        Err(error) => marks::project_failed("opened again", &error),
+/// The project to open again, for the app's session `app_session`.
+#[derive(Clone, Copy)]
+struct Again<'a> {
+    path: &'a Path,
+    app_session: u64,
+}
+
+impl Again<'_> {
+    /// Opens the project to write on the clock of `closed`, the store it had: [OPENS_MAX] tries, as another program may hold the
+    /// file for a moment. Then to read, so the person still sees it. Tells whether it is open to read alone.
+    fn open(self, session: &Session, closed: &Captures) -> Result<(Captures, bool), CaptureError> {
+        for _ in 0..OPENS_MAX {
+            match opens(session).and_then(|()| Captures::open(self.path, self.app_session, closed.session())) {
+                Ok(opened) => return Ok((carrying(opened), false)),
+                Err(error) => marks::project_failed("opened again", &error),
+            }
+        }
+        opens(session)?;
+        Ok((carrying(Captures::open_read(self.path, self.app_session, closed.session())?), true))
     }
+}
+
+/// Fails as often as a test asked for it.
+#[cfg(feature = "test-support")]
+fn opens(session: &Session) -> Result<(), CaptureError> {
+    use core::sync::atomic::Ordering;
+    let taken = session.opens_fail.try_update(Ordering::AcqRel, Ordering::Acquire, |left| left.checked_sub(1));
+    taken.map_or(Ok(()), |_| Err(CaptureError::Store(StoreError::Refused(Refused::ProjectClosed))))
+}
+
+#[cfg(not(feature = "test-support"))]
+#[expect(clippy::unnecessary_wraps, reason = "a test makes it fail")]
+fn opens(_session: &Session) -> Result<(), CaptureError> {
+    Ok(())
+}
+
+#[cfg(feature = "test-support")]
+impl crate::commands::Commands {
+    /// The next `times` opens of a project that a session saved fail: three to write, then the one to read.
+    pub fn fail_opens(&self, times: u32) {
+        for session in self.process.sessions() {
+            session.opens_fail.store(times, core::sync::atomic::Ordering::Release);
+        }
+    }
+}
+
+/// Opens the project `again` for the session, whose tapes are `now` and whose store `captures` closed, and gives it the results
+/// `unsaved` taken off that one. A store still open holds the project: the session goes on in it, and it gets them back.
+///
+/// The session never stays on a closed store, where a recording would go nowhere. A project that does not open to write is shown
+/// open to read; one that does not open at all leaves the session a new untitled project, and stays on the disk as it is.
+///
+/// # Errors
+///
+/// [SessionError::NotOpenedAgain] when the session does not write into the project any more.
+fn reopen(
+    (session, mut project, mut now): (&Session, Option<&mut Project>, MutexGuard<'_, Tapes>),
+    again: Again<'_>,
+    (captures, unsaved): (&Captures, UnsavedRuns),
+) -> Reply<()> {
+    if captures.is_open() {
+        sw_jobs::adopt_unsaved(captures, unsaved, session.memory_max());
+        return Ok(());
+    }
+    let opened = again.open(session, captures).map_err(|error| error.to_string());
+    let stored = opened.and_then(|(opened, reads)| {
+        let tapes = Tapes::stored(opened, session.record).map_err(|error| error.to_string())?;
+        Ok((tapes, reads))
+    });
+    match stored {
+        Ok((tapes, false)) => {
+            go_on((session, now), tapes, (captures, unsaved));
+            return Ok(());
+        }
+        Ok((tapes, true)) => {
+            if let Some(project) = &mut project {
+                project.only_read();
+            }
+            // nothing is written there, so the unsaved results end with the store they were in
+            *now = tapes;
+        }
+        Err(error) => {
+            logweaver_marks::error!(name: "project.gone", "the project did not open again: {why}", why: str = &error);
+            *now = Tapes::new(closing::fresh(session)?, session.record);
+            if let Some(project) = &mut project {
+                project.leave_behind();
+            }
+            session.forget_name();
+        }
+    }
+    session.swapped(&now);
+    drop(now);
+    session.leave(captures);
+    session.note(ChangeKind::Sessions);
+    Err(CallError::Api(SessionError::NotOpenedAgain))
 }
 
 /// Goes on in the project file that the store of `session` moved to, as one opened from that file: a store made in memory lets
 /// nothing go by a keep rule once it moved (REC-27). Call it from the save `job` once the tapes are stored and sealed. It does
 /// nothing while anything is written, by a recording, another job, a script or a caller that fills a table: a later save does.
 /// What was still computed is computed again there, as jobs of `actor`.
-pub(crate) fn opened_in_place(session: &Arc<Session>, (job, actor): (JobId, ActorId)) {
-    let app_session = locked(&session.project).as_ref().map(Project::app_session);
+///
+/// # Errors
+///
+/// As [reopen]: the save itself is done.
+pub(crate) fn opened_in_place(session: &Arc<Session>, (job, actor): (JobId, ActorId)) -> Reply<()> {
     let is_other = |info: &JobInfoOwned| info.id != job && info.state == JobStateOwned::Running;
     if session.work.jobs().list().any(is_other) {
-        return;
+        return Ok(());
     }
     // held until the session has the other store, so no edit and no recording falls between the two
+    let mut project = locked(&session.project);
+    let app_session = project.as_ref().map(Project::app_session);
     let tapes = session.tapes();
     let left = tapes.captures().clone();
     let (Some(app_session), Some(file)) = (app_session, left.spilled_to()) else {
-        return;
+        return Ok(());
     };
     if tapes.recording().is_some() || tapes.unstored() || is_written(&left) {
-        return;
+        return Ok(());
     }
     let unsaved = left.store().take_unsaved();
     project::close(&left);
-    reopen((session, tapes), (&file, app_session), (&left, unsaved));
+    let again = Again { path: &file, app_session };
+    reopen((session, project.as_mut(), tapes), again, (&left, unsaved))?;
+    drop(project);
     sw_jobs::recipes::resume((session, actor));
+    Ok(())
 }
 
 /// Whether a run of `captures` is written now; so taken for one whose runs cannot be read.

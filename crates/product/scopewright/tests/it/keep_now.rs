@@ -22,7 +22,7 @@ use crate::keep::until;
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
 
-type App = Harness<'static, Settled>;
+pub(crate) type App = Harness<'static, Settled>;
 
 /// The head of the lane of the console, to a screen reader.
 const HEAD: &str = "info on console[0].received";
@@ -39,7 +39,7 @@ fn record(session: &TestSession) {
     block_on(session.served().capture().record(&CallContext::local(), spec)).expect("the console records");
 }
 
-fn stop(session: &TestSession) {
+pub(crate) fn stop(session: &TestSession) {
     block_on(session.served().capture().stop(&CallContext::local(), None)).expect("it records");
 }
 
@@ -51,7 +51,7 @@ fn kept(session: &TestSession, track: TrackId) -> Vec<KeptStretchInfoOwned> {
 }
 
 /// The app over a console that has a rule of a minute, the device and its track.
-fn ruled(session: &TestSession) -> (App, Arc<FakePortwright>, TrackId) {
+pub(crate) fn ruled(session: &TestSession) -> (App, Arc<FakePortwright>, TrackId) {
     let device = Arc::new(FakePortwright::new());
     session.commands().mount("pw0", device.clone()).expect("pw0 is a role");
     record(session);
@@ -80,7 +80,7 @@ fn ruled(session: &TestSession) -> (App, Arc<FakePortwright>, TrackId) {
 }
 
 /// Records under the rule until the app knows that it is at work and something came.
-fn record_ruled(h: &mut App, session: &TestSession, device: &FakePortwright) {
+pub(crate) fn record_ruled(h: &mut App, session: &TestSession, device: &FakePortwright) {
     record(session);
     device.consoles()[0].receive("it broke");
     until(h, "the rule at work on something", |_| {

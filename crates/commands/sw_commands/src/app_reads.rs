@@ -22,15 +22,31 @@ use sw_jobs::bursts::PresetLeftOut;
 use sw_layout_commands::layouts::Arranger;
 use sw_session::Asked;
 use sw_session::{PlayheadPut, SoundsChosen};
-use sw_session_api::ChangeKind;
+use sw_session_api::{ChangeKind, SessionError};
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks, host};
 use sw_view_api::{ActivityOwned, Following, ViewError};
+use wire_weaver::call::CallError;
 
 /// Why no filter track is made of events without a number.
 const NO_RANGE: &str = "no field of these events reads as a number, and a filter track keeps the events whose number is in a range";
 
 impl Commands {
+    /// Whether [Self::finish] may have something to write: a project on disk has a keep rule, or a recording that ended waits.
+    pub fn holds_in_ram(&self) -> bool {
+        self.process.sessions().iter().any(|session| crate::finishing::is_needed(&session.tapes()))
+    }
+
+    /// Ends the recordings under a keep rule and writes what they hold in RAM only, before [Self::quit] (REC-27). The open
+    /// sessions tell how far it is ([Self::unfinished], `session.project.storage`).
+    ///
+    /// # Errors
+    ///
+    /// The session whose data the disk refused, and why: it stays open and loses nothing.
+    pub async fn finish(&self) -> Result<(), (SessionId, CallError<SessionError>)> {
+        quitting::finish(&self.process).await
+    }
+
     /// The actors the gate asks.
     pub fn actors(&self) -> &Arc<Actors> {
         &self.process.actors

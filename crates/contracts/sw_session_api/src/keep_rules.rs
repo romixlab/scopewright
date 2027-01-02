@@ -95,7 +95,8 @@ pub struct KeepRule<'i> {
     pub hung: KeepHung,
     /// What happens when `kept_max` is reached.
     pub full: KeepFull,
-    /// A thin overview of what goes stays: a few values for each stretch. Saved with the rule; it has no effect yet.
+    /// A thin overview of what goes stays for the lane to draw: for each stretch the count of its items, or the lowest and the
+    /// highest value. It is no data: no read, decoder or export gives it, and what went reads as a hole.
     pub overview: bool,
     /// What of the track is written to disk.
     pub disk: KeepDisk,
@@ -155,8 +156,8 @@ pub enum KeepFull {
 /// Scopewright that knows of rules.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum KeepDisk {
-    /// What is kept, while the session is recorded to disk. A project in a file holds the newest part there too, which
-    /// `KeepHeld::writes_window` tells.
+    /// What is kept, while the session is recorded to disk. The newest part is in RAM alone, and goes to the disk once the
+    /// recording is saved or closed: a crash before that loses it, and a full disk refuses it then (`Storage::unwritten`).
     KeptWhileRecording,
     /// Nothing: for a project in memory. Refused in a project that lies in a file; a rule set before it did has no effect there.
     Nothing,
@@ -216,7 +217,7 @@ pub struct KeepHeld<'i> {
     pub readers: MaxLen<RefVec<'i, KeepReader<'i>>, KEEP_READERS_MAX>,
     /// The recording stopped, as a reader hung and the rule says to stop then.
     pub is_stopped: bool,
-    /// The newest part lies on the disk too, though the rule asks for the kept parts alone: the project is in a file.
+    /// The newest part goes to the disk as it is recorded; false while it is in RAM alone.
     pub writes_window: bool,
 }
 

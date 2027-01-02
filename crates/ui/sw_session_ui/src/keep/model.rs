@@ -10,10 +10,13 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{
-    ChangeKind, JobInfoOwned, JobStateOwned, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned, SpillNote, StorageOwned,
+    ChangeKind, JobInfoOwned, JobStateOwned, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionError, SessionInfoOwned, SpillNote,
+    StorageOwned,
 };
 use sw_panels::Failed;
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
 
 /// One read of the caller's session and a free path to save it under.
 #[derive(Debug, Clone)]
@@ -69,6 +72,30 @@ pub(crate) enum Command {
     Attach(SessionId),
     /// Move the session's data from RAM to the untitled folder.
     Spill,
+    /// Lose what ended recordings hold in RAM only and the disk refuses, at most this many bytes.
+    GiveUp(u64),
+}
+
+/// Why a command failed.
+#[derive(Debug)]
+pub(crate) struct Refusal {
+    /// What the person reads.
+    pub(crate) text: String,
+    /// Data of the session waits for room on the disk (REC-27): the close ask says more.
+    pub(crate) is_full: bool,
+}
+
+impl From<String> for Refusal {
+    fn from(text: String) -> Self {
+        Self { text, is_full: false }
+    }
+}
+
+impl From<CallError<SessionError>> for Refusal {
+    fn from(error: CallError<SessionError>) -> Self {
+        let is_full = matches!(error, CallError::Api(SessionError::DiskFull { .. }));
+        Self { text: error.to_string(), is_full }
+    }
 }
 
 impl Command {
@@ -92,7 +119,7 @@ pub(crate) enum Done {
         /// The session a save is of.
         of: Option<SessionId>,
         /// Why it failed.
-        result: Result<(), String>,
+        result: Result<(), Refusal>,
     },
 }
 
@@ -122,10 +149,10 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
 }
 
 /// Saves the session to `path` and goes on there.
-async fn save_as(api: &Caller, path: String) -> Result<(), String> {
+async fn save_as(api: &Caller, path: String) -> Result<(), Refusal> {
     let path =
         MaxLen::<String, PROJECT_PATH_MAX>::new(path).map_err(|error| format!("a path is at most {PROJECT_PATH_MAX} bytes: {error}"))?;
-    api.session().project().save_as(&api.cx(), ProjectPathOwned(path)).await.map_err(|e| e.to_string())
+    api.session().project().save_as(&api.cx(), ProjectPathOwned(path)).await.map_err(Refusal::from)
 }
 
 /// The file the save dialog of `picker` answers; `None` when the person closed it.
@@ -148,17 +175,18 @@ pub(crate) fn send(
         let area = api.session();
         let of = if command.saves() { session_of(&api).await } else { None };
         let result = match &command {
-            Command::Save => area.project().save(&cx).await.map_err(|e| e.to_string()),
+            Command::Save => area.project().save(&cx).await.map_err(Refusal::from),
             Command::SaveAs(path) => save_as(&api, path.clone()).await,
             Command::AskSaveAs(suggested) => match asked(picker, suggested).await {
                 Ok(Some(path)) => save_as(&api, path).await,
                 Ok(None) => return Ok(Done::Dismissed),
-                Err(error) => Err(error),
+                Err(error) => Err(error.into()),
             },
-            Command::Close { discard: false } => area.project().close(&cx).await.map_err(|e| e.to_string()),
-            Command::Close { discard: true } => area.project().discard_and_close(&cx).await.map_err(|e| e.to_string()),
-            Command::Attach(id) => area.attach(&cx, *id).await.map_err(|e| e.to_string()),
-            Command::Spill => area.project().spill(&cx).await.map_err(|e| e.to_string()),
+            Command::Close { discard: false } => area.project().close(&cx).await.map_err(Refusal::from),
+            Command::Close { discard: true } => area.project().discard_and_close(&cx).await.map_err(Refusal::from),
+            Command::Attach(id) => area.attach(&cx, *id).await.map_err(Refusal::from),
+            Command::Spill => area.project().spill(&cx).await.map_err(Refusal::from),
+            Command::GiveUp(seen) => area.project().give_up_unwritten(&cx, Count::new(*seen)).await.map(drop).map_err(Refusal::from),
         };
         Ok(Done::Sent { command, of, result })
     }
@@ -174,6 +202,7 @@ impl What for Command {
             Self::Close { discard: true } => "Discard and close".to_owned(),
             Self::Attach(id) => format!("Focusing {id} to close it"),
             Self::Spill => "Spill to disk".to_owned(),
+            Self::GiveUp(_) => "Losing the data the disk refuses".to_owned(),
         }
     }
 }

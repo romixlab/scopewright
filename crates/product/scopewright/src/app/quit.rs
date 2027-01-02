@@ -37,6 +37,10 @@ pub(super) struct Quitting {
     pub(super) noted: Vec<SessionId>,
     /// The discard of the noted ones, while it runs.
     discarding: Started<()>,
+    /// The write of what ended recordings hold in RAM only, while it runs: the session whose disk refused it, and why.
+    writing: Started<Option<(SessionId, String)>>,
+    /// The disk has all of them.
+    written: bool,
     /// The session asked about now.
     asking: Option<SessionId>,
     /// The question about the agents that work.
@@ -116,6 +120,7 @@ impl App {
         if !quitting.over {
             let next = self.goes_on(&mut quitting).then(|| self.next_of(&quitting));
             let next = next.and_then(|next| self.after_scripts(ctx, &mut quitting, next));
+            let next = next.map(|next| self.after_writes(&mut quitting, next));
             let closes = matches!(next, Some(Next::Close));
             self.hand_ask(next.as_ref());
             if requested && !closes {
@@ -149,6 +154,23 @@ impl App {
         if matches!(quitting.agents, AgentsAsk::Answered(EndAnswer::Stay)) {
             return false;
         }
+        for refused in quitting.writing.poll() {
+            match refused {
+                Ok(None) => quitting.written = true,
+                // it holds the quit as a project with unsaved changes does, and its ask says why
+                Ok(Some((id, _))) if self.session.commands().unfinished().iter().any(|left| left.session == id) => {
+                    quitting.settled.retain(|settled| *settled != id);
+                }
+                Ok(Some((_, why))) => {
+                    self.not_discarded(&why);
+                    return false;
+                }
+                Err(failure) => {
+                    self.not_discarded(&failure.to_string());
+                    return false;
+                }
+            }
+        }
         match quitting.discarding.poll().into_iter().find_map(Result::err) {
             Some(failure) => {
                 self.not_discarded(&failure.to_string());
@@ -158,7 +180,7 @@ impl App {
         }
     }
 
-    /// Says in the main window that the app stays open, as a discard failed with `error`.
+    /// Says in the main window that the app stays open, as a discard or the last write failed with `error`.
     fn not_discarded(&mut self, error: &str) {
         let text = format!("The app stays open: {error}");
         self.main.tell([Notice::new(Tone::Crit, text)]);
@@ -225,6 +247,23 @@ impl App {
         }
         let is_saving = !sent.is_empty() || left.iter().any(|found| found.saving);
         is_saving.then_some(Next::Wait { saving: true })
+    }
+
+    /// What `quitting` does before the window closes: it ends the recordings under a keep rule and writes what they hold in RAM
+    /// only (REC-27).
+    fn after_writes(&self, quitting: &mut Quitting, next: Next) -> Next {
+        let commands = self.session.commands();
+        if !matches!(next, Next::Close) || quitting.written || !commands.holds_in_ram() {
+            return next;
+        }
+        if quitting.writing.is_empty() {
+            let commands = commands.clone();
+            let call = async move { Ok(commands.finish().await.err().map(|(id, error)| (id, error.to_string()))) };
+            let api = self.session.commands().caller().promises(self.host.calls.clone());
+            // one that found no room is tried again at the next frame
+            quitting.writing.start(|| sw_panels::spawn(&api, "session.quit.write", |_| call)).ok();
+        }
+        Next::Wait { saving: false }
     }
 
     /// Does `next` of `quitting`.
