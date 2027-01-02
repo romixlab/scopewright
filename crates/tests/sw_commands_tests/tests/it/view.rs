@@ -7,7 +7,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, CursorId, MarkerKind, RunId, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_commands::{PlayAsk, PlayheadPut, SoundsChosen};
 use sw_session_api::{History as _, Project as _, Session as _};
-use sw_view_api::{StretchJump, View as _, ViewError};
+use sw_view_api::{StretchJump, View as _, ViewError, ViewMove};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
@@ -29,6 +29,28 @@ async fn the_person_moves_the_view_and_the_agent_sees_it() {
     let seen = view.get(&Bench::agent()).await.expect("the agent reads the view");
     assert_eq!(seen.cursors.a, Some(at(1_000)));
     assert_eq!(seen.visible.range, range);
+}
+
+/// A move without a timeline that takes it answered as one that shows, so an agent took it for done.
+#[tokio::test(start_paused = true)]
+async fn a_move_says_why_nothing_goes_there() {
+    let bench = Bench::new();
+    let (view, person, agent) = (bench.served.view(), Bench::person(), Bench::agent());
+    let range = TimeRange::new(at(0), at(5_000)).expect("a range");
+    view.follow(&person, Bench::agent_id(), true).await.expect("the agent is there");
+    let glide = Millis::new(100);
+    assert_eq!(view.show(&agent, range, None).await.expect("followed"), ViewMove::NoTimeline);
+    assert_eq!(view.glide(&agent, range, glide).await.expect("followed"), ViewMove::NoTimeline);
+    assert_eq!(view.get(&agent).await.expect("readable").visible.range, range, "the view keeps it");
+
+    let led = bench.commands.lead_view();
+    assert_eq!(view.show(&agent, range, None).await.expect("followed"), ViewMove::Goes);
+    assert_eq!(view.glide(&agent, range, glide).await.expect("followed"), ViewMove::Goes);
+    drop(led);
+
+    let name = MaxLen::new("bench B".to_owned()).expect("short");
+    bench.served.session().new(&person, name).await.expect("room for one more");
+    assert_eq!(view.show(&agent, range, None).await.expect("followed"), ViewMove::OtherInFront);
 }
 
 #[tokio::test(start_paused = true)]
@@ -86,7 +108,7 @@ async fn the_hand_of_the_person_pauses_following_until_they_go_on() {
         match how {
             "told" => view.pause_follow(&person).await,
             "a jump" => view.jump_stretch(&person, StretchJump::Start).await,
-            "a glide" => view.glide(&person, range, Millis::new(0)).await,
+            "a glide" => view.glide(&person, range, Millis::new(0)).await.map(drop),
             _ => view.take_over(&person).await,
         }
         .expect("the person's");

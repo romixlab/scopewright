@@ -204,39 +204,40 @@ impl State {
     }
 }
 
-/// Does what `ask` says to `view` over `run`, the run shown.
+/// Does what `ask` says to `view` over `run`, the run shown; without one a glide alone does something.
 ///
 /// # Errors
 ///
 /// The window could not move to the playhead.
 pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Result<(), String> {
-    let Some(run) = run else { return Ok(()) };
-    let moved = match ask {
-        Ask::Pause => {
+    let moved = match (ask, run) {
+        // a place to look at needs nothing recorded there
+        (Ask::Glide(span, during), _) => glide(view, span, during),
+        (_, None) => Ok(()),
+        (Ask::Pause, _) => {
             view.pause();
             Ok(())
         }
-        Ask::Through => {
+        (Ask::Through, _) => {
             view.transport_mut().play_through();
             Ok(())
         }
-        Ask::Speed(speed) => {
+        (Ask::Speed(speed), _) => {
             view.transport_mut().play(speed);
             Ok(())
         }
-        Ask::From(from, speed) => {
+        (Ask::From(from, speed), _) => {
             play_from(view, from, speed);
             Ok(())
         }
-        Ask::Glide(span, during) => glide(view, span, during),
-        Ask::Loop => {
+        (Ask::Loop, _) => {
             view.toggle_loop();
             Ok(())
         }
-        Ask::Stop => view.stop().map(drop),
-        Ask::Stretch => view.play_stretch().map(drop),
-        Ask::Jump { later, of } => view.jump_stretch(later, of, Some(run)).map(drop),
-        Ask::Rewind => view.rewind(run.start()),
+        (Ask::Stop, _) => view.stop().map(drop),
+        (Ask::Stretch, _) => view.play_stretch().map(drop),
+        (Ask::Jump { later, of }, run) => view.jump_stretch(later, of, run).map(drop),
+        (Ask::Rewind, Some(run)) => view.rewind(run.start()),
     };
     moved.map_err(|e| e.to_string())
 }

@@ -266,6 +266,12 @@ pub fn point_out<H: LinkHost>(host: &H, session: &H::Session, by: Mover, range: 
     Ok(())
 }
 
+/// Notes that the view of `session` was asked for the window it held already: a timeline that went on by itself comes back to
+/// it.
+pub fn window_asked_again<H: LinkHost>(host: &H, session: &H::Session) {
+    asked_again(host, session, (false, true));
+}
+
 /// Counts what the view of `session` was asked for though it held the `same` selection or window already: the view does
 /// not change, but a timeline that went elsewhere meanwhile, such as one that follows a recording, comes back.
 fn asked_again<H: LinkHost>(host: &H, session: &H::Session, same: (bool, bool)) {

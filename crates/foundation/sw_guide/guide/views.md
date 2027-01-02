@@ -2,8 +2,8 @@
 
 Capitals: a value of an earlier answer.
 
-1. A link is usual: a target and a name. Its text, `sw:12/the-reset`, goes whole into your answer as
-   a button. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
+1. A link is usual: a target and a name. Its text, `sw:12/the-reset`, is a button, whole in your
+   answer. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
@@ -13,14 +13,14 @@ Capitals: a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"view.link","args":{"target":{"Stretch":{"track":"SERIES","range":{"start":"1 s","end":"2 s"}}},"name":"the peak"}}}
 ```
 
-2. What the person sees: selection, cursors, visible range. `view.linked` says where a link leads,
+2. What the person sees: selection, cursors, range. `view.linked` says where a link leads,
    `capture.find` the tracks, time and items behind it or the selection.
 
 ```json
 {"tool":"query","arguments":{"path":"view.get"}}
 ```
 
-3. `view.show`, `view.show_link`, `view.show_target` move the person's view only if they follow you, else `NotFollowed`: give a link. Your pointer always moves:
+3. `view.show`, `show_link`, `show_target` move the view only if the person follows you, else `NotFollowed`: give a link. `show` and `glide` answer `Goes` or why not. Your pointer may:
 
 ```json
 {"tool":"execute","arguments":{"path":"view.point","args":{"target":{"Time":"1.5 s"}}}}
@@ -38,7 +38,7 @@ Capitals: a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"It rises here."}}}
 ```
 
-   All; `session.threads.reply` answers one.
+   All; `reply` answers one.
 
 ```json
 {"tool":"query","arguments":{"path":"session.threads.list","args":{"query":{},"limit":20}}}
@@ -62,13 +62,13 @@ Capitals: a value of an earlier answer.
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours. `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid, `data-step` a step on one, `data-recipe` several, `data-series` one on many. `robot` shows a pose set, its `Data` source `files/poses/NAME.kdl`. `traffic` lists what `traffic.record` captures. `panel-file` shows a panel of the project (topic `panels`), `layout-text` the layout as text.
    `orientation` shows large how a `Track` is turned (topic `analyses`).
 
-6. `layouts.reveal` brings a view to front; the open ones:
+6. `layouts.reveal` brings a view to front; those open:
 
 ```json
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` on screen, or an `Area`.
+7. `picture.take` gives a PNG and what it shows: a `Tile`, the lane of a `Track` on screen, or an `Area`.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.tiles"}}

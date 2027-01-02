@@ -54,6 +54,18 @@ pub(crate) fn open(view: &mut ViewState, commands: &Commands, context: &ViewCont
     view.link(context).map_err(|e| e.to_string())
 }
 
+/// Gives up the lead of `view`, which is about to go, where it has it: a context whose leader is gone takes another only from
+/// a window with the focus, so a timeline built anew in a window without it would follow nobody.
+pub(crate) fn resign(view: &ViewState) {
+    if !view.leads() {
+        return;
+    }
+    if let Some(context) = view.context() {
+        // `update` only refuses a window on another clock, which this never touches
+        let _version = context.update(|shared| shared.lead = None);
+    }
+}
+
 /// The spans of the runs given and not taken yet that the session of `commands` lists; they are taken. A run of another
 /// session waits for the timeline of its own, in whichever window.
 fn take(ctx: &egui::Context, commands: &Commands) -> Vec<(SessionTime, SessionTime)> {

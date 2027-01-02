@@ -128,7 +128,7 @@ fn woken(home: &sw_panels::Home) -> sw_commands::Wake {
 
 /// The view of a timeline, and what moves it from frame to frame: what a timeline of another layout goes on with.
 pub(crate) struct Held {
-    view: ViewState,
+    pub(crate) view: ViewState,
     moved: bool,
     replay: transport::Replay,
     run_end: Tick,

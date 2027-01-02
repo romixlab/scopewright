@@ -347,7 +347,7 @@ pub(crate) fn send(api: Caller, what: String, ask: Ask) -> impl Future<Output = 
             Ask::Stop(inputs) => stop(&api, inputs).await.into(),
             Ask::Name { role, name } => self::name(&api, &role, name).await.into(),
             Ask::UseAs { role, device } => use_as(&api, role, device).await.into(),
-            Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()).into(),
+            Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map(drop).map_err(|e| e.to_string()).into(),
             ask => set(&api, ask).await.into(),
         };
         Ok(Done::Sent { what, laid, records, answer })

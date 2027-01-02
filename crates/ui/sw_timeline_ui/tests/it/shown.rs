@@ -6,10 +6,11 @@ use crate::{Page, State, harness, harness_stepped, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::ww_si::{Count, Fixed, Nanos};
+use sw_api::sw_api_types::ww_si::{Count, Fixed, Millis, Nanos};
 use sw_api::sw_api_types::{ItemRef, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef, ViewStateOwned};
 use sw_api::sw_capture_api::Capture as _;
-use sw_api::sw_view_api::{LinkId, View as _};
+use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
+use sw_api::sw_view_api::{LinkId, View as _, ViewMove};
 use sw_areas_ui::comment::followed;
 use sw_timeline_ui::{Puck, TimelinePanel, give_puck};
 use wire_weaver::CallContext;
@@ -157,6 +158,68 @@ fn a_hidden_timeline_goes_where_the_shared_view_is_moved() {
     h.state_mut().page = Page::Whole;
     h.run_steps(REST_STEPS);
     assert!((window(&h).0 - 0.5).abs() < 0.01, "it stays there once drawn: {:?}", window(&h));
+}
+
+/// Opens another project and comes back to the one of the bench before a frame is drawn, as where a start tab closes: the
+/// timeline goes on with a view made anew.
+fn to_another_project_and_back(bench: &Bench, h: &mut Harness<'_, State>) {
+    let (own, served) = (bench.commands.focused(), bench.commands.clone().served());
+    let name = MaxLen::<String, SESSION_NAME_MAX>::new("bench B".to_owned()).expect("short");
+    bench.run(served.session().new(&CallContext::local(), name)).expect("room for one more");
+    bench.run(served.session().attach(&CallContext::local(), own)).expect("it is open");
+    h.run_steps(REST_STEPS);
+}
+
+/// An agent works while the person types in another program: the window has no focus, and its timeline follows all the same.
+#[test]
+fn a_timeline_made_anew_in_a_window_without_the_focus_goes_where_the_view_is_moved() {
+    let (bench, mut h, _) = recorded();
+    h.input_mut().focused = false;
+    to_another_project_and_back(&bench, &mut h);
+
+    let asked = range(400_000_000, 600_000_000);
+    show(&bench, &mut h, asked);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "view.show moves it: {:?}", window(&h));
+
+    let served = bench.commands.clone().served();
+    let glided = bench.run(served.view().glide(&CallContext::local(), range(100_000_000, 300_000_000), Millis::new(100)));
+    assert_eq!(glided.expect("asked"), ViewMove::Goes);
+    h.run_steps(REST_STEPS);
+    assert!((window(&h).0 - 0.2).abs() < 0.01, "view.glide moves it: {:?}", window(&h));
+}
+
+#[test]
+fn a_hidden_timeline_made_anew_goes_where_the_view_is_moved() {
+    let (bench, mut h, _) = recorded();
+    h.state_mut().page = Page::Away;
+    to_another_project_and_back(&bench, &mut h);
+    show(&bench, &mut h, range(400_000_000, 600_000_000));
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "{:?}", window(&h));
+}
+
+/// The view keeps the range while the timeline follows the live edge, so the second call changes nothing in it.
+#[test]
+fn a_range_shown_again_lets_go_of_the_live_edge() {
+    let (bench, mut h, _) = recorded();
+    let asked = range(400_000_000, 600_000_000);
+    show(&bench, &mut h, asked);
+    h.get_by_label(eventfull_timeline::ruler::FOLLOW_LABEL).click();
+    h.run_steps(REST_STEPS);
+    assert!(h.state().panel.follows(), "the click turned follow on");
+
+    show(&bench, &mut h, asked);
+    assert!(!h.state().panel.follows(), "it lets go of the live edge");
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
+}
+
+#[test]
+fn the_answer_of_a_move_says_whether_a_timeline_goes_there() {
+    let (bench, h, _) = recorded();
+    let served = bench.commands.clone().served();
+    let shown = || bench.run(served.view().show(&CallContext::local(), range(0, 500_000_000), None)).expect("shown");
+    assert_eq!(shown(), ViewMove::Goes);
+    drop(h);
+    assert_eq!(shown(), ViewMove::NoTimeline, "its timeline closed");
 }
 
 /// Whether the lane of `track` is whole on screen.

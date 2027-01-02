@@ -21,7 +21,7 @@ use sw_describe::Describers;
 use sw_jobs::bursts::PresetLeftOut;
 use sw_layout_commands::layouts::Arranger;
 use sw_session::Asked;
-use sw_session::{PlayheadPut, SoundsChosen};
+use sw_session::{Led, PlayheadPut, SoundsChosen};
 use sw_session_api::{ChangeKind, SessionError};
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks, host};
@@ -107,6 +107,12 @@ impl Commands {
     /// that leads takes it each frame.
     pub fn take_play(&self) -> Option<Asked> {
         self.shown().view().take_play(self.now())
+    }
+
+    /// Notes that a timeline goes where the view of the shown session is moved, until the answer is dropped: `view.show` and
+    /// `view.glide` say so.
+    pub fn lead_view(&self) -> Led {
+        self.shown().view().lead_timeline()
     }
 
     /// The playhead of the shown session, as its timeline last left it or a command set it; `None` while it is nowhere.

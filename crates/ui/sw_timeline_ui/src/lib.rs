@@ -362,7 +362,9 @@ impl TimelinePanel {
     fn rebuild(&mut self, ctx: &egui::Context, commands: &Commands) -> Result<(), String> {
         // A project opened, saved under a new name or closed puts the tapes in another store.
         if self.drawn.as_ref().is_some_and(|drawn| drawn.stores != commands.stores()) {
-            self.drawn = None;
+            if let Some(gone) = self.drawn.take() {
+                glide::resign(&gone.view);
+            }
             self.playback.stop();
         }
         if self.drawn.is_none() {
@@ -505,6 +507,7 @@ impl Widget for TimelinePanel {
         if self.start.frame(ui, id, (&session, &mut ask), &drawn.view) {
             hints::tell_start(ui.ctx(), session.id);
             transport::publish_start(ui.ctx(), key, self.start.transport());
+            self.shown.step_back();
             return;
         }
         // the loop starts and ends in its frame

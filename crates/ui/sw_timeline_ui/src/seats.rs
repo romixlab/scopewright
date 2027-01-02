@@ -8,6 +8,7 @@
 
 use crate::TimelinePanel;
 use crate::drawn::Held;
+use crate::glide;
 use crate::place::{self, Put};
 use crate::play::Playback;
 use crate::transport::Seen;
@@ -99,6 +100,9 @@ impl Drop for KeptPlay {
             seats.given.extend(given);
             Some(rest)
         });
+        for handed in rest.iter().flatten() {
+            glide::resign(&handed.held.view);
+        }
         // a play that ends here tells the session so, which takes locks of its own
         drop(rest);
     }
@@ -126,6 +130,7 @@ impl TimelinePanel {
         let Some(handed) = seat else { return (None, Put::AtPlayhead) };
         if handed.stores != commands.stores() || handed.project != place::Home::of(&commands.captures()) {
             // another project came to the front since
+            glide::resign(&handed.held.view);
             return (None, Put::Place);
         }
         let Handed { held, playback, seen, scripts, home, api, .. } = *handed;
@@ -166,7 +171,7 @@ impl TimelinePanel {
 }
 
 impl Drop for TimelinePanel {
-    /// Leaves its play to the timeline of the layout being loaded, if one is.
+    /// Leaves its play to the timeline of the layout being loaded, if one is; else another timeline may lead.
     fn drop(&mut self) {
         let Some(ctx) = self.home.ctx() else { return };
         let (across, window, id) = (Across::of(&ctx), WindowId::of(&ctx), self.seen.id());
@@ -175,6 +180,9 @@ impl Drop for TimelinePanel {
             (seats.take(id), is_loading)
         });
         if !is_loading {
+            if let Some(drawn) = &self.drawn {
+                glide::resign(&drawn.view);
+            }
             return;
         }
         // one that went before its first frame hands on what it was given
