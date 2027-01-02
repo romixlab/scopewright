@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
   "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
-  "wire": "w1.27",
+  "wire": "w1.28",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -739,6 +739,17 @@
             }
           ],
           "description": "What dated the run where it stands: null for a run placed by hand, or written before w1.10. Since w1.10."
+        },
+        "own_date": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/OwnDate"
+            }
+          ],
+          "description": "When the file says it was made, which stays as the run is moved: null for a file without a date, one placed by hand, or a run moved before w1.28. Since w1.28."
         }
       },
       "required": [
@@ -748,6 +759,26 @@
       "additionalProperties": false,
       "description": "The name of the file a run of a tape read. Since w1.7.",
       "title": "RunFile"
+    },
+    "OwnDate": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "description": "The time its run stood at as it opened, in ns UTC since the Unix epoch."
+        },
+        "said": {
+          "$ref": "#/$defs/FileDate",
+          "description": "What says so."
+        }
+      },
+      "required": [
+        "at",
+        "said"
+      ],
+      "additionalProperties": false,
+      "description": "When a file says it was made, and what of it says so. Since w1.28.",
+      "title": "OwnDate"
     },
     "FileDate": {
       "oneOf": [

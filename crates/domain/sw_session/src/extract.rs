@@ -103,6 +103,7 @@ impl Tapes {
     /// lists stays on its tape, except a clip, which an undo took back (SCR-1). A tape left without runs goes
     /// from the session.
     pub(crate) fn resync(&mut self) {
+        self.settle_places();
         let before = self.layout();
         let state = self.captures().store().project().state();
         let items = stored::tape_items(&state);

@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use sw_api::sw_api_types::SessionTime;
+use sw_api::sw_api_types::{RunId, SessionTime};
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
@@ -24,9 +24,14 @@ const HOUR_NS: i64 = 3_600_000_000_000;
 
 /// A Broadcast WAV at `dir/name` whose `bext` says it was made at `time` on 2026-12-17, UTC.
 fn bwf(dir: &Path, name: &str, time: &str) -> PathBuf {
+    bwf_of(dir, name, ("2026-12-17", time))
+}
+
+/// A Broadcast WAV at `dir/name` whose `bext` says it was made at a day and time, UTC.
+fn bwf_of(dir: &Path, name: &str, made: (&str, &str)) -> PathBuf {
     let file = dir.join(name);
     let samples: Vec<i64> = (0..1920).map(|k| k * 8).collect();
-    Clip { rate: 192_000, bytes: 2 }.bwf(&file, &samples, ("2026-12-17", time)).expect("written");
+    Clip { rate: 192_000, bytes: 2 }.bwf(&file, &samples, made).expect("written");
     file
 }
 
@@ -127,4 +132,47 @@ fn the_first_dated_file_anchors_the_undated_runs_as_one_group() {
     until(&mut h, "the undated run is anchored", |_| span_of(&session, undated_run).0 == hours(2));
     let dated = spans(&session).into_iter().find(|(run, ..)| *run != undated_run).expect("a second run");
     assert_eq!(dated.1, hours(3), "the dated file where its header says");
+}
+
+/// Opens `file` by File, Import, which asks nothing, and gives its run once it is read.
+fn import_at_once(h: &mut Harness<'static, Settled>, session: &TestSession, file: PathBuf) -> RunId {
+    let before: Vec<RunId> = spans(session).iter().map(|(run, ..)| *run).collect();
+    h.state_mut().app_mut().use_picker(Arc::new(Answers::new(file)));
+    import_audio(h);
+    let fresh = || spans(session).into_iter().find(|(run, _, end)| !before.contains(run) && end.is_some());
+    until(h, "the file is read", |_| fresh().is_some());
+    fresh().expect("a run").0
+}
+
+/// A file of October opens first and stands at its own date, so the project begins there. A file of December is far from
+/// it then: the bar says so and offers to move it. It stays until Move near is clicked, and is not asked about again.
+#[test]
+fn a_file_far_from_the_rest_moves_near_when_the_person_says_so() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = TestSession::on_clock("roman", [1; 16], Arc::new(MorningClock));
+    let mut h = app_on(session.clone());
+    let first = import_at_once(&mut h, &session, bwf_of(dir.path(), "october.wav", ("2026-10-08", "10:00:00")));
+    let (own, rest) = span_of(&session, first);
+    assert_eq!(own, hours(1 - 70 * 24), "the first file stands at its own date");
+    h.run_steps(CLICK_APART_FRAMES);
+    assert!(h.query_by_label(sw_session_ui::MOVE_NEAR).is_none(), "alone, it is far from nothing");
+
+    import(&mut h, bwf(dir.path(), "december.wav", "11:00:00"));
+    h.get_by_role_and_label(Role::RadioButton, sw_session_ui::NEW_TRACK).click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::RadioButton, "At header time").click();
+    h.run_steps(2);
+    h.get_by_label(sw_session_ui::IMPORT).click();
+    until(&mut h, "the bar offers", |h| h.query_by_label(sw_session_ui::MOVE_NEAR).is_some());
+    assert!(
+        h.query_by_label_contains("december.wav stands 70 days from the rest").is_some(),
+        "it says what is where"
+    );
+    let second = spans(&session).into_iter().find(|(run, ..)| *run != first).expect("a second run").0;
+    assert_eq!(span_of(&session, second).0, hours(2), "it never moves by itself");
+
+    h.get_by_label(sw_session_ui::MOVE_NEAR).click();
+    until(&mut h, "it stands right after the first", |_| Some(span_of(&session, second).0) == rest);
+    until(&mut h, "nothing is offered", |h| h.query_by_label(sw_session_ui::MOVE_NEAR).is_none());
+    assert_eq!(span_of(&session, first).0, own, "the first file stays");
 }

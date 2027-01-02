@@ -68,6 +68,20 @@ pub struct RunFile<'i> {
     #[since = "w1.10"]
     #[default = None]
     pub dated: Option<FileDate>,
+    /// When the file says it was made, which stays as the run is moved: none for a file without a date, one placed by hand,
+    /// or a run moved before `w1.28` (FILE-13).
+    #[since = "w1.28"]
+    #[default = None]
+    pub own_date: Option<OwnDate>,
+}
+
+/// When a file says it was made, and what of it says so.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct OwnDate {
+    /// The time its run stood at as it opened, UTC since the Unix epoch.
+    pub at: Nanos<i64>,
+    /// What says so.
+    pub said: FileDate,
 }
 
 /// The dimension of a track that names the file it was read from.

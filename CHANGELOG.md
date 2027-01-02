@@ -623,6 +623,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A bursts lane's menu offers "Groups of bursts": a lane with each burst's decay and ring, coloured by group (TL-388).
 - `session.analyses.start` takes `BurstGroups`, with what bursts are compared by and how many groups (TL-388).
 - The settings `analysis.burst_groups.save` and `added` say whether groups of bursts are saved and computed by themselves (TL-388).
+- A file days from the rest of a project stays there; the bottom bar offers to move it near (FILE-13).
+- The info window of a file's lane says when the file was made, also after a move (FILE-13).
+- `session.tapes.far_files` lists files days from the rest; `session.tapes.list` gives each run's `own_date` (FILE-13).
 
 ### Changed
 
@@ -673,6 +676,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - MCP answers write recorded numbers with six significant digits; whole numbers, times and settings stay exact (AI-2).
 - `capture.questions` tells each question in one line; the question `questions` tells one in full (AI-36).
 - `capture.ask` gives buckets, samples and bands as columns, with one start and exact step per stretch (AI-36).
+- Undo takes back a file's move along the timeline, and the run is dated by its file again (FILE-13).
 
 ### Fixed
 

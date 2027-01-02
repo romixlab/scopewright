@@ -10,12 +10,8 @@ use eventfull_core::{CallOwned, DropMapSegment, TypedItemOwned};
 use eventfull_store::StoreError;
 use eventfull_time::{Clock, ClockKey, ClockMap, ClockOrigin, Tick};
 use std::sync::{Arc, PoisonError};
-use sw_session_clock::{PRODUCER, WALL_CLOCK};
+use sw_session_clock::{FILE_SEGMENT_FROM as SEGMENT_FROM, PRODUCER, WALL_CLOCK};
 use ww_tape::Segment;
-
-/// Where the segment of a file clock starts: 2^62 ns, about 146 years, before the file's first sample. Every file
-/// clock's segment starts there, so a move puts the segment in place of the one before.
-const SEGMENT_FROM: Tick = Tick(i64::MIN / 2);
 
 impl Captures {
     /// The clock of the file run of nonce `nonce` begun in this session: a key no other run's clock has.
@@ -67,12 +63,27 @@ impl Captures {
     /// [CaptureError::Store] when the store refuses the segment or its clocks cannot be read again;
     /// [CaptureError::Unplaced] for an `at` past the years a clock's ticks reach.
     pub fn place_file(&self, clock: ClockKey, at: Tick) -> Result<(), CaptureError> {
+        sw_session_clock::put_anchor(&self.store, &self.map_of_file(clock, at)?)?;
+        self.reread_places()
+    }
+
+    /// The call that sets file clock `clock` with its tick 0 at `at`, for an edit that an undo takes back. Once it is made,
+    /// [Self::reread_places] is due.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Unplaced] for an `at` past the years a clock's ticks reach.
+    pub fn place_file_call(&self, clock: ClockKey, at: Tick) -> Result<CallOwned, CaptureError> {
+        Ok(sw_session_clock::anchor_call(&self.map_of_file(clock, at)?))
+    }
+
+    /// The map that sets file clock `clock` on UTC with its tick 0 at `at` of the session's clock.
+    fn map_of_file(&self, clock: ClockKey, at: Tick) -> Result<ClockMap, CaptureError> {
         let wall = at.0.checked_add(self.session.wall_zero().0);
         let from = wall.and_then(|wall| wall.checked_add(SEGMENT_FROM.0));
         let from = from.ok_or(CaptureError::Unplaced(clock))?;
         // TODO(FILE-38): S2 places a file's clock with the length of its step
-        sw_session_clock::put_anchor(&self.store, &ClockMap::offset(clock, WALL_CLOCK, SEGMENT_FROM, Tick(from)))?;
-        self.replace_placement()
+        Ok(ClockMap::offset(clock, WALL_CLOCK, SEGMENT_FROM, Tick(from)))
     }
 
     /// Whether `clock` is a file's own, set on UTC by [Self::place_file], which may set it anew.
@@ -100,11 +111,15 @@ impl Captures {
             to_run: None,
         };
         self.store.call(CallOwned::DropMapSegment(drop))?;
-        self.replace_placement()
+        self.reread_places()
     }
 
-    /// Reads again where the clocks of the project's runs sit on the session's.
-    fn replace_placement(&self) -> Result<(), CaptureError> {
+    /// Reads again where the clocks of the project's runs sit on the session's, after an entry that may have set one.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the project's clocks cannot be read.
+    pub fn reread_places(&self) -> Result<(), CaptureError> {
         let placement = sw_session_clock::placement(&self.store.clock_graph()?, self.session.key());
         *self.placement.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(placement);
         Ok(())

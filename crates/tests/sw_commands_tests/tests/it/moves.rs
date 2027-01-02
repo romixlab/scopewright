@@ -11,8 +11,9 @@ use sw_analyses_api::{Analyses as _, ResultLane};
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime};
 use sw_capture::eventfull_store::describe;
-use sw_session_api::{JobStateOwned, Project as _, Session as _, SessionError, Tapes as _};
+use sw_session_api::{FileTimeSource, History as _, JobStateOwned, Project as _, RunDate, Session as _, SessionError, Tapes as _};
 use sw_sound::{SoundRead as _, TrackSound};
+use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -104,6 +105,61 @@ async fn a_spectrogram_moves_with_its_file() {
     assert_eq!(shift(output.run) - shift(input.run), apart, "the spectrogram stays on its sound");
     let listed = crate::analyses::analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.first().map(|found| found.output), Some(output), "the same result, not computed again");
+}
+
+/// A dated file days from the rest stays at its date until somebody moves it: the command lists it with where to move it, the
+/// move keeps the file's own date, and an undo brings the run back to it.
+#[tokio::test(start_paused = true)]
+async fn a_file_far_from_the_rest_is_listed_moved_near_and_brought_back() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let new = bench.root.path().join("today.wav");
+    clip(&new);
+    let new = crate::files::sound(&bench, new.to_str().expect("text"), Some(time(5_000_000_000))).await.run;
+    let (_, rest_end) = span_of(&bench, new).await;
+    let alone = session.tapes().far_files(&cx).await.expect("listed");
+    assert!(alone.is_empty(), "the first file of a project is far from nothing: {alone:?}");
+
+    let old = bench.root.path().join("october.wav");
+    let samples: Vec<i64> = (0..1920).collect();
+    // the bench's session starts 2026-12-17 00:00 UTC
+    Clip { rate: 192_000, bytes: 2 }.bwf(&old, &samples, ("2026-10-08", "00:00:00")).expect("written");
+    let old = crate::files::sound(&bench, old.to_str().expect("text"), None).await.run;
+    let days = |days: i64| days * 86_400_000_000_000;
+    let own = time(-days(70));
+    assert_eq!(span_of(&bench, old).await.0, own, "it stands at its own date, and never moves by itself");
+    let found = session.tapes().far_files(&cx).await.expect("listed");
+    let [far] = found.as_slice() else {
+        panic!("the old file alone is far: {found:?}")
+    };
+    let far = far.clone();
+    assert_eq!(far.runs.as_slice(), [old]);
+    assert_eq!((far.start, Some(far.near)), (own, rest_end), "near is right after the rest");
+    assert_eq!(far.name.as_ref().map(|name| name.as_str()), Some("october.wav"));
+    assert!(far.away.get() >= days(70), "{:?}", far.away);
+
+    session.tapes().move_runs(&cx, far.runs, far.near).await.expect("moved");
+    let moved = crate::onto::listed(&bench, old).await;
+    assert_eq!(
+        (Some(moved.start), moved.dated),
+        (rest_end, None),
+        "near the rest, where it says nothing of its date"
+    );
+    assert_eq!(
+        moved.own_date.map(|own| (own.at, own.source)),
+        Some((own, FileTimeSource::Bext)),
+        "which it still tells"
+    );
+    assert!(session.tapes().far_files(&cx).await.expect("listed").is_empty(), "nothing is far any more");
+
+    session.history().undo(&cx).await.expect("the move is an entry");
+    let back = crate::onto::listed(&bench, old).await;
+    assert_eq!(
+        (back.start, back.dated),
+        (own, Some(RunDate::File(FileTimeSource::Bext))),
+        "back at its date, and dated by it"
+    );
 }
 
 #[tokio::test(start_paused = true)]

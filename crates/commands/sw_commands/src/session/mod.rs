@@ -52,7 +52,7 @@ use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, Tape, Tapes};
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, ComparisonOwned, DemoKind, FileTimeSource, NOTICE_MAX, ProjectPathOwned, RECENT_MAX, RUNS_MAX,
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, DemoKind, FileTime, FileTimeSource, NOTICE_MAX, ProjectPathOwned, RECENT_MAX, RUNS_MAX,
     RecentProjectOwned, RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX,
     TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
 };
@@ -145,7 +145,22 @@ pub(crate) fn run_date(run: &sw_session::Run, wall_zero: Tick) -> Option<RunDate
         }
         sw_session::RunKind::File => run.dated()?,
     };
-    Some(RunDate::File(match source {
+    Some(RunDate::File(file_source(source)))
+}
+
+/// When the file of `run` says it was made, on the clock of a session whose time 0 stands at `wall_zero` in UTC.
+pub(crate) fn own_date(run: &sw_session::Run, wall_zero: Tick) -> Option<FileTime> {
+    let own = run.own_date()?;
+    let at = own.at.get().checked_sub(wall_zero.0)?;
+    Some(FileTime {
+        at: SessionTime::new(Nanos::new(at)),
+        source: file_source(own.said),
+    })
+}
+
+/// What dates a file, on the wire.
+fn file_source(said: FileDate) -> FileTimeSource {
+    match said {
         FileDate::Bext => FileTimeSource::Bext,
         FileDate::ListInfo => FileTimeSource::ListInfo,
         FileDate::FlacTag => FileTimeSource::FlacTag,
@@ -154,7 +169,7 @@ pub(crate) fn run_date(run: &sw_session::Run, wall_zero: Tick) -> Option<RunDate
         FileDate::CanLog => FileTimeSource::CanLog,
         FileDate::Mcap => FileTimeSource::Mcap,
         FileDate::Unknown(n) => FileTimeSource::Unknown(n),
-    }))
+    }
 }
 
 /// `tape` of a session whose time 0 stands at `wall_zero` in UTC, as `session.tapes.list` lists it.
@@ -169,6 +184,7 @@ fn tape_info(tape: &Tape, wall_zero: Tick) -> TapeInfoOwned {
         start: run.start(),
         end: run.end(),
         dated: run_date(run, wall_zero),
+        own_date: own_date(run, wall_zero),
     });
     TapeInfoOwned {
         tape: tape.id(),

@@ -234,7 +234,7 @@ impl Tapes {
         let copies = self.copies_of(&import, brought.copies).map_err(ItemError::Tape)?;
         let mut added = file_run(self.captures(), (new.run, import.clock), new.span).map_err(ItemError::Tape)?;
         added.file = brought.file;
-        added.dated = brought.dated;
+        added.date_by(brought.dated, self.captures().session().wall_zero());
         let clocks = import.copies.iter().map(|(_, clock)| *clock);
         let arrived = brought.copies.iter().zip(clocks).chain([(&new, import.clock)]);
         let show = self.prepared(arrived).map_err(ItemError::Tape)?;
@@ -287,7 +287,7 @@ impl Tapes {
             let (_, held) = self.run(*old).filter(|(_, held)| held.kind() == RunKind::File).ok_or(TapeError::Unknown)?;
             let mut run = file_run(self.captures(), (copy.run, *clock), copy.span)?;
             run.file.clone_from(&held.file);
-            run.dated = held.dated;
+            (run.dated, run.own_date) = (held.dated, held.own_date);
             Ok(run)
         };
         import.copies.iter().zip(arrived).map(copy).collect()

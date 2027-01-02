@@ -27,6 +27,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_script_api = { workspace = true, features = ["std"] }
 # recipes beside the tables, and which tables one would make anew (DATA-20)
 sw_recipes = { workspace = true }
+# where the clock of a moved file is set, which tells its entry from the alignment of two clocks
+sw_session_clock = { workspace = true }
 sw_session_host = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }

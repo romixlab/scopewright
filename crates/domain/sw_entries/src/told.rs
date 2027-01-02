@@ -9,6 +9,7 @@ use eventfull_store::Store;
 use std::collections::BTreeSet;
 use sw_data_api::WallTime;
 use sw_items::script::MADE_DIMENSION;
+use sw_session_clock::FILE_SEGMENT_FROM;
 use ww_si::Nanos;
 
 /// Most undos and reverts followed to the edit they lead to.
@@ -116,6 +117,7 @@ fn of_timeline(call: &CallOwned) -> &'static str {
         CallOwned::ShowPuts(puts) => of_shown(puts),
         CallOwned::KeptStretch(_) => "keep a stretch of a recording",
         CallOwned::HoldKept(hold) => of_hold(hold.held),
+        CallOwned::PutMapSegment(put) if put.segment.a0() == FILE_SEGMENT_FROM => "move a file",
         CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
         _ => "change the timeline",
     }

@@ -27,6 +27,7 @@ use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks, host};
 use sw_view_api::{ActivityOwned, Following, ViewError};
 use wire_weaver::call::CallError;
+use ww_si::Nanos;
 
 /// Why no filter track is made of events without a number.
 const NO_RANGE: &str = "no field of these events reads as a number, and a filter track keeps the events whose number is in a range";
@@ -176,6 +177,15 @@ impl Commands {
         let session = self.shown();
         let tapes = session.tapes();
         session::run_date(tapes.run(run)?.1, tapes.captures().session().wall_zero())
+    }
+
+    /// When the file of run `run` of the shown session says it was made, after the Unix epoch in UTC, and what of it says so,
+    /// wherever the run stands now; `None` for a file without a date and a run of no file (FILE-13).
+    pub fn run_own_date(&self, run: RunId) -> Option<(Nanos<i64>, sw_session_api::FileTimeSource)> {
+        let session = self.shown();
+        let tapes = session.tapes();
+        let (_, run) = tapes.run(run)?;
+        Some((run.own_date()?.at, session::own_date(run, tapes.captures().session().wall_zero())?.source))
     }
 
     /// Why `track` of the shown session does not record at `at`, as a sentence; `None` while it records and where the

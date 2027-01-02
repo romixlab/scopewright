@@ -1,8 +1,8 @@
 //! `session.tapes`: the tapes of the caller's session, and the files opened onto them.
 
 use crate::{
-    EXTRACT_TRACKS_MAX, FileOpened, FilePath, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrack, OpenedFile, STRAYS_MAX,
-    SessionError, Spill, StrayRun, TAPES_MAX, TapeInfo,
+    EXTRACT_TRACKS_MAX, FAR_FILES_MAX, FarFiles, FileOpened, FilePath, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrack,
+    OpenedFile, STRAYS_MAX, SessionError, Spill, StrayRun, TAPES_MAX, TapeInfo,
 };
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
 use ww_api::prelude::*;
@@ -64,9 +64,16 @@ pub trait TapesApi {
 
     /// Moves runs `runs` of files on the session's clock as one group (FILE-13): the earliest to start at `start`, the
     /// others keeping their distance to it, each with its tracks, layers and results. The samples stay as read. Refused
-    /// with `NotFileRun` for a run of no file, a file still read, or a file opened before a file's run could move.
+    /// with `NotFileRun` for a run of no file, a file still read, or a file opened before a file's run could move. Each run
+    /// is an entry of its own, which `session.history.undo` takes back.
     #[effect(edit)]
     fn move_runs(runs: MaxLen<RefVec<'i, RunId>, MOVE_RUNS_MAX>, start: SessionTime) -> Result<(), SessionError>;
+
+    /// The files that stand at least a day from the rest of the session, at most [FAR_FILES_MAX] groups, the earliest first
+    /// (FILE-13). The rest is what was recorded, or, among files alone, the one opened first and those near it. A file with a date stands at that date. `move_runs` with a group's `runs` and `near` puts it beside the
+    /// rest; nothing moves by itself. Empty while all lies together, and for a session of one file.
+    #[effect(read)]
+    fn far_files() -> Result<MaxLen<RefVec<'i, FarFiles<'i>>, FAR_FILES_MAX>, SessionError>;
 
     /// Moves the runs of `tracks` to a new tape named `name`, else "tape-N", as one entry that `undo` takes back. A
     /// run moves whole, so `tracks` names every track of each; a tape left without runs goes.
