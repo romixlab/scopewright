@@ -38,6 +38,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.bands.get` and `show` tell where a track's uncertainty band comes from, and turn it on or off (TL-387).
 - "Keep rule..." in a lane's menu holds only a recorded track's newest data, and all of it around errors (REC-27).
 - A keep rule can hold the data around warnings too; its dialog says what counts as an error (REC-27).
+- Shift+K keeps what just happened on every track under a keep rule; the command palette has "Keep the selection" too (REC-27).
+- A lane shows its kept stretches as bars: a click goes to the error, a right click lets one go (REC-27).
 - A lane's head tells what its keep rule holds, what went and which decoder holds data back (REC-27).
 - `session.keep_rules.list`, `set`, `clear` and `keep` read, change and use the keep rules of tracks (REC-27).
 - `session.keep_rules.keep_recent` keeps what just happened, `kept` lists kept stretches and `let_go` lets one go (REC-27).

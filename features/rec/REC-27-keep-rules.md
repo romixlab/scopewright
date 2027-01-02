@@ -15,10 +15,12 @@ code:
   - crates/domain/sw_commands/src/keep_told.rs
   - crates/ui/sw_timeline_ui/src/keep_rules.rs
   - crates/ui/sw_timeline_ui/src/keep_rules
+  - crates/product/scopewright/src/keep_now.rs
 tests:
   - crates/domain/sw_capture/tests/it/keep.rs
   - crates/tests/sw_commands_tests/tests/it/keep_rules.rs
   - crates/ui/sw_timeline_ui/tests/it/keep_rules.rs
+  - crates/product/scopewright/tests/it/keep_now.rs
 related: [REC-25, DEC-11, TL-366]
 agents:
   area: record
@@ -50,9 +52,21 @@ Four settings belong to the rule:
 
 How it shows:
 
-- The head of the lane has a sign: `on`, `behind`, `next time`, `stopped` or `no effect`. Its tooltip tells what is held, what
-  went and which decoder holds data back. A click opens the dialog.
+- While the rule is at work, the head of the lane tells the newest part, how many stretches are kept and how much room they take.
+  A warning colours it. Its card tells which decoder holds data back, and a click keeps what just happened.
+- While it is not, the head says `next time` or `stopped`, and a click opens the dialog.
+- Each kept stretch is a thin bar at the edge of the lane. Its card says who asked for it and why. A click goes to the error, a
+  right click opens a menu that lets it go. A fine line shows where the newest part ends.
 - What went draws as a hole of the lane, which says that the rule let it go and why.
+
+Keeping by hand:
+
+- Shift+K or "Keep what just happened" in the command palette keeps all that the newest parts hold now. The key does nothing
+  while text is typed or a terminal has the keyboard.
+- "Keep the selection" in the palette, or "Keep it" in the menu of the selection, keeps the selected time of the selected tracks
+  under a rule.
+- Ctrl+Z takes back what the key and the palette kept, each track of a selection by itself. What the menus on the lane keep or let
+  go it passes over so far.
 
 Limits:
 

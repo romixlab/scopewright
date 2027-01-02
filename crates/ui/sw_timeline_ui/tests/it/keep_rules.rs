@@ -12,7 +12,8 @@ use futures_lite::future::block_on;
 use std::sync::atomic::Ordering;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleOwned, KeepRules as _, Session as _};
-use sw_api_types::{RunId, TrackId};
+use sw_api::sw_view_api::View as _;
+use sw_api_types::{RunId, SessionTime, TimeRange, TrackId};
 use sw_capture_api::Capture as _;
 use sw_timeline_ui::TimelinePanel;
 use wire_weaver::CallContext;
@@ -209,7 +210,19 @@ fn record_past(bench: &Bench, (run, track): (RunId, TrackId)) {
     panic!("the rule let go of nothing");
 }
 
-/// The head says that the rule is at work once something went. TODO(REC-27): the hole names the rule in its card.
+/// Shows the session times `from` up to `to` alone, and hovers the middle of the lane of `track` until a card shows.
+fn hover_over(bench: &Bench, h: &mut Harness<'_, State>, track: TrackId, (from, to): (i64, i64)) {
+    let at = |time: i64| SessionTime::new(Nanos::new(time));
+    let range = TimeRange::new(at(from), at(to)).expect("in order");
+    let served = bench.commands.clone().served();
+    bench.run(served.view().show(&CallContext::local(), range, None)).expect("shown");
+    settle(h);
+    let lane = h.state().panel.lane_rect(track).expect("the lane is on screen");
+    h.hover_at(lane.center());
+    h.run_steps(60);
+}
+
+/// The head says that the rule is at work once something went, and the card of the hole that it went by the rule.
 #[test]
 fn the_head_says_that_a_rule_let_something_go() {
     let (bench, track, mut h) = with_console();
@@ -227,9 +240,17 @@ fn the_head_says_that_a_rule_let_something_go() {
     set(&bench.commands, track, rule);
     let run = bench.record(&[CONSOLE]);
     record_past(&bench, (run, track));
-    until(&mut h, "the sign of a rule at work", |h| h.query_by_label("Keep rule: on").is_some());
+    until(&mut h, "the sign of a rule at work", |h| h.query_by_label_contains("Keep rule: last").is_some());
     settle(&mut h);
-    let gone = bench.commands.captures().store().dropped_by_rules(run, track);
-    assert!(!gone.is_empty(), "the store names what went");
+    assert_eq!(h.query_all_by_label_contains("Keep rule: ").count(), 1, "one sign on the head, not two");
+    let captures = bench.commands.captures();
+    let gone = captures.store().dropped_by_rules(run, track);
+    let longest = gone.iter().map(|hole| hole.span).max_by_key(|span| span.end().0 - span.start().0);
+    let longest = longest.expect("the store names what went");
+    let shift = captures.place_of(run).expect("readable").expect("a recording has a place").shift.0;
+    hover_over(&bench, &mut h, track, (longest.start().0 + shift, longest.end().0 + shift));
+    assert!(h.query_all_by_label("Past the window").next().is_some(), "the card of the hole");
+    let why = h.query_all_by_label_contains("No kept stretch held it.").next();
+    assert!(why.is_some_and(|why| why.accesskit_node().label().is_some_and(|label| label.contains("Not among the newest"))));
     assert_eq!(h.state().panel.error(), None);
 }

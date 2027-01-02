@@ -368,7 +368,7 @@ impl Drawn {
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
         let clicked = on_heads.clicked;
-        crate::convention::tell_refused(ui.ctx(), response.edit);
+        crate::convention::tell_edit(ui.ctx(), commands, response.edit);
         ui.advance_cursor_after_rect(rect);
         self.seat(ui, rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());

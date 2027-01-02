@@ -161,7 +161,7 @@ impl Window {
         closes
     }
 
-    /// Runs `fired` when a part of the window has it as its own: recording, the tools, the report, undo, the projects, the agents.
+    /// Runs `fired` when a part of the window has it as its own: recording, the tools, the report, undo, what to keep, the projects, the agents.
     fn took_fired(&mut self, ctx: &egui::Context, fired: &Fired) -> bool {
         if fired.id == record::OPEN {
             self.record_at(ctx, None);
@@ -182,7 +182,7 @@ impl Window {
             crate::report::open(ctx, None);
             return true;
         }
-        if self.undo.fire(ctx, fired) {
+        if self.undo.fire(ctx, fired) || self.keep_now.fire(ctx, fired) {
             return true;
         }
         if let Some(key) = &fired.key {

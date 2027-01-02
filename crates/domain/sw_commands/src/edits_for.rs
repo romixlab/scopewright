@@ -29,4 +29,14 @@ impl Commands {
         session.note(ChangeKind::Data);
         Ok(entry)
     }
+
+    /// Tells those who follow the session shown that the timeline made `entry` in its store, such as a stretch kept in the menu of a
+    /// lane's head (REC-27), and counts it among the unsaved changes.
+    pub fn made_on_timeline(&self, entry: EntryRef) {
+        let session = self.shown();
+        if let EntryRef::Project(made) = entry {
+            session.change_tapes(|tapes| tapes.note_unsaved(made));
+        }
+        session.note(ChangeKind::Entry(entry));
+    }
 }

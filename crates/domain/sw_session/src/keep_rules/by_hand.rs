@@ -35,6 +35,9 @@ impl Tapes {
             let entry = self.captures().store().keep_by_hand(Some(actor), run, &spans).map_err(ItemError::Store)?;
             made.extend(entry);
         }
+        for entry in &made {
+            self.note_kept(*entry);
+        }
         Ok(Some(made))
     }
 
@@ -74,7 +77,16 @@ impl Tapes {
             return Err(unknown());
         }
         let actor = self.writes_as(by);
-        self.captures().store().hold_kept(Some(actor), of, false).map_err(ItemError::Store)
+        let made = self.captures().store().hold_kept(Some(actor), of, false).map_err(ItemError::Store)?;
+        self.note_kept(made);
+        Ok(made)
+    }
+
+    /// Counts `entry` among the unsaved changes, where it is one of the project.
+    fn note_kept(&mut self, entry: EntryRef) {
+        if let EntryRef::Project(entry) = entry {
+            self.note_unsaved(entry);
+        }
     }
 }
 

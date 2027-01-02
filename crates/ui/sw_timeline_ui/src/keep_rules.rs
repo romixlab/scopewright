@@ -124,9 +124,10 @@ impl KeepRules {
         self.rules.held().infos.is_empty()
     }
 
-    /// Adds the sign of the rule of `track` to `ui`, the row of its head; the entry of the lane's menu that a click stands for.
+    /// Adds the sign of the rule of `track` to `ui`, the row of its head; the entry of the lane's menu that a click stands for. A rule
+    /// at work has the sign of the timeline itself, so none is added here.
     pub(crate) fn sign(&self, track: LaneTrack, ui: &mut Ui) -> Option<LaneActionChosen> {
-        let info = self.rules.of(track)?;
+        let info = self.rules.of(track).filter(|info| info.works != KeepWorks::Now)?;
         sign::show(&info, ui).then(|| LaneActionChosen { track, id: EDIT.to_owned() })
     }
 
