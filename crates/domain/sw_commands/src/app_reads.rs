@@ -61,6 +61,7 @@ impl Commands {
     /// # Errors
     ///
     /// When the work cannot be started, or ends without an answer because it panicked.
+    // spirit-level: allow(near-duplicate-fns) one call into the host each, on a pool of its own
     pub async fn computing<T: Send + 'static>(
         &self,
         name: &str,

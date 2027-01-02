@@ -166,6 +166,7 @@ impl AnalysesLevel<'_> {
 }
 
 /// Starts the analysis of the kind `settings` are of; a program with the network only where the call `may_send` data out.
+// spirit-level: allow(function-complexity) one call per kind, a split would scatter them
 async fn start_of_kind(
     me: (&Arc<Session>, sw_api_types::ActorId),
     on: (TrackRef, Option<ResultLane>, Option<TimeRange>),

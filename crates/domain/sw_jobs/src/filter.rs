@@ -52,6 +52,7 @@ pub(crate) static KIND: Kind<FilterSettingsOwned> = Kind {
 /// Filters the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it
 /// (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the track
 /// has (TL-249), over `span` alone where one is given (TL-255). The job of `input`'s part.
+// spirit-level: allow(near-duplicate-fns) a kind's own entry point: one call into analysis::lane::start, as burst groups'
 pub fn start<H: Host>(
     session: (&Arc<H>, ActorId),
     (input, lane, span): (TrackRef, Option<ResultLane>, Option<TimeRange>),
