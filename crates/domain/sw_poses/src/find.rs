@@ -146,7 +146,7 @@ fn explained(asked: &Asked<'_>, series: &NumberSeries, way: Way) -> Option<Ranke
         .set
         .joints
         .iter()
-        .find(|bound| bound.source == series.source && bound.number == number && bound.joint != asked.wanted.joint);
+        .find(|bound| series.is_of(&bound.source) && bound.number == number && bound.joint != asked.wanted.joint);
     let binding = JointBindingOwned {
         joint: asked.wanted.joint.clone(),
         source: series.source.clone(),

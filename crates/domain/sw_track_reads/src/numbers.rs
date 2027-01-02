@@ -189,9 +189,9 @@ impl<'w> Wanted<'w> {
 
     /// The places of those the track `found` answers.
     fn by(&self, found: &Found) -> Vec<usize> {
-        let source = found.source().and_then(|source| self.by_source.get(source));
+        let source = found.names().filter_map(|name| self.by_source.get(name));
         let track = self.by_track.get(&found.info.track.track);
-        source.into_iter().chain(track).flatten().copied().collect()
+        source.chain(track).flatten().copied().collect()
     }
 }
 

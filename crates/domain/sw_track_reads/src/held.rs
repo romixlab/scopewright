@@ -4,7 +4,7 @@
 //! The tapes are locked only to note which runs there are ([Held::of]); their definitions are read after.
 
 use super::clocks::Clocks;
-use super::in_file::source_in_file;
+use super::in_file::InFile;
 use super::numbers::NoNumbers;
 use super::{TrackHost, marks, name, tick, unknown, unread};
 use core::cmp::Reverse;
@@ -82,7 +82,7 @@ pub struct Found {
     /// What the track is.
     pub info: TrackInfoOwned,
     /// What a binding finds it by where no device wrote it: a track of a file.
-    in_file: Option<SourceRefOwned>,
+    in_file: Option<InFile>,
     pub(super) decoder: ItemDecoder,
     /// The key of the clock its items count; `None` for one its run does not define.
     pub(super) clock: Option<ClockKey>,
@@ -103,7 +103,19 @@ pub struct Found {
 impl Found {
     /// What its numbers are found by: the stream of its device, else its file and its label.
     pub(super) fn source(&self) -> Option<&SourceRefOwned> {
-        self.info.source.as_ref().or(self.in_file.as_ref())
+        self.info.source.as_ref().or(self.in_file.as_ref().map(|file| &file.source))
+    }
+
+    /// Each name that its numbers are found by: a track of a file has two.
+    pub(super) fn names(&self) -> impl Iterator<Item = &SourceRefOwned> {
+        let of_device = self.info.source.as_ref();
+        let in_file = self.in_file.as_ref().filter(|_| of_device.is_none());
+        of_device.into_iter().chain(in_file.into_iter().flat_map(InFile::names))
+    }
+
+    /// Whether `source` names it.
+    pub(super) fn is_named(&self, source: &SourceRefOwned) -> bool {
+        self.names().any(|name| name == source)
     }
 }
 
@@ -240,7 +252,7 @@ impl Held {
                 on_timeline,
             };
             let found_here = Found {
-                in_file: source_in_file(|name| dimension(def, name), &def.label),
+                in_file: InFile::of(|name| dimension(def, name), &def.label),
                 info,
                 decoder,
                 clock: described.clocks.get(&def.clock.0.0).map(|clock| names.name(run.id, clock.key())),

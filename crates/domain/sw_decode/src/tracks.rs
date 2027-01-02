@@ -6,7 +6,7 @@ use eventfull_core::ItemsOwned;
 use sw_can_items::{CAN_BUS_DIMENSION, CAN_LABEL};
 use sw_capture::eventfull_store::TrackSnapshot;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
+use sw_capture::{Captures, DEVICE_DIMENSION, FILE_ROLE, RunId, TrackId, path_in_file};
 use sw_decode_api::{ItemType, Port};
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
 use sw_items::spi::SPI_LABEL;
@@ -86,11 +86,6 @@ pub fn items_held(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result
     Ok(Some(held))
 }
 
-/// The role of the sources that are tracks read from files.
-pub const FILE_ROLE: &str = "file";
-/// Longest path of a source, as the commands take it.
-const PATH_MAX: usize = 128;
-
 /// The source that `track` of `run` is, for a decoder that is to read just that track; `None` for a track that names neither
 /// a device nor a file nor a decoder, which no decoder can be attached to.
 ///
@@ -145,9 +140,7 @@ fn source_of(def: &TrackDefOwned) -> Option<Source> {
 
 /// The source that is the track `label` read from `file`: `Packets[dump.pcap]`, the name cut where it is too long.
 pub fn file_source(label: &str, file: &str) -> Source {
-    let room = PATH_MAX.saturating_sub(label.len() + 2);
-    let file = file.get(..file.floor_char_boundary(room)).unwrap_or(file);
-    Source { role: FILE_ROLE.to_owned(), path: format!("{label}[{file}]") }
+    Source { role: FILE_ROLE.to_owned(), path: path_in_file(label, file) }
 }
 
 /// Whether the items of `def` may be of type `wanted`: a track that names no type may hold it, and the decoder tells.

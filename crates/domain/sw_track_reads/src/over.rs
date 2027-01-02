@@ -33,12 +33,21 @@ pub struct NumbersOver {
 pub struct NumberSeries {
     /// The source.
     pub source: SourceRefOwned,
+    /// Its other names: a binding may have one of them.
+    pub other_names: Vec<SourceRefOwned>,
     /// Which number of its items.
     pub pick: NumberPick,
     /// The symbol of the unit it counts in, with its prefix; empty where the track tells none.
     pub unit: String,
     /// When each sample began and its number, in order. The first is the one in effect as the range begins, told at its start.
     pub samples: Vec<(SessionTime, f64)>,
+}
+
+impl NumberSeries {
+    /// Whether `source` names its source.
+    pub fn is_of(&self, source: &SourceRefOwned) -> bool {
+        self.source == *source || self.other_names.contains(source)
+    }
 }
 
 /// Reads every number of the devices of `session` over `range`. It reads from disk where the project is a file: a window calls it
@@ -103,6 +112,7 @@ impl Over {
             decoder: opened.decoder,
             columns: &columns,
             source,
+            found,
             is_series: found.series,
         };
         if let Some(item) = before {
@@ -153,7 +163,8 @@ impl Over {
                 None => {
                     let place = self.all.series.len();
                     let (source, pick) = key.clone();
-                    self.all.series.push(NumberSeries { source, pick, unit, samples: Vec::new() });
+                    let other_names = reads.found.names().filter(|name| **name != source).cloned().collect();
+                    self.all.series.push(NumberSeries { source, other_names, pick, unit, samples: Vec::new() });
                     self.places.insert(key, place);
                     place
                 }
@@ -170,6 +181,8 @@ struct Reads<'a> {
     decoder: &'a ItemDecoder,
     columns: &'a ItemColumns,
     source: &'a SourceRefOwned,
+    /// The track, whose other names a series tells.
+    found: &'a Found,
     is_series: bool,
 }
 

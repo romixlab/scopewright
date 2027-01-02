@@ -85,7 +85,7 @@ fn source_of(facts: &TrackFacts) -> Result<SourceRefOwned, &'static str> {
     let device = facts.dimensions.iter().find(|(name, _)| name == sw_capture::DEVICE_DIMENSION);
     let Some((_, role)) = device else {
         let dimension = |name: &str| facts.dimensions.iter().find(|(own, _)| own == name).map(|(_, value)| value.as_str());
-        return sw_poses::source_in_file(dimension, &facts.label).ok_or(NO_DEVICE);
+        return sw_poses::InFile::of(dimension, &facts.label).map(|file| file.source).ok_or(NO_DEVICE);
     };
     let role = MaxLen::new(role.clone()).ok().ok_or(LONG_NAME)?;
     let path = MaxLen::new(facts.label.clone()).ok().ok_or(LONG_NAME)?;

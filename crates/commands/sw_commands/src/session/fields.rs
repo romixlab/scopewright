@@ -17,7 +17,7 @@ use sw_session_api::{
     SessionError, TRACK_FIELDS_MAX, TrackFieldInfoOwned, XyAxis,
 };
 use sw_session_host::calls::{cut, invalid, too_many};
-use sw_track_reads::source_in_file;
+use sw_track_reads::InFile;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -155,13 +155,13 @@ impl Commands {
 
 /// Whether a track of the project itself holds the item at `path` of the device under `role`, or of the file that stands for one.
 fn is_recorded_from(facts: &TrackFacts, role: &str, path: &str) -> bool {
-    if facts.project.is_some() || facts.label != path {
+    if facts.project.is_some() {
         return false;
     }
     let dimension = |name: &str| facts.dimensions.iter().find(|(own, _)| own == name).map(|(_, value)| value.as_str());
     match dimension(sw_capture::DEVICE_DIMENSION) {
-        Some(device) => device == role,
-        None => source_in_file(dimension, path).is_some_and(|source| source.role.0.as_str() == role),
+        Some(device) => device == role && facts.label == path,
+        None => InFile::of(dimension, &facts.label).is_some_and(|file| file.is_named(role, path)),
     }
 }
 

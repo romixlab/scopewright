@@ -43,7 +43,7 @@ use ww_si::Nanos;
 pub use extents::extents_of;
 use held::Found;
 pub use held::{Held, Placed, Precedence};
-pub use in_file::source_in_file;
+pub use in_file::InFile;
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
 pub use numbers::{

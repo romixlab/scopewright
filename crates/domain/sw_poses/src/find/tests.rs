@@ -60,6 +60,7 @@ fn there_and_back(nth: u32) -> f64 {
 fn series(path: &str, unit: &str, mut number: impl FnMut(u32) -> f64) -> NumberSeries {
     NumberSeries {
         source: source(path),
+        other_names: Vec::new(),
         pick: NumberPick::Whole,
         unit: unit.to_owned(),
         samples: (0..1_000).map(|nth| (at(nth), number(nth))).collect(),
