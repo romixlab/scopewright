@@ -10,6 +10,7 @@ use crate::model::Now;
 use crate::{News, approvals, text};
 use egui::{RichText, Ui};
 use std::sync::Arc;
+use std::time::Duration;
 use sw_across::WindowId;
 use sw_actors::{Actors, Watching};
 use sw_api::sw_actors_api::ApprovalFilter;
@@ -21,6 +22,9 @@ use ww_si::{Count, Millis};
 
 /// How often a watch looks by itself when the actors have no place for one more waker.
 const LOOK_EVERY: Millis<u32> = Millis::new(1_000);
+
+/// How long the entry of the bottom bar keeps its place once no call waits: a click meant for it still lands on it.
+const LINGERS: Duration = Duration::from_secs(10);
 
 /// A call that waits, with its actor's name.
 struct Held {
@@ -38,6 +42,8 @@ pub struct Waiting {
     pending: Vec<Held>,
     /// When the newest call started to wait, on the window's clock (egui's input time, in seconds).
     arrived: Option<f64>,
+    /// When the last call stopped waiting, on the same clock; `None` while one waits.
+    ended: Option<f64>,
 }
 
 impl Waiting {
@@ -51,6 +57,7 @@ impl Waiting {
             seen: None,
             pending: Vec::new(),
             arrived: None,
+            ended: None,
         };
         waiting.stay_woken(ctx);
         waiting
@@ -65,6 +72,7 @@ impl Waiting {
         }
         // The clock of another window does not fit; the blink of a call that started before is over.
         self.arrived = None;
+        self.ended = None;
         // The old place is free before a new one is asked for.
         self.woken = None;
         match self.actors.wake_on_waiting(ve_basics::calls::waker(ctx)) {
@@ -94,6 +102,11 @@ impl Waiting {
         }));
         if news.len() > before {
             self.arrived = Some(ctx.input(|i| i.time));
+        }
+        if !pending.is_empty() {
+            self.ended = None;
+        } else if !self.pending.is_empty() {
+            self.ended = Some(ctx.input(|i| i.time));
         }
         self.pending = pending;
         news
@@ -219,6 +232,17 @@ impl Waiting {
     /// How many calls wait.
     pub fn count(&self) -> Count<Entry, u32> {
         Count::new(u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait"))
+    }
+
+    /// Whether no call waits since [LINGERS] at most; the window of `ctx` draws again when that is over.
+    pub fn is_over(&self, ctx: &egui::Context) -> bool {
+        let Some(ended) = self.ended else { return false };
+        let left = LINGERS.as_secs_f64() - (ctx.input(|i| i.time) - ended);
+        if left <= 0.0 {
+            return false;
+        }
+        ctx.request_repaint_after(Duration::from_secs_f64(left));
+        true
     }
 
     /// Whether the count is lit this frame: while calls wait, blinking for a while after one starts to wait, then

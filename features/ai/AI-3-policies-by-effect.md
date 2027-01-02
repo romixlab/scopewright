@@ -71,5 +71,5 @@ A person may approve one action, grant a device for the session, or let an agent
   (`sw_actors_ui`). Its Save policy is a plain button. It shows in the Edit menu's Agents window (PLAT-72) and in a widget.
 - A call that starts to wait wakes the window: the bottom bar counts the waiting calls and names the new
   one (`sw_actors_ui/src/waiting.rs`). That message has Answer, which opens the Agents window at the call, and warns
-  until the call is over; then it says how it ended (`scopewright/src/app/asked.rs`).
+  until the call is over; then it says how it ended, until Clear in the list takes it away (`scopewright/src/app/asked.rs`).
 - Command-api.md section 7 runs as a test (`sw_commands_tests/tests/it`, `sw_actors_ui/tests/it`).

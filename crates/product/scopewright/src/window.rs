@@ -71,6 +71,8 @@ pub(crate) enum Asked {
     Raise(SessionId),
     /// A project window shows the session now, so the main window shows another.
     Shown(SessionId),
+    /// Take the message of a call that is over away.
+    Clear(sw_api::sw_api_types::ApprovalId),
     /// Close the project of the session, after the question about its unsaved changes.
     Close(SessionId),
     /// Go on in an agent's tile that the window showing the session, where the person clicked, does not have.
@@ -392,6 +394,7 @@ impl Window {
         self.follow_dbc(ui.ctx());
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
         asked.extend(closes);
+        asked.extend(out.bottom.action.as_deref().and_then(edit::clears).map(Asked::Clear));
         asked.extend(goes_on);
         for file in self.files.take_reports() {
             crate::report::open_file(ui.ctx(), file);
