@@ -117,6 +117,7 @@ fn of_timeline(call: &CallOwned) -> &'static str {
         CallOwned::KeptStretch(_) => "keep a stretch of a recording",
         CallOwned::HoldKept(hold) => of_hold(hold.held),
         CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
+        CallOwned::Compact(_) | CallOwned::Prune(_) | CallOwned::PruneTrack(_) => "delete removed data for good",
         _ => "change the timeline",
     }
 }

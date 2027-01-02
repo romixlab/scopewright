@@ -175,6 +175,7 @@ mod tree;
 mod uart;
 mod uart_lines;
 mod unasked;
+mod undo_history;
 mod undo_kinds;
 mod undo_saved;
 mod updates;

@@ -11,12 +11,14 @@ mod held;
 mod index;
 mod others;
 mod page;
+mod steps;
 mod told;
 mod versions;
 
 pub use describe::bare;
 pub use others::{is_folder, nothing, script};
 pub use page::short;
+pub use steps::{AsksSteps, MayGo, StepsError, may_go, steps};
 pub use told::{EditTold, told};
 pub use versions::{go_back, versions};
 

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `session.history.steps` lists the steps of a project; `go_to` undoes or redoes the caller's own up to one (DATA-12).
 - `just site` makes the website's pages from `site/`, and refuses untrue claims, dead links and oversized pages (WEB-1).
 - A recording not resumed after a replug tells when and why on its lane and in Sources (TL-4).
 - "Record on" there tries again to go on with such a recording, onto the same tracks (TL-4).

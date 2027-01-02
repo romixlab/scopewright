@@ -76,7 +76,8 @@ pub use field_views::{AxisOf, FieldsShown, fields_shown};
 pub use file::{FileRun, Recorded};
 pub use import::{Arrived, FileImport, Import, ImportRun, Shown};
 pub use items::{
-    ArgumentError, Child, Editor, EntryEdit, EntryShown, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, markers,
+    ArgumentError, Child, Editor, EntryEdit, EntryShown, Gone, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError,
+    markers,
 };
 pub use layout::ProjectLayoutError;
 pub use made::{
