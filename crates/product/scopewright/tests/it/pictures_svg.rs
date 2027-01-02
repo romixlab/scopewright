@@ -1,16 +1,21 @@
 //! Pictures saved as SVG (FILE-41) by the real app: a lane drawn for the file, a tile and the window as they are on screen, with
 //! the names of what is on them and without what the PNG hides.
 
+use egui::accesskit::Role;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{TileNumber, TrackId};
 use sw_api::sw_picture_api::{LanePicture, PictureSize, PictureTheme, Pictures as _, SubjectOwned, TimelinePictureOwned};
+use sw_scene_ui::picture_ask::{EXPORT, SavePicker, TITLE, WINDOW, set_picker};
 use wire_weaver::CallContext;
+use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::Percent;
 
 use crate::camera::{agent, allowed, recorded};
-use crate::keep::while_drawn;
+use crate::keep::{until, while_drawn};
 use crate::project_layout::on_files;
 use crate::settled::TestSession;
 use crate::ui::app_drawn;
@@ -118,4 +123,61 @@ fn a_tile_holds_its_own_texts_and_the_window_those_of_all() {
     let window = checked(folder.path(), "window.svg", size);
     assert_eq!(window.matches("class=\"sw-tile\"").count(), tiles.len(), "every tile on screen: {tiles:?}");
     assert!(window.matches("<text").count() > svg.matches("<text").count(), "the window has more on it");
+}
+
+/// The answer to the dialog for the file: this path, and what the file was first called.
+struct Goes(PathBuf, Mutex<Vec<PathBuf>>);
+
+impl SavePicker for Goes {
+    fn save(&self, suggested: PathBuf, _label: String, _extension: String) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        self.1.lock().expect("no test panicked").push(suggested);
+        let path = self.0.clone();
+        Box::pin(async move { Ok(Some(path)) })
+    }
+}
+
+/// Opens the dialog from the File menu.
+fn dialog(h: &mut App) {
+    h.get_by_label("File").click();
+    h.run_steps(2);
+    h.get_by_label("Export a tile as a picture…").click();
+    until(h, "the dialog opens", |h| h.query_by_label(TITLE).is_some());
+}
+
+#[test]
+fn a_person_exports_a_tile_from_the_file_menu() {
+    let (folder, session, mut h, _) = app();
+    // no extension: the format chosen gives it
+    let picker = Arc::new(Goes(folder.path().join("picked"), Mutex::default()));
+    set_picker(&h.ctx, picker.clone());
+    let (_, title) = shown(&mut h, &session).first().cloned().expect("a tile is on screen");
+    dialog(&mut h);
+    let is_off = |h: &App| h.get_by_role_and_label(Role::Button, EXPORT).accesskit_node().is_disabled();
+    assert!(is_off(&h), "nothing is chosen");
+    h.get_all_by_role_and_label(Role::RadioButton, &title).next().expect("the tile is listed").click();
+    h.run_steps(2);
+    assert!(!is_off(&h), "a tile is chosen");
+    h.get_by_role_and_label(Role::Button, EXPORT).click();
+    until(&mut h, "the file is told", |h| h.query_all_by_label_contains("The picture is in").next().is_some());
+    let svg = std::fs::read_to_string(folder.path().join("picked.svg")).expect("the file is where the person said");
+    assert_eq!(svg.matches("class=\"sw-tile\"").count(), 1, "the tile alone");
+    assert!(!svg.contains(TITLE), "the dialog is not on it");
+    let suggested = picker.1.lock().expect("no test panicked").clone();
+    assert_eq!(suggested, [PathBuf::from(format!("{}.svg", title.trim()))]);
+}
+
+#[test]
+fn a_person_exports_the_window_as_a_png() {
+    let (folder, _session, mut h, _) = app();
+    let file = folder.path().join("all.png");
+    set_picker(&h.ctx, Arc::new(Goes(file.clone(), Mutex::default())));
+    dialog(&mut h);
+    h.get_by_role_and_label(Role::RadioButton, WINDOW).click();
+    h.get_by_role_and_label(Role::RadioButton, "PNG").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, EXPORT).click();
+    until(&mut h, "the file is told", |h| h.query_all_by_label_contains("The picture is in").next().is_some());
+    let png = std::fs::read(&file).expect("the file is where the person said");
+    let image = eframe::icon_data::from_png_bytes(&png).expect("a PNG file");
+    assert_eq!((image.width, image.height), (1100, 700));
 }

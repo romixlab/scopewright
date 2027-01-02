@@ -59,6 +59,7 @@ mod starts;
 mod stop;
 mod storage_page;
 mod terminals;
+mod tile_picture;
 mod tiler;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]
