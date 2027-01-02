@@ -66,10 +66,10 @@ impl Tapes {
                 None => shells.push(Tape { stored: false, ..off.shell() }),
             }
             for mut run in back {
-                let RunPlace { clock, shift } = run.place();
-                if let Some(now) = placement.shift(clock).filter(|now| *now != shift) {
+                let RunPlace { clock, at } = run.place();
+                if let Some(now) = placement.place(clock).filter(|now| *now != at) {
                     // moved meanwhile, as the clock of a run is that of its copy too
-                    run.replace(RunPlace { clock, shift: now });
+                    run.replace(RunPlace { clock, at: now });
                     run.dated = None;
                 }
                 origin.insert(run.id(), off.id());

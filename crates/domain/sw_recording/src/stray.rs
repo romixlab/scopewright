@@ -67,15 +67,16 @@ fn off_tapes<S: RecordedSession>(session: &S) -> Result<(Captures, Vec<RunId>), 
 /// `stray` as the session lists it, its time 0 at `zero` in UTC.
 fn told(captures: &Captures, zero: Tick, stray: Stray) -> Option<StrayRunOwned> {
     let Stray { name, found: Adopted { run, clock, span, .. } } = stray;
-    let shift = captures.placement().shift(clock);
-    let start = shift.map(|shift| SessionTime::new(Nanos::new(span.start().0.saturating_add(shift.0))));
+    let placed = captures.placement().place(clock).map(|place| place.span_to_session(span));
+    let start = placed.map(|placed| SessionTime::new(Nanos::new(placed.start().0)));
     let began = start.map(|start| Nanos::new(zero.0.saturating_add(start.raw())));
+    let length = placed.unwrap_or(span);
     Some(StrayRunOwned {
         run,
         name: MaxLen::new(sw_actors::clipped(&name, TAPE_NAME_MAX)).ok()?,
         start,
         began: began.filter(is_date),
-        length: Nanos::new(span.end().0.saturating_sub(span.start().0)),
+        length: Nanos::new(length.end().0.saturating_sub(length.start().0)),
     })
 }
 
@@ -111,7 +112,7 @@ fn read(captures: &Captures, run: RunId) -> Result<Option<Stray>, StoreError> {
     // as the captures place a run: by its first clock that stands somewhere, else its first
     let mut clocks: Vec<_> = clocks.map(|clock| names.name(run, clock.key())).collect();
     let placement = captures.placement();
-    clocks.sort_by_key(|clock| placement.shift(*clock).is_none());
+    clocks.sort_by_key(|clock| placement.place(*clock).is_none());
     let tracks: Vec<_> = defs.iter().map(|def| track_def_id(def)).collect();
     let (Some(clock), Some(span)) = (clocks.first().copied(), written(store, run, &tracks)?) else {
         return Ok(None);

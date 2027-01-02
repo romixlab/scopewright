@@ -11,7 +11,7 @@ use eventfull_time::{At, ClockKey, MapFit, MapSegment, Rounding, Tick, Ticks};
 use std::path::Path;
 use std::sync::Arc;
 use sw_capture::{CaptureError, Captures, RunWithLate};
-use sw_session_clock::WALL_CLOCK;
+use sw_session_clock::{WALL_CLOCK, clock_on};
 use ww_si::exact_units::Ratio64;
 
 /// Most clocks of one attached project a comparison places.
@@ -119,7 +119,9 @@ fn member_clocks(captures: &Captures, project: ProjectId, runs: &[RunId]) -> Res
             if known || clocks.len() >= MEMBER_CLOCKS_MAX || !anchored_on_wall(&graph, theirs) {
                 continue;
             }
-            if let Some(wall_zero) = convert(&graph, (theirs, Tick(0)), WALL_CLOCK) {
+            if let Some(on_wall) = clock_on(&graph, theirs, WALL_CLOCK) {
+                // TODO(FILE-38): S2 places a clock with the length of its step
+                let wall_zero = on_wall.of_nanoseconds("a comparison")?.zero();
                 clocks.push(MemberClock { clock, wall_zero });
             }
         }
