@@ -122,7 +122,9 @@ impl RegisterEditor {
         let head = Button::new((icon, quiet(&shelf.title), Atom::grow(), quiet(&count), end))
             .frame(false)
             .min_size(vec2(ui.available_width(), ui.spacing().interact_size.y));
-        let head = ui.push_id(("group", &shelf.title), |ui| ui.add(head)).inner;
+        // an id that what shows above the list does not change: a click whose press and release have different ids is lost
+        let own = UiBuilder::new().scope_id(ui.make_persistent_id(("group", &shelf.title)));
+        let head = ui.scope_builder(own, |ui| ui.add(head)).inner;
         head.widget_info(|| WidgetInfo::selected(Role::DisclosureTriangle, true, is_open, &shelf.title));
         let at = pos2(head.rect.left() + FOLD_WIDTH / 2.0, head.rect.center().y);
         let icon = Rect::from_center_size(at, vec2(FOLD_WIDTH, FOLD_WIDTH));

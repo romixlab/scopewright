@@ -676,6 +676,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A click on a group of registers counts also while its tile still loads (I2C-3).
 - No control of the Share panel is cut at the left panel's usual width (SHR-1).
 - A late click on "1 call waits" opens the Agents window, not the storage settings: its place stays for 10 s (PLAT-72).
 - Clear in the message list takes away the line of a call that was approved, refused or expired (AI-3).

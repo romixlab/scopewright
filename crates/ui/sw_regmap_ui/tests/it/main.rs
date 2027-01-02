@@ -21,6 +21,8 @@ struct Bench {
     memory: Vec<u8>,
     /// What the panel drew in the detail: the names of the registers it was asked for.
     beside: Vec<String>,
+    /// How many widgets a tile that still loads showed before the editor.
+    before: usize,
 }
 
 impl Bench {
@@ -38,6 +40,7 @@ impl Bench {
             };
             self.editor.answered(request.ticket, answer.ok_or_else(|| "NACK on byte 1".to_owned()));
         }
+        ui.skip_ahead_auto_ids(self.before);
         let beside = &mut self.beside;
         self.editor.ui_with(ui, &mut |ui, register| {
             beside.push(register.name.to_string());
@@ -52,6 +55,7 @@ fn open(map: ChipMap, memory: Vec<u8>, size: Vec2) -> Harness<'static, Bench> {
         editor: RegisterEditor::new(Arc::new(map)),
         memory,
         beside: Vec::new(),
+        before: 0,
     };
     let mut h = Harness::builder()
         .with_context_setup(ve_theme::setup)
@@ -278,6 +282,22 @@ fn in_a_narrow_tile_the_list_stands_above_the_register() {
     let (list, write) = (h.get_by_label("Pressure").rect(), h.get_by_label("Write").rect());
     assert!(write.top() > list.bottom(), "the detail is below the list");
     assert!(write.right() <= SLIM.x, "inside the tile");
+}
+
+#[test]
+fn a_click_on_a_group_counts_while_the_tile_around_it_still_loads() {
+    let mut h = open(ChipMap::from(&BQ769X2), vec![0; 0x100], vec2(900.0, 1500.0));
+    let head = h.get_by_label("Cells").rect().center();
+    h.hover_at(head);
+    h.step();
+    h.drag_at(head);
+    h.step();
+    // a line of the tile comes between the press and the release
+    h.state_mut().before = 1;
+    h.step();
+    h.drop_at(head);
+    h.run_steps(2);
+    assert!(h.query_by_label("Cell 1 Voltage").is_some(), "the group is open");
 }
 
 #[test]
