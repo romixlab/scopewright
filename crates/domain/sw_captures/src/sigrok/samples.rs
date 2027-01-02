@@ -82,9 +82,9 @@ impl Bits {
         Self(lines.iter().map(bit).collect())
     }
 
-    /// Adds the levels in `sample` to `levels`.
-    pub fn spread(&self, sample: &[u8], levels: &mut Vec<bool>) {
-        levels.extend(self.0.iter().map(|(byte, bit)| sample.get(*byte).is_some_and(|byte| byte & bit != 0)));
+    /// The level of each channel in `sample`.
+    pub fn levels(&self, sample: &[u8]) -> impl Iterator<Item = bool> {
+        self.0.iter().map(|(byte, bit)| sample.get(*byte).is_some_and(|byte| byte & bit != 0))
     }
 }
 
@@ -122,8 +122,7 @@ mod tests {
     #[test]
     fn a_channel_has_its_bit_from_the_lowest_of_the_first_byte_on() {
         let line = |number| Line { number: ww_si::Index::new(number), name: String::new() };
-        let mut levels = Vec::new();
-        Bits::of(&[line(0), line(7), line(9)]).spread(&[0b1000_0000, 0b10], &mut levels);
-        assert_eq!(levels, [false, true, true]);
+        let bits = Bits::of(&[line(0), line(7), line(9)]);
+        assert!(bits.levels(&[0b1000_0000, 0b10]).eq([false, true, true]));
     }
 }

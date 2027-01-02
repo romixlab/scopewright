@@ -10288,6 +10288,7 @@ dependencies = [
  "sw_items",
  "sw_logic",
  "sw_pcap",
+ "sw_track_defs",
  "ww_api",
  "ww_self",
  "ww_si",

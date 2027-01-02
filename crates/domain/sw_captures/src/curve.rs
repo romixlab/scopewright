@@ -11,7 +11,7 @@ use ww_si::exact_units::Ratio64;
 use ww_si::units::Sample;
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
-use ww_tape::{Element, ItemsOwned, TrackDefOwned, TrackKindOwned, TrackNum, TypeRefOwned};
+use ww_tape::{Element, ItemsOwned, TrackKindOwned, TrackNum, TypeRefOwned};
 
 /// The ticks of a second: the clock counts nanoseconds.
 pub(crate) const NANOS_A_SECOND: Ratio64 = Ratio64::int(1_000_000_000).expect("above zero");
@@ -48,37 +48,25 @@ pub(crate) struct Curve {
 impl Curve {
     /// Its track, in the file `file_name`.
     pub(crate) fn track(&self, file_name: &str) -> FoundTrackOwned {
-        let shape = (NonZeroU16::MIN, Element::of_scalar(Scalar::F32));
-        let mut def = series((self.number, &self.name), file_name, shape, self.period);
+        let shape = SeriesTrack {
+            label: &self.name,
+            dimensions: &[(FILE_DIMENSION, file_name)],
+            channels: NonZeroU16::MIN,
+            element: Element::of_scalar(Scalar::F32),
+            rate: NonZeroU32::MIN,
+            scale: Magnitude::ONE,
+        };
+        let mut def = shape.def(self.number.get(), CLOCK.get(), NANOS_A_SECOND);
+        // a rate that is no whole number of hertz has a period all the same
+        if let TrackKindOwned::Series(grid) = &mut def.kind {
+            grid.period = self.period;
+        }
         if let ItemsOwned::Numbers { unit, .. } = &mut def.items {
             unit.clone_from(&VOLTS);
         }
         let amount = Some(Amount::Stated(self.samples.get()));
         FoundTrackOwned { def, amount }
     }
-}
-
-/// The track `number` of samples called `label`, in the file `file_name`.
-pub(crate) fn series(
-    (number, label): (TrackNum, &str),
-    file_name: &str,
-    (channels, element): (NonZeroU16, Element),
-    period: Ratio64,
-) -> TrackDefOwned {
-    let shape = SeriesTrack {
-        label,
-        dimensions: &[(FILE_DIMENSION, file_name)],
-        channels,
-        element,
-        rate: NonZeroU32::MIN,
-        scale: Magnitude::ONE,
-    };
-    let mut def = shape.def(number.get(), CLOCK.get(), NANOS_A_SECOND);
-    // a rate that is no whole number of hertz has a period all the same
-    if let TrackKindOwned::Series(grid) = &mut def.kind {
-        grid.period = period;
-    }
-    def
 }
 
 #[cfg(test)]

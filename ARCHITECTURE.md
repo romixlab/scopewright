@@ -161,7 +161,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_camera_take`](crates/domain/sw_camera_take) | domain | A camera's frames recorded onto a run as the camera sent them: a packet track, with each frame's time, number and flags beside it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
-| [`sw_captures`](crates/domain/sw_captures) | domain | The captures of other logic analyzers: sigrok session files and the exports of Saleae Logic 2, read into a digital lane and curves in volts |
+| [`sw_captures`](crates/domain/sw_captures) | domain | The captures of other logic analyzers: sigrok session files and the exports of Saleae Logic 2, read into a bank of their digital channels and curves in volts |
 | [`sw_chart_board`](crates/domain/sw_chart_board) | domain | The open chart tiles of the app: what each shows, and what a command wants it to show |
 | [`sw_chart_tables`](crates/domain/sw_chart_tables) | domain | Charts of the sciences from tables: which kinds a table's columns fit, their first roles, and the reading of a project's table for a chart |
 | [`sw_chart_tracks`](crates/domain/sw_chart_tracks) | domain | Charts of recorded tracks: which chart fits a track, the saved description of one, its reading and computing off the UI thread |

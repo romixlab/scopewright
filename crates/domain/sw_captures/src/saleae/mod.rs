@@ -1,7 +1,7 @@
 //! The exports of Saleae Logic 2: "Export Raw Data" as Binary, a file for each channel, and as CSV, with a column for each.
 //!
 //! - [binary] and [csv] read the two formats as Saleae's support site documents them.
-//! - [times] finds the grid the changes of a digital channel are put on, as most exports do not say the rate.
+//! - [times] finds the rate the changes of a digital channel go with, as most exports do not say it.
 //! - [place] puts the runs of a binary file on the timeline.
 //!
 //! What is inside a `.sal` file is not documented: Saleae says it may change with any version. So none is read, and a person
@@ -11,7 +11,6 @@
 pub mod binary;
 mod channel;
 pub mod csv;
-mod fill;
 mod input;
 pub mod place;
 mod rows;
@@ -27,7 +26,6 @@ use eventfull_reader_module::tables::{JobErrorOwned, Place, sentence};
 use eventfull_reader_module::{Desk, Reader, Recording, Result as ReadResult, Work, unfit};
 use place::Placement;
 use sw_capture::Tick;
-use times::Grid;
 use ww_si::exact_units::Ratio64;
 use ww_si::{Bytes, Nanos};
 
@@ -52,7 +50,7 @@ impl Reader for Saleae {
         ReaderInfoOwned {
             id: SALEAE.to_owned(),
             label: "Saleae Logic 2 exports".to_owned(),
-            about: "Reads what Saleae Logic 2 exports as raw data, Binary or CSV: digital channels as a lane, analog ones as curves."
+            about: "Reads what Saleae Logic 2 exports as raw data, Binary or CSV: digital channels as a lane of signals, analog ones as curves."
                 .to_owned(),
             extensions: SALEAE_EXTENSIONS.iter().map(|extension| (*extension).to_owned()).collect(),
             signatures: vec![],
@@ -100,14 +98,14 @@ struct Found {
 
 /// How the samples of a file are written.
 enum Plan {
-    /// A binary file, whose runs are placed on a grid.
-    Binary { grid: Grid, placement: Placement },
-    /// A CSV file of digital channels, which begins at `first`, and at `start` on the timeline.
+    /// A binary file with its runs.
+    Binary { placement: Placement },
+    /// A CSV file of digital channels, which begins at `first`, and lasts from `start` to `end` on the timeline.
     Levels {
         columns: Columns,
-        grid: Grid,
         first: Nanos<i64>,
         start: Tick,
+        end: Tick,
     },
     /// A CSV file of analog channels.
     Volts {
@@ -147,10 +145,10 @@ async fn read(request: RequestOwned, mut desk: Desk) -> ReadResult<RestOwned> {
 /// Writes the samples of `channels` as `plan` says.
 async fn write((out, size): (&mut Recording<'_>, Bytes<u64>), channels: &Channels, plan: &Plan, told: &mut Told) -> ReadResult<()> {
     match (plan, &channels.lane) {
-        (Plan::Binary { grid, placement }, Some(lane)) => channel::write_digital((out, size), (lane, grid), placement, told).await,
-        (Plan::Binary { placement, .. }, None) => channel::write_analog((out, size), channels, placement).await,
-        (Plan::Levels { columns, grid, first, start }, Some(lane)) => {
-            rows::write_digital((out, size), (columns, lane), grid, (*first, *start), told).await
+        (Plan::Binary { placement }, Some(lane)) => channel::write_digital((out, size), lane, placement, told).await,
+        (Plan::Binary { placement }, None) => channel::write_analog((out, size), channels, placement).await,
+        (Plan::Levels { columns, first, start, end }, Some(lane)) => {
+            rows::write_digital((out, size), (columns, lane), *first, (*start, *end)).await
         }
         (Plan::Volts { columns, period, first, start }, _) => {
             rows::write_analog((out, size), (columns, channels), *period, (*first, *start), told).await

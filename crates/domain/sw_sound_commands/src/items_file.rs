@@ -44,7 +44,7 @@ const LEFT_OUT: &str = "some of it is left out";
 
 /// The words for what is said of a file of items, the gravest first. The sentences are those of `sw_pcap`, `sw_mcap`,
 /// `sw_waves` and `sw_captures`.
-const WORDS: [FewWords; 12] = [
+const WORDS: [FewWords; 10] = [
     (&[LEFT_OUT], LEFT_OUT),
     (&["packets are longer than"], "long packets are cut"),
     (&["The comments of", "The names or comments of"], "long texts are cut"),
@@ -54,8 +54,6 @@ const WORDS: [FewWords; 12] = [
     (&["does not say in what unit"], "its times are taken for nanoseconds"),
     (&["does not say its rate"], "its rate is a guess"),
     (&["Times that go back", "Changes whose time is none"], "some changes stand late"),
-    (&["are rounded to steps"], "its changes are rounded"),
-    (&["which are shown as low"], "unknown levels are shown as low"),
     (&["than their signal"], "long values are cut"),
 ];
 

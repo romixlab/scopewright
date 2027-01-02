@@ -1,6 +1,6 @@
 [package]
 name = "sw_captures"
-description = "The captures of other logic analyzers: sigrok session files and the exports of Saleae Logic 2, read into a digital lane and curves in volts"
+description = "The captures of other logic analyzers: sigrok session files and the exports of Saleae Logic 2, read into a bank of their digital channels and curves in volts"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -22,6 +22,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_logic = { workspace = true }
 # how far a file is read, and the clock of a file
 sw_pcap = { workspace = true }
+# the shape of a bank of signals
+sw_track_defs = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 # the version of the crate of units, as the definitions of the items name it
 ww_self = { workspace = true, features = ["std"] }
