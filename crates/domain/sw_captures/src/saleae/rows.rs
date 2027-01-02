@@ -1,15 +1,15 @@
 //! A CSV file, which has a column for each channel: looked through once for the steps of its times, then written.
 
 use super::csv::{Columns, CsvError, Level, Lines};
-use super::fill::Fill;
 use super::input::{Input, PIECE, Stretch};
-use super::times::{Common, Grid, start};
+use super::times::{Common, start};
 use super::{Found, Plan, refused};
-use crate::lane::{Lane, Line};
+use crate::lane::{Changes, Lane, Line};
 use crate::recording::{Channels, fits, tick};
 use crate::told::Told;
+use eventfull_reader_module::signal::GapCause;
 use eventfull_reader_module::{Desk, Recording, Result as ReadResult};
-use sw_capture::Tick;
+use sw_capture::{Tick, Ticks};
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Sample;
 use ww_si::{Bytes, Count, Index, Nanos};
@@ -18,6 +18,9 @@ use ww_si::{Bytes, Count, Index, Nanos};
 const SAMPLES: Count<Sample, u32> = Count::new(64 << 10);
 /// The nanoseconds from sample to sample of a file with one sample.
 const PERIOD_ALONE: Ratio64 = Ratio64::int(1_000_000).expect("above zero");
+
+/// Why a file is refused that does not end on the timeline.
+const TOO_LONG: &str = "it is longer than the timeline, some 292 years";
 
 /// What was wrong with the lines of a file.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -142,23 +145,27 @@ async fn find_digital(desk: &mut Desk, columns: Columns) -> ReadResult<Found> {
     let first = common.first().ok_or_else(|| refused(&CsvError::Empty))?;
     let mut told = Told::default();
     rows.tell(&mut told);
-    let grid = common.grid(Count::new(columns.names.len() as u32));
-    grid.tell(&mut told);
+    let grid = common.grid();
     let start = start(first, &mut told);
     let samples = Count::new(grid.at(common.length()).get().saturating_add(1));
+    if !fits(start, grid.period, samples) {
+        return Err(refused(&TOO_LONG));
+    }
     let lines = columns.names.iter().zip(0..=u8::MAX);
     let lines = lines.map(|(name, number)| Line { number: Index::new(number), name: name.clone() });
     let lane = Lane {
         lines: lines.collect(),
         rate: grid.rate(),
-        period: grid.period,
+        // the times are those of the changes
+        early: Ticks(0),
         samples,
     };
+    let end = tick(start, grid.period, Index::new(samples.get()));
     let channels = Channels { lane: Some(lane), curves: vec![] };
     Ok(Found {
         channels,
         told,
-        plan: Plan::Levels { columns, grid, first, start },
+        plan: Plan::Levels { columns, first, start, end },
     })
 }
 
@@ -218,7 +225,7 @@ async fn find_analog(desk: &mut Desk, columns: Columns) -> ReadResult<Found> {
     let start = start(first, &mut told);
     let period = steps.period();
     if !fits(start, period, steps.samples()) {
-        return Err(refused(&"it is longer than the timeline, some 292 years"));
+        return Err(refused(&TOO_LONG));
     }
     let mut channels = Channels::default();
     columns.names.iter().for_each(|name| channels.curve(name, period, steps.samples()));
@@ -229,31 +236,27 @@ async fn find_analog(desk: &mut Desk, columns: Columns) -> ReadResult<Found> {
     })
 }
 
-/// Writes the levels of a digital file that begins at `first`, and at `start` on the timeline.
+/// Writes the levels of a digital file that begins at `first`, and lasts from `start` to `end` on the timeline.
 pub(super) async fn write_digital(
     (out, size): (&mut Recording<'_>, Bytes<u64>),
     (columns, lane): (&Columns, &Lane),
-    grid: &Grid,
-    (first, start): (Nanos<i64>, Tick),
-    told: &mut Told,
+    first: Nanos<i64>,
+    (start, end): (Tick, Tick),
 ) -> ReadResult<()> {
     if Lane::is_wanted(out) {
-        let (mut rows, mut fill) = (Rows::new(columns, size), Fill::new(vec![false; columns.names.len()]));
-        fill.start(out, (start.0 > 0).then_some(start)).await?;
+        let mut rows = Rows::new(columns, size);
+        let mut changes = Changes::new(Count::new(columns.names.len() as u32));
         while let Some(piece) = rows.next(&mut Input::Written(out), |columns, line, levels| columns.levels(line, levels)).await? {
             for (at, levels) in piece {
-                let sample = grid.at(Nanos::new(at.get().abs_diff(first.get())));
-                fill.hold(out, sample).await?;
-                fill.set(&levels);
+                changes.go(out, Tick(at.get().saturating_sub(first.get()).saturating_add(start.0))).await?;
+                // X says that the level is not known
+                let levels = levels.into_iter().map(|level| level.ok_or(GapCause::NotRecorded));
+                changes.levels().iter_mut().zip(levels).for_each(|(now, level)| *now = level);
             }
         }
-        fill.hold(out, Index::new(lane.samples.get())).await?;
-        if fill.guessed() > 0 {
-            told.doubt(format!("Lines with X for some channels, which are shown as low there: {}.", fill.guessed()));
-        }
-        fill.finish(out).await?;
+        changes.end(out, end).await?;
     }
-    lane.mark(out, (start, tick(start, grid.period, Index::new(lane.samples.get())))).await
+    lane.mark(out, (start, end)).await
 }
 
 /// Writes the curves of an analog file that begins at `first`, and at `start` on the timeline.

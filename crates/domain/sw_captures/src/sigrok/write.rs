@@ -1,11 +1,12 @@
 //! The samples of a session file, chunk after chunk, on the tracks of their channels.
 
-use super::{ANALOG_UNIT, Bits, PACKED_PIECE, Parts, Samples};
-use crate::lane::Lane;
+use super::{ANALOG_UNIT, LogicParts, PACKED_PIECE, Parts, Samples};
+use crate::lane::{Changes, Lane};
 use crate::recording::{Channels, tick};
 use crate::told::Told;
 use crate::zip::{Entry, FILE_HEAD_LEN, Unpacker, ZipError};
 use eventfull_reader_module::api::RestOwned;
+use eventfull_reader_module::signal::GapCause;
 use eventfull_reader_module::{Recording, Result as ReadResult};
 use sw_capture::Tick;
 use sw_pcap::share_read;
@@ -13,23 +14,85 @@ use ww_si::units::Sample;
 use ww_si::{Bytes, Count, Index};
 use ww_tape::TrackNum;
 
+/// The samples of the digital channels, of which the changes are written.
+struct Edges<'a> {
+    logic: &'a LogicParts,
+    changes: Changes,
+    /// The samples so far.
+    done: u64,
+    /// The bytes of the last sample; none where it is not known.
+    last: Vec<u8>,
+}
+
+impl<'a> Edges<'a> {
+    fn new(lane: &Lane, logic: &'a LogicParts) -> Self {
+        Self {
+            logic,
+            changes: Changes::new(Count::new(lane.lines.len() as u32)),
+            done: 0,
+            last: Vec::new(),
+        }
+    }
+
+    /// When the sample number `sample` is taken.
+    fn tick(&self, sample: u64) -> Tick {
+        tick(Tick(0), self.logic.period, Index::new(sample))
+    }
+
+    /// Writes the changes in the samples that are whole with these `bytes`.
+    async fn push(&mut self, out: &mut Recording<'_>, samples: &mut Samples, bytes: &[u8]) -> ReadResult<()> {
+        // most samples are as the one before them: only the others are kept, each with its number
+        let (mut numbers, mut others) = (Vec::new(), Vec::new());
+        let Self { done, last, .. } = self;
+        samples.feed(bytes, |sample| {
+            if last.as_slice() != sample {
+                last.clear();
+                last.extend_from_slice(sample);
+                numbers.push(*done);
+                others.extend_from_slice(sample);
+            }
+            *done += 1;
+        });
+        for (number, sample) in numbers.into_iter().zip(others.chunks(self.last.len().max(1))) {
+            self.changes.go(out, self.tick(number)).await?;
+            for (level, is_high) in self.changes.levels().iter_mut().zip(self.logic.bits.levels(sample)) {
+                *level = Ok(is_high);
+            }
+        }
+        Ok(())
+    }
+
+    /// No channel is known in the next `lost` samples.
+    async fn lose(&mut self, out: &mut Recording<'_>, lost: Count<Sample, u64>) -> ReadResult<()> {
+        if lost.get() > 0 {
+            self.changes.go(out, self.tick(self.done)).await?;
+            self.changes.levels().fill(Err(GapCause::Damaged));
+            self.last.clear();
+            self.done = self.done.saturating_add(lost.get());
+        }
+        Ok(())
+    }
+
+    /// The last sample lasts as long as the others.
+    async fn end(self, out: &mut Recording<'_>) -> ReadResult<()> {
+        let end = self.tick(self.done);
+        self.changes.end(out, end).await
+    }
+}
+
 /// Where samples go.
 enum Target<'a> {
-    /// To the lane, each channel from its bit.
-    Lane(&'a Bits),
+    /// To the lane.
+    Lane(Edges<'a>),
     /// To the curve with this number.
     Curve(TrackNum),
 }
 
 impl Target<'_> {
     /// Writes the samples that are whole with these `bytes`.
-    async fn push(&self, out: &mut Recording<'_>, samples: &mut Samples, bytes: &[u8]) -> ReadResult<()> {
+    async fn push(&mut self, out: &mut Recording<'_>, samples: &mut Samples, bytes: &[u8]) -> ReadResult<()> {
         match self {
-            Self::Lane(bits) => {
-                let mut levels = Vec::new();
-                samples.feed(bytes, |sample| bits.spread(sample, &mut levels));
-                Lane::push(out, &levels).await
-            }
+            Self::Lane(edges) => edges.push(out, samples, bytes).await,
             Self::Curve(track) => {
                 let mut volts = Vec::with_capacity(bytes.len() / 4 + 1);
                 samples.feed(bytes, |sample| volts.extend(sample.first_chunk().copied().map(f32::from_le_bytes)));
@@ -38,9 +101,9 @@ impl Target<'_> {
         }
     }
 
-    async fn lose(&self, out: &mut Recording<'_>, lost: Count<Sample, u64>) -> ReadResult<()> {
+    async fn lose(&mut self, out: &mut Recording<'_>, lost: Count<Sample, u64>) -> ReadResult<()> {
         match self {
-            Self::Lane(_) => Lane::lose(out, lost).await,
+            Self::Lane(edges) => edges.lose(out, lost).await,
             Self::Curve(track) if lost.get() > 0 => out.gap(*track, lost.get()).await,
             Self::Curve(_) => Ok(()),
         }
@@ -85,7 +148,7 @@ pub(super) async fn write((out, size): (Recording<'_>, Bytes<u64>), channels: &C
     let logic = parts.logic.as_ref().filter(|_| Lane::is_wanted(&out));
     let curves = channels.curves.iter().zip(&parts.analogs).filter(|(curve, _)| out.wants(curve.number));
     let curves: Vec<_> = curves.collect();
-    let wanted = logic.iter().map(|(_, _, chunks)| chunks).chain(curves.iter().map(|(_, chunks)| *chunks));
+    let wanted = logic.iter().map(|logic| &logic.chunks).chain(curves.iter().map(|(_, chunks)| *chunks));
     let all = wanted
         .flat_map(|chunks| &chunks.entries)
         .fold(0, |sum: u64, entry| sum.saturating_add(entry.packed_len.get()));
@@ -96,17 +159,21 @@ pub(super) async fn write((out, size): (Recording<'_>, Bytes<u64>), channels: &C
         all: Bytes::new(all),
         told: Told::default(),
     };
-    if let (Some(lane), Some((bits, unit, chunks))) = (&channels.lane, logic) {
-        let mut samples = Samples::new(*unit, lane.samples);
-        source.chunks(&Target::Lane(bits), &mut samples, &chunks.entries).await?;
+    if let (Some(lane), Some(logic)) = (&channels.lane, logic) {
+        let mut samples = Samples::new(logic.unit, lane.samples);
+        let mut target = Target::Lane(Edges::new(lane, logic));
+        source.chunks(&mut target, &mut samples, &logic.chunks.entries).await?;
+        if let Target::Lane(edges) = target {
+            edges.end(&mut source.out).await?;
+        }
     }
-    if let Some(lane) = &channels.lane {
-        let end = tick(Tick(0), lane.period, Index::new(lane.samples.get()));
+    if let (Some(lane), Some(logic)) = (&channels.lane, &parts.logic) {
+        let end = tick(Tick(0), logic.period, Index::new(lane.samples.get()));
         lane.mark(&mut source.out, (Tick(0), end)).await?;
     }
     for (curve, chunks) in curves {
         let mut samples = Samples::new(ANALOG_UNIT, curve.samples);
-        source.chunks(&Target::Curve(curve.number), &mut samples, &chunks.entries).await?;
+        source.chunks(&mut Target::Curve(curve.number), &mut samples, &chunks.entries).await?;
     }
     source.out.finish().await?;
     Ok(source.told.rest())
@@ -114,7 +181,7 @@ pub(super) async fn write((out, size): (Recording<'_>, Bytes<u64>), channels: &C
 
 impl Source<'_> {
     /// Writes the samples in `entries`, which follow each other.
-    async fn chunks(&mut self, target: &Target<'_>, samples: &mut Samples, entries: &[Entry]) -> ReadResult<()> {
+    async fn chunks(&mut self, target: &mut Target<'_>, samples: &mut Samples, entries: &[Entry]) -> ReadResult<()> {
         for entry in entries {
             match self.chunk(target, samples, entry).await? {
                 (_, Ok(())) => {}
@@ -129,7 +196,12 @@ impl Source<'_> {
     }
 
     /// Writes the samples in `entry`. Gives the unpacked bytes that are missing, and why they are.
-    async fn chunk(&mut self, target: &Target<'_>, samples: &mut Samples, entry: &Entry) -> ReadResult<(Bytes<u64>, Result<(), ZipError>)> {
+    async fn chunk(
+        &mut self,
+        target: &mut Target<'_>,
+        samples: &mut Samples,
+        entry: &Entry,
+    ) -> ReadResult<(Bytes<u64>, Result<(), ZipError>)> {
         let (mut unpacker, mut packed) = match self.open(entry).await? {
             Ok(opened) => opened,
             Err(error) => return Ok((entry.len, Err(error))),

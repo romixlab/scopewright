@@ -14,7 +14,7 @@ const HEAD: &str = "$timescale 1 ns $end $var wire 1 ! clk $end $var wire 32 \" 
 const TIMES: u64 = 500_000;
 /// Times that a piece of the file has.
 const TIMES_A_PIECE: u64 = 5_000;
-/// The most that reading may hold: the items that wait, grown to twice their size, and the piece of the file.
+/// The most that reading may hold: the changes that wait, grown to twice their size, and the piece of the file.
 const HELD_MAX: i64 = 3 * WAITING_MAX.get() as i64;
 
 /// The times from `first` on that a piece has.
@@ -50,14 +50,15 @@ fn a_million_changes_take_a_bounded_amount_of_memory() {
         }
     }
     items += taken(&mut tracks);
-    assert_eq!(items, 2 * TIMES, "every change is an item");
+    assert_eq!(items, 2 * TIMES, "every change is there");
     assert_eq!(changes.counts(), &Counts::default());
     assert!(held > 0, "the items piled up at least once");
     assert!(held <= HELD_MAX, "{held} bytes are held at once");
     assert!(HELD_MAX < bytes, "the file of {bytes} bytes is larger than what may be held");
 }
 
-/// Takes all items of `tracks` and says how many there were.
+/// Takes all changes of `tracks` and says how many there were. None is an item, as the file counts whole nanoseconds.
 fn taken(tracks: &mut Tracks) -> u64 {
-    tracks.take(Bytes::new(1)).iter().map(|(_, items)| items.starts.len() as u64).sum()
+    assert!(tracks.take(Bytes::new(1)).is_empty(), "the signals are one bank");
+    tracks.take_levels().iter().map(|(_, changes)| changes.count().get()).sum()
 }

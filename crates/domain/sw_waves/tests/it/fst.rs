@@ -4,7 +4,9 @@ use crate::fst_files::{
     CHANGES_ALIASED, CHANGES_SIGNED, NAMES_GZIP, NAMES_LZ4, NAMES_LZ4_TWICE, Pack, WIRE, Wave, all, block, changes, header, names, one,
     scope, signal, whole, widths,
 };
-use crate::recorded::{Span, fine_numbers, labels, left_out, levels, notes, read_as, scopes, starts, texts};
+use crate::recorded::{
+    Span, bank, fine_numbers, known, labels, left_out, levels, names as bank_names, notes, numbers, read_as, scopes, starts, steps, texts,
+};
 use eventfull_table_testkit::Whole;
 use sw_waves::FST;
 
@@ -69,6 +71,43 @@ fn every_kind_of_signal_stands_at_its_exact_time_however_it_is_packed() {
 }
 
 #[test]
+fn a_file_of_whole_nanoseconds_is_a_bank_beside_its_numbers() {
+    let entries = [
+        scope("top"),
+        signal(WIRE, "clk", 0),
+        signal(WIRE, "bus [3:0]", 0),
+        signal(WIRE, "again", 1),
+        signal(WIRE, "u", 0),
+    ];
+    let values = [&b"xxxxx"[..], &1.5_f64.to_le_bytes()].concat();
+    let waves = [
+        // 1 at the second time, then 0 at the third
+        Wave::Own(vec![(1 << 2) | 2, 1 << 2]),
+        // a letter for each bit at the third time
+        Wave::Own([&[(2 << 1) | 1][..], b"01zx"].concat()),
+        Wave::None,
+    ];
+    let file = [
+        header(-9, 0, false),
+        widths(&[1, 4, 0]),
+        names(NAMES_LZ4, &entries.concat()),
+        changes(NEW, (0, &values), &[0, 5, 9], &waves),
+    ];
+    let whole = read(&file.concat());
+    assert_eq!(labels(&whole), ["run.fst", "top.u"]);
+    let named = [("top.clk", 0), ("top.bus[3:0]", 1), ("top.again", 0)].map(|(name, signal)| (name.to_owned(), signal));
+    assert_eq!(bank_names(&whole), named);
+    let told = |steps: &[(i64, &str)]| steps.iter().map(|(at, letters)| (*at, (*letters).to_owned())).collect::<Vec<_>>();
+    assert_eq!(steps(&whole, "top.clk"), told(&[(0, "X"), (5, "1"), (9, "0")]));
+    assert_eq!(steps(&whole, "top.bus[3:0]"), told(&[(0, "XXXX"), (9, "01ZX")]));
+    assert_eq!(numbers(&whole, "top.u"), [(0, 1.5)]);
+    let kinds: Vec<_> = bank(&whole).signals.iter().map(|signal| (signal.width.0, signal.type_name.as_str())).collect();
+    assert_eq!(kinds, [(1, "wire"), (4, "wire")]);
+    assert_eq!(bank(&whole).scopes[0].kind, "module");
+    assert_eq!((notes(&whole), left_out(&whole)), (vec![], vec![]));
+}
+
+#[test]
 fn a_picked_scope_is_taken_in_alone_and_the_list_has_all() {
     let whole = read_as(FST, &all(NEW, NAMES_LZ4, false), &["top.cpu"]).expect("it reads");
     assert_eq!(labels(&whole), ["top.cpu.clk", "top.cpu.u", "top.cpu.state", "top.cpu.go", "top.cpu.rst"]);
@@ -85,7 +124,8 @@ fn a_damaged_block_is_told_and_the_next_one_begins_anew() {
     bad[end - 10] ^= 1;
     let last = changes(NEW, (20, b"1"), &[20, 30], &[Wave::None]);
     let whole = read(&one(-9, &[good, bad, last]));
-    assert_eq!(levels(&whole, "s"), spans(&[((0, 20 * NANO), "0"), ((20 * NANO, 30 * NANO), "1")]));
+    assert_eq!(steps(&whole, "s"), [(0, "0".to_owned()), (20, "1".to_owned())]);
+    assert_eq!(known(&whole), [(0, 30)]);
     assert_eq!(left_out(&whole), ["Damaged places among the changes: 1."]);
 }
 
@@ -95,7 +135,7 @@ fn a_cut_file_gives_its_good_part_and_says_so() {
     let second = changes(NEW, (10, b"0"), &[20], &[Wave::Own(vec![2])]);
     let file = one(-9, &[first, second]);
     let whole = read(&file[..file.len() - 4]);
-    assert_eq!(levels(&whole, "s"), spans(&[((0, 10 * NANO), "0")]));
+    assert_eq!((steps(&whole, "s"), known(&whole)), (vec![(0, "0".to_owned())], vec![(0, 10)]));
     assert!(left_out(&whole).iter().any(|text| text.contains("as if it were cut")), "{:?}", left_out(&whole));
 }
 
@@ -116,7 +156,8 @@ fn what_cannot_be_read_is_refused_with_the_reason() {
             [header(-9, 0, false), widths(&[]), names(NAMES_LZ4, &clock)].concat(),
             "names of the file are damaged",
         ),
-        ([header(-9, 0, false), widths(&[5000]), names(NAMES_LZ4, &clock)].concat(), "at most 4096"),
+        ([header(-9, 0, false), widths(&[70_000]), names(NAMES_LZ4, &clock)].concat(), "at most 65535"),
+        ([header(-12, 0, false), widths(&[5000]), names(NAMES_LZ4, &clock)].concat(), "at most 4096"),
         ([header(-9, 0, false), widths(&[]), names(NAMES_LZ4, &scope("top"))].concat(), "defines no signals"),
         (one(-18, &[]), "10 to the power of -18"),
         ([header(-9, 0, false), block(3, &[0xff; 16])].concat(), "has no list"),

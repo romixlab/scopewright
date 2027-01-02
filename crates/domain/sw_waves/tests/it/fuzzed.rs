@@ -3,10 +3,11 @@
 use core::pin::pin;
 use core::task::{Context, Poll, Waker};
 use std::collections::BTreeSet;
-use sw_waves::keep::{Keep, Tracks, Value, WAITING_MAX};
-use sw_waves::vcd::{Counts, Kind, Moment, Pause, SIGNALS_MAX, Signals, Step};
+use sw_waves::keep::{Finest, Keep, LevelChanges, Tracks, Value, WAITING_MAX};
+use sw_waves::vcd::{BANKS_MAX, Counts, Kind, Moment, Pause, SIGNALS_MAX, Signals, Step};
 use sw_waves::{FST, GHW, VCD, fst, ghw, vcd};
 use ww_si::Bytes;
+use ww_tape::bank::BANK_SIGNALS_MAX;
 
 /// More than the items that are made at once: two for every signal, its last change and its end with the file.
 const CHANGE_MAX: Bytes<u64> = Bytes::new((SIGNALS_MAX as u64 * 8) << 10);
@@ -22,7 +23,12 @@ struct Checked {
 impl Checked {
     /// For a file with `signals`, whose times count in `step`.
     fn new(signals: &Signals, step: Step) -> Self {
-        assert!(signals.taken().len() <= SIGNALS_MAX, "{} signals", signals.taken().len());
+        let most = if step.is_fine() {
+            SIGNALS_MAX
+        } else {
+            BANKS_MAX * BANK_SIGNALS_MAX
+        };
+        assert!(signals.taken().len() <= most, "{} signals", signals.taken().len());
         Self {
             kinds: signals.taken().iter().map(|signal| signal.kind).collect(),
             tracks: Tracks::new(signals, step),
@@ -110,7 +116,10 @@ pub fn read(format: &str, file: &[u8], size: usize) -> Result<(u64, Counts), Str
         GHW => {
             let mut head = ghw::Head::new(BTreeSet::new());
             definitions(file, size, |piece, is_last| head.feed(piece, is_last).map_err(|error| error.to_string()))?;
-            let (step, at) = (head.step(), head.at());
+            let mut finest = Finest::default();
+            reads((file, size, head.at()), &mut ghw::Changes::new(head.clone()), &mut finest);
+            head.settle(finest.is_fine());
+            let (step, at) = (head.grain(), head.at());
             let keep = Checked::new(head.signals(), step);
             Ok(values((file, size, at), Changes::Ghw(ghw::Changes::new(head)), keep))
         }
@@ -128,6 +137,17 @@ fn definitions(file: &[u8], size: usize, mut feed: impl FnMut(Vec<u8>, bool) -> 
         if feed(piece.to_vec(), rest.is_empty())? {
             return Ok(());
         }
+    }
+}
+
+/// Goes through the `changes` of `file` from the byte `at` on, up to the first between two nanoseconds.
+fn reads((file, size, at): (&[u8], usize, Bytes<u64>), changes: &mut ghw::Changes, finest: &mut Finest) {
+    let at = usize::try_from(at.get()).expect("a place in the file");
+    let mut left = file.get(at..).expect("the definitions end in the file");
+    while changes.read(finest) == Pause::Piece {
+        let (piece, rest) = left.split_at(size.min(left.len()));
+        left = rest;
+        changes.feed(piece.to_vec(), rest.is_empty());
     }
 }
 
@@ -195,9 +215,19 @@ fn blocks(file: &[u8]) -> Result<(u64, Counts), String> {
     Ok((keep.changes, changes.counts().clone()))
 }
 
-/// Takes all items and checks them.
+/// Checks the changes of a bank and says how many bytes their planes have.
+fn levels(changes: &LevelChanges) -> u64 {
+    assert!(changes.iter().is_sorted_by_key(|(_, at, _)| at), "the changes are in order");
+    let words = changes.iter().map(|(_, _, levels)| {
+        let strength = levels.strength.map_or(0, |strength| strength.weak.len() + strength.special.len());
+        levels.value.len() + levels.other.map_or(0, <[u64]>::len) + strength
+    });
+    words.sum::<usize>() as u64 * 8
+}
+
+/// Takes all changes and checks them.
 fn take(tracks: &mut Tracks) {
-    let mut held = 0;
+    let mut held: u64 = tracks.take_levels().iter().map(|(_, changes)| levels(changes)).sum();
     for (_, items) in tracks.take(Bytes::new(1)) {
         let payload: u64 = items.lengths.iter().map(|length| u64::from(*length)).sum();
         assert_eq!(payload, items.payload.len() as u64, "the lengths are those of the items");

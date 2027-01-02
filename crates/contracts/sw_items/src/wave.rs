@@ -1,4 +1,4 @@
-//! The signals of a simulation or a logic analyzer as items on tracks, a track for each signal (FILE-38).
+//! The signals of a simulation or a logic analyzer as items on tracks, a track for each signal that no bank holds (FILE-38).
 //!
 //! A signal of bits has [WaveLevels] as span items: the levels it has until it changes. All nine levels of VHDL's
 //! `std_logic` are kept, the four of Verilog among them. A real number is an instant with a [WaveFineNumber] where the file

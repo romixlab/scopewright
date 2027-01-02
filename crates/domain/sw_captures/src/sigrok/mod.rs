@@ -15,7 +15,7 @@ mod samples;
 mod write;
 
 use crate::curve::NANOS_A_SECOND;
-use crate::lane::Lane;
+use crate::lane::{Lane, early};
 use crate::recording::{Channels, fits};
 use crate::told::Told;
 use crate::zip::{self, Directory, End, Entry, FILE_HEAD_LEN, LONG_END_LEN, TAIL_MAX, UNPACKED_STEP_MAX, Unpacker, ZipError};
@@ -57,8 +57,9 @@ impl Reader for Sigrok {
         ReaderInfoOwned {
             id: SIGROK.to_owned(),
             label: "sigrok captures".to_owned(),
-            about: "Reads a session file of sigrok or PulseView: its digital channels as a lane and its analog channels as curves."
-                .to_owned(),
+            about:
+                "Reads a session file of sigrok or PulseView: its digital channels as a lane of signals and its analog channels as curves."
+                    .to_owned(),
             extensions: SIGROK_EXTENSIONS.iter().map(|extension| (*extension).to_owned()).collect(),
             signatures: vec![],
             settings: vec![],
@@ -94,9 +95,20 @@ fn refused(why: &dyn core::fmt::Display) -> JobErrorOwned {
     unfit(Place::All, sentence(&format!("It is no capture of sigrok that can be read: {why}.")))
 }
 
+/// Where the samples of the digital channels are.
+struct LogicParts {
+    /// Where the bit of each channel lies in a sample.
+    bits: Bits,
+    /// The bytes of a sample.
+    unit: Bytes<u32>,
+    /// The nanoseconds from one sample to the next.
+    period: Ratio64,
+    chunks: Chunks,
+}
+
 /// What the files of the samples are, each with the channel it is of.
 struct Parts {
-    logic: Option<(Bits, Bytes<u32>, Chunks)>,
+    logic: Option<LogicParts>,
     /// In the order of the curves.
     analogs: Vec<Chunks>,
 }
@@ -187,8 +199,9 @@ fn channels(metadata: Metadata, entries: &[Entry], told: &mut Told) -> ReadResul
     if let Some(Logic { file, unit, lines }) = metadata.logic {
         let chunks = chunks(entries, &file, told);
         let samples = Count::new(checked(&chunks, period, unit)?);
-        parts.logic = Some((Bits::of(&lines), unit, chunks));
-        channels.lane = Some(Lane { lines, rate, period, samples });
+        let bits = Bits::of(&lines);
+        parts.logic = Some(LogicParts { bits, unit, period, chunks });
+        channels.lane = Some(Lane { lines, rate, early: early(period), samples });
     }
     for analog in metadata.analogs {
         let chunks = chunks(entries, &analog.file, told);
@@ -199,7 +212,7 @@ fn channels(metadata: Metadata, entries: &[Entry], told: &mut Told) -> ReadResul
     let has_samples = parts
         .logic
         .iter()
-        .map(|(_, _, chunks)| chunks)
+        .map(|logic| &logic.chunks)
         .chain(&parts.analogs)
         .any(|chunks| chunks.len.get() > 0);
     if !has_samples {

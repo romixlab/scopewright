@@ -2,7 +2,7 @@
 
 use super::binary::{Kind, Run};
 use super::times::{Grid, nanos, start};
-use crate::recording::{fits, tick};
+use crate::recording::tick;
 use crate::told::Told;
 use sw_capture::Tick;
 use ww_si::units::Sample;
@@ -17,6 +17,10 @@ pub struct Placed {
     pub begin: Nanos<i64>,
     /// Its samples.
     pub samples: Count<Sample, u64>,
+    /// Where it begins on the timeline.
+    pub at: Tick,
+    /// Where it ends.
+    pub end: Tick,
     /// Where it begins, when that is not where the samples before it end.
     pub starts: Option<Tick>,
 }
@@ -54,7 +58,7 @@ pub(crate) fn place(kind: Kind, runs: &[Run], grid: &Grid, told: &mut Told) -> P
             unplaced += 1;
             continue;
         };
-        placement.end = tick(placed.starts.unwrap_or(placement.end), grid.period, Index::new(placed.samples.get()));
+        placement.end = placed.end;
         placement.runs.push(placed);
     }
     if unplaced > 0 {
@@ -66,23 +70,30 @@ pub(crate) fn place(kind: Kind, runs: &[Run], grid: &Grid, told: &mut Told) -> P
 }
 
 /// `run` on the timeline, where the file begins at `first` and at `zero`, and the samples before it end at `end`.
+///
+/// The samples of an analog channel lie on the grid. The changes of a digital one have times of their own, and so has its end.
 fn placed(kind: Kind, run: &Run, grid: &Grid, (first, zero, end, step): (Nanos<i64>, Tick, Tick, i64)) -> Option<Placed> {
     let begin = nanos(run.begin)?;
-    let samples = match kind {
-        Kind::Analog => run.items,
-        Kind::Digital => {
-            let until = run.end.and_then(nanos).unwrap_or(begin);
-            let length = until.get().checked_sub(begin.get()).and_then(|length| u64::try_from(length).ok());
-            Count::new(grid.at(Nanos::new(length.unwrap_or(0))).get().max(1))
-        }
-    };
     let at = begin.get().checked_sub(first.get())?.checked_add(zero.0)?;
     if at < zero.0 || at.saturating_add(step) < end.0 {
         return None;
     }
     let is_apart = at > end.0.saturating_add(step) || (at > 0 && end == zero);
     let starts = is_apart.then_some(Tick(at));
-    fits(starts.unwrap_or(end), grid.period, samples).then_some(Placed { run: *run, begin, samples, starts })
+    let (at, samples, end) = match kind {
+        Kind::Analog => {
+            let at = starts.unwrap_or(end);
+            (at, run.items, tick(at, grid.period, Index::new(run.items.get())))
+        }
+        Kind::Digital => {
+            let at = Tick(at.max(end.0));
+            let until = run.end.and_then(nanos).unwrap_or(begin);
+            let length = until.get().checked_sub(begin.get()).filter(|length| *length > 0);
+            let samples = length.map_or(1, |length| grid.at(Nanos::new(length.unsigned_abs())).get().max(1));
+            (at, Count::new(samples), Tick(at.0.checked_add(length.unwrap_or(step.max(1)))?))
+        }
+    };
+    (end.0 < i64::MAX).then_some(Placed { run: *run, begin, samples, at, end, starts })
 }
 
 #[cfg(test)]
@@ -104,7 +115,7 @@ mod tests {
 
     /// Where each run of a file with a microsecond from sample to sample begins, and where the file ends.
     fn places(runs: &[Run]) -> (Vec<Option<i64>>, i64) {
-        let grid = Grid { period: Ratio64::int(1_000).expect("above zero"), is_exact: true };
+        let grid = Grid { period: Ratio64::int(1_000).expect("above zero") };
         let placement = place(Kind::Analog, runs, &grid, &mut Told::default());
         (placement.runs.iter().map(|run| run.starts.map(|at| at.0)).collect(), placement.end.0)
     }
@@ -118,6 +129,16 @@ mod tests {
     fn a_file_that_begins_before_its_trigger_begins_at_zero() {
         assert_eq!(places(&[run(-1e-3, 10), run(1e-3, 1)]), (vec![None, Some(2_000_000)], 2_001_000));
         assert_eq!(places(&[run(2e-3, 10)]), (vec![Some(2_000_000)], 2_010_000), "one behind it keeps its time");
+    }
+
+    #[test]
+    fn a_digital_run_ends_where_the_file_says() {
+        let grid = Grid { period: Ratio64::int(1_000).expect("above zero") };
+        let until = |begin, end| Run { end: Some(end), ..run(begin, 0) };
+        let runs = [until(0.0, 2.3e-6), until(2e-6, 4e-6), until(1e-3, 1e-3)];
+        let placement = place(Kind::Digital, &runs, &grid, &mut Told::default());
+        let spans: Vec<(i64, i64)> = placement.runs.iter().map(|run| (run.at.0, run.end.0)).collect();
+        assert_eq!(spans, [(0, 2_300), (2_300, 4_300), (1_000_000, 1_001_000)], "one without a length lasts a sample");
     }
 
     #[test]

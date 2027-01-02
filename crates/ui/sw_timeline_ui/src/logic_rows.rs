@@ -13,8 +13,8 @@ mod banks;
 mod naming;
 
 use crate::marks::{Aimed, pointed_at};
-use banks::BankLanes;
 pub(crate) use banks::view_id;
+use banks::{BankLanes, banks_of};
 use egui::{Rect, Role, Sense, Stroke, Ui, WidgetInfo};
 use eventfull_timeline::card::Card;
 use eventfull_timeline::frame::{Frame, PixelGrid};
@@ -83,6 +83,8 @@ struct Digital {
     /// The label eventfull asks for the names by.
     label: String,
     rows: u16,
+    /// The names that the newest run of a bank gives its signals, as a file that was read does; empty for a signal without.
+    names: Vec<String>,
     /// The runs of a bank of signals and their clocks, the newest first; none for a series of bits.
     runs: Vec<(RunId, ClockKey)>,
     /// In order of their start; none on a lane that no analyzer captured.
@@ -270,6 +272,7 @@ impl LogicRows {
                 lane: facts.lane(),
                 label: facts.label.clone(),
                 rows: rows_in(facts)?,
+                names: Vec::new(),
                 runs: Vec::new(),
                 captures: Vec::new(),
             })
@@ -343,30 +346,6 @@ fn rows_in(facts: &TrackFacts) -> Option<u16> {
     }
 }
 
-/// The banks of `tracks` in `store` whose signals are the rows of one lane, over the runs shown.
-fn banks_of(store: &Store, tracks: &Tracks) -> Vec<Digital> {
-    let mut banks: Vec<Digital> = Vec::new();
-    for facts in tracks.banks() {
-        let lane = LaneTrack::of(facts.id);
-        if let Some(bank) = banks.iter_mut().find(|bank| bank.lane == lane) {
-            bank.runs.push((facts.run, facts.clock));
-            continue;
-        }
-        // a run that does not open yet is in the next version of the tracks
-        let Ok(described) = store.described(facts.run) else { continue };
-        if let Some(rows) = described.track_by_id(facts.id).and_then(sw_track_defs::rows_of) {
-            banks.push(Digital {
-                lane,
-                label: facts.label.clone(),
-                rows: rows.get(),
-                runs: vec![(facts.run, facts.clock)],
-                captures: Vec::new(),
-            });
-        }
-    }
-    banks
-}
-
 /// The capture of `captures`, in order of their start, that names the rows: at the first of the times `at` that is on
 /// one, else the last.
 fn naming_one(captures: &[Placed], at: [Option<Tick>; 2]) -> Option<&Placed> {
@@ -375,7 +354,7 @@ fn naming_one(captures: &[Placed], at: [Option<Tick>; 2]) -> Option<&Placed> {
 }
 
 /// The rows of `lane` as they show with the times `at` pointed at: by a name `named` holds, else as the capture there
-/// has it.
+/// has it, else as its bank does.
 fn rows_of(lane: &Digital, at: [Option<Tick>; 2], named: &BTreeMap<RowAt, String>) -> Vec<Row> {
     let shot = naming_one(&lane.captures, at).map(|placed| &placed.shot);
     let row = |channel: u16| {
@@ -383,7 +362,13 @@ fn rows_of(lane: &Digital, at: [Option<Tick>; 2], named: &BTreeMap<RowAt, String
         let number = taken.map_or_else(|| format!("[{channel}]"), |row| row.channel.get().to_string());
         // the names given are of this project's own lanes
         let given = lane.lane.project.is_none().then(|| named.get(&(lane.lane.track, Index::new(channel)))).flatten();
-        let own = taken.map(|row| row.name.trim()).filter(|name| !name.is_empty());
+        let signal = lane.names.get(usize::from(channel)).map(String::as_str);
+        let own = taken
+            .map(|row| row.name.as_str())
+            .into_iter()
+            .chain(signal)
+            .map(str::trim)
+            .find(|name| !name.is_empty());
         Row {
             name: given.map(String::as_str).or(own).unwrap_or(&number).to_owned(),
             is_given: given.is_some(),
@@ -416,10 +401,12 @@ fn by_label(lanes: &[(&Digital, Vec<Row>)]) -> BTreeMap<String, Vec<String>> {
 
 /// The entry of the menu of `lane` that renames its row `at`.
 fn entry(lane: LaneTrack, at: usize, row: &Row) -> LaneAction {
+    // a lane that no analyzer captured numbers its rows in brackets
+    let number = row.number.trim_matches(['[', ']']);
     let label = if row.name == row.number {
-        format!("Channel {}", row.number)
+        format!("Channel {number}")
     } else {
-        format!("{} (channel {})", row.name, row.number)
+        format!("{} (channel {number})", row.name)
     };
     LaneAction {
         id: format!("{RENAME_ID}{at}"),
@@ -543,6 +530,7 @@ mod tests {
             lane,
             label: "logic:4-5".to_owned(),
             rows: 2,
+            names: Vec::new(),
             runs: Vec::new(),
             captures,
         }
@@ -571,6 +559,18 @@ mod tests {
         assert_eq!(names(&lane, [None, None], &named), ["4", "clock"]);
         let bare = self::lane(TRACK, Vec::new());
         assert_eq!(names(&bare, [None, None], &named), ["[0]", "clock"], "a lane that no analyzer captured");
+    }
+
+    #[test]
+    fn a_bank_of_a_file_names_the_rows_that_no_capture_does() {
+        let mut lane = lane(TRACK, Vec::new());
+        lane.names = vec!["clk".to_owned(), String::new()];
+        let mut named = BTreeMap::new();
+        assert_eq!(names(&lane, [None, None], &named), ["clk", "[1]"]);
+        named.insert((TRACK, Index::new(0)), "clock".to_owned());
+        assert_eq!(names(&lane, [None, None], &named), ["clock", "[1]"], "a name given wins");
+        lane.captures = vec![placed((0, 100), &["CS", "SCK"])];
+        assert_eq!(names(&lane, [None, None], &BTreeMap::new()), ["CS", "SCK"], "so does that of a capture");
     }
 
     #[test]

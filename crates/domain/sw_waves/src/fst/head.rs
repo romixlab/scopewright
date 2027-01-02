@@ -149,7 +149,8 @@ pub async fn open<F: File>(file: &mut F, size: Bytes<u64>, picks: BTreeSet<Strin
     let (store, blocks) = found(file, size).await?;
     let header = blocks.header.ok_or(FstError::Other)?;
     let Header { step, is_big, zero } = header_of(&store.bytes(file, header.at, HEADER.min(header.end - header.at)).await?)?;
-    let (names, widths) = defined(file, &store, &blocks, picks).await?;
+    let (mut names, widths) = defined(file, &store, &blocks, picks).await?;
+    names.signals.settle(step);
     let pauses = match blocks.pauses {
         Some(block) => pauses(&store.bytes(file, block.at, PAUSES_MAX.get().min(block.end - block.at)).await?),
         None => Count::new(0),

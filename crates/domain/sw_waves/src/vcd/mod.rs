@@ -12,7 +12,7 @@ mod words;
 
 pub use crate::counts::{Counts, Pause};
 pub use crate::scopes::Scopes;
-pub use crate::signals::{Kind, SIGNALS_MAX, Signal, Signals, Told};
+pub use crate::signals::{BANKS_MAX, Kind, Name, SIGNALS_MAX, Signal, Signals, Told};
 pub use crate::time::{Moment, Step, TooLong};
 pub use changes::Changes;
 pub use head::{Head, HeadError};

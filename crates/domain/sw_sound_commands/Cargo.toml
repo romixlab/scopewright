@@ -32,6 +32,8 @@ sw_sound_files = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
+# the forms that digital signals are stored in
+ww_tape = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a read waits for its reader and the store on a thread of its own

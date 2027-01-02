@@ -21,6 +21,68 @@ mod entry {
 /// The kinds of signals that are not rows of bits.
 const EVENT: u8 = 0;
 const PORT: u8 = 18;
+/// The words for the kinds of signals, by their numbers.
+const SIGNAL_KINDS: [&str; SIGNAL_KINDS_LEN] = [
+    "event",
+    "integer",
+    "parameter",
+    "real",
+    "real_parameter",
+    "reg",
+    "supply0",
+    "supply1",
+    "time",
+    "tri",
+    "triand",
+    "trior",
+    "trireg",
+    "tri0",
+    "tri1",
+    "wand",
+    "wire",
+    "wor",
+    "port",
+    "sparray",
+    "realtime",
+    "string",
+    "bit",
+    "logic",
+    "int",
+    "shortint",
+    "longint",
+    "byte",
+    "enum",
+    "shortreal",
+];
+/// How many they are.
+const SIGNAL_KINDS_LEN: usize = entry::SIGNAL_LAST as usize + 1;
+/// The words for the kinds of scopes, by their numbers.
+const SCOPE_KINDS: [&str; 22] = [
+    "module",
+    "task",
+    "function",
+    "begin",
+    "fork",
+    "generate",
+    "struct",
+    "union",
+    "class",
+    "interface",
+    "package",
+    "program",
+    "architecture",
+    "procedure",
+    "function",
+    "record",
+    "process",
+    "block",
+    "generate",
+    "generate",
+    "generate",
+    "package",
+];
+/// The word for a scope of a kind that is not known.
+const SCOPE: &str = "scope";
 /// The notes that name a place in a source by a number instead of a text.
 const SOURCE_NOTES: [u8; 2] = [4, 5];
 /// The width that stands for values of any length, which are texts.
@@ -75,10 +137,10 @@ impl Names {
     /// Goes into a scope.
     fn scope(&mut self, cursor: &mut Cursor<'_>) -> Result<(), Fault> {
         // its kind, and behind its name that of what it is an instance of
-        cursor.byte()?;
+        let kind = SCOPE_KINDS.get(usize::from(cursor.byte()?)).unwrap_or(&SCOPE);
         let name = name(cursor.until_zero()?);
         cursor.until_zero()?;
-        self.signals.scopes.enter(&name);
+        self.signals.scopes.enter(kind, &name);
         Ok(())
     }
 
@@ -91,8 +153,15 @@ impl Names {
         cursor.varint()?;
         let place = place(cursor.varint()?, own).ok_or(Fault::Damaged)?;
         let width = *widths.get(place as usize).ok_or(Fault::Damaged)?;
+        let type_name = SIGNAL_KINDS.get(usize::from(kind)).ok_or(Fault::Damaged)?;
         let kind = kind_of(kind, width);
-        self.signals.define(Defined { kind, width: &width.to_string(), code: &code(place), name: &name });
+        self.signals.define(Defined {
+            kind,
+            type_name,
+            width: &width.to_string(),
+            code: &code(place),
+            name: &name,
+        });
         Ok(())
     }
 }
@@ -144,6 +213,7 @@ fn name(bytes: &[u8]) -> String {
 mod tests {
     use super::{ANY_WIDTH, BTreeSet, FstError, read};
     use crate::signals::Kind;
+    use crate::time::Step;
     use sw_items::wave::WaveWidth;
 
     #[test]
@@ -169,7 +239,12 @@ mod tests {
             ("e", Kind::Event),
         ];
         assert_eq!(taken, kinds);
-        assert_eq!(names.signals.twins().texts(), ["top.again is the same signal as top.clk."]);
+        let words: Vec<_> = names.signals.taken().iter().map(|signal| signal.type_name.as_str()).collect();
+        assert_eq!(words, ["wire", "reg", "real", "string", "event"]);
+        assert_eq!(
+            names.signals.twins(Step::of("1 ps").expect("a step")).texts(),
+            ["top.again is the same signal as top.clk."]
+        );
     }
 
     #[test]

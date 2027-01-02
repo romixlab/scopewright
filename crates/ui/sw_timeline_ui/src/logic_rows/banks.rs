@@ -15,7 +15,7 @@ use eventfull_view::{Orientation, ViewState};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use sw_api_types::ww_si::Index;
-use sw_capture::eventfull_store::{Change, LaneTrack, Store, Subscription};
+use sw_capture::eventfull_store::{Change, LaneTrack, Store, Subscription, Tracks};
 use sw_capture::{Captures, RunId, TrackId};
 use sw_decode::{BankTake, signal_over};
 
@@ -189,6 +189,32 @@ impl BankLanes {
             }
         }
     }
+}
+
+/// The banks of `tracks` in `store` whose signals are the rows of one lane, over the runs shown.
+pub(super) fn banks_of(store: &Store, tracks: &Tracks) -> Vec<Digital> {
+    let mut banks: Vec<Digital> = Vec::new();
+    for facts in tracks.banks() {
+        let lane = LaneTrack::of(facts.id);
+        if let Some(bank) = banks.iter_mut().find(|bank| bank.lane == lane) {
+            bank.runs.push((facts.run, facts.clock));
+            continue;
+        }
+        // a run that does not open yet is in the next version of the tracks
+        let Ok(described) = store.described(facts.run) else { continue };
+        let Some(def) = described.track_by_id(facts.id) else { continue };
+        if let Some(rows) = sw_track_defs::rows_of(def) {
+            banks.push(Digital {
+                lane,
+                label: facts.label.clone(),
+                rows: rows.get(),
+                names: sw_track_defs::row_names_of(def),
+                runs: vec![(facts.run, facts.clock)],
+                captures: Vec::new(),
+            });
+        }
+    }
+    banks
 }
 
 impl Digital {

@@ -2,8 +2,10 @@
 
 use ww_si::Bytes;
 
-/// Longest word that is kept whole. The rest of a longer one is read over.
-const WORD_MAX: Bytes<u32> = Bytes::new(8 << 10);
+/// Longest word that is kept whole: the letter before a value and a digit for each bit of the widest signal. The rest of a
+/// longer one is read over.
+const WORD_MAX: Bytes<u32> = Bytes::new(64 << 10);
+const _: () = assert!(WORD_MAX.get() > ww_tape::bank::SIGNAL_WIDTH_MAX, "the widest value is one word");
 
 /// A word of the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

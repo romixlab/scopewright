@@ -72,19 +72,35 @@ pub fn unit(whole: &Whole, label: &str) -> Option<String> {
     }
 }
 
-/// The levels of the lane `label`, as a letter for each channel of a sample, by the time of each stretch.
-pub fn levels(whole: &Whole, label: &str, channels: usize) -> Vec<(i64, String)> {
-    let stretches = track(whole, label).samples;
-    let told = stretches.iter().map(|stretch| {
-        let SampleValues::Bool(levels) = &stretch.values else {
-            panic!("{label} has other samples")
-        };
-        let samples = levels
-            .chunks(channels)
-            .map(|sample| sample.iter().map(|level| if *level { '1' } else { '0' }).collect());
-        (stretch.at.0, samples.collect::<Vec<String>>().join(" "))
-    });
-    told.collect()
+/// What the signals of the lane `label` do, in the order of its channels: when each has which level, `x` for one that is not
+/// known.
+pub fn levels(whole: &Whole, label: &str) -> Vec<String> {
+    let track = track(whole, label);
+    let TrackKindOwned::Levels(bank) = &track.definition.as_ref().expect("it is defined").kind else {
+        panic!("{label} is no bank")
+    };
+    let steps = |signal: u32| {
+        let steps = track.bank.signals.get(&signal).into_iter().flatten();
+        let told = steps.map(|(at, level)| match level {
+            Ok(level) => format!("{}:{}", at.0, level.levels().value[0]),
+            Err(_) => format!("{}:x", at.0),
+        });
+        told.collect::<Vec<_>>().join(" ")
+    };
+    (0..bank.signals.len() as u32).map(steps).collect()
+}
+
+/// From when to when the levels of the lane `label` are known, all in all.
+pub fn known(whole: &Whole, label: &str) -> Vec<(i64, i64)> {
+    track(whole, label).bank.known.iter().map(|(from, to)| (from.0, to.0)).collect()
+}
+
+/// How long before the time of a change a signal of the lane `label` may have changed, and the names of its signals.
+pub fn bank(whole: &Whole, label: &str) -> (u64, Vec<String>) {
+    match track(whole, label).definition.expect("it is defined").kind {
+        TrackKindOwned::Levels(bank) => (bank.early, bank.names.into_iter().map(|name| name.name).collect()),
+        other => panic!("{label} is no bank: {other:?}"),
+    }
 }
 
 /// The volts of the curve `label`, by the time of each stretch.

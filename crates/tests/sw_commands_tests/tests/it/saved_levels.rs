@@ -39,7 +39,7 @@ fn add_bits(capture: &mut Capture, words: &[u32]) -> TrackId {
 }
 
 /// Adds the signal `top.bus` of a VCD file, as its reader stored it: a span for each value, of four planes.
-fn add_items(capture: &mut Capture) -> TrackId {
+pub(crate) fn add_items(capture: &mut Capture) -> TrackId {
     let shape = EventsTrack {
         label: "top.bus",
         dimensions: &[(FILE_DIMENSION, "adder.vcd")],
@@ -67,7 +67,7 @@ fn add_items(capture: &mut Capture) -> TrackId {
 }
 
 /// A run in `captures` with the tracks that `add` makes, shown over its first millisecond.
-fn stored(captures: &Captures, nonce: u64, add: impl FnOnce(&mut Capture) -> TrackId) -> RunId {
+pub(crate) fn stored(captures: &Captures, nonce: u64, add: impl FnOnce(&mut Capture) -> TrackId) -> RunId {
     let mut capture = captures.begin(nonce).expect("a run");
     let track = add(&mut capture);
     let run = capture.id();

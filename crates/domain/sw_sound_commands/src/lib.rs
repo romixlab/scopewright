@@ -12,6 +12,8 @@ mod host;
 mod items_file;
 mod marks;
 #[cfg(not(target_arch = "wasm32"))]
+mod older_lanes;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod onto;
 mod reading;
 pub mod sound;

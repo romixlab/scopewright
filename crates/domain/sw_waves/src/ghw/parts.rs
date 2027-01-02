@@ -15,7 +15,7 @@ pub(super) struct Part {
 }
 
 /// A type that is gone through.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Step {
     ty: usize,
     name: String,
@@ -24,7 +24,7 @@ struct Step {
 }
 
 /// Goes through the parts of a type in the order of their values. It holds only where it is.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Parts {
     steps: Vec<Step>,
 }

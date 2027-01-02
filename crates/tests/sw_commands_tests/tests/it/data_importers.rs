@@ -17,7 +17,7 @@ use ww_api::prelude::MaxLen;
 
 const LOG: &str = "(1797513900.000000) can0 123#112233\n(1797513900.000500) body 18DAF110#021003\n";
 
-fn bench() -> Bench {
+pub(crate) fn bench() -> Bench {
     let bench = Bench::on_files();
     bench.commands.use_importer(Importer::in_place());
     bench
@@ -31,13 +31,13 @@ async fn listed_ones(bench: &Bench) -> Vec<ImporterEntryOwned> {
 }
 
 /// The importer called `name`, as the list names it.
-async fn named(bench: &Bench, name: &str) -> StepRefOwned {
+pub(crate) async fn named(bench: &Bench, name: &str) -> StepRefOwned {
     let all = listed_ones(bench).await;
     let found = all.into_iter().find(|entry| entry.says_label.as_str() == name);
     found.unwrap_or_else(|| panic!("no {name}")).importer
 }
 
-fn new(from: ImportFromOwned, importer: StepRefOwned, settings: &str) -> NewImportOwned {
+pub(crate) fn new(from: ImportFromOwned, importer: StepRefOwned, settings: &str) -> NewImportOwned {
     let settings = MaxLen::new(settings.to_owned()).expect("short settings");
     NewImportOwned {
         from,
@@ -49,7 +49,7 @@ fn new(from: ImportFromOwned, importer: StepRefOwned, settings: &str) -> NewImpo
     }
 }
 
-fn disk(at: &Path) -> ImportFromOwned {
+pub(crate) fn disk(at: &Path) -> ImportFromOwned {
     ImportFromOwned::Disk(file(at.to_str().expect("a scratch path is text")))
 }
 
@@ -57,7 +57,7 @@ fn text(text: &str) -> ImportFromOwned {
     ImportFromOwned::Text(MaxLen::new(text.to_owned()).expect("a short text"))
 }
 
-async fn import(bench: &Bench, cx: &CallContext, new: NewImportOwned) -> Result<JobId, CallError<DataError>> {
+pub(crate) async fn import(bench: &Bench, cx: &CallContext, new: NewImportOwned) -> Result<JobId, CallError<DataError>> {
     bench.served.data().import(cx, new).await
 }
 

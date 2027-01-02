@@ -12,7 +12,7 @@ tests:
   - crates/domain/sw_logic/tests/it/main.rs
   - crates/tests/sw_commands_tests/tests/it/logic.rs
   - fuzz/fuzz_targets/logic_chunks.rs
-related: [LA-2, LA-3, LA-4, SPI-1]
+related: [FILE-39, LA-2, LA-3, LA-4, SPI-1]
 agents:
   area: buses
   can: Capture channels of a logic analyzer at a rate, depth and trigger as digital lanes.
@@ -30,5 +30,6 @@ agents:
 - The place of the trigger is marked on the lane "Capture".
 - The levels are one bank of signals, which holds where each channel changes. Captures of an older version, which hold each
   sample, read as before and lie on a lane of their own.
+- The digital channels of captures read from files are such a bank too (FILE-39).
 - Undo takes a capture back.
 - A capture whose lanes would be too large is refused with its size and the limit.

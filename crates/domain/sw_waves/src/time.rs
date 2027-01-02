@@ -174,10 +174,11 @@ impl Step {
         self.0.get() % FEMTOS_PER_NANO != 0
     }
 
-    /// Where the time `count` of the file stands, exactly; `None` past the end of the timeline, some 292 years.
+    /// Where the time `count` of the file stands, exactly; `None` past the end of the timeline, some 292 years. Its last
+    /// nanosecond is past it too, as what stands there has no time after it.
     pub fn moment(self, count: Count<Item, u64>) -> Option<Moment> {
         let femtos = u128::from(count.get()) * u128::from(self.0.get());
-        let at = i64::try_from(femtos / u128::from(FEMTOS_PER_NANO)).ok()?;
+        let at = i64::try_from(femtos / u128::from(FEMTOS_PER_NANO)).ok().filter(|at| *at < i64::MAX)?;
         let beyond = u32::try_from(femtos % u128::from(FEMTOS_PER_NANO)).ok()?;
         let beyond = if beyond == 0 {
             WaveTime::Whole
@@ -213,6 +214,9 @@ mod tests {
         assert_eq!(at("1 s", 9_223_372_036), Some((9_223_372_036_000_000_000, 0)));
         assert_eq!(at("1 s", 9_223_372_037), None, "past the end of the timeline");
         assert_eq!(at("100 s", u64::MAX), None);
+        let last = i64::MAX.unsigned_abs();
+        assert_eq!(at("1 ns", last - 1), Some((i64::MAX - 1, 0)));
+        assert_eq!(at("1 ns", last), None, "nothing comes after it");
     }
 
     /// Goes to the times `counts` of a file with this `step`, and says where that stops.

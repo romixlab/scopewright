@@ -1,7 +1,7 @@
 //! GHW files by the reader as a module of the app has it.
 
-use crate::ghw_files::{ARRAY, File, HIGH, LOW, Order, PART_ARRAY, WHOLE, all, memory, signed, with_types};
-use crate::recorded::{Span, fine_numbers, labels, left_out, levels, notes, read_as, scopes, starts, texts};
+use crate::ghw_files::{ARRAY, File, HIGH, LOW, Order, PART_ARRAY, WHOLE, all, memory, signed, whole, with_types};
+use crate::recorded::{Span, bank, fine_numbers, known, labels, left_out, levels, names, notes, numbers, read_as, scopes, steps, texts};
 use eventfull_table_testkit::Whole;
 use sw_waves::GHW;
 
@@ -56,6 +56,23 @@ fn every_kind_of_signal_stands_at_its_exact_time() {
 }
 
 #[test]
+fn a_file_that_changes_at_whole_nanoseconds_alone_is_a_bank() {
+    // the file counts femtoseconds, as every one does
+    let whole = read(&whole());
+    assert_eq!(labels(&whole), ["run.ghw", "top.n"]);
+    let named = [("top.clk", 0), ("top.bus[7:0]", 1), ("top.cpu.clk", 0)].map(|(name, signal)| (name.to_owned(), signal));
+    assert_eq!(names(&whole), named);
+    let told = |steps: &[(i64, &str)]| steps.iter().map(|(at, letters)| (*at, (*letters).to_owned())).collect::<Vec<_>>();
+    assert_eq!(steps(&whole, "top.clk"), told(&[(0, "0"), (5, "1"), (12, "0")]));
+    assert_eq!(steps(&whole, "top.bus[7:0]"), told(&[(0, "XXXXXXXX"), (12, "XXXXXXX-")]));
+    assert_eq!(numbers(&whole, "top.n"), [(0, -70.0)]);
+    let scopes: Vec<_> = bank(&whole).scopes.iter().map(|scope| (scope.kind.as_str(), scope.name.as_str())).collect();
+    assert_eq!(scopes, [("design", "top"), ("instance", "cpu")]);
+    assert!(bank(&whole).signals.iter().all(|signal| signal.type_name == "signal"));
+    assert_eq!((notes(&whole), left_out(&whole)), (vec![], vec![]));
+}
+
+#[test]
 fn an_array_of_vectors_is_a_signal_for_each() {
     let whole = read(&memory());
     assert_eq!(labels(&whole), ["m(0)[7:0]", "m(1)[7:0]"]);
@@ -67,8 +84,10 @@ fn an_array_of_vectors_is_a_signal_for_each() {
 #[test]
 fn a_picked_scope_is_taken_in_alone_and_the_list_has_all() {
     let whole = read_as(GHW, &all(Order::Little), &["top.cpu.g(3)"]).expect("it reads");
-    assert_eq!(labels(&whole), ["top.cpu.g(3).b"]);
-    assert_eq!(levels(&whole, "top.cpu.g(3).b"), spans(&[((0, 3 * NANO), "U"), ((3 * NANO, 3 * NANO), "1")]));
+    // it changes at whole nanoseconds alone, other than the rest of the file
+    assert_eq!(labels(&whole), ["run.ghw"]);
+    assert_eq!(names(&whole), [("top.cpu.g(3).b".to_owned(), 0)]);
+    assert_eq!(steps(&whole, "top.cpu.g(3).b"), [(0, "U".to_owned()), (3, "1".to_owned())]);
     let rows = [("top".to_owned(), 10), ("top.cpu".to_owned(), 8), ("top.cpu.g(3)".to_owned(), 1)];
     assert_eq!(scopes(&whole).0, rows);
 }
@@ -91,7 +110,7 @@ fn a_simulation_too_long_for_its_femtoseconds_is_refused_with_the_limit() {
     assert!(error.contains("steps of 1 fs") && error.contains("2 h 34 min"), "{error}");
     let mut file = one(0);
     file.changes(9_000_000_000_000_000_000, &[(0, &[(1, &[HIGH])])]);
-    assert_eq!(starts(&read(&file.finish()), "s"), [(0, "0".to_owned()), (9_000_000_000_000, "1".to_owned())]);
+    assert_eq!(steps(&read(&file.finish()), "s"), [(0, "0".to_owned()), (9_000_000_000_000, "1".to_owned())]);
 }
 
 #[test]
@@ -100,7 +119,8 @@ fn what_is_damaged_in_the_midst_is_told_and_all_before_is_read() {
     // there is no second number
     file.changes(2 * NANO, &[(0, &[(1, &[HIGH])]), (NANO, &[(2, &[LOW])])]);
     let whole = read(&file.finish());
-    assert_eq!(levels(&whole, "s"), spans(&[((0, 2 * NANO), "0"), ((2 * NANO, 3 * NANO), "1")]));
+    assert_eq!(steps(&whole, "s"), [(0, "0".to_owned()), (2, "1".to_owned())]);
+    assert_eq!(known(&whole), [(0, 3)]);
     assert!(left_out(&whole).iter().any(|text| text.contains("damaged in the midst")), "{:?}", left_out(&whole));
 }
 

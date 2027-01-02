@@ -32,24 +32,42 @@ mod entry {
     pub const LINKAGE: u8 = 21;
 }
 
+/// The words for the kinds of signals, from [entry::SIGNAL] to [entry::LINKAGE]: a signal, and the modes of a port.
+const SIGNAL_KINDS: [&str; 6] = ["signal", "in", "out", "inout", "buffer", "linkage"];
+
+/// The word for a scope of this `kind`.
+const fn scope_kind(kind: u8) -> &'static str {
+    match kind {
+        entry::DESIGN => "design",
+        entry::BLOCK => "block",
+        entry::GENERATE_IF | entry::GENERATE_FOR => "generate",
+        entry::INSTANCE => "instance",
+        entry::PACKAGE => "package",
+        entry::GENERIC => "generic",
+        _ => "scope",
+    }
+}
+
 /// A signal whose numbers are read.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Row {
     name: String,
+    /// The word for what it is.
+    type_name: &'static str,
     parts: Parts,
     /// The part that is read, and the numbers it has so far.
     part: Option<(Part, Vec<u32>)>,
 }
 
 /// A signal that is taken in: the place of the type of its scalars, and their numbers, the highest bit first.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Shown {
     pub(super) scalar: usize,
     pub(super) numbers: Vec<u32>,
 }
 
 /// The scopes and signals.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Names {
     pub(super) signals: Signals,
     /// The signals taken in. The code of each is its place here.
@@ -103,23 +121,26 @@ impl Names {
         match kind {
             entry::DESIGN | entry::BLOCK | entry::GENERATE_IF | entry::INSTANCE | entry::PACKAGE | entry::GENERIC => {
                 let name = text(cursor, texts)?;
-                self.signals.scopes.enter(texts.get(name));
+                self.signals.scopes.enter(scope_kind(kind), texts.get(name));
             }
             entry::GENERATE_FOR => {
                 let name = text(cursor, texts)?;
                 let place = place(cursor, order, (types, texts))?;
-                self.signals.scopes.enter(&short(&format!("{}({place})", texts.get(name))));
+                self.signals.scopes.enter(scope_kind(kind), &short(&format!("{}({place})", texts.get(name))));
             }
             // it holds no signals and has no end
             entry::PROCESS => drop(text(cursor, texts)?),
-            entry::SIGNAL..=entry::LINKAGE => self.begin(cursor, (types, texts))?,
+            entry::SIGNAL..=entry::LINKAGE => {
+                let type_name = SIGNAL_KINDS.get(usize::from(kind - entry::SIGNAL)).ok_or(Fault::Damaged)?;
+                self.begin(type_name, cursor, (types, texts))?;
+            }
             _ => return Err(Fault::Damaged.into()),
         }
         Ok(())
     }
 
-    /// Reads the name of a signal and its type. Its numbers come next.
-    fn begin(&mut self, cursor: &mut Cursor<'_>, (types, texts): (&Types, &Texts)) -> Result<(), Halt> {
+    /// Reads the name of a signal and its type, which is a `type_name`. Its numbers come next.
+    fn begin(&mut self, type_name: &'static str, cursor: &mut Cursor<'_>, (types, texts): (&Types, &Texts)) -> Result<(), Halt> {
         let name = text(cursor, texts)?;
         let ty = types.find(cursor)?;
         let scalars = types.get(ty).and_then(|ty| ty.parts).ok_or(Fault::Damaged)?;
@@ -130,6 +151,7 @@ impl Names {
         if scalars > 0 {
             self.row = Some(Row {
                 name: texts.get(name).to_owned(),
+                type_name,
                 parts: Parts::of(ty),
                 part: None,
             });
@@ -155,14 +177,15 @@ impl Names {
         if numbers.len() as u64 == part.scalars {
             let (part, numbers) = (part.clone(), core::mem::take(numbers));
             let name = short(&format!("{}{}", row.name, part.name));
+            let type_name = row.type_name;
             row.part = None;
-            self.show(&name, Shown { scalar: part.scalar, numbers }, types);
+            self.show((&name, type_name), Shown { scalar: part.scalar, numbers }, types);
         }
         Ok(())
     }
 
-    /// Takes the part `shown`, called `name`, as a signal.
-    fn show(&mut self, name: &str, shown: Shown, types: &Types) {
+    /// Takes the part `shown`, called `name`, as a signal that is a `type_name`.
+    fn show(&mut self, (name, type_name): (&str, &str), shown: Shown, types: &Types) {
         let key = key(&shown.numbers);
         let known = self.codes.get(&key).copied();
         let Ok(next) = u32::try_from(self.shown.len()) else { return };
@@ -173,7 +196,7 @@ impl Names {
             _ => "real",
         };
         let width = shown.numbers.len().to_string();
-        self.signals.define(Defined { kind, width: &width, code: &code, name });
+        self.signals.define(Defined { kind, type_name, width: &width, code: &code, name });
         if known.is_none() && self.signals.find(&code).is_some() {
             self.codes.insert(key, next);
             self.shown.push(shown);
