@@ -21,7 +21,7 @@ agents:
   area: files
   can: Open a capture of sigrok or PulseView (.sr), or what Saleae Logic 2 exports as Binary or CSV.
   reach: [session.tapes.open_file, data.import]
-  lacks: A .sal file is not read. Export the raw data from Logic 2 as Binary or CSV.
+  lacks: A .sal file is not read; export the raw data from Logic 2 as Binary or CSV.
   words: [sigrok, PulseView, Saleae, Logic 2, logic analyzer, sal]
 ---
 

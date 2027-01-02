@@ -42,25 +42,8 @@ pub enum ConfigFault {
     NoSamples,
     /// More samples before the trigger than there are.
     PreTrigger,
-    /// The analyzer has no such trigger.
-    NoTrigger,
-    /// The trigger has more steps than the analyzer takes.
-    Stages {
-        /// The most it takes.
-        stages_max: Count<Item, u8>,
-    },
-    /// A step of the trigger has more conditions than the analyzer takes, or none.
-    Conditions {
-        /// The most it takes.
-        conditions_max: Count<Item, u8>,
-    },
-    /// The trigger looks at a channel that is not captured.
-    NotCaptured {
-        /// Its place in the list of channels.
-        place: Index<Channel, u8>,
-    },
-    /// The analyzer has no trigger output.
-    NoTriggerOut,
+    /// The trigger does not fit.
+    Trigger(TriggerFault),
     /// A threshold is asked for, and no channel chosen has one that can be set.
     NoThreshold,
     /// More levels than a capture holds.
@@ -68,6 +51,51 @@ pub enum ConfigFault {
         /// The levels asked for.
         levels: Count<Item, u64>,
     },
+}
+
+/// Why a trigger does not fit the analyzer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TriggerFault {
+    /// The analyzer has no such trigger.
+    Unknown,
+    /// It has more steps than the analyzer takes, or none.
+    Stages {
+        /// The most it takes.
+        stages_max: Count<Item, u8>,
+    },
+    /// A step has more conditions than the analyzer takes, or none.
+    Conditions {
+        /// The most it takes.
+        conditions_max: Count<Item, u8>,
+    },
+    /// It looks at a channel that is not captured.
+    NotCaptured {
+        /// Its place in the list of channels.
+        place: Index<Channel, u8>,
+    },
+    /// The analyzer has no trigger output.
+    NoOutput,
+}
+
+impl fmt::Display for TriggerFault {
+    /// In at most 64 bytes, as [ConfigFault].
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown => f.write_str("the analyzer has no such trigger"),
+            Self::Stages { stages_max } => write!(f, "a trigger of this analyzer has 1 to {} steps", stages_max.get()),
+            Self::Conditions { conditions_max } => write!(f, "a step of the trigger has 1 to {} conditions", conditions_max.get()),
+            Self::NotCaptured { place } => write!(f, "the trigger looks at channel {} of the list: none", place.get()),
+            Self::NoOutput => f.write_str("the analyzer has no trigger output"),
+        }
+    }
+}
+
+impl core::error::Error for TriggerFault {}
+
+impl From<TriggerFault> for ConfigFault {
+    fn from(fault: TriggerFault) -> Self {
+        Self::Trigger(fault)
+    }
 }
 
 impl ConfigFault {
@@ -78,8 +106,6 @@ impl ConfigFault {
             Self::NoRate => "the rate has to be above zero",
             Self::NoSamples => "no sample is asked for",
             Self::PreTrigger => "more samples before the trigger than in all",
-            Self::NoTrigger => "the analyzer has no such trigger",
-            Self::NoTriggerOut => "the analyzer has no trigger output",
             Self::NoThreshold => "the threshold of these channels cannot be set",
             _ => return None,
         })
@@ -96,9 +122,7 @@ impl ConfigFault {
                 write!(f, "{channels} channels sample at up to {} MHz", max.to_f64_in(ww_si::Prefix::Mega))
             }
             Self::TooFast { channels, rate_max: None } => write!(f, "the analyzer does not sample {channels} channels at once"),
-            Self::Stages { stages_max } => write!(f, "a trigger of this analyzer has 1 to {} steps", stages_max.get()),
-            Self::Conditions { conditions_max } => write!(f, "a step of the trigger has 1 to {} conditions", conditions_max.get()),
-            Self::NotCaptured { place } => write!(f, "the trigger looks at channel {} of the list: none", place.get()),
+            Self::Trigger(fault) => fmt::Display::fmt(fault, f),
             Self::TooManyLevels { levels } => write!(f, "{} levels, at most {} are taken", levels.get(), LEVELS_MAX.get()),
             plain => f.write_str(plain.plain().unwrap_or("the settings do not fit the analyzer")),
         }
@@ -139,14 +163,10 @@ pub fn check(config: &CaptureConfigOwned, can: &LaCapabilitiesOwned) -> Result<(
         return Err(ConfigFault::TooManyLevels { levels });
     }
     if config.trigger_out && !can.trigger.trigger_out {
-        return Err(ConfigFault::NoTriggerOut);
+        return Err(TriggerFault::NoOutput.into());
     }
-    let has_threshold =
-        |channel: &Index<Channel, u8>| can.channels.get(usize::from(channel.get())).is_some_and(|channel| channel.threshold.is_some());
-    if config.threshold.is_some() && !config.channels.iter().any(has_threshold) {
-        return Err(ConfigFault::NoThreshold);
-    }
-    trigger(&config.trigger, config.channels.len(), &can.trigger)
+    threshold(config, can)?;
+    Ok(trigger(&config.trigger, config.channels.len(), &can.trigger)?)
 }
 
 fn channels(config: &CaptureConfigOwned, can: &LaCapabilitiesOwned) -> Result<(), ConfigFault> {
@@ -177,25 +197,34 @@ fn rate(config: &CaptureConfigOwned, can: &LaCapabilitiesOwned) -> Result<(), Co
     }
 }
 
-fn trigger(trigger: &TriggerOwned, captured: usize, can: &TriggerCapabilities) -> Result<(), ConfigFault> {
+fn threshold(config: &CaptureConfigOwned, can: &LaCapabilitiesOwned) -> Result<(), ConfigFault> {
+    let has_threshold =
+        |channel: &Index<Channel, u8>| can.channels.get(usize::from(channel.get())).is_some_and(|channel| channel.threshold.is_some());
+    if config.threshold.is_some() && !config.channels.iter().any(has_threshold) {
+        return Err(ConfigFault::NoThreshold);
+    }
+    Ok(())
+}
+
+fn trigger(trigger: &TriggerOwned, captured: usize, can: &TriggerCapabilities) -> Result<(), TriggerFault> {
     match trigger {
         TriggerOwned::Now => Ok(()),
         TriggerOwned::External { .. } if can.external => Ok(()),
         TriggerOwned::Stages(stages) => {
             if stages.is_empty() || stages.len() > usize::from(can.max_stages.get()) {
-                return Err(ConfigFault::Stages { stages_max: can.max_stages });
+                return Err(TriggerFault::Stages { stages_max: can.max_stages });
             }
             stages.iter().try_for_each(|step| stage(step, captured, can))
         }
-        _ => Err(ConfigFault::NoTrigger),
+        _ => Err(TriggerFault::Unknown),
     }
 }
 
-fn stage(stage: &TriggerStageOwned, captured: usize, can: &TriggerCapabilities) -> Result<(), ConfigFault> {
+fn stage(stage: &TriggerStageOwned, captured: usize, can: &TriggerCapabilities) -> Result<(), TriggerFault> {
     let (is_known, places) = match stage {
         TriggerStageOwned::Pattern(conditions) => {
             if conditions.is_empty() || conditions.len() > usize::from(can.max_conditions.get()) {
-                return Err(ConfigFault::Conditions { conditions_max: can.max_conditions });
+                return Err(TriggerFault::Conditions { conditions_max: can.max_conditions });
             }
             let is_known = |when| match when {
                 Condition::Low | Condition::High => true,
@@ -211,8 +240,8 @@ fn stage(stage: &TriggerStageOwned, captured: usize, can: &TriggerCapabilities) 
         _ => (false, Vec::new()),
     };
     if !is_known {
-        return Err(ConfigFault::NoTrigger);
+        return Err(TriggerFault::Unknown);
     }
     let outside = places.into_iter().find(|place| usize::from(place.get()) >= captured);
-    outside.map_or(Ok(()), |place| Err(ConfigFault::NotCaptured { place }))
+    outside.map_or(Ok(()), |place| Err(TriggerFault::NotCaptured { place }))
 }

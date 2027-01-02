@@ -126,7 +126,7 @@ impl Field {
                 None
             }
             None => {
-                ui.muted_label("Reading what the lane can be filtered by...");
+                ui.muted_label("Reading what the lane can be filtered by\u{2026}");
                 ui.ctx().request_repaint_after(REST);
                 None
             }

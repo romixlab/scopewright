@@ -2,7 +2,7 @@
 id: AI-48
 title: Streams of bytes read with a length
 status: bug
-summary: An item of a stream of plain bytes is read as if its length stood behind it, so its last byte is lost or it is unreadable.
+summary: An item of a stream of plain bytes is read as if its length followed, so its last byte is lost or it is unreadable.
 code:
   - crates/faces/sw_mcp/src/streams.rs
   - crates/domain/sw_script/src/api/mod.rs

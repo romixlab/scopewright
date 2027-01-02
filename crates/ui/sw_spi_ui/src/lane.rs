@@ -19,7 +19,6 @@ use ww_si::units::Item;
 /// Most transfers shown; the older ones are on the timeline alone.
 pub(crate) const TRANSFERS_MAX: Count<Item, u64> = Count::new(200);
 /// Most pages of tracks one look lists.
-// spirit-level: allow(exact-units-plain-number) a bound on the turns of a loop over pages
 const TRACK_PAGES_MAX: usize = 32;
 
 /// The end of the lane.

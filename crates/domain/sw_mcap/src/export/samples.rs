@@ -183,7 +183,6 @@ fn scaled(stored: f64, scale: Scale) -> f64 {
 }
 
 /// The number at `place`; NaN for what is none.
-// spirit-level: allow(exact-units-plain-number) a place in the interleaved samples of the export's contract
 fn number(values: &ValuesOwned, place: usize) -> f64 {
     let number = match values {
         ValuesOwned::I64(all) => all.get(place).map(|value| *value as f64),
@@ -195,7 +194,6 @@ fn number(values: &ValuesOwned, place: usize) -> f64 {
 }
 
 /// The number at `place` of a type whose every value a double holds; none for another type.
-// spirit-level: allow(exact-units-plain-number) a place in the interleaved samples of the export's contract
 fn exact(values: &ValuesOwned, place: usize) -> Option<f64> {
     fn at<T: Copy + Into<f64>>(all: &[T], place: usize) -> Option<f64> {
         all.get(place).map(|value| (*value).into())

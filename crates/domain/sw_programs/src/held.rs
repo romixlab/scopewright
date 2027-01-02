@@ -525,7 +525,7 @@ impl Programs {
 
     /// Judges the programs again off this thread, after the look that may run: another list of withdrawn programs counts.
     pub(crate) fn judge_again(self: &Arc<Self>) {
-        // where too many changes wait, each of them judges anew
+        // with too many changes waiting there is no room, and each of them judges anew
         self.kept.wait(Waiting::Judge);
         self.in_background(|_busy| false);
     }

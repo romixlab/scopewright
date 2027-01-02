@@ -11,7 +11,6 @@ use ve_picture::Place;
 #[derive(Clone, Default)]
 struct Previews {
     /// The pass, by the count of the window's context.
-    // spirit-level: allow(exact-units-plain-number) compared alone
     pass: u64,
     places: Vec<Place>,
 }

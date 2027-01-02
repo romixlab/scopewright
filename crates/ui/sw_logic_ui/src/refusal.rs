@@ -57,11 +57,7 @@ fn field_of(fault: &ConfigFault) -> Field {
         ConfigFault::NoRate | ConfigFault::TooFast { .. } => Field::Rate,
         ConfigFault::NoSamples | ConfigFault::TooManyLevels { .. } => Field::Depth,
         ConfigFault::PreTrigger => Field::Before,
-        ConfigFault::NoTrigger
-        | ConfigFault::Stages { .. }
-        | ConfigFault::Conditions { .. }
-        | ConfigFault::NotCaptured { .. }
-        | ConfigFault::NoTriggerOut => Field::Trigger,
+        ConfigFault::Trigger(_) => Field::Trigger,
         ConfigFault::NoThreshold => Field::Threshold,
     }
 }

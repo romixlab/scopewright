@@ -260,7 +260,6 @@ pub(super) const fn does(work: Work) -> &'static str {
 }
 
 /// What a program is given for `work`.
-// spirit-level: allow(near-duplicate-fns) two tables of other words, one phrase per kind of work each
 pub(super) const fn gets(work: Work) -> &'static str {
     match work {
         Work::Export => "it gets the data you export with it",

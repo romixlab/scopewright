@@ -49,6 +49,7 @@ clap = { version = "4.6", default-features = false, features = [
     "usage",
 ] }
 clap_complete = { version = "4.6", default-features = false, features = ["unstable-dynamic"] }
+vc_build = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
 vc_complete = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
 # the examples shown in the texts of skills/, and their sizes (AI-46)
 vc_skill = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
@@ -409,7 +410,7 @@ toml = { version = "1", default-features = false, features = ["std", "serde", "d
 # Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
 calamine = { version = "0.40", default-features = false }
 # The feature files of features/, whose `agents` blocks a test of sw_guide writes into its table (AI-31)
-sl_features = { git = "https://github.com/romixlab/spirit_level", tag = "v0.22.2", default-features = false }
+sl_features = { git = "https://github.com/romixlab/spirit_level", default-features = false }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
 # The XML of 3MF and COLLADA files, one element at a time (FILE-29); the version in the lock already
@@ -791,7 +792,7 @@ get_unwrap = "warn"                          # `.get(i).unwrap()` is indexing wi
 ignore_without_reason = "warn"               # an ignored test says why, or nobody knows when it may run again
 mem_forget = "warn"                          # forget leaks the value and skips Drop; ManuallyDrop says it on purpose
 todo = "warn"                                # no stop-gaps: a todo!() is a panic waiting in shipped code
-undocumented_unsafe_blocks = "warn"          # every unsafe block says in a SAFETY: comment why it is sound
+undocumented_unsafe_blocks = "deny"          # every unsafe block says in a SAFETY: comment why it is sound
 unimplemented = "warn"                       # no stop-gaps: an unimplemented!() is a panic waiting in shipped code
 unnecessary_safety_doc = "warn"              # a # Safety section on a safe function sends readers looking for a contract that is not there
 cargo_common_metadata = "allow"              # keywords and categories matter only for published crates; package-description covers the rest

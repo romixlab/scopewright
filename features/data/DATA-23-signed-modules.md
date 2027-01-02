@@ -14,10 +14,13 @@ code:
   - crates/domain/sw_programs/src/withdrawals.rs
   - crates/domain/sw_programs/src/known.rs
   - crates/domain/sw_programs/examples/withdrawn_modules.rs
+  - deploy/module-sign.sh
+  - deploy/module-withdraw.sh
   - crates/product/scopewright/src/export_modules/withdrawn.rs
   - deploy/withdrawn-modules/README.md
   - justfile
 tests:
+  - crates/product/sw_launch/tests/it/module_signing.rs
   - crates/domain/sw_programs/src/tests/signed.rs
   - crates/tests/sw_commands_tests/tests/it/export_modules/signed.rs
   - crates/product/scopewright/tests/it/export_modules/signed.rs

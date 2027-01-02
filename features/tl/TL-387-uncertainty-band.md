@@ -2,7 +2,7 @@
 id: TL-387
 title: A value with its uncertainty
 status: wip
-summary: A value tells how far off it may be and who says so, in the Inspector, commands and exports; a band on its lane is planned.
+summary: A value tells how far off it may be and who says so, in the Inspector, commands and exports; a lane band is planned.
 related: [TL-382, SCR-4, DATA-5]
 code:
   - crates/domain/sw_reader/src/uncertain.rs

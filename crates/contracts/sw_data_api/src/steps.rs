@@ -25,7 +25,6 @@ use ww_si::{Count, Index, Permille};
 pub const STEP_ID_MAX: usize = 128;
 /// Longest name a module gives itself, a step or a reader, in bytes.
 pub const STEP_NAME_MAX: usize = 120;
-// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest version of a module, in bytes.
 pub const STEP_VERSION_MAX: usize = 64;
 // spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
@@ -34,7 +33,6 @@ pub const STEP_ABOUT_MAX: usize = 600;
 // spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest sentence of a module: a note, or why it refuses, in bytes.
 pub const STEP_SENTENCE_MAX: usize = 1000;
-// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Most steps or readers of one page.
 pub const STEPS_PAGE_MAX: usize = 32;
 // spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
@@ -48,7 +46,6 @@ pub const STEP_INPUTS_MAX: usize = 16;
 pub const STEP_NEEDS_MAX: usize = 64;
 /// Most extensions of the files a reader reads.
 pub const READER_EXTENSIONS_MAX: usize = 32;
-// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest extension, in bytes.
 pub const READER_EXTENSION_MAX: usize = 32;
 /// Longest name of a setting with those of the settings around it, in bytes.
@@ -88,7 +85,6 @@ pub struct StepRef<'i> {
     pub id: MaxLen<&'i str, STEP_ID_MAX>,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// The module of a step or a reader.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StepModuleInfo<'i> {

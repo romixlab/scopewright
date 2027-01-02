@@ -58,7 +58,6 @@ pub enum ModuleWork {
     Call,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A menu an entry stands in.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ModuleEntryPlace<'i> {
@@ -70,7 +69,6 @@ pub struct ModuleEntryPlace<'i> {
     pub off: Option<MaxLen<&'i str, MODULE_ENTRY_OFF_MAX>>,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// An entry of a module for the menus of the app.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ModuleEntry<'i> {
@@ -95,7 +93,6 @@ pub struct ModuleEntry<'i> {
     pub effect: Option<ModuleEffect>,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// One page of the menu entries of modules.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ModuleEntryPage<'i> {

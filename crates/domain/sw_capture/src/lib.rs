@@ -273,7 +273,7 @@ impl Captures {
     /// app's actor and its runs on `clock`. Refused while another writer holds the file.
     ///
     /// The runs of earlier sessions are placed on `clock` ([Self::placement]); those of a project saved before each
-    /// session had its own clock by the file's last change ([is_estimated]).
+    /// session had its own clock by the file's last change ([sw_session_clock::is_estimated]).
     ///
     /// # Errors
     ///

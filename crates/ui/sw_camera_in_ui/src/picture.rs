@@ -23,7 +23,6 @@ const TASK: &str = "sw-camera-picture";
 pub(crate) struct Preview {
     shown: Option<TextureHandle>,
     /// The number of the frame asked for last.
-    // spirit-level: allow(exact-units-plain-number) compared alone
     asked: Option<u64>,
     decoding: Option<Promise<ColorImage, Failed>>,
     failed: Option<String>,

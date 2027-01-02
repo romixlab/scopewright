@@ -2,7 +2,7 @@
 id: FILE-34
 title: Pick between a robot and its lanes
 status: done
-summary: A part of a robot and the lanes that move its joint light up together, and a click on one selects the other, in all windows.
+summary: A part of a robot and the lanes that move its joint light up together, and a click selects the other, in all windows.
 code:
   - crates/ui/sw_poses_ui/src/picking.rs
   - crates/ui/sw_timeline_ui/src/lane_list.rs

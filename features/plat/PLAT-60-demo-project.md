@@ -19,7 +19,7 @@ media:
 related: [PLAT-10, PLAT-87, SCR-13]
 agents:
   area: project
-  can: Open a demo project to explore, with bits, sound, PWM and CAN scenes, or a robot arm that loses an encoder step.
+  can: Open a demo project with bits, sound, PWM and CAN scenes, or a robot arm that loses an encoder step.
   reach: [session.demo, session.reset_demo]
   words: [example, sample, tour, robot arm]
 ---

@@ -22,7 +22,7 @@ tests:
 related: [FILE-31, FILE-32, FILE-34, FILE-35, FILE-36]
 agents:
   area: robots
-  can: Show forces and torques as arrows on a robot, one quantity as the colour of its parts, and the path of a point.
+  can: Show a robot's forces and torques as arrows, a quantity as the colour of its parts, and a point's path.
   reach: [poses.bind_arrow, poses.unbind_arrow, poses.scale_arrows, poses.bind_colour, poses.bind_trace, poses.arrows, poses.colours, poses.trace]
   lacks: A path goes back at most an hour and has at most 1,000 points.
   words: [robot, force, torque, arrow, temperature, colour, path, trajectory, gripper]

@@ -219,7 +219,7 @@ pub(crate) fn open<H: SoundHost>(
     begin(&session, who, (plan, bytes), decoding).map(FileOpened::Items)
 }
 
-/// Reads the file of items that a reader `looked` at in `source` as `read_as` says into `session` for `who`, as [open] does: with
+/// Reads the file of items that a reader `looked` at in `source` as `read_as` says into `session` for `who`, as `open` does: with
 /// the importer that a call named by its id (FILE-26). `None` where that reader reads no items. A large one has the session go
 /// to disk first.
 ///

@@ -43,7 +43,6 @@ pub enum ImporterState {
     NotHere,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// An importer: it makes tracks or tables of files, or keeps them.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ImporterEntry<'i> {
@@ -63,7 +62,6 @@ pub struct ImporterEntry<'i> {
     pub state: ImporterState,
 }
 
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// One page of importers.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ImporterPage<'i> {

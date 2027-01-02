@@ -136,6 +136,7 @@ impl RowLane {
             Some(Shot { picture: Some(image), .. }) => {
                 let texture = self.texture(ui.ctx(), (cell.at, &image)).id();
                 let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                // spirit-level: allow(ui-colour-literal) white shows the picture as it was drawn, in every theme
                 painter.image(texture, room, whole, egui::Color32::WHITE);
             }
             Some(_) => {

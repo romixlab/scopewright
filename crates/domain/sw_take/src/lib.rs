@@ -23,7 +23,6 @@ pub fn longer(pause: SessionSpan) -> SessionSpan {
 }
 
 /// Keeps `item` in `kept`, the oldest going past `max`.
-// spirit-level: allow(exact-units-plain-number) the length of a list
 pub fn keep<T>(kept: &mut Vec<T>, item: T, max: usize) {
     if kept.len() >= max {
         kept.remove(0);

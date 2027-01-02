@@ -6,8 +6,9 @@
 //! started.
 
 use crate::chunks::Chunk;
+use crate::lock::held;
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::Notify;
 use wire_weaver::call::{ItemStream, item_stream};
 use wire_weaver::shrink_wrap::MaxLen;
@@ -119,8 +120,8 @@ impl Received {
         item_stream(futures_lite::StreamExt::chain(first, rest))
     }
 
-    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
-        self.held.lock().expect("a panic while the received bytes were held poisoned them")
+    fn held(&self) -> MutexGuard<'_, Held> {
+        held(&self.held)
     }
 }
 

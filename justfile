@@ -185,22 +185,7 @@ traffic-module modules=(home_directory() / "Scopewright" / "modules"):
 # Sign the module program PROGRAM with the release key
 [unix]
 module-sign program target=(os() + "-" + arch()):
-    #!/usr/bin/env bash
-    set -euo pipefail
-    deploy/check-signing-pc.sh
-    program={{ quote(program) }}
-    : "${SCOPEWRIGHT_RELEASE_KDBX:?names the KeePassXC database with the release key}"
-    for tool in minisign keepassxc-cli; do
-        command -v "$tool" > /dev/null || { echo "$tool is not installed" >&2; exit 1; }
-    done
-    work=$(mktemp -d)
-    trap 'rm -f "$work/text" "$work/signature"; rmdir "$work"' EXIT
-    cargo run --quiet --locked -p sw_programs --example module_text -- "$program" {{ quote(target) }} > "$work/text"
-    cat "$work/text"
-    minisign -S -m "$work/text" -x "$work/signature" -t "scopewright module" \
-        -s <(keepassxc-cli attachment-export --stdout "$SCOPEWRIGHT_RELEASE_KDBX" "Scopewright signing key" scopewright.key < /dev/tty)
-    minisign -V -m "$work/text" -x "$work/signature" -p deploy/release-keys/release.pub
-    cp "$work/signature" "$program.minisig"
+    deploy/module-sign.sh {{ quote(program) }} {{ quote(target) }}
 
 # The list names each program by the hash of its files, with REASON and today's date, and has the next number (DATA-23). It is
 # written with its signature to deploy/withdrawn-modules, whose README has the steps after it. The key comes as for module-sign.
@@ -209,30 +194,7 @@ module-sign program target=(os() + "-" + arch()):
 [unix]
 [positional-arguments]
 module-withdraw reason +programs:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    deploy/check-signing-pc.sh
-    : "${SCOPEWRIGHT_RELEASE_KDBX:?names the KeePassXC database with the release key}"
-    for tool in minisign keepassxc-cli; do
-        command -v "$tool" > /dev/null || { echo "$tool is not installed" >&2; exit 1; }
-    done
-    list=deploy/withdrawn-modules/list.txt
-    keys=deploy/release-keys
-    # the next list keeps what the last one names, so the last one must be a signed one
-    if [[ -e $list || -e $list.minisig ]]; then
-        minisign -V -q -m "$list" -x "$list.minisig" -p "$keys/release.pub" ||
-            minisign -V -q -m "$list" -x "$list.minisig" -p "$keys/backup.pub" ||
-            { echo "the signature of $list does not fit: take both files from the last commit" >&2; exit 1; }
-    fi
-    work=$(mktemp -d)
-    trap 'rm -f "$work/list" "$work/signature"; rmdir "$work"' EXIT
-    cargo run --quiet --locked -p sw_programs --example withdrawn_modules -- "$list" "$(date -u +%F)" "$@" > "$work/list"
-    cat "$work/list"
-    minisign -S -m "$work/list" -x "$work/signature" -t "scopewright withdrawn modules" \
-        -s <(keepassxc-cli attachment-export --stdout "$SCOPEWRIGHT_RELEASE_KDBX" "Scopewright signing key" scopewright.key < /dev/tty)
-    minisign -V -m "$work/list" -x "$work/signature" -p "$keys/release.pub"
-    cp "$work/list" "$list"
-    cp "$work/signature" "$list.minisig"
+    deploy/module-withdraw.sh "$@"
 
 # Signs the manifest of CHANNEL, stable or beta, anew with the committed list in it, for the same release (DATA-23). It asks
 # before it publishes. FLAGS go to `ve-release attach`, such as `--dry-run`. It refuses on a PC that runs nightlies.

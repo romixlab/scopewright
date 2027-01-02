@@ -2,7 +2,7 @@
 //!
 //! Each joint is one track of two channels, what its encoder measured and its setpoint, so one lane draws both. At [LOST_AT]
 //! the elbow's measured angle jumps by [LOST_STEP] and stays that far from its setpoint. The robot and the pose set that binds
-//! its joints are texts, [ROBOT] and [POSES]; [write] computes the angles, the same ones each time.
+//! its joints are texts, [ROBOT] and [POSES]; [write()] computes the angles, the same ones each time.
 
 use crate::DemoError;
 use core::f64::consts::TAU;

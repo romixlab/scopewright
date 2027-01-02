@@ -61,7 +61,6 @@ fn module_ui<'e>(ui: &mut Ui, own: &[Row<'e>]) -> Option<&'e Entry> {
                 ui.separator();
             }
             let (name, off) = (label(row.entry), row.off());
-            // spirit-level: allow(ui-disabled-without-reason) the tip shown on it says why, by off_because
             let line = ui.push_id(row.entry.told.entry.id.as_str(), |ui| ui.add_enabled(off.is_none(), Button::new(name.as_str())));
             if Tip::new(name).text(about(row.entry)).off_because(off).show(line.inner).clicked() {
                 chosen = Some(row.entry);

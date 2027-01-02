@@ -7,7 +7,6 @@ code:
   - crates/contracts/sw_session_api/src/keep_rules.rs
   - crates/contracts/sw_items/src/keep_rule.rs
   - crates/domain/sw_capture/src/keep.rs
-  - crates/domain/sw_capture/src/keep
   - crates/domain/sw_decode/src/keeping.rs
   - crates/domain/sw_attach/src/decoding/keeping.rs
   - crates/domain/sw_session/src/keep_rules.rs

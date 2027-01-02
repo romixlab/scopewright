@@ -1,7 +1,7 @@
 //! A layout as text (PLAT-9): one tree of windows, splits, tabs and tiles in KDL 2.0, which a person and a program read
 //! and change.
 //!
-//! [write] and [read] take the same [Layout] as its file holds. What the shell keeps for itself alone is not in the text:
+//! [write()] and [read] take the same [Layout](crate::Layout) as its file holds. What the shell keeps for itself alone is not in the text:
 //! the numbers of its splits, and the fields of a tile's frame that stand at their default. [read] makes them anew.
 //!
 //! ```kdl

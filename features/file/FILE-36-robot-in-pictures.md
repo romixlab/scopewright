@@ -21,7 +21,7 @@ tests:
 related: [FILE-32, AI-33, PLAT-83, CAM-3]
 agents:
   area: views
-  can: Take a picture of a robot at any recorded time, or draw a film of it, also with a lane below it.
+  can: Take a picture of a robot at a recorded time, or a film of it, also with a lane below.
   reach: [picture.take, picture.video.render]
   lacks: The person switches on its row on the timeline, by "Row" in the Robot view.
   words: [robot, pose, film, video, picture, animation, arm]
