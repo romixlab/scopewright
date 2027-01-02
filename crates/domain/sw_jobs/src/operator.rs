@@ -335,7 +335,6 @@ pub fn list<H: Host>(session: &H) -> Vec<OperatorInfoOwned> {
 }
 
 /// What `session.analyses.list` says of `entry` of `store`.
-// spirit-level: allow(near-duplicate-fns) each kind's info is its own contract type, the rate's alike in shape
 fn info(store: &Store, entry: &Entry<OperatorSettingsOwned>) -> OperatorInfoOwned {
     let second = entry.settings.operator.second().and_then(|second| {
         let read = Computed::of_run(store, entry.output.run).and_then(|made| made.settings.second);
