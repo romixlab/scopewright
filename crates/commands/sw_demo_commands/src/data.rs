@@ -16,7 +16,7 @@ use ww_api::prelude::MaxLen;
 /// The name the script has in the project.
 const NAME: &str = "example-data";
 /// What it does; its two tables lie in `data/example`.
-const TEXT: &str = include_str!("demo_data.rhai");
+const TEXT: &str = include_str!("data.rhai");
 /// The table to show first.
 const FIRST: &str = "data/example/converter";
 /// All it may call: the click stands for this list and no longer one.

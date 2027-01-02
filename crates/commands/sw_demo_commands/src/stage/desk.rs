@@ -1,12 +1,12 @@
 //! The tiles of the start page's stage: where each is, as the script arranged them. The window draws them as they are here.
 
 use super::STAGE_TILES_MAX;
-use crate::commands::Commands;
-use crate::process::Process;
+use crate::host::DemoHost;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::Connection;
 use sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
 use sw_layout_commands::places::Anchor;
+use sw_layout_commands::tiling;
 use sw_layouts::tiles::{Goes, Node, TileWindow, Tiles, WindowNumber};
 use sw_layouts_api::{TileStepOwned, TilesError, WidgetPlace};
 use sw_session_host::lock::locked;
@@ -21,8 +21,8 @@ const PAGE: &str = "start";
 const STAGE: Teller = Teller(1);
 
 /// The tiles of the stage.
-pub struct StageDesk {
-    process: Weak<Process>,
+pub struct StageDesk<H> {
+    process: Weak<H>,
     session: SessionId,
     held: Mutex<Held>,
 }
@@ -35,9 +35,9 @@ struct Held {
     last: u32,
 }
 
-impl StageDesk {
+impl<H: DemoHost> StageDesk<H> {
     /// The stage of `process` with its timeline alone.
-    pub(super) fn new(process: &Arc<Process>) -> Arc<Self> {
+    pub(super) fn new(process: &Arc<H>) -> Arc<Self> {
         let window = TileWindow {
             root: Some(Node::one(TIMELINE)),
             ..TileWindow::empty(WindowNumber::MAIN)
@@ -49,7 +49,7 @@ impl StageDesk {
         };
         Arc::new(Self {
             process: Arc::downgrade(process),
-            session: process.focused().id,
+            session: process.session_id_of(Connection::LOCAL),
             held: Mutex::new(held),
         })
     }
@@ -71,8 +71,13 @@ impl StageDesk {
     pub fn bring_to_front(&self, tile: TileNumber) {
         locked(&self.held).front(tile);
         if let Some(process) = self.process.upgrade() {
-            self.tell(&Commands { process, caller: Connection::LOCAL, project: None });
+            self.tell(&*process);
         }
+    }
+
+    /// The app of its session, while that is open.
+    pub(super) fn process(&self) -> Option<Arc<H>> {
+        self.process.upgrade()
     }
 
     /// Whether it has as many tiles as it may.
@@ -84,11 +89,10 @@ impl StageDesk {
     /// Takes in the widgets that opened and closed since, and tells the session its tiles.
     pub(super) fn follow(&self) {
         let Some(process) = self.process.upgrade() else { return };
-        let commands = Commands { process, caller: Connection::LOCAL, project: None };
-        let open = sw_layout_commands::layouts::open_widgets(&*commands.process);
+        let open = sw_layout_commands::layouts::open_widgets(&*process);
         // the tiles go with the widgets below
-        commands.take_closed();
-        let reveals = commands.take_reveals();
+        locked(process.tiling()).take_closed();
+        let reveals = locked(process.places()).take_reveals();
         {
             let mut held = locked(&self.held);
             let gone: Vec<_> = held.widgets.iter().filter(|(_, widget)| !open.contains(widget)).map(|(tile, _)| *tile).collect();
@@ -98,15 +102,7 @@ impl StageDesk {
             }
             for widget in open {
                 if held.widgets.iter().all(|(_, known)| *known != widget) {
-                    let placement = commands.take_placement(&widget);
-                    let goes = placement.map(|placement| Goes {
-                        place: placement.place,
-                        at: match placement.at {
-                            Some(Anchor::Tile(at)) => at,
-                            Some(Anchor::Agent(_)) | None => TIMELINE,
-                        },
-                        share: placement.share,
-                    });
+                    let goes = asked_place(&*process, &widget);
                     held.open(widget, goes);
                 }
             }
@@ -117,14 +113,27 @@ impl StageDesk {
                 }
             }
         }
-        self.tell(&commands);
+        self.tell(&*process);
     }
 
     /// Tells the session the tiles as they are.
-    fn tell(&self, commands: &Commands) {
+    fn tell(&self, process: &H) {
         let told = locked(&self.held).told(self.session);
-        commands.tell_tiles(STAGE, Some(told));
+        tiling::tell(process, STAGE, Some(told));
     }
+}
+
+/// Where the one who opened `widget` asked for it, as a place among the stage's tiles; `None` where nobody did.
+fn asked_place(process: &impl DemoHost, widget: &WidgetRefOwned) -> Option<Goes> {
+    let placement = locked(process.places()).take_placement(widget)?;
+    Some(Goes {
+        place: placement.place,
+        at: match placement.at {
+            Some(Anchor::Tile(at)) => at,
+            Some(Anchor::Agent(_)) | None => TIMELINE,
+        },
+        share: placement.share,
+    })
 }
 
 impl Held {
@@ -174,13 +183,13 @@ impl Held {
     }
 }
 
-impl Tiler for StageDesk {
+impl<H: DemoHost> Tiler for StageDesk<H> {
     fn arrange(&self, order: Order) -> BoxFuture<'static, Result<(), TilesError>> {
         let Some(process) = self.process.upgrade() else {
             return Box::pin(core::future::ready(Err(TilesError::Late)));
         };
         locked(&self.held).tiles = order.tiles;
-        self.tell(&Commands { process, caller: Connection::LOCAL, project: None });
+        self.tell(&*process);
         Box::pin(core::future::ready(Ok(())))
     }
 }

@@ -10517,7 +10517,7 @@ dependencies = [
  "sw_decode",
  "sw_decode_api",
  "sw_delay",
- "sw_demo",
+ "sw_demo_commands",
  "sw_demo_dongle",
  "sw_describe",
  "sw_describers",
@@ -11156,6 +11156,45 @@ dependencies = [
  "ww_si",
  "ww_snapshots",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_demo_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "serde_json",
+ "sw_actors",
+ "sw_analyses_api",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_data",
+ "sw_data_api",
+ "sw_demo",
+ "sw_devices",
+ "sw_items",
+ "sw_jobs",
+ "sw_layout_commands",
+ "sw_layouts",
+ "sw_layouts_api",
+ "sw_poses",
+ "sw_recording",
+ "sw_script",
+ "sw_script_api",
+ "sw_script_track",
+ "sw_scripts",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_tiling",
+ "sw_turns",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]

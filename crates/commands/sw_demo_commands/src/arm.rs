@@ -4,9 +4,8 @@
 //! The robot's file and the pose set are the app's own entries, as the scripts of the other demo are: nothing to save, and an
 //! undo leaves them. So is what the numbers of the sensor on its hand mean. The playhead opens on the lost step, with the Robot view of the pose set where the process draws one.
 
-use crate::demo_steps::{DEMO_TASK, Reply, dropped, open_view};
-use crate::process::Process;
-use crate::state::Session;
+use crate::host::{DemoHost, DemoSession, Reply, SessionOf};
+use crate::steps::{DEMO_TASK, dropped, open_view};
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SessionTime, WidgetSourceOwned};
 use sw_capture::Actor;
@@ -14,7 +13,9 @@ use sw_capture::eventfull_store::Store;
 use sw_data::files::FileWriter;
 use sw_data_api::DataError;
 use sw_demo::arm;
+use sw_layout_commands::LayoutSession as _;
 use sw_poses::{ROBOT_VIEW, kept};
+use sw_recording::RecordedSession as _;
 use sw_session::Joins;
 use sw_session_api::SessionError;
 use sw_session_host::calls::tape_error;
@@ -24,13 +25,13 @@ use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 /// Fills `session` with the arm, puts its playhead on the lost step, and opens the Robot view.
-pub(crate) async fn fill(process: &Arc<Process>, cx: &CallContext, session: &Arc<Session>) -> Reply<()> {
-    let (writer, from) = (Arc::clone(session), session.clock.now());
+pub(crate) async fn fill<H: DemoHost>(process: &Arc<H>, cx: &CallContext, session: &Arc<SessionOf<H>>) -> Reply<()> {
+    let (writer, from) = (Arc::clone(session), session.clock().now());
     let work = move || {
-        bring_robot(&writer)?;
-        record(&writer, from)
+        bring_robot(&*writer)?;
+        record(&*writer, from)
     };
-    sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, work).await??;
+    sw_session_host::host::blocking(&**session.tasks(), DEMO_TASK, work).await??;
     let lost_at = from.raw() + i64::from(arm::LOST_AT.get()) * 1_000;
     session.change_view(|view| view.opens_at(SessionTime::new(Nanos::new(lost_at))));
     let set = kept::path_of(arm::POSE_SET).map_err(|error| failed("its pose set has no path", &error))?;
@@ -42,13 +43,13 @@ pub(crate) async fn fill(process: &Arc<Process>, cx: &CallContext, session: &Arc
 }
 
 /// The project of `session`, and the app as who writes it.
-fn project_of(session: &Session) -> (Arc<Store>, Actor) {
+fn project_of(session: &impl DemoSession) -> (Arc<Store>, Actor) {
     let tapes = session.tapes();
     (Arc::clone(tapes.captures().store()), tapes.captures().actor())
 }
 
 /// Puts the robot's file and its pose set into the project of `session`, as the app.
-fn bring_robot(session: &Session) -> Reply<()> {
+fn bring_robot(session: &impl DemoSession) -> Reply<()> {
     let (store, app) = project_of(session);
     let robot = || -> Result<(), DataError> {
         let mut file = FileWriter::begin(&store, arm::ROBOT_PATH, false)?;
@@ -61,7 +62,7 @@ fn bring_robot(session: &Session) -> Reply<()> {
 }
 
 /// Writes the joints on a file's run of `session`, which starts at `from`.
-fn record(session: &Session, from: SessionTime) -> Reply<()> {
+fn record(session: &impl DemoSession, from: SessionTime) -> Reply<()> {
     let joins = Joins::Own(Some(MaxLen::new(arm::POSE_SET.to_owned()).expect("the name fits a tape's")));
     let mut run = session.tapes().begin_file(&joins, None, from).map_err(tape_error)?;
     run.name(MaxLen::new(arm::POSE_SET.to_owned()).expect("the name fits a file's"));

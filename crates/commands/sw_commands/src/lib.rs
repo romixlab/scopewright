@@ -41,14 +41,7 @@ mod cutting;
 mod data_host;
 mod decoders;
 mod default_colour;
-mod demo;
-mod demo_arm;
-mod demo_data;
-mod demo_dongle;
-mod demo_fill;
-mod demo_parts;
-mod demo_reset;
-mod demo_steps;
+mod demo_host;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 #[cfg(not(target_arch = "wasm32"))]
@@ -129,7 +122,6 @@ mod reports;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
-mod script_demo;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_guards;
 mod script_host;
@@ -149,7 +141,6 @@ mod source_names;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
-mod start_stage;
 mod starting;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
@@ -174,8 +165,7 @@ pub use charts::ChartsHost;
 pub use commands::{Commands, api};
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
-pub use demo_data::{ExampleData, put_example_data};
-pub use demo_steps::DEMO_TASK;
+pub use demo_host::{StageDesk, StageShown, StageState, StartStage};
 #[cfg(feature = "test-support")]
 pub use fake_photographer::FakePhotographer;
 #[cfg(feature = "test-support")]
@@ -210,13 +200,13 @@ pub use settled_tasks::SettledTasks;
 pub use share::ShareArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
-pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageDesk, StageShown, StageState, StageStop, StartStage};
 pub use starting::SESSION;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use state::UNTITLED;
 pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, NoCameras, ReportPngs};
 pub use sw_camera_in::CameraPicture;
 pub use sw_capture::{Tick, TickSpan, TrackId};
+pub use sw_demo_commands::{COMMANDS_MAX, DEMO_TASK, ExampleData, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageStop, put_example_data};
 pub use sw_entries::EditTold;
 pub use sw_jobs::Ended;
 pub use sw_jobs::bursts::PresetLeftOut;

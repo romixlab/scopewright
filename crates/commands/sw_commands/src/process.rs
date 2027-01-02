@@ -13,7 +13,7 @@ pub(crate) mod tabs;
 pub(crate) mod works;
 
 use crate::limits::Limits;
-use crate::state::{Common, Counts, Session, Stays};
+use crate::state::{Common, Counts, Session};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Actors, Connection};
@@ -118,7 +118,7 @@ pub struct Process {
     /// The WireWeaver hub, once the app gave one.
     pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
     /// The demo's pretend dongle, held by the demo sessions (PLAT-10).
-    pub(crate) demo: Mutex<Option<Weak<Stays>>>,
+    pub(crate) demo: Mutex<Option<Weak<sw_demo_commands::Stays>>>,
     /// The roles, the project's labels of devices, and the devices last found.
     pub(crate) roles: Mutex<Bench>,
     pub(crate) bindings: Mutex<Bindings>,

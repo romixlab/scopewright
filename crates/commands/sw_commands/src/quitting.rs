@@ -88,7 +88,7 @@ fn end_open(session: &Session) {
     let mut project = locked(&session.project);
     end(session, project.as_mut(), session.tapes(), |captures| session.leave(captures));
     drop(project);
-    crate::demo_dongle::let_go(session);
+    sw_demo_commands::let_go(session);
 }
 
 /// Waits until neither a save nor a spill of `session` runs.

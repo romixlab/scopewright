@@ -1,12 +1,14 @@
 //! What a script on the start page's stage may call, and how much: the gate at each of its calls.
 
 use super::StageDesk;
-use crate::process::Process;
+use crate::host::DemoHost;
 use core::future::poll_fn;
 use core::task::Poll;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{SessionSpan, SessionTime};
+use sw_jobs::Host as _;
+use sw_recording::RecordHost;
 use sw_script::unasked;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -26,38 +28,38 @@ pub const STAGE_TILES_MAX: usize = 6;
 const BURST: i64 = 1_000_000_000;
 
 /// The commands the script may call, for as long as its session is there.
-pub(super) struct Bounded<B> {
+pub struct Bounded<B, H> {
     pub(super) root: B,
-    pub(super) bounds: Arc<Bounds>,
+    pub(super) bounds: Arc<Bounds<H>>,
 }
 
 /// What the script used up of its limits.
-pub(super) struct Bounds {
-    process: Weak<Process>,
-    desk: Arc<StageDesk>,
+pub(super) struct Bounds<H> {
+    process: Weak<H>,
+    desk: Arc<StageDesk<H>>,
     /// When the next command would be due if they came evenly.
     next: Mutex<i64>,
     /// The analyses started.
     analyses: AtomicUsize,
 }
 
-impl Bounds {
-    pub(super) fn new(process: &Arc<Process>, desk: Arc<StageDesk>) -> Self {
+impl<H: DemoHost> Bounds<H> {
+    pub(super) fn new(process: &Arc<H>, desk: Arc<StageDesk<H>>) -> Self {
         Self {
             process: Arc::downgrade(process),
             desk,
-            next: Mutex::new(process.clock.now().raw()),
+            next: Mutex::new(RecordHost::clock(&**process).now().raw()),
             analyses: AtomicUsize::new(0),
         }
     }
 
-    fn process(&self) -> Result<Arc<Process>, Error> {
+    fn process(&self) -> Result<Arc<H>, Error> {
         self.process.upgrade().ok_or_else(|| Error::unavailable("the start page closed"))
     }
 
     /// Waits until another command may come.
     async fn turn(&self) -> Result<(), Error> {
-        let clock = self.process()?.clock.clone();
+        let clock = RecordHost::clock(&*self.process()?).clone();
         let now = clock.now().raw();
         let due = {
             let mut next = locked(&self.next);
@@ -86,9 +88,7 @@ impl Bounds {
             "session.analyses.start" => 1,
             _ => return Ok(()),
         };
-        let made: usize = self
-            .process()?
-            .sessions()
+        let made: usize = RecordHost::sessions(&*self.process()?)
             .iter()
             .map(|session| {
                 let tapes = session.tapes();
@@ -106,7 +106,7 @@ impl Bounds {
     }
 }
 
-impl<B: ByPath> ByPath for Bounded<B> {
+impl<B: ByPath, H: DemoHost> ByPath for Bounded<B, H> {
     fn api(&self) -> Option<Arc<ApiBundleOwned>> {
         self.root.api()
     }

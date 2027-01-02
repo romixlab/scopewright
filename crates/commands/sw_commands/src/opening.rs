@@ -211,7 +211,7 @@ fn leave(process: &Process, session: &Arc<Session>, is_alone: bool) {
     if is_alone {
         return begin_anew(process, session);
     }
-    crate::demo_dongle::let_go(session);
+    sw_demo_commands::let_go(&**session);
     // A session closed by another caller meanwhile is gone already.
     drop(process.remove(session.id));
 }
@@ -222,6 +222,6 @@ fn begin_anew(process: &Process, session: &Arc<Session>) {
     process.unshare(session.id);
     session.set_maker(None);
     session.is_demo.store(false, Ordering::Release);
-    crate::demo_dongle::let_go(session);
+    sw_demo_commands::let_go(&**session);
     process.note(ChangeKind::Sessions);
 }

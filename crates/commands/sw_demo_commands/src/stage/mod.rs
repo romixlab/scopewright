@@ -1,7 +1,7 @@
 //! The stage of the start page: a script plays there without a click, on a session of its own that is never saved
 //! (SCR-13).
 //!
-//! The session is a [Commands] of its own: its actors, its tapes in RAM, its tiles, no folder, no hub and no other
+//! The session is that of an app of its own: its actors, its tapes in RAM, its tiles, no folder, no hub and no other
 //! project. Of the commands only a closed list passes ([bounds]), each call held to it as it is made. The script has a share
 //! of the processor ([Pace]), which its analyses' work counts towards too.
 //!
@@ -10,20 +10,12 @@
 
 mod bounds;
 mod desk;
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests;
 
-use crate::limits;
 pub use bounds::{COMMANDS_MAX, STAGE_TILES_MAX, STAGE_TRACKS_MAX};
 pub use desk::StageDesk;
 
-use crate::commands::Commands;
-use crate::limits::Limits;
-use crate::memory;
-use crate::process::Process;
-use crate::script_demo::DemoTime;
-use crate::served::Served;
-use crate::state::{Common, Session};
+use crate::host::DemoHost;
+use crate::tried::DemoTime;
 use bounds::{Bounded, Bounds};
 use core::convert::Infallible;
 use core::pin::Pin;
@@ -32,21 +24,19 @@ use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Connection, Settings, Trust};
-use sw_api::ScopewrightByPath;
-use sw_api_types::{SessionId, SessionSpan, SessionTime};
+use sw_api_types::{SessionSpan, SessionTime};
+use sw_layout_commands::LayoutSession as _;
+use sw_recording::RecordHost;
 use sw_script::pace::Turn;
 use sw_script::{Allowance, Api, AtEnd, Limits as RunLimits, NewRun, Pace, RunOf, Share, Started, Table, check};
 use sw_script_api::{ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunStateOwned, ScriptUse, TextPlace};
-use sw_script_track::{StartKeeper, Tried, checked_page};
+use sw_script_track::checked_page;
 use sw_scripts::NO_LANGUAGE;
-use sw_session::Tapes;
-use sw_session_clock::SessionClock;
 use sw_session_host::host::{Clock, Tasks};
 use sw_session_host::lock::locked;
-use sw_settings::MemoryFull;
+use wire_weaver::by_path::ByPath;
 use wire_weaver::call::{BoxFuture, Error};
-use ww_api::prelude::MaxLen;
-use ww_si::{Count, Nanos, Secs};
+use ww_si::Nanos;
 
 /// How long one pass takes.
 pub const PASS: SessionSpan = SessionSpan::new(300_000_000_000);
@@ -56,7 +46,7 @@ const TICK: SessionSpan = SessionSpan::new(1_000_000_000);
 const UNSEEN_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
 
 /// Most bytes the script and its analyses put into the session, and the session holds.
-const DATA_MAX: u64 = 64_000_000;
+pub const STAGE_DATA_MAX: u64 = 64_000_000;
 
 /// How much of the processor the script and its analyses may take: 10 % of one core over 10 s, the first 3 s free. A stretch
 /// without a command or a wait ends by the steps of the run's limits; the longest one here is for a slow machine.
@@ -76,25 +66,43 @@ const NAME: &str = "start page";
 const PLAY_TASK: &str = "sw-start-page";
 
 /// What the stage does.
-#[derive(Clone)]
-pub enum StageState {
+pub enum StageState<H: DemoHost> {
     /// The text is checked; nothing plays yet.
     Checks,
     /// The script plays, or it ended by itself and its picture stays until the pass ends.
-    Plays(StageShown),
+    Plays(StageShown<H>),
     /// It stopped, and does not start again by itself.
     Stopped(StageStop),
 }
 
 /// The session a pass plays on, for the window that draws it.
-#[derive(Clone)]
-pub struct StageShown {
+pub struct StageShown<H: DemoHost> {
     /// Which pass it is, from 1: each has another session.
     pub pass: u32,
-    /// The session.
-    pub commands: Commands,
+    /// The commands of its session.
+    pub commands: H::Commands,
     /// Its tiles.
-    pub desk: Arc<StageDesk>,
+    pub desk: Arc<StageDesk<H>>,
+}
+
+impl<H: DemoHost> Clone for StageState<H> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Checks => Self::Checks,
+            Self::Plays(shown) => Self::Plays(shown.clone()),
+            Self::Stopped(stop) => Self::Stopped(stop.clone()),
+        }
+    }
+}
+
+impl<H: DemoHost> Clone for StageShown<H> {
+    fn clone(&self) -> Self {
+        Self {
+            pass: self.pass,
+            commands: self.commands.clone(),
+            desk: Arc::clone(&self.desk),
+        }
+    }
 }
 
 /// Why the page stopped.
@@ -113,16 +121,16 @@ impl StageStop {
 }
 
 /// Plays a start page until it drops: then its script, its analyses and its session end.
-pub struct StartStage {
-    shared: Arc<Shared>,
+pub struct StartStage<H: DemoHost> {
+    shared: Arc<Shared<H>>,
     /// Dropped with the stage, which the task hears.
     _here: oneshot::Sender<()>,
 }
 
-struct Shared {
-    process: Arc<Process>,
+struct Shared<H: DemoHost> {
+    process: Arc<H>,
     text: String,
-    state: Mutex<StageState>,
+    state: Mutex<StageState<H>>,
     pass: AtomicU32,
     /// When the page was last drawn.
     drawn: AtomicI64,
@@ -133,10 +141,10 @@ struct Shared {
     wake: Box<dyn Fn() + Send + Sync>,
 }
 
-impl StartStage {
+impl<H: DemoHost> StartStage<H> {
     /// What it does now.
     #[must_use]
-    pub fn state(&self) -> StageState {
+    pub fn state(&self) -> StageState<H> {
         locked(&self.shared.state).clone()
     }
 
@@ -144,7 +152,7 @@ impl StartStage {
     /// the script is held, so a page nobody sees costs nothing.
     pub fn drawn(&self) {
         let shared = &self.shared;
-        shared.drawn.store(shared.process.clock.now().raw(), Ordering::Release);
+        shared.drawn.store(RecordHost::clock(&*shared.process).now().raw(), Ordering::Release);
         if shared.is_held.load(Ordering::Acquire) && !shared.is_paused.load(Ordering::Acquire) {
             shared.hold(false);
         }
@@ -163,15 +171,15 @@ impl StartStage {
     }
 }
 
-impl Drop for StartStage {
+impl<H: DemoHost> Drop for StartStage<H> {
     fn drop(&mut self) {
         // the task ends the session; what is shown of it goes at once
         *locked(&self.shared.state) = StageState::Checks;
     }
 }
 
-impl Shared {
-    fn set(&self, state: StageState) {
+impl<H: DemoHost> Shared<H> {
+    fn set(&self, state: StageState<H>) {
         *locked(&self.state) = state;
         (self.wake)();
     }
@@ -180,12 +188,12 @@ impl Shared {
     fn hold(&self, is_held: bool) {
         self.is_held.store(is_held, Ordering::Release);
         let shown = match &*locked(&self.state) {
-            StageState::Plays(shown) => Some(shown.commands.clone()),
+            StageState::Plays(shown) => shown.desk.process(),
             StageState::Checks | StageState::Stopped(_) => None,
         };
-        let Some(commands) = shown else { return };
-        let runs = &commands.process.scripts.runs;
-        for run in runs.list(commands.focused()).iter().filter(|run| run.ended.is_none()) {
+        let Some(process) = shown else { return };
+        let runs = &process.scripting().runs;
+        for run in runs.list(process.session_id_of(Connection::LOCAL)).iter().filter(|run| run.ended.is_none()) {
             // one that ended since is not there any more
             let _ = runs.pause(run.run, is_held);
         }
@@ -197,10 +205,10 @@ impl Shared {
     }
 
     /// Checks the text on the first scene; that scene with what each pass starts.
-    async fn ready(&self) -> Result<(Scene, Starts), StageStop> {
+    async fn ready(&self) -> Result<(Scene<H>, Starts), StageStop> {
         let of = |error: Error| StageStop::of(&error);
-        let language = self.process.scripts.language().ok_or_else(|| of(Error::unavailable(NO_LANGUAGE)))?;
-        let scene = Scene::open(&self.process).map_err(of)?;
+        let language = self.process.scripting().language().ok_or_else(|| of(Error::unavailable(NO_LANGUAGE)))?;
+        let scene = Scene::open(&*self.process).map_err(of)?;
         // the commands as the script has them: without a device
         let table = scene.api().table().await.map_err(of)?;
         let (table, checked) = checked_page(&*self.process, &language, self.text.clone(), table).await.map_err(of)?;
@@ -227,17 +235,17 @@ impl Shared {
             // paused while the text was checked, or while one pass followed another: the first look at the pass holds it
             self.set(StageState::Plays(StageShown {
                 pass,
-                commands: scene.commands.of_page(),
+                commands: scene.process.commands(Connection::LOCAL),
                 desk: scene.desk.clone(),
             }));
             self.passed(&scene, run).await?;
-            scene = Scene::open(&self.process).map_err(of)?;
+            scene = Scene::open(&*self.process).map_err(of)?;
         }
     }
 
     /// Waits for the end of the pass in which `run` plays on `scene`.
-    async fn passed(&self, scene: &Scene, run: ScriptRunId) -> Result<(), StageStop> {
-        let (clock, runs) = (&self.process.clock, &scene.commands.process.scripts.runs);
+    async fn passed(&self, scene: &Scene<H>, run: ScriptRunId) -> Result<(), StageStop> {
+        let (clock, runs) = (RecordHost::clock(&*self.process), &scene.process.scripting().runs);
         let end = clock.now() + PASS;
         let mut follow = runs.follow(run);
         loop {
@@ -282,58 +290,55 @@ async fn to_the_end(follow: Option<&mut sw_script::Follow>) {
 }
 
 /// The session of one pass. Dropping it ends the script on it, then the session.
-struct Scene {
-    /// The commands as the script calls them.
-    commands: Commands,
-    desk: Arc<StageDesk>,
-    bounds: Arc<Bounds>,
+pub struct Scene<H: DemoHost> {
+    /// The app it is the only session of.
+    pub process: Arc<H>,
+    desk: Arc<StageDesk<H>>,
+    bounds: Arc<Bounds<H>>,
     pace: Arc<Pace>,
 }
 
-impl Drop for Scene {
+impl<H: DemoHost> Drop for Scene<H> {
     fn drop(&mut self) {
         // the script first, while it is still somebody: a quit waits for its end
-        self.commands.quit();
-        self.commands.process.actors.leave(SCRIPT);
+        self.process.quit();
+        RecordHost::actors(&*self.process).leave(SCRIPT);
     }
 }
 
-impl Scene {
+impl<H: DemoHost> Scene<H> {
     /// A new session for a script that runs without a click.
-    fn open(process: &Process) -> Result<Self, Error> {
+    ///
+    /// # Errors
+    ///
+    /// When the session does not open.
+    pub fn open(process: &H) -> Result<Self, Error> {
         let not_open = |why: String| Error::unavailable(format!("the start page's session did not open: {why}"));
-        let clock = process.clock.clone();
+        let clock = RecordHost::clock(process).clone();
         let now = clock.now();
         let pace = Arc::new(Pace::new(ALLOWED));
         let tasks = Arc::new(Metered {
-            rest: process.tasks.clone(),
+            rest: RecordHost::tasks(process).clone(),
             meter: Meter { pace: pace.clone(), clock: clock.clone() },
         });
         let actors = Actors::new(NAME, Settings::default(), now).map_err(|error| not_open(error.to_string()))?;
-        let limits = limits(&locked(&process.limits));
-        let common = Common::new(Arc::new(actors), clock.clone(), tasks, limits);
-        let mut commands = Commands::of_stage(&common, process, &limits).map_err(|error| not_open(error.to_string()))?;
-        commands.caller = SCRIPT;
-        let desk = StageDesk::new(&commands.process);
+        let stage = process.stage(Arc::new(actors), tasks, NAME).map_err(not_open)?;
+        let desk = StageDesk::new(&stage);
         // from here on a failure closes the session as it drops
         let scene = Self {
-            bounds: Arc::new(Bounds::new(&commands.process, desk.clone())),
-            commands,
+            bounds: Arc::new(Bounds::new(&stage, desk.clone())),
+            process: stage,
             desk,
             pace,
         };
-        scene.commands.set_widget_kinds(sw_script::unasked::WIDGETS.iter().map(|kind| (*kind).to_owned()));
-        scene.commands.use_tiler(scene.desk.clone());
+        locked(scene.process.layout()).set_kinds(sw_script::unasked::WIDGETS.iter().map(|kind| (*kind).to_owned()));
+        locked(scene.process.tiling()).tiler = Some(scene.desk.clone());
         scene.desk.follow();
-        // a filter of CAN frames reads their identifiers with them
-        let snapshots = *locked(&process.snapshots);
-        *locked(&scene.commands.process.snapshots) = snapshots;
-        let actors = &scene.commands.process.actors;
-        let script = actors
+        let script = RecordHost::actors(&*scene.process)
             .join_script(SCRIPT, Connection::LOCAL, (NAME, Trust::Every), now)
             .map_err(|error| not_open(error.to_string()))?;
         // the view of its own stage is the script's to move, also after the person scrolled in it
-        let session = scene.commands.process.focused();
+        let session = scene.process.shown_on(Connection::LOCAL, None);
         session.view().follow_lasting(script).map_err(|error| not_open(error.to_string()))?;
         Ok(scene)
     }
@@ -351,22 +356,22 @@ impl Scene {
     }
 
     /// The commands by path, as the script reaches them.
-    fn api(&self) -> Api {
-        Api::new(Arc::new(self.bounded()), self.commands.caller())
+    pub fn api(&self) -> Api {
+        Api::new(Arc::new(self.bounded()), self.process.caller_on(SCRIPT))
     }
 
-    fn bounded(&self) -> Bounded<ScopewrightByPath<Served>> {
-        let root = ScopewrightByPath::<Served>::new(self.commands.clone().served()).with_api(crate::commands::api());
-        Bounded { root, bounds: self.bounds.clone() }
+    /// The commands by path, each call held to the closed list and the limits.
+    pub fn bounded(&self) -> Bounded<Arc<dyn ByPath>, H> {
+        Bounded { root: self.process.by_path(SCRIPT), bounds: self.bounds.clone() }
     }
 
     /// Starts the script `text` on it, among the runs of this session alone: it takes none of the places of the person's.
     fn start(&self, (text, language, table): Starts) -> Result<ScriptRunId, Error> {
-        let process = &self.commands.process;
-        let actor = process.actors.me(SCRIPT).map_err(|error| Error::denied(error.to_string()))?.id;
+        let process = &self.process;
+        let actor = RecordHost::actors(&**process).me(SCRIPT).map_err(|error| Error::denied(error.to_string()))?.id;
         let new = NewRun {
             of: RunOf {
-                session: self.commands.focused(),
+                session: process.session_id_of(SCRIPT),
                 script: ScriptId(0),
                 revision: ScriptRevision(0),
                 used_as: ScriptUse::Program,
@@ -378,7 +383,7 @@ impl Scene {
             language,
             api: self.api(),
             table,
-            time: Arc::new(DemoTime(process.clock.clone())),
+            time: Arc::new(DemoTime(RecordHost::clock(&**process).clone())),
             limits: RunLimits::default().of_a_start_page(),
             // the session goes with it
             at_end: AtEnd::Nothing,
@@ -389,29 +394,18 @@ impl Scene {
             output_folder: None,
             keep: Box::new(()),
         };
-        let Started(run) = process.scripts.runs.start(new).map_err(|error| Error::unavailable(error.to_string()))?;
+        let Started(run) = process.scripting().runs.start(new).map_err(|error| Error::unavailable(error.to_string()))?;
         Ok(run)
-    }
-}
-
-/// The limits of the stage's session: nothing of it reaches a disk.
-fn limits(own: &Limits) -> Limits {
-    Limits {
-        spill_bytes: None,
-        spill_idle: None,
-        memory_max: Count::new(DATA_MAX),
-        memory_full: MemoryFull::Stop,
-        memory_warn: Secs::new(0),
-        added_max: Count::new(DATA_MAX),
-        untitled_keep: own.untitled_keep,
     }
 }
 
 /// Adds the time of a piece of work to a pace.
 #[derive(Clone)]
-struct Meter {
-    pace: Arc<Pace>,
-    clock: Arc<dyn Clock>,
+pub struct Meter {
+    /// The pace.
+    pub pace: Arc<Pace>,
+    /// What tells the time the work took.
+    pub clock: Arc<dyn Clock>,
 }
 
 impl Meter {
@@ -425,9 +419,11 @@ impl Meter {
 }
 
 /// The background work of the stage's session, its analyses above all: each piece counts as work of the script.
-struct Metered {
-    rest: Arc<dyn Tasks>,
-    meter: Meter,
+pub struct Metered {
+    /// What runs the work.
+    pub rest: Arc<dyn Tasks>,
+    /// What measures it.
+    pub meter: Meter,
 }
 
 impl Tasks for Metered {
@@ -465,46 +461,17 @@ impl Future for Measured {
     }
 }
 
-impl Commands {
-    /// The commands of a stage over `process`. Its session has a number no session of the person's has: windows keep what
-    /// they show by it.
-    fn of_stage(common: &Common, process: &Process, limits: &Limits) -> Result<Self, sw_capture::CaptureError> {
-        let (record, clock) = (process.record, &process.clock);
-        let id: SessionId = process.start_desk.next_stage();
-        let captures = limits::store(limits, record, SessionClock::new(record, clock.wall_zero()))?;
-        let name = MaxLen::new(NAME.to_owned()).expect("the name is short");
-        let first = Session::new(common.clone(), (id, name), Tapes::new(captures, record), record, None);
-        first.ensure_colour(&[]);
-        let process = Process::new(common, record, first);
-        memory::keep(&process.focused());
-        Ok(Self { process, caller: Connection::LOCAL, project: None })
-    }
-
-    /// The same session as the window that shows it calls it.
-    fn of_page(&self) -> Self {
-        Self { caller: Connection::LOCAL, ..self.clone() }
-    }
-
-    /// Keeps the start page of this PC in `keeper` (SCR-13).
-    pub fn use_start_keeper(&self, keeper: Arc<dyn StartKeeper>) {
-        self.process.start_desk.use_keeper(keeper);
-    }
-
-    /// The start page that was last asked to be tried out.
-    #[must_use]
-    pub fn start_tried(&self) -> Option<Tried> {
-        self.process.start_desk.tried()
-    }
-
-    /// Plays the script `text` as a start page until the answer drops; `wake` is called when its [StartStage::state] changed.
-    pub fn play_start_page(&self, text: String, wake: impl Fn() + Send + Sync + 'static) -> StartStage {
+impl<H: DemoHost> StartStage<H> {
+    /// Plays the script `text` as a start page on a stage of `process` until the answer drops; `wake` is called when its [Self::state]
+    /// changed.
+    pub fn play(process: &Arc<H>, text: String, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let (here, gone) = oneshot::channel::<()>();
         let shared = Arc::new(Shared {
-            process: self.process.clone(),
+            process: Arc::clone(process),
             text,
             state: Mutex::new(StageState::Checks),
             pass: AtomicU32::new(0),
-            drawn: AtomicI64::new(self.process.clock.now().raw()),
+            drawn: AtomicI64::new(RecordHost::clock(&**process).now().raw()),
             is_held: AtomicBool::new(false),
             is_paused: AtomicBool::new(false),
             wake: Box::new(wake),
@@ -523,10 +490,10 @@ impl Commands {
                 }
             }
         };
-        if let Err(error) = self.process.tasks.spawn(PLAY_TASK, Box::pin(play)) {
+        if let Err(error) = RecordHost::tasks(&**process).spawn(PLAY_TASK, Box::pin(play)) {
             let message = format!("the start page did not start: {error}");
             shared.set(StageState::Stopped(StageStop { at: None, message }));
         }
-        StartStage { shared, _here: here }
+        Self { shared, _here: here }
     }
 }

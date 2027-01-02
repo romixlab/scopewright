@@ -4,13 +4,14 @@
 //! The scenes still come onto the timeline in one order: a part makes its tracks only after those before it made theirs
 //! ([Turns]). Where the app has no room for all the runs, the last ones start as others end.
 
-use crate::process::Process;
+use crate::host::DemoHost;
 use core::future::poll_fn;
 use core::task::{Poll, Waker};
 use std::pin::pin;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_demo::Take;
+use sw_recording::RecordHost;
 use sw_script::shipped::DEMO_DATA;
 use sw_script::{Follow, NewRun, StartError, Started, Time};
 use sw_script_api::{RunProgress, ScriptRunId, ScriptRunOwned, ScriptRunStateOwned};
@@ -57,7 +58,7 @@ impl Time for StillTime {
 
 /// Which parts made their tracks, or ended: the next one waits for all before it.
 #[derive(Default)]
-pub(crate) struct Turns(Mutex<Passed>);
+pub struct Turns(Mutex<Passed>);
 
 #[derive(Default)]
 struct Passed {
@@ -113,31 +114,31 @@ struct Run {
 }
 
 /// The runs of the parts; those still going are stopped when nobody waits for them any more.
-pub(crate) struct Parts<'a> {
-    process: &'a Arc<Process>,
+pub(crate) struct Parts<'a, H: DemoHost> {
+    process: &'a Arc<H>,
     turns: Arc<Turns>,
     /// Those that started, in the order of the parts.
     runs: Vec<Run>,
 }
 
-impl Drop for Parts<'_> {
+impl<H: DemoHost> Drop for Parts<'_, H> {
     fn drop(&mut self) {
         for run in &self.runs {
             // one that ended stays as it ended
-            let _ = self.process.scripts.runs.stop(run.id);
+            let _ = self.process.scripting().runs.stop(run.id);
         }
     }
 }
 
-impl<'a> Parts<'a> {
-    pub(crate) fn new(process: &'a Arc<Process>, turns: Arc<Turns>) -> Self {
+impl<'a, H: DemoHost> Parts<'a, H> {
+    pub(crate) fn new(process: &'a Arc<H>, turns: Arc<Turns>) -> Self {
         Self { process, turns, runs: Vec::with_capacity(PARTS) }
     }
 
     /// Runs each part as `new` makes its run, and waits for their end, which `watch` is told of. They stop when it is
     /// cancelled, after [TIME_MAX], and when one fails.
     pub(crate) async fn run(&mut self, new: impl Fn(usize) -> NewRun, watch: &mut impl Watch) -> Result<(), Error> {
-        let clock = &self.process.clock;
+        let clock = RecordHost::clock(&**self.process);
         let until = clock.now() + TIME_MAX;
         loop {
             self.start(&new)?;
@@ -161,7 +162,7 @@ impl<'a> Parts<'a> {
 
     /// Starts the parts not started yet, as far as the app has room for more runs.
     fn start(&mut self, new: &impl Fn(usize) -> NewRun) -> Result<(), Error> {
-        let runs = &self.process.scripts.runs;
+        let runs = &self.process.scripting().runs;
         while self.runs.len() < PARTS {
             match runs.start(new(self.runs.len())) {
                 Ok(Started(id)) => self.runs.push(Run { id, follow: runs.follow(id), has_ended: false }),
@@ -177,7 +178,7 @@ impl<'a> Parts<'a> {
     fn look(&mut self, watch: &mut impl Watch) -> Result<(usize, Permille<u16>), Error> {
         let (mut ended, mut done) = (0, 0);
         for (part, run) in self.runs.iter_mut().enumerate() {
-            let info = self.process.scripts.runs.status(run.id);
+            let info = self.process.scripting().runs.status(run.id);
             let info = info.ok_or_else(|| Error::internal("a run of the demo's script is gone"))?;
             if info.ended.is_some() {
                 if !run.has_ended {

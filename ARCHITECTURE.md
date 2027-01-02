@@ -251,6 +251,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_clip`](crates/commands/sw_clip) | commands | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_commands`](crates/commands/sw_commands) | commands | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_data_commands`](crates/commands/sw_data_commands) | commands | The data area of the command API: the entries, tables, files, imports, steps, recipes, settings and places of a project, and which of its calls ask the person |
+| [`sw_demo_commands`](crates/commands/sw_demo_commands) | commands | The demos of the command API: the project session.demo fills, its pretend dongle, a script tried on one, and the stage a start page plays on |
 | [`sw_layout_commands`](crates/commands/sw_layout_commands) | commands | The layouts area of the command API: saved layouts, the widgets and tiles of the windows, XY views and panel lanes, and what a tour of scripts changes of them |
 | [`sw_library`](crates/commands/sw_library) | commands | The library as the commands serve it: the decoders and register maps the app knows, the pictures of boards, and the I2C lists saved per bus |
 | [`sw_links`](crates/commands/sw_links) | commands | The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent |

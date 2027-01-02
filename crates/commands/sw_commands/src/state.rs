@@ -34,9 +34,6 @@ pub const PRESENCE_WATCHERS_MAX: usize = 16;
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
 
-/// What stays in the process for as long as a session holds it, and goes as the last one lets go of it.
-pub(crate) type Stays = dyn core::any::Any + Send + Sync;
-
 /// What the process counts across its sessions.
 #[derive(Default)]
 pub(crate) struct Counts {
@@ -170,7 +167,7 @@ pub struct Session {
     named: AtomicBool,
     pub(crate) tapes: Mutex<Tapes>,
     /// The demo's pretend dongle, while this session is the demo (PLAT-10).
-    pub(crate) demo: Mutex<Option<Arc<Stays>>>,
+    pub(crate) demo: Mutex<Option<Arc<sw_demo_commands::Stays>>>,
     /// The session shows the demo project (PLAT-60), until that one closes.
     pub(crate) is_demo: AtomicBool,
     /// Where the tour of the demo begins on the timeline, for a demo that came with one (SCR-13).

@@ -490,6 +490,7 @@ sw_calls = { path = "crates/commands/sw_calls" }
 sw_logic_ui = { path = "crates/ui/sw_logic_ui" }
 sw_sound_commands = { path = "crates/commands/sw_sound_commands" }
 sw_layout_commands = { path = "crates/commands/sw_layout_commands" }
+sw_demo_commands = { path = "crates/commands/sw_demo_commands" }
 sw_pose_commands = { path = "crates/commands/sw_pose_commands" }
 sw_data_commands = { path = "crates/commands/sw_data_commands" }
 sw_commands = { path = "crates/commands/sw_commands" }

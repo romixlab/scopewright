@@ -114,16 +114,6 @@ pub(crate) fn not_mounted(error: &MountError) {
     );
 }
 
-/// `what` of the demo went wrong (PLAT-60, PLAT-10), because of `error`: "a scene was not written".
-pub(crate) fn demo_failed(what: &str, error: &dyn core::fmt::Display) {
-    logweaver_marks::warn!(
-        name: "demo.failed",
-        "the demo: {what}: {error}",
-        what: str = what,
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
 /// An export left no file (FILE-15), because of `why`.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn export_failed(why: &str) {

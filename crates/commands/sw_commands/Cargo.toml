@@ -26,6 +26,8 @@ test-support = [
 sw_calls = { workspace = true }
 # the pool the analyses take turns on (PLAT-88)
 sw_compute = { workspace = true }
+# the demos, a script tried on one, and the stage of the start page (PLAT-60, SCR-13)
+sw_demo_commands = { workspace = true }
 # the data area (DATA-1)
 sw_data_commands = { workspace = true }
 # the layouts area (PLAT-9)
@@ -75,8 +77,6 @@ ww_spi = { workspace = true, features = ["std"] }
 sw_dbc = { workspace = true }
 # the formats of files decoders are made from (CAN-6)
 sw_decode = { workspace = true }
-# the start page's scenes, written whole as the demo project (PLAT-60)
-sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 # the session's data written to files of other programs (FILE-15)
 sw_export_programs = { workspace = true }
@@ -98,7 +98,6 @@ sw_devices = { workspace = true }
 # the firmware updates of the devices (DEV-4)
 sw_dfu = { workspace = true }
 sw_tree = { workspace = true }
-sw_devices_api = { workspace = true, features = ["local"] }
 sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the session's jobs and the analyses run as jobs: spectrograms, bursts, rates
@@ -208,6 +207,8 @@ fs4 = { workspace = true }
 web-time = { workspace = true }
 
 [dev-dependencies]
+sw_devices_api = { workspace = true, features = ["local"] }
+sw_demo_commands = { workspace = true, features = ["test-support"] }
 sw_calls = { workspace = true, features = ["test-support"] }
 ww_json = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }

@@ -1,11 +1,11 @@
 //! The gate of the stage, call by call. What a script does there is tested with the language (`sw_script_rhai`).
 
-use super::{Meter, Metered, Scene};
 use crate::commands::Commands;
 use futures_lite::future::block_on;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Settings};
 use sw_api_types::{SessionSpan, SessionTime};
+use sw_demo_commands::gates::{Meter, Metered, Scene};
 use sw_script::pace::Turn;
 use sw_script::{Allowance, CommandKind, Pace, Share, unasked};
 use sw_session_host::host::{Clock, Tasks};
@@ -25,7 +25,7 @@ fn commands() -> Commands {
 #[test]
 fn of_all_commands_of_the_app_only_the_listed_ones_pass_the_gate() {
     let commands = commands();
-    let scene = Scene::open(&commands.process).expect("the stage opens");
+    let scene = Scene::open(&*commands.process).expect("the stage opens");
     let table = block_on(scene.api().table()).expect("the commands are known");
     let methods: Vec<&str> = table
         .iter()
@@ -44,12 +44,12 @@ fn of_all_commands_of_the_app_only_the_listed_ones_pass_the_gate() {
 #[test]
 fn the_stage_has_no_device_and_one_session() {
     let commands = commands();
-    let scene = Scene::open(&commands.process).expect("the stage opens");
+    let scene = Scene::open(&*commands.process).expect("the stage opens");
     let table = block_on(scene.api().table()).expect("the commands are known");
     assert!(table.iter().all(|command| !command.is_of_device));
-    assert_eq!(scene.commands.process.sessions().len(), 1);
+    assert_eq!(scene.process.sessions().len(), 1);
     assert_ne!(
-        scene.commands.focused(),
+        scene.process.focused().id,
         commands.focused(),
         "what a window keeps of one session never meets the other"
     );

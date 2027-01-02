@@ -4,13 +4,12 @@
 //! Each demo session holds a [Stay]. While one lives a task moves the dongle's time on with the clock; the task ends
 //! by itself after the last one is dropped.
 
+use crate::host::{DemoHost, DemoSession, SessionOf, Stays};
 use crate::marks;
-use crate::process::Process;
-use crate::state::{Session, Stays};
 use std::sync::{Arc, Weak};
 use sw_api_types::SessionTime;
 use sw_devices::{DemoDevice, DemoPlug};
-use sw_recording::hub;
+use sw_recording::{RecordHost, hub};
 use sw_session_api::SessionError;
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
@@ -24,19 +23,19 @@ const STEP: Nanos<i64> = Nanos::new(50_000_000);
 const CATCH_UP_MAX: Millis<u32> = Millis::new(1_000);
 
 /// The dongle's stay in the process: dropping it unplugs it and takes its role off the bench.
-pub(crate) struct Stay {
+struct Stay<H: DemoHost> {
     /// `None` once it is unplugged.
     plug: Option<DemoPlug>,
-    process: Weak<Process>,
+    process: Weak<H>,
 }
 
-impl Drop for Stay {
+impl<H: DemoHost> Drop for Stay<H> {
     fn drop(&mut self) {
         let Some(plug) = self.plug.take() else { return };
         let key = plug.key().to_owned();
         let process = self.process.upgrade();
         if let Some(process) = &process {
-            process.devices.close(&key);
+            process.devices().close(&key);
         }
         let role = process.as_ref().and_then(|process| hub::role_of(&**process, &key));
         drop(plug);
@@ -49,11 +48,11 @@ impl Drop for Stay {
 }
 
 /// Plugs the pretend dongle in for `session` and connects it; does nothing where the devices' port has none.
-pub(crate) async fn plug_in(process: &Arc<Process>, session: &Session) -> Result<(), CallError<SessionError>> {
-    let Some(port) = locked(&process.hub).clone() else { return Ok(()) };
+pub(crate) async fn plug_in<H: DemoHost>(process: &Arc<H>, session: &SessionOf<H>) -> Result<(), CallError<SessionError>> {
+    let Some(port) = locked(process.hub()).clone() else { return Ok(()) };
     let Some(plug) = port.plug_demo().await? else { return Ok(()) };
     let (stay, fresh) = {
-        let mut staying = locked(&process.demo);
+        let mut staying = locked(process.staying());
         match staying.as_ref().and_then(Weak::upgrade) {
             Some(stay) => (stay, None),
             None => {
@@ -65,13 +64,11 @@ pub(crate) async fn plug_in(process: &Arc<Process>, session: &Session) -> Result
         }
     };
     // Held first: whatever fails below, the dongle goes with the session.
-    let before = locked(&session.demo).replace(stay);
+    let before = locked(session.dongle()).replace(stay);
     drop(before);
     let Some(device) = fresh else { return Ok(()) };
-    let clock = Arc::clone(&process.common().clock);
-    process
-        .common()
-        .tasks
+    let clock = Arc::clone(RecordHost::clock(&**process));
+    RecordHost::tasks(&**process)
         .spawn(CLOCK_TASK, Box::pin(run(clock, device)))
         .map_err(|error| Error::unavailable(format!("the demo's dongle did not start: {error}")))?;
     hub::connect_found(process, port.as_ref(), plug.key())
@@ -80,8 +77,8 @@ pub(crate) async fn plug_in(process: &Arc<Process>, session: &Session) -> Result
 }
 
 /// Lets go of the dongle `session` holds, if any. Call it with no lock held: the last one unplugs it.
-pub(crate) fn let_go(session: &Session) {
-    let stay = locked(&session.demo).take();
+pub fn let_go(session: &impl DemoSession) {
+    let stay = locked(session.dongle()).take();
     drop(stay);
 }
 

@@ -422,11 +422,11 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn demo(&self, cx: &CallContext, which: Option<DemoKind>) -> Reply<SessionId> {
-        crate::demo::open(self.process, cx, which.unwrap_or(DemoKind::Scenes)).await
+        sw_demo_commands::open(self.process, cx, which.unwrap_or(DemoKind::Scenes)).await
     }
 
     async fn reset_demo(&self, cx: &CallContext) -> Reply<()> {
-        crate::demo_reset::reset(self.process, cx).await
+        sw_demo_commands::reset(self.process, cx).await
     }
 
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
