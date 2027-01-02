@@ -34,11 +34,13 @@ struct Opened {
     is_old: bool,
 }
 
-/// What a lane shares with the rows: the signals it goes on with and the entries of its menu.
+/// What a lane shares with the rows: the signals it goes on with, the entries of its menu, and from where to where each row
+/// reached across it as it was last drawn, in points.
 #[derive(Default)]
 struct Shared {
     signals: Vec<Option<Arc<dyn SignalRead>>>,
     entries: Vec<LaneAction>,
+    across: Vec<[f32; 2]>,
 }
 
 /// A lane as the timeline has it.
@@ -60,6 +62,12 @@ impl BankLanes {
     /// The names of the rows of the lane of `track`; `None` for a lane that is no bank's.
     pub(super) fn names(&self, track: TrackId) -> Option<&[String]> {
         self.shown.get(&track).map(|shown| shown.names.as_slice())
+    }
+
+    /// From where to where each row of the lane of `track` reached across it as it was last drawn, in points. The rows are as
+    /// high as a wire needs, so they end above the edge of a high lane.
+    pub(super) fn across(&self, track: TrackId) -> Vec<[f32; 2]> {
+        self.shown.get(&track).map(|shown| lock(&shown.shared).across.clone()).unwrap_or_default()
     }
 
     /// Has `timeline` show the banks among `lanes` with the rows they have now, and no others.
@@ -273,6 +281,10 @@ impl LaneView for BankLane {
             }
         }
         self.lane.paint(ui, cx, view);
+        let rows = self.lane.logic().map(LogicLane::rows).unwrap_or_default();
+        #[expect(clippy::cast_possible_truncation, reason = "points on screen")]
+        let across = rows.iter().map(|row| [row.across0 as f32, row.across1 as f32]).collect();
+        lock(&self.shared).across = across;
     }
 
     fn logic(&self) -> Option<&LogicLane> {

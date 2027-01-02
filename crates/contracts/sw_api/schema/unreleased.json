@@ -1080,7 +1080,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends. - A packet lane holds the frames of a capture that pass a display filter (NET-7): the packets of one connection. A filter that is none is refused with the place and the reason. - Groups of bursts read a bursts track and the series it was found in (TL-388): a span per burst with its decay time, ring frequency and group. It shows once every burst is measured. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here. - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track reaches it. Over a run still recorded it starts once that ends. One the person gave the network is sent the track's data, so its start counts as a call that sends data out, and nothing else starts it again.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels, its sum or product with a second track, its integral. It follows a run still recorded until that ends. - A packet lane holds the frames of a capture that pass a display filter (NET-7): the packets of one connection. A filter that is none is refused with the place and the reason. - Groups of bursts read a bursts track and the series it was found in (TL-388): a span per burst with its decay time, ring frequency and group. It shows once every burst is measured. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here. - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track reaches it. Over a run still recorded it starts once that ends. One the person gave the network is sent the track's data, so its start counts as a call that sends data out, and nothing else starts it again.",
       "effects": [
         "edit",
         "job"
@@ -1568,6 +1568,430 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.sum": {
+      "description": "Adds series track `second` to series track `track` (TL-283): a track of its own under `track`, over every run placed on it, that follows a recording. `second` is read at the times of `track`, straight between its samples; where it has a gap or does not reach, the result has a gap. Answers the new track, or the one that does this already. Refused with the reason for tracks of two quantities or two clocks, of 2 channels and 3, or that are no series of real numbers held in the project.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "second": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track",
+          "second"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.difference": {
+      "description": "Takes series track `second` from series track `track` (TL-283), read and refused as [Self::sum] says.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "second": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track",
+          "second"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.product": {
+      "description": "Multiplies series track `track` by series track `second` (TL-283), read as [Self::sum] says; any two units go together: volts and amperes give watts.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "second": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track",
+          "second"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.ratio": {
+      "description": "Divides series track `track` by series track `second` (TL-283), read as [Self::sum] says: volts and amperes give ohms. Where `second` is 0 the result has a gap.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "second": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track",
+          "second"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.scale": {
+      "description": "Multiplies each value of series track `track` by `factor` and adds `offset`, in the track's unit (TL-283). Answers the new track, or the one that does this already.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "NaN",
+                  "inf",
+                  "-inf"
+                ]
+              }
+            ],
+            "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "NaN",
+                  "inf",
+                  "-inf"
+                ]
+              }
+            ],
+            "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+          }
+        },
+        "required": [
+          "track",
+          "factor",
+          "offset"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.absolute": {
+      "description": "Makes a track of the values of series track `track` without their sign (TL-283).",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.derivative": {
+      "description": "Makes a track of the change of series track `track` per second (TL-283), from each sample to the next, in its unit by seconds. The first sample and the first after a gap have none.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.integral": {
+      "description": "Makes a track of the running integral of series track `track` over time (TL-283), in its unit times seconds: amperes give coulombs. It is 0 at the first sample and starts at 0 anew after each gap.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TrackRef"
               }
             },
             "required": [
@@ -3325,7 +3749,7 @@
       }
     },
     "session.tapes.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for each bus (CAN-8). An MCAP file (`.mcap`) gives a track for each number and state of its topics, for its log lines and for its CAN buses (FILE-28). A VCD file (`.vcd`) gives a track for each signal of a simulation or a logic analyzer, at most 1,000; `data.import` takes the scopes to read (FILE-38). An FST file (`.fst`) and a GHW file (`.ghw`) of a simulation are read the same way (FILE-40). A capture of sigrok or PulseView (`.sr`) gives a lane for its digital channels and a curve for each analog one; an export of Saleae Logic 2 comes by `data.import` (FILE-39). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for each bus (CAN-8). An MCAP file (`.mcap`) gives a track for each number and state of its topics, for its log lines and for its CAN buses (FILE-28). A VCD file (`.vcd`) gives one bank of the signals of a simulation or a logic analyzer, and a track for each real number, text and event, at most 1,000; one that counts below a nanosecond gives a track for each signal; `data.import` takes the scopes to read (FILE-38). An FST file (`.fst`) and a GHW file (`.ghw`) of a simulation are read the same way (FILE-40). A capture of sigrok or PulseView (`.sr`) gives a bank of its digital channels and a curve for each analog one; an export of Saleae Logic 2 comes by `data.import` (FILE-39). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
       "effects": [
         "edit"
       ],
@@ -5508,6 +5932,161 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/KeptByHand"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.keep_rules.keep_recent": {
+      "description": "Keeps what just happened, as a mark by hand: of every track recorded under a rule, all that its newest part holds now. What comes next goes on as before. Answers the entries that keep it, one for the tracks of a recording: each is undone as any edit, and `let_go` takes it. Refused while no track is recorded under a rule, and while there is nothing yet.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EntryRef"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.keep_rules.kept": {
+      "description": "The stretches of `track` kept past its newest part, in its newest recording under a rule: the oldest first, those alone that start at `from` or later when it is given. An answer of 256 may not be all: ask again from the start of the last one. What was let go is not among them.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/KeptStretchInfo"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.keep_rules.let_go": {
+      "description": "Lets the kept stretch `entry` go, on every track it is of: its data goes for good as any other that is older than the newest part. An undo brings the stretch back whole only as long as the newest part is, a minute for a rule of a minute; what went by then stays gone. Ask the person before you let go of what they or a decoder kept.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/$defs/EntryRef"
+          }
+        },
+        "required": [
+          "entry"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -38080,14 +38659,14 @@
         },
         "before": {
           "type": "string",
-          "description": "How much of the track before such an item stays. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "description": "How much of the track before such an item stays, an hour at most. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
           "x-quantity": "fixed",
           "x-unit": "ns",
           "x-storage": "i64"
         },
         "after": {
           "type": "string",
-          "description": "How much of it after the item stays. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "description": "How much of it after the item stays, an hour at most, and never less than the item is long. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
           "x-quantity": "fixed",
           "x-unit": "ns",
           "x-storage": "i64"
@@ -38106,15 +38685,15 @@
       "oneOf": [
         {
           "const": "KeptWhileRecording",
-          "description": "What is kept, while the session is recorded to disk. Without that nothing is written by itself."
+          "description": "What is kept, while the session is recorded to disk. A project in a file holds the newest part there too, which `KeepHeld::writes_window` tells."
         },
         {
           "const": "Nothing",
-          "description": "Nothing."
+          "description": "Nothing: for a project in memory. Refused in a project that lies in a file; a rule set before it did has no effect there."
         },
         {
           "const": "Everything",
-          "description": "The newest part too: all of the track is written once."
+          "description": "The newest part too."
         },
         {
           "type": "string",
@@ -38122,7 +38701,7 @@
           "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
-      "description": "What of a track with a rule is written to disk.",
+      "description": "What of a track with a rule is written to disk.  A project in memory writes nothing by itself. One in a file writes all it records, and deletes from the disk what the rule lets go of: the newest part, what waits and what is kept lie there, and no more. A file recorded under a rule opens only in a Scopewright that knows of rules.",
       "title": "KeepDisk"
     },
     "KeepFull": {
@@ -38218,6 +38797,10 @@
         "is_stopped": {
           "type": "boolean",
           "description": "The recording stopped, as a reader hung and the rule says to stop then."
+        },
+        "writes_window": {
+          "type": "boolean",
+          "description": "The newest part lies on the disk too, though the rule asks for the kept parts alone: the project is in a file."
         }
       },
       "required": [
@@ -38231,7 +38814,8 @@
         "unread",
         "not_kept",
         "readers",
-        "is_stopped"
+        "is_stopped",
+        "writes_window"
       ],
       "additionalProperties": false,
       "description": "What a track with a rule holds, and what went of it.",
@@ -38260,7 +38844,7 @@
       "oneOf": [
         {
           "const": "Errors",
-          "description": "Those that tell of trouble: a framing error, an address nobody answered, a value a check calls bad."
+          "description": "Those that a decoder attached to the track marks as errors: a framing error, an address nobody answered, a value a check calls bad. Without a decoder attached nothing yields errors, and the rule keeps the newest part alone."
         },
         {
           "type": "object",
@@ -38280,6 +38864,10 @@
         {
           "const": "Markers",
           "description": "The markers a person or an agent sets while the track is recorded: a mark by hand."
+        },
+        {
+          "const": "Warnings",
+          "description": "Those that a decoder attached to the track marks as warnings, such as a command cancelled, and errors too."
         },
         {
           "type": "string",
@@ -38400,7 +38988,7 @@
         },
         "disk": {
           "$ref": "#/$defs/KeepDisk",
-          "description": "What of the track is written to disk. Saved with the rule; it has no effect yet: a project on the disk keeps all of it."
+          "description": "What of the track is written to disk."
         }
       },
       "required": [
@@ -38468,7 +39056,7 @@
         },
         {
           "const": "OnDisk",
-          "description": "The project lies on the disk, where nothing is let go of yet: the track is held whole."
+          "description": "The track is held whole, as the rule cannot work in files: it wants nothing on the disk and the project lies in one, or the project was moved from memory to a file as memory ran short."
         },
         {
           "type": "string",
@@ -38589,6 +39177,55 @@
       ],
       "description": "Where a session's data lies (PLAT-8).",
       "title": "Kept"
+    },
+    "KeptBy": {
+      "oneOf": [
+        {
+          "const": "Hand",
+          "description": "A person or an agent, with `keep`, `keep_recent`, a marker or in the lane."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Decoder": {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Decoder"
+          ],
+          "additionalProperties": false,
+          "description": "A decoder, by its name: for what it found."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Trigger": {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Trigger"
+          ],
+          "additionalProperties": false,
+          "description": "A trigger, by its name."
+        },
+        {
+          "const": "Others",
+          "description": "One of many, whose name was not kept."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What asked to keep a stretch.",
+      "title": "KeptBy"
     },
     "KeptByHand": {
       "type": "object",
@@ -38791,6 +39428,60 @@
       "additionalProperties": false,
       "description": "A release kept on disk.",
       "title": "KeptRelease"
+    },
+    "KeptStretchInfo": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "The entry that keeps it, which `let_go` takes."
+        },
+        "range": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "What of the track is kept, its margins in it. It may reach past what is recorded yet."
+        },
+        "by": {
+          "$ref": "#/$defs/KeptBy",
+          "description": "What asked for it."
+        },
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who made the entry: the app for a decoder."
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemRef"
+            }
+          ],
+          "description": "The item it is kept for, such as an error of a decoder."
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Why, for people."
+        }
+      },
+      "required": [
+        "entry",
+        "range",
+        "by",
+        "actor"
+      ],
+      "additionalProperties": false,
+      "description": "A stretch of a track that is kept past the newest part.",
+      "title": "KeptStretchInfo"
     },
     "KindFilter": {
       "oneOf": [
@@ -42912,6 +43603,120 @@
           "description": "One channel, as it is, by its number from 0."
         },
         {
+          "type": "object",
+          "properties": {
+            "Sum": {
+              "$ref": "#/$defs/TrackId"
+            }
+          },
+          "required": [
+            "Sum"
+          ],
+          "additionalProperties": false,
+          "description": "The track and a second one. Of two tracks the second is read at the times of the first, straight between its samples; where it has a gap or does not reach, the result has a gap. Both measure the same quantity."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Difference": {
+              "$ref": "#/$defs/TrackId"
+            }
+          },
+          "required": [
+            "Difference"
+          ],
+          "additionalProperties": false,
+          "description": "The track less a second one of the same quantity."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Product": {
+              "$ref": "#/$defs/TrackId"
+            }
+          },
+          "required": [
+            "Product"
+          ],
+          "additionalProperties": false,
+          "description": "The track times a second one: volts and amperes give watts."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ratio": {
+              "$ref": "#/$defs/TrackId"
+            }
+          },
+          "required": [
+            "Ratio"
+          ],
+          "additionalProperties": false,
+          "description": "The track by a second one: volts and amperes give ohms. A gap where the second is 0."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Scale": {
+              "type": "object",
+              "properties": {
+                "factor": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "NaN",
+                        "inf",
+                        "-inf"
+                      ]
+                    }
+                  ],
+                  "description": "What each value is multiplied by. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+                },
+                "offset": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "NaN",
+                        "inf",
+                        "-inf"
+                      ]
+                    }
+                  ],
+                  "description": "What is added after, in the track's unit. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+                }
+              },
+              "required": [
+                "factor",
+                "offset"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Scale"
+          ],
+          "additionalProperties": false,
+          "description": "The track times `factor`, and `offset` more."
+        },
+        {
+          "const": "Absolute",
+          "description": "The track's values without their sign."
+        },
+        {
+          "const": "Derivative",
+          "description": "The change from each sample to the next, per second."
+        },
+        {
+          "const": "Integral",
+          "description": "The area under the track over time, in its unit times seconds: 0 at the first sample, and anew after each gap."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -42966,7 +43771,18 @@
         },
         "output": {
           "$ref": "#/$defs/TrackRef",
-          "description": "Its series track, of the input's element and rate, added with the result's run. Its `tape` is the result's own run, which `session.tapes.list` does not list."
+          "description": "Its series track, of the input's rate, added with the result's run: of the input's element for a channel, else of 64-bit floats. Its `tape` is the result's own run, which `session.tapes.list` does not list."
+        },
+        "second": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackRef"
+            }
+          ],
+          "description": "The second track it reads, in the run that is read beside `input`; `None` for an operator of one."
         }
       },
       "required": [
@@ -42998,7 +43814,7 @@
               "description": "At most 64 bytes of UTF-8."
             }
           ],
-          "description": "The track's label, its lane's title: \"Mic · channel 1\". `None`: the input's label and \"channel\" with its number from 1."
+          "description": "The track's label, its lane's title: \"Mic · channel 1\". `None`: the input's label and what the operator makes of it, such as \"channel\" with its number from 1."
         }
       },
       "required": [

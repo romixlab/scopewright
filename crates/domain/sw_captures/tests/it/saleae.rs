@@ -1,7 +1,7 @@
 //! Exports of Logic 2, read by the reader of the app.
 
 use crate::made::{ANALOG_CSV, DIGITAL_CSV, analog, analog_runs, digital, digital_runs};
-use crate::recorded::{bank, known, labels, left_out, levels, names, notes, period, read, refused, unit, volts};
+use crate::recorded::{bank, conditions, known, labels, left_out, levels, names, notes, period, read, refused, unit, volts};
 use sw_captures::SALEAE;
 use sw_items::logic::LOGIC_MARK_LABEL;
 
@@ -25,6 +25,20 @@ fn a_binary_file_with_a_rate_keeps_it_and_its_pauses() {
     assert_eq!(bank(&whole, "logic:0").0, 1_000, "a change lies somewhere in the sample before it is seen");
     assert_eq!(levels(&whole, "logic:0"), ["0:0 1000:1 4000:x 1000000:1"]);
     assert_eq!(names(&whole).0, [(0, "reset".to_owned())]);
+}
+
+/// A bank has changes and no samples, so its reader says how the channels were sampled.
+#[test]
+fn a_digital_file_says_its_length_and_its_rate() {
+    let sampled = |rate: f64, length: f64| vec![("sample rate", rate, "Hz"), ("length", length, "s")];
+    // the changes lie on multiples of 500 ns, and the file says no rate
+    let file = digital(1, (0.0, 4e-6), &[1e-6, 2.5e-6]);
+    let whole = read(SALEAE, "digital_3.bin", &file).expect("it reads");
+    assert_eq!(conditions(&whole), sampled(2e6, 4e-6));
+    // 4 us and 2 us, without the pause between them
+    let file = digital_runs(&[(0, 1e6, (0.0, 4e-6), &[1e-6]), (1, 1e6, (1e-3, 1.002e-3), &[])]);
+    let whole = read(SALEAE, "reset.bin", &file).expect("it reads");
+    assert_eq!(conditions(&whole), sampled(1e6, 6e-6));
 }
 
 #[test]
