@@ -6,7 +6,7 @@ summary: A pcap or pcapng file opens with its packets at the times the file give
 code:
   - crates/domain/sw_pcap/src
   - crates/domain/sw_session/src/recorded_items.rs
-  - crates/domain/sw_sound_commands/src/items_file.rs
+  - crates/commands/sw_sound_commands/src/items_file.rs
 tests:
   - crates/domain/sw_pcap/tests/it
   - crates/tests/sw_commands_tests/tests/it/packets.rs

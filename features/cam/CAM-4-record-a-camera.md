@@ -9,9 +9,9 @@ code:
   - crates/domain/sw_take/src
   - crates/domain/sw_session_clock/src/lib.rs
   - crates/domain/sw_recording/src/outside.rs
-  - crates/domain/sw_commands/src/camera_leave.rs
-  - crates/domain/sw_commands/src/camera_inputs.rs
-  - crates/domain/sw_commands/src/camera_record.rs
+  - crates/commands/sw_commands/src/camera_leave.rs
+  - crates/commands/sw_commands/src/camera_inputs.rs
+  - crates/commands/sw_commands/src/camera_record.rs
   - crates/ui/sw_camera_in_ui/src
   - crates/ui/sw_panels/src/preview.rs
   - crates/product/sw_scene_ui/src/pictures/cameras.rs

@@ -7,8 +7,8 @@ related: [TL-384, TL-386, FILE-29, FILE-32, PLAT-87, AI-1]
 code:
   - crates/contracts/sw_session_api/src/orientations.rs
   - crates/domain/sw_turns/src
-  - crates/domain/sw_commands/src/session/orientations.rs
-  - crates/domain/sw_commands/src/turns.rs
+  - crates/commands/sw_commands/src/session/orientations.rs
+  - crates/commands/sw_commands/src/turns.rs
   - crates/domain/sw_data/src/track_settings.rs
   - crates/domain/sw_track_reads/src/numbers.rs
   - crates/ui/sw_models_ui/src

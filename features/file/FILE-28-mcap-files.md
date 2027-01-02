@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_mcap/src/decode
   - crates/domain/sw_mcap/src/container
   - crates/domain/sw_readers/src/importers.rs
-  - crates/domain/sw_sound_commands/src/items_file.rs
+  - crates/commands/sw_sound_commands/src/items_file.rs
 tests:
   - crates/domain/sw_mcap/tests/it/import.rs
   - crates/domain/sw_mcap/tests/it/by_hand.rs

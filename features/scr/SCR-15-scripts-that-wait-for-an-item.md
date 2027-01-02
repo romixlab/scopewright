@@ -7,9 +7,9 @@ code:
   - crates/contracts/sw_items/src/script_entry.rs
   - crates/contracts/sw_script_api/src/entries.rs
   - crates/domain/sw_lane_filter/src/watch.rs
-  - crates/domain/sw_script_track/src/on_item.rs
-  - crates/domain/sw_script_track/src/arming.rs
-  - crates/domain/sw_script_track/src/agreed.rs
+  - crates/commands/sw_script_track/src/on_item.rs
+  - crates/commands/sw_script_track/src/arming.rs
+  - crates/commands/sw_script_track/src/agreed.rs
   - crates/domain/sw_script/examples/entry_item_mark.rhai
   - crates/domain/sw_script/examples/entry_item_tell.rhai
   - crates/domain/sw_script/examples/entry_item_stop.rhai

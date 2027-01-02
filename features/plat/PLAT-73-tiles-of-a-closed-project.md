@@ -6,10 +6,10 @@ summary: Closing a project closes its tiles; a project opened or made replaces a
 code:
   - crates/ui/sw_linked_ui/src/linked.rs
   - crates/product/scopewright/src/window.rs
-  - crates/domain/sw_commands/src/window.rs
-  - crates/domain/sw_commands/src/opening.rs
-  - crates/domain/sw_commands/src/process.rs
-  - crates/domain/sw_commands/src/state.rs
+  - crates/commands/sw_commands/src/window.rs
+  - crates/commands/sw_commands/src/opening.rs
+  - crates/commands/sw_commands/src/process.rs
+  - crates/commands/sw_commands/src/state.rs
 tests:
   - crates/product/scopewright/tests/it/closed_tiles.rs
   - crates/product/scopewright/tests/it/replaced.rs

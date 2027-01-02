@@ -8,7 +8,7 @@ code:
   - crates/product/sw_web_cli
   - crates/tests/sw_web_testkit
   - crates/domain/sw_session_host/src/clock_web.rs
-  - crates/domain/sw_commands/src/page_files.rs
+  - crates/commands/sw_commands/src/page_files.rs
   - crates/domain/sw_devices/src/page.rs
   - crates/product/scopewright/src/app/paged.rs
   - crates/product/scopewright/src/drawing.rs

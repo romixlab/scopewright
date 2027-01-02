@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_waves/src/ghw
   - crates/domain/sw_waves/src/import
   - crates/domain/sw_readers/src/importers.rs
-  - crates/domain/sw_sound_commands/src/items_file.rs
+  - crates/commands/sw_sound_commands/src/items_file.rs
 tests:
   - crates/domain/sw_waves/tests/it
   - crates/domain/sw_readers/tests/it/contract.rs

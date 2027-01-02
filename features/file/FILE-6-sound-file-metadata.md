@@ -5,7 +5,7 @@ status: done
 summary: A sound track keeps what its file said of itself, and its info shows the track as a sound, not a bare series.
 code:
   - crates/domain/sw_sound_files/src/source.rs
-  - crates/domain/sw_sound_commands/src/reading.rs
+  - crates/commands/sw_sound_commands/src/reading.rs
   - crates/ui/sw_timeline_ui/src/notes.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/sound.rs

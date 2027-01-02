@@ -2,7 +2,7 @@
 
 The logic analyzer over the command API (`session.logic`): a capture as a job, from arming the device to its lane.
 
-Layer `domain`, builds for wasm32, no egui. `sw_logic` holds what needs no device.
+Layer `commands`, builds for wasm32, no egui. `sw_logic` holds what needs no device.
 
 - `capabilities` and `sources_with` say what the analyzers can do and where they are; the latter finds the buses of
   `session.spi` too.

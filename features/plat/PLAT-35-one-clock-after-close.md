@@ -4,7 +4,7 @@ title: One clock after close
 status: done
 summary: A session closed after a save went on untitled on the saved project's clock, so the two could not be compared.
 code:
-  - crates/domain/sw_commands/src/closing.rs
+  - crates/commands/sw_commands/src/closing.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/compare.rs
 agents:

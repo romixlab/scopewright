@@ -6,7 +6,7 @@ summary: The channels of an analyzer recorded without an end, until stopped.
 code:
   - crates/contracts/sw_session_api/src/logic.rs
   - crates/domain/sw_logic/src/stream
-  - crates/domain/sw_logic_commands/src/stream.rs
+  - crates/commands/sw_logic_commands/src/stream.rs
 tests:
   - crates/domain/sw_logic/tests/it/corpus_stream.rs
   - crates/tests/sw_commands_tests/tests/it/logic_stream.rs

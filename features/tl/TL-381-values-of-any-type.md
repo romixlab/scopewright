@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_lane_split
   - crates/ui/sw_field_views_ui/src/split
   - crates/contracts/sw_session_api/src/splits.rs
-  - crates/domain/sw_commands/src/session/splits.rs
+  - crates/commands/sw_commands/src/session/splits.rs
 tests:
   - crates/tests/sw_own_types_testkit
   - crates/ui/sw_timeline_ui/tests/it/own_types.rs

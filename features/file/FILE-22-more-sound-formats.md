@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_sound_files/src
   - crates/domain/sw_ogg/src/file.rs
   - crates/domain/sw_sound/src/write.rs
-  - crates/domain/sw_sound_commands/src/file.rs
+  - crates/commands/sw_sound_commands/src/file.rs
   - crates/ui/sw_session_ui/src/open
 tests:
   - crates/domain/sw_sound_files/tests/it

@@ -5,7 +5,7 @@ status: done
 summary: "`session.memory_full` says what a session in RAM does at `session.memory_max`: stop the recording (the default), or drop the oldest data and go on."
 code:
   - crates/domain/sw_session_host/src/fill.rs
-  - crates/domain/sw_commands/src/memory.rs
+  - crates/commands/sw_commands/src/memory.rs
   - crates/ui/sw_session_ui/src/keep/ram.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/memory.rs

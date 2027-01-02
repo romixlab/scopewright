@@ -2,7 +2,7 @@
 
 SPI buses over the command API (`session.spi`).
 
-Layer `domain`, builds for wasm32, no egui. `watch` opens the monitor of a bus and runs as a job until it is cancelled
+Layer `commands`, builds for wasm32, no egui. `watch` opens the monitor of a bus and runs as a job until it is cancelled
 (SPI-2). It never changes how the bus is configured.
 
 - `bus`: finds the bus and opens its monitor. What the device refuses is the answer of the command.

@@ -9,7 +9,7 @@ code:
   - crates/ui/sw_plot_ui/src/others.rs
   - crates/ui/sw_data_ui/src/table/tile.rs
   - crates/ui/sw_data_ui/src/entry.rs
-  - crates/domain/sw_charts/src/table_tiles.rs
+  - crates/commands/sw_charts/src/table_tiles.rs
   - crates/domain/sw_chart_board/src/table.rs
 tests:
   - crates/domain/sw_chart_tables/tests/it

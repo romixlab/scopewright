@@ -5,7 +5,7 @@ status: wip
 summary: Pictures and films show a robot in the pose of each frame's time; a lane shows it as a row of small pictures.
 code:
   - crates/contracts/sw_picture_api/src
-  - crates/domain/sw_pictures/src
+  - crates/commands/sw_pictures/src
   - crates/product/sw_scene_ui/src/offstage.rs
   - crates/ui/sw_export_ui/src/film
   - crates/ui/sw_poses_ui/src/export.rs

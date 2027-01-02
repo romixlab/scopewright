@@ -5,7 +5,7 @@ status: done
 summary: A panel shows a measured value over the last seconds as the timeline draws it, with its lowest and highest value and unit.
 code:
   - crates/ui/sw_lane_ui
-  - crates/domain/sw_layout_commands/src/panel_lanes.rs
+  - crates/commands/sw_layout_commands/src/panel_lanes.rs
   - crates/ui/sw_panels/src/lanes.rs
 related: [REC-25, PWR-2, GPIO-1, DEV-35]
 agents:

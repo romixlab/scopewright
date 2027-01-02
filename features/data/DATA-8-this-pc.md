@@ -5,8 +5,8 @@ status: wip
 summary: Things kept on this PC, outside any project, can be used in every project and copied into one.
 code:
   - crates/domain/sw_places
-  - crates/domain/sw_data_commands/src/places/mod.rs
-  - crates/domain/sw_scripts/src/taken.rs
+  - crates/commands/sw_data_commands/src/places/mod.rs
+  - crates/commands/sw_scripts/src/taken.rs
   - crates/ui/sw_data_ui/src/edit/places.rs
   - crates/ui/sw_data_ui/src/entry.rs
 tests:

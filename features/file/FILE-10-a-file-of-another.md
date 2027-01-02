@@ -6,7 +6,7 @@ summary: "A 32-bit file placed onto a 16-bit track hid the older run behind \"ho
 code:
   - crates/domain/sw_sound/src/import/copy.rs
   - crates/domain/sw_sound/src/widen.rs
-  - crates/domain/sw_sound_commands/src/reading.rs
+  - crates/commands/sw_sound_commands/src/reading.rs
   - crates/domain/sw_session/src/file.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/onto.rs

@@ -6,7 +6,7 @@ summary: Analyse ▸ Filter in a lane's menu asks for a field of the events and 
 code:
   - crates/ui/sw_timeline_ui/src/lane_filters
   - crates/domain/sw_lane_filter/src/fields.rs
-  - crates/domain/sw_commands/src/app_reads.rs
+  - crates/commands/sw_commands/src/app_reads.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/filter_track.rs
   - crates/domain/sw_script_rhai/tests/it/lane_filters.rs

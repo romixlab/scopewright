@@ -15,10 +15,10 @@ code:
   - crates/domain/sw_script_process/src/lib.rs
   - crates/foundation/sw_process/src/lib.rs
   - crates/product/sw_worker/src/main.rs
-  - crates/domain/sw_scripts/src/lib.rs
-  - crates/domain/sw_scripts/src/ending.rs
-  - crates/domain/sw_scripts/src/drafts.rs
-  - crates/domain/sw_scripts/src/names.rs
+  - crates/commands/sw_scripts/src/lib.rs
+  - crates/commands/sw_scripts/src/ending.rs
+  - crates/commands/sw_scripts/src/drafts.rs
+  - crates/commands/sw_scripts/src/names.rs
   - crates/domain/sw_session/src/old_scripts.rs
   - crates/ui/sw_script_ui/src/tile.rs
   - crates/product/sw_script_cli/src
@@ -40,7 +40,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/made/fields.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/tests/sw_commands_tests/tests/it/save_span.rs
-  - crates/domain/sw_clip/src/clip.rs
+  - crates/commands/sw_clip/src/clip.rs
   - crates/tests/sw_commands_tests/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
   - crates/ui/sw_script_ui/tests/it/keeps.rs

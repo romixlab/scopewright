@@ -5,8 +5,8 @@ status: wip
 summary: An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
 code:
   - crates/domain/sw_actors/src/data.rs
-  - crates/domain/sw_data_commands/src/asks.rs
-  - crates/domain/sw_data_commands/src/shown.rs
+  - crates/commands/sw_data_commands/src/asks.rs
+  - crates/commands/sw_data_commands/src/shown.rs
   - crates/domain/sw_script_rhai/src/data.rs
   - crates/foundation/sw_guide/guide/data.md
 tests:

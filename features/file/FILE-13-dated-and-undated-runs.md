@@ -6,9 +6,9 @@ summary: A run is dated, by its file or its device, or undated.
 code:
   - crates/domain/sw_sound/src/made.rs
   - crates/domain/sw_sound_reader/src/start.rs
-  - crates/domain/sw_sound_commands/src/onto.rs
+  - crates/commands/sw_sound_commands/src/onto.rs
   - crates/ui/sw_timeline_ui/src/onto.rs
-  - crates/domain/sw_commands/src/session/mod.rs
+  - crates/commands/sw_commands/src/session/mod.rs
   - crates/domain/sw_capture/src/files.rs
   - crates/domain/sw_session/src/file.rs
   - crates/ui/sw_linked_ui/src/linked.rs

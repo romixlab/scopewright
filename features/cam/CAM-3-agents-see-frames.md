@@ -4,11 +4,11 @@ title: An agent's leave to see frames
 status: wip
 summary: An agent gets no frame of a camera, in a picture, a film or data, until the person lets it see those of a project.
 code:
-  - crates/domain/sw_commands/src/camera.rs
+  - crates/commands/sw_commands/src/camera.rs
   - crates/domain/sw_camera/src/track.rs
-  - crates/domain/sw_commands/src/reaching.rs
-  - crates/domain/sw_commands/src/working.rs
-  - crates/domain/sw_pictures/src/pictures.rs
+  - crates/commands/sw_commands/src/reaching.rs
+  - crates/commands/sw_commands/src/working.rs
+  - crates/commands/sw_pictures/src/pictures.rs
   - crates/domain/sw_areas/src/store.rs
   - crates/product/sw_scene_ui/src/pictures/cameras.rs
 tests:

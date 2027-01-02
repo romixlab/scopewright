@@ -8,14 +8,14 @@ code:
   - crates/domain/sw_session/src/import.rs
   - crates/domain/sw_sound_files/src/file.rs
   - crates/domain/sw_ogg/src
-  - crates/domain/sw_sound_commands/src/sound/mod.rs
+  - crates/commands/sw_sound_commands/src/sound/mod.rs
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_sound/src/track.rs
   - crates/domain/sw_capture/src/shown.rs
   - crates/ui/sw_timeline_ui/src/play.rs
   - crates/domain/sw_track_reads/src/lib.rs
-  - crates/domain/sw_sound_commands/src/reading.rs
-  - crates/domain/sw_commands/src/memory.rs
+  - crates/commands/sw_sound_commands/src/reading.rs
+  - crates/commands/sw_commands/src/memory.rs
   - crates/ui/sw_session_ui/src/open
 tests:
   - crates/tests/sw_sound_import_testkit/tests/it

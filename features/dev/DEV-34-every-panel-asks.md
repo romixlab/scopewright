@@ -6,7 +6,7 @@ summary: A person's destructive, permanent or reset call asks first in every dev
 code:
   - crates/ui/sw_device_panels/src/question.rs
   - crates/ui/sw_device_panels/src/device.rs
-  - crates/domain/sw_commands/src/asking.rs
+  - crates/commands/sw_commands/src/asking.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/asking.rs
   - crates/tests/sw_commands_tests/tests/it/asking.rs

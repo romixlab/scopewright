@@ -9,7 +9,7 @@ code:
   - crates/contracts/sw_session_api/src/fields.rs
   - crates/contracts/sw_items/src/field_view.rs
   - crates/domain/sw_session/src/field_views.rs
-  - crates/domain/sw_commands/src/session/fields.rs
+  - crates/commands/sw_commands/src/session/fields.rs
   - crates/domain/sw_lane_split/src/field.rs
   - crates/ui/sw_fields_ui/src/lib.rs
   - crates/ui/sw_fields_ui/src/item.rs

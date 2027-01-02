@@ -3,7 +3,7 @@
 The `panels` area of the command API: it lists and checks the panel files of a project, reads what their parts show, and sets
 or calls by a part.
 
-Layer `domain`. `PanelsArea` serves the area over a `PanelHost`, the trait through which it reaches the app that serves it.
+Layer `commands`. `PanelsArea` serves the area over a `PanelHost`, the trait through which it reaches the app that serves it.
 `sw_commands` implements that trait and mounts the area behind its gate. What a part shows and why it is off comes from
 `sw_panel_files`, which the tile of a panel draws from too.
 

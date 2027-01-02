@@ -6,8 +6,8 @@ summary: File, Open link… opens a project shared from another PC to look at; n
 code:
   - crates/faces/sw_share/src/join.rs
   - crates/faces/sw_share/src/road.rs
-  - crates/domain/sw_commands/src/share.rs
-  - crates/domain/sw_commands/src/opening.rs
+  - crates/commands/sw_commands/src/share.rs
+  - crates/commands/sw_commands/src/opening.rs
   - crates/ui/sw_share_ui/src/ask.rs
   - crates/ui/sw_share_ui/src/joins.rs
   - crates/product/scopewright/src/links/ask.rs

@@ -10,7 +10,7 @@ code:
   - crates/domain/sw_data/src/seen.rs
   - crates/domain/sw_data/src/outside.rs
   - crates/domain/sw_imports/src/keep.rs
-  - crates/domain/sw_data_commands/src/files.rs
+  - crates/commands/sw_data_commands/src/files.rs
 tests:
   - crates/domain/sw_data/tests/it/files.rs
   - crates/domain/sw_data/tests/it/outside.rs

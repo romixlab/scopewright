@@ -3,7 +3,7 @@
 Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs
 acts on hardware per actor.
 
-Layer `domain`. `Commands` implements the root of `sw_api`; `Commands::served` wraps it behind its `Gate` as
+Layer `commands`. `Commands` implements the root of `sw_api`; `Commands::served` wraps it behind its `Gate` as
 `Served`, the form every caller reaches:
 
 - The gate asks `sw_actors` about each call. It passes the caller's connection, the device's role, the dotted

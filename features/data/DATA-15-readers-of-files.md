@@ -10,7 +10,7 @@ code:
   - crates/domain/sw_data/src/import
   - crates/product/sw_worker/src/import.rs
   - crates/domain/sw_imports/src
-  - crates/domain/sw_data_commands/src/import.rs
+  - crates/commands/sw_data_commands/src/import.rs
   - crates/product/scopewright/src/data_import.rs
   - crates/product/scopewright/src/data_import
 tests:

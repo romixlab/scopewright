@@ -11,5 +11,5 @@ recorded time. It decides who may see what, waits for the app, and writes a pict
 `sw_video` owns the clips and their files, `sw_tiling` says which tile a caller sees, and `sw_areas` keeps the areas a
 person drew.
 
-Layer `domain`, builds for wasm32, where nothing is written and no lane is heard. It reaches the app through
+Layer `commands`, builds for wasm32, where nothing is written and no lane is heard. It reaches the app through
 `PictureHost` and a session through `PicturedSession`. `sw_commands` implements both.

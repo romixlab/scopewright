@@ -4,7 +4,7 @@ title: Open any file
 status: done
 summary: One command opens any file by its extension, from the Open button, File, Open (Ctrl+O), the palette or a drop on the window.
 code:
-  - crates/domain/sw_sound_commands/src/file.rs
+  - crates/commands/sw_sound_commands/src/file.rs
   - crates/domain/sw_sound_reader/src/start.rs
   - crates/ui/sw_timeline_ui/src/hints.rs
   - crates/ui/sw_session_ui/src/open

@@ -4,9 +4,9 @@ title: Untitled recovery
 status: done
 summary: A spilled untitled project stays in `untitled/` after a quit or a crash.
 code:
-  - crates/domain/sw_commands/src/recovery.rs
-  - crates/domain/sw_commands/src/process.rs
-  - crates/domain/sw_commands/src/opening.rs
+  - crates/commands/sw_commands/src/recovery.rs
+  - crates/commands/sw_commands/src/process.rs
+  - crates/commands/sw_commands/src/opening.rs
   - crates/ui/sw_session_ui/src/recover
 tests:
   - crates/tests/sw_commands_tests/tests/it/recover.rs

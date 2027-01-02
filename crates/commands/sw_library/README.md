@@ -6,5 +6,5 @@ of the app, of a project and of this PC, the pictures of boards, and the I2C tra
 `sw_decode`, `sw_regmap`, `sw_pcb` and `sw_i2c` own what is listed; this crate finds it for a caller and answers it page
 by page.
 
-Layer `domain`, builds for wasm32, where no I2C list is saved. It reaches the app through `LibraryHost` and a session
+Layer `commands`, builds for wasm32, where no I2C list is saved. It reaches the app through `LibraryHost` and a session
 through `LibrarySession`. `sw_commands` implements both.

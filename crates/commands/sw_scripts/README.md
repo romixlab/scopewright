@@ -6,5 +6,5 @@ the texts, the checks and the runs themselves; this crate ties them to the sessi
 It also keeps what the person typed into a script and did not save, what is known of scripts on this PC, and what a
 script left on when its project closed.
 
-Layer `domain`, builds for wasm32. It reaches the app through `ScriptHost` and a session through `ScriptedSession`.
+Layer `commands`, builds for wasm32. It reaches the app through `ScriptHost` and a session through `ScriptedSession`.
 `sw_commands` implements both.

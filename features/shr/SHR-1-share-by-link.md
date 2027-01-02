@@ -7,7 +7,7 @@ code:
   - crates/contracts/sw_share_api/src/lib.rs
   - crates/contracts/sw_share_guest_api/src/lib.rs
   - crates/faces/sw_share/src
-  - crates/domain/sw_commands/src/share.rs
+  - crates/commands/sw_commands/src/share.rs
   - crates/foundation/sw_settings/src/share.rs
   - crates/ui/sw_share_ui/src
   - crates/product/scopewright/src/sharing.rs

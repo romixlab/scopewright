@@ -5,8 +5,8 @@ status: wip
 summary: A frame is sent once or again and again, from the panel, a script or an agent.
 code:
   - crates/contracts/sw_session_api/src/can.rs
-  - crates/domain/sw_commands/src/can_calls.rs
-  - crates/domain/sw_commands/src/session/can_acts.rs
+  - crates/commands/sw_commands/src/can_calls.rs
+  - crates/commands/sw_commands/src/session/can_acts.rs
   - crates/domain/sw_recording/src/can_frames.rs
   - crates/domain/sw_recording/src/can_timers.rs
   - crates/ui/sw_can_ui/src/saved.rs

@@ -5,9 +5,9 @@ status: wip
 summary: A random token in the program's environment binds its connection to its tile and name; each call names the open project it is for.
 code:
   - crates/domain/sw_agent/src/token.rs
-  - crates/domain/sw_commands/src/seats.rs
-  - crates/domain/sw_commands/src/working.rs
-  - crates/domain/sw_commands/src/reaching.rs
+  - crates/commands/sw_commands/src/seats.rs
+  - crates/commands/sw_commands/src/working.rs
+  - crates/commands/sw_commands/src/reaching.rs
   - crates/domain/sw_actors/src/registry.rs
   - crates/faces/sw_serve/src/greeting.rs
   - crates/faces/sw_serve/src/bridge.rs
