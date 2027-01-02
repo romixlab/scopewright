@@ -26,7 +26,7 @@ use wire_weaver::shrink_wrap;
 use ww_api::prelude::*;
 use ww_self::signature::Resolve;
 use ww_si::exact_units::Range;
-use ww_si::exact_units::prefix::Deci;
+use ww_si::exact_units::prefix::Centi;
 use ww_si::exact_units::units::{Item, Ratio};
 use ww_si::{Count, Fixed};
 use ww_tape::{ClockNum, Ends, TrackDefOwned, TrackKey, TrackNum, TrackRepeat};
@@ -58,8 +58,8 @@ pub struct Settings {
     pub groups: Option<Count<Item, u8, Range<1, 32>>>,
     /// The fewest bursts of a group. None: from how many bursts there are.
     pub least: Option<Count<Item, u16, Range<2, 1000>>>,
-    /// The greatest distance of a burst to its group.
-    pub reach: Fixed<Ratio, Deci, u16>,
+    /// The greatest distance of a burst to its group, in percent of the usual distance there.
+    pub reach: Fixed<Ratio, Centi, u16>,
     /// The stretch of the input read, on its clock: bursts starting outside it are left out. None: the whole input.
     pub span: Option<TickSpan>,
     /// Which of several such lanes of one input this is: 0 the first.
@@ -120,7 +120,7 @@ impl Settings {
         GroupsAsked {
             groups: self.groups,
             least: self.least,
-            reach: f64::from(self.reach.get()) / 10.0,
+            reach: f64::from(self.reach.get()) / 100.0,
         }
     }
 }

@@ -4,7 +4,7 @@ use crate::JobId;
 use sw_api_types::{TimeRange, TrackRef};
 use ww_api::prelude::*;
 use ww_si::exact_units::Range;
-use ww_si::exact_units::prefix::Deci;
+use ww_si::exact_units::prefix::Centi;
 use ww_si::exact_units::units::Ratio;
 use ww_si::units::{Event, Item};
 use ww_si::{Count, Fixed};
@@ -18,8 +18,8 @@ pub const BURST_GROUP_COUNT_MAX: u8 = 32;
 pub type GroupCount = Count<Item, u8, Range<1, 32>>;
 /// The fewest bursts of a group.
 pub type GroupLeast = Count<Item, u16, Range<2, 1000>>;
-/// A distance in tenths of the usual distance in a group.
-pub type GroupReach = Fixed<Ratio, Deci, u16, Range<10, 1000>>;
+/// A distance in percent of the usual distance in a group: 350 is 3.5 times as far.
+pub type GroupReach = Fixed<Ratio, Centi, u16, Range<100, 10000>>;
 
 /// How the decay of bursts is fitted and how bursts are put into groups.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
@@ -82,7 +82,7 @@ impl BurstGroupsSettings {
         },
         groups: None,
         least: None,
-        reach: GroupReach::bounded(35),
+        reach: GroupReach::bounded(350),
     };
 
     /// Why the settings are refused; `None` when they are taken.
