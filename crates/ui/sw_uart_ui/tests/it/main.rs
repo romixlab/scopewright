@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::RoleOwned;
 use sw_commands::Commands;
+use sw_device_panels::PanelApi;
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
 use sw_session_host::{Clock as _, SystemClock, Threads};
@@ -29,6 +30,7 @@ const ROLE: &str = "portwright0";
 /// The port the terminal drives.
 const PORT: &str = "uart[0]";
 
+mod questions;
 mod tile;
 
 /// A session of the person with one fake Portwright under [ROLE] when `connected`, its library in a scratch folder.
@@ -51,12 +53,17 @@ impl Bench {
     }
 
     fn on(root: Arc<tempfile::TempDir>, connected: bool) -> Self {
+        Self::over((root, FakePortwright::new()), connected)
+    }
+
+    /// The bench of `device`, its library in `root`.
+    fn over((root, device): (Arc<tempfile::TempDir>, FakePortwright), connected: bool) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
         let hub = Arc::new(FakeHub::new());
-        let device = Arc::new(FakePortwright::new());
+        let device = Arc::new(device);
         hub.plug("portwright", "0A1B", device.clone());
         commands.use_hub(hub.clone());
         let api = commands.caller();
@@ -70,7 +77,7 @@ impl Bench {
     /// The terminal of [PORT], settled; its calls run on a manual runtime, settled at the start of each frame.
     fn terminal(&self) -> Harness<'static, TerminalPanel> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-        let api = self.api.clone().promises(runtime);
+        let api = PanelApi::asking_all_on(&self.commands, runtime);
         let panel = TerminalPanel::new(api, ROLE.to_owned(), PORT.to_owned(), SendSettings::default());
         let mut h = sw_ui_testkit::settled(vec2(900.0, 220.0), manual, frame, panel);
         h.run_steps(6);

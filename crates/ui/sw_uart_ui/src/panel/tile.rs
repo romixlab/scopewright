@@ -6,7 +6,7 @@ use crate::receiving::Flow;
 use crate::request::Reach;
 use crate::screen::Piece;
 use egui::{Context, Ui, ViewportCommand};
-use sw_panels::Api;
+use sw_device_panels::PanelApi;
 use sw_uart::kept::Options;
 use sw_uart::screen::{Look, echo, with_ending};
 use ve_terminal::NoLinks;
@@ -77,7 +77,7 @@ impl Status {
 
 impl TerminalPanel {
     /// The terminal of the tile: it sets the line, once told how ([Self::begin_with]), before it hears the port.
-    pub(crate) fn for_tile(api: Api, role: String, port: String) -> Self {
+    pub(crate) fn for_tile(api: PanelApi, role: String, port: String) -> Self {
         let mut panel = Self::new(api, role, port, SendSettings::default());
         panel.lined = Some(Lined { config: None, worked: None, step: Step::Wanted });
         panel
@@ -195,8 +195,9 @@ impl TerminalPanel {
         self.ask(Ask::Break);
     }
 
-    /// Draws the screen in the room left and sends what the person typed on it.
+    /// Draws the question before a dangerous request, then the screen in the room left, and sends what the person typed on it.
     pub(crate) fn show_screen(&mut self, ui: &mut Ui) {
+        self.question(ui);
         // A serial line has no way to tell the device a new size, so the answer's `resized` ends here.
         let answer = self.view.show(ui, &self.terminal, &NoLinks);
         sw_panels::notice::keep_clear(ui.ctx(), answer.response.rect.intersect(ui.clip_rect()));

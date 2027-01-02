@@ -12,7 +12,8 @@ use std::future::Future;
 use std::time::Duration;
 use sw_api::Caller;
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::{Api, Changes, Failed};
+use sw_device_panels::{About, OwnQuestions, PanelApi};
+use sw_panels::{Changes, Failed};
 use sw_uart::kept::Options;
 use sw_uart::screen::Screen;
 use sw_uart::send::{Encoding, LineEnding};
@@ -61,7 +62,9 @@ enum Waiting {
 
 /// The terminal of one port of the device of one role.
 pub struct TerminalPanel {
-    api: Api,
+    /// The caller of its requests, and the questions before a dangerous one: a device may declare that a write resets it or
+    /// loses data (DEV-27).
+    asks: OwnQuestions,
     role: String,
     port: String,
     feed: Feed<Done, Failed, Changes>,
@@ -95,12 +98,13 @@ pub struct TerminalPanel {
 
 impl TerminalPanel {
     /// The terminal of the port at the path `port` ("uart\[0\]") of the device of `role`, over `api`, the command API
-    /// behind its gate, sending as `send` says.
-    pub fn new(api: Api, role: String, port: String, send: SendSettings) -> Self {
-        let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
+    /// behind its gate on a caller that asks, sending as `send` says.
+    pub fn new(api: PanelApi, role: String, port: String, send: SendSettings) -> Self {
+        let asks = OwnQuestions::new(api);
+        let feed = sw_panels::following(asks.api().clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
         let view = TerminalView::new(("sw_uart_ui", &role, &port));
         Self {
-            api,
+            asks,
             role,
             port,
             feed,
@@ -136,7 +140,9 @@ impl TerminalPanel {
     /// Takes the answers and the chunks that came and sends what waits for the port. Call it before each [Self::ui], and
     /// also while the terminal is hidden: the port goes on sending then, and the device's queries want their answers.
     pub fn logic(&mut self, ctx: &Context) {
-        let (api, role, port) = (&self.api, self.role.clone(), self.port.clone());
+        let waits = self.feed.commands_waiting() > 0;
+        self.asks.poll(ctx, waits);
+        let (api, role, port) = (self.asks.api(), self.role.clone(), self.port.clone());
         let load = move |api| sw_panels::answered(request::load(api, role.clone(), port.clone()));
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("uart.load"), load)) {
             self.finish(done);
@@ -170,6 +176,7 @@ impl TerminalPanel {
         bars::line(ui, &mut self.line, &line, &mut asks);
         sw_panels::outcome(ui, self.last.as_ref());
         let send = bars::Send { up, waiting: self.waiting.is_some() };
+        self.question(ui);
         bars::send(ui, (&mut self.draft, &mut self.send), &send, &mut asks);
         let typed = screen::show(ui, (&mut self.view, &self.terminal), &self.receiving, &self.outbox);
         self.type_keys(ui.ctx(), typed);
@@ -177,6 +184,12 @@ impl TerminalPanel {
             self.ask(ask);
         }
         self.send_next(ui.ctx());
+    }
+
+    /// Draws the question of the request on its way where it waits for the person's answer: what comes after it waits too.
+    fn question(&mut self, ui: &mut Ui) {
+        let waits = self.feed.commands_waiting() > 0;
+        self.asks.ui(ui, About::role(&self.role), waits);
     }
 
     /// Queues `typed`, what the person typed on the screen, for the port; one that can't be reached says why.
@@ -255,9 +268,9 @@ impl TerminalPanel {
             && self.is_lined()
             && let Some(Ok(Reach::Up(at, _))) = &self.reached
         {
-            let (caller, at) = (sw_panels::caller(&self.api), at.clone());
+            let (caller, at) = (sw_panels::caller(self.asks.api()), at.clone());
             let open = move || request::rx(caller.clone(), at.clone());
-            self.receiving.open(Follow::spawn(self.api.runtime(), "uart.rx", open));
+            self.receiving.open(Follow::spawn(self.asks.api().runtime(), "uart.rx", open));
         }
         let answer = self.receiving.poll(ctx, &self.terminal, (&mut self.screen, &self.now));
         self.outbox.keys(answer);
@@ -271,7 +284,7 @@ impl TerminalPanel {
     where
         F: Future<Output = Done> + Send + 'static,
     {
-        let api = &self.api;
+        let api = self.asks.api();
         self.feed.send(|| sw_panels::spawn(api, name, |caller| sw_panels::answered(make(caller))))
     }
 

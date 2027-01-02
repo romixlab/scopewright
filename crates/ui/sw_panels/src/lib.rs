@@ -164,7 +164,7 @@ fn runtime_of(cx: &Context) -> Option<Runtime> {
 /// withdrawing what waits.
 pub struct Asking {
     api: Api,
-    _held: sw_commands::Asking,
+    held: sw_commands::Asking,
 }
 
 impl Asking {
@@ -180,7 +180,13 @@ impl Asking {
     /// The API on the caller `held`, its calls promises on `runtime`: as [Self::of], for one that leaves some effects
     /// unasked.
     pub fn on(held: sw_commands::Asking, runtime: Runtime) -> Self {
-        Self { api: held.caller().promises(runtime), _held: held }
+        Self { api: held.caller().promises(runtime), held }
+    }
+
+    /// Has the next calls go to the project that the window of `commands` shows now: the caller began in the one it showed
+    /// then.
+    pub fn follow(&self, commands: &Commands) {
+        self.held.follow(commands);
     }
 
     /// The command API on this caller.
@@ -191,7 +197,7 @@ impl Asking {
 
 impl std::fmt::Debug for Asking {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Asking").field("held", &self._held).finish_non_exhaustive()
+        f.debug_struct("Asking").field("held", &self.held).finish_non_exhaustive()
     }
 }
 

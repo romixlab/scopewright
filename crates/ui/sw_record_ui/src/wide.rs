@@ -39,6 +39,11 @@ pub(crate) fn wide(ui: &mut Ui, drawn: &mut Drawn<'_>, list: impl FnOnce(&mut Ui
     listed.or(large)
 }
 
+/// Whether the list of the wide view is drawn and the large view beside it shows `source`.
+pub(crate) fn shows(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> bool {
+    drawn.view.wide.beside && drawn.view.selected.as_ref().is_some_and(|key| names(key, source))
+}
+
 /// Draws the row of `source` in the list, as `row` draws it. In the wide view a click anywhere on it, or Enter with the
 /// keyboard on it, selects the input, and the selected one is marked. The narrow panel draws the row alone. In both the
 /// row of an input that a way in opened scrolls into view.
@@ -122,6 +127,7 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
             verdict::verdict(ui, drawn, source, has_level);
         }
         ask = ask.or(trouble::trouble(ui, drawn, source));
+        trouble::question(ui, drawn, source);
         if inputs::is_input(drawn.shown, source) {
             ui.add_space(tokens.space.m);
             lanes::lanes(ui, drawn, source);

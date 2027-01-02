@@ -9,6 +9,7 @@ mod chips;
 mod grid;
 mod line;
 mod pictures;
+mod questions;
 mod registers;
 mod tile;
 mod wires;
@@ -79,6 +80,11 @@ impl Bench {
 
     /// [Self::new], its session on `clock`.
     fn of(clock: impl Clock + 'static) -> Self {
+        Self::with(clock, FakePortwright::new())
+    }
+
+    /// [Self::new] on `clock`, of `device`.
+    fn with(clock: impl Clock + 'static, device: FakePortwright) -> Self {
         let clock = Arc::new(clock);
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let root = tempfile::tempdir().expect("a scratch folder");
@@ -86,7 +92,7 @@ impl Bench {
         let commands = Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, [1; 16], Limits::default())
             .expect("an untitled project");
         let hub = FakeHub::new();
-        let device = Arc::new(FakePortwright::new());
+        let device = Arc::new(device);
         let mut registers = [0u8; 0x80];
         registers[0x75] = 0x71;
         device.i2cs()[0].add_chip(CHIP, &registers);
@@ -104,6 +110,18 @@ impl Bench {
     }
 }
 
+impl Bench {
+    /// The callers of a tile that ask, their calls on `runtime`.
+    fn asking(&self, runtime: &Runtime) -> (PanelApi, PanelApi) {
+        asking(&self.commands, runtime)
+    }
+}
+
+/// The callers that ask of a tile over `commands`: the pins' and the bus's.
+fn asking(commands: &Commands, runtime: &Runtime) -> (PanelApi, PanelApi) {
+    (PanelApi::on(commands, runtime.clone()), PanelApi::asking_all_on(commands, runtime.clone()))
+}
+
 /// The 7-bit address `number`.
 fn at(number: u8) -> ChipAddress {
     ChipAddress::seven(number).expect("7-bit")
@@ -112,8 +130,8 @@ fn at(number: u8) -> ChipAddress {
 /// The tile of [BUS] in a window of `size`, its bus and its file read.
 fn open(bench: &Bench, size: Vec2) -> Harness<'static, BusTile> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let pins = PanelApi::on(&bench.commands, runtime.clone());
-    let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
+    let asking = bench.asking(&runtime);
+    let tile = BusTile::new(bench.api.clone().promises(runtime), asking, ROLE, BUS).expect("a bus");
     let mut h = sw_ui_testkit::settled(size, manual, BusTile::ui, tile);
     until(&mut h, "the bus and its file", |h| h.state().bus().file().is_some());
     h

@@ -106,6 +106,18 @@ pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
     ask
 }
 
+/// Draws the question before a dangerous call of the part of `source`, if one waits for the person's answer.
+pub(crate) fn question(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) {
+    let input = Input {
+        source,
+        info: drawn.shown.input(&source.source),
+        off: drawn.off(source),
+    };
+    if let Some(part) = drawn.parts.of(source) {
+        part.question(ui, input);
+    }
+}
+
 /// A common line and its button; what a click asks for.
 fn draw(ui: &mut Ui, line: Line) -> Option<Ask> {
     ve_theme::props::notice(ui, line.tone, line.text);

@@ -128,7 +128,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-45 Bytes sent with their length](features/ai/AI-45-bytes-sent-with-a-length.md): What an agent, a script or the device tree sends to a UART goes out as it is, without its length behind it.
 - 🚧 [AI-46 Skill for agents](features/ai/AI-46-skill-for-agents.md): An agent that has no connection to the app learns from a short skill which command, script or package does a job.
 - 🚧 [AI-47 Install the skill for agents](features/ai/AI-47-skill-install.md): A click or `scopewright self skill install` puts the skill into the folders of the person's agents and keeps it at the release in use.
-- 🐛 [AI-48 Streams of bytes read with a length](features/ai/AI-48-streams-of-bytes-read-with-a-length.md): An item of a stream of plain bytes is read as if its length stood behind it, so its last byte is lost or it is unreadable.
+- 🐛 [AI-48 Streams of bytes read with a length](features/ai/AI-48-streams-of-bytes-read-with-a-length.md): An item of a stream of plain bytes is read as if its length followed, so its last byte is lost or it is unreadable.
 - 🧪 [AI-49 Call from a shell](features/ai/AI-49-call-from-a-shell.md): `scopewright call COMMAND [JSON]` makes one call to the running app and prints the result as JSON.
 
 ## Devices (`DEV`)
@@ -155,7 +155,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-23 A quantity call refused by the B135B](features/dev/DEV-23-a-quantity-call-refused.md): `can[0].set_termination(On(120 Ω))` failed with ArgsDesFailed.
 - ✅ [DEV-24 Values as Rust expressions](features/dev/DEV-24-values-as-rust-expressions.md): Arguments, property values, sink items, answers and stream items read and write as Rust: `Ok(Mode::Power)`, `Some(500)`, `q!(120 Ω)` (`sw_tree/src/value.rs`, wire_weaver CLT-103).
 - ✅ [DEV-25 Effect badges](features/dev/DEV-25-effect-badges.md): Each item shows its effects (wire_weaver API-58) as badges, their meaning on hover.
-- ✅ [DEV-27 Ask before dangerous calls](features/dev/DEV-27-ask-before-dangerous-calls.md): In the view, a person's destructive or permanent call, or one with an effect the app doesn't know, asks first.
+- ✅ [DEV-27 Ask before dangerous calls](features/dev/DEV-27-ask-before-dangerous-calls.md): In the view and the device panels, a person's destructive or permanent call, or one with an effect the app doesn't know, asks first.
 - ✅ [DEV-28 Expand and collapse all](features/dev/DEV-28-expand-and-collapse-all.md): The header folds or unfolds the whole tree; a trait that holds traits does the same for itself and all below it.
 - ✅ [DEV-29 API docs](features/dev/DEV-29-api-docs.md): Each item's doc comment shows above it, a trait's definition docs too; the header's "Docs" switch hides them, saved with the view (`sw_tree_ui/src/docs.rs`).
 - ✅ [DEV-30 Stream controls](features/dev/DEV-30-stream-controls.md): A watched stream shows its rate over the last 2 s and the items lost when the view fell behind.
@@ -332,7 +332,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-384 A track as an orientation](features/tl/TL-384-orientation-icons.md): A lane draws a track of quaternions, angles or matrices as small turned models; how the numbers say it is kept with the project.
 - 🚧 [TL-385 Orientation view](features/tl/TL-385-orientation-view.md): A large model turns as a track says, under the pointer, at the playhead or live, with its convention, its numbers and their age.
 - 🧪 [TL-386 Find the orientation from the data](features/tl/TL-386-find-orientation.md): The accelerometer and gyroscope of a device rank what its orientation numbers mean; three motions say how the sensor sits.
-- 🚧 [TL-387 A value with its uncertainty](features/tl/TL-387-uncertainty-band.md): A value tells how far off it may be and who says so, in the Inspector, commands and exports; a band on its lane is planned.
+- 🚧 [TL-387 A value with its uncertainty](features/tl/TL-387-uncertainty-band.md): A value tells how far off it may be and who says so, in the Inspector, commands and exports; a lane band is planned.
 - 🚧 [TL-388 Groups of bursts](features/tl/TL-388-groups-of-bursts.md): A lane under a bursts lane shows each burst with its decay time and ring frequency, coloured by the group of bursts it is like.
 
 ## Decoding (`DEC`)
@@ -399,7 +399,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-31 Joints bound to tracks](features/file/FILE-31-pose-sets.md): A pose set says which track moves which joint of a robot, and commands tell how the robot stands at any time.
 - 🚧 [FILE-32 Robot view](features/file/FILE-32-robot-view.md): A robot in the pose of the playhead, its joints bound to tracks in a list, and the import of a robot or a mesh.
 - 🚧 [FILE-33 Joint found by a move](features/file/FILE-33-joint-wizard.md): A move of one joint by hand tells which track moves it, with sign, ratio, zero and how sure that is.
-- ✅ [FILE-34 Pick between a robot and its lanes](features/file/FILE-34-pick-parts-and-lanes.md): A part of a robot and the lanes that move its joint light up together, and a click on one selects the other, in all windows.
+- ✅ [FILE-34 Pick between a robot and its lanes](features/file/FILE-34-pick-parts-and-lanes.md): A part of a robot and the lanes that move its joint light up together, and a click selects the other, in all windows.
 - ✅ [FILE-35 Setpoint and second recording as a ghost](features/file/FILE-35-ghosts-and-worst-moment.md): A robot shows see-through beside its setpoints or another recording, and a button goes to the largest error.
 - 🚧 [FILE-36 Robot in pictures, films and a row on the timeline](features/file/FILE-36-robot-in-pictures.md): Pictures and films show a robot in the pose of each frame's time; a lane shows it as a row of small pictures.
 - ✅ [FILE-37 Forces, colours and a path on a robot](features/file/FILE-37-forces-colours-path.md): A robot shows forces and torques as arrows, one quantity as the colour of its parts, and the path of a point.

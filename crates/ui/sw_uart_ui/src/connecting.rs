@@ -1,5 +1,6 @@
 //! The device of a terminal's port: connected once the person opened the port, and again after it was away. One that the
-//! person disconnected stays so.
+//! person disconnected stays so. It connects only a device that nobody has open, so it takes none from a recording and asks
+//! nothing.
 
 use sw_api::Caller;
 use sw_api::sw_api_types::RoleOwned;

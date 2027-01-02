@@ -23,6 +23,8 @@ mod widget;
 
 pub use knobs::Knobs;
 pub use parts::SoundParts;
+/// What [SoundParts] calls on.
+pub use sw_device_panels::PanelApi;
 pub use system::SettingsPage;
 pub use toasts::TakeToasts;
 pub use widget::old_tile_role;

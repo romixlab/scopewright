@@ -11,6 +11,7 @@ mod firmware;
 mod guard;
 mod hub;
 mod list;
+mod questions;
 mod sound;
 mod widget;
 
@@ -21,8 +22,9 @@ use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::sw_api_types::SessionTime;
 use sw_commands::Commands;
+use sw_device_panels::PanelApi;
 use sw_devices::{FakeHub, HubPort};
-use sw_devices_ui::{Api, DevicesPanel};
+use sw_devices_ui::DevicesPanel;
 use sw_fake_device::FakePortwright;
 use sw_session_host::{Clock, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -69,7 +71,7 @@ fn plug(hub: &FakeHub, serial: &str) -> String {
 /// each frame.
 fn panel(commands: &Commands) -> Harness<'static, DevicesPanel> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let api: Api = commands.caller().promises(runtime);
+    let api = PanelApi::asking_all_on(commands, runtime);
     let mut h = sw_ui_testkit::settled(vec2(760.0, 520.0), manual, DevicesPanel::ui, DevicesPanel::new(api));
     h.run_steps(4);
     h

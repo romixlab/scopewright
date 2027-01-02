@@ -19,6 +19,7 @@ use sw_api::sw_session_api::{ChangeKind, InputState, SourceInfoOwned};
 use sw_audio_in::place::Place;
 use sw_audio_in::read::SAMPLES;
 use sw_audio_in::{Act, Acted, Card, Reach, Readings};
+use sw_device_panels::{About, OwnQuestions, PanelApi};
 use sw_panels::{Api, Changes, Failed};
 use sw_record_ui::{Ask, Help, Input, InputParts, LevelControl, Trouble};
 use ve_basics::calls::Feed;
@@ -38,8 +39,9 @@ const DISMISS_ACTION: &str = "sound.dismiss";
 
 /// The sound cards' part of the Record panel. The product crate hands it to the panel.
 pub struct SoundParts {
-    /// The command API behind its gate, for the cards' own calls.
-    api: Api,
+    /// The caller of the cards' own calls, and the questions before a dangerous one: a card may declare that a write resets
+    /// it or loses data, and another endpoint may be one that a project records (DEV-27).
+    asks: OwnQuestions,
     /// Each card, by its role.
     cards: BTreeMap<String, CardPart>,
     /// Whether a device has a gain knob, as the person said it.
@@ -47,9 +49,13 @@ pub struct SoundParts {
 }
 
 impl SoundParts {
-    /// The parts of every sound card over `api`.
-    pub fn new(api: Api) -> Self {
-        Self { api, cards: BTreeMap::new(), knobs: Box::new(BTreeMap::new()) }
+    /// The parts of every sound card over `api`, on a caller that asks.
+    pub fn new(api: PanelApi) -> Self {
+        Self {
+            asks: OwnQuestions::new(api),
+            cards: BTreeMap::new(),
+            knobs: Box::new(BTreeMap::new()),
+        }
     }
 
     /// Reads and keeps what the person says of the gain knobs in `knobs`. An answer goes before what is known of the card.
@@ -73,16 +79,17 @@ impl InputParts for SoundParts {
     }
 
     fn poll(&mut self, ctx: &Context, inputs: &[&SourceInfoOwned]) {
+        self.asks.poll(ctx, self.cards.values().any(CardPart::is_sent));
         let is_shown = |role: &str| inputs.iter().any(|input| input.source.role.0.as_str() == role);
         self.cards.retain(|role, part| is_shown(role) || part.is_kept());
         // what was asked of a card that left the list still goes out
         for (_, part) in self.cards.iter_mut().filter(|(role, part)| !is_shown(role) && part.is_asking()) {
-            part.poll(ctx, &self.api);
+            part.poll(ctx, self.asks.api());
         }
         for input in inputs {
             let role = input.source.role.0.as_str();
-            let part = self.cards.entry(role.to_owned()).or_insert_with(|| CardPart::new(&self.api, role));
-            part.poll(ctx, &self.api);
+            let part = self.cards.entry(role.to_owned()).or_insert_with(|| CardPart::new(self.asks.api(), role));
+            part.poll(ctx, self.asks.api());
         }
     }
 
@@ -103,7 +110,7 @@ impl InputParts for SoundParts {
         let mut told = before;
         let asked = part.set_up(ui, &mut told, input.off);
         for act in asked {
-            part.send(&self.api, act);
+            part.send(self.asks.api(), act);
         }
         if told != before {
             self.knobs.keep(&id, told);
@@ -120,7 +127,7 @@ impl InputParts for SoundParts {
             hardware::container(ui, card);
         }
         let asked = details::details(ui, &part.view, input);
-        part.ask(&self.api, asked);
+        part.ask(self.asks.api(), asked);
     }
 
     fn trouble(&self, input: Input<'_>) -> Vec<Trouble> {
@@ -139,6 +146,12 @@ impl InputParts for SoundParts {
         lines
     }
 
+    fn question(&mut self, ui: &mut Ui, input: Input<'_>) {
+        let role = input.source.source.role.0.as_str();
+        let waits = self.cards.get(role).is_some_and(CardPart::is_sent);
+        self.asks.ui(ui, About::role(role), waits);
+    }
+
     fn act(&mut self, input: Input<'_>, action: &'static str) {
         let Some(part) = self.cards.get_mut(input.source.source.role.0.as_str()) else {
             return;
@@ -148,10 +161,10 @@ impl InputParts for SoundParts {
             return;
         }
         for act in gain::act(&part.view, action, input.off) {
-            part.send(&self.api, act);
+            part.send(self.asks.api(), act);
         }
         let asked = trouble::act(&part.view, action, input.off);
-        part.ask(&self.api, asked);
+        part.ask(self.asks.api(), asked);
     }
 
     fn level_control(&self, source: &SourceInfoOwned) -> LevelControl {
@@ -236,9 +249,14 @@ impl CardPart {
         }
     }
 
+    /// Whether a call is on its way to the card.
+    fn is_sent(&self) -> bool {
+        self.cards.commands_waiting() > 0
+    }
+
     /// Whether something the person asked has not been answered.
     fn is_asking(&self) -> bool {
-        !self.queue.is_empty() || self.cards.commands_waiting() > 0
+        !self.queue.is_empty() || self.is_sent()
     }
 
     /// Whether it stays while its card is not listed: with what the person asked and what they type.
@@ -537,9 +555,9 @@ mod tests {
     fn a_card_that_left_the_list_keeps_what_is_being_typed() {
         let bench = sw_record_testkit::Bench::new();
         let (runtime, _manual) = Runtime::manual(Wake::None, Settings::default());
-        let mut parts = SoundParts::new(bench.api.clone().promises(runtime));
+        let mut parts = SoundParts::new(PanelApi::asking_all_on(&bench.commands, runtime));
         for role in ["typed", "idle"] {
-            parts.cards.insert(role.to_owned(), CardPart::new(&parts.api, role));
+            parts.cards.insert(role.to_owned(), CardPart::new(parts.asks.api(), role));
         }
         parts.cards.get_mut("typed").expect("just put in").form.editing = true;
 

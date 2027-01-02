@@ -12,6 +12,7 @@ use std::sync::{Arc, Weak};
 use sw_across::Across;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
+use sw_device_panels::PanelApi;
 use sw_panels::{Api, Home, WidgetKind};
 use sw_terminal_ask::{TERMINAL, TerminalAsk};
 use sw_uart::kept::SHELL;
@@ -133,7 +134,8 @@ impl TerminalWidget {
         if desk.live.is_none() {
             let session = desk.commands.focused();
             let open = Across::of(ctx).with(|open: &mut Open| open.add(session, &self.role, &self.port));
-            desk.live = Some(Live::new(&desk.api, (&self.role, &self.port), self.is_chosen, open));
+            let asks = PanelApi::asking_all_on(&desk.commands, desk.api.runtime().clone());
+            desk.live = Some(Live::new((&desk.api, asks), (&self.role, &self.port), self.is_chosen, open));
         }
         if let Some(live) = &mut desk.live {
             live.logic(ctx, &desk.list, &mut desk.keeper, &desk.commands);
