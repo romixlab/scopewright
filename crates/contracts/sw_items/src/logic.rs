@@ -14,6 +14,10 @@ pub const LOGIC_MARK_PATH: &str = "LogicMark";
 pub const LOGIC_MARK_LABEL: &str = "Capture";
 /// The dimension that tells the analyzer on the device: its path, `logic`.
 pub const ANALYZER_DIMENSION: &str = "analyzer";
+/// The condition by which a reader of a file says the samples a second of its digital channels, in hertz.
+pub const LOGIC_RATE_CONDITION: &str = "sample rate";
+/// The condition by which a reader of a file says how long its digital channels were sampled, in seconds, without the pauses.
+pub const LOGIC_LENGTH_CONDITION: &str = "length";
 
 /// Most lines of one capture.
 pub const LOGIC_LINES_MAX: usize = 32;

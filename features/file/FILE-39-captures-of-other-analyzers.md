@@ -34,6 +34,8 @@ and `.csv` as other files do, so they go through the import window, or `data.imp
   get a number behind it.
 - Done: a change lies at the time the file says, to the nanosecond. A level the file does not say is not known: an X of a CSV,
   a damaged chunk, a pause between parts of a capture.
+- Done: the import window shows the channels, the length and the samples a second before a file is taken in. An export of Logic 2
+  that says no rate shows the one that has a sample at every change; a `.sr` file without a rate shows 1 million, with a warning.
 - Done: each analog channel is a curve in volts.
 - Done: version 2 of the sigrok session file, with its samples in one part or in chunks, packed or not.
 - Done: both versions of the binary export of Logic 2, a file for each channel, and the CSV export, digital or analog.
