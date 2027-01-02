@@ -83,18 +83,20 @@ pub(crate) struct Refusal {
     pub(crate) text: String,
     /// Data of the session waits for room on the disk (REC-27): the close ask says more.
     pub(crate) is_full: bool,
+    /// The session as it is now, where a close was refused over changes made since it was read or saved: they are asked about.
+    pub(crate) unsaved: Option<Box<Shown>>,
 }
 
 impl From<String> for Refusal {
     fn from(text: String) -> Self {
-        Self { text, is_full: false }
+        Self { text, is_full: false, unsaved: None }
     }
 }
 
 impl From<CallError<SessionError>> for Refusal {
     fn from(error: CallError<SessionError>) -> Self {
         let is_full = matches!(error, CallError::Api(SessionError::DiskFull { .. }));
-        Self { text: error.to_string(), is_full }
+        Self { text: error.to_string(), is_full, unsaved: None }
     }
 }
 
@@ -131,21 +133,30 @@ fn saves(job: &JobInfoOwned) -> bool {
 
 /// Reads the caller's session, a free path to save it under and the save that runs.
 pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
-    async move {
-        let cx = api.cx();
-        let info = api.session().current(&cx).await?;
-        let storage = api.session().project().storage(&cx).await?;
-        let suggested = api
-            .session()
-            .project()
-            .suggest_path(&cx)
-            .await
-            .map(|path| path.0.into_inner())
-            .map_err(|e| e.to_string());
-        let jobs = api.session().jobs().list(&cx).await?.into_inner();
-        let saving = jobs.into_iter().find(saves);
-        Ok(Done::Read(Shown { info, storage, suggested, saving }))
-    }
+    async move { look(&api).await.map(Done::Read) }
+}
+
+/// The caller's session as it is now.
+async fn look(api: &Caller) -> Result<Shown, Failed> {
+    let cx = api.cx();
+    let info = api.session().current(&cx).await?;
+    let storage = api.session().project().storage(&cx).await?;
+    let suggested = api
+        .session()
+        .project()
+        .suggest_path(&cx)
+        .await
+        .map(|path| path.0.into_inner())
+        .map_err(|e| e.to_string());
+    let jobs = api.session().jobs().list(&cx).await?.into_inner();
+    let saving = jobs.into_iter().find(saves);
+    Ok(Shown { info, storage, suggested, saving })
+}
+
+/// The caller's session, if it has changes to ask about: not while a save runs, which a close waits for.
+async fn unsaved_now(api: &Caller) -> Option<Box<Shown>> {
+    let shown = look(api).await.ok()?;
+    (shown.info.unsaved && shown.saving.is_none()).then(|| Box::new(shown))
 }
 
 /// Saves the session to `path` and goes on there.
@@ -184,6 +195,12 @@ pub(crate) fn send(
             Ok(Some(path)) => save_as(&api, path).await,
             Ok(None) => done(&api, &command).await,
             Err(error) => Err(error.into()),
+        };
+        let result = match result {
+            Err(why) if command == (Command::Close { discard: false }) && !why.is_full => {
+                Err(Refusal { unsaved: unsaved_now(&api).await, ..why })
+            }
+            result => result,
         };
         Ok(Done::Sent { command, of, result })
     }

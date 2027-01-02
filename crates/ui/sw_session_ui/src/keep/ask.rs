@@ -22,6 +22,9 @@ pub const ASK_DISCARD: &str = "Discard";
 /// The ask's Cancel.
 pub const ASK_CANCEL: &str = "Cancel";
 
+/// What the ask says when the session changed after its save, before it closed.
+pub const ASK_CHANGED: &str = "The session changed before it could close: that change is not saved yet.";
+
 /// The ask's width in points.
 const WIDTH: f32 = 380.0;
 
@@ -34,10 +37,28 @@ pub(super) struct Ask {
     quit: bool,
     /// The command of the answer on its way.
     waiting: Option<Command>,
-    /// Why the last command of the answer failed.
-    failed: Option<String>,
+    /// What came of the last answer, when the session is still open after it.
+    came: Option<Came>,
     /// The bytes the person clicked to lose, not confirmed yet.
     confirms: Option<u64>,
+}
+
+/// What came of an answer that did not close the session.
+#[derive(Debug, Clone)]
+enum Came {
+    /// Its command failed, and why.
+    Failed(String),
+    /// The session changed before the close: the person answers about that change too.
+    Changed,
+}
+
+impl Came {
+    fn ui(&self, ui: &mut egui::Ui) {
+        match self {
+            Self::Failed(why) => ve_theme::props::notice(ui, Tone::Crit, why.as_str()),
+            Self::Changed => ve_theme::props::notice(ui, Tone::Warn, ASK_CHANGED),
+        };
+    }
 }
 
 /// What the person answered about a session before a quit.
@@ -65,7 +86,7 @@ pub(super) enum Answer {
 impl Ask {
     /// The ask before session `about` closes, or before the app does when `quit`.
     pub(super) fn new(about: SessionId, quit: bool) -> Self {
-        Self { about, quit, waiting: None, failed: None, confirms: None }
+        Self { about, quit, waiting: None, came: None, confirms: None }
     }
 
     /// The ask waits for `command` to end.
@@ -88,7 +109,7 @@ impl Keeper {
         let Some(ask) = &self.ask else {
             return;
         };
-        let (busy, failed, about) = (ask.waiting.is_some(), ask.failed.clone(), ask.about);
+        let (busy, came, about) = (ask.waiting.is_some(), ask.came.clone(), ask.about);
         let (unwritten, confirms) = (self.unwritten(), ask.confirms);
         let mut answer = None;
         let modal = Modal::new(Id::unique("sw_session_ui_close_ask")).show(ctx, |ui| {
@@ -103,8 +124,8 @@ impl Keeper {
             self.scripts_ui(ui, about);
             let blocked = self.path_ui_when_untitled(ui);
             // the part about the data says it with what there is now
-            if let Some(failed) = failed.as_ref().filter(|_| unwritten.is_none()) {
-                ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+            if let Some(came) = came.as_ref().filter(|_| unwritten.is_none()) {
+                came.ui(ui);
             }
             ui.add_space(space.l);
             egui::Sides::new().show(
@@ -231,7 +252,7 @@ impl Keeper {
 
     fn ask_send(&mut self, command: Command) {
         if let Some(ask) = &mut self.ask {
-            ask.failed = None;
+            ask.came = None;
             ask.waiting = Some(command.clone());
         }
         self.send(command);
@@ -244,17 +265,16 @@ impl Keeper {
         }
     }
 
-    /// A command of the ask ended: a save goes on to the close, a close ends the ask; a failure shows in the ask.
+    /// A command of the ask ended: a save goes on to the close, a close ends the ask; a refusal shows in the ask.
     pub(super) fn ask_answered(&mut self, command: Command, result: Result<(), Refusal>) {
+        if let Err(why) = result {
+            return self.ask_refused(&command, why);
+        }
         let is_unsaved = self.unsaved();
         let Some(ask) = &mut self.ask else {
             return;
         };
         ask.waiting = None;
-        if let Err(error) = result {
-            ask.failed = Some(format!("{} failed: {}", command.what(), error.text));
-            return;
-        }
         match (command, ask.quit) {
             // what is not saved besides is asked about as ever
             (Command::GiveUp(_), _) if is_unsaved => ask.confirms = None,
@@ -271,6 +291,26 @@ impl Keeper {
             (Command::Close { .. }, _) => self.ask = None,
             (Command::Attach(_) | Command::Spill, _) => {}
         }
+    }
+
+    /// `command` of the ask was refused for `why`: the ask stays open. A close refused over a change made after the save asks
+    /// about that change, with the session as it is now.
+    fn ask_refused(&mut self, command: &Command, why: Refusal) {
+        let came = match why.unsaved {
+            Some(now) => {
+                self.show(*now);
+                Came::Changed
+            }
+            None => Came::Failed(format!("{} failed: {}", command.what(), why.text)),
+        };
+        let Some(ask) = &mut self.ask else {
+            return;
+        };
+        ask.waiting = None;
+        if matches!(came, Came::Changed) {
+            ask.confirms = None;
+        }
+        ask.came = Some(came);
     }
 }
 

@@ -60,6 +60,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/cuts.rs
   - crates/tests/sw_commands_tests/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/quit_ask.rs
+  - crates/product/scopewright/tests/it/close_changed.rs
   - crates/product/scopewright/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/stop.rs
   - crates/product/scopewright/tests/it/tabs.rs
@@ -133,8 +134,9 @@ time or by a marker (`sw_session`).
   the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a
   comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log has
   `session.spilled`. The File menu has Save (Ctrl+S; for an untitled session it asks as Save as does, PLAT-67), Save as… (Ctrl+Shift+S, FILE-12), Open projects folder, Recent and Close session (Ctrl+W). Closing
-  the session with unsaved changes asks Save, Discard or Cancel (plain buttons), the app's one modal. A recording
-  stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
+  the session with unsaved changes asks Save, Discard or Cancel (plain buttons), the app's one modal. A
+  change the window had not read yet, or one between the save and the close, is asked about the same way, never an error.
+  A recording stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
   of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
   closing the window waits for the save's end (`sw_session_ui/src/keep/`). The message of a save that failed turns neutral
   and offers nothing once a later save of that project works (`scopewright/src/window/messages.rs`).
