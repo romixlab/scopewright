@@ -129,7 +129,7 @@ pub struct Session {
     /// The questions over its project being answered (AI-36).
     pub(crate) questions: sw_session_host::at_once::AtOnce,
     /// The long looks into the poses of its robots that run.
-    pub(crate) pose_searches: PoseSearches,
+    pub(crate) pose_searches: sw_pose_commands::PoseSearches,
     /// The tables of its project that callers fill (DATA-4).
     pub(crate) filled: sw_data_commands::Filled,
     /// What is known of the entries of its project (DATA-1).
@@ -220,15 +220,6 @@ fn first_view(actors: &Actors, tapes: &Tapes) -> View {
     view
 }
 
-/// How many long looks into the poses of a session's robots run at once, by their kind.
-#[derive(Default)]
-pub(crate) struct PoseSearches {
-    /// Searches of the worst difference to a ghost.
-    pub(crate) worst: sw_session_host::at_once::AtOnce,
-    /// Paths of a point.
-    pub(crate) traces: sw_session_host::at_once::AtOnce,
-}
-
 impl Session {
     /// Session `id` named `name`, with `tapes` numbered by `record`, its project on disk in `project`.
     pub(crate) fn new(
@@ -255,7 +246,7 @@ impl Session {
             export_modules: common.export_modules,
             decoders: sw_library::Details::default(),
             questions: sw_session_host::at_once::AtOnce::default(),
-            pose_searches: PoseSearches::default(),
+            pose_searches: sw_pose_commands::PoseSearches::default(),
             filled: sw_data_commands::Filled::default(),
             entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),

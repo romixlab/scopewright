@@ -10544,7 +10544,6 @@ dependencies = [
  "sw_logic",
  "sw_logic_commands",
  "sw_looks",
- "sw_mesh",
  "sw_module_entries",
  "sw_modules",
  "sw_net",
@@ -10554,6 +10553,7 @@ dependencies = [
  "sw_picture_api",
  "sw_pictures",
  "sw_pipelines",
+ "sw_pose_commands",
  "sw_poses",
  "sw_poses_api",
  "sw_project_file",
@@ -13320,6 +13320,32 @@ dependencies = [
  "tokio",
  "wire_weaver",
  "ww_firmware_info",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_pose_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_data",
+ "sw_data_api",
+ "sw_data_commands",
+ "sw_data_jobs",
+ "sw_mesh",
+ "sw_poses",
+ "sw_poses_api",
+ "sw_reader",
+ "sw_robot",
+ "sw_scripts",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_track_reads",
+ "sw_turns",
+ "wire_weaver",
+ "ww_api",
  "ww_si",
 ]
 

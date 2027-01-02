@@ -3,11 +3,7 @@
 //! A pose set is a file of the project, so a change of it is an entry as any other, and an undo takes it back. Everything here may
 //! wait for the disk and runs off the caller's thread.
 
-use crate::asked::Asked;
-use crate::commands::Commands;
-use crate::process::Process;
-use crate::session::unit_of_number;
-use crate::state::Session;
+use crate::host::{PoseHost, PoseSession};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use sw_api_types::{DataPathOwned, LimitError, SessionTime, SourceRefOwned};
@@ -15,6 +11,7 @@ use sw_capture::eventfull_store::Store;
 use sw_capture_api::CaptureError;
 use sw_data::seen::Mark;
 use sw_data_commands::write_entry;
+use sw_data_jobs::JobSession;
 use sw_poses::ghost::{self, Ghost, ghost_at};
 use sw_poses::kept::Kept;
 use sw_poses::moment::{Moment, moment_at};
@@ -29,6 +26,8 @@ use sw_poses_api::{
     SetpointOwned, TRACE_ITEMS_MAX, TraceAtOwned, TraceBindingOwned, WORST_ITEMS_MAX, WorstMomentsOwned, WorstSearchOwned,
 };
 use sw_robot::{Folder, Robot};
+use sw_scripts::ScriptedSession;
+use sw_session_host::asked::Asked;
 use sw_session_host::host::blocking;
 use sw_track_reads::{NumbersOver, numbers_over, told_by};
 use wire_weaver::CallContext;
@@ -53,21 +52,21 @@ const WORST_SEARCHES_MAX: u8 = 2;
 /// Most paths one session reads at once, those of its views among them.
 const TRACES_MAX: u8 = 4;
 
-/// The `poses` area, as [Commands](crate::Commands) serves it.
-pub struct PosesArea<'a> {
-    process: &'a Arc<Process>,
+/// The `poses` area over the app that serves it.
+pub struct PosesArea<'a, H> {
+    process: &'a Arc<H>,
 }
 
-impl<'a> PosesArea<'a> {
-    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: PoseHost> PosesArea<'a, H> {
+    /// The area of `process`.
+    pub const fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 
     /// Runs `work` on the session of the caller of `cx`, off this thread.
-    async fn off<T: Send + 'static>(&self, cx: &CallContext, work: impl FnOnce(&Session) -> Reply<T> + Send + 'static) -> Reply<T> {
-        let session = self.process.session(cx)?;
-        let tasks = Arc::clone(&session.tasks);
-        blocking(&*tasks, TASK, move || work(&session)).await?
+    async fn off<T: Send + 'static>(&self, cx: &CallContext, work: impl FnOnce(&H::Session) -> Reply<T> + Send + 'static) -> Reply<T> {
+        let session = self.process.session_of(cx)?;
+        off(session, work).await
     }
 
     /// Reads from the project of the caller of `cx`, off this thread.
@@ -82,7 +81,7 @@ impl<'a> PosesArea<'a> {
         (name, at): (Name, Option<SessionTime>),
         told: impl FnOnce(&PoseSetOwned, &Moment, &Reading) -> Answer<T> + Send + 'static,
     ) -> Reply<T> {
-        let work = move |session: &Session| {
+        let work = move |session: &H::Session| {
             let at = at_or_playhead(session, at)?;
             let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
             let moment = moment_at(session, (&set, &reading.robot), at).map_err(not_read)?;
@@ -93,8 +92,8 @@ impl<'a> PosesArea<'a> {
 
     /// What tells the unit of a number in the project of the caller of `cx`, empty for none. It may wait for the disk.
     fn unit_told(&self, cx: &CallContext) -> Reply<impl FnOnce(&SourceRefOwned, &NumberPickOwned) -> String + Send + 'static> {
-        let (process, session) = (Arc::clone(self.process), self.process.session(cx)?);
-        Ok(move |source: &SourceRefOwned, number: &NumberPickOwned| unit_of_number((&process, &session), source, number))
+        let (process, session) = (Arc::clone(self.process), self.process.session_of(cx)?);
+        Ok(move |source: &SourceRefOwned, number: &NumberPickOwned| process.unit_of_number(&session, source, number))
     }
 
     /// What a pose set shows beside the pose at a time, the kind that `told` tells.
@@ -119,104 +118,98 @@ pub struct Posed {
     pub meshes: Mark,
 }
 
-impl Commands {
-    /// Reads the pose set `name` of the shown project and its robot, off this thread. A view reads them anew when the files of
-    /// the project change.
-    ///
-    /// # Errors
-    ///
-    /// There is no such pose set, or it or its robot does not read.
-    pub async fn posed(&self, name: String) -> Reply<Posed> {
-        let session = self.shown();
-        let tasks = Arc::clone(&session.tasks);
-        let work = move || {
-            let store = store_of(&session);
-            let (Kept { set, .. }, reading) = with_robot(&store, &name).map_err(CallError::Api)?;
-            let meshes = meshes::mark(&store, (set.robot.0.as_str(), &reading.robot));
-            Ok(Posed { set, reading, meshes })
-        };
-        blocking(&*tasks, TASK, work).await?
-    }
-
-    /// Reads how the robot of `posed`, which [Self::posed] of the same project gave, stands `at` a time, off this thread. It is
-    /// what `poses.pose` tells, with the place of every part.
-    ///
-    /// # Errors
-    ///
-    /// The project does not read. A track that does not is told for its joint.
-    pub async fn standing(&self, posed: Arc<Posed>, at: SessionTime) -> Reply<Moment> {
-        let session = self.shown();
-        let tasks = Arc::clone(&session.tasks);
-        let work = move || moment_at(&*session, (&posed.set, &posed.reading.robot), at).map_err(not_read);
-        blocking(&*tasks, TASK, work).await?
-    }
-
-    /// Reads the pose `of` compares the robot of `posed` with `at` a time, off this thread. It is what `poses.ghost` tells, with
-    /// the place of every part.
-    ///
-    /// # Errors
-    ///
-    /// The project does not read, or a recording it names holds nothing of the pose set.
-    pub async fn ghosted(&self, posed: Arc<Posed>, of: GhostOf, at: SessionTime) -> Reply<Ghost> {
-        let session = self.shown();
-        let tasks = Arc::clone(&session.tasks);
-        let work = move || ghost_at(&*session, (&posed.set, &posed.reading.robot), (of, at)).map_err(not_compared);
-        blocking(&*tasks, TASK, work).await?
-    }
-
-    /// Reads the path of the traced point of `posed` up to `at` a time, off this thread. It is what `poses.trace` tells. A view
-    /// that no longer waits for it stops it.
-    ///
-    /// # Errors
-    ///
-    /// The pose set traces no point, the path has more samples than one read takes, or the project does not read.
-    pub async fn traced(&self, posed: Arc<Posed>, at: SessionTime) -> Reply<TraceAtOwned> {
-        let session = self.shown();
-        let asked = Asked::default();
-        let stop = Arc::clone(&asked.stop);
-        let place = session.pose_searches.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
-        let tasks = Arc::clone(&session.tasks);
-        let work = move || {
-            let _place = place;
-            trace_of(&session, (&posed.set, &posed.reading.robot), (at, &stop))
-        };
-        let path = blocking(&*tasks, TASK, work).await?;
-        drop(asked);
-        path
-    }
-
-    /// Runs `work` on the robot of `posed` and the folder of the shown project that its files lie in, off this thread: to read
-    /// the meshes it names.
-    ///
-    /// # Errors
-    ///
-    /// The path of the robot names no file.
-    pub async fn with_robot_files<T: Send + 'static>(
-        &self,
-        posed: Arc<Posed>,
-        work: impl FnOnce(&Robot, &dyn Folder) -> T + Send + 'static,
-    ) -> Reply<T> {
-        let session = self.shown();
-        let tasks = Arc::clone(&session.tasks);
-        let work = move || {
-            let store = store_of(&session);
-            let (folder, _) = robot::folder(&store, posed.set.robot.0.as_str()).map_err(CallError::Api)?;
-            Ok(work(&posed.reading.robot, &folder))
-        };
-        blocking(&*tasks, TASK, work).await?
-    }
-
-    /// Whether the shown project can take in a robot as `name`; it reads no file.
-    ///
-    /// # Errors
-    ///
-    /// No file can have that name, or a robot or a pose set has it.
-    pub fn takes_robot(&self, name: &str) -> Answer<()> {
-        import::check_name(&store_of(&self.shown()), name)
-    }
+/// Reads the pose set `name` of the project of `session` and its robot, off this thread. A view reads them anew when the files of
+/// the project change.
+///
+/// # Errors
+///
+/// There is no such pose set, or it or its robot does not read.
+pub async fn posed<S: PoseSession>(session: Arc<S>, name: String) -> Reply<Posed> {
+    let work = move |session: &S| {
+        let store = store_of(session);
+        let (Kept { set, .. }, reading) = with_robot(&store, &name).map_err(CallError::Api)?;
+        let meshes = meshes::mark(&store, (set.robot.0.as_str(), &reading.robot));
+        Ok(Posed { set, reading, meshes })
+    };
+    off(session, work).await
 }
 
-fn store_of(session: &Session) -> Arc<Store> {
+/// Reads how the robot of `posed`, which [posed] of the same project gave, stands `at` a time, off this thread. It is
+/// what `poses.pose` tells, with the place of every part.
+///
+/// # Errors
+///
+/// The project does not read. A track that does not is told for its joint.
+pub async fn standing<S: PoseSession>(session: Arc<S>, posed: Arc<Posed>, at: SessionTime) -> Reply<Moment> {
+    let work = move |session: &S| moment_at(session, (&posed.set, &posed.reading.robot), at).map_err(not_read);
+    off(session, work).await
+}
+
+/// Reads the pose `of` compares the robot of `posed` with `at` a time, off this thread. It is what `poses.ghost` tells, with
+/// the place of every part.
+///
+/// # Errors
+///
+/// The project does not read, or a recording it names holds nothing of the pose set.
+pub async fn ghosted<S: PoseSession>(session: Arc<S>, posed: Arc<Posed>, of: GhostOf, at: SessionTime) -> Reply<Ghost> {
+    let work = move |session: &S| ghost_at(session, (&posed.set, &posed.reading.robot), (of, at)).map_err(not_compared);
+    off(session, work).await
+}
+
+/// Reads the path of the traced point of `posed` up to `at` a time, off this thread. It is what `poses.trace` tells. A view
+/// that no longer waits for it stops it.
+///
+/// # Errors
+///
+/// The pose set traces no point, the path has more samples than one read takes, or the project does not read.
+pub async fn traced<S: PoseSession>(session: Arc<S>, posed: Arc<Posed>, at: SessionTime) -> Reply<TraceAtOwned> {
+    let asked = Asked::default();
+    let stop = Arc::clone(&asked.stop);
+    let place = session.pose_searches().traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
+    let work = move |session: &S| {
+        let _place = place;
+        trace_of(session, (&posed.set, &posed.reading.robot), (at, &stop))
+    };
+    let path = off(session, work).await;
+    drop(asked);
+    path
+}
+
+/// Runs `work` on the robot of `posed` and the folder of the project of `session` that its files lie in, off this thread: to read
+/// the meshes it names.
+///
+/// # Errors
+///
+/// The path of the robot names no file.
+pub async fn with_robot_files<S: PoseSession, T: Send + 'static>(
+    session: Arc<S>,
+    posed: Arc<Posed>,
+    work: impl FnOnce(&Robot, &dyn Folder) -> T + Send + 'static,
+) -> Reply<T> {
+    let work = move |session: &S| {
+        let store = store_of(session);
+        let (folder, _) = robot::folder(&store, posed.set.robot.0.as_str()).map_err(CallError::Api)?;
+        Ok(work(&posed.reading.robot, &folder))
+    };
+    off(session, work).await
+}
+
+/// Whether the project of `session` can take in a robot as `name`; it reads no file.
+///
+/// # Errors
+///
+/// No file can have that name, or a robot or a pose set has it.
+pub fn takes_robot(session: &impl PoseSession, name: &str) -> Answer<()> {
+    import::check_name(&store_of(session), name)
+}
+
+/// Runs `work` on `session`, off this thread.
+async fn off<S: PoseSession, T: Send + 'static>(session: Arc<S>, work: impl FnOnce(&S) -> Reply<T> + Send + 'static) -> Reply<T> {
+    let tasks = Arc::clone(JobSession::tasks(&*session));
+    blocking(&*tasks, TASK, move || work(&session)).await?
+}
+
+fn store_of(session: &impl ScriptedSession) -> Arc<Store> {
     Arc::clone(session.tapes().captures().store())
 }
 
@@ -237,8 +230,8 @@ fn not_read<E: core::fmt::Display>(error: CallError<E>) -> CallError<PoseErrorOw
 }
 
 /// `at`, or the time of the playhead of `session`.
-fn at_or_playhead(session: &Session, at: Option<SessionTime>) -> Reply<SessionTime> {
-    let playhead = || session.view().get().cursors.playhead.ok_or(CallError::Api(PoseErrorOwned::NoPlayhead));
+fn at_or_playhead(session: &impl PoseSession, at: Option<SessionTime>) -> Reply<SessionTime> {
+    let playhead = || session.playhead().ok_or(CallError::Api(PoseErrorOwned::NoPlayhead));
     at.map_or_else(playhead, Ok)
 }
 
@@ -247,7 +240,11 @@ fn too_many_traces() -> CallError<PoseErrorOwned> {
 }
 
 /// The path of the point `set` traces on `robot`, up to `at` a time.
-fn trace_of(session: &Session, (set, robot): (&PoseSetOwned, &Robot), (at, stop): (SessionTime, &AtomicBool)) -> Reply<TraceAtOwned> {
+fn trace_of(
+    session: &impl PoseSession,
+    (set, robot): (&PoseSetOwned, &Robot),
+    (at, stop): (SessionTime, &AtomicBool),
+) -> Reply<TraceAtOwned> {
     let way = Way::of(set, robot).map_err(CallError::Api)?;
     way.read(session, at, Most { items_max: TRACE_ITEMS_MAX, stop })
         .map_err(|error| past(error, TRACE_ITEMS_MAX))
@@ -270,7 +267,7 @@ fn past(error: CallError<CaptureError>, items_max: Count<Item, u32>) -> CallErro
     }
 }
 
-impl sw_poses_api::Poses for PosesArea<'_> {
+impl<H: PoseHost> sw_poses_api::Poses for PosesArea<'_, H> {
     async fn list(&self, cx: &CallContext) -> Reply<PoseSetsOwned> {
         self.read(cx, |store| Ok(kept::list(store))).await
     }
@@ -375,7 +372,7 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn find(&self, cx: &CallContext, name: Name, wanted: MoveWantedOwned) -> Reply<MoveFoundOwned> {
-        let work = move |session: &Session| {
+        let work = move |session: &H::Session| {
             let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
             let still = wanted.still.map(|still| numbers_over(session, still)).transpose().map_err(not_read)?;
             let moved = numbers_over(session, wanted.moved).map_err(not_read)?;
@@ -385,7 +382,7 @@ impl sw_poses_api::Poses for PosesArea<'_> {
         self.off(cx, work).await
     }
     async fn runs(&self, cx: &CallContext, name: Name) -> Reply<PoseRunsOwned> {
-        let work = move |session: &Session| {
+        let work = move |session: &H::Session| {
             let Kept { set, .. } = kept::load(&store_of(session), name.as_str()).map_err(CallError::Api)?;
             ghost::runs(session, &set).map_err(not_compared)
         };
@@ -393,7 +390,7 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn ghost(&self, cx: &CallContext, name: Name, of: GhostOf, at: Option<SessionTime>) -> Reply<GhostMomentOwned> {
-        let work = move |session: &Session| {
+        let work = move |session: &H::Session| {
             let at = at_or_playhead(session, at)?;
             let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;
             let ghost = ghost_at(session, (&set, &reading.robot), (of, at)).map_err(not_compared)?;
@@ -403,12 +400,12 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn worst(&self, cx: &CallContext, search: WorstSearchOwned) -> Reply<WorstMomentsOwned> {
-        let place = self.process.session(cx)?.pose_searches.worst.place(WORST_SEARCHES_MAX);
+        let place = self.process.session_of(cx)?.pose_searches().worst.place(WORST_SEARCHES_MAX);
         let place = place.ok_or_else(|| Error::unavailable("2 such searches run already: wait for one of them".to_owned()))?;
         // dropped with this call: a caller that leaves stops the search
         let asked = Asked::default();
         let stop = Arc::clone(&asked.stop);
-        let work = move |session: &Session| {
+        let work = move |session: &H::Session| {
             let _place = place;
             let (Kept { set, .. }, reading) = with_robot(&store_of(session), search.name.as_str()).map_err(CallError::Api)?;
             worst::check_joints(&set, &search.joints).map_err(CallError::Api)?;
@@ -435,11 +432,11 @@ impl sw_poses_api::Poses for PosesArea<'_> {
     }
 
     async fn trace(&self, cx: &CallContext, name: Name, at: Option<SessionTime>) -> Reply<TraceAtOwned> {
-        let place = self.process.session(cx)?.pose_searches.traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
+        let place = self.process.session_of(cx)?.pose_searches().traces.place(TRACES_MAX).ok_or_else(too_many_traces)?;
         // dropped with this call: a caller that leaves stops the read
         let asked = Asked::default();
         let stop = Arc::clone(&asked.stop);
-        let work = move |session: &Session| {
+        let work = move |session: &H::Session| {
             let _place = place;
             let at = at_or_playhead(session, at)?;
             let (Kept { set, .. }, reading) = with_robot(&store_of(session), name.as_str()).map_err(CallError::Api)?;

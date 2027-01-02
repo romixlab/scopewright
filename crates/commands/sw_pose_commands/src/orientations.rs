@@ -1,20 +1,17 @@
 //! `session.orientations`: how the numbers of a track say an orientation, and the model that turns by them (TL-384, TL-385),
 //! and what the data says they mean (TL-386).
 
-use super::{Reply, edit_in, looks, of_track};
-use crate::edits::Args;
-use crate::process::Process;
-use crate::project;
+use crate::host::PoseHost;
 use std::sync::Arc;
-use sw_api_types::eventfull_core::PathEditOwned;
 use sw_api_types::{DataPathOwned, LookupError, TrackId};
 use sw_data::track_settings::{model_key, model_of, model_path, model_value};
 use sw_data_api::SETTING_VALUE_MAX;
+use sw_data_jobs::JobSession;
 use sw_mesh::Format;
-use sw_session::ItemError;
+use sw_scripts::ScriptedSession as _;
 use sw_session_api::{
-    ChangeKind, MountingFound, MountingMotions, ORIENTATION_FITS_MAX, ORIENTATION_WORDS_MAX, OrientationDoubt, OrientationFitOwned,
-    OrientationOwned, OrientationSearch, OrientationsFoundOwned, SessionError, TrackOrientationInfoOwned,
+    MountingFound, MountingMotions, ORIENTATION_FITS_MAX, ORIENTATION_WORDS_MAX, OrientationDoubt, OrientationFitOwned, OrientationOwned,
+    OrientationSearch, OrientationsFoundOwned, SessionError, TrackOrientationInfoOwned,
 };
 use sw_session_host::calls::{cut, invalid, wrong_state};
 use sw_session_host::host::blocking;
@@ -26,27 +23,24 @@ use ww_api::prelude::MaxLen;
 
 /// What an agent is told of a track whose numbers say nothing: a lane's menu is the person's.
 const NOT_SAID: &str = "its numbers say no orientation: session.orientations.set says what they mean";
+
+/// What these commands answer.
+type Reply<T> = Result<T, CallError<SessionError>>;
+
 /// The name of the work that reads many items of a track.
 const TASK: &str = "sw-orientations";
 /// The argument that holds the orientation, the file of the model, the search or the motions.
 const SECOND: u8 = 1;
 
-/// The `orientations` level of `session`, as [Commands](crate::Commands) serves it.
-pub struct OrientationsLevel<'a> {
-    process: &'a Arc<Process>,
+/// The `orientations` level of `session` over the app that serves it.
+pub struct OrientationsLevel<'a, H> {
+    process: &'a Arc<H>,
 }
 
-impl<'a> OrientationsLevel<'a> {
-    pub(super) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: PoseHost> OrientationsLevel<'a, H> {
+    /// The level of `process`.
+    pub const fn new(process: &'a Arc<H>) -> Self {
         Self { process }
-    }
-
-    /// Makes `edit` in the project of the caller of `cx` by one entry of theirs, which one undo takes back.
-    fn edit(&self, cx: &CallContext, edit: PathEditOwned) -> Reply<()> {
-        let session = self.process.session(cx)?;
-        edit_in(&session, cx, Args::FIRST, |tapes, by| tapes.edit_paths(by, vec![edit]).map_err(ItemError::Store))?;
-        session.note(ChangeKind::Data);
-        Ok(())
     }
 }
 
@@ -59,12 +53,12 @@ fn refusal(error: SessionError) -> CallError<SessionError> {
 }
 
 /// The answer to an orientation that cannot be kept for `why`.
-fn answer(why: NoConvention) -> CallError<SessionError> {
+fn answer<H: PoseHost>(why: NoConvention) -> CallError<SessionError> {
     match why {
         NoConvention::NoTrack => refusal(lookup(LookupError::UnknownTrack)),
         NoConvention::NotSaid => wrong_state(NOT_SAID),
         NoConvention::Unusable(why) => invalid(SECOND, &why),
-        NoConvention::Store(why) => project::io("read", &why),
+        NoConvention::Store(why) => H::not_read(&why),
     }
 }
 
@@ -108,9 +102,9 @@ fn info(found: &Result<Convention, NoConvention>, model: Option<DataPathOwned>) 
 }
 
 /// The answer to a search that had nothing to look at, for `why`.
-fn no_search(why: NoSearch) -> CallError<SessionError> {
+fn no_search<H: PoseHost>(why: NoSearch) -> CallError<SessionError> {
     match why {
-        NoSearch::Convention(why @ (NoConvention::NoTrack | NoConvention::Store(_))) => answer(why),
+        NoSearch::Convention(why @ (NoConvention::NoTrack | NoConvention::Store(_))) => answer::<H>(why),
         NoSearch::Unread(why) => told_by(why, lookup),
         NoSearch::Sensor(_) => invalid(SECOND, &why.to_string()),
         NoSearch::Convention(_) | NoSearch::Numbers(_) => wrong_state(&why.to_string()),
@@ -163,13 +157,13 @@ const fn doubt(doubt: &Doubt) -> OrientationDoubt {
     }
 }
 
-impl sw_session_api::orientations::Orientations for OrientationsLevel<'_> {
+impl<H: PoseHost> sw_session_api::orientations::Orientations for OrientationsLevel<'_, H> {
     async fn get(&self, cx: &CallContext, track: TrackId) -> Reply<TrackOrientationInfoOwned> {
-        let session = self.process.session(cx)?;
-        let decoders = looks::lane_decoders(self.process, &session);
+        let session = self.process.session_of(cx)?;
+        let decoders = self.process.lane_decoders(&session);
         let captures = session.tapes().captures().clone();
         let found = match Convention::of(&captures, &decoders, track) {
-            Err(why @ (NoConvention::NoTrack | NoConvention::Store(_))) => return Err(answer(why)),
+            Err(why @ (NoConvention::NoTrack | NoConvention::Store(_))) => return Err(answer::<H>(why)),
             found => found,
         };
         let model = model_of(captures.store(), track).and_then(|path| MaxLen::new(path).ok());
@@ -177,48 +171,48 @@ impl sw_session_api::orientations::Orientations for OrientationsLevel<'_> {
     }
 
     async fn set(&self, cx: &CallContext, track: TrackId, orientation: OrientationOwned) -> Reply<()> {
-        let session = self.process.session(cx)?;
-        let decoders = looks::lane_decoders(self.process, &session);
+        let session = self.process.session_of(cx)?;
+        let decoders = self.process.lane_decoders(&session);
         let captures = session.tapes().captures().clone();
-        let of = sw_turns::kept(&orientation).map_err(answer)?;
-        let edit = sw_turns::putting(&captures, &decoders, (track, of)).map_err(answer)?;
-        self.edit(cx, edit)
+        let of = sw_turns::kept(&orientation).map_err(answer::<H>)?;
+        let edit = sw_turns::putting(&captures, &decoders, (track, of)).map_err(answer::<H>)?;
+        self.process.edit_paths(cx, edit)
     }
 
     async fn clear(&self, cx: &CallContext, track: TrackId) -> Reply<()> {
-        let session = self.process.session(cx)?;
+        let session = self.process.session_of(cx)?;
         let store = Arc::clone(session.tapes().captures().store());
-        let edit = sw_turns::clearing(&store, track).map_err(answer)?;
-        self.edit(cx, edit.ok_or_else(|| refusal(lookup(LookupError::UnknownEntry)))?)
+        let edit = sw_turns::clearing(&store, track).map_err(answer::<H>)?;
+        self.process.edit_paths(cx, edit.ok_or_else(|| refusal(lookup(LookupError::UnknownEntry)))?)
     }
 
     async fn set_model(&self, cx: &CallContext, track: TrackId, file: Option<DataPathOwned>) -> Reply<()> {
-        of_track::check(self.process, cx, track)?;
+        self.process.check_track(cx, track)?;
         let value = file.map(|file| self.model_file(cx, file.0.as_str())).transpose()?;
-        of_track::keep(self.process, cx, model_key(track), value).await
+        self.process.keep_of_track(cx, model_key(track), value).await
     }
 
     async fn find(&self, cx: &CallContext, track: TrackId, wanted: OrientationSearch) -> Reply<OrientationsFoundOwned> {
-        let session = self.process.session(cx)?;
-        let tasks = Arc::clone(&session.tasks);
+        let session = self.process.session_of(cx)?;
+        let tasks = Arc::clone(JobSession::tasks(&*session));
         let process = Arc::clone(self.process);
         let OrientationSearch { range, accelerometer, gyroscope } = wanted;
         let work = move || {
-            let decoders = looks::lane_decoders(&process, &session);
+            let decoders = process.lane_decoders(&session);
             let captures = session.tapes().captures().clone();
             let search = Search { track, range, accelerometer, gyroscope };
             sw_turns::find(&*session, (&captures, &decoders), &search)
         };
-        let answered = blocking(&*tasks, TASK, work).await?.map_err(no_search)?;
-        found(&answered).map_err(answer)
+        let answered = blocking(&*tasks, TASK, work).await?.map_err(no_search::<H>)?;
+        found(&answered).map_err(answer::<H>)
     }
 
     async fn find_mounting(&self, cx: &CallContext, track: TrackId, motions: MountingMotions) -> Reply<MountingFound> {
-        let session = self.process.session(cx)?;
-        let tasks = Arc::clone(&session.tasks);
-        let decoders = looks::lane_decoders(self.process, &session);
+        let session = self.process.session_of(cx)?;
+        let tasks = Arc::clone(JobSession::tasks(&*session));
+        let decoders = self.process.lane_decoders(&session);
         let captures = session.tapes().captures().clone();
-        let convention = Convention::of(&captures, &decoders, track).map_err(answer)?;
+        let convention = Convention::of(&captures, &decoders, track).map_err(answer::<H>)?;
         let MountingMotions { level, forward, left } = motions;
         let work = move || convention.mounting(&*session, [level, forward, left]);
         let mounted = blocking(&*tasks, TASK, work).await?.map_err(no_mounting)?;
@@ -231,7 +225,7 @@ impl sw_session_api::orientations::Orientations for OrientationsLevel<'_> {
     }
 }
 
-impl OrientationsLevel<'_> {
+impl<H: PoseHost> OrientationsLevel<'_, H> {
     /// The value of the setting that makes the file at `path` of the project of the caller of `cx` a model; refused for a file that
     /// is not there and for one that is no mesh.
     fn model_file(&self, cx: &CallContext, path: &str) -> Reply<MaxLen<String, SETTING_VALUE_MAX>> {
@@ -242,7 +236,7 @@ impl OrientationsLevel<'_> {
         if Format::of_name(path).is_none() {
             return Err(invalid(SECOND, "a model is a mesh: STL, glTF, OBJ, 3MF or COLLADA"));
         }
-        let session = self.process.session(cx)?;
+        let session = self.process.session_of(cx)?;
         let is_there = session.tapes().captures().store().path_value(path).is_some();
         if !is_there {
             return Err(refusal(SessionError::NotFound));

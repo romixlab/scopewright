@@ -257,6 +257,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_logic_commands`](crates/commands/sw_logic_commands) | commands | The logic analyzer over the command API: a capture as a job, from arming the device to its lanes on the timeline |
 | [`sw_panel_commands`](crates/commands/sw_panel_commands) | commands | The panels area of the command API: lists and checks the panel files of a project, reads what their parts show, and sets or calls by a part |
 | [`sw_pictures`](crates/commands/sw_pictures) | commands | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
+| [`sw_pose_commands`](crates/commands/sw_pose_commands) | commands | Robots and orientations over the command API: pose sets and the pose at a time, and how the numbers of a track say an orientation |
 | [`sw_script_track`](crates/commands/sw_script_track) | commands | The scripts tied to places of a project's timeline: when play starts each, what the person agreed to, and how each went |
 | [`sw_scripts`](crates/commands/sw_scripts) | commands | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
 | [`sw_sound_commands`](crates/commands/sw_sound_commands) | commands | Sound files taken into a session: found by path, read as a job onto a tape of their own or an earlier file's track, dated, and taken out again |

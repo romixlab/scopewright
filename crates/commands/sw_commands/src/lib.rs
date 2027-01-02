@@ -109,7 +109,7 @@ mod panel_files;
 mod panels_host;
 mod pictures_host;
 mod ports;
-mod poses;
+mod pose_host;
 mod process;
 mod program_starts;
 mod programs;
@@ -192,7 +192,6 @@ pub use ports::reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled};
 pub use ports::share::Sharer;
 pub use ports::share::{NewShare, ShareReply, Shown};
 pub use ports::updates::{Updater, UpdatesReply};
-pub use poses::Posed;
 pub use process::notices::NoticeOf;
 pub use process::works::WorkingProject;
 pub use programs::{Joined, Newcomer, ProgramError, Programs};
@@ -232,6 +231,7 @@ pub use sw_pictures::{
     Develop, FilmOf, FilmWanted, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, RenderWanted, VOICE_ANSWER_MAX,
     VOICES_WANTED_MAX, VideoArea, Videographer, VoiceAnswer, VoiceWanted, VoiceWantedId, Wanted,
 };
+pub use sw_pose_commands::Posed;
 pub use sw_recording::firmware::FirmwareArea;
 pub use sw_recording::hub::HubArea;
 pub use sw_recording::keeper::Keeper;

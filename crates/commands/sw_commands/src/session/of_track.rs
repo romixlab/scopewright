@@ -15,7 +15,7 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// Refuses a track that the session of the caller of `cx` does not have.
-pub(super) fn check(process: &Process, cx: &CallContext, track: TrackId) -> Reply<()> {
+pub(crate) fn check(process: &Process, cx: &CallContext, track: TrackId) -> Reply<()> {
     let session = process.session(cx)?;
     let captures = session.tapes().captures().clone();
     let tracks = captures.lanes().map_err(|why| project::io("read", &why))?;
@@ -25,7 +25,7 @@ pub(super) fn check(process: &Process, cx: &CallContext, track: TrackId) -> Repl
 
 /// Has the project of the caller of `cx` keep `value` at `key`, a key of `sw_data::track_settings`; `None` takes away what it keeps.
 /// One undo takes the change back.
-pub(super) async fn keep(
+pub(crate) async fn keep(
     process: &Arc<Process>,
     cx: &CallContext,
     key: String,
