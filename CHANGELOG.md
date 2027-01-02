@@ -8,7 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- `picture.save` to a path that ends in `.svg` writes a tile, a lane or a view as an SVG (FILE-41).
+- `picture.save` to a path ending in `.svg` writes a tile, a lane or a view as an SVG (FILE-41).
 - `picture.save_window` writes the whole window to an SVG or PNG file, after a question each time (FILE-41).
 - Tiles, lanes and controls of an SVG are groups with names, for tooltips on a page (FILE-41).
 - File, "Export a tile as a picture…" writes a tile or the whole window as SVG or PNG (FILE-41).

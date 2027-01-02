@@ -110,6 +110,24 @@ impl Display for At {
     }
 }
 
+/// The signs that stand for something else in XML, as they are written. In an attribute a parser turns what breaks a line
+/// into a space; a name is one line.
+const ESCAPED: [(char, &str); 8] = [
+    ('&', "&amp;"),
+    ('<', "&lt;"),
+    ('>', "&gt;"),
+    ('"', "&quot;"),
+    ('\'', "&apos;"),
+    ('\t', " "),
+    ('\n', " "),
+    ('\r', " "),
+];
+
+/// Whether XML 1.0 has a place for `c` (section 2.2), apart from those of [ESCAPED].
+fn is_held(c: char) -> bool {
+    c >= ' ' && !matches!(c, '\u{fffe}' | '\u{ffff}')
+}
+
 /// Text as XML holds it: its own signs escaped, and U+FFFD for what XML 1.0 has no place for (section 2.2).
 struct Xml<'a>(&'a str);
 
@@ -117,16 +135,10 @@ impl Display for Xml<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         use fmt::Write as _;
         for c in self.0.chars() {
-            match c {
-                '&' => f.write_str("&amp;")?,
-                '<' => f.write_str("&lt;")?,
-                '>' => f.write_str("&gt;")?,
-                '"' => f.write_str("&quot;")?,
-                '\'' => f.write_str("&apos;")?,
-                // in an attribute a parser turns them into spaces; a name is one line
-                '\t' | '\n' | '\r' => f.write_char(' ')?,
-                ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}' => f.write_char(c)?,
-                _ => f.write_char('\u{fffd}')?,
+            match ESCAPED.iter().find(|(sign, _)| *sign == c) {
+                Some((_, escaped)) => f.write_str(escaped)?,
+                None if is_held(c) => f.write_char(c)?,
+                None => f.write_char(char::REPLACEMENT_CHARACTER)?,
             }
         }
         Ok(())

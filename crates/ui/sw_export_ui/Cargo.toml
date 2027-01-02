@@ -35,7 +35,7 @@ ww_self = { workspace = true, features = ["std"] }
 rfd = { workspace = true }
 
 [dev-dependencies]
-egui = { workspace = true, features = ["monochrome_emoji_fonts"] } # text has no glyphs without a font
+egui = { workspace = true, features = ["monochrome_emoji_fonts"] }   # text has no glyphs without a font
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 eventfull_module_trial_api = { workspace = true }
 futures-lite = { workspace = true }

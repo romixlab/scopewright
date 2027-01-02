@@ -22,7 +22,6 @@ pub struct Raster {
     device: wgpu::Device,
     buffer: wgpu::Buffer,
     size: [u32; 2],
-    row_bytes: u32,
     /// Whether the window has blue before red.
     is_bgra: bool,
     mapped: Receiver<Result<(), wgpu::BufferAsyncError>>,
@@ -75,7 +74,6 @@ impl Raster {
             device: device.clone(),
             buffer,
             size: [width, height],
-            row_bytes,
             is_bgra,
             mapped,
             failures,
@@ -112,7 +110,7 @@ impl Raster {
             Err(TryRecvError::Disconnected) => return Err(PictureError::Lost),
         }
         let view = self.buffer.get_mapped_range(..).map_err(PictureError::Reach)?;
-        let mut bytes = packed(&view, self.size, (self.row_bytes, self.is_bgra));
+        let mut bytes = packed(&view, self.size, self.is_bgra);
         for rect in blank {
             clear(&mut bytes, self.size, *rect);
         }
@@ -188,10 +186,11 @@ fn pixels_of(ctx: &Context) -> [u32; 2] {
     [screen.x, screen.y].map(|side| side.round().max(1.0) as u32)
 }
 
-/// The rows of `padded`, each `row_bytes` long, without their ends and with red first.
-fn packed(padded: &[u8], [width, height]: [u32; 2], (row_bytes, is_bgra): (u32, bool)) -> Vec<u8> {
+/// The `height` rows of `padded`, all of one length, without their ends and with red first.
+fn packed(padded: &[u8], [width, height]: [u32; 2], is_bgra: bool) -> Vec<u8> {
     let row = (width * CHANNELS) as usize;
-    let rows = padded.chunks(row_bytes as usize).take(height as usize);
+    let height = height.max(1) as usize;
+    let rows = padded.chunks((padded.len() / height).max(1)).take(height);
     let mut bytes: Vec<u8> = rows.flat_map(|padded| padded.iter().take(row).copied()).collect();
     if is_bgra {
         bytes.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
@@ -224,8 +223,8 @@ mod tests {
     #[test]
     fn rows_lose_their_ends_and_blue_goes_last() {
         let padded = [1, 2, 3, 4, 0, 0, 0, 0, 5, 6, 7, 8, 0, 0, 0, 0];
-        assert_eq!(packed(&padded, [1, 2], (8, false)), [1, 2, 3, 4, 5, 6, 7, 8]);
-        assert_eq!(packed(&padded, [1, 2], (8, true)), [3, 2, 1, 4, 7, 6, 5, 8]);
+        assert_eq!(packed(&padded, [1, 2], false), [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(packed(&padded, [1, 2], true), [3, 2, 1, 4, 7, 6, 5, 8]);
     }
 
     #[test]
