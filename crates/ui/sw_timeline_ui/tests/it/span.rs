@@ -4,7 +4,7 @@
 
 use crate::comments::drag;
 use crate::sound::{SECONDS, opened_with, press_with};
-use crate::spectrogram::{choose, computed, crackling};
+use crate::spectrogram::{choose, choose_far, computed, crackling};
 use crate::{State, harness_of, settle};
 use egui::{PointerButton, Pos2, pos2};
 use egui_kittest::Harness;
@@ -44,7 +44,7 @@ fn analyse_span_computes_a_spectrogram_of_the_selection_alone_whose_relation_dim
     assert!(h.query_by_label(&head.text).is_some(), "the head names the span: {}", head.text);
 
     right_click(&mut h, pos2(x(0.4), lane.center().y));
-    choose(&mut h, selection_menu_labels::CLEAR);
+    choose_far(&mut h, selection_menu_labels::CLEAR);
     let button = h.state().panel.info_button(found.output.track).expect("the spectrogram's i button");
     h.hover_at(button.center());
     h.run_steps(2);
