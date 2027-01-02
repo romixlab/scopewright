@@ -48,6 +48,7 @@ agents:
 - The window is in `scopewright/src/report/`. Help, Report a bug opens it, as do the menu beside a drawn area, the crash
   notice and an agent. An agent's draft takes no keyboard and opens no second report.
 - What the person wrote stays until the app quits, also when they close the window: at most 8 reports closed so.
+- A draft belongs to the caller who wrote it, as long as that one is connected.
 - An agent changes its draft at most every 10 s, so that the person can read what is there.
 - An issue saves the file in the data folder's `reports` and shows the folder, then opens GitHub's page.
 - A saved report opens by File, Open, a drop on the window or `scopewright FILE`.
