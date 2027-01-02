@@ -5,6 +5,7 @@
 use crate::firmware::UPDATE;
 use egui::style::ScrollAnimation;
 use egui::{Frame, Key, RichText, Ui};
+use std::collections::BTreeMap;
 use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
@@ -94,6 +95,8 @@ pub(crate) struct Questions {
     focused: Option<ApprovalId>,
     /// Why the questions could not be read, or an answer not given.
     failed: Option<String>,
+    /// What a call does besides what its effects say, by its item.
+    also: BTreeMap<&'static str, &'static str>,
 }
 
 impl Questions {
@@ -106,7 +109,13 @@ impl Questions {
             answered: None,
             focused: None,
             failed: None,
+            also: BTreeMap::new(),
         }
+    }
+
+    /// From now on a question about a call of `item` also says `what`, which the effects of the call do not tell.
+    pub(crate) fn explain(&mut self, item: &'static str, what: &'static str) {
+        self.also.insert(item, what);
     }
 
     /// Why the panel's calls run without asking; `None` when they ask.
@@ -155,7 +164,8 @@ impl Questions {
         let question = self.current().cloned()?;
         let is_new = self.focused != Some(question.id);
         self.focused = Some(question.id);
-        let answer = draw(ui, &question, &self.role, is_new);
+        let also = self.also.get(item(&question, &self.role)).copied();
+        let answer = draw(ui, &question, (self.role.as_str(), also), is_new);
         answer.map(|send| (question.id, send))
     }
 }
@@ -211,16 +221,16 @@ fn refusal(why: &str) -> AnswerOwned {
     AnswerOwned::Refuse { why: MaxLen::new(why.to_owned()).expect("short") }
 }
 
-/// Draws `question` about the device of `role`: what is sent, what follows, Cancel and Send it. A new one scrolls into
-/// view, once, and takes the keyboard to Cancel. Answers whether to send.
-fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Option<bool> {
+/// Draws `question` about the device of `role`: what is sent, what follows and what it `also` does, Cancel and Send it.
+/// A new one scrolls into view, once, and takes the keyboard to Cancel. Answers whether to send.
+fn draw(ui: &mut Ui, question: &ApprovalOwned, (role, also): (&str, Option<&'static str>), is_new: bool) -> Option<bool> {
     let tokens = ui.tokens();
     let mut answer = None;
     let shown = Frame::group(ui.style()).stroke((1.0, tokens.colors.warn)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(format!("Send this to {role}?")).strong());
         whole(ui, question, &sent(question, role));
-        for meaning in meanings(question.effects) {
+        for meaning in meanings(question.effects).chain(also) {
             ui.label(meaning);
         }
         ui.horizontal(|ui| {
@@ -246,11 +256,16 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
 
 /// The item `question` is about and what is sent to it: `meter.reset_totals()`.
 fn sent(question: &ApprovalOwned, role: &str) -> String {
-    let path = question.path.as_str();
-    let item = path.strip_prefix(&format!("devices.{role}.")).unwrap_or(path);
+    let item = item(question, role);
     let args = question.args.as_str();
     let args = args.strip_prefix('{').and_then(|args| args.strip_suffix('}')).unwrap_or(args);
     format!("{item}({args})")
+}
+
+/// The item of the device of `role` that `question` is about: `meter.reset_totals`.
+fn item<'a>(question: &'a ApprovalOwned, role: &str) -> &'a str {
+    let path = question.path.as_str();
+    path.strip_prefix(&format!("devices.{role}.")).unwrap_or(path)
 }
 
 /// What `effects` do, the worst first.

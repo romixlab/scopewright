@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Device panel shows the USB path of a Portwright, and Clear forgets its crash record after a question (DEV-2).
 - `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
 - Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).
