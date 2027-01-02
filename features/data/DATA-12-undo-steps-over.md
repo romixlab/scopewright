@@ -20,9 +20,14 @@ A plot that is drawn on keeps these keys while it has the keyboard.
 - The tooltip of the entry names the newest changes stepped over and counts the older ones.
 - Undo is refused when a later change of the same stands in the way. Nothing changes then, and the message names that change,
   its author and its time. An agent gets its entry as `ChangedSince`, which `session.history.revert` takes.
-- `session.history.steps` lists every step of the project, with who made it, when and why an undo leaves it, and `session.history.go_to` undoes or redoes only the caller's own
+- Edit, Undo history opens a window with every step of the project, the newest first: what it did, who made it and when. A
+  click on a step of the person's own goes back or forward to it. Each step has a Revert for that change alone.
+- A step that undo leaves is off and its tooltip says why: another made it, its kind is stepped over, its data was deleted for
+  good, or no redo reaches it any more.
+- `session.history.steps` gives the same list to an agent, and `session.history.go_to` undoes or redoes only the caller's own
   steps, one entry each. It stops where a later change stands in the way and names that change.
 - What the app itself records is not in the list. A step from before a compact is listed only while the project holds its call.
 - A project open to read only tells no history: the store gives its model only to a caller that may write.
-- Code of the history: `sw_entries/src/steps.rs`, `sw_session/src/items/go_to.rs`, `sw_commands/src/session/history.rs`.
+- Code of the history: `sw_entries/src/steps.rs`, `sw_session/src/items/go_to.rs`, `sw_commands/src/session/history.rs`,
+  `sw_data_ui/src/history.rs`.
 - Code: `sw_commands/src/undo_next.rs`, `sw_entries/src/told.rs`, `sw_data_ui/src/undo_words.rs`, `scopewright/src/undo.rs`.

@@ -383,6 +383,7 @@ impl Window {
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
+        self.undo.show_history(ui.ctx(), self.shell.chrome().scope());
         self.follow_bar(&out.bottom);
         #[cfg(not(target_arch = "wasm32"))]
         self.follow_update_offer(ui.ctx(), &out.bottom);
