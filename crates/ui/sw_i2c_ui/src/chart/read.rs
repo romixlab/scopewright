@@ -235,7 +235,7 @@ pub(super) async fn show(api: &Caller, tracks: Vec<TrackRef>, now: Nanos<i64>) -
     let start = SessionTime::new(Nanos::new(now.get().saturating_sub(SHOWN.get())));
     let range = TimeRange { start, end: SessionTime::new(now) };
     let tracks = MaxLen::new(tracks).map_err(|error| format!("too many lanes: {error}"))?;
-    api.view().show(&api.cx(), range, Some(tracks)).await.map_err(|e| e.to_string())
+    api.view().show(&api.cx(), range, Some(tracks)).await.map(drop).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

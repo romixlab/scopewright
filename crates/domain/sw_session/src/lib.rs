@@ -95,7 +95,7 @@ pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{AddedFull, TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
 pub use tour::WaitNumber;
-pub use view::{Asked, Cursor, Mover, PlayAsk, PlayheadPut, Pointer, View};
+pub use view::{Asked, Cursor, Led, Mover, PlayAsk, PlayheadPut, Pointer, View};
 pub use who::{Doer, WhoError, WhoTrack};
 pub use why::Stopped;
 

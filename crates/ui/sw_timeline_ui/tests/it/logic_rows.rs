@@ -53,7 +53,7 @@ fn levels_at(k: u32) -> [bool; 2] {
 }
 
 /// Adds the lane of a capture from `at` to `capture`, as a bank of signals with these `names`.
-fn bank(capture: &mut Capture, at: i64, names: [&str; 2]) -> TrackId {
+pub(crate) fn bank(capture: &mut Capture, at: i64, names: [&str; 2]) -> TrackId {
     let wire = |name| BankSignalShape {
         scope: &[],
         name,

@@ -27,6 +27,8 @@ pub(crate) struct Seen {
     plays: bool,
     /// Whether it was drawn since its logic last ran.
     drawn: bool,
+    /// Whether no timeline of its session led at its last frame that drew nothing.
+    unled: bool,
     /// The clock its playhead moves by, drawn or not.
     clock: Arc<dyn PlayClock>,
 }
@@ -37,6 +39,7 @@ impl Default for Seen {
             id: TimelineId::new(),
             plays: false,
             drawn: false,
+            unled: false,
             clock: Arc::new(SystemPlayClock::default()),
         }
     }
@@ -65,11 +68,24 @@ impl Seen {
     /// Says it is drawn this frame.
     pub(crate) const fn draw(&mut self) {
         self.drawn = true;
+        self.unled = false;
     }
 
     /// Goes on as `before`, a timeline that is gone: under its name, by its clock.
     pub(crate) fn go_on(&mut self, before: Self) {
         *self = Self { drawn: self.drawn, ..before };
+    }
+
+    /// Has `view`, which is not drawn, lead where no timeline of its session does, so that it goes where the shared view is
+    /// moved. It waits a frame: one on screen takes the lead as it is drawn.
+    fn lead_unseen(&mut self, ctx: &egui::Context, view: &mut ViewState) {
+        let nobody = view.context().is_some_and(|context| context.lead().is_none());
+        if nobody && self.unled {
+            view.lead();
+        } else if nobody {
+            ctx.request_repaint();
+        }
+        self.unled = nobody && !self.unled;
     }
 
     /// Keeps play, and its sound, to one timeline of the app: `view`, this one's, pauses once another started after it.
@@ -149,6 +165,7 @@ impl TimelinePanel {
         let now = self.now(&commands);
         if now.empty && self.start.transport().is_some() {
             publish(ctx, key, State::off(DEMO_UNSEEN));
+            self.shown.step_back();
             return;
         }
         if let Some(error) = self.frame_unseen(ctx, &commands, (now, ask)).err() {
@@ -164,6 +181,7 @@ impl TimelinePanel {
     /// Does what `ask` says, moves playback on and goes where the shared view of `commands` is moved.
     fn frame_unseen(&mut self, ctx: &egui::Context, commands: &Commands, (now, ask): (Now, Option<Ask>)) -> Result<(), String> {
         let Some(drawn) = &mut self.drawn else { return Ok(()) };
+        self.seen.lead_unseen(ctx, &mut drawn.view);
         drawn.catch_up(now)?;
         drawn.asked(ask, now)?;
         drawn.unseen(ctx, (now, &mut self.playback))?;

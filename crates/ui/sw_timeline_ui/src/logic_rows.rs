@@ -23,7 +23,7 @@ use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::decode::Decoders;
 use eventfull_view::series::SeriesLook;
-use eventfull_view::{Orientation, ViewState, Viewport};
+use eventfull_view::{LayoutOwned, ViewState, Viewport};
 use naming::Naming;
 pub use naming::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET};
 use std::collections::BTreeMap;
@@ -153,8 +153,8 @@ impl Reading {
     }
 }
 
-/// The view, where its lanes are on screen and how time runs on them.
-pub(crate) type Seen<'a> = (&'a ViewState, Rect, Orientation);
+/// The view, where its lanes are on screen and the layout they are in.
+pub(crate) type Laid<'a> = (&'a ViewState, Rect, &'a LayoutOwned);
 
 /// What the rows were read at: the versions of the tracks and of the project, and the places of the clocks.
 type Read = (u64, u64, Arc<Placement>);
@@ -226,7 +226,8 @@ impl LogicRows {
 
     /// Before `timeline` draws in `ui`: reads what changed of the captures, picks the names each lane shows and gives it the
     /// lanes of the banks; whether it is to be given other [Self::decoders].
-    pub(crate) fn follow(&mut self, ui: &Ui, captures: &Captures, timeline: &mut Timeline, (view, lanes, o): Seen<'_>) -> bool {
+    pub(crate) fn follow(&mut self, ui: &Ui, captures: &Captures, timeline: &mut Timeline, (view, lanes, layout): Laid<'_>) -> bool {
+        let o = layout.arrangement.orientation;
         self.naming.escape(ui);
         self.refresh(ui.ctx(), captures, timeline.tracks());
         if !self.naming.is_open() && !egui::Popup::is_any_open(ui.ctx()) {
@@ -235,6 +236,7 @@ impl LogicRows {
         let at = [self.pointed, view.cursor()];
         let rows: Vec<(&Digital, Vec<Row>)> = self.lanes.iter().map(|lane| (lane, rows_of(lane, at, &self.named))).collect();
         let given = by_label(&rows);
+        self.banks.place(captures, layout, timeline);
         self.banks.follow(ui.ctx(), captures, (rows.as_slice(), &self.menu, &self.chosen), timeline);
         let offered = rows.into_iter().map(|(lane, rows)| (lane.lane, rows)).collect();
         *lock(&self.offered) = offered;

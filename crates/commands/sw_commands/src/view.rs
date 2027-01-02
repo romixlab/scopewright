@@ -16,7 +16,7 @@ use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use sw_view_api::{
     CAPTION_MAX, CaptionOwned, Following, GLIDE_MAX, LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PlayTold,
-    PresenceOwned, StretchJump, ViewError,
+    PresenceOwned, StretchJump, ViewError, ViewMove,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -73,6 +73,17 @@ impl<'a> ViewArea<'a> {
         kept.map_err(|e| Error::internal(format!("the project does not keep the tracks muted and soloed: {e}")).into())
     }
 
+    /// What a move of the view of `session` comes to on screen.
+    fn moves(&self, session: &Session) -> ViewMove {
+        if session.view().has_timeline() {
+            ViewMove::Goes
+        } else if self.process.focused().id == session.id {
+            ViewMove::NoTimeline
+        } else {
+            ViewMove::OtherInFront
+        }
+    }
+
     /// Asks `ask` of the session's timeline, and wakes it.
     fn ask_play(&self, cx: &CallContext, ask: PlayAsk) -> Result<(), CallError<ViewError>> {
         let session = self.process.session(cx)?;
@@ -108,14 +119,19 @@ impl sw_view_api::View for ViewArea<'_> {
         cx: &CallContext,
         range: TimeRange,
         tracks: Option<MaxLen<Vec<TrackRef>, 64>>,
-    ) -> Result<(), CallError<ViewError>> {
+    ) -> Result<ViewMove, CallError<ViewError>> {
         let session = self.process.session(cx)?;
         let by = self.mover(cx)?;
-        session
-            .change_view(|view| view.show(by, range, tracks.map(MaxLen::into_inner)))
-            .map_err(CallError::Api)?;
+        let held = session.change_view(|view| -> Result<bool, ViewError> {
+            let before = view.get().visible.range;
+            view.show(by, range, tracks.map(MaxLen::into_inner))?;
+            Ok(before == range)
+        });
+        if held.map_err(CallError::Api)? {
+            sw_links::window_asked_again(&**self.process, &*session);
+        }
         session.publish_presence();
-        Ok(())
+        Ok(self.moves(&session))
     }
 
     async fn mark(
@@ -251,7 +267,7 @@ impl sw_view_api::View for ViewArea<'_> {
         self.ask_play(cx, PlayAsk::Pause)
     }
 
-    async fn glide(&self, cx: &CallContext, range: TimeRange, during: Millis<u32>) -> Result<(), CallError<ViewError>> {
+    async fn glide(&self, cx: &CallContext, range: TimeRange, during: Millis<u32>) -> Result<ViewMove, CallError<ViewError>> {
         if range.start >= range.end {
             return Err(CallError::Api(ViewError::NoRange));
         }
@@ -262,9 +278,10 @@ impl sw_view_api::View for ViewArea<'_> {
         if self.mover(cx)?.kind == ActorKind::Person {
             tour::pause_follow(&*self.process.session(cx)?);
         }
+        let session = self.process.session(cx)?;
         // a glide of the person's is their hand on the view: who follows the presence hears of it
-        self.process.session(cx)?.publish_presence();
-        Ok(())
+        session.publish_presence();
+        Ok(self.moves(&session))
     }
 
     async fn set_play(&self, cx: &CallContext, play: PlayTold) -> Result<(), CallError<ViewError>> {

@@ -38,6 +38,9 @@ On the timeline a track of structs, enums or arrays has a lane per part. `sessio
 `track`, and `session.splits.choose` picks those that show: its `choice` is `"All"`, `"Items"` for none, or
 `{"Only":{"paths":["mode"]}}`.
 
+`session.lanes.list` tells the lanes in order. `session.lanes.place` puts `tracks` `at` `"First"`, `"Last"`, `{"Before":{"track":…}}` or
+`After`; `size` sets a height in points, `show` and `pin` take true or false. Undo takes none back: set what `list` told before.
+
 `session.fields.of_track` tells the fields of a `track`. `session.fields.show` draws one in a lane: its `field` is
 `{"Track":{"track":…,"path":"drive.rpm"}}`, its `place` `"NewLane"`, `{"Over":…}` a lane it returned, or `{"With":…}` a
 field of the same unit. `session.fields.put_on_axis` puts a number on axis `"X"` or `"Y"` of the XY views of a pair.

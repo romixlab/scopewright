@@ -6,13 +6,16 @@
 //! saved, except the layout's view settings and the sound tracks muted and soloed (FILE-19).
 
 mod follow;
+mod led;
 
 use crate::sounds::{SoundsChosen, Tracks};
 use crate::tour::{Tour, WaitNumber};
 use core::task::{Context, Poll};
 use follow::Follow;
 pub use follow::PlayheadPut;
+pub use led::Led;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, Cursors, LAYOUT_NAME_MAX, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange,
     TrackRef, ViewStateOwned, VisibleRangeOwned, WidgetRefOwned,
@@ -151,6 +154,8 @@ pub struct View {
     /// Where the project opens, until the timeline goes there or the playhead is put elsewhere.
     opens: Option<SessionTime>,
     tour: Tour,
+    /// Held once more by each timeline that goes where the view is moved ([Led]).
+    led: Arc<()>,
 }
 
 impl Default for View {
@@ -173,6 +178,7 @@ impl Default for View {
             follow: Follow::default(),
             opens: None,
             tour: Tour::default(),
+            led: Arc::default(),
         }
     }
 }

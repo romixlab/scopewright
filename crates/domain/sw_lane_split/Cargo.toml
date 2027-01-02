@@ -1,6 +1,6 @@
 [package]
 name = "sw_lane_split"
-description = "How a track of a value of any type splits into lanes: a state per enum and bool, a graph per number, the fields of a variant, an option and a short array"
+description = "How a track of a value of any type splits into lanes: a state per enum and bool, a graph per number, the fields of a variant, an option and a short array; and how the lanes are arranged"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -21,6 +21,8 @@ eventfull_view = { workspace = true }
 shrink_wrap = { workspace = true, features = ["std"] }
 # the way from an item's value to one of its parts
 sw_reader = { workspace = true }
+# which banks of signals are one lane (TL-389)
+sw_track_defs = { workspace = true }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["counting"] }

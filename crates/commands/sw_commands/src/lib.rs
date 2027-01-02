@@ -17,6 +17,7 @@ mod acting;
 mod actors;
 mod app_reads;
 mod areas;
+mod arranged;
 mod asked;
 mod asking;
 mod attaching;
@@ -239,7 +240,7 @@ pub use sw_recording::waiting::WaitingLane;
 pub use sw_script_track::{StartKeeper, Tried};
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
 pub use sw_session::{
-    Asked, FieldsShown, MarkSpot, MarkerShown, PlayAsk, PlayheadPut, RowAt, RunsExtent, SoundsChosen, fields_shown, markers, row_names,
+    Asked, FieldsShown, Led, MarkSpot, MarkerShown, PlayAsk, PlayheadPut, RowAt, RunsExtent, SoundsChosen, fields_shown, markers, row_names,
 };
 pub use sw_session_host::feed::{CHANGE_READERS_MAX, PERSON_READERS_MAX};
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};

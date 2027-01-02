@@ -56,9 +56,10 @@ pub trait ViewApi {
     #[effect(edit)]
     fn set_cursor(cursor: CursorId, at: Option<SessionTime>) -> Result<(), ViewError>;
 
-    /// Shows a time range and, when given, these tracks top to bottom.
+    /// Shows a time range and, when given, these tracks top to bottom. The timeline of the session goes there; the answer
+    /// says when nothing moves on screen, and why. Shown again, it brings back a timeline that went on with a recording.
     #[effect(edit)]
-    fn show(range: TimeRange, tracks: Option<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>>) -> Result<(), ViewError>;
+    fn show(range: TimeRange, tracks: Option<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>>) -> Result<ViewMove, ViewError>;
 
     /// Places a named marker on a target and returns its id; `session.threads.user_items` lists it.
     #[effect(edit)]
@@ -134,9 +135,9 @@ pub trait ViewApi {
     fn pause() -> Result<(), ViewError>;
 
     /// Moves and zooms the timeline to `range` within `during`, at once when that is 0; at most [GLIDE_MAX]. A person who
-    /// asked for less motion sees it at once.
+    /// asked for less motion sees it at once. The answer says when nothing moves on screen, and why.
     #[effect(edit)]
-    fn glide(range: TimeRange, during: Millis<u32>) -> Result<(), ViewError>;
+    fn glide(range: TimeRange, during: Millis<u32>) -> Result<ViewMove, ViewError>;
 
     /// Tells how the timeline plays, at each start, stop, jump and turn, so that the scripts tied to its places start on
     /// time. The window with the timeline alone calls it, as the person.
@@ -195,6 +196,19 @@ pub struct Following {
     pub actor: ActorId,
     /// The person moved the view by hand since: the actor's moves are refused until the person goes on.
     pub is_paused: bool,
+}
+
+/// What a move of the view came to on screen.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum ViewMove {
+    /// The timeline of the session goes there. In a window that is hidden it does so unseen.
+    Goes,
+    /// Nothing moves: no timeline of the session is open, or the start page stands in its place. [ViewApi::get] tells the
+    /// range shown last, and a timeline opened later does not go there: open one, then ask again.
+    NoTimeline,
+    /// Nothing moves: another project is in front, and no timeline shows the caller's session. Ask again once the person
+    /// brings the caller's project to the front.
+    OtherInFront,
 }
 
 /// The longest [ViewApi::glide].

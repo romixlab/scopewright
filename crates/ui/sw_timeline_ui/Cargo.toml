@@ -52,6 +52,8 @@ sw_areas_ui = { workspace = true }
 # the filters of the lanes, and the line one is typed in (TL-380)
 sw_filter_ui = { workspace = true }
 sw_lane_filter = { workspace = true }
+# the edits of how the lanes are arranged (TL-389)
+sw_lane_split = { workspace = true }
 # what a drawing goes around, and what each tile tells of itself (PLAT-79, AI-37)
 ve_picture = { workspace = true }
 # the start page's demo loop and its store (PLAT-56)

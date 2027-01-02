@@ -31,7 +31,7 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_areas_ui::comment::{Followed, tell_followed};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Tick, TickSpan};
-use sw_commands::Commands;
+use sw_commands::{Commands, Led};
 use sw_panels::{Api, Changes, Failed, Started};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -42,6 +42,8 @@ use ww_api::prelude::MaxLen;
 pub(crate) struct Shown {
     /// The session followed; another one starts anew.
     session: Option<SessionId>,
+    /// Tells the session that this timeline goes where its view is moved.
+    led: Option<Led>,
     /// How often the view was asked for what it held already, as of the last read; `None` before the first.
     asked: Option<(u64, u64)>,
     /// The tracks the view showed as of the last read; `None` before the first.
@@ -190,6 +192,7 @@ impl Shown {
         if !self.leads(drawn.view.leads(), session) {
             return None;
         }
+        self.led.get_or_insert_with(|| commands.lead_view());
         let feed = self.feed.get_or_insert_with(|| sw_panels::following(api.clone(), |kind| *kind == ChangeKind::View));
         let read = feed.poll(ctx, || view(api)).into_iter().filter_map(Result::ok).last();
         let failed = self.selection.failed().or_else(|| self.window.failed());
@@ -219,6 +222,11 @@ impl Shown {
         self.await_calls(ctx);
         let failed = failed.map(|why| format!("the view did not take what the timeline shows: {why}"));
         failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
+    }
+
+    /// Goes nowhere for now, as the start page stands in the timeline's place; it starts anew after that.
+    pub(crate) fn step_back(&mut self) {
+        *self = Self::default();
     }
 
     /// Asks for a frame while a call of its own has no answer.
@@ -305,7 +313,8 @@ impl Shown {
         }
         let Ok(visible) = view.visible() else { return };
         if let Some(range) = self.window.rest(range_of(visible), |own| *own) {
-            let call = |caller: sw_api::Caller| async move { caller.view().show(&caller.cx(), range, None).await.map_err(Failed::from) };
+            let call =
+                |caller: sw_api::Caller| async move { caller.view().show(&caller.cx(), range, None).await.map(drop).map_err(Failed::from) };
             if self.window.calls.start(|| sw_panels::spawn(api, "timeline.window", call)).is_err() {
                 (self.window.rested, self.window.echo.sent) = (None, None);
             } else {

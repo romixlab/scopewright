@@ -11,21 +11,18 @@ use eventfull_timeline::signals::{SignalLane, SignalSource};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, Timeline};
 use eventfull_view::jump::Neighbours;
-use eventfull_view::{Orientation, ViewState};
+use eventfull_view::{LayoutOwned, Orientation, ViewState};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use sw_api_types::ww_si::Index;
 use sw_capture::eventfull_store::{Change, LaneTrack, Store, Subscription, Tracks};
 use sw_capture::{Captures, RunId, TrackId};
 use sw_decode::{BankTake, signal_over};
+use sw_lane_split::Arranged;
+pub(crate) use sw_lane_split::bank_view_id as view_id;
 
 /// Most runs opened in a frame; the next frame goes on.
 const OPENS_MAX: usize = 16;
-
-/// The id of the lane of bank `track` among the views of a timeline, under which its layout keeps it.
-pub(crate) fn view_id(track: TrackId) -> String {
-    format!("logic.bank.{:016x}", track.0)
-}
 
 /// A bank of a run as last opened.
 struct Opened {
@@ -56,6 +53,10 @@ pub(super) struct BankLanes {
     changes: Option<Subscription>,
     opened: BTreeMap<(TrackId, RunId), Opened>,
     shown: BTreeMap<TrackId, Shown>,
+    /// The version of the tracks and the layout that [Self::places] are of.
+    placed: Option<(u64, LayoutOwned)>,
+    /// The track that each bank follows, in the order the timeline was given their lanes (TL-389).
+    places: Vec<(TrackId, Option<TrackId>)>,
 }
 
 impl BankLanes {
@@ -70,6 +71,25 @@ impl BankLanes {
         self.shown.get(&track).map(|shown| lock(&shown.shared).across.clone()).unwrap_or_default()
     }
 
+    /// Has the lanes stand where `layout` orders them: where a place changed, each is given to `timeline` anew.
+    pub(super) fn place(&mut self, captures: &Captures, layout: &LayoutOwned, timeline: &mut Timeline) {
+        let tracks = Arc::clone(timeline.tracks());
+        if self
+            .placed
+            .as_ref()
+            .is_some_and(|(version, placed)| *version == tracks.version() && placed == layout)
+        {
+            return;
+        }
+        let places = Arranged::of(captures.store(), &tracks, captures.clock().key()).bank_places(layout);
+        self.placed = Some((tracks.version(), layout.clone()));
+        if places != self.places {
+            self.shown.keys().for_each(|track| timeline.set_view(&view_id(*track), None));
+            self.shown.clear();
+            self.places = places;
+        }
+    }
+
     /// Has `timeline` show the banks among `lanes` with the rows they have now, and no others.
     pub(super) fn follow(
         &mut self,
@@ -78,7 +98,10 @@ impl BankLanes {
         (lanes, menu, chosen): (&[(&Digital, Vec<Row>)], &Menu, &Chosen),
         timeline: &mut Timeline,
     ) {
-        let banks: Vec<&(&Digital, Vec<Row>)> = lanes.iter().filter(|(lane, _)| lane.is_bank()).collect();
+        let mut banks: Vec<&(&Digital, Vec<Row>)> = lanes.iter().filter(|(lane, _)| lane.is_bank()).collect();
+        // one that the places do not have yet goes before the others
+        let nth = |track: TrackId| self.places.iter().position(|(bank, _)| *bank == track).unwrap_or(usize::MAX);
+        banks.sort_by_key(|(lane, _)| nth(lane.lane.track));
         self.keep(&banks, timeline);
         if banks.is_empty() {
             self.changes = None;
@@ -172,7 +195,9 @@ impl BankLanes {
         }
         let shared = Arc::new(Mutex::new(Shared::default()));
         let rows = names.iter().zip(signals.into_iter().flatten());
-        let signal_lane = rows.fold(SignalLane::new(lane.label.clone()), |made, (name, signal)| {
+        let after = self.places.iter().find(|(bank, _)| *bank == track).and_then(|(_, after)| *after);
+        let place = ViewPlace { after, ..ViewPlace::default() };
+        let signal_lane = rows.fold(SignalLane::new(lane.label.clone()).placed(place), |made, (name, signal)| {
             made.with_signal(name.clone(), signal, ValueStyle::default())
         });
         let view = BankLane {
