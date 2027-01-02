@@ -45,7 +45,7 @@ impl Following {
     }
 
     /// Has what is recorded in `session` wait for it from now on, or no more once it `rests` or is off: then it reads nothing.
-    pub(super) fn wait_for_it(&self, session: &dyn SessionHost, rests: bool) {
+    pub(crate) fn wait_for_it(&self, session: &dyn SessionHost, rests: bool) {
         let captures = session.tapes().captures().clone();
         let own = role(self.plan.id);
         let sources = self.plan.sources.clone();

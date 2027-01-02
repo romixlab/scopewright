@@ -410,9 +410,6 @@ pub(super) async fn follow(
     turn: Option<Turn>,
     (mut stopped, done): (oneshot::Receiver<()>, oneshot::Sender<Result<(), String>>),
 ) {
-    if let Some(session) = following.session.upgrade() {
-        following.wait_for_it(&*session, false);
-    }
     let dropped = match decode_all(following, turn, &mut stopped).await {
         Ok(following) => close(following).await,
         Err(error) => Err(error),

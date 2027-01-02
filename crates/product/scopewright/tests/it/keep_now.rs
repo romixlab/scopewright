@@ -89,7 +89,13 @@ fn record_ruled(h: &mut App, session: &TestSession, device: &FakePortwright) {
         held.any(|held| held.newest.get() > 0)
     });
     // the next look at the rules
-    until(h, "the sign of the rule in force", |h| h.query_by_label_contains("Keep rule: last").is_some());
+    until(h, "the sign of the rule in force", |h| signs(h) > 0);
+    assert_eq!(signs(h), 2, "one sign on the head of each lane of the track, the text's and the numbers', not two");
+}
+
+/// The heads that say how the rule keeps.
+fn signs(h: &App) -> usize {
+    h.query_all_by_label_contains("Keep rule: last").count()
 }
 
 /// Picks `entry` in the command palette.

@@ -76,6 +76,11 @@ impl Keeping {
         self.reader.read_to(time);
     }
 
+    /// The decoder had nothing to read by `now`, while its input is still recorded.
+    pub(crate) fn quiet_to(&mut self, now: Nanos<i64>) {
+        self.reader.quiet_to(now);
+    }
+
     /// What the decoder did not read stays for it once it ended.
     pub(crate) fn hold(&mut self) {
         self.is_held = true;

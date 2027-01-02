@@ -7,19 +7,23 @@
 //! the folder again, so the project stays whole either way. The finished unsaved results go along to the store the
 //! session goes on in (TL-278). The project's folder of files, `<name>.files/`, is the
 //! file's as it was the folder's.
+//!
+//! A project saved from memory goes on in its new file as one opened from it ([opened_in_place], REC-27).
 
 use crate::limits::carrying;
 use crate::marks;
-use crate::project::{self, NO_FILES};
+use crate::project::{self, NO_FILES, Project};
 use crate::state::Session;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, MutexGuard};
+use sw_api_types::ActorId;
 use sw_capture::Captures;
 use sw_capture::eventfull_store::UnsavedRuns;
 use sw_jobs::Host as _;
 use sw_paths::Trash;
 use sw_session::Tapes;
-use sw_session_api::SessionError;
+use sw_session_api::{JobId, JobInfoOwned, JobStateOwned, SessionError};
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 
@@ -55,7 +59,7 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
     // the join closes the store, and its unsaved runs with it
     let unsaved = captures.store().take_unsaved();
     if let Err(error) = captures.join_into(&joining) {
-        reopen(session, (&folder, app_session), (captures, unsaved));
+        reopen((session, session.tapes()), (&folder, app_session), (captures, unsaved));
         return Err(project::copy_error(&error));
     }
     let opened = take_name(&folder, &aside, &joining)
@@ -66,12 +70,12 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
         Ok(joined) => joined,
         Err(error) => {
             give_name_back(&folder, &aside, &joining);
-            reopen(session, (&folder, app_session), (captures, unsaved));
+            reopen((session, session.tapes()), (&folder, app_session), (captures, unsaved));
             return Err(error);
         }
     };
     let joined = Tapes::stored(joined, session.record).map_err(project::tape_error)?;
-    go_on(session, joined, (captures, unsaved));
+    go_on((session, session.tapes()), joined, (captures, unsaved));
     marks::pieces_joined();
     if let Err(error) = to_trash(&trash, &aside) {
         marks::pieces_kept(&*error);
@@ -113,10 +117,10 @@ fn give_name_back(folder: &Path, aside: &Path, joining: &Path) {
     }
 }
 
-/// The session goes on in `tapes`, whose store takes the results `unsaved` off the one of `left`, which it leaves.
-fn go_on(session: &Session, mut tapes: Tapes, (left, unsaved): (&Captures, UnsavedRuns)) {
+/// The session, whose tapes are `now`, goes on in `tapes`, whose store takes the results `unsaved` off the one of `left`, which it
+/// leaves.
+fn go_on((session, mut now): (&Session, MutexGuard<'_, Tapes>), mut tapes: Tapes, (left, unsaved): (&Captures, UnsavedRuns)) {
     sw_jobs::adopt_unsaved(tapes.captures(), unsaved, session.memory_max());
-    let mut now = session.tapes();
     tapes.go_on_from(&mut now);
     *now = tapes;
     session.swapped(&now);
@@ -124,18 +128,53 @@ fn go_on(session: &Session, mut tapes: Tapes, (left, unsaved): (&Captures, Unsav
     session.leave(left);
 }
 
-/// Opens the folder project at `folder` again for the session, whose store `captures` a failed join may have closed, and
-/// gives it the results `unsaved` taken off that one. A store the join left open holds the folder still: the session goes
+/// Opens the project at `path` again for the session, whose tapes are `now` and whose store `captures` closed, as a failed join
+/// may have left it, and gives it the results `unsaved` taken off that one. A store still open holds the project: the session goes
 /// on in it, and it gets them back.
-fn reopen(session: &Session, (folder, app_session): (&Path, u64), (captures, unsaved): (&Captures, UnsavedRuns)) {
-    match Captures::open(folder, app_session, captures.session()).map(carrying) {
+fn reopen(
+    (session, now): (&Session, MutexGuard<'_, Tapes>),
+    (path, app_session): (&Path, u64),
+    (captures, unsaved): (&Captures, UnsavedRuns),
+) {
+    match Captures::open(path, app_session, captures.session()).map(carrying) {
         Ok(reopened) => match Tapes::stored(reopened, session.record) {
-            Ok(stored) => go_on(session, stored, (captures, unsaved)),
+            Ok(stored) => go_on((session, now), stored, (captures, unsaved)),
             Err(error) => marks::project_failed("opened again", &error),
         },
         Err(error) if error.locked() => sw_jobs::adopt_unsaved(captures, unsaved, session.memory_max()),
         Err(error) => marks::project_failed("opened again", &error),
     }
+}
+
+/// Goes on in the project file that the store of `session` moved to, as one opened from that file: a store made in memory lets
+/// nothing go by a keep rule once it moved (REC-27). Call it from the save `job` once the tapes are stored and sealed. It does
+/// nothing while anything is written, by a recording, another job, a script or a caller that fills a table: a later save does.
+/// What was still computed is computed again there, as jobs of `actor`.
+pub(crate) fn opened_in_place(session: &Arc<Session>, (job, actor): (JobId, ActorId)) {
+    let app_session = locked(&session.project).as_ref().map(Project::app_session);
+    let is_other = |info: &JobInfoOwned| info.id != job && info.state == JobStateOwned::Running;
+    if session.work.jobs().list().any(is_other) {
+        return;
+    }
+    // held until the session has the other store, so no edit and no recording falls between the two
+    let tapes = session.tapes();
+    let left = tapes.captures().clone();
+    let (Some(app_session), Some(file)) = (app_session, left.spilled_to()) else {
+        return;
+    };
+    if tapes.recording().is_some() || tapes.unstored() || is_written(&left) {
+        return;
+    }
+    let unsaved = left.store().take_unsaved();
+    project::close(&left);
+    reopen((session, tapes), (&file, app_session), (&left, unsaved));
+    sw_jobs::recipes::resume((session, actor));
+}
+
+/// Whether a run of `captures` is written now; so taken for one whose runs cannot be read.
+fn is_written(captures: &Captures) -> bool {
+    let store = captures.store();
+    store.snapshot().map_or(true, |shown| shown.runs.keys().any(|run| store.is_written(*run)))
 }
 
 /// Puts `path` in `trash`: the system's, or the app's own folder under a name not taken there.

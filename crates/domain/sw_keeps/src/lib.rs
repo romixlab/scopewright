@@ -251,6 +251,12 @@ impl Keeps {
         self.state().attached.insert(role.to_owned(), attached);
     }
 
+    /// Takes the decoders attached of `before`, the rules of the same session in the store it leaves: they read on here.
+    pub fn attached_as(&self, before: &Self) {
+        let attached = before.state().attached.clone();
+        self.state().attached = attached;
+    }
+
     /// The decoder `role` reads nothing more: no data of `store` waits for it, nor for one that read for it and failed.
     pub fn detach(&self, store: &Store, role: &str) {
         let (attached, early, alone) = {
@@ -317,7 +323,7 @@ pub fn lies_in_file(store: &Store) -> bool {
 }
 
 /// Whether `store` lets go of data by `rule`. In memory and in a project file it does, and not once it moved from memory to a file,
-/// as the move keeps every track whole.
+/// as the move keeps every track whole until the file is opened as a project.
 pub fn lets_go_by(store: &Store, rule: &TrackKeepRuleOwned) -> bool {
     !is_spilled(store) && takes(store, rule)
 }

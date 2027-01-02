@@ -134,6 +134,17 @@ impl KeepReader {
         }
     }
 
+    /// Nothing new came by `now`: what was found before is named, as a next item may be long in coming. Data goes on waiting for it
+    /// from where [Self::read_to] left off.
+    pub fn quiet_to(&mut self, now: Nanos<i64>) {
+        for at in 0..self.tracks.len() {
+            let Some(kept) = self.tracks.get_mut(at) else { continue };
+            if let Some(stretch) = kept.open.take_if(|open| open.to <= now.get()) {
+                self.name(at, &stretch);
+            }
+        }
+    }
+
     /// It is done with the run: no data waits for it any more.
     pub fn finished(mut self) {
         for at in 0..self.tracks.len() {
