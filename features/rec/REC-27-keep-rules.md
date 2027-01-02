@@ -7,25 +7,31 @@ code:
   - crates/contracts/sw_session_api/src/keep_rules.rs
   - crates/contracts/sw_items/src/keep_rule.rs
   - crates/domain/sw_capture/src/keep.rs
+  - crates/domain/sw_capture/src/finish.rs
   - crates/domain/sw_decode/src/keeping.rs
   - crates/domain/sw_attach/src/decoding/keeping.rs
   - crates/domain/sw_session/src/keep_rules.rs
   - crates/domain/sw_commands/src/session/keep_rules.rs
   - crates/domain/sw_commands/src/session/keep_rules
   - crates/domain/sw_commands/src/keep_told.rs
+  - crates/domain/sw_commands/src/finishing.rs
+  - crates/domain/sw_commands/src/joining.rs
   - crates/ui/sw_keep_rules_ui/src
+  - crates/ui/sw_session_ui/src/keep/full.rs
   - crates/product/scopewright/src/keep_now.rs
 tests:
   - crates/domain/sw_capture/tests/it/keep.rs
   - crates/tests/sw_commands_tests/tests/it/keep_rules.rs
+  - crates/tests/sw_commands_tests/tests/it/keep_full_disk.rs
   - crates/ui/sw_timeline_ui/tests/it/keep_rules.rs
   - crates/product/scopewright/tests/it/keep_now.rs
+  - crates/product/scopewright/tests/it/quit_full_disk.rs
 related: [REC-25, DEC-11, TL-366]
 agents:
   area: record
   can: Hold only the newest part of a recorded track, and all of it around errors or other items.
-  reach: [session.keep_rules]
-  lacks: The thin overview of what went is not kept yet.
+  reach: [session.keep_rules, session.project.give_up_unwritten]
+  lacks: What went is only an overview on the lane, which no command reads.
   words: [ring buffer, retention, drop, memory]
 ---
 
@@ -46,14 +52,16 @@ Four settings belong to the rule:
 - A decoder that hangs or failed: its data waits up to 64 MiB. Then the oldest goes unread and a notice says so, or the
   recording stops.
 - The kept parts are full, at 256 MiB at first: the first ones stay, or the newest.
-- A thin overview of what went, on at first. It is saved with the rule and has no effect yet.
+- A thin overview of what went, on at first: for each stretch the count of its items, or the lowest and the highest value. The
+  lane draws it and says that only the overview is left. It is no data: no read, decoder or export gives it.
 - What is on the disk. The dialog says it in plain words, with the most room that the track takes.
 
 On the disk:
 
-- A project in memory writes nothing by itself. A project in a file writes all it records, and deletes what the rule lets go of.
-- The file holds the newest data and the kept parts. So "The kept parts, while recording to disk" and "The newest data too" do
-  the same there, and the dialog and `writes_window` of `session.keep_rules.list` say so.
+- A project in memory writes nothing by itself. In a project file, "The kept parts, while recording to disk", the choice at
+  first, writes only these. The newest data is in RAM until the recording is saved or closed, and a crash before that loses it.
+- "The newest data too" writes it as it is recorded, and deletes what the rule lets go of. `writes_window` of
+  `session.keep_rules.list` and the card of the head tell which one it is.
 - "Nothing" is for a project in memory. In a file it is off, and the command refuses it. A rule that said so before the project
   was saved has no effect there: the head says `no effect`, and all of the track stays.
 - The room has a limit once the rule has a size: that size, what may wait, what may be kept and the pieces on their way out. By
@@ -61,6 +69,18 @@ On the disk:
 - Only a Scopewright that knows of keep rules opens a file recorded under one. The dialog says it, and an older one refuses the
   file as a project of a newer Scopewright (PLAT-8).
 - A project shared by a link gives the guests the files of such a track, and tells which ones went (SHR-1).
+
+When the disk has no room for the newest data at the end of a recording:
+
+- The save, the close or the quit fails with `DiskFull`, which names the bytes in RAM only and the room missing. Nothing is
+  lost, the project stays open and the same step goes on once there is room. `unwritten` of `session.project.storage` tells how
+  far a write got, and the bottom bar shows it.
+- The dialog of a close or a quit then offers Try again, Cancel, and to close and lose the amount it names, after a second
+  click. An agent or a script gets the error alone: `session.project.give_up_unwritten` is for the person.
+- What was given up is a hole that says that the disk refused it. A shutdown, where nobody can be asked, ends the same way.
+- "Save elsewhere" is off: a project whose data waits cannot move to another disk yet.
+- A project saved from RAM goes on in its file, which is opened for that. If it does not open after three tries, the session shows
+  it open to read, or goes on untitled when it does not open at all. The save says so, and nothing is recorded into nowhere.
 
 How it shows:
 
@@ -77,8 +97,7 @@ Keeping by hand:
   while text is typed or a terminal has the keyboard.
 - "Keep the selection" in the palette, or "Keep it" in the menu of the selection, keeps the selected time of the selected tracks
   under a rule.
-- Ctrl+Z takes back what the key and the palette kept, each track of a selection by itself. What the menus on the lane keep or let
-  go it passes over so far.
+- Ctrl+Z takes back what the person kept or let go, in the menus on the lane too, each track of a selection by itself.
 
 Limits:
 

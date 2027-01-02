@@ -98,9 +98,11 @@ pub(super) fn state(held: &KeepHeldOwned) -> String {
     if held.not_kept.get() > 0 {
         lines.push(format!("{} places were to be kept and are not: gone already, or no room.", held.not_kept.get()));
     }
-    if held.writes_window {
-        lines.push("The newest data lies on the disk too, as the project is in a file.".to_owned());
-    }
+    lines.push(if held.writes_window {
+        "The newest data goes to the disk at once too.".to_owned()
+    } else {
+        "The newest data is in RAM until the recording is saved or closed.".to_owned()
+    });
     if held.is_stopped {
         lines.push("The recording stopped, as a decoder was too far behind.".to_owned());
     }
@@ -152,7 +154,7 @@ mod tests {
     fn the_tooltip_says_that_the_newest_data_is_on_the_disk() {
         let on_disk = KeepHeldOwned { writes_window: true, ..held() };
         let told = told(&info(KeepWorks::Now, Some(on_disk)));
-        assert!(told.contains("The newest data lies on the disk too"), "{told}");
+        assert!(told.contains("The newest data goes to the disk at once too."), "{told}");
     }
 
     #[test]
@@ -173,7 +175,7 @@ mod tests {
             told.contains("Holds 20 MiB of newest data and 64 KiB around 2 places. 100 MiB went for good."),
             "{told}"
         );
-        assert!(!told.contains("on the disk"), "{told}");
+        assert!(told.contains("The newest data is in RAM until the recording is saved or closed."), "{told}");
         assert!(told.contains("12 MiB wait for decoder-1 UART, which failed"), "{told}");
     }
 }

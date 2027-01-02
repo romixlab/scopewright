@@ -360,6 +360,7 @@ impl Drawn {
             keep: &self.keep,
             clicked: None,
         };
+        self.timeline.set_keep_actor(commands.timeline_actor());
         let named = (!on_heads.is_empty()).then_some(&mut on_heads as &mut dyn HeadExtras);
         let response = self
             .timeline

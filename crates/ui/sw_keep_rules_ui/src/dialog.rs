@@ -185,7 +185,7 @@ impl Dialog {
         ui.strong("What went");
         let check = ui.checkbox(&mut form.overview, "Keep a thin overview of it");
         Tip::new("Thin overview")
-            .text("A few values for each stretch that went. Saved with the rule. It has no effect yet.")
+            .text("The lane still draws roughly what was there: how many items, or the lowest and the highest value. It is an overview and no data: nothing reads, decodes or exports it.")
             .show(check);
 
         self.disk(ui);
@@ -195,16 +195,17 @@ impl Dialog {
     fn disk(&mut self, ui: &mut Ui) {
         let form = &mut self.form;
         ui.strong("On the disk");
-        let about = "A project in memory writes nothing by itself. One in a file holds the newest data there too, and what goes is deleted from the disk.";
+        let about = "The newest data stays in RAM and goes to the disk once the recording is saved or closed. Least work for the disk, but a crash loses the newest data.";
         choice(ui, &mut form.disk, KeepDisk::KeptWhileRecording, ("The kept parts, while recording to disk", about));
         let nothing = ui.add_enabled(!self.lies_in_file, RadioButton::new(form.disk == KeepDisk::Nothing, "Nothing"));
         let tip =
             Tip::new("Nothing").text("This track is never written by itself. Once the project lies in a file, all of the track stays.");
-        let off = self.lies_in_file.then_some("The project lies in a file, where all that stays is on the disk.");
+        let off = self.lies_in_file.then_some("The project lies in a file, where the kept parts are on the disk.");
         if tip.off_because(off).show(nothing).clicked() {
             form.disk = KeepDisk::Nothing;
         }
-        let about = "In a project file the newest data and the kept parts are on the disk, and what goes is deleted from it.";
+        let about =
+            "In a project file the newest data goes to the disk at once too, and is deleted from there as it goes. A crash loses little.";
         choice(ui, &mut form.disk, KeepDisk::Everything, ("The newest data too", about));
         ui.muted_label(on_disk(form, self.lies_in_file));
         ui.muted_label(room(form));

@@ -23,8 +23,8 @@ mod tabs;
 use sw_session as _;
 
 pub use keep::{
-    ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, MEMORY, QuitAnswer, RunningScripts, SAVE, SAVE_AS, SPILLED, STORAGE,
-    actions,
+    ASK_CANCEL, ASK_DISCARD, ASK_ELSEWHERE, ASK_FULL_TITLE, ASK_SAVE, ASK_TITLE, ASK_TRY_AGAIN, CLOSE, Keeper, MEMORY, QuitAnswer,
+    RunningScripts, SAVE, SAVE_AS, SPILLED, STORAGE, actions, ask_lose, ask_lose_for_good,
 };
 pub use notice::Notice;
 #[cfg(not(target_arch = "wasm32"))]

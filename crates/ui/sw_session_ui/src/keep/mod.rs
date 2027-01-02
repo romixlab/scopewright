@@ -11,6 +11,7 @@
 
 mod ask;
 mod bar;
+mod full;
 mod model;
 mod ram;
 
@@ -18,7 +19,7 @@ use crate::notice::{Notice, What, poll_feed, send_or_notice};
 use crate::open::Picker;
 use crate::saves::Saves;
 use ask::Ask;
-use model::{Command, Done, Shown};
+use model::{Command, Done, Refusal, Shown};
 use std::sync::Arc;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::{Api, Changes, Failed};
@@ -30,6 +31,7 @@ use ww_si::Millis;
 
 pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, QuitAnswer};
 pub use bar::{SPILLED, STORAGE};
+pub use full::{ASK_ELSEWHERE, ASK_FULL_TITLE, ASK_TRY_AGAIN, ask_lose, ask_lose_for_good};
 pub(crate) use model::shows;
 pub use ram::MEMORY;
 
@@ -91,6 +93,8 @@ pub struct Keeper {
     scripts: Option<RunningScripts>,
     /// The save's entry in the bar's jobs, while one runs; dropped, it leaves.
     job: Option<ve_dash::Job>,
+    /// The entry of the newest data on its way from RAM to the disk.
+    writing: Option<ve_dash::Job>,
 }
 
 impl Keeper {
@@ -113,6 +117,7 @@ impl Keeper {
             saved: Vec::new(),
             scripts: None,
             job: None,
+            writing: None,
         }
     }
 
@@ -147,6 +152,7 @@ impl Keeper {
         // The text is kept by the poll; a failed read is due again after RETRY.
         sw_panels::failed_read(&mut self.feed, ctx, RETRY);
         self.show_save(jobs);
+        self.show_writing(jobs);
     }
 
     /// The notices since the last call: a save, a failed command, a recording stopped at the RAM limit, the limit
@@ -170,11 +176,16 @@ impl Keeper {
         self.shown.as_ref().is_some_and(|shown| shown.info.unsaved)
     }
 
+    /// Data of an ended recording is in RAM only, and nothing writes it now.
+    fn waits_for_room(&self) -> bool {
+        self.unwritten().is_some_and(|data| !data.writing)
+    }
+
     /// Runs the action `id` of [actions]; returns whether it was one of them.
     pub fn fire(&mut self, id: &str) -> bool {
         match id {
             SAVE if self.saves_at_once() => self.send(Command::Save),
-            CLOSE => match self.session().filter(|_| self.unsaved()) {
+            CLOSE => match self.session().filter(|_| self.unsaved() || self.waits_for_room()) {
                 Some(id) => self.ask = Some(Ask::new(id, false)),
                 None => self.send(Command::Close { discard: false }),
             },
@@ -302,7 +313,7 @@ impl Keeper {
     }
 
     /// The command `command` was answered with `result`, for the session `of`; a save that worked is told by [Self::take_saved].
-    fn sent(&mut self, command: Command, (of, result): (Option<SessionId>, Result<(), String>)) {
+    fn sent(&mut self, command: Command, (of, result): (Option<SessionId>, Result<(), Refusal>)) {
         let saves = command.saves();
         if saves && result.is_ok() {
             self.saved.extend(of);
@@ -317,7 +328,7 @@ impl Keeper {
     /// up on it.
     fn lost(&mut self, error: String) {
         if let Some(command) = self.ask.as_ref().and_then(|ask| ask.waiting().cloned()) {
-            return self.ask_answered(command, Err(error));
+            return self.ask_answered(command, Err(error.into()));
         }
         self.notice(Tone::Crit, format!("A command failed: {error}"));
         self.sending_save = false;
@@ -332,17 +343,24 @@ impl Keeper {
     }
 
     /// A command ended, a save one of session `of`: the ask goes on to its next step, else a save or a failure is a notice.
-    fn answered(&mut self, command: Command, (of, result): (Option<SessionId>, Result<(), String>)) {
+    fn answered(&mut self, command: Command, (of, result): (Option<SessionId>, Result<(), Refusal>)) {
         if self.ask.as_ref().is_some_and(|ask| ask.waits_for(&command)) {
             return self.ask_answered(command, result);
         }
-        match (result, &command) {
+        // the disk has no room: the ask says what there is to choose, as before a close with unsaved changes
+        if matches!((&result, &command), (Err(why), Command::Close { .. }) if why.is_full)
+            && let Some(id) = self.session()
+        {
+            self.ask = Some(Ask::new(id, false));
+            return;
+        }
+        match (result.map_err(|why| why.text), &command) {
             (Ok(()), Command::SaveAs(path)) => self.notice(Tone::Good, self.way().told(path)),
             (Ok(()), Command::Save) => self.notice(Tone::Good, self.saved_text()),
             // only the close ask sends it, and takes its answer
             (Ok(()), Command::AskSaveAs(_)) => {}
             (Ok(()), Command::Attach(_)) => self.focusing = None,
-            (Ok(()), Command::Close { .. } | Command::Spill) => {}
+            (Ok(()), Command::Close { .. } | Command::Spill | Command::GiveUp(_)) => {}
             (Err(error), Command::Attach(_)) => {
                 self.closing = None;
                 self.not_focused();

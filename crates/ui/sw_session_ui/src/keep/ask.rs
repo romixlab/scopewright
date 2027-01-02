@@ -3,7 +3,8 @@
 //! ([`Keeper::ask_before_quit`]) and takes each answer ([`Keeper::take_quit_answer`]).
 
 use super::Keeper;
-use super::model::Command;
+use super::full;
+use super::model::{Command, Refusal};
 use crate::notice::What;
 use crate::saves::Saves;
 use egui::{Id, Modal};
@@ -35,6 +36,8 @@ pub(super) struct Ask {
     waiting: Option<Command>,
     /// Why the last command of the answer failed.
     failed: Option<String>,
+    /// The bytes the person clicked to lose, not confirmed yet.
+    confirms: Option<u64>,
 }
 
 /// What the person answered about a session before a quit.
@@ -49,16 +52,20 @@ pub enum QuitAnswer {
 }
 
 /// What the person answered.
-enum Answer {
+pub(super) enum Answer {
     Save(Command),
     Discard,
+    /// This many bytes may be lost, which takes a second click.
+    Confirm(u64),
+    /// The second click.
+    Lose(u64),
     Cancel,
 }
 
 impl Ask {
     /// The ask before session `about` closes, or before the app does when `quit`.
     pub(super) fn new(about: SessionId, quit: bool) -> Self {
-        Self { about, quit, waiting: None, failed: None }
+        Self { about, quit, waiting: None, failed: None, confirms: None }
     }
 
     /// The ask waits for `command` to end.
@@ -82,23 +89,37 @@ impl Keeper {
             return;
         };
         let (busy, failed, about) = (ask.waiting.is_some(), ask.failed.clone(), ask.about);
+        let (unwritten, confirms) = (self.unwritten(), ask.confirms);
         let mut answer = None;
         let modal = Modal::new(Id::unique("sw_session_ui_close_ask")).show(ctx, |ui| {
             ui.set_width(WIDTH);
-            ui.heading(ASK_TITLE);
+            ui.heading(if unwritten.is_some() { full::ASK_FULL_TITLE } else { ASK_TITLE });
             let space = Tokens::of_ui(ui).space;
             ui.add_space(space.m);
-            ui.label(self.ask_text());
+            match &unwritten {
+                Some(data) => self.unwritten_ui(ui, data),
+                None => _ = ui.label(self.ask_text()),
+            }
             let scripts = self.scripts.as_ref().map(|scripts| scripts(about)).unwrap_or_default();
             if !scripts.is_empty() {
                 ui.label(format!("Closing stops the running scripts: {}.", scripts_text(&scripts)));
             }
             let blocked = self.path_ui_when_untitled(ui);
-            if let Some(failed) = &failed {
+            // the part about the data says it with what there is now
+            if let Some(failed) = failed.as_ref().filter(|_| unwritten.is_none()) {
                 ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
             }
             ui.add_space(space.l);
-            egui::Sides::new().show(ui, |_| {}, |ui| answer = buttons(ui, busy, blocked, self.save_command()));
+            egui::Sides::new().show(
+                ui,
+                |_| {},
+                |ui| {
+                    answer = match &unwritten {
+                        Some(data) => full::buttons(ui, data, (busy, confirms), self.save_command()),
+                        None => buttons(ui, busy, blocked, self.save_command()),
+                    };
+                },
+            );
         });
         if modal.should_close() && answer.is_none() && !busy {
             answer = Some(Answer::Cancel);
@@ -143,6 +164,12 @@ impl Keeper {
                 Some(ask) => self.quit_answer = Some(QuitAnswer::Discard(ask.about)),
                 None => self.ask_send(Command::Close { discard: true }),
             },
+            Answer::Confirm(bytes) => {
+                if let Some(ask) = &mut self.ask {
+                    ask.confirms = Some(bytes);
+                }
+            }
+            Answer::Lose(bytes) => self.ask_send(Command::GiveUp(bytes)),
             Answer::Cancel => {
                 if self.ask.take().is_some_and(|ask| ask.quit) {
                     self.quit_answer = Some(QuitAnswer::Cancelled);
@@ -213,16 +240,24 @@ impl Keeper {
     }
 
     /// A command of the ask ended: a save goes on to the close, a close ends the ask; a failure shows in the ask.
-    pub(super) fn ask_answered(&mut self, command: Command, result: Result<(), String>) {
+    pub(super) fn ask_answered(&mut self, command: Command, result: Result<(), Refusal>) {
+        let is_unsaved = self.unsaved();
         let Some(ask) = &mut self.ask else {
             return;
         };
         ask.waiting = None;
         if let Err(error) = result {
-            ask.failed = Some(format!("{} failed: {error}", command.what()));
+            ask.failed = Some(format!("{} failed: {}", command.what(), error.text));
             return;
         }
         match (command, ask.quit) {
+            // what is not saved besides is asked about as ever
+            (Command::GiveUp(_), _) if is_unsaved => ask.confirms = None,
+            (Command::GiveUp(_), true) => {
+                self.quit_answer = Some(QuitAnswer::Saved(ask.about));
+                self.ask = None;
+            }
+            (Command::GiveUp(_), false) => self.ask_send(Command::Close { discard: false }),
             (Command::Save | Command::SaveAs(_) | Command::AskSaveAs(_), true) => {
                 self.quit_answer = Some(QuitAnswer::Saved(ask.about));
                 self.ask = None;
