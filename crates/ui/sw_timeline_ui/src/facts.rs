@@ -65,8 +65,8 @@ impl Facts {
     }
 
     /// Gives `timeline`, over `store`, what its lanes say, `results` those of the result lanes, and the span a result
-    /// lane covers alone, outside which it is drawn as not computed (TL-361); whether anything
-    /// changed, so the next frame draws it.
+    /// lane covers alone, outside which it is drawn as not computed (TL-361); whether a lane says
+    /// something new, so that it is drawn again. A lane that went needs no such frame.
     pub(crate) fn give(&mut self, timeline: &mut Timeline, store: &Store, results: &[Head]) -> bool {
         let tracks = Arc::clone(timeline.tracks());
         let is_new = self.version != Some(tracks.version());
@@ -92,12 +92,13 @@ impl Facts {
         for lane in gone {
             timeline.set_head_facts(*lane, None);
         }
-        for (lane, facts) in now.iter().filter(|(lane, facts)| self.given.get(lane) != Some(facts)) {
-            timeline.set_head_facts(*lane, Some(facts.clone()));
+        let news = news(&self.given, &now);
+        let is_changed = !news.is_empty();
+        for (lane, facts) in news {
+            timeline.set_head_facts(lane, Some(facts.clone()));
         }
-        let changed = now != self.given;
         self.given = now;
-        changed
+        is_changed
     }
 
     /// Reads the units of the lanes that `timeline` draws a value on for the first time; whether there were any.
@@ -139,6 +140,12 @@ impl Facts {
     }
 }
 
+/// The lanes that say something in `now` which they did not say in `given`.
+fn news<'n>(given: &BTreeMap<LaneTrack, HeadFacts>, now: &'n BTreeMap<LaneTrack, HeadFacts>) -> Vec<(LaneTrack, &'n HeadFacts)> {
+    let said = now.iter().filter(|(lane, facts)| given.get(lane) != Some(facts));
+    said.map(|(lane, facts)| (*lane, facts)).collect()
+}
+
 /// The line of a head: what tells the lane apart, what it holds and what follows, each once.
 fn line(apart: Vec<String>, words: &Words) -> String {
     let mut told: Vec<&str> = Vec::new();
@@ -174,6 +181,22 @@ fn computed_over(head: &Head) -> Option<(LaneTrack, ComputedOver)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_capture::TrackId;
+
+    fn saying(lanes: &[(u64, &str)]) -> BTreeMap<LaneTrack, HeadFacts> {
+        let said = |text: &str| HeadFacts { text: text.to_owned(), ..HeadFacts::default() };
+        lanes.iter().map(|(track, text)| (LaneTrack::from(TrackId(*track)), said(text))).collect()
+    }
+
+    #[test]
+    fn a_lane_that_went_is_no_news() {
+        let given = saying(&[(1, "A"), (2, "V")]);
+        assert!(news(&given, &saying(&[(1, "A")])).is_empty(), "the other says what it said");
+        assert!(news(&given, &BTreeMap::new()).is_empty(), "nothing is left to say");
+        let now = saying(&[(1, "mA"), (2, "V"), (3, "W")]);
+        let told: Vec<_> = news(&given, &now).into_iter().map(|(_, facts)| facts.text.as_str()).collect();
+        assert_eq!(told, ["mA", "W"], "one says something else, and one is new");
+    }
 
     #[test]
     fn a_line_says_each_fact_once() {

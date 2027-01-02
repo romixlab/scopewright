@@ -903,6 +903,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A chart of a panel file draws a number that the device does not let be observed (DEV-41).
 - `layouts.text.set` and a saved layout take a role whose device tells no product (PLAT-9).
 - The robot view takes the names that `session.sources.list` gives a file's tracks, and `poses.find` tells them (FILE-31).
+- A decoder output that holds nothing keeps its name in the list of tracks, such as `Network (output=vlan)` (NET-3).
 
 ### Removed
 

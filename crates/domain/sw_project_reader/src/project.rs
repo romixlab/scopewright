@@ -10,7 +10,7 @@ use eventfull_store::{ReadMode, RunReader};
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use sw_api_types::RunId;
-use sw_capture::{Captures, StoreNote, Tick};
+use sw_capture::{Captures, StoreNote, Tick, TrackNames};
 use sw_describe::Describers;
 use sw_session::Tapes;
 use sw_session_clock::{Placement, is_estimated};
@@ -253,10 +253,11 @@ impl Run {
         let described = store.described(self.id())?;
         let lanes = self.shared.captures.lanes()?;
         let names = store.clock_names();
+        let called = TrackNames::of(&described);
         let own: BTreeSet<_> = described.own_tracks().collect();
         let track = |def: &ww_tape::TrackDefOwned| {
             let id = track_def_id(def);
-            let name = lanes.get(id).map_or_else(|| def.label.clone(), |lane| lane.display.to_string());
+            let name = called.name(lanes.get(id), def);
             let clock = described.clocks.get(&def.clock.0.0).map(|clock| names.name(self.id(), clock.key()));
             Track::new(self.clone(), (id, def), name, clock)
         };
