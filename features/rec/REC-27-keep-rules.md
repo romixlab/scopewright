@@ -62,5 +62,6 @@ Limits:
 - Values that hold until the next, such as levels and states, take no rule.
 
 `session.keep_rules.set` has the effect `destructive`, as what goes does not come back: an undo only ends the rule. `clear` and
-`keep` are edits, `list` reads. `keep` holds a stretch by hand and tells how much of it is gone already. The rules are saved with
-the project.
+`keep` are edits, `list` reads. `keep` holds a stretch by hand and tells how much of it is gone already. `keep_recent` holds all
+that the newest parts have now. `kept` lists the kept stretches of a track with what asked for them. `let_go` is `destructive`: it
+lets one go, and an undo holds again only what did not go by then. The rules are saved with the project.

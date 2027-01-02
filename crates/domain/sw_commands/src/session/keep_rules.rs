@@ -2,6 +2,7 @@
 
 mod convert;
 mod held;
+mod kept;
 
 use self::convert::{stored, told};
 use super::{Reply, edit_in};
@@ -10,7 +11,7 @@ use crate::process::Process;
 use crate::state::Session;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sw_api_types::{LookupError, RunId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{EntryRef, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::eventfull_store::describe::track_def_id;
@@ -18,8 +19,8 @@ use sw_items::keep_rule::TrackKeepRuleOwned;
 use sw_keeps::takes_rule;
 use sw_session::{ItemError, Tapes};
 use sw_session_api::{
-    ChangeKind, KEEP_MARGIN_MAX, KEEP_RULES_MAX, KEEP_WHY_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned, KeepRuleInfoOwned,
-    KeepRuleOwned, KeepWorks, KeptByHand, SessionError,
+    ChangeKind, KEEP_MARGIN_MAX, KEEP_RULES_MAX, KEEP_WHY_MAX, KEPT_LISTED_MAX, KeepAroundOwned, KeepDisk, KeepFull, KeepHung, KeepItemsOwned,
+    KeepRuleInfoOwned, KeepRuleOwned, KeepWorks, KeptByHand, KeptStretchInfoOwned, SessionError,
 };
 use sw_session_host::calls::{invalid, too_many, wrong_state};
 use wire_weaver::CallContext;
@@ -231,5 +232,43 @@ impl sw_session_api::keep_rules::KeepRules for KeepRulesLevel<'_> {
         }
         let gone = kept.gone.iter().map(|hole| hole.bytes.get()).fold(0, u64::saturating_add);
         Ok(KeptByHand { is_kept: kept.entry.is_some(), gone: Count::new(gone) })
+    }
+
+    async fn keep_recent(&self, cx: &CallContext) -> Reply<MaxLen<Vec<EntryRef>, KEEP_RULES_MAX>> {
+        let session = self.process.session(cx)?;
+        let who = session.who(cx)?;
+        let made = session.edit_as(&who, |tapes, by| tapes.keep_recent(by));
+        let made = made.map_err(|error: ItemError| Error::internal(error.to_string()))?;
+        let Some(made) = made else {
+            return Err(wrong_state("no track is recorded under a keep rule: nothing would go"));
+        };
+        if made.is_empty() {
+            return Err(wrong_state("nothing is recorded yet"));
+        }
+        for entry in &made {
+            session.note(ChangeKind::Entry(*entry));
+        }
+        MaxLen::new(made).map_err(|_more| too_many(KEEP_RULES_MAX))
+    }
+
+    async fn kept(
+        &self,
+        cx: &CallContext,
+        track: TrackId,
+        from: Option<SessionTime>,
+    ) -> Reply<MaxLen<Vec<KeptStretchInfoOwned>, KEPT_LISTED_MAX>> {
+        let session = self.process.session(cx)?;
+        let captures = session.tapes().captures().clone();
+        if sw_chart_tracks::lane_of(captures.store(), track).is_none() {
+            let lookup = LookupError::UnknownTrack;
+            return Err(CallError::Api(SessionError::Lookup { lookup }));
+        }
+        Ok(MaxLen::new(kept::listed(&captures, track, from)).expect("at most KEPT_LISTED_MAX"))
+    }
+
+    async fn let_go(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
+        let session = self.process.session(cx)?;
+        edit_in(&session, cx, Args::FIRST, |tapes, by| tapes.let_go(by, entry))?;
+        Ok(())
     }
 }

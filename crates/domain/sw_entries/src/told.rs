@@ -107,6 +107,9 @@ fn of_timeline(call: &CallOwned) -> &'static str {
         CallOwned::ShowPuts(puts) => of_shown(puts),
         CallOwned::DeleteRun(_) => "remove a run",
         CallOwned::RestoreRun(_) => "bring back a run",
+        CallOwned::KeptStretch(_) => "keep a stretch of a recording",
+        CallOwned::HoldKept(hold) if hold.held => "hold a kept stretch again",
+        CallOwned::HoldKept(_) => "let a kept stretch go",
         CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
         _ => "change the timeline",
     }
@@ -306,5 +309,12 @@ mod tests {
         assert_eq!(puts(&[1], &[]), "add a file to the timeline");
         assert_eq!(puts(&[2, 3], &[1]), "add a file to a lane");
         assert_eq!(puts(&[], &[1]), "remove a file from the timeline");
+    }
+
+    #[test]
+    fn a_kept_stretch_let_go_is_named() {
+        let of = FactRef { run: RunId { record: [1; 16], nonce: 3 }, ordinal: 1 };
+        let hold = |held| of_timeline(&CallOwned::HoldKept(eventfull_core::HoldKept { of, held }));
+        assert_eq!((hold(false), hold(true)), ("let a kept stretch go", "hold a kept stretch again"));
     }
 }

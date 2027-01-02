@@ -1,7 +1,7 @@
 //! `session.keep_rules`: how much of a recorded track is held, and what of it is kept longer (REC-27).
 
 use crate::SessionError;
-use sw_api_types::{RunId, SessionTime, TimeRange, TrackId};
+use sw_api_types::{ActorId, EntryRef, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use ww_api::prelude::*;
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Nanos};
@@ -18,6 +18,8 @@ pub const KEEP_MARGIN_MAX: Nanos<i64> = Nanos::new(3_600_000_000_000);
 pub const KEEP_WHY_MAX: usize = 256;
 /// Longest name of a reader, in bytes.
 pub const KEEP_READER_MAX: usize = 256;
+/// Most kept stretches of one answer.
+pub const KEPT_LISTED_MAX: usize = 256;
 /// Most readers of one track.
 pub const KEEP_READERS_MAX: usize = 16;
 /// Most that waits for the decoders past the newest part, where a rule gives nothing else: 64 MiB.
@@ -55,6 +57,24 @@ pub trait KeepRulesApi {
     /// already. Counts toward `kept_max` of the rule. Undone as any edit. Refused for a track without a rule at work.
     #[effect(edit)]
     fn keep(track: TrackId, range: TimeRange, why: Option<MaxLen<&str, KEEP_WHY_MAX>>) -> Result<KeptByHand, SessionError>;
+
+    /// Keeps what just happened, as a mark by hand: of every track recorded under a rule, all that its newest part holds now. What
+    /// comes next goes on as before. Answers the entries that keep it, one for the tracks of a recording: each is undone as any
+    /// edit, and `let_go` takes it. Refused while no track is recorded under a rule, and while there is nothing yet.
+    #[effect(edit)]
+    fn keep_recent() -> Result<MaxLen<RefVec<'i, EntryRef>, KEEP_RULES_MAX>, SessionError>;
+
+    /// The stretches of `track` kept past its newest part, in its newest recording under a rule: the oldest first, those alone that
+    /// start at `from` or later when it is given. An answer of 256 may not be all: ask again from the start of the last one. What was
+    /// let go is not among them.
+    #[effect(read)]
+    fn kept(track: TrackId, from: Option<SessionTime>) -> Result<MaxLen<RefVec<'i, KeptStretchInfo<'i>>, KEPT_LISTED_MAX>, SessionError>;
+
+    /// Lets the kept stretch `entry` go, on every track it is of: its data goes for good as any other that is older than the newest
+    /// part. An undo brings the stretch back whole only as long as the newest part is, a minute for a rule of a minute; what went
+    /// by then stays gone. Ask the person before you let go of what they or a decoder kept.
+    #[effect(destructive)]
+    fn let_go(entry: EntryRef) -> Result<(), SessionError>;
 }
 
 /// How much of a track is held, and what of it is kept longer.
@@ -212,6 +232,36 @@ pub struct KeptByHand {
     pub is_kept: bool,
     /// The bytes of the stretches it reaches into that were gone before.
     pub gone: Count<Byte, u64>,
+}
+
+/// A stretch of a track that is kept past the newest part.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct KeptStretchInfo<'i> {
+    /// The entry that keeps it, which `let_go` takes.
+    pub entry: EntryRef,
+    /// What of the track is kept, its margins in it. It may reach past what is recorded yet.
+    pub range: TimeRange,
+    /// What asked for it.
+    pub by: KeptBy<'i>,
+    /// Who made the entry: the app for a decoder.
+    pub actor: ActorId,
+    /// The item it is kept for, such as an error of a decoder.
+    pub item: Option<ItemRef>,
+    /// Why, for people.
+    pub why: Option<MaxLen<&'i str, KEEP_WHY_MAX>>,
+}
+
+/// What asked to keep a stretch.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum KeptBy<'i> {
+    /// A person or an agent, with `keep`, `keep_recent`, a marker or in the lane.
+    Hand,
+    /// A decoder, by its name: for what it found.
+    Decoder(MaxLen<&'i str, KEEP_READER_MAX>),
+    /// A trigger, by its name.
+    Trigger(MaxLen<&'i str, KEEP_READER_MAX>),
+    /// One of many, whose name was not kept.
+    Others,
 }
 
 /// `KeepRules`, the level as an async trait, generated with the area's.
