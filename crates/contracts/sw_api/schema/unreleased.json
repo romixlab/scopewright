@@ -15903,7 +15903,7 @@
       }
     },
     "picture.take": {
-      "description": "A picture of a lane, an XY view, a robot, a tile of the caller's project or an area the person drew, scaled to `scale` of its size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.",
+      "description": "A picture of a lane, the timeline, an XY view, a robot, a tile of the caller's project or an area the person drew, scaled to `scale` of its size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.",
       "effects": [
         "read"
       ],
@@ -16067,7 +16067,7 @@
       }
     },
     "picture.save": {
-      "description": "Writes the picture `take` would answer to the PNG file `path`: an agent's lies in the projects folder. A file already there is not replaced.",
+      "description": "Writes what `take` would show to the file `path`, an SVG where it ends in `.svg`, else a PNG: an agent's lies in the projects folder. A file already there is not replaced. An SVG has the full size; `scale` sets how fine the pixels in it are, where it was drawn for the picture. An area has no SVG.",
       "effects": [
         "persist"
       ],
@@ -16778,6 +16778,62 @@
             "properties": {
               "Err": {
                 "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.save_window": {
+      "description": "Writes the picture of the whole window that shows the caller's project to the file `path`, as `save` does, once the person allows it.",
+      "effects": [
+        "persist",
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "scale": {
+            "type": "string",
+            "description": "A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+            "x-quantity": "fixed",
+            "x-unit": "%",
+            "x-storage": "u8"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "scale"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PictureSize"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/PictureError"
               }
             },
             "required": [
@@ -40562,6 +40618,17 @@
           "minimum": 0,
           "maximum": 65535,
           "description": "Its height in points, as `width`."
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PictureTheme"
+            }
+          ],
+          "description": "Its colours; `None`: those the app shows now."
         }
       },
       "required": [
@@ -47211,7 +47278,7 @@
         },
         {
           "const": "TooBig",
-          "description": "No PNG of it fits the limit."
+          "description": "No file of it fits the limit."
         },
         {
           "const": "PathRefused",
@@ -47223,7 +47290,7 @@
         },
         {
           "const": "NotDrawn",
-          "description": "The lane, the XY view or the robot cannot be drawn: the track holds no recording, the span has no length, the two series are on two clocks, the project has no such pose set or not its robot, or the window has no GPU."
+          "description": "The lane, the timeline, the XY view or the robot cannot be drawn: the track holds no recording, the span has no length, the two series are on two clocks, the project has no such pose set or not its robot, or the window has no GPU."
         },
         {
           "type": "string",
@@ -47296,7 +47363,7 @@
         },
         "length": {
           "type": "string",
-          "description": "The length of its PNG. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "description": "The length of its file. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
           "x-quantity": "fixed",
           "x-unit": "B",
           "x-storage": "u32"
@@ -47309,8 +47376,27 @@
         "length"
       ],
       "additionalProperties": false,
-      "description": "The size of a picture.",
+      "description": "The size of a picture; that of an SVG is in points, a pixel each at a scale of 100 %.",
       "title": "PictureSize"
+    },
+    "PictureTheme": {
+      "oneOf": [
+        {
+          "const": "Light",
+          "description": "Dark on light."
+        },
+        {
+          "const": "Dark",
+          "description": "Light on dark."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The colours of a picture drawn for the call.",
+      "title": "PictureTheme"
     },
     "PinCarries": {
       "oneOf": [
@@ -51794,6 +51880,17 @@
           "minimum": 0,
           "maximum": 65535,
           "description": "Its height in points, as `width`."
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PictureTheme"
+            }
+          ],
+          "description": "Its colours; `None`: those the app shows now."
         }
       },
       "required": [
@@ -57657,6 +57754,19 @@
           "description": "A robot of the caller's project in its pose at a time, drawn for the picture: no Robot view has to be open (FILE-36)."
         },
         {
+          "type": "object",
+          "properties": {
+            "Timeline": {
+              "$ref": "#/$defs/TimelinePicture"
+            }
+          },
+          "required": [
+            "Timeline"
+          ],
+          "additionalProperties": false,
+          "description": "Lanes of the caller's project above each other on one time axis, drawn for the picture: no timeline has to be open."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -59137,6 +59247,61 @@
       "additionalProperties": false,
       "description": "A half-open span of session time, from `start` up to `end`.",
       "title": "TimeRange"
+    },
+    "TimelinePicture": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "maxItems": 64,
+          "description": "The tracks whose lanes it shows; empty: every lane that is not hidden."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "What it shows; `None`: from the start of the first run to the end of the last, of `tracks` where it names any."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its width in points, a pixel each at a scale of 100 %: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX]."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its height in points, as `width`."
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PictureTheme"
+            }
+          ],
+          "description": "Its colours; `None`: those the app shows now."
+        }
+      },
+      "required": [
+        "tracks",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "description": "Lanes to draw for a picture alone, each with its head, in the order and as high as the project's layout has them. What does not fit the height is cut off. The lane of a camera whose frames the caller may not see keeps its head and is blank.",
+      "title": "TimelinePicture"
     },
     "TimelineSeen": {
       "type": "object",
@@ -64115,6 +64280,17 @@
           "minimum": 0,
           "maximum": 65535,
           "description": "Its height in points, as `width`."
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PictureTheme"
+            }
+          ],
+          "description": "Its colours; `None`: those the app shows now."
         }
       },
       "required": [
