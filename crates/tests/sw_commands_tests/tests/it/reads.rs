@@ -34,7 +34,7 @@ pub(crate) fn unfiltered() -> ItemFilterOwned {
 }
 
 /// The items whose `field` compares with `value` as `op` says.
-fn field(field: &str, op: FieldOp, value: &str) -> ItemFilterOwned {
+pub(crate) fn field(field: &str, op: FieldOp, value: &str) -> ItemFilterOwned {
     let test = FieldTestOwned {
         field: MaxLen::new(field.to_owned()).expect("short"),
         op,

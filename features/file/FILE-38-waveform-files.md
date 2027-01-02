@@ -14,6 +14,7 @@ tests:
   - crates/domain/sw_waves/tests/it
   - crates/ui/sw_import_ui/tests/it/waves.rs
   - crates/tests/sw_commands_tests/tests/it/vcd_files.rs
+  - crates/tests/sw_commands_tests/tests/it/imported_banks.rs
   - crates/tests/sw_commands_tests/tests/it/data_importers.rs
   - crates/product/scopewright/tests/it/import_menu.rs
   - fuzz/fuzz_targets/vcd.rs
@@ -28,6 +29,7 @@ agents:
 File, Import, VCD… and a drop open the import window, which lists the scopes of the file. `session.tapes.open_file` takes
 in all of it, and `data.import` the scopes named in the setting `scopes` of the group `tech.vhrd.scopewright-readers.waves`.
 
+- Done: lanes that an earlier version read from the same file stay beside the bank, and the import says so.
 - Done: the signals with levels are one bank of the file, in the order of the file, with their scopes, widths and kinds. Each bit has one of nine
   levels: 0, 1, X, Z, U, W, L, H and `-`. The timeline draws each signal as a lane under its scopes.
 - Done: a second name of a signal in the bank is a name of it too.

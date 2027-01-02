@@ -77,6 +77,7 @@ mod i2c;
 mod i2c_lines;
 mod import;
 mod import_undo;
+mod imported_banks;
 mod joining;
 mod keep_rules;
 mod kept_grants;

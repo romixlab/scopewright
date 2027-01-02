@@ -7,6 +7,7 @@
 //!
 //! Another kind of file is another variant of [ItemsFile] and a reader of it in `sw_readers`.
 
+use crate::older_lanes::{OLDER_LANES, has_older};
 use crate::reading::{self, Halt, READING, Readers, SPILLING, TASK};
 use crate::sound::{NOT_OPENED, Start, folder_of, name_of, named_file, not_read, on_session};
 use crate::{Room, SoundHost, SoundSession, Undecoded, marks};
@@ -387,6 +388,7 @@ fn taken<S: SoundSession>(
     (job, stop): (JobId, &Stop),
 ) -> Result<Option<String>, Halt> {
     let Plan { mut source, read_as, looked, found, file, start, readers, .. } = plan;
+    let has_older = has_older(import.captures().store(), &found, &file_of(&found));
     let may_write = sw_sound::may_write(reading::room_of(session));
     let mut items = ItemsImport::new((Arc::clone(import.captures().store()), import.name()), (found, run), may_write);
     let told = Cell::new(None);
@@ -409,7 +411,8 @@ fn taken<S: SoundSession>(
     let brought = Import { copies: &[], file: Some(file), dated: start.dated };
     let shown = session.edit_as(who, |tapes, by| tapes.finish_import(by, import, (arrived, Joins::Gathering, brought)));
     session.note(ChangeKind::Entry(shown.map_err(Halt::Item)?.entry));
-    Ok(missing(&looked, &rest))
+    let older = has_older.then(|| OLDER_LANES.to_owned());
+    Ok(older.into_iter().chain(missing(&looked, &rest)).reduce(|all, more| format!("{all}; {more}")))
 }
 
 /// What of the file is missing, as the look and the `rest` of the reading say.

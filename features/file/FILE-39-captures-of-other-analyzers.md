@@ -14,6 +14,7 @@ tests:
   - crates/ui/sw_import_ui/tests/it/captures.rs
   - crates/tests/sw_commands_tests/tests/it/capture_files.rs
   - crates/tests/sw_commands_tests/tests/it/data_importers.rs
+  - crates/tests/sw_commands_tests/tests/it/imported_banks.rs
   - crates/product/scopewright/tests/it/import_menu.rs
   - fuzz/fuzz_targets/captures.rs
 related: [FILE-1, FILE-3, FILE-26, FILE-38, DATA-6, DATA-15, LA-1, LA-4]
@@ -39,6 +40,7 @@ and `.csv` as other files do, so they go through the import window, or `data.imp
 - Done: a `.sal` file is refused with the export that works. Saleae does not document what is inside.
 - Done: pauses between parts of a capture are kept. A damaged chunk is a gap, and the samples behind it keep their time.
 - Done: what is not read or doubtful is told with the reason: a missing rate, a wrong checksum, damaged lines.
+- Done: where lanes of the same file from an earlier version are in the project, they stay, and the import says so.
 - Limits: 256 digital and 256 analog channels, 1 TiB of unpacked samples, 65,536 parts of a binary file.
 - Left: the channels of several binary files as one lane. Each file is an import of its own, and a decoder takes its wires
   from any lanes.
