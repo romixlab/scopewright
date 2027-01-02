@@ -80,6 +80,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Captures of sigrok and PulseView (`.sr`) open on the timeline: digital channels as a lane, analog ones as curves (FILE-39).
 - Binary and CSV exports of Saleae Logic 2 import as captures; a `.sal` file says which export works (FILE-39).
 - Imported captures keep each digital change at its exact time, and show an unknown level as not known (FILE-39).
+- Rows of an imported capture bear the names of its channels, also beyond 32 channels (LA-4).
 - VCD, FST and GHW files open as one bank of their signals: tens of thousands, up to 65,535 bits each (FILE-38, FILE-40).
 - A VCD file of a simulation or logic analyzer opens on the timeline, and its scopes can be picked (FILE-38).
 - A simulation with steps of 1 fs longer than 2 h 34 min is refused, with the limit named (FILE-38).
