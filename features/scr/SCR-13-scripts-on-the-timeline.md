@@ -29,11 +29,11 @@ code:
   - crates/commands/sw_script_track/src/check_runs.rs
   - crates/domain/sw_jobs/src/lineage.rs
   - crates/commands/sw_commands/src/lane_checks.rs
-  - crates/commands/sw_commands/src/start_stage.rs
-  - crates/commands/sw_commands/src/demo.rs
-  - crates/commands/sw_commands/src/demo_fill.rs
-  - crates/commands/sw_commands/src/demo_parts.rs
-  - crates/commands/sw_commands/src/demo_reset.rs
+  - crates/commands/sw_demo_commands/src/stage/mod.rs
+  - crates/commands/sw_demo_commands/src/open.rs
+  - crates/commands/sw_demo_commands/src/fill.rs
+  - crates/commands/sw_demo_commands/src/parts.rs
+  - crates/commands/sw_demo_commands/src/reset.rs
   - crates/commands/sw_scripts/src/entering.rs
   - crates/commands/sw_scripts/src/agreed.rs
   - crates/ui/sw_script_track_ui/src/lib.rs

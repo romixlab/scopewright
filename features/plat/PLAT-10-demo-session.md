@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_demo_dongle/src/script.rs
   - crates/domain/sw_demo_dongle/src/mount.rs
   - crates/domain/sw_devices/src/demo.rs
-  - crates/commands/sw_commands/src/demo_dongle.rs
+  - crates/commands/sw_demo_commands/src/dongle.rs
 tests:
   - crates/domain/sw_demo_dongle/tests/it/main.rs
   - crates/domain/sw_devices/tests/it/demo.rs
@@ -32,7 +32,7 @@ agents:
   dongle; the last to close, or a quit, unplugs it and removes its role.
 - A phone on its plug charges over USB PD and is put back about once a minute. The button, the signal on H3 and the
   log follow fixed tables, so the same start gives the same run. What a person set is never undone.
-- `sw_commands::demo_dongle` moves its time on every 50 ms of the session's clock while a demo is open.
+- `sw_demo_commands::dongle` moves its time on every 50 ms of the session's clock while a demo is open.
 - It refuses a restart into the updater, so the Firmware panel says that it takes no update.
 - Its log shows as bytes, as that of any dongle whose firmware file is not open.
 - Counters and the clock items but `clock.now` are not served by the mock: their controls are off with the reason.

@@ -11,7 +11,7 @@ code:
   - crates/ui/sw_data_ui/src/inspect
   - crates/ui/sw_data_ui/src/edit.rs
   - crates/ui/sw_data_ui/src/ways
-  - crates/commands/sw_commands/src/demo_data.rs
+  - crates/commands/sw_demo_commands/src/data.rs
   - crates/product/scopewright/src/data_outside.rs
 tests:
   - crates/domain/sw_entries/tests/it
